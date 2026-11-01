@@ -15,6 +15,10 @@ from fsrs_cards_api.modules.content.models import (
     NoteOptionInput,
     NoteType,
     NoteView,
+    PresetOptimization,
+    PresetOptimizationOutcome,
+    PresetOptimizationStatus,
+    PresetOptions,
     PriorityLabel,
     UpdateNoteCommand,
     WeightProfile,
@@ -24,6 +28,7 @@ from fsrs_cards_api.modules.content.schemas import (
     CardPriorityOut,
     CardPriorityUpdateSchema,
     CardRetentionOut,
+    CardSuspensionOut,
     CardTemplateOut,
     DeckCountsOut,
     DeckCreateSchema,
@@ -42,6 +47,11 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteTypeOut,
     NoteUpdateSchema,
     PresetCreateSchema,
+    PresetOptimizationOut,
+    PresetOptimizationStatusOut,
+    PresetOptimizeResultOut,
+    PresetOptionsOut,
+    PresetOptionsUpdateSchema,
     PresetOut,
     PresetUpdateSchema,
     PriorityLabelOut,
@@ -101,6 +111,7 @@ def _deck_out(deck: Deck) -> DeckOut:
         name=deck.name,
         preset_id=deck.preset_id,
         retention_override=deck.retention_override,
+        priority_weight=deck.priority_weight,
         position=deck.position,
         created_at=deck.created_at,
         updated_at=deck.updated_at,
@@ -163,6 +174,78 @@ def _preset_out(preset: SchedulingPreset) -> PresetOut:
         version=preset.version,
         created_at=preset.created_at,
         updated_at=preset.updated_at,
+    )
+
+
+def _preset_options_out(options: PresetOptions) -> PresetOptionsOut:
+    return PresetOptionsOut(
+        preset_id=options.preset_id,
+        version=options.version,
+        leech_threshold=options.leech_threshold,
+        leech_action=options.leech_action,
+        max_answer_seconds=options.max_answer_seconds,
+        show_timer=options.show_timer,
+        stop_timer_on_answer=options.stop_timer_on_answer,
+        auto_advance_question_seconds=options.auto_advance_question_seconds,
+        auto_advance_answer_seconds=options.auto_advance_answer_seconds,
+        auto_advance_question_action=options.auto_advance_question_action,
+        auto_advance_answer_action=options.auto_advance_answer_action,
+        new_gather_order=options.new_gather_order,
+        new_sort_order=options.new_sort_order,
+        new_review_order=options.new_review_order,
+        interday_order=options.interday_order,
+        review_sort_order=options.review_sort_order,
+        updated_at=options.updated_at,
+    )
+
+
+def _optimization_out(
+    optimization: PresetOptimization,
+) -> PresetOptimizationOut:
+    return PresetOptimizationOut(
+        optimization_id=optimization.id,
+        preset_id=optimization.preset_id,
+        preset_version_before=optimization.preset_version_before,
+        preset_version_after=optimization.preset_version_after,
+        review_count=optimization.review_count,
+        card_count=optimization.card_count,
+        duration_ms=optimization.duration_ms,
+        parameters=list(optimization.parameters),
+        previous_parameters=list(optimization.previous_parameters),
+        optimized_at=optimization.created_at,
+    )
+
+
+def _optimization_status_out(
+    status: PresetOptimizationStatus,
+) -> PresetOptimizationStatusOut:
+    return PresetOptimizationStatusOut(
+        preset_id=status.preset_id,
+        review_count=status.review_count,
+        card_count=status.card_count,
+        state=status.state,
+        recommended=status.recommended,
+        last_optimized_at=status.last_optimized_at,
+        last_review_count=status.last_review_count,
+    )
+
+
+def _optimize_result_out(
+    outcome: PresetOptimizationOutcome,
+    preset: SchedulingPreset | None,
+) -> PresetOptimizeResultOut:
+    return PresetOptimizeResultOut(
+        preset_id=outcome.preset_id,
+        status=outcome.status,
+        review_count=outcome.review_count,
+        card_count=outcome.card_count,
+        reason=outcome.reason,
+        optimization=(
+            _optimization_out(outcome.optimization)
+            if outcome.optimization is not None
+            else None
+        ),
+        preset=_preset_out(preset) if preset is not None else None,
     )
 
 
@@ -238,6 +321,7 @@ def create_deck(
         preset_id=payload.preset_id,
         parent_id=payload.parent_id,
         retention_override=payload.retention_override,
+        priority_weight=payload.priority_weight,
         position=payload.position,
     )
     return _deck_out(deck)
@@ -259,6 +343,7 @@ def update_deck(
         change_parent="parent_id" in payload.model_fields_set,
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
+        priority_weight=payload.priority_weight,
         position=payload.position,
     )
     return _deck_out(deck)
@@ -452,6 +537,105 @@ def delete_preset(preset_id: UUID, user: UserDep, service: ServiceDep) -> Respon
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/presets/{preset_id}/options", response_model=PresetOptionsOut)
+def get_preset_options(
+    preset_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptionsOut:
+    return _preset_options_out(service.get_preset_options(user, preset_id))
+
+
+@router.patch("/presets/{preset_id}/options", response_model=PresetOptionsOut)
+def update_preset_options(
+    preset_id: UUID,
+    payload: PresetOptionsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptionsOut:
+    options = service.update_preset_options(
+        user,
+        preset_id,
+        expected_version=payload.version,
+        leech_threshold=payload.leech_threshold,
+        leech_action=payload.leech_action,
+        max_answer_seconds=payload.max_answer_seconds,
+        show_timer=payload.show_timer,
+        stop_timer_on_answer=payload.stop_timer_on_answer,
+        auto_advance_question_seconds=payload.auto_advance_question_seconds,
+        auto_advance_answer_seconds=payload.auto_advance_answer_seconds,
+        auto_advance_question_action=payload.auto_advance_question_action,
+        auto_advance_answer_action=payload.auto_advance_answer_action,
+        new_gather_order=payload.new_gather_order,
+        new_sort_order=payload.new_sort_order,
+        new_review_order=payload.new_review_order,
+        interday_order=payload.interday_order,
+        review_sort_order=payload.review_sort_order,
+    )
+    return _preset_options_out(options)
+
+
+@router.get("/presets/optimizations", response_model=list[PresetOptimizationOut])
+def list_preset_optimizations(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizationOut]:
+    return [
+        _optimization_out(optimization)
+        for optimization in service.optimization_status(user)
+    ]
+
+
+@router.get(
+    "/presets/optimization-status",
+    response_model=list[PresetOptimizationStatusOut],
+)
+def preset_optimization_status(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizationStatusOut]:
+    return [
+        _optimization_status_out(status)
+        for status in service.optimization_overview(user)
+    ]
+
+
+@router.post("/presets/optimize-all", response_model=list[PresetOptimizeResultOut])
+def optimize_all_presets(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizeResultOut]:
+    outcomes = service.optimize_all_presets(user)
+    presets = list(service.list_presets(user))
+    return [
+        _optimize_result_out(
+            outcome,
+            next(
+                (preset for preset in presets if preset.id == outcome.preset_id),
+                None,
+            ),
+        )
+        for outcome in outcomes
+    ]
+
+
+@router.post(
+    "/presets/{preset_id}/optimize",
+    response_model=PresetOptimizeResultOut,
+)
+def optimize_preset(
+    preset_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptimizeResultOut:
+    outcome = service.optimize_preset(user, preset_id)
+    preset = next(
+        (item for item in service.list_presets(user) if item.id == preset_id),
+        None,
+    )
+    return _optimize_result_out(outcome, preset)
+
+
 # -- settings --------------------------------------------------------------
 
 
@@ -541,6 +725,30 @@ def set_card_priority(
         card_id=card_id,
         priority=service.set_card_priority(user, card_id, payload.priority),
     )
+
+
+@router.get("/cards/{card_id}/suspension", response_model=CardSuspensionOut)
+def get_card_suspension(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardSuspensionOut:
+    return CardSuspensionOut(
+        card_id=card_id,
+        suspended=service.is_card_suspended(user, card_id),
+    )
+
+
+@router.post("/cards/{card_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def suspend_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.suspend_card(user, card_id, reason="manual")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def unsuspend_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unsuspend_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/cards/{card_id}/retention", response_model=CardRetentionOut)

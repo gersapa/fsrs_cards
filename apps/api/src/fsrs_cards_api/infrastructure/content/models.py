@@ -102,6 +102,7 @@ decks = Table(
     Column("name", String(100), nullable=False),
     Column("preset_id", Uuid(as_uuid=True), nullable=False),
     Column("retention_override", Float, nullable=True),
+    Column("priority_weight", Integer, nullable=False, server_default="50"),
     Column("position", Integer, nullable=False),
     Column("deleted_at", UtcDateTime(), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
@@ -438,4 +439,133 @@ weight_profile_decks = Table(
         "weight_tenths >= 0 AND weight_tenths <= 1000",
         name="ck_weight_profile_decks_weight_tenths",
     ),
+)
+
+preset_optimizations = Table(
+    "preset_optimizations",
+    metadata,
+    Column("optimization_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("preset_id", Uuid(as_uuid=True), nullable=False),
+    Column("preset_version_before", Integer, nullable=False),
+    Column("preset_version_after", Integer, nullable=False),
+    Column("review_count", Integer, nullable=False),
+    Column("card_count", Integer, nullable=False),
+    Column("duration_ms", Integer, nullable=False),
+    Column("parameters", JSON, nullable=False),
+    Column("previous_parameters", JSON, nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "preset_id"],
+        ["presets.user_id", "presets.preset_id"],
+        name="fk_preset_optimizations_user_id_preset_id_presets",
+        ondelete="CASCADE",
+    ),
+    UniqueConstraint(
+        "user_id",
+        "optimization_id",
+        name="uq_preset_optimizations_user_id_optimization_id",
+    ),
+    CheckConstraint(
+        "review_count >= 0 AND card_count >= 0 AND duration_ms >= 0",
+        name="ck_preset_optimizations_counts",
+    ),
+    CheckConstraint(
+        "preset_version_before >= 0 AND preset_version_after >= 0",
+        name="ck_preset_optimizations_versions",
+    ),
+)
+
+Index(
+    "ix_preset_optimizations_user_id_preset_id_created_at",
+    preset_optimizations.c.user_id,
+    preset_optimizations.c.preset_id,
+    preset_optimizations.c.created_at,
+)
+
+preset_options = Table(
+    "preset_options",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("preset_id", Uuid(as_uuid=True), primary_key=True),
+    Column("version", Integer, nullable=False),
+    Column("leech_threshold", Integer, nullable=False),
+    Column("leech_action", String(16), nullable=False),
+    Column("max_answer_seconds", Integer, nullable=False),
+    Column("show_timer", Boolean, nullable=False),
+    Column("stop_timer_on_answer", Boolean, nullable=False),
+    Column("auto_advance_question_seconds", Float, nullable=False),
+    Column("auto_advance_answer_seconds", Float, nullable=False),
+    Column("auto_advance_question_action", String(24), nullable=False),
+    Column("auto_advance_answer_action", String(24), nullable=False),
+    Column("new_gather_order", String(32), nullable=False),
+    Column("new_sort_order", String(32), nullable=False),
+    Column("new_review_order", String(16), nullable=False),
+    Column("interday_order", String(16), nullable=False),
+    Column("review_sort_order", String(32), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "preset_id"],
+        ["presets.user_id", "presets.preset_id"],
+        name="fk_preset_options_user_id_preset_id_presets",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("version >= 0", name="ck_preset_options_version"),
+    CheckConstraint(
+        "leech_threshold >= 0 AND leech_threshold <= 100",
+        name="ck_preset_options_leech_threshold",
+    ),
+    CheckConstraint(
+        "leech_action IN ('tag', 'suspend')",
+        name="ck_preset_options_leech_action",
+    ),
+    CheckConstraint(
+        "max_answer_seconds >= 0",
+        name="ck_preset_options_max_answer_seconds",
+    ),
+    CheckConstraint(
+        "auto_advance_question_seconds >= 0 AND auto_advance_answer_seconds >= 0",
+        name="ck_preset_options_auto_advance",
+    ),
+)
+
+card_suspensions = Table(
+    "card_suspensions",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("suspended_at", UtcDateTime(), nullable=False),
+    Column("reason", String(32), nullable=False),
+    Column("note", String(500), nullable=True),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_suspensions_user_id_card_id_cards",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "reason IN ('manual', 'leech')",
+        name="ck_card_suspensions_reason",
+    ),
+)
+
+Index(
+    "ix_card_suspensions_user_id_suspended_at",
+    card_suspensions.c.user_id,
+    card_suspensions.c.suspended_at,
 )

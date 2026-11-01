@@ -114,6 +114,8 @@ export function DeckTree({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget>(null);
   const [insertTarget, setInsertTarget] = useState<InsertTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<DeckOut | null>(null);
+  const [renameValue, setRenameValue] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -399,8 +401,23 @@ export function DeckTree({
   }
 
   function renameDeck(deck: DeckOut) {
-    const name = window.prompt("Rename deck", deck.name)?.trim();
-    if (!name || name === deck.name) {
+    setRenameTarget(deck);
+    setRenameValue(deck.name);
+    setActionError(null);
+  }
+
+  function closeRename() {
+    setRenameTarget(null);
+    setRenameValue("");
+  }
+
+  function submitRename() {
+    if (!renameTarget) {
+      return;
+    }
+    const name = renameValue.trim();
+    if (!name || name === renameTarget.name) {
+      closeRename();
       return;
     }
     if (name.includes("::")) {
@@ -409,10 +426,12 @@ export function DeckTree({
       );
       return;
     }
+    const target = renameTarget;
     void client
-      .updateDeck(deck.deck_id, { name })
+      .updateDeck(target.deck_id, { name })
       .then(() => {
         setActionError(null);
+        closeRename();
         events.emit("decks.changed", {});
       })
       .catch((caught: unknown) =>
@@ -594,6 +613,39 @@ export function DeckTree({
             Organize mode: drag onto a deck to nest, between lines to reorder,
             or onto Top level to move out.
           </p>
+        ) : null}
+        {renameTarget ? (
+          <div className={styles.modalBackdrop}>
+            <form
+              className={styles.modal}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Rename Deck"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitRename();
+              }}
+            >
+              <h2 className={styles.modalTitle}>Rename Deck</h2>
+              <label className={styles.modalLabel}>
+                Deck name:
+                <input
+                  className={styles.modalInput}
+                  value={renameValue}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                  autoFocus
+                />
+              </label>
+              <div className={styles.modalActions}>
+                <button type="button" onClick={closeRename}>
+                  Cancel
+                </button>
+                <button type="submit" className={styles.modalPrimary}>
+                  OK
+                </button>
+              </div>
+            </form>
+          </div>
         ) : null}
       </div>
     </DeckTreeContext.Provider>
@@ -822,6 +874,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
 }
 
 function DeckMenu({ deck }: { deck: DeckOut }) {
+  const { events } = useServices();
   const {
     setPopover,
     renameDeck,
@@ -846,7 +899,10 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
         type="button"
         role="menuitem"
         className={styles.menuItem}
-        onClick={() => setPopover({ deckId: deck.deck_id, kind: "options" })}
+        onClick={() => {
+          setPopover(null);
+          events.emit("deck.optionsRequested", { deckId: deck.deck_id });
+        }}
       >
         Options
       </button>

@@ -24,11 +24,14 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
 )
 from fsrs_cards_api.modules.content.ports import (
     CardDefinitionRepository,
+    CardSuspensionRepository,
     DeckRepository,
     GroupRepository,
     NoteOptionRepository,
     NoteRepository,
     NoteTypeRepository,
+    PresetOptimizationRepository,
+    PresetOptionsRepository,
     PriorityRepository,
     TagRepository,
     WeightProfileRepository,
@@ -36,11 +39,14 @@ from fsrs_cards_api.modules.content.ports import (
 
 from .repositories import (
     SqlCardDefinitionRepository,
+    SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlGroupRepository,
     SqlNoteOptionRepository,
     SqlNoteRepository,
     SqlNoteTypeRepository,
+    SqlPresetOptimizationRepository,
+    SqlPresetOptionsRepository,
     SqlPriorityRepository,
     SqlTagRepository,
     SqlWeightProfileRepository,
@@ -63,6 +69,15 @@ class SqlContentUnitOfWork:
         self.priorities: PriorityRepository = SqlPriorityRepository(self._session)
         self.groups: GroupRepository = SqlGroupRepository(self._session)
         self.weight_profiles: WeightProfileRepository = SqlWeightProfileRepository(
+            self._session
+        )
+        self.optimizations: PresetOptimizationRepository = (
+            SqlPresetOptimizationRepository(self._session)
+        )
+        self.preset_options: PresetOptionsRepository = SqlPresetOptionsRepository(
+            self._session
+        )
+        self.suspensions: CardSuspensionRepository = SqlCardSuspensionRepository(
             self._session
         )
 

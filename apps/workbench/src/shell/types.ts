@@ -16,6 +16,7 @@ export const PANEL_TYPES = [
   "planner",
   "transfer",
   "deck-summary",
+  "deck-options",
 ] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
@@ -66,6 +67,11 @@ export interface DeckSummaryPanelConfig {
   readonly deckId?: string | null;
 }
 
+export interface DeckOptionsPanelConfig {
+  readonly kind?: "deck-options";
+  readonly deckId?: string | null;
+}
+
 export type PanelInstance = {
   id: string;
   title: string;
@@ -81,6 +87,7 @@ export type PanelInstance = {
   | { type: "planner"; config: PlannerPanelConfig }
   | { type: "transfer"; config: TransferPanelConfig }
   | { type: "deck-summary"; config: DeckSummaryPanelConfig }
+  | { type: "deck-options"; config: DeckOptionsPanelConfig }
 );
 
 export interface PanelServices {

@@ -123,10 +123,14 @@ rows, not per-user rows, so custom note types can be added later without a schem
 |---|---|
 | Note types | `note_types`, `note_type_fields`, `card_templates` (render spec JSON). |
 | Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
-| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
+| Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
+| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, and the five display-order values). Migration `0010_preset_options_and_suspensions`. |
+| Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
+| Deck priority | `decks.priority_weight` (0–100, default 50); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight`. |
 
 Rules enforced by the module:
 
@@ -296,7 +300,7 @@ observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and 
 **8**. Each downgrade drops its tables/columns and restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head` in tests and
 against the development library. The packaged desktop sidecar also migrates on startup and refuses a
-library newer than `EXPECTED_SCHEMA_VERSION` (currently 8); that constant must be bumped with
+library newer than `EXPECTED_SCHEMA_VERSION` (currently 11); that constant must be bumped with
 each schema version.
 
 ## PostgreSQL portability

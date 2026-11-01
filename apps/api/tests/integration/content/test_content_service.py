@@ -741,3 +741,69 @@ def test_preset_default_version_is_zero(content: ContentService, user: UserId) -
     preset = content.list_presets(user)[0]
     assert isinstance(preset, SchedulingPreset)
     assert preset.version == 0
+
+
+def test_optimizing_a_preset_without_history_is_skipped(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    preset = content.list_presets(user)[0]
+    outcome = content.optimize_preset(user, preset.id)
+    assert outcome.status == "skipped"
+    assert outcome.review_count == 0
+    assert outcome.reason is not None
+    status = content.optimization_overview(user)[0]
+    assert status.preset_id == preset.id
+    assert status.state == "insufficient"
+    assert status.recommended is False
+
+
+def test_preset_options_round_trip(content: ContentService, user: UserId) -> None:
+    preset = content.list_presets(user)[0]
+    options = content.get_preset_options(user, preset.id)
+    assert options.version == 0
+    assert options.leech_threshold == 8
+    updated = content.update_preset_options(
+        user,
+        preset.id,
+        expected_version=0,
+        leech_threshold=3,
+        leech_action="suspend",
+        show_timer=True,
+    )
+    assert updated.version == 1
+    assert updated.leech_threshold == 3
+    assert updated.leech_action == "suspend"
+    assert updated.show_timer is True
+    assert content.get_preset_options(user, preset.id).version == 1
+
+
+def test_leech_action_tags_or_suspends_the_card(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    preset_id = note.cards[0].card.preset_id
+    content.update_preset_options(
+        user,
+        preset_id,
+        expected_version=0,
+        leech_threshold=1,
+        leech_action="tag",
+    )
+    assert content.apply_leech_action(user, card_id, lapses=1) == "tag"
+    assert "leech" in content.get_note(user, note.note.id).note.tags
+    assert content.is_card_suspended(user, card_id) is False
+
+    content.update_preset_options(
+        user,
+        preset_id,
+        expected_version=1,
+        leech_action="suspend",
+    )
+    assert content.apply_leech_action(user, card_id, lapses=1) == "suspend"
+    assert content.is_card_suspended(user, card_id) is True
+    assert card_id in content.suspended_card_ids(user, [card_id])
+    content.unsuspend_card(user, card_id)
+    assert content.is_card_suspended(user, card_id) is False

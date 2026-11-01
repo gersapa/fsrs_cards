@@ -1,4 +1,5 @@
 import type {
+  PresetOptionsOut,
   PresentationOut,
   PreviewOut,
   ReviewLogOut,
@@ -10,6 +11,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./ReviewPanel.module.css";
+
+const STATS_OPEN_KEY = "fsrs-cards.review.stats-open.v1";
+
+function readStatsOpen(): boolean {
+  try {
+    return localStorage.getItem(STATS_OPEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function persistStatsOpen(open: boolean): void {
+  try {
+    localStorage.setItem(STATS_OPEN_KEY, open ? "true" : "false");
+  } catch {
+    // Blocked storage must not break the review.
+  }
+}
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
 const RATING_LABELS: Record<number, string> = {
@@ -46,6 +65,11 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
   const [revealed, setRevealed] = useState(false);
+  const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [reminder, setReminder] = useState<string | null>(null);
+  const shownAtRef = useRef(0);
+  const frozenMsRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +77,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [aheadTarget, setAheadTarget] = useState("");
   const [aheadBusy, setAheadBusy] = useState(false);
   const [aheadError, setAheadError] = useState<string | null>(null);
-  const [statsOpen, setStatsOpen] = useState(true);
+  const [statsOpen, setStatsOpen] = useState(readStatsOpen);
   const servedCardRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
@@ -99,12 +123,20 @@ export function ReviewPanel({ instance }: PanelProps) {
       setHistory([]);
       servedCardRef.current = null;
       shownKeyRef.current = null;
+      shownAtRef.current = 0;
+      frozenMsRef.current = null;
+      setElapsedMs(0);
+      setReminder(null);
       return;
     }
     if (shownKeyRef.current !== displayKey) {
       shownKeyRef.current = displayKey;
       setRevealed(false);
       setPresentation(null);
+      shownAtRef.current = Date.now();
+      frozenMsRef.current = null;
+      setElapsedMs(0);
+      setReminder(null);
     }
     let mounted = true;
     if (isMultipleChoice && state) {
@@ -149,6 +181,77 @@ export function ReviewPanel({ instance }: PanelProps) {
     };
   }, [cardId, client, displayKey, isMultipleChoice, state]);
 
+  const presetId = item?.preset_id ?? null;
+  useEffect(() => {
+    if (!presetId) {
+      setPresetOptions(null);
+      return;
+    }
+    let active = true;
+    void client
+      .getPresetOptions(presetId)
+      .then((options) => {
+        if (active) {
+          setPresetOptions(options);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPresetOptions(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, presetId]);
+
+  useEffect(() => {
+    if (
+      !presetOptions?.show_timer ||
+      !item ||
+      frozenMsRef.current !== null
+    ) {
+      return;
+    }
+    const update = () =>
+      setElapsedMs(
+        Math.max(0, Date.now() - (shownAtRef.current || Date.now())),
+      );
+    update();
+    const handle = window.setInterval(update, 250);
+    return () => window.clearInterval(handle);
+  }, [item, presetOptions?.show_timer, revealed]);
+
+  useEffect(() => {
+    if (
+      revealed &&
+      presetOptions?.stop_timer_on_answer &&
+      frozenMsRef.current === null &&
+      shownAtRef.current > 0
+    ) {
+      frozenMsRef.current = Date.now() - shownAtRef.current;
+      setElapsedMs(frozenMsRef.current);
+    }
+  }, [presetOptions?.stop_timer_on_answer, revealed]);
+
+  useEffect(() => {
+    if (!item || !presetOptions || revealed) {
+      return;
+    }
+    const seconds = presetOptions.auto_advance_question_seconds;
+    if (seconds <= 0) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      if (presetOptions.auto_advance_question_action === "show_reminder") {
+        setReminder("Reminder: reveal the answer when you are ready.");
+      } else {
+        setRevealed(true);
+      }
+    }, seconds * 1000);
+    return () => window.clearTimeout(handle);
+  }, [item, presetOptions, revealed]);
+
   async function chooseOption(optionId: string) {
     if (!presentation || presentation.answered_at !== null) {
       return;
@@ -172,6 +275,12 @@ export function ReviewPanel({ instance }: PanelProps) {
     if (!state || !item) {
       return;
     }
+    const elapsed =
+      frozenMsRef.current ??
+      (shownAtRef.current > 0 ? Date.now() - shownAtRef.current : 0);
+    const maxSeconds = presetOptions?.max_answer_seconds ?? 0;
+    const durationMs =
+      maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
     setBusy(true);
     setError(null);
     try {
@@ -180,6 +289,7 @@ export function ReviewPanel({ instance }: PanelProps) {
         card_id: item.card_id,
         rating,
         expected_version: undefined,
+        duration_ms: Math.max(0, Math.round(durationMs)),
         ...(isMultipleChoice && presentation !== null
           ? { presentation_id: presentation.presentation_id }
           : {}),
@@ -199,6 +309,32 @@ export function ReviewPanel({ instance }: PanelProps) {
       setBusy(false);
     }
   }
+
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+
+  useEffect(() => {
+    if (!item || !presetOptions || !revealed) {
+      return;
+    }
+    const seconds = presetOptions.auto_advance_answer_seconds;
+    if (seconds <= 0) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      const action = presetOptions.auto_advance_answer_action;
+      if (action === "answer_again") {
+        void submitRef.current(1);
+      } else if (action === "answer_hard") {
+        void submitRef.current(2);
+      } else if (action === "answer_good") {
+        void submitRef.current(3);
+      } else {
+        setReminder("Reminder: rate this card when you are ready.");
+      }
+    }, seconds * 1000);
+    return () => window.clearTimeout(handle);
+  }, [item, presetOptions, revealed]);
 
   async function skip() {
     if (!item) {
@@ -394,7 +530,12 @@ export function ReviewPanel({ instance }: PanelProps) {
             className={`${styles.ghost} ${statsOpen ? styles.statsActive : ""}`}
             type="button"
             aria-pressed={statsOpen}
-            onClick={() => setStatsOpen((open) => !open)}
+            onClick={() =>
+              setStatsOpen((open) => {
+                persistStatsOpen(!open);
+                return !open;
+              })
+            }
           >
             Stats
           </button>
@@ -404,6 +545,15 @@ export function ReviewPanel({ instance }: PanelProps) {
       {error ? (
         <p className={styles.error} role="alert">
           {error}
+        </p>
+      ) : null}
+      {reminder ? <p className={styles.warning}>{reminder}</p> : null}
+      {presetOptions?.show_timer ? (
+        <p className={styles.muted}>
+          Time: {(elapsedMs / 1000).toFixed(1)}s
+          {presetOptions.max_answer_seconds > 0
+            ? ` / ${presetOptions.max_answer_seconds}s`
+            : ""}
         </p>
       ) : null}
 

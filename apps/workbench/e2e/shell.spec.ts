@@ -522,7 +522,7 @@ test("creating a note requires an explicit deck", async ({ page }) => {
   await expect(notes.getByText(front)).toBeVisible();
 });
 
-test("a deck row highlights without opening notes and its cog toggles columns", async ({
+test("a deck row highlights without opening notes and its cog opens deck options", async ({
   page,
 }) => {
   await page.goto("/");
@@ -561,19 +561,21 @@ test("a deck row highlights without opening notes and its cog toggles columns", 
   }
 
   await menu.getByRole("menuitem", { name: "Options" }).click();
-  const options = sidebar.getByRole("dialog", { name: "Deck options for Default" });
-  await options.getByRole("checkbox", { name: "Learn" }).uncheck();
-  await options.getByRole("checkbox", { name: "Due" }).uncheck();
-  await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
-  await expect(header.getByText("Due", { exact: true })).toHaveCount(0);
+  const options = page.getByTestId("deck-options-panel");
+  await expect(options).toBeVisible();
+  await expect(options.getByRole("heading", { name: "Options for Default" })).toBeVisible();
+  await expect(options.getByLabel("Preset", { exact: true })).toBeVisible();
+  const newPerDay = options.getByLabel("New cards/day");
+  await newPerDay.fill("25");
+  await options.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(options.getByText(/Saved/)).toBeVisible();
+  await expect(newPerDay).toHaveValue("25");
+  await newPerDay.fill("20");
+  await options.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(newPerDay).toHaveValue("20");
 
   await page.reload();
   const reloadedSidebar = page.getByTestId("contextual-sidebar");
-  const reloadedHeader = reloadedSidebar.getByTestId("deck-table-header");
-  await expect(reloadedHeader.getByText("New", { exact: true })).toBeVisible();
-  await expect(reloadedHeader.getByText("Learn", { exact: true })).toHaveCount(0);
-  await expect(reloadedHeader.getByText("Due", { exact: true })).toHaveCount(0);
-
   await reloadedSidebar.getByRole("button", { name: "Default", exact: true }).click();
   const reloadedRow = reloadedSidebar.locator("[data-deck-row]").filter({
     has: page.getByRole("button", { name: "Default", exact: true }),
@@ -583,20 +585,40 @@ test("a deck row highlights without opening notes and its cog toggles columns", 
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
   await expect(page.locator(".dv-tab", { hasText: "Notes" })).toHaveCount(0);
+});
 
-  await reloadedRow.hover();
-  await reloadedRow.getByRole("button", { name: "Deck actions for Default" }).click();
-  await reloadedSidebar
-    .getByRole("menu", { name: "Actions for Default" })
-    .getByRole("menuitem", { name: "Options" })
-    .click();
-  const reloadedOptions = reloadedSidebar.getByRole("dialog", {
-    name: "Deck options for Default",
+test("the rename deck dialog edits the deck name", async ({ page }) => {
+  const original = `Rename me ${Date.now()}`;
+  const renamed = `${original} renamed`;
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await sidebar.getByRole("menuitem", { name: "New deck" }).click();
+  const create = page.getByRole("dialog", { name: "Create Deck" });
+  await create.getByLabel("New deck name:").fill(original);
+  await create.getByRole("button", { name: "OK" }).click();
+
+  const row = sidebar.locator("[data-deck-row]").filter({
+    has: page.getByRole("button", { name: original, exact: true }),
   });
-  await reloadedOptions.getByRole("checkbox", { name: "Learn" }).check();
-  await reloadedOptions.getByRole("checkbox", { name: "Due" }).check();
-  await expect(reloadedHeader.getByText("Learn", { exact: true })).toBeVisible();
-  await expect(reloadedHeader.getByText("Due", { exact: true })).toBeVisible();
+  await row.hover();
+  await row.getByRole("button", { name: `Deck actions for ${original}` }).click();
+  await sidebar
+    .getByRole("menu", { name: `Actions for ${original}` })
+    .getByRole("menuitem", { name: "Rename" })
+    .click();
+
+  const dialog = page.getByRole("dialog", { name: "Rename Deck" });
+  const input = dialog.getByLabel("Deck name:");
+  await expect(input).toHaveValue(original);
+  await input.fill(renamed);
+  await dialog.getByRole("button", { name: "OK" }).click();
+
+  await expect(
+    sidebar.getByRole("button", { name: renamed, exact: true }),
+  ).toBeVisible();
 });
 
 test("the decks header menu creates a deck path", async ({ page }) => {
@@ -718,7 +740,11 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   await expect(page.getByText(question)).toBeVisible();
   const reviewPanel = page.getByTestId("review-panel");
   const statsToggle = reviewPanel.getByRole("button", { name: "Stats" });
+  await expect(statsToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(reviewPanel.getByText("Preview", { exact: true })).toHaveCount(0);
+  await statsToggle.click();
   await expect(statsToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewPanel.getByText("Preview", { exact: true })).toBeVisible();
   await statsToggle.click();
   await expect(statsToggle).toHaveAttribute("aria-pressed", "false");
   await expect(reviewPanel.getByText("Preview", { exact: true })).toHaveCount(0);

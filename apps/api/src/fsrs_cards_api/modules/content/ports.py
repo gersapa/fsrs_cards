@@ -28,6 +28,8 @@ from .models import (
     Note,
     NoteOption,
     NoteType,
+    PresetOptimization,
+    PresetOptions,
     PriorityLabel,
     TagSummary,
     WeightProfile,
@@ -231,6 +233,54 @@ class WeightProfileRepository(Protocol):
     def delete(self, user_id: UserId, profile_id: UUID) -> None: ...
 
 
+class PresetOptimizationRepository(Protocol):
+    def latest(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptimization | None: ...
+
+    def latest_for_user(self, user_id: UserId) -> Sequence[PresetOptimization]: ...
+
+    def review_stats(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> tuple[int, int]: ...
+
+    def add(self, user_id: UserId, optimization: PresetOptimization) -> None: ...
+
+
+class PresetOptionsRepository(Protocol):
+    def get(self, user_id: UserId, preset_id: UUID) -> PresetOptions | None: ...
+
+    def add(self, user_id: UserId, options: PresetOptions) -> None: ...
+
+    def save(self, user_id: UserId, options: PresetOptions) -> PresetOptions: ...
+
+
+class CardSuspensionRepository(Protocol):
+    def is_suspended(self, user_id: UserId, card_id: UUID) -> bool: ...
+
+    def suspended_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+    ) -> set[UUID]: ...
+
+    def suspend(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        reason: str,
+        now: datetime,
+        note: str | None = None,
+    ) -> None: ...
+
+    def unsuspend(self, user_id: UserId, card_id: UUID) -> None: ...
+
+
 class ContentUnitOfWork(Protocol):
     note_types: NoteTypeRepository
     decks: DeckRepository
@@ -241,6 +291,9 @@ class ContentUnitOfWork(Protocol):
     priorities: PriorityRepository
     groups: GroupRepository
     weight_profiles: WeightProfileRepository
+    optimizations: PresetOptimizationRepository
+    preset_options: PresetOptionsRepository
+    suspensions: CardSuspensionRepository
 
     cards: CardRepository
     presets: PresetRepository

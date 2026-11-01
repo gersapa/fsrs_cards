@@ -1,0 +1,258 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 16px clamp(16px, 2.5vw, 28px);
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.topbar {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 0;
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.presetBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.presetBar select,
+.presetBar input,
+.card input,
+.card select {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.presetBar select {
+  min-width: 220px;
+}
+
+.presetBar > button,
+.menuList button,
+.actions button {
+  padding: 7px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.presetBar > button:hover,
+.menuList button:hover,
+.actions button:hover {
+  background: var(--surface-3);
+}
+
+.presetBar button:disabled,
+.menuList button:disabled,
+.actions button:disabled,
+.card input:disabled,
+.card select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu summary {
+  padding: 7px 10px;
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menuList {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  max-width: 900px;
+}
+
+.card {
+  padding: 14px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.card h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.row input,
+.row select {
+  width: min(320px, 55%);
+}
+
+.checkRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.percentInput {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: min(320px, 55%);
+}
+
+.percentInput input {
+  width: 100%;
+}
+
+.scopeTabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.scopeTabs button {
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+
+.scopeTabs button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.scopeActive {
+  color: var(--text-primary) !important;
+  border-bottom-color: var(--accent) !important;
+}
+
+.parameters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  font-size: 12px;
+}
+
+.parameters code {
+  padding: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.optimization {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  margin: 8px 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.message {
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--success);
+  border: 1px solid var(--success);
+  border-radius: var(--radius-sm);
+}
+
+.error {
+  padding: 8px 10px;
+  margin: 0;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.hint {
+  padding: 16px;
+  color: var(--text-muted);
+}

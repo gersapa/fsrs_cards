@@ -49,9 +49,12 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "revision_capacity_observations",
             "revision_plan_adjustments",
             "api_tokens",
+            "preset_optimizations",
+            "preset_options",
+            "card_suspensions",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (8, "0.1.0")
+        assert row == (11, "0.1.0")
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }

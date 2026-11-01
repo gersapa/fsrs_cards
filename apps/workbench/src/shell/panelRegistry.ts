@@ -1,4 +1,5 @@
 import { BrowserPanel } from "../panels/browser/BrowserPanel";
+import { DeckOptionsPanel } from "../panels/deckOptions/DeckOptionsPanel";
 import { DeckSummaryPanel } from "../panels/deckSummary/DeckSummaryPanel";
 import { HistoryPanel } from "../panels/history/HistoryPanel";
 import { NotesPanel } from "../panels/notes/NotesPanel";
@@ -82,6 +83,12 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     title: "Deck Summary",
     defaultConfig: { kind: "deck-summary" },
     component: DeckSummaryPanel,
+  },
+  "deck-options": {
+    type: "deck-options",
+    title: "Deck Options",
+    defaultConfig: { kind: "deck-options" },
+    component: DeckOptionsPanel,
   },
 };
 

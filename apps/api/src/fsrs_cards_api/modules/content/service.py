@@ -7,10 +7,11 @@ that represent them.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from fsrs_core.application.effective_config import EffectiveConfigResolver
@@ -26,6 +27,13 @@ from fsrs_core.kernel.errors import (
     SettingsNotFound,
 )
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
+
+from fsrs_cards_api.infrastructure.fsrs_adapter.optimizer import (
+    MIN_OPTIMIZATION_REVIEWS,
+    RECOMMENDED_OPTIMIZATION_REVIEWS,
+    InsufficientReviewHistory,
+    optimize_parameters,
+)
 
 from .errors import (
     CardDefinitionNotFound,
@@ -64,6 +72,10 @@ from .models import (
     NotePage,
     NoteType,
     NoteView,
+    PresetOptimization,
+    PresetOptimizationOutcome,
+    PresetOptimizationStatus,
+    PresetOptions,
     PriorityLabel,
     TagSummary,
     UpdateNoteCommand,
@@ -210,6 +222,7 @@ class ContentService:
         preset_id: UUID,
         parent_id: UUID | None = None,
         retention_override: float | None = None,
+        priority_weight: int = 50,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -229,6 +242,7 @@ class ContentService:
                 name=name,
                 preset_id=preset_id,
                 retention_override=retention_override,
+                priority_weight=priority_weight,
                 position=resolved_position,
                 created_at=now,
                 updated_at=now,
@@ -248,6 +262,7 @@ class ContentService:
         change_parent: bool = False,
         retention_override: float | None = None,
         change_retention: bool = False,
+        priority_weight: int | None = None,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -272,6 +287,11 @@ class ContentService:
                 parent_id=parent_id if change_parent else deck.parent_id,
                 retention_override=(
                     retention_override if change_retention else deck.retention_override
+                ),
+                priority_weight=(
+                    priority_weight
+                    if priority_weight is not None
+                    else deck.priority_weight
                 ),
                 position=position if position is not None else deck.position,
                 updated_at=now,
@@ -896,6 +916,44 @@ class ContentService:
                 source=config.retention_source.value,
             )
 
+    def card_branch_weights(
+        self,
+        user_id: UserId,
+        root_deck_id: UUID,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, int]:
+        """Return the first-level branch weight under ``root_deck_id`` per card.
+
+        Cards directly in the root, or outside its subtree, get the neutral 50.
+        The selected deck's own weight is deliberately not used.
+        """
+
+        with self._uow() as uow:
+            deck_map = uow.card_definitions.card_deck_map(
+                user_id,
+                [CardId(card_id) for card_id in card_ids],
+            )
+            decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
+            result: dict[UUID, int] = {}
+            for card_id, deck_id in deck_map.items():
+                current: UUID | None = deck_id
+                weight = 50
+                seen: set[UUID] = set()
+                while current is not None and current not in seen:
+                    seen.add(current)
+                    deck = decks.get(current)
+                    if deck is None:
+                        break
+                    if deck.parent_id == root_deck_id:
+                        weight = deck.priority_weight
+                        break
+                    if deck.id == root_deck_id:
+                        weight = 50
+                        break
+                    current = deck.parent_id
+                result[card_id] = weight
+            return result
+
     def deck_retention_override(self, user_id: UserId, card_id: UUID) -> float | None:
         context = self.card_contexts(user_id, (CardId(card_id),)).get(CardId(card_id))
         return context.deck_retention_override if context is not None else None
@@ -1220,6 +1278,286 @@ class ContentService:
                 expected_version=preset.version,
             )
             uow.commit()
+
+    def optimization_status(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimization]:
+        with self._uow() as uow:
+            return tuple(uow.optimizations.latest_for_user(user_id))
+
+    def optimization_overview(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimizationStatus]:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            presets = tuple(uow.presets.list_for_user(user_id))
+            latest = {
+                PresetId(optimization.preset_id): optimization
+                for optimization in uow.optimizations.latest_for_user(user_id)
+            }
+            statuses: list[PresetOptimizationStatus] = []
+            for preset in presets:
+                review_count, card_count = uow.optimizations.review_stats(
+                    user_id,
+                    preset.id,
+                )
+                last = latest.get(preset.id)
+                state: Literal["insufficient", "due", "waiting"]
+                if review_count < MIN_OPTIMIZATION_REVIEWS:
+                    state = "insufficient"
+                elif last is None:
+                    state = "due"
+                elif (
+                    review_count >= last.review_count * 2
+                    and (now - last.created_at).days >= 30
+                ):
+                    state = "due"
+                else:
+                    state = "waiting"
+                statuses.append(
+                    PresetOptimizationStatus(
+                        preset_id=preset.id,
+                        review_count=review_count,
+                        card_count=card_count,
+                        state=state,
+                        recommended=(
+                            review_count >= RECOMMENDED_OPTIMIZATION_REVIEWS
+                        ),
+                        last_optimized_at=(
+                            last.created_at if last is not None else None
+                        ),
+                        last_review_count=(
+                            last.review_count if last is not None else None
+                        ),
+                    )
+                )
+            return tuple(statuses)
+
+    def optimize_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptimizationOutcome:
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            logs = tuple(
+                uow.review_logs.list_for_user(
+                    user_id,
+                    preset_ids=(PresetId(preset_id),),
+                )
+            )
+        if len(logs) < MIN_OPTIMIZATION_REVIEWS:
+            return PresetOptimizationOutcome(
+                preset_id=preset_id,
+                status="skipped",
+                review_count=len(logs),
+                card_count=len({log.card_id for log in logs}),
+                reason=(
+                    f"needs at least {MIN_OPTIMIZATION_REVIEWS} reviews for this preset; "
+                    f"found {len(logs)}"
+                ),
+            )
+        started = time.perf_counter()
+        try:
+            parameters, review_count, card_count = optimize_parameters(
+                logs,
+                preset.scheduler.parameters,
+            )
+        except InsufficientReviewHistory as exc:
+            return PresetOptimizationOutcome(
+                preset_id=preset_id,
+                status="skipped",
+                review_count=len(logs),
+                card_count=len({log.card_id for log in logs}),
+                reason=str(exc),
+            )
+        duration_ms = max(0, int((time.perf_counter() - started) * 1000))
+        now = self._clock.now_utc()
+        scheduler = replace(preset.scheduler, parameters=tuple(parameters))
+        updated = replace(preset, scheduler=scheduler, updated_at=now)
+        optimization = PresetOptimization(
+            id=uuid4(),
+            user_id=user_id,
+            preset_id=preset_id,
+            preset_version_before=preset.version,
+            preset_version_after=preset.version + 1,
+            review_count=review_count,
+            card_count=card_count,
+            duration_ms=duration_ms,
+            parameters=tuple(parameters),
+            previous_parameters=tuple(preset.scheduler.parameters),
+            created_at=now,
+        )
+        with self._uow() as uow:
+            uow.presets.save(
+                user_id,
+                updated,
+                expected_version=preset.version,
+            )
+            uow.optimizations.add(user_id, optimization)
+            uow.commit()
+        return PresetOptimizationOutcome(
+            preset_id=preset_id,
+            status="optimized",
+            review_count=review_count,
+            card_count=card_count,
+            optimization=optimization,
+        )
+
+    def optimize_all_presets(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimizationOutcome]:
+        return tuple(
+            self.optimize_preset(user_id, preset.id)
+            for preset in self.list_presets(user_id)
+        )
+
+    # -- preset options, leeches, and suspension --------------------------
+
+    def get_preset_options(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptions:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            stored = uow.preset_options.get(user_id, preset_id)
+            if stored is not None:
+                return stored
+            return PresetOptions.defaults(user_id, preset_id, now)
+
+    def update_preset_options(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        expected_version: int,
+        **changes: Any,
+    ) -> PresetOptions:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            stored = uow.preset_options.get(user_id, preset_id)
+            current = stored or PresetOptions.defaults(user_id, preset_id, now)
+            if current.version != expected_version:
+                raise ConcurrencyConflict(expected_version, current.version)
+            values = {
+                key: value
+                for key, value in changes.items()
+                if value is not None and key in current.__dataclass_fields__
+            }
+            if stored is None:
+                updated = replace(
+                    current,
+                    **values,
+                    version=1,
+                    updated_at=now,
+                )
+                uow.preset_options.add(user_id, updated)
+            else:
+                updated = replace(current, **values, updated_at=now)
+                updated = uow.preset_options.save(user_id, updated)
+            uow.commit()
+            return updated
+
+    def is_card_suspended(self, user_id: UserId, card_id: UUID) -> bool:
+        with self._uow() as uow:
+            return uow.suspensions.is_suspended(user_id, card_id)
+
+    def suspended_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        with self._uow() as uow:
+            return uow.suspensions.suspended_ids(user_id, card_ids)
+
+    def suspend_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        reason: str = "manual",
+    ) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            uow.suspensions.suspend(
+                user_id,
+                card_id,
+                reason=reason,
+                now=now,
+            )
+            uow.commit()
+
+    def unsuspend_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            uow.suspensions.unsuspend(user_id, card_id)
+            uow.commit()
+
+    def apply_leech_action(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        lapses: int,
+    ) -> str | None:
+        """Apply the preset leech action after a lapse; return the action used."""
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                return None
+            options = uow.preset_options.get(user_id, card.preset_id)
+            if options is None:
+                options = PresetOptions.defaults(user_id, card.preset_id, now)
+            threshold = options.leech_threshold
+            if threshold <= 0 or lapses < threshold:
+                return None
+            interval = max(1, threshold // 2)
+            if lapses != threshold and (lapses - threshold) % interval != 0:
+                return None
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                return None
+            if options.leech_action == "suspend":
+                uow.suspensions.suspend(
+                    user_id,
+                    card_id,
+                    reason="leech",
+                    now=now,
+                )
+                uow.commit()
+                return "suspend"
+            existing = list(uow.tags.list_for_note(user_id, definition.note_id))
+            if "leech" not in existing:
+                ensured = uow.tags.ensure(user_id, (*existing, "leech"), now=now)
+                uow.tags.set_for_note(
+                    user_id,
+                    definition.note_id,
+                    [tag_id for _, tag_id in ensured],
+                )
+            uow.commit()
+            return "tag"
 
     # -- settings ----------------------------------------------------------
 

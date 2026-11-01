@@ -94,6 +94,7 @@ class Deck:
     position: int
     created_at: datetime
     updated_at: datetime
+    priority_weight: int = 50
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -105,6 +106,8 @@ class Deck:
         _validate_retention(self.retention_override)
         if self.position < 0:
             raise InvalidDeck("deck position must be non-negative")
+        if not 0 <= self.priority_weight <= 100:
+            raise InvalidDeck("deck priority weight must be between 0 and 100")
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +236,150 @@ class Group:
         if self.filter_schema_version < 1:
             raise InvalidGroup("filter schema version must be at least 1")
         _validate_retention(self.retention_override)
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimization:
+    """One recorded FSRS parameter optimization for a preset."""
+
+    id: UUID
+    user_id: UserId
+    preset_id: UUID
+    preset_version_before: int
+    preset_version_after: int
+    review_count: int
+    card_count: int
+    duration_ms: int
+    parameters: tuple[float, ...]
+    previous_parameters: tuple[float, ...]
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        if len(self.parameters) != 21 or len(self.previous_parameters) != 21:
+            raise ValueError("optimization records must hold 21 FSRS-6 parameters")
+        if self.review_count < 0 or self.card_count < 0 or self.duration_ms < 0:
+            raise ValueError("optimization counts must be non-negative")
+        if self.preset_version_before < 0 or self.preset_version_after < 0:
+            raise ValueError("optimization preset versions must be non-negative")
+
+
+PresetOptimizationState = Literal["insufficient", "due", "waiting"]
+LeechAction = Literal["tag", "suspend"]
+AutoAdvanceQuestionAction = Literal["show_answer", "show_reminder"]
+AutoAdvanceAnswerAction = Literal[
+    "answer_again", "answer_hard", "answer_good", "show_reminder"
+]
+NewGatherOrder = Literal[
+    "deck",
+    "deck_random_notes",
+    "ascending_position",
+    "descending_position",
+    "random_notes",
+    "random_cards",
+]
+NewSortOrder = Literal[
+    "card_type_order",
+    "order_gathered",
+    "card_type_random",
+    "random_note_card_type",
+    "random",
+]
+NewReviewOrder = Literal["mix", "before", "after"]
+ReviewSortOrder = Literal[
+    "due_random",
+    "due_deck",
+    "deck_due",
+    "ascending_intervals",
+    "descending_intervals",
+    "easy_first",
+    "difficult_first",
+    "ascending_retrievability",
+    "descending_retrievability",
+    "random",
+    "order_added",
+    "latest_added",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptions:
+    user_id: UserId
+    preset_id: UUID
+    version: int
+    leech_threshold: int
+    leech_action: LeechAction
+    max_answer_seconds: int
+    show_timer: bool
+    stop_timer_on_answer: bool
+    auto_advance_question_seconds: float
+    auto_advance_answer_seconds: float
+    auto_advance_question_action: AutoAdvanceQuestionAction
+    auto_advance_answer_action: AutoAdvanceAnswerAction
+    new_gather_order: NewGatherOrder
+    new_sort_order: NewSortOrder
+    new_review_order: NewReviewOrder
+    interday_order: NewReviewOrder
+    review_sort_order: ReviewSortOrder
+    updated_at: datetime
+
+    @classmethod
+    def defaults(cls, user_id: UserId, preset_id: UUID, now: datetime) -> PresetOptions:
+        return cls(
+            user_id=user_id,
+            preset_id=preset_id,
+            version=0,
+            leech_threshold=8,
+            leech_action="tag",
+            max_answer_seconds=60,
+            show_timer=False,
+            stop_timer_on_answer=True,
+            auto_advance_question_seconds=0.0,
+            auto_advance_answer_seconds=0.0,
+            auto_advance_question_action="show_answer",
+            auto_advance_answer_action="answer_good",
+            new_gather_order="random_notes",
+            new_sort_order="order_gathered",
+            new_review_order="after",
+            interday_order="before",
+            review_sort_order="due_random",
+            updated_at=now,
+        )
+
+    def __post_init__(self) -> None:
+        if self.version < 0:
+            raise ValueError("preset option version must be non-negative")
+        if not 0 <= self.leech_threshold <= 100:
+            raise ValueError("leech threshold must be between 0 and 100")
+        if self.max_answer_seconds < 0:
+            raise ValueError("max answer seconds must be non-negative")
+        if (
+            self.auto_advance_question_seconds < 0
+            or self.auto_advance_answer_seconds < 0
+        ):
+            raise ValueError("auto advance seconds must be non-negative")
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimizationStatus:
+    preset_id: UUID
+    review_count: int
+    card_count: int
+    state: PresetOptimizationState
+    recommended: bool
+    last_optimized_at: datetime | None = None
+    last_review_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimizationOutcome:
+    """Result of one optimize attempt, including a skip reason."""
+
+    preset_id: UUID
+    status: Literal["optimized", "skipped"]
+    review_count: int
+    card_count: int
+    reason: str | None = None
+    optimization: PresetOptimization | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,6 +29,7 @@ hiddenimports = (
     + collect_submodules("fsrs_core")
     + collect_submodules("exam_revision")
     + [
+        "fsrs_rs_python",
         "sqlalchemy.dialects.sqlite",
         "sqlalchemy.dialects.sqlite.pysqlite",
         "uvicorn.loops.asyncio",

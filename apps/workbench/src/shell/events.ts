@@ -10,6 +10,7 @@ export interface WorkbenchEventMap {
   "decks.changed": Record<string, never>;
   "deck.selected": { deckId: string };
   "deck.summaryRequested": { deckId: string };
+  "deck.optionsRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
   "review.requested": Record<string, never>;
 }

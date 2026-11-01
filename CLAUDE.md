@@ -21,7 +21,7 @@ Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/expor
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0024 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0027 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -34,7 +34,22 @@ CSV import reports column-count errors. The Decks sidebar is an Anki-style table
 a deck highlights it only (Notes opens from the fixed Notes shortcut), a new note requires
 an explicit deck, and the Create Deck dialog suggests the selected deck's path.
 Double-clicking a deck opens a Deck Summary panel with per-deck New/Learning/Review,
-Mature/Young, Learned/Unseen, total, and an estimated done day, plus Study Now. The
+Mature/Young, Learned/Unseen, total, and an estimated done day, plus Study Now. A deck's
+cog Options opens a Deck Options panel: a shared-preset selector with used-by counts,
+Save, Add/Clone/Rename/Remove preset, Save to all subdecks, and a single-plane page with
+daily limits, learning/relearning steps, desired retention plus a this-deck override,
+maximum interval, fuzzing, and FSRS parameter optimization. Leech threshold/action
+(Tag Only or Suspend), timers, auto advance, and the five display-order values are
+editable; burying, audio, and easy days remain laid out but inactive. Suspend uses
+`card_suspensions` and removes the card from every queue; Tag Only writes a `leech` note
+tag. Deck priority weights (0–100, default 50) multiply card priority by the first-level
+subdeck branch for single-deck scopes; filtered sets spanning decks order by explicit
+card priority only. Rename uses an in-app dialog like Create Deck. Optimization is
+explicit (never automatic), uses the Rust `fsrs-rs-python` optimizer through the fsrs
+adapter, requires 400 reviews (1,000 recommended), is due after a 30-day/count-doubling
+interval, records each run in `preset_optimizations`, and never reschedules cards. The
+schema is version 11. The Review Stats pane defaults closed and remembers the choice in
+this browser profile. The
 secondary sidebar hosts a minimal phone-style assistant chat with a provider dropdown
 (Anthropic, OpenAI, DeepSeek): its ⋯ menu stores one key per provider in this browser
 profile, shows only the last four characters, and calls the selected provider directly
@@ -187,7 +202,7 @@ apps/api/          FastAPI backend
     infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
                        identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
     modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0008)
+  migrations/          Alembic (0001–0011)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
@@ -357,7 +372,7 @@ card-only product.
 - Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
   because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 8).
+  schema version (currently 11).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
   `review_session_items`, and `api_tokens`. Session items are the join point for daily-limit
@@ -445,7 +460,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0024) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0027) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

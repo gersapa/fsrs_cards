@@ -185,6 +185,7 @@ class QueueCandidate:
     card: Card
     category: Literal["learning", "review", "new"]
     priority: int
+    weight: float | None = None
     source_kind: ItemKind = "normal"
 
 

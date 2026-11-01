@@ -15,8 +15,10 @@ from fsrs_core.kernel.ids import CardId
 from .models import QueueCandidate, SessionSettings
 
 
-def _priority(candidate: QueueCandidate) -> int:
-    return candidate.priority
+def _priority(candidate: QueueCandidate) -> float:
+    if candidate.weight is not None:
+        return candidate.weight
+    return float(candidate.priority * 50)
 
 
 def _time_key(candidate: QueueCandidate) -> datetime:
@@ -35,8 +37,8 @@ def strict_key(
     candidate: QueueCandidate,
     *,
     due_first: bool,
-) -> tuple[int, datetime, CardId] | tuple[datetime, int, CardId]:
-    # Priority 5 is most important, so higher values sort first.
+) -> tuple[float, datetime, CardId] | tuple[datetime, float, CardId]:
+    # Higher effective weight sorts first.
     priority_key = -_priority(candidate)
     if due_first:
         return (_time_key(candidate), priority_key, _id_key(candidate))
@@ -47,9 +49,9 @@ def _within_band(
     items: Sequence[QueueCandidate],
     rng: random.Random,
 ) -> list[QueueCandidate]:
-    bands: dict[int, list[QueueCandidate]] = {}
+    bands: dict[float, list[QueueCandidate]] = {}
     for item in items:
-        bands.setdefault(item.priority, []).append(item)
+        bands.setdefault(_priority(item), []).append(item)
     ordered: list[QueueCandidate] = []
     for priority in sorted(bands, reverse=True):
         band = bands[priority]
@@ -102,7 +104,7 @@ def order_candidates(
         (candidate for candidate in candidates if candidate.category == "learning"),
         key=lambda candidate: (
             candidate.card.due,
-            -candidate.priority,
+            -_priority(candidate),
             candidate.card.id,
         ),
     )

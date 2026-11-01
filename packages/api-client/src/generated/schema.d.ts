@@ -175,6 +175,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend Card */
+        post: operations["suspend_card_v1_cards__card_id__suspend_post"];
+        /** Unsuspend Card */
+        delete: operations["unsuspend_card_v1_cards__card_id__suspend_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card Suspension */
+        get: operations["get_card_suspension_v1_cards__card_id__suspension_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/decks": {
         parameters: {
             query?: never;
@@ -611,6 +646,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/presets/optimization-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preset Optimization Status */
+        get: operations["preset_optimization_status_v1_presets_optimization_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/optimizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Preset Optimizations */
+        get: operations["list_preset_optimizations_v1_presets_optimizations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/optimize-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Optimize All Presets */
+        post: operations["optimize_all_presets_v1_presets_optimize_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/presets/{preset_id}": {
         parameters: {
             query?: never;
@@ -627,6 +713,41 @@ export interface paths {
         head?: never;
         /** Update Preset */
         patch: operations["update_preset_v1_presets__preset_id__patch"];
+        trace?: never;
+    };
+    "/v1/presets/{preset_id}/optimize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Optimize Preset */
+        post: operations["optimize_preset_v1_presets__preset_id__optimize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presets/{preset_id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preset Options */
+        get: operations["get_preset_options_v1_presets__preset_id__options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Preset Options */
+        patch: operations["update_preset_options_v1_presets__preset_id__options_patch"];
         trace?: never;
     };
     "/v1/priority-labels": {
@@ -1068,6 +1189,16 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** CardSuspensionOut */
+        CardSuspensionOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Suspended */
+            suspended: boolean;
+        };
         /** CardTemplateOut */
         CardTemplateOut: {
             /** Key */
@@ -1229,6 +1360,11 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
+            /**
+             * Priority Weight
+             * @default 50
+             */
+            priority_weight: number;
             /** Retention Override */
             retention_override?: number | null;
         };
@@ -1265,6 +1401,8 @@ export interface components {
              * Format: uuid
              */
             preset_id: string;
+            /** Priority Weight */
+            priority_weight: number;
             /** Retention Override */
             retention_override: number | null;
             /**
@@ -1283,6 +1421,8 @@ export interface components {
             position?: number | null;
             /** Preset Id */
             preset_id?: string | null;
+            /** Priority Weight */
+            priority_weight?: number | null;
             /** Retention Override */
             retention_override?: number | null;
         };
@@ -1865,6 +2005,182 @@ export interface components {
              */
             reviews_per_day: number;
         };
+        /** PresetOptimizationOut */
+        PresetOptimizationOut: {
+            /** Card Count */
+            card_count: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Optimization Id
+             * Format: uuid
+             */
+            optimization_id: string;
+            /**
+             * Optimized At
+             * Format: date-time
+             */
+            optimized_at: string;
+            /** Parameters */
+            parameters: number[];
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Preset Version After */
+            preset_version_after: number;
+            /** Preset Version Before */
+            preset_version_before: number;
+            /** Previous Parameters */
+            previous_parameters: number[];
+            /** Review Count */
+            review_count: number;
+        };
+        /** PresetOptimizationStatusOut */
+        PresetOptimizationStatusOut: {
+            /** Card Count */
+            card_count: number;
+            /** Last Optimized At */
+            last_optimized_at: string | null;
+            /** Last Review Count */
+            last_review_count: number | null;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Recommended */
+            recommended: boolean;
+            /** Review Count */
+            review_count: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "insufficient" | "due" | "waiting";
+        };
+        /** PresetOptimizeResultOut */
+        PresetOptimizeResultOut: {
+            /** Card Count */
+            card_count: number;
+            optimization?: components["schemas"]["PresetOptimizationOut"] | null;
+            preset?: components["schemas"]["PresetOut"] | null;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Reason */
+            reason?: string | null;
+            /** Review Count */
+            review_count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "optimized" | "skipped";
+        };
+        /** PresetOptionsOut */
+        PresetOptionsOut: {
+            /**
+             * Auto Advance Answer Action
+             * @enum {string}
+             */
+            auto_advance_answer_action: "answer_again" | "answer_hard" | "answer_good" | "show_reminder";
+            /** Auto Advance Answer Seconds */
+            auto_advance_answer_seconds: number;
+            /**
+             * Auto Advance Question Action
+             * @enum {string}
+             */
+            auto_advance_question_action: "show_answer" | "show_reminder";
+            /** Auto Advance Question Seconds */
+            auto_advance_question_seconds: number;
+            /**
+             * Interday Order
+             * @enum {string}
+             */
+            interday_order: "mix" | "before" | "after";
+            /**
+             * Leech Action
+             * @enum {string}
+             */
+            leech_action: "tag" | "suspend";
+            /** Leech Threshold */
+            leech_threshold: number;
+            /** Max Answer Seconds */
+            max_answer_seconds: number;
+            /**
+             * New Gather Order
+             * @enum {string}
+             */
+            new_gather_order: "deck" | "deck_random_notes" | "ascending_position" | "descending_position" | "random_notes" | "random_cards";
+            /**
+             * New Review Order
+             * @enum {string}
+             */
+            new_review_order: "mix" | "before" | "after";
+            /**
+             * New Sort Order
+             * @enum {string}
+             */
+            new_sort_order: "card_type_order" | "order_gathered" | "card_type_random" | "random_note_card_type" | "random";
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /**
+             * Review Sort Order
+             * @enum {string}
+             */
+            review_sort_order: "due_random" | "due_deck" | "deck_due" | "ascending_intervals" | "descending_intervals" | "easy_first" | "difficult_first" | "ascending_retrievability" | "descending_retrievability" | "random" | "order_added" | "latest_added";
+            /** Show Timer */
+            show_timer: boolean;
+            /** Stop Timer On Answer */
+            stop_timer_on_answer: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** PresetOptionsUpdateSchema */
+        PresetOptionsUpdateSchema: {
+            /** Auto Advance Answer Action */
+            auto_advance_answer_action?: ("answer_again" | "answer_hard" | "answer_good" | "show_reminder") | null;
+            /** Auto Advance Answer Seconds */
+            auto_advance_answer_seconds?: number | null;
+            /** Auto Advance Question Action */
+            auto_advance_question_action?: ("show_answer" | "show_reminder") | null;
+            /** Auto Advance Question Seconds */
+            auto_advance_question_seconds?: number | null;
+            /** Interday Order */
+            interday_order?: ("mix" | "before" | "after") | null;
+            /** Leech Action */
+            leech_action?: ("tag" | "suspend") | null;
+            /** Leech Threshold */
+            leech_threshold?: number | null;
+            /** Max Answer Seconds */
+            max_answer_seconds?: number | null;
+            /** New Gather Order */
+            new_gather_order?: ("deck" | "deck_random_notes" | "ascending_position" | "descending_position" | "random_notes" | "random_cards") | null;
+            /** New Review Order */
+            new_review_order?: ("mix" | "before" | "after") | null;
+            /** New Sort Order */
+            new_sort_order?: ("card_type_order" | "order_gathered" | "card_type_random" | "random_note_card_type" | "random") | null;
+            /** Review Sort Order */
+            review_sort_order?: ("due_random" | "due_deck" | "deck_due" | "ascending_intervals" | "descending_intervals" | "easy_first" | "difficult_first" | "ascending_retrievability" | "descending_retrievability" | "random" | "order_added" | "latest_added") | null;
+            /** Show Timer */
+            show_timer?: boolean | null;
+            /** Stop Timer On Answer */
+            stop_timer_on_answer?: boolean | null;
+            /** Version */
+            version: number;
+        };
         /** PresetOut */
         PresetOut: {
             /**
@@ -2196,6 +2512,11 @@ export interface components {
              * Format: date-time
              */
             original_due: string;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
             /** Priority */
             priority: number;
             /** Reps */
@@ -2818,6 +3139,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardRetentionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspend_card_v1_cards__card_id__suspend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsuspend_card_v1_cards__card_id__suspend_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_suspension_v1_cards__card_id__suspension_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardSuspensionOut"];
                 };
             };
             /** @description Validation Error */
@@ -3895,6 +4305,66 @@ export interface operations {
             };
         };
     };
+    preset_optimization_status_v1_presets_optimization_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptimizationStatusOut"][];
+                };
+            };
+        };
+    };
+    list_preset_optimizations_v1_presets_optimizations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptimizationOut"][];
+                };
+            };
+        };
+    };
+    optimize_all_presets_v1_presets_optimize_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptimizeResultOut"][];
+                };
+            };
+        };
+    };
     delete_preset_v1_presets__preset_id__delete: {
         parameters: {
             query?: never;
@@ -3946,6 +4416,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PresetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    optimize_preset_v1_presets__preset_id__optimize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptimizeResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preset_options_v1_presets__preset_id__options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_preset_options_v1_presets__preset_id__options_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetOptionsUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetOptionsOut"];
                 };
             };
             /** @description Validation Error */

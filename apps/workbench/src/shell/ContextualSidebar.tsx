@@ -185,6 +185,32 @@ export function ContextualSidebar({
                       {organizeDecks ? "On" : "Off"}
                     </span>
                   </button>
+                  {(["new", "learn", "due"] as const).map((column) => (
+                    <button
+                      key={column}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={deckColumns[column]}
+                      className={styles.menuItem}
+                      onClick={() =>
+                        onDeckColumnsChange({
+                          ...deckColumns,
+                          [column]: !deckColumns[column],
+                        })
+                      }
+                    >
+                      <span>
+                        {column === "new"
+                          ? "New column"
+                          : column === "learn"
+                            ? "Learn column"
+                            : "Due column"}
+                      </span>
+                      <span className={styles.menuState}>
+                        {deckColumns[column] ? "On" : "Off"}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               ) : null}
             </div>

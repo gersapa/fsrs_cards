@@ -393,6 +393,25 @@
         "title": "CardRetentionOut",
         "type": "object"
       },
+      "CardSuspensionOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "card_id",
+          "suspended"
+        ],
+        "title": "CardSuspensionOut",
+        "type": "object"
+      },
       "CardTemplateOut": {
         "properties": {
           "key": {
@@ -775,6 +794,13 @@
             "title": "Preset Id",
             "type": "string"
           },
+          "priority_weight": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Priority Weight",
+            "type": "integer"
+          },
           "retention_override": {
             "anyOf": [
               {
@@ -857,6 +883,10 @@
             "title": "Preset Id",
             "type": "string"
           },
+          "priority_weight": {
+            "title": "Priority Weight",
+            "type": "integer"
+          },
           "retention_override": {
             "anyOf": [
               {
@@ -880,6 +910,7 @@
           "name",
           "preset_id",
           "retention_override",
+          "priority_weight",
           "position",
           "created_at",
           "updated_at"
@@ -937,6 +968,19 @@
               }
             ],
             "title": "Preset Id"
+          },
+          "priority_weight": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority Weight"
           },
           "retention_override": {
             "anyOf": [
@@ -2463,6 +2507,575 @@
         "title": "PresetCreateSchema",
         "type": "object"
       },
+      "PresetOptimizationOut": {
+        "properties": {
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "optimization_id": {
+            "format": "uuid",
+            "title": "Optimization Id",
+            "type": "string"
+          },
+          "optimized_at": {
+            "format": "date-time",
+            "title": "Optimized At",
+            "type": "string"
+          },
+          "parameters": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Parameters",
+            "type": "array"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "preset_version_after": {
+            "title": "Preset Version After",
+            "type": "integer"
+          },
+          "preset_version_before": {
+            "title": "Preset Version Before",
+            "type": "integer"
+          },
+          "previous_parameters": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Previous Parameters",
+            "type": "array"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "optimization_id",
+          "preset_id",
+          "preset_version_before",
+          "preset_version_after",
+          "review_count",
+          "card_count",
+          "duration_ms",
+          "parameters",
+          "previous_parameters",
+          "optimized_at"
+        ],
+        "title": "PresetOptimizationOut",
+        "type": "object"
+      },
+      "PresetOptimizationStatusOut": {
+        "properties": {
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "last_optimized_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Optimized At"
+          },
+          "last_review_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Review Count"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "boolean"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "insufficient",
+              "due",
+              "waiting"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id",
+          "review_count",
+          "card_count",
+          "state",
+          "recommended",
+          "last_optimized_at",
+          "last_review_count"
+        ],
+        "title": "PresetOptimizationStatusOut",
+        "type": "object"
+      },
+      "PresetOptimizeResultOut": {
+        "properties": {
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "optimization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetOptimizationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PresetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "optimized",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id",
+          "status",
+          "review_count",
+          "card_count"
+        ],
+        "title": "PresetOptimizeResultOut",
+        "type": "object"
+      },
+      "PresetOptionsOut": {
+        "properties": {
+          "auto_advance_answer_action": {
+            "enum": [
+              "answer_again",
+              "answer_hard",
+              "answer_good",
+              "show_reminder"
+            ],
+            "title": "Auto Advance Answer Action",
+            "type": "string"
+          },
+          "auto_advance_answer_seconds": {
+            "title": "Auto Advance Answer Seconds",
+            "type": "number"
+          },
+          "auto_advance_question_action": {
+            "enum": [
+              "show_answer",
+              "show_reminder"
+            ],
+            "title": "Auto Advance Question Action",
+            "type": "string"
+          },
+          "auto_advance_question_seconds": {
+            "title": "Auto Advance Question Seconds",
+            "type": "number"
+          },
+          "interday_order": {
+            "enum": [
+              "mix",
+              "before",
+              "after"
+            ],
+            "title": "Interday Order",
+            "type": "string"
+          },
+          "leech_action": {
+            "enum": [
+              "tag",
+              "suspend"
+            ],
+            "title": "Leech Action",
+            "type": "string"
+          },
+          "leech_threshold": {
+            "title": "Leech Threshold",
+            "type": "integer"
+          },
+          "max_answer_seconds": {
+            "title": "Max Answer Seconds",
+            "type": "integer"
+          },
+          "new_gather_order": {
+            "enum": [
+              "deck",
+              "deck_random_notes",
+              "ascending_position",
+              "descending_position",
+              "random_notes",
+              "random_cards"
+            ],
+            "title": "New Gather Order",
+            "type": "string"
+          },
+          "new_review_order": {
+            "enum": [
+              "mix",
+              "before",
+              "after"
+            ],
+            "title": "New Review Order",
+            "type": "string"
+          },
+          "new_sort_order": {
+            "enum": [
+              "card_type_order",
+              "order_gathered",
+              "card_type_random",
+              "random_note_card_type",
+              "random"
+            ],
+            "title": "New Sort Order",
+            "type": "string"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "review_sort_order": {
+            "enum": [
+              "due_random",
+              "due_deck",
+              "deck_due",
+              "ascending_intervals",
+              "descending_intervals",
+              "easy_first",
+              "difficult_first",
+              "ascending_retrievability",
+              "descending_retrievability",
+              "random",
+              "order_added",
+              "latest_added"
+            ],
+            "title": "Review Sort Order",
+            "type": "string"
+          },
+          "show_timer": {
+            "title": "Show Timer",
+            "type": "boolean"
+          },
+          "stop_timer_on_answer": {
+            "title": "Stop Timer On Answer",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preset_id",
+          "version",
+          "leech_threshold",
+          "leech_action",
+          "max_answer_seconds",
+          "show_timer",
+          "stop_timer_on_answer",
+          "auto_advance_question_seconds",
+          "auto_advance_answer_seconds",
+          "auto_advance_question_action",
+          "auto_advance_answer_action",
+          "new_gather_order",
+          "new_sort_order",
+          "new_review_order",
+          "interday_order",
+          "review_sort_order",
+          "updated_at"
+        ],
+        "title": "PresetOptionsOut",
+        "type": "object"
+      },
+      "PresetOptionsUpdateSchema": {
+        "properties": {
+          "auto_advance_answer_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "answer_again",
+                  "answer_hard",
+                  "answer_good",
+                  "show_reminder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Advance Answer Action"
+          },
+          "auto_advance_answer_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Advance Answer Seconds"
+          },
+          "auto_advance_question_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "show_answer",
+                  "show_reminder"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Advance Question Action"
+          },
+          "auto_advance_question_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Advance Question Seconds"
+          },
+          "interday_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mix",
+                  "before",
+                  "after"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interday Order"
+          },
+          "leech_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tag",
+                  "suspend"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leech Action"
+          },
+          "leech_threshold": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leech Threshold"
+          },
+          "max_answer_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Answer Seconds"
+          },
+          "new_gather_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "deck",
+                  "deck_random_notes",
+                  "ascending_position",
+                  "descending_position",
+                  "random_notes",
+                  "random_cards"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Gather Order"
+          },
+          "new_review_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mix",
+                  "before",
+                  "after"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Review Order"
+          },
+          "new_sort_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "card_type_order",
+                  "order_gathered",
+                  "card_type_random",
+                  "random_note_card_type",
+                  "random"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Sort Order"
+          },
+          "review_sort_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "due_random",
+                  "due_deck",
+                  "deck_due",
+                  "ascending_intervals",
+                  "descending_intervals",
+                  "easy_first",
+                  "difficult_first",
+                  "ascending_retrievability",
+                  "descending_retrievability",
+                  "random",
+                  "order_added",
+                  "latest_added"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Sort Order"
+          },
+          "show_timer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Timer"
+          },
+          "stop_timer_on_answer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Timer On Answer"
+          },
+          "version": {
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "PresetOptionsUpdateSchema",
+        "type": "object"
+      },
       "PresetOut": {
         "properties": {
           "created_at": {
@@ -3301,6 +3914,11 @@
             "title": "Original Due",
             "type": "string"
           },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
           "priority": {
             "title": "Priority",
             "type": "integer"
@@ -3336,6 +3954,7 @@
         "required": [
           "item_id",
           "card_id",
+          "preset_id",
           "ordinal",
           "source_kind",
           "status",
@@ -4617,6 +5236,134 @@
           }
         ],
         "summary": "Get Card Retention",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/suspend": {
+      "delete": {
+        "operationId": "unsuspend_card_v1_cards__card_id__suspend_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Unsuspend Card",
+        "tags": [
+          "content"
+        ]
+      },
+      "post": {
+        "operationId": "suspend_card_v1_cards__card_id__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Suspend Card",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/suspension": {
+      "get": {
+        "operationId": "get_card_suspension_v1_cards__card_id__suspension_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardSuspensionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Card Suspension",
         "tags": [
           "content"
         ]
@@ -6241,6 +6988,96 @@
         ]
       }
     },
+    "/v1/presets/optimization-status": {
+      "get": {
+        "operationId": "preset_optimization_status_v1_presets_optimization_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetOptimizationStatusOut"
+                  },
+                  "title": "Response Preset Optimization Status V1 Presets Optimization Status Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Preset Optimization Status",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/presets/optimizations": {
+      "get": {
+        "operationId": "list_preset_optimizations_v1_presets_optimizations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetOptimizationOut"
+                  },
+                  "title": "Response List Preset Optimizations V1 Presets Optimizations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Preset Optimizations",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/presets/optimize-all": {
+      "post": {
+        "operationId": "optimize_all_presets_v1_presets_optimize_all_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetOptimizeResultOut"
+                  },
+                  "title": "Response Optimize All Presets V1 Presets Optimize All Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Optimize All Presets",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/presets/{preset_id}": {
       "delete": {
         "operationId": "delete_preset_v1_presets__preset_id__delete",
@@ -6333,6 +7170,158 @@
           }
         ],
         "summary": "Update Preset",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/optimize": {
+      "post": {
+        "operationId": "optimize_preset_v1_presets__preset_id__optimize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetOptimizeResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Optimize Preset",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/presets/{preset_id}/options": {
+      "get": {
+        "operationId": "get_preset_options_v1_presets__preset_id__options_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Preset Options",
+        "tags": [
+          "content"
+        ]
+      },
+      "patch": {
+        "operationId": "update_preset_options_v1_presets__preset_id__options_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetOptionsUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Preset Options",
         "tags": [
           "content"
         ]

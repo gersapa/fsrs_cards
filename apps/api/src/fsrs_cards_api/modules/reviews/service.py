@@ -12,7 +12,7 @@ from fsrs_core.application.stats_service import StatsService
 from fsrs_core.domain.dto import ReviewPreview
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
-from fsrs_core.kernel.enums import Rating
+from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
@@ -202,6 +202,15 @@ class ReviewSubmissionService:
                 )
             except Exception:  # noqa: BLE001 - never fail a committed review
                 logger.exception("Plan staleness check failed after review")
+        if result.log.rating is Rating.AGAIN and result.log.state_before is State.REVIEW:
+            try:
+                self._content.apply_leech_action(
+                    user_id,
+                    command.card_id,
+                    lapses=result.card.lapses,
+                )
+            except Exception:  # noqa: BLE001 - never fail a committed review
+                logger.exception("Leech action failed after review")
         state = self._sessions.get_session_state(user_id, command.session_id)
         return ReviewSubmission(result=result, state=state)
 

@@ -21,6 +21,7 @@ function deck(
     name,
     preset_id: "preset-1",
     retention_override: null,
+    priority_weight: 50,
     position,
     created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z",

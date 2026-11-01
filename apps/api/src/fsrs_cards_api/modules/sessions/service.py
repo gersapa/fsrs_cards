@@ -81,6 +81,19 @@ class SessionService:
         scope_ids = set(
             self._content.scope_card_ids(user_id, scope.to_card_filter())
         )
+        suspended_ids = self._content.suspended_card_ids(user_id, tuple(scope_ids))
+        branch_weights: dict[UUID, int] = {}
+        if (
+            len(scope.deck_ids) == 1
+            and scope.tag is None
+            and scope.group_id is None
+            and not scope.card_ids
+        ):
+            branch_weights = self._content.card_branch_weights(
+                user_id,
+                scope.deck_ids[0],
+                tuple(scope_ids),
+            )
         with self._uow() as uow:
             user_settings = uow.settings.get(user_id)
             if user_settings is None:
@@ -121,7 +134,7 @@ class SessionService:
                             priority=uow.priorities.get(user_id, card.id),
                         )
                         for card in learning
-                        if card.id in scope_ids
+                        if card.id in scope_ids and card.id not in suspended_ids
                     )
 
                     if review_cap > 0:
@@ -132,9 +145,12 @@ class SessionService:
                             preset_id=preset.id,
                             limit=_QUEUE_FETCH_LIMIT,
                         )
-                        selected = [card for card in reviews if card.id in scope_ids][
-                            :review_cap
-                        ]
+                        selected = [
+                            card
+                            for card in reviews
+                            if card.id in scope_ids
+                            and card.id not in suspended_ids
+                        ][:review_cap]
                         candidates.extend(
                             QueueCandidate(
                                 card=card,
@@ -151,7 +167,10 @@ class SessionService:
                             limit=_QUEUE_FETCH_LIMIT,
                         )
                         selected_new = [
-                            card for card in new_cards if card.id in scope_ids
+                            card
+                            for card in new_cards
+                            if card.id in scope_ids
+                            and card.id not in suspended_ids
                         ][:new_cap]
                         candidates.extend(
                             QueueCandidate(
@@ -177,6 +196,7 @@ class SessionService:
                     card
                     for card in scope_cards
                     if card.id not in selected_ids
+                    and card.id not in suspended_ids
                     and ahead_eligible(card, now, horizon_end)
                 ]
                 ahead_candidates = order_ahead(
@@ -195,7 +215,20 @@ class SessionService:
                 )
                 if ahead_target_count is not None:
                     ahead_candidates = ahead_candidates[:ahead_target_count]
-            return candidates, ahead_candidates, day
+            def weighted(candidate: QueueCandidate) -> QueueCandidate:
+                return replace(
+                    candidate,
+                    weight=float(
+                        candidate.priority
+                        * branch_weights.get(candidate.card.id, 50)
+                    ),
+                )
+
+            return (
+                [weighted(candidate) for candidate in candidates],
+                [weighted(candidate) for candidate in ahead_candidates],
+                day,
+            )
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -492,6 +525,10 @@ class SessionService:
             for deck_id in positive
         }
 
+        suspended_ids = self._content.suspended_card_ids(
+            user_id,
+            tuple(set().union(*bucket_scope.values())) if bucket_scope else (),
+        )
         with self._uow() as uow:
             user_settings = uow.settings.get(user_id)
             if user_settings is None:
@@ -530,6 +567,8 @@ class SessionService:
                     limit=_QUEUE_FETCH_LIMIT,
                 )
                 for card in reviews:
+                    if card.id in suspended_ids:
+                        continue
                     bucket_id = bucket_for(card)
                     if bucket_id is not None:
                         due_by_bucket[bucket_id].setdefault(preset.id, []).append(card)
@@ -541,6 +580,8 @@ class SessionService:
                     limit=_QUEUE_FETCH_LIMIT,
                 )
                 for card in learning:
+                    if card.id in suspended_ids:
+                        continue
                     bucket_id = bucket_for(card)
                     if bucket_id is not None:
                         learning_by_bucket[bucket_id].append(card)

@@ -7,6 +7,7 @@ export type CardOut = Schemas["CardOut"];
 export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
+export type CardSuspensionOut = Schemas["CardSuspensionOut"];
 export type DeckCounts = Schemas["DeckCountsOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
 export type DeckMove = Schemas["DeckMoveSchema"];
@@ -23,6 +24,11 @@ export type NoteTypeOut = Schemas["NoteTypeOut"];
 export type NoteUpdate = Schemas["NoteUpdateSchema"];
 export type OptionInput = Schemas["OptionInputSchema"];
 export type PresetCreate = Schemas["PresetCreateSchema"];
+export type PresetOptionsOut = Schemas["PresetOptionsOut"];
+export type PresetOptionsUpdate = Schemas["PresetOptionsUpdateSchema"];
+export type PresetOptimizationOut = Schemas["PresetOptimizationOut"];
+export type PresetOptimizationStatusOut = Schemas["PresetOptimizationStatusOut"];
+export type PresetOptimizeResultOut = Schemas["PresetOptimizeResultOut"];
 export type PresetOut = Schemas["PresetOut"];
 export type PresetUpdate = Schemas["PresetUpdateSchema"];
 export type PriorityLabelOut = Schemas["PriorityLabelOut"];
@@ -137,6 +143,9 @@ export interface FsrsCardsClient {
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
   deleteNote(noteId: string): Promise<void>;
   deleteCardDefinition(cardDefinitionId: string): Promise<void>;
+  getCardSuspension(cardId: string): Promise<CardSuspensionOut>;
+  suspendCard(cardId: string): Promise<void>;
+  unsuspendCard(cardId: string): Promise<void>;
 
   listTags(): Promise<TagOut[]>;
 
@@ -144,6 +153,15 @@ export interface FsrsCardsClient {
   createPreset(body: PresetCreate): Promise<PresetOut>;
   updatePreset(presetId: string, body: PresetUpdate): Promise<PresetOut>;
   deletePreset(presetId: string): Promise<void>;
+  getPresetOptions(presetId: string): Promise<PresetOptionsOut>;
+  updatePresetOptions(
+    presetId: string,
+    body: PresetOptionsUpdate,
+  ): Promise<PresetOptionsOut>;
+  listPresetOptimizations(): Promise<PresetOptimizationOut[]>;
+  listPresetOptimizationStatus(): Promise<PresetOptimizationStatusOut[]>;
+  optimizePreset(presetId: string): Promise<PresetOptimizeResultOut>;
+  optimizeAllPresets(): Promise<PresetOptimizeResultOut[]>;
 
   getSettings(): Promise<SettingsOut>;
   updateSettings(body: SettingsUpdate): Promise<SettingsOut>;
@@ -332,6 +350,12 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/notes/${noteId}`, { method: "DELETE" }),
     deleteCardDefinition: (cardDefinitionId) =>
       call<void>(`/v1/card-definitions/${cardDefinitionId}`, { method: "DELETE" }),
+    getCardSuspension: (cardId) =>
+      call<CardSuspensionOut>(`/v1/cards/${cardId}/suspension`),
+    suspendCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/suspend`, { method: "POST" }),
+    unsuspendCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/suspend`, { method: "DELETE" }),
 
     listTags: () => call<TagOut[]>("/v1/tags"),
 
@@ -342,6 +366,25 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<PresetOut>(`/v1/presets/${presetId}`, jsonBody("PATCH", body)),
     deletePreset: (presetId) =>
       call<void>(`/v1/presets/${presetId}`, { method: "DELETE" }),
+    getPresetOptions: (presetId) =>
+      call<PresetOptionsOut>(`/v1/presets/${presetId}/options`),
+    updatePresetOptions: (presetId, body) =>
+      call<PresetOptionsOut>(
+        `/v1/presets/${presetId}/options`,
+        jsonBody("PATCH", body),
+      ),
+    listPresetOptimizations: () =>
+      call<PresetOptimizationOut[]>("/v1/presets/optimizations"),
+    listPresetOptimizationStatus: () =>
+      call<PresetOptimizationStatusOut[]>("/v1/presets/optimization-status"),
+    optimizePreset: (presetId) =>
+      call<PresetOptimizeResultOut>(`/v1/presets/${presetId}/optimize`, {
+        method: "POST",
+      }),
+    optimizeAllPresets: () =>
+      call<PresetOptimizeResultOut[]>("/v1/presets/optimize-all", {
+        method: "POST",
+      }),
 
     getSettings: () => call<SettingsOut>("/v1/settings"),
     updateSettings: (body) =>

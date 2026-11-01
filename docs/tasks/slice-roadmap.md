@@ -269,6 +269,46 @@
 - **Evidence (2026-11-01):** included in the current-verification line below; the full
   local Playwright suite and the scoped-session spec pass.
 
+## Deck Options panel and FSRS optimization
+
+- **Status:** first wave implemented in the working tree; migration `0009_preset_optimization`
+  adds `preset_optimizations` and moves `library_meta.schema_version` to 9; later wave migrations `0010_preset_options_and_suspensions` and `0011_deck_priority_weight` move it to 11.
+- **Panel:** the deck cog's Options action now emits `deck.optionsRequested`; the shell
+  opens or focuses a `deck-options` Dockview panel scoped by `deckId`. The panel selects
+  the deck's shared preset (with a used-by count), saves it, and offers Add/Clone/Rename/
+  Remove preset plus Save to all subdecks. Rename uses an in-app dialog. The single plane
+  edits daily limits (preset scope), learning/relearning steps, desired retention and the
+  this-deck override, maximum interval, fuzzing, leech threshold/action, timers, auto
+  advance, display-order defaults, and the deck's priority weight. Burying and audio stay
+  inactive; Easy Days is deferred.
+- **Wave 2 behavior:** migrations `0010_preset_options_and_suspensions` and
+  `0011_deck_priority_weight`. `preset_options` stores leeches, timers, auto advance, and
+  the five display-order values. `card_suspensions` excludes suspended cards from normal,
+  weighted, and ahead queues. A lapse at the threshold triggers Tag Only (`leech` note tag)
+  or Suspend, re-alerting every half-threshold. The Review panel sends `duration_ms`, shows
+  the optional timer, and runs auto advance. Deck priority weights multiply card priority
+  by the first-level subdeck branch for single-deck scopes; multi-deck/filtered scopes use
+  explicit card priority only. The Review Stats pane defaults closed and remembers the
+  choice per browser profile. Display-order values are persisted but the queue still uses
+  ADR 0012/0017 ordering until its dedicated wave.
+- **Optimization:** `POST /v1/presets/{id}/optimize` and `POST /v1/presets/optimize-all`
+  fit FSRS-6 parameters from the preset's review logs through the Rust `fsrs-rs-python`
+  optimizer in the fsrs adapter. `GET /v1/presets/optimization-status` reports review/card
+  counts and whether optimization is due. At least 400 reviews are required; 1,000 is the
+  recommended threshold. Due means no prior optimization, or the review count has doubled
+  after at least 30 days. Optimization is explicit and never reschedules cards (future
+  reviews only). Each result is appended to `preset_optimizations` with the old/new
+  parameter vectors and preset versions.
+- **Traceability:** `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/optimizer.py`,
+  `modules/content/{api,schemas,service,models,ports}.py`, `infrastructure/content/{models,repositories}.py`,
+  `migrations/versions/000{9,10,11}_*.py`, and
+  `apps/workbench/src/panels/deckOptions/*` → optimizer, preset-options, and
+  leech/suspension tests plus the Playwright deck-options spec. ADRs 0025–0027 record the
+  priority weighting, display-order defaults, and leech/suspension/timer decisions.
+- **Evidence (2026-11-01):** backend suite passes (224 passed, 7 skipped) including the
+  optimizer, preset-options, and leech/suspension tests; workbench Vitest 70 passed;
+  Playwright 28/28.
+
 ## How to resume in a new session
 
 Read, in this order:
@@ -321,7 +361,7 @@ and `pnpm ci:postgres` are the local gate.
 
 ## What exists now (slice 12)
 
-- **Backend:** migrations `0001`–`0008` (schema version 8); fsrs-core store; content and
+- **Backend:** migrations `0001`–`0011` (schema version 11); fsrs-core store; content and
   authoring; all session modes with daily accounting; reviews/statistics; multiple-choice
   presentation; Settings; exam planning/staleness; native JSON and CSV/TSV import/export;
   email/password identity; expiring bearer tokens; online SQLite backups and maintenance
@@ -563,8 +603,14 @@ The desktop packaging verification (2026-10-31):
 
 ## Open decisions
 
-- **Priority-weighted random curve** — pin before adding the priority-weighted randomization
-  mode (off/within-band/exploration are implemented).
+- **Priority-weighted random curve** — pin the final curve shape; ADR 0025 settles the
+  effective-weight model and ADR 0017's off/within-band/exploration modes remain.
+- **Display-order queue application** — ADR 0026 accepts the five preset defaults; the queue
+  still uses ADR 0012/0017 ordering until its dedicated wave.
+- **Burying and Easy Days** — burying is a later queue wave; Easy Days waits for
+  `fsrs_core` weekday-load support.
+- **Preset reassignment flow** — removal stays blocked while a preset is in use; a guided
+  "reassign decks, then remove" flow is future work.
 - Percentile tie handling and the reference-scope selector.
 - Session history UI and optional session names.
 - How multiple library files keep distinct library IDs (the local profile is created lazily).

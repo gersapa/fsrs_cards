@@ -37,6 +37,7 @@ class DeckCreateSchema(BaseModel):
     preset_id: UUID
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
+    priority_weight: int = Field(default=50, ge=0, le=100)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -45,6 +46,7 @@ class DeckUpdateSchema(BaseModel):
     preset_id: UUID | None = None
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
+    priority_weight: int | None = Field(default=None, ge=0, le=100)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -157,6 +159,7 @@ class DeckOut(BaseModel):
     name: str
     preset_id: UUID
     retention_override: float | None
+    priority_weight: int
     position: int
     created_at: datetime
     updated_at: datetime
@@ -215,6 +218,11 @@ class CardPriorityOut(BaseModel):
     priority: int
 
 
+class CardSuspensionOut(BaseModel):
+    card_id: UUID
+    suspended: bool
+
+
 class CardRetentionOut(BaseModel):
     card_id: UUID
     retention: float
@@ -242,6 +250,145 @@ class PresetOut(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+class PresetOptionsOut(BaseModel):
+    preset_id: UUID
+    version: int
+    leech_threshold: int
+    leech_action: Literal["tag", "suspend"]
+    max_answer_seconds: int
+    show_timer: bool
+    stop_timer_on_answer: bool
+    auto_advance_question_seconds: float
+    auto_advance_answer_seconds: float
+    auto_advance_question_action: Literal["show_answer", "show_reminder"]
+    auto_advance_answer_action: Literal[
+        "answer_again",
+        "answer_hard",
+        "answer_good",
+        "show_reminder",
+    ]
+    new_gather_order: Literal[
+        "deck",
+        "deck_random_notes",
+        "ascending_position",
+        "descending_position",
+        "random_notes",
+        "random_cards",
+    ]
+    new_sort_order: Literal[
+        "card_type_order",
+        "order_gathered",
+        "card_type_random",
+        "random_note_card_type",
+        "random",
+    ]
+    new_review_order: Literal["mix", "before", "after"]
+    interday_order: Literal["mix", "before", "after"]
+    review_sort_order: Literal[
+        "due_random",
+        "due_deck",
+        "deck_due",
+        "ascending_intervals",
+        "descending_intervals",
+        "easy_first",
+        "difficult_first",
+        "ascending_retrievability",
+        "descending_retrievability",
+        "random",
+        "order_added",
+        "latest_added",
+    ]
+    updated_at: datetime
+
+
+class PresetOptionsUpdateSchema(BaseModel):
+    version: int = Field(ge=0)
+    leech_threshold: int | None = Field(default=None, ge=0, le=100)
+    leech_action: Literal["tag", "suspend"] | None = None
+    max_answer_seconds: int | None = Field(default=None, ge=0)
+    show_timer: bool | None = None
+    stop_timer_on_answer: bool | None = None
+    auto_advance_question_seconds: float | None = Field(default=None, ge=0)
+    auto_advance_answer_seconds: float | None = Field(default=None, ge=0)
+    auto_advance_question_action: Literal["show_answer", "show_reminder"] | None = None
+    auto_advance_answer_action: (
+        Literal["answer_again", "answer_hard", "answer_good", "show_reminder"] | None
+    ) = None
+    new_gather_order: (
+        Literal[
+            "deck",
+            "deck_random_notes",
+            "ascending_position",
+            "descending_position",
+            "random_notes",
+            "random_cards",
+        ]
+        | None
+    ) = None
+    new_sort_order: (
+        Literal[
+            "card_type_order",
+            "order_gathered",
+            "card_type_random",
+            "random_note_card_type",
+            "random",
+        ]
+        | None
+    ) = None
+    new_review_order: Literal["mix", "before", "after"] | None = None
+    interday_order: Literal["mix", "before", "after"] | None = None
+    review_sort_order: (
+        Literal[
+            "due_random",
+            "due_deck",
+            "deck_due",
+            "ascending_intervals",
+            "descending_intervals",
+            "easy_first",
+            "difficult_first",
+            "ascending_retrievability",
+            "descending_retrievability",
+            "random",
+            "order_added",
+            "latest_added",
+        ]
+        | None
+    ) = None
+
+
+class PresetOptimizationOut(BaseModel):
+    optimization_id: UUID
+    preset_id: UUID
+    preset_version_before: int
+    preset_version_after: int
+    review_count: int
+    card_count: int
+    duration_ms: int
+    parameters: list[float]
+    previous_parameters: list[float]
+    optimized_at: datetime
+
+
+class PresetOptimizationStatusOut(BaseModel):
+    preset_id: UUID
+    review_count: int
+    card_count: int
+    state: Literal["insufficient", "due", "waiting"]
+    recommended: bool
+    last_optimized_at: datetime | None
+    last_review_count: int | None
+
+
+class PresetOptimizeResultOut(BaseModel):
+    preset_id: UUID
+    status: Literal["optimized", "skipped"]
+    review_count: int
+    card_count: int
+    reason: str | None = None
+    optimization: PresetOptimizationOut | None = None
+    preset: PresetOut | None = None
 
 
 class SettingsOut(BaseModel):

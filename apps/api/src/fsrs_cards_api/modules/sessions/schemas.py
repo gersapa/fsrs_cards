@@ -98,6 +98,7 @@ class SessionCardContentOut(BaseModel):
 class SessionItemOut(BaseModel):
     item_id: UUID
     card_id: UUID
+    preset_id: UUID
     ordinal: int
     source_kind: str
     status: str
@@ -155,6 +156,7 @@ def session_state_out(state: SessionState) -> SessionStateOut:
             SessionItemOut(
                 item_id=item.item.id,
                 card_id=item.card.id,
+                preset_id=item.card.preset_id,
                 ordinal=item.item.ordinal,
                 source_kind=item.item.source_kind,
                 status=item.item.status,

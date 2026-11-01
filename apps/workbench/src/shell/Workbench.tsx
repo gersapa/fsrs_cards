@@ -97,6 +97,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   planner: PanelHost,
   transfer: PanelHost,
   "deck-summary": PanelHost,
+  "deck-options": PanelHost,
 };
 
 export function Workbench({
@@ -481,6 +482,29 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("deck.summaryRequested", requestDeckSummary);
   }, [requestDeckSummary, services.events]);
+
+  const requestDeckOptions = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "deck-options" &&
+          panel.config.deckId === payload.deckId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("deck-options", {
+          kind: "deck-options",
+          deckId: payload.deckId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.optionsRequested", requestDeckOptions);
+  }, [requestDeckOptions, services.events]);
 
   const requestTransfer = useCallback(
     (payload: { deckId: string }) => {

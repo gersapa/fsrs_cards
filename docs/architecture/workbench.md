@@ -45,6 +45,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Settings | study days, presets, daily limits, priority labels, randomization defaults | implemented |
 | Import / Export | native JSON export/import, CSV/TSV export and mapped import, reports | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
+| Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
+| Deck Options | preset selection and management, daily limits, steps, retention, FSRS parameters, optimization, leeches/suspension, timers/auto advance, display-order defaults, deck priority | implemented (burying, audio, and easy days remain inactive) |
 
 ## Panel contracts
 
@@ -84,8 +86,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   before the learner self-rates. Other note types keep the reveal-then-rate flow.
 - **Review layout:** the panel fills its dock area; the card stretches to the remaining
   width and height. Preview and card history live in a right side pane toggled by the
-  `Stats` button next to Skip (`aria-pressed`, active styling); closing it gives the card
-  the full width. Below 800px the side pane stacks under the card.
+  `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
+  and the choice is remembered per browser profile. Closing it gives the card the full
+  width. Below 800px the side pane stacks under the card.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, and priority labels use the content APIs.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
@@ -118,6 +121,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   focuses or opens Notes.
 - `deck.summaryRequested` — a deck row was double-clicked; the shell focuses or opens its
   Deck Summary panel.
+- `deck.optionsRequested` — a deck's cog Options action asked the shell to focus or open
+  its Deck Options panel.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
   Import / Export with that deck preselected.
 - `session.queue.updated` — remaining counts or coverage changed.
@@ -159,7 +164,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   a deck name highlights it (dark row highlight, first-level ancestor highlighted) and
   remembers it for the Create Deck suggestion; it does not open a panel. The selected
   row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
-  deck; Options toggles the New/Learn/Due columns (`deckColumns` in the layout).
+  deck; Options opens or focuses the deck's Deck Options panel. Rename uses an in-app
+  dialog like Create Deck. The header ⋯ menu carries the New/Learn/Due column toggles
+  (`deckColumns` in the layout) after New deck and Organize deck.
   Double-clicking opens or focuses the Deck Summary panel (counts rolled up through the
   subtree, maturity from review stability, and a Study Now action that starts a normal
   session and focuses Review). The section header's ⋯ menu has New deck first (a Create
@@ -170,6 +177,21 @@ land. Event payloads carry IDs; panels fetch through their services.
   siblings, or onto Top level to move it out; self/descendant moves are rejected, and the
   tree plus the Notes deck paths refresh via `decks.changed`. Opening Decks does not open a
   dockview panel.
+- Deck Options panel: opened from a deck's cog. The top bar selects the deck's preset
+  (with a used-by count), saves it, and offers Add/Clone/Rename/Remove preset and Save to
+  all subdecks. Saving writes the shared preset, so every deck using it changes. The
+  single-plane page currently edits daily limits, learning/relearning steps, desired
+  retention (preset value plus a this-deck override), maximum interval, fuzzing, leech
+  threshold/action, timers/auto advance, deck priority, and the five display-order
+  values. Burying and audio stay laid out but inactive; Easy Days is deferred until
+  `fsrs_core` owns weekday load reduction. Suspend removes a card from every queue;
+  Tag Only adds a `leech` note tag. The Review pane uses timer settings to send
+  `duration_ms`, shows the optional on-screen timer, and runs auto advance. The FSRS
+  section shows the 21 parameters,
+  `Optimize Current Preset`/`Optimize All Presets`, the review/card counts, the last
+  optimization date, and whether optimization is due. Optimization is explicit (never
+  automatic), requires at least 400 reviews for the preset, and recommends 1,000; it
+  replaces the preset parameters for future reviews and never reschedules cards.
 - Contextual sidebar: resizable from 200px to 600px (default 260px), content follows the
   activity, mounted while hidden so its state survives a toggle; the footer holds layout
   reset. Drag the separator on the right edge, or focus it and use Arrow/Home/End. The
@@ -254,6 +276,10 @@ post-stop failure).
   documents the `BearerAuth` scheme on protected operations.
 - `pnpm client:generate` writes `packages/api-client/src/generated/schema.d.ts`; never
   hand-edit it.
+- Preset options are read/written through `GET/PATCH /v1/presets/{id}/options`; card
+  suspension through `GET /v1/cards/{id}/suspension` and `POST/DELETE
+  /v1/cards/{id}/suspend`. The Review panel reads the item's `preset_id` to load timer and
+  auto-advance settings.
 - The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
   accepts `baseUrl`/`authToken`/`fetch`/`onUnauthorized` options, and is injectable for
   tests. It also exposes `getAuthConfig`, `register`, `login`, `me`, `logout`, `listBackups`,

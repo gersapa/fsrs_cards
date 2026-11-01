@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,7 +18,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
     describe,
     unique_conflict_columns,
 )
-from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
     DuplicateName,
@@ -31,6 +32,8 @@ from fsrs_cards_api.modules.content.models import (
     Note,
     NoteOption,
     NoteType,
+    PresetOptimization,
+    PresetOptions,
     PriorityLabel,
     TagSummary,
     WeightProfile,
@@ -56,6 +59,7 @@ from .mappers import (
 from .models import (
     card_definitions,
     card_priorities,
+    card_suspensions,
     card_templates,
     decks,
     group_members,
@@ -65,6 +69,8 @@ from .models import (
     note_type_fields,
     note_types,
     notes,
+    preset_optimizations,
+    preset_options,
     priority_labels,
     tags,
     weight_profile_decks,
@@ -996,5 +1002,241 @@ class SqlWeightProfileRepository:
             delete(weight_profiles).where(
                 weight_profiles.c.user_id == user_id,
                 weight_profiles.c.profile_id == profile_id,
+            )
+        )
+
+
+class SqlPresetOptimizationRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    @staticmethod
+    def _from_row(row: Any) -> PresetOptimization:
+        return PresetOptimization(
+            id=row["optimization_id"],
+            user_id=row["user_id"],
+            preset_id=row["preset_id"],
+            preset_version_before=int(row["preset_version_before"]),
+            preset_version_after=int(row["preset_version_after"]),
+            review_count=int(row["review_count"]),
+            card_count=int(row["card_count"]),
+            duration_ms=int(row["duration_ms"]),
+            parameters=tuple(float(value) for value in row["parameters"]),
+            previous_parameters=tuple(
+                float(value) for value in row["previous_parameters"]
+            ),
+            created_at=row["created_at"],
+        )
+
+    def latest(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptimization | None:
+        row = self._session.execute(
+            select(preset_optimizations)
+            .where(
+                preset_optimizations.c.user_id == user_id,
+                preset_optimizations.c.preset_id == preset_id,
+            )
+            .order_by(
+                preset_optimizations.c.created_at.desc(),
+                preset_optimizations.c.optimization_id.desc(),
+            )
+            .limit(1)
+        ).mappings().first()
+        return self._from_row(row) if row is not None else None
+
+    def latest_for_user(self, user_id: UserId) -> Sequence[PresetOptimization]:
+        rows = self._session.execute(
+            select(preset_optimizations)
+            .where(preset_optimizations.c.user_id == user_id)
+            .order_by(
+                preset_optimizations.c.created_at.desc(),
+                preset_optimizations.c.optimization_id.desc(),
+            )
+        ).mappings()
+        latest: dict[UUID, PresetOptimization] = {}
+        for row in rows:
+            value = self._from_row(row)
+            latest.setdefault(value.preset_id, value)
+        return tuple(latest.values())
+
+    def review_stats(self, user_id: UserId, preset_id: UUID) -> tuple[int, int]:
+        reviews, cards_seen = self._session.execute(
+            select(
+                func.count(),
+                func.count(func.distinct(review_logs.c.card_id)),
+            ).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.preset_id == preset_id,
+            )
+        ).one()
+        return int(reviews), int(cards_seen)
+
+    def add(self, user_id: UserId, optimization: PresetOptimization) -> None:
+        if optimization.user_id != user_id:
+            raise ContentError("optimization does not belong to this user")
+        self._session.execute(
+            insert(preset_optimizations).values(
+                optimization_id=optimization.id,
+                user_id=user_id,
+                preset_id=optimization.preset_id,
+                preset_version_before=optimization.preset_version_before,
+                preset_version_after=optimization.preset_version_after,
+                review_count=optimization.review_count,
+                card_count=optimization.card_count,
+                duration_ms=optimization.duration_ms,
+                parameters=list(optimization.parameters),
+                previous_parameters=list(optimization.previous_parameters),
+                created_at=optimization.created_at,
+            )
+        )
+
+
+class SqlPresetOptionsRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, user_id: UserId, preset_id: UUID) -> PresetOptions | None:
+        row = self._session.execute(
+            select(preset_options).where(
+                preset_options.c.user_id == user_id,
+                preset_options.c.preset_id == preset_id,
+            )
+        ).mappings().first()
+        if row is None:
+            return None
+        return PresetOptions(
+            user_id=row["user_id"],
+            preset_id=row["preset_id"],
+            version=int(row["version"]),
+            leech_threshold=int(row["leech_threshold"]),
+            leech_action=row["leech_action"],
+            max_answer_seconds=int(row["max_answer_seconds"]),
+            show_timer=bool(row["show_timer"]),
+            stop_timer_on_answer=bool(row["stop_timer_on_answer"]),
+            auto_advance_question_seconds=float(row["auto_advance_question_seconds"]),
+            auto_advance_answer_seconds=float(row["auto_advance_answer_seconds"]),
+            auto_advance_question_action=row["auto_advance_question_action"],
+            auto_advance_answer_action=row["auto_advance_answer_action"],
+            new_gather_order=row["new_gather_order"],
+            new_sort_order=row["new_sort_order"],
+            new_review_order=row["new_review_order"],
+            interday_order=row["interday_order"],
+            review_sort_order=row["review_sort_order"],
+            updated_at=row["updated_at"],
+        )
+
+    def add(self, user_id: UserId, options: PresetOptions) -> None:
+        if options.user_id != user_id:
+            raise ContentError("preset options do not belong to this user")
+        self._session.execute(
+            insert(preset_options).values(_preset_options_values(options))
+        )
+
+    def save(
+        self,
+        user_id: UserId,
+        options: PresetOptions,
+    ) -> PresetOptions:
+        existing = self.get(user_id, options.preset_id)
+        if existing is None:
+            raise ContentError("preset options are missing")
+        if existing.version != options.version:
+            raise ContentError("preset options changed concurrently")
+        saved = replace(options, version=existing.version + 1)
+        self._session.execute(
+            update(preset_options)
+            .where(
+                preset_options.c.user_id == user_id,
+                preset_options.c.preset_id == options.preset_id,
+                preset_options.c.version == options.version,
+            )
+            .values(_preset_options_values(saved))
+        )
+        return saved
+
+
+def _preset_options_values(options: PresetOptions) -> dict[str, Any]:
+    return {
+        "user_id": options.user_id,
+        "preset_id": options.preset_id,
+        "version": options.version,
+        "leech_threshold": options.leech_threshold,
+        "leech_action": options.leech_action,
+        "max_answer_seconds": options.max_answer_seconds,
+        "show_timer": options.show_timer,
+        "stop_timer_on_answer": options.stop_timer_on_answer,
+        "auto_advance_question_seconds": options.auto_advance_question_seconds,
+        "auto_advance_answer_seconds": options.auto_advance_answer_seconds,
+        "auto_advance_question_action": options.auto_advance_question_action,
+        "auto_advance_answer_action": options.auto_advance_answer_action,
+        "new_gather_order": options.new_gather_order,
+        "new_sort_order": options.new_sort_order,
+        "new_review_order": options.new_review_order,
+        "interday_order": options.interday_order,
+        "review_sort_order": options.review_sort_order,
+        "updated_at": options.updated_at,
+    }
+
+
+class SqlCardSuspensionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def is_suspended(self, user_id: UserId, card_id: UUID) -> bool:
+        return (
+            self._session.execute(
+                select(card_suspensions.c.card_id).where(
+                    card_suspensions.c.user_id == user_id,
+                    card_suspensions.c.card_id == card_id,
+                )
+            ).scalar_one_or_none()
+            is not None
+        )
+
+    def suspended_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        rows = self._session.execute(
+            select(card_suspensions.c.card_id).where(
+                card_suspensions.c.user_id == user_id,
+                card_suspensions.c.card_id.in_(list(card_ids)),
+            )
+        ).scalars()
+        return {row for row in rows}
+
+    def suspend(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        reason: str,
+        now: datetime,
+        note: str | None = None,
+    ) -> None:
+        existing = self.is_suspended(user_id, card_id)
+        if existing:
+            return
+        self._session.execute(
+            insert(card_suspensions).values(
+                user_id=user_id,
+                card_id=card_id,
+                suspended_at=now,
+                reason=reason,
+                note=note,
+            )
+        )
+
+    def unsuspend(self, user_id: UserId, card_id: UUID) -> None:
+        self._session.execute(
+            delete(card_suspensions).where(
+                card_suspensions.c.user_id == user_id,
+                card_suspensions.c.card_id == card_id,
             )
         )
