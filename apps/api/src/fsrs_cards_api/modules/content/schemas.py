@@ -22,6 +22,7 @@ class NoteCreateSchema(BaseModel):
     options: list[OptionInputSchema] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     priority: int = Field(default=3, ge=1, le=5)
+    retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
 class NoteUpdateSchema(BaseModel):
@@ -30,6 +31,7 @@ class NoteUpdateSchema(BaseModel):
     tags: list[str] | None = None
     deck_id: UUID | None = None
     priority: int | None = Field(default=None, ge=1, le=5)
+    retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
 class DeckCreateSchema(BaseModel):
@@ -85,6 +87,7 @@ class SettingsUpdateSchema(BaseModel):
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     day_start_hour: int | None = Field(default=None, ge=0, le=23)
     default_preset_id: UUID | None = None
+    retention_options: list[float] | None = None
 
 
 class PriorityLabelSchema(BaseModel):
@@ -194,6 +197,7 @@ class CardOut(BaseModel):
     lapses: int
     stability: float | None
     difficulty: float | None
+    retention_override: float | None
 
 
 class NoteOut(BaseModel):
@@ -204,6 +208,8 @@ class NoteOut(BaseModel):
     options: list[NoteOptionOut]
     tags: list[str]
     cards: list[CardOut]
+    retention_override: float | None
+    retention_mixed: bool
     created_at: datetime
     updated_at: datetime
 
@@ -227,6 +233,39 @@ class CardRetentionOut(BaseModel):
     card_id: UUID
     retention: float
     source: str
+
+
+class CardRetentionUpdateSchema(BaseModel):
+    retention: float | None = Field(default=None, ge=0.80, le=0.97)
+
+
+class CardFlagOut(BaseModel):
+    card_id: UUID
+    flag: int
+
+
+class CardFlagUpdateSchema(BaseModel):
+    flag: int = Field(ge=0, le=7)
+
+
+class CardBurialOut(BaseModel):
+    card_id: UUID
+    buried: bool
+    until_day: str | None
+
+
+class CardDueDateSchema(BaseModel):
+    days: int | None = Field(default=None, ge=0)
+    date: str | None = None
+
+
+class NoteMarkedUpdateSchema(BaseModel):
+    marked: bool
+
+
+class NoteTagsOut(BaseModel):
+    note_id: UUID
+    tags: list[str]
 
 
 class PriorityLabelOut(BaseModel):
@@ -395,6 +434,7 @@ class SettingsOut(BaseModel):
     timezone: str
     day_start_hour: int
     default_preset_id: UUID | None
+    retention_options: list[float]
     version: int
 
 

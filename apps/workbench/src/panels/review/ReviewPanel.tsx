@@ -1,7 +1,10 @@
 import type {
+  CardRetentionOut,
+  NoteOut,
   PresetOptionsOut,
   PresentationOut,
   PreviewOut,
+  PriorityLabelOut,
   ReviewLogOut,
   SessionItemOut,
   SessionStateOut,
@@ -10,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import { CardActionsMenu } from "./CardActionsMenu";
 import styles from "./ReviewPanel.module.css";
 
 const STATS_OPEN_KEY = "fsrs-cards.review.stats-open.v1";
@@ -31,12 +35,32 @@ function persistStatsOpen(open: boolean): void {
 }
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
+const FLAG_LABELS = [
+  "",
+  "Red",
+  "Orange",
+  "Green",
+  "Blue",
+  "Pink",
+  "Turquoise",
+  "Purple",
+] as const;
 const RATING_LABELS: Record<number, string> = {
   1: "Again",
   2: "Hard",
   3: "Good",
   4: "Easy",
 };
+
+interface CardInfoData {
+  item: SessionItemOut;
+  note: NoteOut | null;
+  preview: PreviewOut | null;
+  history: ReviewLogOut[];
+  flag: number;
+  buriedUntil: string | null;
+  suspended: boolean;
+}
 
 function formatInterval(seconds: number): string {
   if (seconds < 60) {
@@ -49,6 +73,11 @@ function formatInterval(seconds: number): string {
     return `${Math.round(seconds / 3600)}h`;
   }
   return `${Math.round(seconds / 86400)}d`;
+}
+
+function formatDue(value: string): string {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
 function currentItem(state: SessionStateOut | null): SessionItemOut | null {
@@ -79,6 +108,27 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [aheadError, setAheadError] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(readStatsOpen);
   const servedCardRef = useRef<string | null>(null);
+  const [flag, setFlag] = useState(0);
+  const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
+  const [cardSuspended, setCardSuspended] = useState(false);
+  const [note, setNote] = useState<NoteOut | null>(null);
+  const [priority, setPriority] = useState(3);
+  const [priorityLabels, setPriorityLabels] = useState<PriorityLabelOut[]>([
+    { priority: 1, label: "Very low" },
+    { priority: 2, label: "Low" },
+    { priority: 3, label: "Normal" },
+    { priority: 4, label: "High" },
+    { priority: 5, label: "Very high" },
+  ]);
+  const [retentionOptions, setRetentionOptions] = useState<number[]>([
+    0.8, 0.85, 0.9, 0.95, 0.97,
+  ]);
+  const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
+  const activeCardIdRef = useRef<string | null>(null);
+  const previousCardIdRef = useRef<string | null>(null);
+  const cardActionVersionRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -111,6 +161,7 @@ export function ReviewPanel({ instance }: PanelProps) {
 
   const item = currentItem(state);
   const cardId = item?.card_id ?? null;
+  const noteId = item?.content.note_id ?? null;
   const isMultipleChoice = item?.content.note_type === "multiple_choice";
   const displayKey = state ? `${state.session.session_id}:${cardId}` : cardId;
   const shownKeyRef = useRef<string | null>(null);
@@ -121,6 +172,12 @@ export function ReviewPanel({ instance }: PanelProps) {
       setPresentation(null);
       setPreview(null);
       setHistory([]);
+      setFlag(0);
+      setBuriedUntil(null);
+      setCardSuspended(false);
+      setNote(null);
+      setPriority(3);
+      setCardRetention(null);
       servedCardRef.current = null;
       shownKeyRef.current = null;
       shownAtRef.current = 0;
@@ -130,9 +187,17 @@ export function ReviewPanel({ instance }: PanelProps) {
       return;
     }
     if (shownKeyRef.current !== displayKey) {
+      previousCardIdRef.current = activeCardIdRef.current;
+      activeCardIdRef.current = cardId;
       shownKeyRef.current = displayKey;
       setRevealed(false);
       setPresentation(null);
+      setFlag(0);
+      setBuriedUntil(null);
+      setCardSuspended(false);
+      setNote(null);
+      setPriority(3);
+      setCardRetention(null);
       shownAtRef.current = Date.now();
       frozenMsRef.current = null;
       setElapsedMs(0);
@@ -163,25 +228,102 @@ export function ReviewPanel({ instance }: PanelProps) {
     } else {
       servedCardRef.current = null;
     }
-    Promise.all([client.previewReview(cardId), client.getCardHistory(cardId, 5)])
-      .then(([previewResult, historyResult]) => {
-        if (mounted) {
-          setPreview(previewResult);
-          setHistory(historyResult);
-        }
-      })
+    const actionVersion = cardActionVersionRef.current;
+    Promise.all([
+      client.previewReview(cardId),
+      client.getCardHistory(cardId, 5),
+      client.getCardFlag(cardId),
+      client.getCardBurial(cardId),
+      client.getCardSuspension(cardId),
+      client.getCardPriority(cardId),
+      client.getCardRetention(cardId),
+    ])
+      .then(
+        ([
+          previewResult,
+          historyResult,
+          flagResult,
+          burialResult,
+          suspensionResult,
+          priorityResult,
+          retentionResult,
+        ]) => {
+          if (mounted) {
+            setPreview(previewResult);
+            setHistory(historyResult);
+            // A card action may have run while these reads were in flight; its
+            // newer value must win over the snapshot fetched before it.
+            if (cardActionVersionRef.current === actionVersion) {
+              setFlag(flagResult.flag);
+              setBuriedUntil(
+                burialResult.buried ? burialResult.until_day ?? null : null,
+              );
+              setCardSuspended(suspensionResult.suspended);
+              setPriority(priorityResult.priority);
+              setCardRetention(retentionResult);
+            }
+          }
+        },
+      )
       .catch(() => {
         if (mounted) {
           setPreview(null);
           setHistory([]);
         }
       });
+    if (noteId) {
+      client
+        .getNote(noteId)
+        .then((result) => {
+          if (mounted) {
+            setNote(result);
+          }
+        })
+        .catch(() => {
+          if (mounted) {
+            setNote(null);
+          }
+        });
+    }
     return () => {
       mounted = false;
     };
-  }, [cardId, client, displayKey, isMultipleChoice, state]);
+  }, [cardId, client, displayKey, isMultipleChoice, noteId, state]);
 
   const presetId = item?.preset_id ?? null;
+
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      void client
+        .listPriorityLabels()
+        .then((labels) => {
+          if (active && labels.length) {
+            setPriorityLabels(labels);
+          }
+        })
+        .catch(() => {
+          // Keep the built-in labels when the request fails.
+        });
+      void client
+        .getSettings()
+        .then((settings) => {
+          if (active) {
+            setRetentionOptions(settings.retention_options);
+          }
+        })
+        .catch(() => {
+          // Keep the default retention choices.
+        });
+    };
+    load();
+    const off = events.on("settings.changed", load);
+    return () => {
+      active = false;
+      off();
+    };
+  }, [client, events]);
+
   useEffect(() => {
     if (!presetId) {
       setPresetOptions(null);
@@ -425,6 +567,226 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
+  async function refreshCardOptions(targetCardId: string) {
+    try {
+      const [flagResult, burialResult, suspensionResult, priorityResult, retentionResult] =
+        await Promise.all([
+          client.getCardFlag(targetCardId),
+          client.getCardBurial(targetCardId),
+          client.getCardSuspension(targetCardId),
+          client.getCardPriority(targetCardId),
+          client.getCardRetention(targetCardId),
+        ]);
+      if (activeCardIdRef.current !== targetCardId) {
+        return;
+      }
+      setFlag(flagResult.flag);
+      setBuriedUntil(burialResult.buried ? burialResult.until_day ?? null : null);
+      setCardSuspended(suspensionResult.suspended);
+      setPriority(priorityResult.priority);
+      setCardRetention(retentionResult);
+    } catch {
+      // Keep the values already shown; the next card load retries.
+    }
+  }
+
+  async function applyAction(
+    action: () => Promise<unknown>,
+    options: { skipCurrent?: boolean; skipNote?: boolean } = {},
+  ) {
+    if (!state) {
+      return;
+    }
+    setActionBusy(true);
+    cardActionVersionRef.current += 1;
+    setError(null);
+    try {
+      await action();
+      if (options.skipNote && noteId) {
+        const targets = state.items.filter(
+          (entry) =>
+            entry.status === "planned" &&
+            entry.content.note_id === noteId,
+        );
+        let next = state;
+        for (const target of targets) {
+          next = await client.skipSessionItem(target.item_id);
+        }
+        setState(next);
+        setRevealed(false);
+      } else if (options.skipCurrent && item) {
+        setState(await client.skipSessionItem(item.item_id));
+        setRevealed(false);
+      } else if (cardId) {
+        void refreshCardOptions(cardId);
+      }
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not apply the action.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function setCardFlagValue(value: number) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardFlag(cardId, { flag: value });
+      setFlag(updated.flag);
+    });
+  }
+
+  async function setCardPriorityValue(value: number) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardPriority(cardId, { priority: value });
+      setPriority(updated.priority);
+    });
+  }
+
+  async function setCardRetentionValue(value: number | null) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardRetention(cardId, { retention: value });
+      setCardRetention(updated);
+    });
+  }
+
+  async function toggleSuspendCard() {
+    if (!cardId) {
+      return;
+    }
+    const nextSuspended = !cardSuspended;
+    await applyAction(
+      async () => {
+        if (nextSuspended) {
+          await client.suspendCard(cardId);
+        } else {
+          await client.unsuspendCard(cardId);
+        }
+        setCardSuspended(nextSuspended);
+      },
+      { skipCurrent: nextSuspended },
+    );
+  }
+
+  async function toggleSuspendNote() {
+    if (!note) {
+      return false;
+    }
+    const nextSuspended = !cardSuspended;
+    await applyAction(
+      async () => {
+        if (nextSuspended) {
+          await client.suspendNote(note.note_id);
+        } else {
+          await client.unsuspendNote(note.note_id);
+        }
+        setCardSuspended(nextSuspended);
+      },
+      { skipNote: nextSuspended },
+    );
+    return nextSuspended;
+  }
+
+  async function toggleMarked() {
+    if (!note) {
+      return;
+    }
+    await applyAction(async () => {
+      const result = await client.setNoteMarked(note.note_id, {
+        marked: !note.tags.includes("marked"),
+      });
+      setNote((current) =>
+        current ? { ...current, tags: result.tags } : current,
+      );
+    });
+  }
+
+  async function createCopy() {
+    if (!note || actionBusy) {
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    try {
+      const created = await client.createNote({
+        note_type: note.note_type,
+        deck_id: note.deck_id,
+        fields: { ...note.fields },
+        options: note.options.map((option) => ({
+          option_id: option.option_id,
+          text: option.text,
+          is_correct: option.is_correct,
+        })),
+        tags: [...note.tags],
+        priority: note.cards[0]?.priority ?? 3,
+      });
+      events.emit("cards.changed", {});
+      events.emit("note.editRequested", { noteId: created.note_id });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not copy the note.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function showCurrentCardInfo() {
+    if (!item) {
+      return;
+    }
+    setCardInfo({
+      item,
+      note,
+      preview,
+      history,
+      flag,
+      buriedUntil,
+      suspended: cardSuspended,
+    });
+  }
+
+  async function showPreviousCardInfo() {
+    const previousId = previousCardIdRef.current;
+    const previousItem = state?.items.find((entry) => entry.card_id === previousId);
+    if (!previousItem) {
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const [previewResult, historyResult, flagResult, burialResult, suspensionResult, noteResult] =
+        await Promise.all([
+          client.previewReview(previousItem.card_id),
+          client.getCardHistory(previousItem.card_id, 5),
+          client.getCardFlag(previousItem.card_id),
+          client.getCardBurial(previousItem.card_id),
+          client.getCardSuspension(previousItem.card_id),
+          client.getNote(previousItem.content.note_id).catch(() => null),
+        ]);
+      setCardInfo({
+        item: previousItem,
+        note: noteResult,
+        preview: previewResult,
+        history: historyResult,
+        flag: flagResult.flag,
+        buriedUntil: burialResult.buried ? burialResult.until_day ?? null : null,
+        suspended: suspensionResult.suspended,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not load the previous card.",
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <section className={styles.panel} data-testid="review-panel">
@@ -507,7 +869,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           <h1>Review</h1>
           <p className={styles.muted}>
             {done} / {total} done · {state.counts.remaining} remaining ·{" "}
-            {STATE_LABELS[item.state] ?? `State ${item.state}`} · priority {item.priority}
+            {STATE_LABELS[item.state] ?? `State ${item.state}`} · priority {priority}
           </p>
         </div>
         <div className={styles.actions}>
@@ -560,7 +922,15 @@ export function ReviewPanel({ instance }: PanelProps) {
       <div className={styles.main}>
         <article className={styles.card}>
         <p className={styles.kicker}>
+          {flag ? (
+            <span
+              className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
+              title={`Flagged: ${FLAG_LABELS[flag]}`}
+            />
+          ) : null}
           {item.content.note_type} · {item.content.template}
+          {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
+          {cardSuspended ? " · suspended" : ""}
         </p>
         <p className={styles.question}>
           {isMultipleChoice
@@ -633,6 +1003,72 @@ export function ReviewPanel({ instance }: PanelProps) {
             })}
           </div>
         ) : null}
+
+        <CardActionsMenu
+          cardState={item.state}
+          flag={flag}
+          buried={buriedUntil !== null}
+          suspended={cardSuspended}
+          noteSuspended={cardSuspended}
+          marked={note?.tags.includes("marked") ?? false}
+          priority={priority}
+          priorityLabels={priorityLabels}
+          retention={cardRetention}
+          retentionOptions={retentionOptions}
+          busy={busy || actionBusy}
+          onFlag={(value) => void setCardFlagValue(value)}
+          onBuryCard={() => {
+            if (cardId) {
+              void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
+            }
+          }}
+          onResetCard={() => {
+            if (cardId) {
+              void applyAction(() => client.resetCard(cardId), { skipCurrent: true });
+            }
+          }}
+          onSetDueDate={(body) => {
+            if (cardId) {
+              void applyAction(() => client.setCardDueDate(cardId, body), {
+                skipCurrent: true,
+              });
+            }
+          }}
+          onToggleSuspend={() => void toggleSuspendCard()}
+          onCardInfo={showCurrentCardInfo}
+          onPreviousCardInfo={
+            previousCardIdRef.current &&
+            state.items.some((entry) => entry.card_id === previousCardIdRef.current)
+              ? () => void showPreviousCardInfo()
+              : null
+          }
+          onEdit={() => {
+            if (noteId) {
+              events.emit("note.editRequested", { noteId });
+            }
+          }}
+          onToggleMarked={() => void toggleMarked()}
+          onBuryNote={() => {
+            if (noteId) {
+              void applyAction(() => client.buryNote(noteId), { skipNote: true });
+            }
+          }}
+          onToggleNoteSuspended={() => void toggleSuspendNote()}
+          onCreateCopy={() => void createCopy()}
+          onPriority={(value) => void setCardPriorityValue(value)}
+          onRetention={(value) => void setCardRetentionValue(value)}
+          onDeleteNote={() => {
+            if (noteId) {
+              void applyAction(
+                async () => {
+                  await client.deleteNote(noteId);
+                  events.emit("note.deleted", { noteId });
+                },
+                { skipNote: true },
+              );
+            }
+          }}
+        />
       </article>
 
         {statsOpen ? (
@@ -663,6 +1099,102 @@ export function ReviewPanel({ instance }: PanelProps) {
           </aside>
         ) : null}
       </div>
+
+      {cardInfo ? (
+        <div className={styles.dialogBackdrop} role="presentation" onClick={() => setCardInfo(null)}>
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Card info"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Card info</h2>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => setCardInfo(null)}
+              >
+                Close
+              </button>
+            </header>
+            <dl className={styles.infoGrid}>
+              <dt>Note type</dt>
+              <dd>{cardInfo.item.content.note_type}</dd>
+              <dt>Template</dt>
+              <dd>{cardInfo.item.content.template}</dd>
+              <dt>State</dt>
+              <dd>
+                {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
+              </dd>
+              <dt>Due</dt>
+              <dd>{formatDue(cardInfo.item.due)}</dd>
+              <dt>Original due</dt>
+              <dd>{formatDue(cardInfo.item.original_due)}</dd>
+              <dt>Priority</dt>
+              <dd>{cardInfo.item.priority}</dd>
+              <dt>Reviews / lapses</dt>
+              <dd>
+                {cardInfo.item.reps} / {cardInfo.item.lapses}
+              </dd>
+              <dt>Stability</dt>
+              <dd>{cardInfo.item.stability?.toFixed(2) ?? "—"}</dd>
+              <dt>Difficulty</dt>
+              <dd>{cardInfo.item.difficulty?.toFixed(2) ?? "—"}</dd>
+              <dt>Retrievability</dt>
+              <dd>
+                {cardInfo.preview
+                  ? `${(cardInfo.preview.retrievability * 100).toFixed(1)}%`
+                  : "—"}
+              </dd>
+              <dt>Desired retention</dt>
+              <dd>
+                {cardInfo.preview
+                  ? `${(cardInfo.preview.effective_desired_retention * 100).toFixed(0)}% (${cardInfo.preview.retention_source})`
+                  : "—"}
+              </dd>
+              <dt>Flag</dt>
+              <dd>{cardInfo.flag ? FLAG_LABELS[cardInfo.flag] : "None"}</dd>
+              <dt>Buried</dt>
+              <dd>{cardInfo.buriedUntil ?? "No"}</dd>
+              <dt>Suspended</dt>
+              <dd>{cardInfo.suspended ? "Yes" : "No"}</dd>
+              <dt>Tags</dt>
+              <dd>{cardInfo.note?.tags.length ? cardInfo.note.tags.join(", ") : "—"}</dd>
+            </dl>
+            {cardInfo.note ? (
+              <section className={styles.infoFields}>
+                <h3>Fields</h3>
+                <dl className={styles.infoGrid}>
+                  {Object.entries(cardInfo.note.fields).map(([name, value]) => (
+                    <div key={name} className={styles.infoField}>
+                      <dt>{name}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+            <section className={styles.infoFields}>
+              <h3>Recent reviews</h3>
+              {cardInfo.history.length ? (
+                <ul className={styles.history}>
+                  {cardInfo.history.map((log) => (
+                    <li key={log.log_id}>
+                      <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
+                      <span>{new Date(log.review_time).toLocaleString()}</span>
+                      <span>{log.scheduled_interval_days}d</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.muted}>No previous reviews.</p>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -254,14 +254,6 @@ export function ContextualSidebar({
           </button>
         </section>
       ) : null}
-      <section className={styles.section}>
-        <h2 className={styles.heading}>Current slice</h2>
-        <p className={styles.note}>
-          v1 is complete: sessions in every mode, exam plans with staleness decisions,
-          statistics by kind, settings, import/export, and a hosted bearer-auth API over
-          PostgreSQL. Plans never change scheduling state.
-        </p>
-      </section>
       <footer className={styles.footer}>
         <button className={styles.action} type="button" onClick={onResetLayout}>
           Reset layout

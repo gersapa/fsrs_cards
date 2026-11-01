@@ -27,6 +27,7 @@ export interface WelcomePanelConfig {
 export interface NotesPanelConfig {
   readonly kind?: "notes";
   readonly deckId?: string | null;
+  readonly noteId?: string | null;
 }
 
 export interface BrowserPanelConfig {

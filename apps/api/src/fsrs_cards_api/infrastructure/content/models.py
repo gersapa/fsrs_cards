@@ -569,3 +569,71 @@ Index(
     card_suspensions.c.user_id,
     card_suspensions.c.suspended_at,
 )
+
+card_flags = Table(
+    "card_flags",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("flag", Integer, nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_flags_user_id_card_id_cards",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("flag BETWEEN 1 AND 7", name="ck_card_flags_flag"),
+)
+
+card_burials = Table(
+    "card_burials",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("buried_at", UtcDateTime(), nullable=False),
+    Column("until_day", String(10), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_burials_user_id_card_id_cards",
+        ondelete="CASCADE",
+    ),
+)
+
+Index(
+    "ix_card_burials_user_id_until_day",
+    card_burials.c.user_id,
+    card_burials.c.until_day,
+)
+
+retention_options = Table(
+    "retention_options",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("position", Integer, primary_key=True),
+    Column("retention", Float, nullable=False),
+    CheckConstraint(
+        "retention >= 0.80 AND retention <= 0.97",
+        name="ck_retention_options_retention",
+    ),
+    CheckConstraint(
+        "position >= 1 AND position <= 5",
+        name="ck_retention_options_position",
+    ),
+)

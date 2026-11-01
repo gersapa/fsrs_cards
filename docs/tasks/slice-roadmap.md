@@ -309,6 +309,83 @@
   optimizer, preset-options, and leech/suspension tests; workbench Vitest 70 passed;
   Playwright 28/28.
 
+## Review card-actions menu, flags, burials, and note actions
+
+- **Status:** implemented in the working tree. Migration `0012_card_actions` adds
+  `card_flags` and `card_burials`; `0013_retention_options` adds the per-user retention
+  choice list. The schema is 13; the workbench layout schema moves to version 5 with a
+  pure v4→v5 migration. ADR 0028 records the decisions.
+- **Menu:** the Review card has a floating three-dot button at its bottom-right. It opens
+  a two-section popover — **Card** and **Note** — above the trigger without reflowing the
+  card. Anki's `Options` entry is deliberately absent; audio actions, auto advance, and the
+  card's separate keyboard shortcuts are not part of this menu.
+- **Card actions:** seven flag colors plus Clear (app-owned `card_flags`, colored kicker
+  dot), Bury until the next study day (`card_burials`), Reset to NEW through the FSRS card
+  repository with the version compare-and-set guard (review logs untouched), Set due date
+  by days or `YYYY-MM-DD` for non-new cards, Suspend/Unsuspend, Card info, and Previous
+  card info. Card info is an in-panel dialog with scheduling state, retrievability, note
+  fields, and recent reviews.
+- **Card options:** below the action items and a divider, Priority lists the five priority
+  labels highest first and highlights the current value (no check marks). Retention lists
+  the configured choices as a single horizontal row (lowest to highest) plus an Inherit row
+  separated by a gap and divider; exactly one option is highlighted. Settings edits one to
+  five whole percentages in 80–97 (defaults 80, 85, 90, 95, 97); the card menu shows only
+  those choices. A card override is stored on the FSRS card's `retention_override`; Inherit
+  clears it.
+- **Note actions:** Edit (opens the Notes panel in edit mode via `note.editRequested`),
+  Mark/Unmark (`marked` tag), Bury note, Suspend/Unsuspend note (all active cards),
+  Create copy (same type/deck/fields/options/tags/priority, then opens it for editing), and
+  Delete note (two-click confirmation).
+- **Queue coherence:** bury, suspend, reset, set due date, note-level bury/suspend, and
+  delete skip affected planned session items; burying additionally hides cards from newly
+  composed normal, weighted, and ahead queues until the next study day. No action writes a
+  review log.
+- **Traceability:** `apps/api/src/fsrs_cards_api/modules/content/{api,schemas,service,ports,errors}.py`,
+  `infrastructure/content/{models,repositories,unit_of_work}.py`,
+  `modules/sessions/service.py`, `migrations/versions/00{12,13}_*.py`,
+  `apps/workbench/src/panels/{review,settings,welcome}/*`,
+  `apps/workbench/src/shell/{events,types,Workbench,ContextualSidebar}.tsx`,
+  `apps/workbench/src/shell/layout/*`, and `packages/api-client/src/client.ts` → content
+  service/API action and retention-choice tests, the burial queue test, client
+  flag/due-date/retention tests, layout v4→v5 tests, and the Playwright
+  `card-actions` spec.
+- **Evidence (2026-11-01):** backend suite passes (238 passed, 7 PostgreSQL skipped);
+  `ruff` and strict `mypy` pass; 18 api-client and 72 workbench unit tests pass; both
+  typechecks and the Vite build pass; all 31 local Playwright specs pass on the temporary
+  library with one worker.
+
+## Note editor redesign and note-level card options
+
+- **Status:** implemented in the working tree. ADR 0029 records the decisions; no new
+  migration (note retention uses each card's existing `retention_override`; the schema
+  remains 13). Playwright now runs with one worker because the suite shares one local
+  profile.
+- **Layout:** the Notes panel is a create/edit window. The top bar has Type, Deck,
+  Retention, and Priority; the left is a live preview of the selected generated card with
+  tabs for templates or cloze ordinals; the right holds fields, multiple-choice options,
+  tags, and actions. The old left note list and deck filter are gone. **Open note…** is a
+  searchable picker. The editor form fills the available pane width.
+- **Panes:** a draggable vertical separator resizes the preview (20–70%, persisted per
+  browser profile; hidden when stacked below 860px). A pane-layout icon cycles split →
+  preview only → editor only and remembers the mode.
+- **Toolbar and menus:** Fields… lists the note type's fields and focuses one; Cards… lists
+  the generated cards, their saved state, and delete-card actions; Cloze wraps the current
+  selection in `{{cN::…}}` with a 1–9 ordinal; Clear field and a character count complete
+  the plain-text toolbar. Rich-text formatting and note-type/template editing are excluded
+  by ADR 0004/the plain-text field model.
+- **Card options:** Retention and Priority chips open small popovers; the retention menu
+  lists Inherit plus the user's configured choices (ADR 0028), the priority menu lists the
+  labels highest first, and the chosen value is highlighted. Both apply to every card the
+  note generates. `NoteCreateSchema`/`NoteUpdateSchema` carry `retention_override`;
+  `NoteOut` exposes the common override and `retention_mixed`.
+- **Traceability:** `apps/api/src/fsrs_cards_api/modules/content/{api,schemas,service,models}.py`,
+  `apps/workbench/src/panels/notes/*`, `apps/workbench/playwright.config.ts`, and the
+  `notes-editor` Playwright spec → note retention API round-trip tests, updated
+  shell/import specs, preview/options/cloze/resize/pane-cycle E2E coverage.
+- **Evidence (2026-11-01):** backend suite passes (238 passed, 7 PostgreSQL skipped);
+  ruff and strict mypy pass; 18 api-client and 72 workbench unit tests pass; both
+  typechecks and the Vite build pass; all 31 local Playwright specs pass with one worker.
+
 ## How to resume in a new session
 
 Read, in this order:
@@ -318,7 +395,7 @@ Read, in this order:
 3. `docs/PROJECT-INITIALIZATION-REPORT.md` — dated baseline audit and known gaps.
 4. This file — current slice and next steps.
 5. `docs/architecture/` — overview, domain model, database, scheduling, workbench.
-6. `docs/decisions/0001`–`0024` — accepted decisions; do not re-litigate them (0020 settles
+6. `docs/decisions/0001`–`0029` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
    identity; 0024 settles local backups/restore).
 7. `git log --oneline` — what was actually delivered.
@@ -361,7 +438,7 @@ and `pnpm ci:postgres` are the local gate.
 
 ## What exists now (slice 12)
 
-- **Backend:** migrations `0001`–`0011` (schema version 11); fsrs-core store; content and
+- **Backend:** migrations `0001`–`0013` (schema version 13); fsrs-core store; content and
   authoring; all session modes with daily accounting; reviews/statistics; multiple-choice
   presentation; Settings; exam planning/staleness; native JSON and CSV/TSV import/export;
   email/password identity; expiring bearer tokens; online SQLite backups and maintenance
@@ -374,9 +451,13 @@ and `pnpm ci:postgres` are the local gate.
 - **Deployment:** prepared-context Docker image, compose with PostgreSQL, migration
   entrypoint, health check, `.env.example`, account/token runbook, and hosted identity
   configuration. Hosted static serving is deferred.
-- **Contracts/UI:** the complete workbench covers authoring, sessions, review, MC shuffling,
-  weighted/ahead/filtered modes, statistics, plans, settings, import/export, the browser
-  login/register/sign-out gate, and a Settings "Data & backups" section. Import supports file
+- **Contracts/UI:** the complete workbench covers authoring in an Anki-style Add/Edit
+  window (live Front/Back preview, Type/Deck plus Retention/Priority card options,
+  Fields…/Cards… menus, Cloze insertion, resizable and toggleable panes), review with a
+  card-actions menu (flags, bury, reset, due date, suspend, card/note info, edit, mark,
+  copy, delete), MC shuffling, weighted/ahead/filtered modes, statistics, plans, settings
+  (including card retention choices), import/export, the browser login/register/sign-out
+  gate, and a Settings "Data & backups" section. Import supports file
   inputs, a sample CSV, header-aware mapping, a post-import refresh, and a "Review these
   cards" action. Desktop local mode skips login.
 - **Desktop:** thin Tauri 2 shell with a bundled PyInstaller one-dir backend, Rust-side
@@ -607,8 +688,8 @@ The desktop packaging verification (2026-10-31):
   effective-weight model and ADR 0017's off/within-band/exploration modes remain.
 - **Display-order queue application** — ADR 0026 accepts the five preset defaults; the queue
   still uses ADR 0012/0017 ordering until its dedicated wave.
-- **Burying and Easy Days** — burying is a later queue wave; Easy Days waits for
-  `fsrs_core` weekday-load support.
+- **Easy Days** — waits for `fsrs_core` weekday-load support. Manual burying is implemented
+  by ADR 0028; automatic sibling burying remains with the display-order wave.
 - **Preset reassignment flow** — removal stays blocked while a preset is in use; a guided
   "reassign decks, then remove" flow is future work.
 - Percentile tie handling and the reference-scope selector.

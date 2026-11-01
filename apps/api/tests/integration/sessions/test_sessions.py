@@ -476,3 +476,26 @@ def test_rendering_for_each_note_type(
     assert content_view.question == "Which is prime?"
     assert [option.text for option in content_view.options] == ["2", "4"]
     assert content_view.answer == "2"
+
+
+def test_buried_cards_leave_new_sessions(
+    content: ContentService,
+    sessions: SessionService,
+    user: UUID,
+) -> None:
+    buried = _basic(content, user, front="Buried")
+    kept = _basic(content, user, front="Kept")
+    buried_card_id = buried.cards[0].card.id
+    content.bury_card(user, buried_card_id)
+
+    state = sessions.start_session(
+        user,
+        StartSessionCommand(
+            scope=SessionScope(include_new=True),
+            settings=DETERMINISTIC,
+            include_new=True,
+        ),
+    )
+    card_ids = {item.card.id for item in state.items}
+    assert buried_card_id not in card_ids
+    assert kept.cards[0].card.id in card_ids

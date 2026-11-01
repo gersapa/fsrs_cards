@@ -95,3 +95,11 @@ class InvalidGroup(ContentError, ValueError):
 
 class InvalidWeightProfile(ContentError, ValueError):
     """Weight profile name or weights are invalid."""
+
+
+class InvalidCardAction(ContentError, ValueError):
+    """A card action is not valid for the card's current state."""
+
+
+class InvalidSettings(ContentError, ValueError):
+    """A user setting value is outside its supported range."""

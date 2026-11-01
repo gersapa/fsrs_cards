@@ -214,3 +214,143 @@ def test_groups_and_weight_profiles_api(client: TestClient) -> None:
     profile_id = profile.json()["profile_id"]
     assert client.get("/v1/weight-profiles").json()[0]["weights"] == {deck["deck_id"]: 500}
     assert client.delete(f"/v1/weight-profiles/{profile_id}").status_code == 204
+
+
+def test_card_actions_api(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Q", "back": "A"},
+            "tags": ["keep"],
+        },
+    ).json()
+    note_id = note["note_id"]
+    card_id = note["cards"][0]["card_id"]
+
+    assert client.get(f"/v1/cards/{card_id}/flag").json()["flag"] == 0
+    flagged = client.put(f"/v1/cards/{card_id}/flag", json={"flag": 4})
+    assert flagged.status_code == 200, flagged.text
+    assert flagged.json()["flag"] == 4
+    assert client.put(f"/v1/cards/{card_id}/flag", json={"flag": 0}).status_code == 200
+
+    assert client.post(f"/v1/cards/{card_id}/bury").status_code == 204
+    burial = client.get(f"/v1/cards/{card_id}/burial").json()
+    assert burial["buried"] is True
+    assert burial["until_day"] is not None
+    assert client.delete(f"/v1/cards/{card_id}/bury").status_code == 204
+    assert client.get(f"/v1/cards/{card_id}/burial").json()["buried"] is False
+
+    assert client.post(f"/v1/notes/{note_id}/bury").status_code == 204
+    assert client.get(f"/v1/cards/{card_id}/burial").json()["buried"] is True
+
+    assert client.post(f"/v1/notes/{note_id}/suspend").status_code == 204
+    assert client.get(f"/v1/cards/{card_id}/suspension").json()["suspended"] is True
+    assert client.delete(f"/v1/notes/{note_id}/suspend").status_code == 204
+    assert client.get(f"/v1/cards/{card_id}/suspension").json()["suspended"] is False
+
+    marked = client.put(f"/v1/notes/{note_id}/marked", json={"marked": True})
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["tags"] == ["keep", "marked"]
+    unmarked = client.put(f"/v1/notes/{note_id}/marked", json={"marked": False})
+    assert unmarked.json()["tags"] == ["keep"]
+
+    assert client.post(f"/v1/cards/{card_id}/reset").status_code == 204
+    assert client.get(f"/v1/notes/{note_id}").json()["cards"][0]["state"] == 0
+
+    rejected = client.post(f"/v1/cards/{card_id}/due-date", json={"days": 2})
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["code"] == "content_error"
+
+
+def test_card_retention_override_api(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Q", "back": "A"},
+        },
+    ).json()
+    card_id = note["cards"][0]["card_id"]
+
+    inherited = client.get(f"/v1/cards/{card_id}/retention")
+    assert inherited.status_code == 200
+    assert inherited.json()["source"] == "preset"
+
+    updated = client.put(f"/v1/cards/{card_id}/retention", json={"retention": 0.85})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["source"] == "card"
+    assert abs(updated.json()["retention"] - 0.85) < 1e-9
+
+    cleared = client.put(f"/v1/cards/{card_id}/retention", json={"retention": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["source"] == "preset"
+
+    rejected = client.put(f"/v1/cards/{card_id}/retention", json={"retention": 0.99})
+    assert rejected.status_code == 422
+
+
+def test_settings_carry_retention_choices(client: TestClient) -> None:
+    settings = client.get("/v1/settings").json()
+    assert settings["retention_options"] == [0.80, 0.85, 0.90, 0.95, 0.97]
+
+    updated = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "retention_options": [0.80, 0.88, 0.95],
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["retention_options"] == [0.80, 0.88, 0.95]
+
+    repeated = client.patch(
+        "/v1/settings",
+        json={
+            "version": updated.json()["version"],
+            "retention_options": [0.80, 0.80],
+        },
+    )
+    assert repeated.status_code == 422
+
+
+def test_note_retention_override_round_trip(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_reversed",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Q", "back": "A"},
+            "retention_override": 0.85,
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert note["retention_override"] == 0.85
+    assert note["retention_mixed"] is False
+    assert all(card["retention_override"] == 0.85 for card in note["cards"])
+    note_id = note["note_id"]
+    card_id = note["cards"][0]["card_id"]
+
+    updated = client.patch(
+        f"/v1/notes/{note_id}", json={"retention_override": 0.90}
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["retention_override"] == 0.90
+
+    cleared = client.patch(
+        f"/v1/notes/{note_id}", json={"retention_override": None}
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["retention_override"] is None
+    assert all(card["retention_override"] is None for card in cleared.json()["cards"])
+
+    client.put(f"/v1/cards/{card_id}/retention", json={"retention": 0.88})
+    mixed = client.get(f"/v1/notes/{note_id}").json()
+    assert mixed["retention_override"] is None
+    assert mixed["retention_mixed"] is True

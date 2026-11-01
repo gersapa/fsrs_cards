@@ -3,6 +3,9 @@ export interface WorkbenchEventMap {
   "cards.changed": Record<string, never>;
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
+  "note.editRequested": { noteId: string };
+  "note.edit": { noteId: string };
+  "settings.changed": Record<string, never>;
   "session.started": { sessionId: string };
   "session.ended": { sessionId: string; status: string };
   "review.submitted": { cardId: string; rating: number };

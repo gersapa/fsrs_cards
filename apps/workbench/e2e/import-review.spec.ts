@@ -19,7 +19,6 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
-  await notes.getByLabel("Deck filter").selectOption({ label: name });
 
   await page.getByTestId("contextual-sidebar").getByRole("button", { name: "Import / export" }).click();
   const transfer = page.getByTestId("transfer-panel");
@@ -36,7 +35,12 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await expect(transfer.getByText("Imported 4 row(s)")).toBeVisible();
 
   await page.locator(".dv-tab", { hasText: "Notes" }).click();
-  await expect(notes.getByText("What is the capital of France?")).toBeVisible();
+  await notes.getByRole("button", { name: "Open note…" }).click();
+  await notes.getByLabel("Search notes").fill("capital of France");
+  await expect(
+    notes.getByRole("button", { name: /What is the capital of France\?/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.locator(".dv-tab", { hasText: "Import / Export" }).click();
   await transfer.getByTestId("review-imported").click();

@@ -255,6 +255,100 @@
         "title": "CapacityOut",
         "type": "object"
       },
+      "CardBurialOut": {
+        "properties": {
+          "buried": {
+            "title": "Buried",
+            "type": "boolean"
+          },
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "until_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until Day"
+          }
+        },
+        "required": [
+          "card_id",
+          "buried",
+          "until_day"
+        ],
+        "title": "CardBurialOut",
+        "type": "object"
+      },
+      "CardDueDateSchema": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          }
+        },
+        "title": "CardDueDateSchema",
+        "type": "object"
+      },
+      "CardFlagOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "flag": {
+            "title": "Flag",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "flag"
+        ],
+        "title": "CardFlagOut",
+        "type": "object"
+      },
+      "CardFlagUpdateSchema": {
+        "properties": {
+          "flag": {
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Flag",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "flag"
+        ],
+        "title": "CardFlagUpdateSchema",
+        "type": "object"
+      },
       "CardOut": {
         "properties": {
           "card_definition_id": {
@@ -299,6 +393,17 @@
             "title": "Reps",
             "type": "integer"
           },
+          "retention_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Override"
+          },
           "stability": {
             "anyOf": [
               {
@@ -330,7 +435,8 @@
           "reps",
           "lapses",
           "stability",
-          "difficulty"
+          "difficulty",
+          "retention_override"
         ],
         "title": "CardOut",
         "type": "object"
@@ -391,6 +497,25 @@
           "source"
         ],
         "title": "CardRetentionOut",
+        "type": "object"
+      },
+      "CardRetentionUpdateSchema": {
+        "properties": {
+          "retention": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention"
+          }
+        },
+        "title": "CardRetentionUpdateSchema",
         "type": "object"
       },
       "CardSuspensionOut": {
@@ -1428,6 +1553,19 @@
             "title": "Priority",
             "type": "integer"
           },
+          "retention_override": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Override"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -1442,6 +1580,19 @@
           "fields"
         ],
         "title": "NoteCreateSchema",
+        "type": "object"
+      },
+      "NoteMarkedUpdateSchema": {
+        "properties": {
+          "marked": {
+            "title": "Marked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "marked"
+        ],
+        "title": "NoteMarkedUpdateSchema",
         "type": "object"
       },
       "NoteOptionOut": {
@@ -1515,6 +1666,21 @@
             "title": "Options",
             "type": "array"
           },
+          "retention_mixed": {
+            "title": "Retention Mixed",
+            "type": "boolean"
+          },
+          "retention_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Override"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -1536,6 +1702,8 @@
           "options",
           "tags",
           "cards",
+          "retention_override",
+          "retention_mixed",
           "created_at",
           "updated_at"
         ],
@@ -1569,6 +1737,28 @@
           "next_cursor"
         ],
         "title": "NotePageOut",
+        "type": "object"
+      },
+      "NoteTagsOut": {
+        "properties": {
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_id",
+          "tags"
+        ],
+        "title": "NoteTagsOut",
         "type": "object"
       },
       "NoteTypeFieldOut": {
@@ -1693,6 +1883,19 @@
               }
             ],
             "title": "Priority"
+          },
+          "retention_override": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Override"
           },
           "tags": {
             "anyOf": [
@@ -4222,6 +4425,13 @@
             ],
             "title": "Default Preset Id"
           },
+          "retention_options": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Retention Options",
+            "type": "array"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"
@@ -4235,6 +4445,7 @@
           "timezone",
           "day_start_hour",
           "default_preset_id",
+          "retention_options",
           "version"
         ],
         "title": "SettingsOut",
@@ -4266,6 +4477,20 @@
               }
             ],
             "title": "Default Preset Id"
+          },
+          "retention_options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Options"
           },
           "timezone": {
             "anyOf": [
@@ -5025,6 +5250,289 @@
         ]
       }
     },
+    "/v1/cards/{card_id}/burial": {
+      "get": {
+        "operationId": "get_card_burial_v1_cards__card_id__burial_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBurialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Card Burial",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/bury": {
+      "delete": {
+        "operationId": "unbury_card_v1_cards__card_id__bury_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Unbury Card",
+        "tags": [
+          "content"
+        ]
+      },
+      "post": {
+        "operationId": "bury_card_v1_cards__card_id__bury_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Bury Card",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/due-date": {
+      "post": {
+        "operationId": "set_card_due_date_v1_cards__card_id__due_date_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardDueDateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Card Due Date",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/flag": {
+      "get": {
+        "operationId": "get_card_flag_v1_cards__card_id__flag_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFlagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Card Flag",
+        "tags": [
+          "content"
+        ]
+      },
+      "put": {
+        "operationId": "set_card_flag_v1_cards__card_id__flag_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardFlagUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardFlagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Card Flag",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/cards/{card_id}/history": {
       "get": {
         "operationId": "card_history_v1_cards__card_id__history_get",
@@ -5193,6 +5701,47 @@
         ]
       }
     },
+    "/v1/cards/{card_id}/reset": {
+      "post": {
+        "operationId": "reset_card_v1_cards__card_id__reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reset Card",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/cards/{card_id}/retention": {
       "get": {
         "operationId": "get_card_retention_v1_cards__card_id__retention_get",
@@ -5236,6 +5785,62 @@
           }
         ],
         "summary": "Get Card Retention",
+        "tags": [
+          "content"
+        ]
+      },
+      "put": {
+        "operationId": "set_card_retention_v1_cards__card_id__retention_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardRetentionUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardRetentionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Card Retention",
         "tags": [
           "content"
         ]
@@ -6449,6 +7054,185 @@
           }
         ],
         "summary": "Update Note",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/{note_id}/bury": {
+      "post": {
+        "operationId": "bury_note_v1_notes__note_id__bury_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Bury Note",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/{note_id}/marked": {
+      "put": {
+        "operationId": "set_note_marked_v1_notes__note_id__marked_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteMarkedUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTagsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Note Marked",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/{note_id}/suspend": {
+      "delete": {
+        "operationId": "unsuspend_note_v1_notes__note_id__suspend_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Unsuspend Note",
+        "tags": [
+          "content"
+        ]
+      },
+      "post": {
+        "operationId": "suspend_note_v1_notes__note_id__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Suspend Note",
         "tags": [
           "content"
         ]

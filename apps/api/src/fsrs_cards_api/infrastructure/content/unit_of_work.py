@@ -23,7 +23,9 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlUserSettingsRepository,
 )
 from fsrs_cards_api.modules.content.ports import (
+    CardBurialRepository,
     CardDefinitionRepository,
+    CardFlagRepository,
     CardSuspensionRepository,
     DeckRepository,
     GroupRepository,
@@ -33,12 +35,15 @@ from fsrs_cards_api.modules.content.ports import (
     PresetOptimizationRepository,
     PresetOptionsRepository,
     PriorityRepository,
+    RetentionOptionRepository,
     TagRepository,
     WeightProfileRepository,
 )
 
 from .repositories import (
+    SqlCardBurialRepository,
     SqlCardDefinitionRepository,
+    SqlCardFlagRepository,
     SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlGroupRepository,
@@ -48,6 +53,7 @@ from .repositories import (
     SqlPresetOptimizationRepository,
     SqlPresetOptionsRepository,
     SqlPriorityRepository,
+    SqlRetentionOptionRepository,
     SqlTagRepository,
     SqlWeightProfileRepository,
 )
@@ -79,6 +85,11 @@ class SqlContentUnitOfWork:
         )
         self.suspensions: CardSuspensionRepository = SqlCardSuspensionRepository(
             self._session
+        )
+        self.flags: CardFlagRepository = SqlCardFlagRepository(self._session)
+        self.burials: CardBurialRepository = SqlCardBurialRepository(self._session)
+        self.retention_options: RetentionOptionRepository = (
+            SqlRetentionOptionRepository(self._session)
         )
 
         self.cards: CardRepository = SqlCardRepository(self._session)

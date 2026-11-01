@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 4 as const;
+export const LAYOUT_VERSION = 5 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 260;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
@@ -55,6 +55,7 @@ const welcomePanelConfigSchema = z.strictObject({
 const notesPanelConfigSchema = z.strictObject({
   kind: z.literal("notes").optional(),
   deckId: z.string().uuid().nullable().optional(),
+  noteId: z.string().uuid().nullable().optional(),
 });
 
 const browserPanelConfigSchema = z.strictObject({

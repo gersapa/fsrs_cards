@@ -57,7 +57,9 @@ from .mappers import (
     weight_profile_to_values,
 )
 from .models import (
+    card_burials,
     card_definitions,
+    card_flags,
     card_priorities,
     card_suspensions,
     card_templates,
@@ -72,6 +74,7 @@ from .models import (
     preset_optimizations,
     preset_options,
     priority_labels,
+    retention_options,
     tags,
     weight_profile_decks,
     weight_profiles,
@@ -1240,3 +1243,133 @@ class SqlCardSuspensionRepository:
                 card_suspensions.c.card_id == card_id,
             )
         )
+
+
+class SqlCardFlagRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, user_id: UserId, card_id: UUID) -> int:
+        value = self._session.execute(
+            select(card_flags.c.flag).where(
+                card_flags.c.user_id == user_id,
+                card_flags.c.card_id == card_id,
+            )
+        ).scalar_one_or_none()
+        return int(value) if value is not None else 0
+
+    def set(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        flag: int,
+        *,
+        now: datetime,
+    ) -> None:
+        if not 0 <= flag <= 7:
+            raise ValueError("flag must be between 0 and 7")
+        self._session.execute(
+            delete(card_flags).where(
+                card_flags.c.user_id == user_id,
+                card_flags.c.card_id == card_id,
+            )
+        )
+        if flag == 0:
+            return
+        self._session.execute(
+            insert(card_flags).values(
+                user_id=user_id,
+                card_id=card_id,
+                flag=flag,
+                updated_at=now,
+            )
+        )
+
+
+class SqlCardBurialRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def buried_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+        *,
+        on_day: str,
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        rows = self._session.execute(
+            select(card_burials.c.card_id).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id.in_(list(card_ids)),
+                card_burials.c.until_day > on_day,
+            )
+        ).scalars()
+        return {row for row in rows}
+
+    def until_day(self, user_id: UserId, card_id: UUID, *, on_day: str) -> str | None:
+        value = self._session.execute(
+            select(card_burials.c.until_day).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id == card_id,
+                card_burials.c.until_day > on_day,
+            )
+        ).scalar_one_or_none()
+        return str(value) if value is not None else None
+
+    def bury(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        now: datetime,
+        until_day: str,
+    ) -> None:
+        self.unbury(user_id, card_id)
+        self._session.execute(
+            insert(card_burials).values(
+                user_id=user_id,
+                card_id=card_id,
+                buried_at=now,
+                until_day=until_day,
+            )
+        )
+
+    def unbury(self, user_id: UserId, card_id: UUID) -> None:
+        self._session.execute(
+            delete(card_burials).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id == card_id,
+            )
+        )
+
+
+class SqlRetentionOptionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(self, user_id: UserId) -> tuple[float, ...]:
+        rows = self._session.execute(
+            select(retention_options.c.retention)
+            .where(retention_options.c.user_id == user_id)
+            .order_by(retention_options.c.position)
+        ).scalars()
+        return tuple(float(row) for row in rows)
+
+    def replace_for_user(self, user_id: UserId, values: Sequence[float]) -> None:
+        if not 1 <= len(values) <= 5:
+            raise ValueError("one to five retention choices are required")
+        self._session.execute(
+            delete(retention_options).where(
+                retention_options.c.user_id == user_id,
+            )
+        )
+        for position, value in enumerate(values, start=1):
+            self._session.execute(
+                insert(retention_options).values(
+                    user_id=user_id,
+                    position=position,
+                    retention=value,
+                )
+            )

@@ -281,6 +281,58 @@ class CardSuspensionRepository(Protocol):
     def unsuspend(self, user_id: UserId, card_id: UUID) -> None: ...
 
 
+class CardFlagRepository(Protocol):
+    def get(self, user_id: UserId, card_id: UUID) -> int:
+        """Return the card's flag (1-7), or 0 when it is unflagged."""
+        ...
+
+    def set(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        flag: int,
+        *,
+        now: datetime,
+    ) -> None:
+        """Set or clear (``flag == 0``) the card's flag."""
+        ...
+
+
+class CardBurialRepository(Protocol):
+    def buried_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+        *,
+        on_day: str,
+    ) -> set[UUID]:
+        """Cards whose burial is still active on the ISO study day."""
+        ...
+
+    def until_day(self, user_id: UserId, card_id: UUID, *, on_day: str) -> str | None:
+        """The ISO day the card stays buried through, or ``None``."""
+        ...
+
+    def bury(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        now: datetime,
+        until_day: str,
+    ) -> None: ...
+
+    def unbury(self, user_id: UserId, card_id: UUID) -> None: ...
+
+
+class RetentionOptionRepository(Protocol):
+    def list_for_user(self, user_id: UserId) -> tuple[float, ...]:
+        """Ordered retention choices, empty when the user has not customized them."""
+        ...
+
+    def replace_for_user(self, user_id: UserId, values: Sequence[float]) -> None: ...
+
+
 class ContentUnitOfWork(Protocol):
     note_types: NoteTypeRepository
     decks: DeckRepository
@@ -294,6 +346,9 @@ class ContentUnitOfWork(Protocol):
     optimizations: PresetOptimizationRepository
     preset_options: PresetOptionsRepository
     suspensions: CardSuspensionRepository
+    flags: CardFlagRepository
+    burials: CardBurialRepository
+    retention_options: RetentionOptionRepository
 
     cards: CardRepository
     presets: PresetRepository

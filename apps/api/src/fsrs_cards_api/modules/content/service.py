@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -20,6 +20,7 @@ from fsrs_core.domain.config import DailyLimits, SchedulerConfig
 from fsrs_core.domain.preset import SchedulingPreset
 from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
@@ -27,6 +28,7 @@ from fsrs_core.kernel.errors import (
     SettingsNotFound,
 )
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.infrastructure.fsrs_adapter.optimizer import (
     MIN_OPTIMIZATION_REVIEWS,
@@ -42,11 +44,13 @@ from .errors import (
     DeckNotFound,
     DuplicateName,
     GroupNotFound,
+    InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
     InvalidPriority,
     InvalidPriorityLabels,
+    InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
     NoteTypeNotFound,
@@ -93,12 +97,21 @@ DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
     PriorityLabel(5, "Very high"),
 )
 
+DEFAULT_RETENTION_OPTIONS: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95, 0.97)
+MIN_RETENTION = 0.80
+MAX_RETENTION = 0.97
+
 _MAX_OPTION_POSITIONS = 8
 
 
 def _validate_priority(priority: int) -> None:
     if not 1 <= priority <= 5:
         raise InvalidPriority(priority)
+
+
+def _validate_retention_override(retention: float | None) -> None:
+    if retention is not None and not MIN_RETENTION <= retention <= MAX_RETENTION:
+        raise InvalidNote("retention must be between 80% and 97%")
 
 
 def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -450,8 +463,11 @@ class ContentService:
         preset_id: UUID,
         now: datetime,
         priority: int,
+        retention_override: float | None = None,
     ) -> CardDefinition:
         card = Card.new(user_id, PresetId(preset_id), now)
+        if retention_override is not None:
+            card = replace(card, retention_override=retention_override)
         uow.cards.add(user_id, card)
         definition = CardDefinition(
             id=uuid4(),
@@ -474,6 +490,7 @@ class ContentService:
         command: CreateNoteCommand,
     ) -> NoteView:
         _validate_priority(command.priority)
+        _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
             note_type = uow.note_types.get_by_key(command.note_type_key)
@@ -537,6 +554,7 @@ class ContentService:
                     deck.preset_id,
                     now,
                     command.priority,
+                    command.retention_override,
                 )
             uow.commit()
 
@@ -614,6 +632,8 @@ class ContentService:
         preset_id: UUID,
         now: datetime,
         priority: int | None,
+        retention_override: float | None = None,
+        apply_retention: bool = False,
     ) -> None:
         existing = list(uow.card_definitions.list_active_for_note(user_id, note.id))
         by_key = {
@@ -634,20 +654,32 @@ class ContentService:
                     preset_id,
                     now,
                     priority if priority is not None else 3,
+                    retention_override,
                 )
             else:
                 kept.add(current.id)
                 card = uow.cards.get(user_id, current.fsrs_card_id)
-                if card is not None and card.preset_id != preset_id:
-                    uow.cards.save(
-                        user_id,
-                        replace(
-                            card,
+                if card is not None:
+                    updated_card = card
+                    if card.preset_id != preset_id:
+                        updated_card = replace(
+                            updated_card,
                             preset_id=PresetId(preset_id),
-                            updated_at=now,
-                        ),
-                        expected_version=card.version,
-                    )
+                        )
+                    if (
+                        apply_retention
+                        and updated_card.retention_override != retention_override
+                    ):
+                        updated_card = replace(
+                            updated_card,
+                            retention_override=retention_override,
+                        )
+                    if updated_card is not card:
+                        uow.cards.save(
+                            user_id,
+                            replace(updated_card, updated_at=now),
+                            expected_version=card.version,
+                        )
         for definition in existing:
             if definition.id not in kept:
                 uow.card_definitions.save(
@@ -702,6 +734,8 @@ class ContentService:
 
             if command.priority is not None:
                 _validate_priority(command.priority)
+            if command.change_retention:
+                _validate_retention_override(command.retention_override)
 
             specs = self._generation_specs(note_type, values)
             self._sync_cards(
@@ -713,6 +747,8 @@ class ContentService:
                 preset_id=target_preset_id,
                 now=now,
                 priority=command.priority,
+                retention_override=command.retention_override,
+                apply_retention=command.change_retention,
             )
 
             if command.priority is not None:
@@ -915,6 +951,35 @@ class ContentService:
                 retention=config.desired_retention,
                 source=config.retention_source.value,
             )
+
+    def set_card_retention(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        retention: float | None,
+    ) -> CardRetention:
+        """Set or clear the card's desired-retention override.
+
+        ``None`` clears the override and restores the deck/preset value. The
+        supported band is 0.80–0.95; higher targets add workload without a
+        meaningful recall gain.
+        """
+
+        if retention is not None and not MIN_RETENTION <= retention <= MAX_RETENTION:
+            raise InvalidCardAction(
+                "A card retention override must be between 80% and 97%."
+            )
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            updated = replace(
+                card,
+                retention_override=retention,
+                updated_at=now,
+            )
+            uow.cards.save(user_id, updated, expected_version=card.version)
+            uow.commit()
+        return self.resolve_card_retention(user_id, card_id)
 
     def card_branch_weights(
         self,
@@ -1510,6 +1575,223 @@ class ContentService:
             uow.suspensions.unsuspend(user_id, card_id)
             uow.commit()
 
+    # -- card actions ------------------------------------------------------
+
+    def _require_card(self, uow: ContentUnitOfWork, user_id: UserId, card_id: UUID) -> Card:
+        card = uow.cards.get(user_id, CardId(card_id))
+        if card is None:
+            raise CardNotFound(card_id)
+        return card
+
+    def _active_card_ids(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> list[CardId]:
+        return [
+            definition.fsrs_card_id
+            for definition in uow.card_definitions.list_active_for_note(user_id, note_id)
+        ]
+
+    def _study_clock(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> tuple[datetime, Any]:
+        settings = uow.settings.get(user_id)
+        if settings is None:
+            raise SettingsNotFound(user_id)
+        return self._clock.now_utc(), settings.calendar
+
+    def get_card_flag(self, user_id: UserId, card_id: UUID) -> int:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            return uow.flags.get(user_id, card_id)
+
+    def set_card_flag(self, user_id: UserId, card_id: UUID, flag: int) -> int:
+        if not 0 <= flag <= 7:
+            raise InvalidCardAction("A card flag must be between 0 and 7.")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            uow.flags.set(user_id, card_id, flag, now=now)
+            uow.commit()
+            return flag
+
+    def card_burial_until(self, user_id: UserId, card_id: UUID) -> str | None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(now)
+            return uow.burials.until_day(
+                user_id,
+                card_id,
+                on_day=day.value.isoformat(),
+            )
+
+    def buried_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        with self._uow() as uow:
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(now)
+            return uow.burials.buried_ids(
+                user_id,
+                card_ids,
+                on_day=day.value.isoformat(),
+            )
+
+    def _bury(self, uow: ContentUnitOfWork, user_id: UserId, card_ids: Sequence[CardId]) -> None:
+        now, calendar = self._study_clock(uow, user_id)
+        day = calendar.study_day(now)
+        until_day = calendar.add_days(day, 1).value.isoformat()
+        for card_id in card_ids:
+            uow.burials.bury(user_id, card_id, now=now, until_day=until_day)
+
+    def bury_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            self._bury(uow, user_id, (CardId(card_id),))
+            uow.commit()
+
+    def bury_note(self, user_id: UserId, note_id: UUID) -> None:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            self._bury(uow, user_id, self._active_card_ids(uow, user_id, note_id))
+            uow.commit()
+
+    def unbury_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+
+    def suspend_note(self, user_id: UserId, note_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            for card_id in self._active_card_ids(uow, user_id, note_id):
+                uow.suspensions.suspend(
+                    user_id,
+                    card_id,
+                    reason="manual",
+                    now=now,
+                )
+            uow.commit()
+
+    def unsuspend_note(self, user_id: UserId, note_id: UUID) -> None:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            for card_id in self._active_card_ids(uow, user_id, note_id):
+                uow.suspensions.unsuspend(user_id, card_id)
+            uow.commit()
+
+    def reset_card(self, user_id: UserId, card_id: UUID) -> None:
+        """Return a card to the new queue; review logs stay append-only."""
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            reset = replace(
+                card,
+                state=State.NEW,
+                step=0,
+                stability=None,
+                difficulty=None,
+                due=now,
+                last_review=None,
+                reps=0,
+                lapses=0,
+                updated_at=now,
+            )
+            uow.cards.save(user_id, reset, expected_version=card.version)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+
+    def set_card_due_date(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        days: int | None = None,
+        due_date: str | None = None,
+    ) -> datetime:
+        """Reschedule a reviewed card to a study day.
+
+        New cards are ordered by creation, not by ``due``; converting one into a
+        review card would require FSRS math, so this action only applies once a
+        card has entered learning.
+        """
+
+        if (days is None) == (due_date is None):
+            raise InvalidCardAction("Provide either days or a date, not both.")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            if card.state is State.NEW:
+                raise InvalidCardAction(
+                    "A new card has no review due date; reset, bury, or suspend it instead."
+                )
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            calendar = settings.calendar
+            if days is not None:
+                if days < 0:
+                    raise InvalidCardAction("Days must be zero or positive.")
+                target = calendar.add_days(calendar.study_day(now), days)
+            else:
+                try:
+                    target = StudyDay(date.fromisoformat(due_date or ""))
+                except ValueError as exc:
+                    raise InvalidCardAction(
+                        "A due date must use the YYYY-MM-DD format."
+                    ) from exc
+            due = calendar.day_start(target)
+            updated = replace(card, due=due, updated_at=now)
+            uow.cards.save(user_id, updated, expected_version=card.version)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+            return due
+
+    def set_note_marked(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        marked: bool,
+    ) -> tuple[str, ...]:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            current = list(uow.tags.list_for_note(user_id, note_id))
+            wanted = [name for name in current if name != "marked"]
+            if marked:
+                wanted.append("marked")
+            if wanted == current:
+                return tuple(current)
+            pairs = uow.tags.ensure(user_id, wanted, now=now)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            uow.commit()
+            return tuple(name for name, _tag_id in pairs)
+
     def apply_leech_action(
         self,
         user_id: UserId,
@@ -1568,6 +1850,34 @@ class ContentService:
                 raise SettingsNotFound(user_id)
             return settings
 
+    def get_retention_options(self, user_id: UserId) -> tuple[float, ...]:
+        with self._uow() as uow:
+            values = uow.retention_options.list_for_user(user_id)
+        return values or DEFAULT_RETENTION_OPTIONS
+
+    def _save_retention_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        values: Sequence[float],
+    ) -> None:
+        if not 1 <= len(values) <= 5:
+            raise InvalidSettings("Provide between one and five retention choices.")
+        percents: list[int] = []
+        for value in values:
+            percent = round(value * 100)
+            if abs(value * 100 - percent) > 1e-6:
+                raise InvalidSettings("Retention choices must be whole percentages.")
+            if not round(MIN_RETENTION * 100) <= percent <= round(MAX_RETENTION * 100):
+                raise InvalidSettings("Retention choices must be between 80% and 97%.")
+            percents.append(percent)
+        if len(set(percents)) != len(percents):
+            raise InvalidSettings("Retention choices must be distinct.")
+        uow.retention_options.replace_for_user(
+            user_id,
+            tuple(sorted(percent / 100 for percent in percents)),
+        )
+
     def update_settings(
         self,
         user_id: UserId,
@@ -1577,6 +1887,7 @@ class ContentService:
         day_start_hour: int | None = None,
         default_preset_id: UUID | None = None,
         change_default_preset: bool = False,
+        retention_options: Sequence[float] | None = None,
     ) -> UserSettings:
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -1586,6 +1897,8 @@ class ContentService:
                 raise ConcurrencyConflict(expected_version, settings.version)
             if change_default_preset and default_preset_id is not None:
                 self._require_preset(uow, user_id, default_preset_id)
+            if retention_options is not None:
+                self._save_retention_options(uow, user_id, retention_options)
             updated = replace(
                 settings,
                 timezone=timezone if timezone is not None else settings.timezone,

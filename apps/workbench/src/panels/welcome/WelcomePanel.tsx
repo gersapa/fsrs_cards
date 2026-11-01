@@ -72,6 +72,14 @@ export function WelcomePanel({ instance }: PanelProps) {
           limit in Settings or the session allowance if you want more today.
         </p>
       </div>
+      <footer className={styles.slice}>
+        <h2>Current slice</h2>
+        <p>
+          v1 is complete: sessions in every mode, exam plans with staleness decisions,
+          statistics by kind, settings, import/export, and a hosted bearer-auth API over
+          PostgreSQL. Plans never change scheduling state.
+        </p>
+      </footer>
     </section>
   );
 }

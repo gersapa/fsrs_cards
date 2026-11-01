@@ -123,6 +123,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/{card_id}/burial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card Burial */
+        get: operations["get_card_burial_v1_cards__card_id__burial_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/bury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bury Card */
+        post: operations["bury_card_v1_cards__card_id__bury_post"];
+        /** Unbury Card */
+        delete: operations["unbury_card_v1_cards__card_id__bury_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/due-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Card Due Date */
+        post: operations["set_card_due_date_v1_cards__card_id__due_date_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Card Flag */
+        get: operations["get_card_flag_v1_cards__card_id__flag_get"];
+        /** Set Card Flag */
+        put: operations["set_card_flag_v1_cards__card_id__flag_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}/history": {
         parameters: {
             query?: never;
@@ -158,6 +228,23 @@ export interface paths {
         patch: operations["set_card_priority_v1_cards__card_id__priority_patch"];
         trace?: never;
     };
+    "/v1/cards/{card_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Card */
+        post: operations["reset_card_v1_cards__card_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}/retention": {
         parameters: {
             query?: never;
@@ -167,7 +254,8 @@ export interface paths {
         };
         /** Get Card Retention */
         get: operations["get_card_retention_v1_cards__card_id__retention_get"];
-        put?: never;
+        /** Set Card Retention */
+        put: operations["set_card_retention_v1_cards__card_id__retention_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -472,6 +560,58 @@ export interface paths {
         head?: never;
         /** Update Note */
         patch: operations["update_note_v1_notes__note_id__patch"];
+        trace?: never;
+    };
+    "/v1/notes/{note_id}/bury": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bury Note */
+        post: operations["bury_note_v1_notes__note_id__bury_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}/marked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Note Marked */
+        put: operations["set_note_marked_v1_notes__note_id__marked_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend Note */
+        post: operations["suspend_note_v1_notes__note_id__suspend_post"];
+        /** Unsuspend Note */
+        delete: operations["unsuspend_note_v1_notes__note_id__suspend_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/plans": {
@@ -1128,6 +1268,40 @@ export interface components {
             /** Window Days */
             window_days: number;
         };
+        /** CardBurialOut */
+        CardBurialOut: {
+            /** Buried */
+            buried: boolean;
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Until Day */
+            until_day: string | null;
+        };
+        /** CardDueDateSchema */
+        CardDueDateSchema: {
+            /** Date */
+            date?: string | null;
+            /** Days */
+            days?: number | null;
+        };
+        /** CardFlagOut */
+        CardFlagOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Flag */
+            flag: number;
+        };
+        /** CardFlagUpdateSchema */
+        CardFlagUpdateSchema: {
+            /** Flag */
+            flag: number;
+        };
         /** CardOut */
         CardOut: {
             /**
@@ -1155,6 +1329,8 @@ export interface components {
             priority: number;
             /** Reps */
             reps: number;
+            /** Retention Override */
+            retention_override: number | null;
             /** Stability */
             stability: number | null;
             /** State */
@@ -1188,6 +1364,11 @@ export interface components {
             retention: number;
             /** Source */
             source: string;
+        };
+        /** CardRetentionUpdateSchema */
+        CardRetentionUpdateSchema: {
+            /** Retention */
+            retention?: number | null;
         };
         /** CardSuspensionOut */
         CardSuspensionOut: {
@@ -1603,8 +1784,15 @@ export interface components {
              * @default 3
              */
             priority: number;
+            /** Retention Override */
+            retention_override?: number | null;
             /** Tags */
             tags?: string[];
+        };
+        /** NoteMarkedUpdateSchema */
+        NoteMarkedUpdateSchema: {
+            /** Marked */
+            marked: boolean;
         };
         /** NoteOptionOut */
         NoteOptionOut: {
@@ -1647,6 +1835,10 @@ export interface components {
             note_type: string;
             /** Options */
             options: components["schemas"]["NoteOptionOut"][];
+            /** Retention Mixed */
+            retention_mixed: boolean;
+            /** Retention Override */
+            retention_override: number | null;
             /** Tags */
             tags: string[];
             /**
@@ -1661,6 +1853,16 @@ export interface components {
             items: components["schemas"]["NoteOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** NoteTagsOut */
+        NoteTagsOut: {
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Tags */
+            tags: string[];
         };
         /** NoteTypeFieldOut */
         NoteTypeFieldOut: {
@@ -1701,6 +1903,8 @@ export interface components {
             options?: components["schemas"]["OptionInputSchema"][] | null;
             /** Priority */
             priority?: number | null;
+            /** Retention Override */
+            retention_override?: number | null;
             /** Tags */
             tags?: string[] | null;
         };
@@ -2636,6 +2840,8 @@ export interface components {
             day_start_hour: number;
             /** Default Preset Id */
             default_preset_id: string | null;
+            /** Retention Options */
+            retention_options: number[];
             /** Timezone */
             timezone: string;
             /** Version */
@@ -2647,6 +2853,8 @@ export interface components {
             day_start_hour?: number | null;
             /** Default Preset Id */
             default_preset_id?: string | null;
+            /** Retention Options */
+            retention_options?: number[] | null;
             /** Timezone */
             timezone?: string | null;
             /** Version */
@@ -3022,6 +3230,194 @@ export interface operations {
             };
         };
     };
+    get_card_burial_v1_cards__card_id__burial_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBurialOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bury_card_v1_cards__card_id__bury_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unbury_card_v1_cards__card_id__bury_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_card_due_date_v1_cards__card_id__due_date_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardDueDateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_flag_v1_cards__card_id__flag_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardFlagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_card_flag_v1_cards__card_id__flag_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardFlagUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardFlagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     card_history_v1_cards__card_id__history_get: {
         parameters: {
             query?: {
@@ -3121,6 +3517,35 @@ export interface operations {
             };
         };
     };
+    reset_card_v1_cards__card_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_card_retention_v1_cards__card_id__retention_get: {
         parameters: {
             query?: never;
@@ -3131,6 +3556,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRetentionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_card_retention_v1_cards__card_id__retention_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardRetentionUpdateSchema"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3938,6 +4398,128 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NoteOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bury_note_v1_notes__note_id__bury_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_note_marked_v1_notes__note_id__marked_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteMarkedUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTagsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspend_note_v1_notes__note_id__suspend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsuspend_note_v1_notes__note_id__suspend_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

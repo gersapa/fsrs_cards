@@ -284,7 +284,7 @@ test("the new deck input creates a subdeck path", async ({ page }) => {
   await expect(notes).toBeVisible();
   await notes.getByLabel("New deck name").fill(fullPath);
   await notes.getByRole("button", { name: "Add deck" }).click();
-  await expect(notes.getByLabel("Deck filter")).toContainText(fullPath);
+  await expect(notes.getByLabel("Note deck")).toContainText(fullPath);
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
@@ -487,11 +487,11 @@ test("a basic note can be authored and deleted from the library", async ({ page 
   await notesPanel.getByLabel("Note deck").selectOption({ label: "Default" });
   await notesPanel.getByRole("textbox", { name: /front/i }).fill(front);
   await notesPanel.getByRole("textbox", { name: /back/i }).fill("Playwright answer");
+  const preview = notesPanel.getByRole("complementary", { name: "Note preview" });
+  await expect(preview.getByText(front)).toBeVisible();
   await notesPanel.getByRole("button", { name: "Create note" }).click();
-
-  const noteItem = notesPanel.getByRole("button", { name: new RegExp(front) });
-  await expect(noteItem).toBeVisible();
-  await expect(noteItem).toContainText("1 card");
+  await expect(notesPanel.getByLabel("Note type")).toBeDisabled();
+  await expect(preview.getByText(front)).toBeVisible();
 
   await notesPanel.getByRole("button", { name: "Delete note" }).click();
   await notesPanel.getByRole("button", { name: "Confirm delete note" }).click();
@@ -504,7 +504,6 @@ test("creating a note requires an explicit deck", async ({ page }) => {
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
-  await expect(notes.getByLabel("Deck filter")).toHaveValue("");
 
   await notes.getByRole("button", { name: "New note" }).first().click();
   const create = notes.getByRole("button", { name: "Create note" });
@@ -516,10 +515,9 @@ test("creating a note requires an explicit deck", async ({ page }) => {
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("A");
   await create.click();
-  await expect(notes.getByText(front)).toBeVisible();
-
-  await notes.getByLabel("Deck filter").selectOption({ label: "Default" });
-  await expect(notes.getByText(front)).toBeVisible();
+  await expect(
+    notes.getByRole("complementary", { name: "Note preview" }).getByText(front),
+  ).toBeVisible();
 });
 
 test("a deck row highlights without opening notes and its cog opens deck options", async ({
@@ -712,18 +710,19 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
-  await expect(notesPanel.getByLabel("Deck filter")).toContainText("Default");
 
   await notesPanel.getByLabel("New deck name").fill(deckName);
   await notesPanel.getByRole("button", { name: "Add deck" }).click();
-  await expect(notesPanel.getByLabel("Deck filter")).toContainText(deckName);
+  await expect(notesPanel.getByLabel("Note deck")).toContainText(deckName);
 
   await notesPanel.getByRole("button", { name: "New note" }).first().click();
   await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
   await notesPanel.getByRole("textbox", { name: /front/i }).fill(question);
   await notesPanel.getByRole("textbox", { name: /back/i }).fill("Session answer");
   await notesPanel.getByRole("button", { name: "Create note" }).click();
-  await expect(notesPanel.getByText(question)).toBeVisible();
+  await expect(
+    notesPanel.getByRole("complementary", { name: "Note preview" }).getByText(question),
+  ).toBeVisible();
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
   await expect(page.getByTestId("review-panel")).toBeVisible();
@@ -765,11 +764,10 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
-  await expect(notesPanel.getByLabel("Deck filter")).toContainText("Default");
 
   await notesPanel.getByLabel("New deck name").fill(deckName);
   await notesPanel.getByRole("button", { name: "Add deck" }).click();
-  await expect(notesPanel.getByLabel("Deck filter")).toContainText(deckName);
+  await expect(notesPanel.getByLabel("Note deck")).toContainText(deckName);
 
   await notesPanel.getByRole("button", { name: "New note" }).first().click();
   await notesPanel.getByLabel("Note type").selectOption({ label: "Multiple Choice" });
@@ -778,7 +776,9 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   await notesPanel.getByLabel("Option 1").fill("Correct answer");
   await notesPanel.getByLabel("Option 2").fill("Wrong answer");
   await notesPanel.getByRole("button", { name: "Create note" }).click();
-  await expect(notesPanel.getByText(prompt)).toBeVisible();
+  await expect(
+    notesPanel.getByRole("complementary", { name: "Note preview" }).getByText(prompt),
+  ).toBeVisible();
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
   await page.getByRole("button", { name: "Browse & start session" }).click();

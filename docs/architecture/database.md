@@ -266,6 +266,28 @@ There is no email verification or email-based reset; an operator resets a passwo
 `scripts/reset_password.py`, which updates the hash and revokes all of that user's tokens.
 Downgrading `0008_identity` drops these columns and destroys credentials and expiries.
 
+## Card actions
+
+Migration `0012_card_actions` adds two app-owned tables. Neither modifies the fsrs-core
+`cards` table.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `card_flags` | `user_id`, `card_id`, `flag`, `updated_at` | Primary key `(user_id, card_id)`; `flag` is 1–7; clearing deletes the row. Cascades with the card. |
+| `card_burials` | `user_id`, `card_id`, `buried_at`, `until_day` | Primary key `(user_id, card_id)`; `until_day` is an ISO study day (`String(10)`). The card is hidden while `until_day` is later than the user's current study day. Cascades with the card. |
+
+Reset and set-due-date write the FSRS card through the card repository with its version as
+the compare-and-set guard; review logs are never rewritten. The note editor's Retention
+control writes each card's existing `retention_override`; there is no note-level retention
+row. Note suspension reuses `card_suspensions`; note burial inserts a row per active card. These app-level actions are
+not part of JSON/CSV export (like `card_suspensions`).
+
+`retention_options` (added by `0013_retention_options`) stores one to five whole
+percentages per user (`user_id`, `position` 1–5, `retention` 0.80–0.97). When a user has no
+rows, the API returns the defaults 80, 85, 90, 95, 97. The list is edited in Settings and
+drives the review card menu's Retention choices; the settings API exposes it as
+`retention_options`.
+
 ## Import and export
 
 - **Native JSON** (`format_version: 1`) exports the interoperability contract: note
@@ -297,11 +319,16 @@ review sessions/items and bumps to **4**. `0005_presentations` adds multiple-cho
 presentations and bumps to **5**. `0006_planning` adds plans, versions, capacity
 observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and bumps to
 **7**. `0008_identity` adds account credentials, active flags, and token expiry and bumps to
-**8**. Each downgrade drops its tables/columns and restores the previous version. All
-revisions round-trip through `upgrade head → downgrade base → upgrade head` in tests and
-against the development library. The packaged desktop sidecar also migrates on startup and refuses a
-library newer than `EXPECTED_SCHEMA_VERSION` (currently 11); that constant must be bumped with
-each schema version.
+**8**. `0009_preset_optimization` adds optimization runs and bumps to **9**.
+`0010_preset_options_and_suspensions` adds preset options and card suspensions and bumps to
+**10**. `0011_deck_priority_weight` adds the deck priority weight and bumps to **11**.
+`0012_card_actions` adds card flags and burials and bumps to **12**.
+`0013_retention_options` adds per-user retention choices and bumps to **13**. Each downgrade
+drops its tables/columns and restores the previous version. All revisions round-trip
+through `upgrade head → downgrade base → upgrade head` in tests and against the development
+library. The packaged desktop sidecar also migrates on startup and refuses a library newer
+than `EXPECTED_SCHEMA_VERSION` (currently 13); that constant must be bumped with each
+schema version.
 
 ## PostgreSQL portability
 

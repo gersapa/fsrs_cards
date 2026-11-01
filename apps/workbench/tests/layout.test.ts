@@ -90,6 +90,44 @@ describe("layout persistence", () => {
     expect(migrated?.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
   });
 
+  it("migrates a version 4 layout without changing its panels", () => {
+    const current = defaultLayout();
+    const notesPanel = {
+      id: "notes-1",
+      type: "notes" as const,
+      title: "Notes",
+      config: { kind: "notes" as const, deckId: null },
+    };
+    const legacy = {
+      ...current,
+      version: 4,
+      panels: [notesPanel],
+      activePanelId: notesPanel.id,
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.panels).toEqual([notesPanel]);
+  });
+
+  it("accepts a Notes panel with a note target", () => {
+    const layout = defaultLayout();
+    const noteId = "11111111-1111-4111-8111-111111111111";
+    const notesPanel = {
+      id: "notes-1",
+      type: "notes" as const,
+      title: "Notes",
+      config: { kind: "notes" as const, noteId },
+    };
+    const migrated = migrateLayout({
+      ...layout,
+      panels: [notesPanel],
+      activePanelId: notesPanel.id,
+    });
+    expect(migrated?.panels[0]?.config).toEqual({ kind: "notes", noteId });
+  });
+
   it("rejects malformed deck columns", () => {
     const layout = defaultLayout();
     expect(

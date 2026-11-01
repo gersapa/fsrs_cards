@@ -24,10 +24,15 @@ from fsrs_cards_api.modules.content.models import (
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.schemas import (
+    CardBurialOut,
+    CardDueDateSchema,
+    CardFlagOut,
+    CardFlagUpdateSchema,
     CardOut,
     CardPriorityOut,
     CardPriorityUpdateSchema,
     CardRetentionOut,
+    CardRetentionUpdateSchema,
     CardSuspensionOut,
     CardTemplateOut,
     DeckCountsOut,
@@ -40,9 +45,11 @@ from fsrs_cards_api.modules.content.schemas import (
     GroupOut,
     GroupUpdateSchema,
     NoteCreateSchema,
+    NoteMarkedUpdateSchema,
     NoteOptionOut,
     NoteOut,
     NotePageOut,
+    NoteTagsOut,
     NoteTypeFieldOut,
     NoteTypeOut,
     NoteUpdateSchema,
@@ -119,6 +126,8 @@ def _deck_out(deck: Deck) -> DeckOut:
 
 
 def _note_out(view: NoteView) -> NoteOut:
+    overrides = {card.card.retention_override for card in view.cards}
+    common_retention = next(iter(overrides)) if len(overrides) == 1 else None
     return NoteOut(
         note_id=view.note.id,
         note_type=view.note.note_type_key,
@@ -147,9 +156,12 @@ def _note_out(view: NoteView) -> NoteOut:
                 lapses=card.card.lapses,
                 stability=card.card.stability,
                 difficulty=card.card.difficulty,
+                retention_override=card.card.retention_override,
             )
             for card in view.cards
         ],
+        retention_override=common_retention,
+        retention_mixed=len(overrides) > 1,
         created_at=view.note.created_at,
         updated_at=view.note.updated_at,
     )
@@ -414,6 +426,7 @@ def create_note(
         ),
         tags=tuple(payload.tags),
         priority=payload.priority,
+        retention_override=payload.retention_override,
     )
     return _note_out(service.create_note(user, command))
 
@@ -447,6 +460,8 @@ def update_note(
         tags=tuple(payload.tags) if payload.tags is not None else None,
         deck_id=payload.deck_id,
         priority=payload.priority,
+        retention_override=payload.retention_override,
+        change_retention="retention_override" in payload.model_fields_set,
     )
     return _note_out(service.update_note(user, note_id, command))
 
@@ -646,6 +661,7 @@ def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
         timezone=settings.timezone,
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
+        retention_options=list(service.get_retention_options(user)),
         version=settings.version,
     )
 
@@ -663,11 +679,13 @@ def update_settings(
         day_start_hour=payload.day_start_hour,
         default_preset_id=payload.default_preset_id,
         change_default_preset="default_preset_id" in payload.model_fields_set,
+        retention_options=payload.retention_options,
     )
     return SettingsOut(
         timezone=settings.timezone,
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
+        retention_options=list(service.get_retention_options(user)),
         version=settings.version,
     )
 
@@ -751,6 +769,110 @@ def unsuspend_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Respons
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/cards/{card_id}/flag", response_model=CardFlagOut)
+def get_card_flag(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardFlagOut:
+    return CardFlagOut(
+        card_id=card_id,
+        flag=service.get_card_flag(user, card_id),
+    )
+
+
+@router.put("/cards/{card_id}/flag", response_model=CardFlagOut)
+def set_card_flag(
+    card_id: UUID,
+    payload: CardFlagUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardFlagOut:
+    return CardFlagOut(
+        card_id=card_id,
+        flag=service.set_card_flag(user, card_id, payload.flag),
+    )
+
+
+@router.get("/cards/{card_id}/burial", response_model=CardBurialOut)
+def get_card_burial(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBurialOut:
+    until_day = service.card_burial_until(user, card_id)
+    return CardBurialOut(
+        card_id=card_id,
+        buried=until_day is not None,
+        until_day=until_day,
+    )
+
+
+@router.post("/cards/{card_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def bury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.bury_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def unbury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unbury_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/cards/{card_id}/reset", status_code=status.HTTP_204_NO_CONTENT)
+def reset_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.reset_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/cards/{card_id}/due-date", status_code=status.HTTP_204_NO_CONTENT)
+def set_card_due_date(
+    card_id: UUID,
+    payload: CardDueDateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> Response:
+    service.set_card_due_date(
+        user,
+        card_id,
+        days=payload.days,
+        due_date=payload.date,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/notes/{note_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def bury_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.bury_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/notes/{note_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def suspend_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.suspend_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/notes/{note_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def unsuspend_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unsuspend_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/notes/{note_id}/marked", response_model=NoteTagsOut)
+def set_note_marked(
+    note_id: UUID,
+    payload: NoteMarkedUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTagsOut:
+    return NoteTagsOut(
+        note_id=note_id,
+        tags=list(service.set_note_marked(user, note_id, marked=payload.marked)),
+    )
+
+
 @router.get("/cards/{card_id}/retention", response_model=CardRetentionOut)
 def get_card_retention(
     card_id: UUID,
@@ -758,6 +880,21 @@ def get_card_retention(
     service: ServiceDep,
 ) -> CardRetentionOut:
     retention = service.resolve_card_retention(user, card_id)
+    return CardRetentionOut(
+        card_id=retention.card_id,
+        retention=retention.retention,
+        source=retention.source,
+    )
+
+
+@router.put("/cards/{card_id}/retention", response_model=CardRetentionOut)
+def set_card_retention(
+    card_id: UUID,
+    payload: CardRetentionUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardRetentionOut:
+    retention = service.set_card_retention(user, card_id, payload.retention)
     return CardRetentionOut(
         card_id=retention.card_id,
         retention=retention.retention,

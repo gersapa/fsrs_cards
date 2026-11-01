@@ -82,6 +82,9 @@ class SessionService:
             self._content.scope_card_ids(user_id, scope.to_card_filter())
         )
         suspended_ids = self._content.suspended_card_ids(user_id, tuple(scope_ids))
+        excluded_ids = suspended_ids | self._content.buried_card_ids(
+            user_id, tuple(scope_ids)
+        )
         branch_weights: dict[UUID, int] = {}
         if (
             len(scope.deck_ids) == 1
@@ -134,7 +137,7 @@ class SessionService:
                             priority=uow.priorities.get(user_id, card.id),
                         )
                         for card in learning
-                        if card.id in scope_ids and card.id not in suspended_ids
+                        if card.id in scope_ids and card.id not in excluded_ids
                     )
 
                     if review_cap > 0:
@@ -149,7 +152,7 @@ class SessionService:
                             card
                             for card in reviews
                             if card.id in scope_ids
-                            and card.id not in suspended_ids
+                            and card.id not in excluded_ids
                         ][:review_cap]
                         candidates.extend(
                             QueueCandidate(
@@ -170,7 +173,7 @@ class SessionService:
                             card
                             for card in new_cards
                             if card.id in scope_ids
-                            and card.id not in suspended_ids
+                            and card.id not in excluded_ids
                         ][:new_cap]
                         candidates.extend(
                             QueueCandidate(
@@ -196,7 +199,7 @@ class SessionService:
                     card
                     for card in scope_cards
                     if card.id not in selected_ids
-                    and card.id not in suspended_ids
+                    and card.id not in excluded_ids
                     and ahead_eligible(card, now, horizon_end)
                 ]
                 ahead_candidates = order_ahead(
@@ -529,6 +532,14 @@ class SessionService:
             user_id,
             tuple(set().union(*bucket_scope.values())) if bucket_scope else (),
         )
+        excluded_ids = suspended_ids | (
+            self._content.buried_card_ids(
+                user_id,
+                tuple(set().union(*bucket_scope.values())) if bucket_scope else (),
+            )
+            if bucket_scope
+            else set()
+        )
         with self._uow() as uow:
             user_settings = uow.settings.get(user_id)
             if user_settings is None:
@@ -567,7 +578,7 @@ class SessionService:
                     limit=_QUEUE_FETCH_LIMIT,
                 )
                 for card in reviews:
-                    if card.id in suspended_ids:
+                    if card.id in excluded_ids:
                         continue
                     bucket_id = bucket_for(card)
                     if bucket_id is not None:
@@ -580,7 +591,7 @@ class SessionService:
                     limit=_QUEUE_FETCH_LIMIT,
                 )
                 for card in learning:
-                    if card.id in suspended_ids:
+                    if card.id in excluded_ids:
                         continue
                     bucket_id = bucket_for(card)
                     if bucket_id is not None:
@@ -903,6 +914,14 @@ class SessionService:
             )
 
         now = self._clock.now_utc()
+        ahead_scope_ids = (
+            tuple(scope_ids)
+            if scope_ids
+            else tuple(
+                {card_id for ids in (deck_scopes or {}).values() for card_id in ids}
+            )
+        )
+        buried_ids = self._content.buried_card_ids(user_id, ahead_scope_ids)
         with self._uow() as uow:
             session = uow.sessions.get(user_id, session_id)
             if session is None:
@@ -915,7 +934,7 @@ class SessionService:
             calendar = user_settings.calendar
             day = calendar.study_day(now)
             items = list(uow.session_items.list_for_session(user_id, session_id))
-            existing_ids = {item.card_id for item in items}
+            existing_ids = {item.card_id for item in items} | buried_ids
             horizon_end = local_day_end(now, horizon_days, calendar.tz)
             ahead: list[QueueCandidate] = []
 

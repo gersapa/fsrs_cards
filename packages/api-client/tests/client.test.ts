@@ -540,3 +540,75 @@ describe("createFsrsCardsClient", () => {
     );
   });
 });
+
+describe("card action methods", () => {
+  it("reads and writes a card flag", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ card_id: "card-1", flag: 2 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(await client.getCardFlag("card-1")).toEqual({ card_id: "card-1", flag: 2 });
+    await client.setCardFlag("card-1", { flag: 2 });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/v1/cards/card-1/flag",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8000/v1/cards/card-1/flag",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("posts a due date and treats 204 as no body", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.setCardDueDate("card-1", { days: 3 })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/cards/card-1/due-date",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ days: 3 }),
+      }),
+    );
+  });
+});
+
+describe("card retention method", () => {
+  it("puts a retention override and returns the resolved value", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ card_id: "card-1", retention: 0.85, source: "card" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const updated = await client.setCardRetention("card-1", { retention: 0.85 });
+
+    expect(updated).toEqual({ card_id: "card-1", retention: 0.85, source: "card" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/cards/card-1/retention",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ retention: 0.85 }),
+      }),
+    );
+  });
+});

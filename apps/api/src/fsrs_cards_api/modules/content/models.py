@@ -469,6 +469,7 @@ class CreateNoteCommand:
     options: tuple[NoteOptionInput, ...] = ()
     tags: tuple[str, ...] = ()
     priority: int = 3
+    retention_override: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -478,3 +479,5 @@ class UpdateNoteCommand:
     tags: tuple[str, ...] | None = None
     deck_id: UUID | None = None
     priority: int | None = None
+    retention_override: float | None = None
+    change_retention: bool = False

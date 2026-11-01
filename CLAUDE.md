@@ -21,7 +21,7 @@ Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/expor
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0027 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0029 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -48,8 +48,20 @@ card priority only. Rename uses an in-app dialog like Create Deck. Optimization 
 explicit (never automatic), uses the Rust `fsrs-rs-python` optimizer through the fsrs
 adapter, requires 400 reviews (1,000 recommended), is due after a 30-day/count-doubling
 interval, records each run in `preset_optimizations`, and never reschedules cards. The
-schema is version 11. The Review Stats pane defaults closed and remembers the choice in
-this browser profile. The
+schema is version 13. The Review Stats pane defaults closed and remembers the choice in
+this browser profile. The Review card has a floating three-dot actions menu in two
+sections: card actions (flag, bury, reset, set due date for non-new cards, suspend, card
+info, previous card info) with Priority (1–5, highest first) and Retention (configured 80–97% choices
+or inherit; defaults 80, 85, 90, 95, 97) below a divider, and note actions (edit, mark, bury, suspend, create
+copy, delete).
+It never includes deck Options. Flags and burials live in app-owned tables; note
+suspension reuses `card_suspensions`; actions that remove the current card skip its session
+item. The Notes panel is a create/edit window: Type/Deck plus Retention/Priority card
+options on top, a live card preview on the left, fields and multiple-choice authoring on the
+right, Fields…/Cards… menus, a plain-text toolbar with Cloze insertion, a draggable
+preview/editor split, and a three-state pane toggle (split/preview/editor). There is no
+library list or deck filter; Open note… is a searchable picker, and note-level retention is
+written as each card's `retention_override`. The
 secondary sidebar hosts a minimal phone-style assistant chat with a provider dropdown
 (Anthropic, OpenAI, DeepSeek): its ⋯ menu stores one key per provider in this browser
 profile, shows only the last four characters, and calls the selected provider directly
@@ -57,7 +69,7 @@ from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
 OpenAI-compatible chat-completions endpoints). Assistant replies render GFM Markdown as
 React elements (`react-markdown`, no raw HTML injection) and the chat fills the pane with
 minimal margins. The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
-`api.deepseek.com`. The workbench layout schema is version 4. The Review pane fills its
+`api.deepseek.com`. The workbench layout schema is version 5. The Review pane fills its
 dock area, and its Preview/card-history pane folds in and out from a Stats toggle next to
 Skip.
 
@@ -71,7 +83,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0024` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0029` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -202,7 +214,7 @@ apps/api/          FastAPI backend
     infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
                        identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
     modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0011)
+  migrations/          Alembic (0001–0013)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
@@ -372,10 +384,11 @@ card-only product.
 - Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
   because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 11).
+  schema version (currently 13).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
-  `review_session_items`, and `api_tokens`. Session items are the join point for daily-limit
+  `review_session_items`, `card_flags`, `card_burials`, `retention_options`, and
+  `api_tokens`. Session items are the join point for daily-limit
   exclusion, resume, plan staleness, and statistics breakdowns; a pending item without a
   log is harmless.
 - Live SQLite libraries have `-wal` and `-shm` sidecars. The desktop creates online,
@@ -444,7 +457,8 @@ card-only product.
   session storage, CSV headers, and client token/backup plumbing; Playwright for local-mode
   flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
   `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
-  `pnpm desktop:bundle` builds the installer.
+  `pnpm desktop:bundle` builds the installer. Playwright is pinned to one worker because
+  the suite shares one local profile and library.
 - Session tests: exact ordering keys, randomization seed replay, weighted apportionment
   with per-preset caps and redistribution, ahead horizon/DST boundaries, filtered
   selection, retention precedence/conflicts, allowance unchanged by ahead/filtered at the
@@ -460,7 +474,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0027) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0029) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

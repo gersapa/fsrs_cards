@@ -17,6 +17,9 @@ const webPort = process.env.E2E_WEB_PORT ?? "5173";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
+  // One local profile backs the library, so specs must not race on sessions,
+  // decks, or the one-active-session rule.
+  workers: 1,
   reporter: "list",
   use: {
     baseURL: `http://127.0.0.1:${webPort}`,

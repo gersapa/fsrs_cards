@@ -27,7 +27,7 @@ function draftFrom(preset: PresetOut): PresetDraft {
 }
 
 export function SettingsPanel({ instance }: PanelProps) {
-  const { client } = useServices();
+  const { client, events } = useServices();
   const [settings, setSettings] = useState<SettingsOut | null>(null);
   const [presets, setPresets] = useState<PresetOut[]>([]);
   const [labels, setLabels] = useState<PriorityLabelOut[]>([]);
@@ -35,6 +35,9 @@ export function SettingsPanel({ instance }: PanelProps) {
   const [timezone, setTimezone] = useState("UTC");
   const [dayStart, setDayStart] = useState(4);
   const [defaultPreset, setDefaultPreset] = useState("");
+  const [retentionChoices, setRetentionChoices] = useState<Array<number | null>>([
+    80, 85, 90, 95, 97,
+  ]);
   const [newPreset, setNewPreset] = useState<PresetDraft>({
     name: "New preset",
     desired_retention: 0.9,
@@ -56,6 +59,13 @@ export function SettingsPanel({ instance }: PanelProps) {
       setTimezone(settingsResult.timezone);
       setDayStart(settingsResult.day_start_hour);
       setDefaultPreset(settingsResult.default_preset_id ?? "");
+      const choices = settingsResult.retention_options.map((value) =>
+        Math.round(value * 100),
+      );
+      setRetentionChoices([
+        ...choices,
+        ...Array<number | null>(Math.max(0, 5 - choices.length)).fill(null),
+      ].slice(0, 5));
       setPresets(presetResult);
       setDrafts(Object.fromEntries(presetResult.map((preset) => [preset.preset_id, draftFrom(preset)])));
       setLabels(labelResult);
@@ -81,10 +91,14 @@ export function SettingsPanel({ instance }: PanelProps) {
         timezone,
         day_start_hour: dayStart,
         default_preset_id: defaultPreset || null,
+        retention_options: retentionChoices
+          .filter((value): value is number => value !== null)
+          .map((value) => value / 100),
       });
       setSettings(updated);
       setMessage("Study settings saved.");
       setError(null);
+      events.emit("settings.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save settings.");
     } finally {
@@ -168,6 +182,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       setLabels(saved);
       setMessage("Priority labels saved.");
       setError(null);
+      events.emit("settings.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save labels.");
     } finally {
@@ -180,7 +195,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <div>
           <h1>Settings</h1>
-          <p>Study calendar, presets, daily limits, and priority labels.</p>
+          <p>Study calendar, presets, daily limits, card retention choices, and priority labels.</p>
         </div>
         <button className={styles.ghost} type="button" onClick={() => void load()}>
           Refresh
@@ -225,6 +240,37 @@ export function SettingsPanel({ instance }: PanelProps) {
               ))}
             </select>
           </label>
+        </div>
+        <p className={styles.hint}>
+          Card retention choices shown in the review card options. Use up to five whole
+          percentages between 80 and 97; leave a field blank to show fewer choices.
+        </p>
+        <div className={styles.row}>
+          {retentionChoices.map((value, index) => (
+            <label key={index}>
+              Choice {index + 1} (%)
+              <input
+                type="number"
+                min={80}
+                max={97}
+                step={1}
+                placeholder="—"
+                value={value ?? ""}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setRetentionChoices((current) =>
+                    current.map((entry, position) =>
+                      position === index
+                        ? raw === ""
+                          ? null
+                          : Number(raw)
+                        : entry,
+                    ),
+                  );
+                }}
+              />
+            </label>
+          ))}
         </div>
         <button className={styles.primary} type="button" onClick={saveSettings} disabled={busy}>
           Save study settings

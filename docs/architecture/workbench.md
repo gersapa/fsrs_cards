@@ -36,9 +36,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Panel | Responsibility | Status |
 |---|---|---|
 | Welcome | Product, API health, current slice | implemented |
-| Notes / Card Editor | note types, fields, templates, multiple-choice authoring, priorities | implemented |
+| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout | implemented |
 | Browser / Search | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
-| Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt | implemented |
+| Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | session list, status, kinds and planned/reviewed/skipped counts | implemented |
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
@@ -59,12 +59,21 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - Panel config is JSON and versioned. It contains references and presentation state,
   never note or card content.
 - Cross-panel communication uses the typed event bus; payloads carry IDs, not objects.
-- **Notes / Card Editor:** the new-deck input accepts `Parent::Child::Leaf` paths,
-  creates missing ancestors via `parent_id`, and the deck selector shows full `::` paths.
-  The Decks sidebar tree renders the hierarchy. New notes require a deck; with no specific
-  deck selected the form defaults to the seeded Default deck, and the tree's Top level
-  cannot hold notes. Tag names may contain `::`; the store normalizes them to lowercase,
-  and a hierarchical tag tree is future work.
+- **Notes / Card Editor:** a create/edit window, not a library list. The top bar has
+  Type, Deck, Retention, and Priority on uniformly sized controls; the left pane previews
+  the generated card with a Front/Back toggle (card tabs only when several cards are
+  generated); the right pane holds the fields,
+  multiple-choice options, tags, and actions. There is no deck filter. **Open note…** is a
+  searchable picker. A vertical separator resizes the preview (20–70%, remembered), and
+  the pane-layout icon cycles split → preview only → editor only. The text toolbar offers
+  Fields…, Cards…, Cloze (for Cloze notes), and Clear field; Fields/Cards are navigation and
+  card-management menus, not note-type editors (ADR 0004 leaves that for later). Fields are
+  plain text, so rich-text formatting is not offered. Retention and Priority apply to all
+  cards of the note; retention is a card-level override (`retention_override`) and
+  `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
+  `Parent::Child::Leaf` paths and creates missing ancestors. New notes require a deck; the
+  tree's Top level cannot hold notes. Tag names may contain `::`; the store normalizes them
+  to lowercase, and a hierarchical tag tree is future work.
 
 ## Session UI
 
@@ -89,8 +98,19 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
+- **Card actions:** a three-dot button floats at the card's bottom-right and opens a
+  two-section popover — **Card** (flag, bury, reset, set due date, suspend, card info,
+  previous card info) and **Note** (edit, mark, bury, suspend, create copy, delete). A
+  divider separates the Card actions from the card options: Priority (1–5, highest first)
+  and Retention (a card override in 80–95% or Inherit). The
+  popover floats above the trigger and never reflows the card. Deck `Options` is not in
+  this menu. Actions that remove the current card call the session skip endpoint so the
+  queue advances without a review log. `Edit note` emits `note.editRequested`; the shell
+  focuses the Notes panel (opening it with a `noteId` config when absent).
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
-  limits, and priority labels use the content APIs.
+  limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
+  90, 95, 97), and priority labels use the content APIs. The card menu's retention
+  submenu lists only the configured choices, lowest to highest, plus Inherit.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.
@@ -117,14 +137,21 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `library.changed` — an import or library refresh changed content; panels and the deck
   tree refresh.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.
-- `deck.selected` — a deck row was selected; the Notes panel filters to it and the shell
-  focuses or opens Notes.
+- `deck.selected` — a deck row was selected; the shell focuses or opens Notes. The editor
+  does not filter by deck; Open note… searches the whole library.
 - `deck.summaryRequested` — a deck row was double-clicked; the shell focuses or opens its
   Deck Summary panel.
 - `deck.optionsRequested` — a deck's cog Options action asked the shell to focus or open
   its Deck Options panel.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
   Import / Export with that deck preselected.
+- `note.editRequested` — the Review card-actions menu asks the shell to open or focus the
+  Notes panel on a note; `note.edit` carries the same request to an already-mounted Notes
+  panel.
+- `cards.changed` — card-level state changed (authoring, flags, bury, suspension); the deck
+  tree refreshes.
+- `settings.changed` — Settings saved study settings or priority labels; the Review card
+  menu reloads the priority labels and retention choices.
 - `session.queue.updated` — remaining counts or coverage changed.
 - `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
   consumers react.
@@ -135,14 +162,15 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 ## Layout persistence
 
-- Strict Zod schema at `src/shell/layout/schema.ts`, version 4.
+- Strict Zod schema at `src/shell/layout/schema.ts`, version 5.
 - `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen, sidebarWidth, secondarySidebarOpen, secondarySidebarWidth, deckColumns } }`.
 - `dockview` is the serialized Dockview tree; all other fields are validated.
 - Unknown versions, unknown panel types, unknown fields, and malformed JSON fall back to
   `defaultLayout()`.
 - Migrations are pure functions applied version by version. Version 1 → 2 adds the
   primary sidebar width; version 2 → 3 adds the secondary sidebar open state and width;
-  version 3 → 4 adds the deck-browser column visibility preference.
+  version 3 → 4 adds the deck-browser column visibility preference; version 4 → 5 adds the
+  optional `noteId` target to a Notes panel.
   A schema change requires a migration and a stored-fixture test.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.

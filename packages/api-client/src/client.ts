@@ -4,9 +4,14 @@ export type ApiPaths = paths;
 type Schemas = components["schemas"];
 
 export type CardOut = Schemas["CardOut"];
+export type CardBurialOut = Schemas["CardBurialOut"];
+export type CardDueDate = Schemas["CardDueDateSchema"];
+export type CardFlagOut = Schemas["CardFlagOut"];
+export type CardFlagUpdate = Schemas["CardFlagUpdateSchema"];
 export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
+export type CardRetentionUpdate = Schemas["CardRetentionUpdateSchema"];
 export type CardSuspensionOut = Schemas["CardSuspensionOut"];
 export type DeckCounts = Schemas["DeckCountsOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
@@ -18,8 +23,10 @@ export type GroupMembersUpdate = Schemas["GroupMembersUpdateSchema"];
 export type GroupOut = Schemas["GroupOut"];
 export type GroupUpdate = Schemas["GroupUpdateSchema"];
 export type NoteCreate = Schemas["NoteCreateSchema"];
+export type NoteMarkedUpdate = Schemas["NoteMarkedUpdateSchema"];
 export type NoteOut = Schemas["NoteOut"];
 export type NotePageOut = Schemas["NotePageOut"];
+export type NoteTagsOut = Schemas["NoteTagsOut"];
 export type NoteTypeOut = Schemas["NoteTypeOut"];
 export type NoteUpdate = Schemas["NoteUpdateSchema"];
 export type OptionInput = Schemas["OptionInputSchema"];
@@ -142,10 +149,21 @@ export interface FsrsCardsClient {
   getNote(noteId: string): Promise<NoteOut>;
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
   deleteNote(noteId: string): Promise<void>;
+  buryNote(noteId: string): Promise<void>;
+  suspendNote(noteId: string): Promise<void>;
+  unsuspendNote(noteId: string): Promise<void>;
+  setNoteMarked(noteId: string, body: NoteMarkedUpdate): Promise<NoteTagsOut>;
   deleteCardDefinition(cardDefinitionId: string): Promise<void>;
   getCardSuspension(cardId: string): Promise<CardSuspensionOut>;
   suspendCard(cardId: string): Promise<void>;
   unsuspendCard(cardId: string): Promise<void>;
+  getCardFlag(cardId: string): Promise<CardFlagOut>;
+  setCardFlag(cardId: string, body: CardFlagUpdate): Promise<CardFlagOut>;
+  getCardBurial(cardId: string): Promise<CardBurialOut>;
+  buryCard(cardId: string): Promise<void>;
+  unburyCard(cardId: string): Promise<void>;
+  resetCard(cardId: string): Promise<void>;
+  setCardDueDate(cardId: string, body: CardDueDate): Promise<void>;
 
   listTags(): Promise<TagOut[]>;
 
@@ -171,6 +189,10 @@ export interface FsrsCardsClient {
   getCardPriority(cardId: string): Promise<CardPriorityOut>;
   setCardPriority(cardId: string, body: CardPriorityUpdate): Promise<CardPriorityOut>;
   getCardRetention(cardId: string): Promise<CardRetentionOut>;
+  setCardRetention(
+    cardId: string,
+    body: CardRetentionUpdate,
+  ): Promise<CardRetentionOut>;
 
   listGroups(): Promise<GroupOut[]>;
   createGroup(body: GroupCreate): Promise<GroupOut>;
@@ -348,6 +370,14 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<NoteOut>(`/v1/notes/${noteId}`, jsonBody("PATCH", body)),
     deleteNote: (noteId) =>
       call<void>(`/v1/notes/${noteId}`, { method: "DELETE" }),
+    buryNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/bury`, { method: "POST" }),
+    suspendNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/suspend`, { method: "POST" }),
+    unsuspendNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/suspend`, { method: "DELETE" }),
+    setNoteMarked: (noteId, body) =>
+      call<NoteTagsOut>(`/v1/notes/${noteId}/marked`, jsonBody("PUT", body)),
     deleteCardDefinition: (cardDefinitionId) =>
       call<void>(`/v1/card-definitions/${cardDefinitionId}`, { method: "DELETE" }),
     getCardSuspension: (cardId) =>
@@ -356,6 +386,19 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/cards/${cardId}/suspend`, { method: "POST" }),
     unsuspendCard: (cardId) =>
       call<void>(`/v1/cards/${cardId}/suspend`, { method: "DELETE" }),
+    getCardFlag: (cardId) => call<CardFlagOut>(`/v1/cards/${cardId}/flag`),
+    setCardFlag: (cardId, body) =>
+      call<CardFlagOut>(`/v1/cards/${cardId}/flag`, jsonBody("PUT", body)),
+    getCardBurial: (cardId) =>
+      call<CardBurialOut>(`/v1/cards/${cardId}/burial`),
+    buryCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/bury`, { method: "POST" }),
+    unburyCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/bury`, { method: "DELETE" }),
+    resetCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/reset`, { method: "POST" }),
+    setCardDueDate: (cardId, body) =>
+      call<void>(`/v1/cards/${cardId}/due-date`, jsonBody("POST", body)),
 
     listTags: () => call<TagOut[]>("/v1/tags"),
 
@@ -403,6 +446,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     getCardRetention: (cardId) =>
       call<CardRetentionOut>(`/v1/cards/${cardId}/retention`),
+    setCardRetention: (cardId, body) =>
+      call<CardRetentionOut>(
+        `/v1/cards/${cardId}/retention`,
+        jsonBody("PUT", body),
+      ),
 
     listGroups: () => call<GroupOut[]>("/v1/groups"),
     createGroup: (body) => call<GroupOut>("/v1/groups", jsonBody("POST", body)),

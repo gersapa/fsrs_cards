@@ -23,11 +23,13 @@ from fsrs_cards_api.modules.content.errors import (
     DeckNotFound,
     DuplicateName,
     GroupNotFound,
+    InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
     InvalidPriority,
     InvalidPriorityLabels,
+    InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
     NoteTypeNotFound,
@@ -807,3 +809,193 @@ def test_leech_action_tags_or_suspends_the_card(
     assert card_id in content.suspended_card_ids(user, [card_id])
     content.unsuspend_card(user, card_id)
     assert content.is_card_suspended(user, card_id) is False
+
+
+def _to_review(
+    context: AppContext,
+    user: UserId,
+    card_id: UUID,
+) -> None:
+    now = context.clock.now_utc()
+    with context.uow_factory() as uow:
+        card = uow.cards.get(user, CardId(card_id))
+        assert card is not None
+        reviewed = replace(
+            card,
+            state=State.REVIEW,
+            step=None,
+            stability=10.0,
+            difficulty=5.0,
+            due=now - timedelta(hours=1),
+            last_review=now - timedelta(days=10),
+            updated_at=now,
+            reps=5,
+            lapses=0,
+        )
+        uow.cards.save(user, reviewed, expected_version=card.version)
+        uow.commit()
+
+
+def test_card_flags_round_trip(content: ContentService, user: UserId) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    assert content.get_card_flag(user, card_id) == 0
+    assert content.set_card_flag(user, card_id, 3) == 3
+    assert content.get_card_flag(user, card_id) == 3
+    assert content.set_card_flag(user, card_id, 0) == 0
+    assert content.get_card_flag(user, card_id) == 0
+
+
+def test_bury_card_and_note_until_next_day(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    content.bury_card(user, card_id)
+    assert content.card_burial_until(user, card_id) is not None
+    assert card_id in content.buried_card_ids(user, [card_id])
+    settings = content.get_settings(user)
+    today = settings.calendar.study_day(content._clock.now_utc())
+    expected = settings.calendar.add_days(today, 1).value.isoformat()
+    assert content.card_burial_until(user, card_id) == expected
+
+    content.unbury_card(user, card_id)
+    assert content.card_burial_until(user, card_id) is None
+    assert content.buried_card_ids(user, [card_id]) == set()
+
+    content.bury_note(user, note.note.id)
+    assert card_id in content.buried_card_ids(user, [card_id])
+
+
+def test_suspend_note_covers_every_card(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck_id = _deck_id(content, user)
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic_reversed",
+            deck_id=deck_id,
+            fields={"front": "Q", "back": "A"},
+        ),
+    )
+    card_ids = [view.card.id for view in note.cards]
+    assert len(card_ids) == 2
+    content.suspend_note(user, note.note.id)
+    assert content.suspended_card_ids(user, card_ids) == set(card_ids)
+    content.unsuspend_note(user, note.note.id)
+    assert content.suspended_card_ids(user, card_ids) == set()
+
+
+def test_reset_card_returns_to_new(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    _to_review(context, user, card_id)
+    content.reset_card(user, card_id)
+    with context.uow_factory() as uow:
+        card = uow.cards.get(user, CardId(card_id))
+    assert card is not None
+    assert card.state is State.NEW
+    assert card.reps == 0
+    assert card.stability is None and card.difficulty is None
+    assert card.last_review is None
+
+
+def test_set_due_date_moves_a_review_card(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    _to_review(context, user, card_id)
+    due = content.set_card_due_date(user, card_id, days=3)
+    settings = content.get_settings(user)
+    now = context.clock.now_utc()
+    expected_day = settings.calendar.add_days(settings.calendar.study_day(now), 3)
+    assert settings.calendar.study_day(due) == expected_day
+
+
+def test_set_due_date_rejects_a_new_card(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    with pytest.raises(InvalidCardAction):
+        content.set_card_due_date(user, card_id, days=1)
+
+
+def test_marked_tag_toggles(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user, tags=("keep",))
+    noted_id = note.note.id
+    assert content.set_note_marked(user, noted_id, marked=True) == ("keep", "marked")
+    assert content.get_note(user, noted_id).note.tags == ("keep", "marked")
+    assert content.set_note_marked(user, noted_id, marked=False) == ("keep",)
+    assert content.get_note(user, noted_id).note.tags == ("keep",)
+
+
+def test_card_retention_override_round_trip(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    inherited = content.resolve_card_retention(user, card_id)
+    assert inherited.source == "preset"
+
+    overridden = content.set_card_retention(user, card_id, 0.88)
+    assert overridden.source == "card"
+    assert abs(overridden.retention - 0.88) < 1e-9
+
+    cleared = content.set_card_retention(user, card_id, None)
+    assert cleared.source == "preset"
+    assert abs(cleared.retention - inherited.retention) < 1e-9
+
+    with pytest.raises(InvalidCardAction):
+        content.set_card_retention(user, card_id, 0.98)
+    with pytest.raises(InvalidCardAction):
+        content.set_card_retention(user, card_id, 0.79)
+
+
+def test_retention_options_are_configurable(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    assert content.get_retention_options(user) == (0.80, 0.85, 0.90, 0.95, 0.97)
+    settings = content.get_settings(user)
+    content.update_settings(
+        user,
+        expected_version=settings.version,
+        retention_options=[0.90, 0.80, 0.85],
+    )
+    assert content.get_retention_options(user) == (0.80, 0.85, 0.90)
+
+    current = content.get_settings(user)
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=current.version,
+            retention_options=[0.80, 0.80],
+        )
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=current.version,
+            retention_options=[0.80, 0.98],
+        )
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=current.version,
+            retention_options=[],
+        )

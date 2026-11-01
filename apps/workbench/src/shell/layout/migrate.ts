@@ -36,6 +36,7 @@ export function defaultLayout(): Layout {
  *   v1 → v2 adds the resizable primary sidebar width
  *   v2 → v3 adds the secondary sidebar state and width
  *   v3 → v4 adds the deck column visibility preference
+ *   v4 → v5 adds the optional note target to a Notes panel
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -83,12 +84,16 @@ export function migrateLayout(raw: unknown): Layout | null {
     }
     candidate = {
       ...candidate,
-      version: LAYOUT_VERSION,
+      version: 4,
       shell: {
         ...(shell as Record<string, unknown>),
         deckColumns: { ...DEFAULT_DECK_COLUMNS },
       },
     };
+  }
+
+  if (candidate.version === 4) {
+    candidate = { ...candidate, version: LAYOUT_VERSION };
   }
 
   const result = layoutSchema.safeParse(candidate);
