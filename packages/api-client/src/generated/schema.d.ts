@@ -1053,8 +1053,11 @@ export interface components {
             allow_second_pass: boolean;
             /** Available Days */
             available_days?: number | null;
-            /** Blackout Days */
-            blackout_days?: string[];
+            /**
+             * Blackout Before Target Days
+             * @default 0
+             */
+            blackout_before_target_days: number;
             /**
              * Include Target Day
              * @default false
@@ -1071,11 +1074,8 @@ export interface components {
              * @default 09:00:00
              */
             session_time_local: string;
-            /**
-             * Start Day
-             * Format: date
-             */
-            start_day: string;
+            /** Start Day */
+            start_day?: string | null;
             /**
              * Target At
              * Format: date-time

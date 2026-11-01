@@ -14,6 +14,7 @@ from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.planning.errors import PlanRequestInvalid
 from fsrs_cards_api.modules.planning.models import CreatePlanCommand, PlanScopeCommand
 from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
@@ -54,16 +55,19 @@ def _command(
     user: object,
     deck_id,
     *,
-    available_days: int = 7,
+    start_day: StudyDay | None = None,
+    available_days: int | None = None,
+    target_days: int = 10,
     target_retention: float | None = 0.9,
     time_per_day_minutes: int | None = 60,
-    blackout_days: tuple[StudyDay, ...] = (),
+    blackout_before_target_days: int = 0,
     include_new: bool = True,
 ) -> CreatePlanCommand:
     settings = content.get_settings(user)  # type: ignore[arg-type]
-    start_day = settings.calendar.study_day(NOW)
+    if start_day is None and available_days is None:
+        start_day = settings.calendar.study_day(NOW)
     target_at = datetime.combine(
-        NOW.date() + timedelta(days=available_days + 3),
+        NOW.date() + timedelta(days=target_days),
         time(9, 0),
         tzinfo=UTC,
     )
@@ -78,7 +82,7 @@ def _command(
             deck_ids=(deck_id,),
             include_new_cards=include_new,
         ),
-        blackout_days=blackout_days,
+        blackout_before_target_days=blackout_before_target_days,
     )
 
 
@@ -119,10 +123,14 @@ def test_replan_appends_a_version(
 ) -> None:
     deck = _deck(content, user)
     _notes(content, user, deck.id)
-    first = planning.create_plan(user, _command(content, user, deck.id))  # type: ignore[arg-type]
+    first = planning.create_plan(
+        user,  # type: ignore[arg-type]
+        _command(content, user, deck.id, blackout_before_target_days=2),
+    )
     second = planning.replan(user, first.plan.plan_id)  # type: ignore[arg-type]
     assert second.plan.version == 2
     assert second.plan.plan_id == first.plan.plan_id
+    assert second.plan.request.blackout_days == first.plan.request.blackout_days
     assert second.diff is not None
     assert len(planning.list_versions(user)) == 2  # type: ignore[arg-type]
 
@@ -131,7 +139,7 @@ def test_replan_appends_a_version(
         repository.save_plan(second.plan)
 
 
-def test_rest_days_are_blackout_days(
+def test_blackout_days_are_the_last_days_before_the_target(
     content: ContentService,
     user: object,
     planning: PlanningService,
@@ -139,18 +147,141 @@ def test_rest_days_are_blackout_days(
     deck = _deck(content, user)
     _notes(content, user, deck.id, 6)
     settings = content.get_settings(user)  # type: ignore[arg-type]
-    start = settings.calendar.study_day(NOW)
-    rest = start.add_days(2)
     result = planning.create_plan(
         user,  # type: ignore[arg-type]
-        _command(content, user, deck.id, blackout_days=(rest,)),
+        _command(
+            content,
+            user,
+            deck.id,
+            available_days=7,
+            target_days=10,
+            blackout_before_target_days=2,
+        ),
     )
-    rest_day = next(day for day in result.plan.days if day.study_day == rest)
-    assert rest_day.reviews == ()
-    assert rest_day.estimated_minutes == 0.0
+    target_day = settings.calendar.study_day(result.plan.request.target.at_utc)
+    expected_blackouts = (
+        target_day.add_days(-2),
+        target_day.add_days(-1),
+    )
+    assert result.plan.request.start_day == target_day.add_days(-7)
+    assert result.plan.request.available_days == 7
+    assert result.plan.request.blackout_days == expected_blackouts
+    for day in result.plan.days:
+        if day.study_day in expected_blackouts:
+            assert day.reviews == ()
+            assert day.estimated_minutes == 0.0
     # The expected forecast stays the expected model, not the all-good bound.
     assert result.all_good_forecast is not None
     assert result.all_good_forecast.mean >= result.forecast.mean
+
+
+def test_blackout_matches_the_tuesday_example(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    target_at = datetime(2027, 1, 19, 9, 0, tzinfo=UTC)  # Tuesday
+    result = planning.create_plan(
+        user,  # type: ignore[arg-type]
+        CreatePlanCommand(
+            target_at=target_at,
+            target_timezone="UTC",
+            available_days=7,
+            blackout_before_target_days=2,
+            scope=PlanScopeCommand(
+                deck_ids=(deck.id,),
+                include_new_cards=True,
+            ),
+        ),
+    )
+    target_day = settings.calendar.study_day(target_at)
+    assert target_day.value.weekday() == 1  # Tuesday
+    assert result.plan.request.start_day == target_day.add_days(-7)
+    blackouts = result.plan.request.blackout_days
+    assert blackouts == (target_day.add_days(-2), target_day.add_days(-1))
+    assert [day.value.weekday() for day in blackouts] == [6, 0]  # Sunday, Monday
+    reviewed_days = [day.study_day for day in result.plan.days if day.reviews]
+    assert reviewed_days
+    assert max(reviewed_days) <= target_day.add_days(-3)  # Saturday
+
+
+def test_start_day_is_derived_from_days_before_exam(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    result = planning.create_plan(
+        user,  # type: ignore[arg-type]
+        _command(content, user, deck.id, available_days=7, target_days=10),
+    )
+    target_day = settings.calendar.study_day(result.plan.request.target.at_utc)
+    assert result.plan.request.start_day == target_day.add_days(-7)
+    assert result.plan.request.available_days == 7
+
+
+def test_start_day_picked_runs_the_window_to_the_target(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    start = settings.calendar.study_day(NOW)
+    result = planning.create_plan(
+        user,  # type: ignore[arg-type]
+        _command(content, user, deck.id, start_day=start, target_days=10),
+    )
+    target_day = settings.calendar.study_day(result.plan.request.target.at_utc)
+    assert result.plan.request.start_day == start
+    assert result.plan.request.available_days == start.days_until(target_day)
+
+
+def test_start_selectors_are_mutually_exclusive(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    with pytest.raises(PlanRequestInvalid):
+        planning.create_plan(
+            user,  # type: ignore[arg-type]
+            _command(
+                content,
+                user,
+                deck.id,
+                start_day=settings.calendar.study_day(NOW),
+                available_days=7,
+            ),
+        )
+
+
+def test_blackout_larger_than_the_window_is_rejected(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    with pytest.raises(PlanRequestInvalid):
+        planning.create_plan(
+            user,  # type: ignore[arg-type]
+            _command(
+                content,
+                user,
+                deck.id,
+                available_days=7,
+                blackout_before_target_days=8,
+            ),
+        )
 
 
 def test_infeasible_target_is_reported_honestly(
@@ -167,6 +298,7 @@ def test_infeasible_target_is_reported_honestly(
             user,
             deck.id,
             available_days=3,
+            target_days=3,
             target_retention=0.99,
             time_per_day_minutes=1,
         ),

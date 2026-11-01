@@ -254,8 +254,11 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   await expect(planner).toBeVisible();
   await planner.getByLabel(deckName).check();
   await planner.getByLabel("Label").fill(planLabel);
+  await planner.getByLabel("Days before exam").fill("7");
+  await planner.getByLabel("Blackout days").fill("2");
   await planner.getByRole("button", { name: "Create plan" }).click();
   await expect(planner.getByText(planLabel)).toBeVisible();
+  await expect(planner.getByText(/Window .* · 7 day\(s\)/)).toBeVisible();
   await expect(planner.getByRole("heading", { name: "Version 1" })).toBeVisible();
   await expect(planner.getByText("Expected recall")).toBeVisible();
   await expect(

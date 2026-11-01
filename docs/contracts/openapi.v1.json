@@ -463,13 +463,12 @@
             ],
             "title": "Available Days"
           },
-          "blackout_days": {
-            "items": {
-              "format": "date",
-              "type": "string"
-            },
-            "title": "Blackout Days",
-            "type": "array"
+          "blackout_before_target_days": {
+            "default": 0,
+            "maximum": 3660.0,
+            "minimum": 0.0,
+            "title": "Blackout Before Target Days",
+            "type": "integer"
           },
           "include_target_day": {
             "default": false,
@@ -510,9 +509,16 @@
             "type": "string"
           },
           "start_day": {
-            "format": "date",
-            "title": "Start Day",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
           },
           "target_at": {
             "format": "date-time",
@@ -555,8 +561,7 @@
         },
         "required": [
           "target_at",
-          "target_timezone",
-          "start_day"
+          "target_timezone"
         ],
         "title": "CreatePlanSchema",
         "type": "object"

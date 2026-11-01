@@ -120,8 +120,10 @@ guarantee the reshuffle rule against the previous completed presentation.
 
 **RevisionPlan** — plan identity, user, target instant/timezone, target retention, start
 day, available days, status, and the full `PlanRequest` JSON (so replan can round-trip
-every policy, blackout day, and session time). It also carries `stale_at`,
-`stale_reason`, and `stale_resolution` (`replan`/`continue`).
+every policy, blackout day, and session time). The API accepts
+`blackout_before_target_days` as an input count, but the stored request always holds the
+resolved concrete blackout dates. It also carries `stale_at`, `stale_reason`, and
+`stale_resolution` (`replan`/`continue`).
 
 **RevisionPlanVersion** — append-only version with reason, created time, capacity and
 forecast JSON.

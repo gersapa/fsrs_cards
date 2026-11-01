@@ -61,10 +61,14 @@ Implemented in slice 7:
 - `Planner.generate_plan` is read-only; the service saves `result.plan`. `replan` reads
   actual logs/capacity observations and returns a new append-only version with a diff. The
   full `PlanRequest` and `Plan` are stored as versioned JSON alongside normalized rows.
-- Capacity is declared (minutes/reviews per day) or learned from review history with
-  confidence; rest days are blackout days with zero capacity. Feasibility reports expected
-  mean, gap, warnings, and options; the all-good bound is labeled separately and never
-  presented as the expected result.
+- The window is specified by a start date or by a count of days before the exam; the
+  count derives the start so the window ends the day before the target study day
+  (`include_target_day` keeps the library's "end on the target" meaning). Capacity is
+  declared (minutes/reviews per day) or learned from review history with confidence.
+  Rest days are entered as `blackout_before_target_days` and resolved to the trailing
+  concrete days of that window; a count larger than the window is rejected with a 422.
+  Feasibility reports expected mean, gap, warnings, and options; the all-good bound is
+  labeled separately and never presented as the expected result.
 - Plans never write cards, `due`, or review logs. Plan adjustments are separate rows.
 - ADR 0020 chooses **plan-first**: plan coverage for a day precedes user priority, which
   orders within the planned day and fills spare capacity. Daily queue wiring uses this rule

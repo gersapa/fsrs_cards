@@ -263,8 +263,13 @@ Deadline planning (`exam_revision`):
   versioned JSON plus normalized rows; the SQL suggested in the library docs is lossy.
 - Plans never write cards, `due`, or review logs. Plan adjustments are stored separately;
   actual reviews still go through `ReviewService`.
-- Rest days are blackout days with zero capacity. Report capacity confidence and
-  feasibility honestly; never present the all-good bound as the expected result.
+- Rest days are blackout days with zero capacity. Plan input takes either a start day or
+  a number of days before the target; the derived window ends the day before the target
+  (unless `include_target_day`). Blackout is a count of trailing no-study days inside that
+  window; a count larger than the window is a 422. Resolve the count to concrete
+  `StudyDay`s in the service, and store only the resolved request. Report capacity
+  confidence and feasibility honestly; never present the all-good bound as the expected
+  result.
 
 Incremental reading, articles, and extracts are out of scope permanently. This is a
 card-only product.

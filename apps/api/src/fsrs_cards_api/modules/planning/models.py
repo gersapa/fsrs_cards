@@ -26,14 +26,14 @@ class PlanScopeCommand:
 class CreatePlanCommand:
     target_at: datetime
     target_timezone: str
-    start_day: StudyDay
+    start_day: StudyDay | None = None
     available_days: int | None = None
     target_retention: float | None = 0.9
     include_target_day: bool = False
     time_per_day_minutes: int | None = 60
     max_reviews_per_day: int | None = None
     scope: PlanScopeCommand = field(default_factory=PlanScopeCommand)
-    blackout_days: tuple[StudyDay, ...] = ()
+    blackout_before_target_days: int = 0
     session_time_local: time = time(9, 0)
     allow_second_pass: bool = True
     label: str | None = None

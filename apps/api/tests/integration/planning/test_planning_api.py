@@ -37,8 +37,6 @@ def test_plan_create_latest_replan_and_stale(
     client: TestClient,
 ) -> None:
     deck = _deck_with_notes(content, user)
-    settings = content.get_settings(user)  # type: ignore[arg-type]
-    start_day = settings.calendar.study_day(NOW)
     target_at = datetime.combine(
         NOW.date() + timedelta(days=10),
         time(9, 0),
@@ -49,8 +47,8 @@ def test_plan_create_latest_replan_and_stale(
         json={
             "target_at": target_at.isoformat(),
             "target_timezone": "UTC",
-            "start_day": start_day.value.isoformat(),
-            "available_days": 7,
+            "available_days": 10,
+            "blackout_before_target_days": 2,
             "target_retention": 0.9,
             "time_per_day_minutes": 120,
             "scope": {
@@ -65,7 +63,11 @@ def test_plan_create_latest_replan_and_stale(
     assert plan["version"] == 1
     assert plan["forecast"]["coverage"] == 1.0
     assert plan["stale"] is None
-    assert len(plan["days"]) == 7
+    assert len(plan["days"]) == 10
+    assert any(
+        warning["kind"] == "blackout_reduced_capacity"
+        for warning in plan["warnings"]
+    )
     plan_id = plan["plan_id"]
 
     latest = client.get("/v1/plans/latest")
@@ -121,10 +123,41 @@ def test_plan_validation_error(client: TestClient) -> None:
         json={
             "target_at": NOW.isoformat(),
             "target_timezone": "UTC",
-            "start_day": NOW.date().isoformat(),
             "available_days": 7,
             "time_per_day_minutes": 0,
         },
     )
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "validation_error"
+
+
+def test_plan_rejects_both_start_selectors(client: TestClient) -> None:
+    response = client.post(
+        "/v1/plans",
+        json={
+            "target_at": NOW.isoformat(),
+            "target_timezone": "UTC",
+            "start_day": NOW.date().isoformat(),
+            "available_days": 7,
+        },
+    )
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "either" in error["message"]
+
+
+def test_plan_rejects_blackout_larger_than_window(client: TestClient) -> None:
+    response = client.post(
+        "/v1/plans",
+        json={
+            "target_at": (NOW + timedelta(days=10)).isoformat(),
+            "target_timezone": "UTC",
+            "available_days": 7,
+            "blackout_before_target_days": 8,
+        },
+    )
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "exceeds" in error["message"]

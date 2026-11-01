@@ -18,6 +18,7 @@ from exam_revision.domain.models import (
     RevisionScope,
 )
 from exam_revision.domain.policies import ReplanReason
+from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
 from fsrs_core.kernel.study_day import StudyDay
@@ -28,6 +29,7 @@ from fsrs_cards_api.infrastructure.planning.serialization import result_summary_
 from fsrs_cards_api.modules.content.models import CardFilter
 from fsrs_cards_api.modules.content.service import ContentService
 
+from .errors import PlanRequestInvalid
 from .models import CreatePlanCommand, PlanMetadata
 
 
@@ -73,6 +75,74 @@ class PlanningService:
             return (CardId(UUID(int=0)),)
         return tuple(sorted(resolved, key=str))
 
+    def _resolve_window(
+        self,
+        settings: UserSettings,
+        target: ExamTarget,
+        command: CreatePlanCommand,
+    ) -> tuple[StudyDay, int]:
+        if command.start_day is not None and command.available_days is not None:
+            raise PlanRequestInvalid(
+                "provide either start_day or available_days, not both"
+            )
+        if command.start_day is not None:
+            return (
+                command.start_day,
+                max(
+                    0,
+                    review_days_for_target(
+                        target,
+                        command.start_day,
+                        settings=settings,
+                        include_target_day=command.include_target_day,
+                    ),
+                ),
+            )
+        if command.available_days is not None:
+            available_days = command.available_days
+            target_day = settings.calendar.study_day(target.at_utc)
+            last_day = (
+                target_day
+                if command.include_target_day
+                else target_day.add_days(-1)
+            )
+            return last_day.add_days(1 - available_days), available_days
+        start_day = settings.calendar.study_day(self._clock.now_utc())
+        return (
+            start_day,
+            max(
+                0,
+                review_days_for_target(
+                    target,
+                    start_day,
+                    settings=settings,
+                    include_target_day=command.include_target_day,
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _resolve_blackouts(
+        start_day: StudyDay,
+        available_days: int,
+        count: int,
+    ) -> tuple[StudyDay, ...]:
+        if count < 0:
+            raise PlanRequestInvalid(
+                "blackout_before_target_days must be non-negative"
+            )
+        if count == 0:
+            return ()
+        if count > available_days:
+            raise PlanRequestInvalid(
+                f"blackout of {count} day(s) exceeds the "
+                f"{available_days}-day revision window"
+            )
+        return tuple(
+            start_day.add_days(offset)
+            for offset in range(available_days - count, available_days)
+        )
+
     def _build_request(
         self,
         user_id: UserId,
@@ -87,21 +157,16 @@ class PlanningService:
             timezone=command.target_timezone,
             label=command.label,
         )
-        available_days = command.available_days
-        if available_days is None:
-            available_days = max(
-                0,
-                review_days_for_target(
-                    target,
-                    command.start_day,
-                    settings=settings,
-                    include_target_day=command.include_target_day,
-                ),
-            )
+        start_day, available_days = self._resolve_window(settings, target, command)
+        blackout_days = self._resolve_blackouts(
+            start_day,
+            available_days,
+            command.blackout_before_target_days,
+        )
         return PlanRequest(
             user_id=user_id,
             target=target,
-            start_day=command.start_day,
+            start_day=start_day,
             available_days=available_days,
             target_retention=command.target_retention,
             include_target_day=command.include_target_day,
@@ -113,7 +178,7 @@ class PlanningService:
                 include_new_cards=command.scope.include_new_cards,
                 exclude_card_ids=tuple(command.scope.exclude_card_ids),
             ),
-            blackout_days=command.blackout_days,
+            blackout_days=blackout_days,
             session_time_local=command.session_time_local,
             allow_second_pass=command.allow_second_pass,
             max_reviews_per_day=command.max_reviews_per_day,

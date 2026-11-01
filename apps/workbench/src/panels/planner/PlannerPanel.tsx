@@ -37,14 +37,14 @@ export function PlannerPanel({ instance }: PanelProps) {
   const [timezone, setTimezone] = useState("UTC");
   const [label, setLabel] = useState("Exam");
   const [startDay, setStartDay] = useState(dateInput(new Date()));
-  const [availableDays, setAvailableDays] = useState(7);
+  const [startBeforeDays, setStartBeforeDays] = useState("");
   const [retention, setRetention] = useState(0.9);
   const [minutesPerDay, setMinutesPerDay] = useState(60);
   const [maxPerDay, setMaxPerDay] = useState("");
   const [includeNew, setIncludeNew] = useState(true);
   const [sessionTime, setSessionTime] = useState("09:00");
   const [allowSecondPass, setAllowSecondPass] = useState(true);
-  const [blackoutText, setBlackoutText] = useState("");
+  const [blackoutBeforeDays, setBlackoutBeforeDays] = useState(0);
   const [plan, setPlan] = useState<PlanOut | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,16 +81,27 @@ export function PlannerPanel({ instance }: PanelProps) {
       if (Number.isNaN(target.getTime())) {
         throw new Error("Enter a valid target date and time.");
       }
-      const blackoutDays = blackoutText
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean);
+      const startBefore =
+        startBeforeDays.trim() === "" ? null : Number(startBeforeDays);
+      if (
+        startBefore !== null &&
+        (!Number.isInteger(startBefore) || startBefore < 1 || startBefore > 3660)
+      ) {
+        throw new Error("Days before exam must be a whole number between 1 and 3660.");
+      }
+      if (
+        !Number.isInteger(blackoutBeforeDays) ||
+        blackoutBeforeDays < 0 ||
+        blackoutBeforeDays > 3660
+      ) {
+        throw new Error("Blackout days must be a whole number between 0 and 3660.");
+      }
       const created = await client.createPlan({
         target_at: target.toISOString(),
         target_timezone: timezone,
         label: label || null,
-        start_day: startDay,
-        available_days: availableDays,
+        start_day: startBefore === null ? startDay || null : null,
+        available_days: startBefore,
         target_retention: retention,
         include_target_day: false,
         time_per_day_minutes: minutesPerDay,
@@ -104,7 +115,7 @@ export function PlannerPanel({ instance }: PanelProps) {
           tags: [],
           include_subdecks: true,
         },
-        blackout_days: blackoutDays,
+        blackout_before_target_days: blackoutBeforeDays,
         session_time_local: sessionTime,
         allow_second_pass: allowSecondPass,
       });
@@ -114,6 +125,20 @@ export function PlannerPanel({ instance }: PanelProps) {
       setError(caught instanceof Error ? caught.message : "Could not create the plan.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function changeStartDay(value: string) {
+    setStartDay(value);
+    if (value) {
+      setStartBeforeDays("");
+    }
+  }
+
+  function changeStartBeforeDays(value: string) {
+    setStartBeforeDays(value);
+    if (value.trim() !== "") {
+      setStartDay("");
     }
   }
 
@@ -226,19 +251,28 @@ export function PlannerPanel({ instance }: PanelProps) {
           </label>
           <label>
             Start day
-            <input type="date" value={startDay} onChange={(event) => setStartDay(event.target.value)} />
+            <input
+              type="date"
+              value={startDay}
+              onChange={(event) => changeStartDay(event.target.value)}
+            />
           </label>
           <label>
-            Available days
+            Days before exam
             <input
               type="number"
-              min={0}
+              min={1}
               max={3660}
-              value={availableDays}
-              onChange={(event) => setAvailableDays(Number(event.target.value))}
+              placeholder="or pick a date"
+              value={startBeforeDays}
+              onChange={(event) => changeStartBeforeDays(event.target.value)}
             />
           </label>
         </div>
+        <p className={styles.hint}>
+          Pick a start day, or enter days before the exam to derive it. Study runs
+          through the day before the exam; blackout days are the last N days.
+        </p>
         <div className={styles.row}>
           <label>
             Target retention
@@ -281,9 +315,12 @@ export function PlannerPanel({ instance }: PanelProps) {
           <label>
             Blackout days
             <input
-              placeholder="YYYY-MM-DD, …"
-              value={blackoutText}
-              onChange={(event) => setBlackoutText(event.target.value)}
+              type="number"
+              min={0}
+              max={3660}
+              placeholder="0"
+              value={blackoutBeforeDays}
+              onChange={(event) => setBlackoutBeforeDays(Number(event.target.value))}
             />
           </label>
         </div>
@@ -330,6 +367,9 @@ export function PlannerPanel({ instance }: PanelProps) {
               <p>
                 {plan.target_label ?? "Target"} · {new Date(plan.target_at).toLocaleString()} ·{" "}
                 {plan.target_timezone}
+              </p>
+              <p className={styles.hint}>
+                Window {plan.start_day} · {plan.available_days} day(s)
               </p>
             </div>
             <button className={styles.ghost} type="button" onClick={() => void replan()} disabled={busy}>

@@ -56,14 +56,18 @@ def create_plan(
         CreatePlanCommand(
             target_at=payload.target_at,
             target_timezone=payload.target_timezone,
-            start_day=StudyDay(payload.start_day),
+            start_day=(
+                StudyDay(payload.start_day)
+                if payload.start_day is not None
+                else None
+            ),
             available_days=payload.available_days,
             target_retention=payload.target_retention,
             include_target_day=payload.include_target_day,
             time_per_day_minutes=payload.time_per_day_minutes,
             max_reviews_per_day=payload.max_reviews_per_day,
             scope=scope,
-            blackout_days=tuple(StudyDay(value) for value in payload.blackout_days),
+            blackout_before_target_days=payload.blackout_before_target_days,
             session_time_local=payload.session_time_local,
             allow_second_pass=payload.allow_second_pass,
             label=payload.label,

@@ -91,6 +91,50 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("creates plans with a derived start and a trailing blackout count", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ plan_id: "plan-1" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.createPlan({
+      target_at: "2026-11-20T09:00:00Z",
+      target_timezone: "UTC",
+      start_day: null,
+      available_days: 30,
+      blackout_before_target_days: 2,
+      target_retention: 0.9,
+      include_target_day: false,
+      time_per_day_minutes: 60,
+      session_time_local: "09:00",
+      allow_second_pass: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/plans",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          target_at: "2026-11-20T09:00:00Z",
+          target_timezone: "UTC",
+          start_day: null,
+          available_days: 30,
+          blackout_before_target_days: 2,
+          target_retention: 0.9,
+          include_target_day: false,
+          time_per_day_minutes: 60,
+          session_time_local: "09:00",
+          allow_second_pass: true,
+        }),
+      }),
+    );
+  });
+
   it("supports 204 responses and query parameters", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
