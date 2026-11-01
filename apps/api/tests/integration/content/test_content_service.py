@@ -1,0 +1,623 @@
+"""Content service behavior: authoring, deletion, priorities, retention, groups."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+import pytest
+from fsrs_core.domain.preset import SchedulingPreset
+from fsrs_core.kernel.errors import CardNotFound, ConcurrencyConflict, PresetNotFound
+from fsrs_core.kernel.ids import CardId, UserId
+from sqlalchemy import insert
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.database.models import users
+from fsrs_cards_api.modules.content.errors import (
+    CardDefinitionNotFound,
+    DeckHasChildren,
+    DeckHasNotes,
+    DeckNotFound,
+    DuplicateName,
+    GroupNotFound,
+    InvalidDeck,
+    InvalidGroup,
+    InvalidNote,
+    InvalidPriority,
+    InvalidPriorityLabels,
+    InvalidWeightProfile,
+    NoteNotFound,
+    NoteTypeNotFound,
+    PresetReferencedByDeck,
+    WeightProfileNotFound,
+)
+from fsrs_cards_api.modules.content.models import (
+    CreateNoteCommand,
+    NoteOptionInput,
+    NoteView,
+    UpdateNoteCommand,
+)
+from fsrs_cards_api.modules.content.service import ContentService
+
+
+def _deck_id(service: ContentService, user: UserId) -> UUID:
+    return service.list_decks(user)[0].id
+
+
+def _basic(
+    service: ContentService,
+    user: UserId,
+    *,
+    deck_id: UUID | None = None,
+    front: str = "Question",
+    back: str = "Answer",
+    tags: tuple[str, ...] = (),
+    priority: int = 3,
+) -> NoteView:
+    return service.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=deck_id or _deck_id(service, user),
+            fields={"front": front, "back": back},
+            tags=tags,
+            priority=priority,
+        ),
+    )
+
+
+def test_builtin_note_types_are_seeded(content: ContentService) -> None:
+    note_types = {note_type.key: note_type for note_type in content.list_note_types()}
+    assert set(note_types) == {"basic", "basic_reversed", "cloze", "multiple_choice"}
+    assert len(note_types["basic"].templates) == 1
+    assert len(note_types["basic_reversed"].templates) == 2
+    assert len(note_types["cloze"].templates) == 1
+    assert len(note_types["multiple_choice"].templates) == 1
+    assert [field.name for field in note_types["basic"].fields] == ["front", "back"]
+
+
+def test_ensure_defaults_is_idempotent(content: ContentService, user: UserId) -> None:
+    content.ensure_defaults(user)
+    assert len(content.list_presets(user)) == 1
+    assert len(content.list_decks(user)) == 1
+    assert content.list_decks(user)[0].name == "Default"
+    settings = content.get_settings(user)
+    assert settings.timezone == "UTC" and settings.version == 1
+    assert [label.priority for label in content.get_priority_labels(user)] == [1, 2, 3, 4, 5]
+
+
+def test_create_basic_note_creates_one_card(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user, front="What is FSRS?", back="A scheduler", tags=("  FSRS ", "fsrs"))
+    assert note.note.note_type_key == "basic"
+    assert note.note.fields == {"front": "What is FSRS?", "back": "A scheduler"}
+    assert note.tags == ("fsrs",)
+    assert len(note.cards) == 1
+    card = note.cards[0]
+    assert card.definition.template_key == "basic_forward"
+    assert card.priority == 3
+    assert card.card.reps == 0
+    assert content.list_tags(user)[0].name == "fsrs"
+    assert content.list_tags(user)[0].note_count == 1
+
+
+def test_basic_reversed_creates_two_independent_cards(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic_reversed",
+            deck_id=_deck_id(content, user),
+            fields={"front": "Front", "back": "Back"},
+            priority=5,
+        ),
+    )
+    assert {card.definition.template_key for card in note.cards} == {
+        "basic_forward",
+        "basic_reverse",
+    }
+    assert len({card.card.id for card in note.cards}) == 2
+    assert all(card.priority == 5 for card in note.cards)
+
+
+def test_cloze_creates_one_card_per_ordinal_and_reconciles_on_edit(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="cloze",
+            deck_id=_deck_id(content, user),
+            fields={"text": "{{c1::One}} and {{c2::Two}}"},
+        ),
+    )
+    cards = {card.definition.ordinal: card for card in note.cards}
+    assert set(cards) == {1, 2}
+    first_card_id = cards[1].card.id
+
+    updated = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(fields={"text": "{{c1::One}} and {{c3::Three}}"}),
+    )
+    new_cards = {card.definition.ordinal: card for card in updated.cards}
+    assert set(new_cards) == {1, 3}
+    assert new_cards[1].card.id == first_card_id
+    assert new_cards[3].card.id != cards[2].card.id
+
+    only_one = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(fields={"text": "{{c1::One}} only"}),
+    )
+    assert {card.definition.ordinal for card in only_one.cards} == {1}
+
+
+def test_cloze_requires_a_deletion(content: ContentService, user: UserId) -> None:
+    with pytest.raises(InvalidNote):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="cloze",
+                deck_id=_deck_id(content, user),
+                fields={"text": "no deletions"},
+            ),
+        )
+
+
+def test_multiple_choice_authoring_and_option_edits(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck_id = _deck_id(content, user)
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="multiple_choice",
+            deck_id=deck_id,
+            fields={"prompt": "Pick one"},
+            options=(
+                NoteOptionInput("A", True),
+                NoteOptionInput("B", False),
+                NoteOptionInput("C", False),
+            ),
+        ),
+    )
+    assert len(note.cards) == 1
+    assert [option.position for option in note.options] == [0, 1, 2]
+    assert [option.text for option in note.options] == ["A", "B", "C"]
+
+    option_a = next(option for option in note.options if option.text == "A")
+    updated = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            options=(
+                NoteOptionInput("A2", True, option_id=option_a.id),
+                NoteOptionInput("C", False, option_id=note.options[2].id),
+                NoteOptionInput("D", False),
+            )
+        ),
+    )
+    texts = {option.text for option in updated.options}
+    assert texts == {"A2", "C", "D"}
+    assert len(updated.options) == 3
+    # Positions are immutable; the removed B keeps position 1 unavailable and D
+    # takes the next free position.
+    d_option = next(option for option in updated.options if option.text == "D")
+    assert d_option.position == 3
+
+    with pytest.raises(InvalidNote):
+        content.update_note(
+            user,
+            note.note.id,
+            UpdateNoteCommand(
+                options=(
+                    NoteOptionInput("A2", False, option_id=option_a.id),
+                    NoteOptionInput("C", False, option_id=note.options[2].id),
+                    NoteOptionInput("D", False, option_id=d_option.id),
+                )
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        (NoteOptionInput("Only", True),),
+        tuple(NoteOptionInput(f"Option {index}", index == 0) for index in range(9)),
+        (NoteOptionInput("A", False), NoteOptionInput("B", False)),
+        (NoteOptionInput("A", True), NoteOptionInput("a", False)),
+        (NoteOptionInput(" ", True), NoteOptionInput("B", False)),
+    ],
+)
+def test_multiple_choice_validation(
+    content: ContentService,
+    user: UserId,
+    options: tuple[NoteOptionInput, ...],
+) -> None:
+    with pytest.raises(InvalidNote):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="multiple_choice",
+                deck_id=_deck_id(content, user),
+                fields={"prompt": "Pick one"},
+                options=options,
+            ),
+        )
+
+
+def test_editing_fields_never_touches_fsrs_state(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    before = note.cards[0].card
+    updated = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(fields={"front": "New front", "back": "New back"}),
+    )
+    after = updated.cards[0].card
+    assert after.id == before.id
+    assert after.state == before.state
+    assert after.due == before.due
+    assert after.stability == before.stability
+    assert after.difficulty == before.difficulty
+    assert after.reps == before.reps
+    assert after.version == before.version
+
+
+def test_unknown_fields_and_types_are_rejected(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    with pytest.raises(NoteTypeNotFound):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="mystery",
+                deck_id=_deck_id(content, user),
+                fields={},
+            ),
+        )
+    with pytest.raises(InvalidNote):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="basic",
+                deck_id=_deck_id(content, user),
+                fields={"front": "x", "back": "y", "extra": "z"},
+            ),
+        )
+
+
+def test_deleting_one_card_keeps_the_note(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic_reversed",
+            deck_id=_deck_id(content, user),
+            fields={"front": "F", "back": "B"},
+        ),
+    )
+    forward = next(
+        card for card in note.cards if card.definition.template_key == "basic_forward"
+    )
+    content.delete_card_definition(user, forward.definition.id)
+    remaining = content.get_note(user, note.note.id)
+    assert len(remaining.cards) == 1
+    assert remaining.cards[0].definition.template_key == "basic_reverse"
+
+
+def test_deleting_a_note_hides_all_cards_but_keeps_scheduling_rows(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    fsrs_card_id = note.cards[0].card.id
+    content.delete_note(user, note.note.id)
+    with pytest.raises(NoteNotFound):
+        content.get_note(user, note.note.id)
+    assert content.list_notes(user).items == ()
+    with context.uow_factory() as uow:
+        assert uow.cards.get(user, CardId(fsrs_card_id)) is not None
+    # The scheduling row survives, but the card is no longer authorable.
+    assert content.get_card_priority(user, fsrs_card_id) == 3
+    with pytest.raises(CardDefinitionNotFound):
+        content.set_card_priority(user, fsrs_card_id, 4)
+    with pytest.raises(CardNotFound):
+        content.get_card_priority(user, uuid4())
+
+
+def test_deck_rules_and_moves(content: ContentService, user: UserId) -> None:
+    default_deck = content.list_decks(user)[0]
+    preset_id = default_deck.preset_id
+    parent = content.create_deck(user, name="Parent", preset_id=preset_id)
+    child = content.create_deck(
+        user,
+        name="Child",
+        preset_id=preset_id,
+        parent_id=parent.id,
+    )
+    note = _basic(content, user, deck_id=parent.id)
+
+    with pytest.raises(DeckHasChildren):
+        content.delete_deck(user, parent.id)
+
+    moved = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(deck_id=child.id),
+    )
+    assert moved.note.deck_id == child.id
+    with pytest.raises(DeckHasNotes):
+        content.delete_deck(user, child.id)
+
+    content.update_note(user, note.note.id, UpdateNoteCommand(deck_id=default_deck.id))
+    content.delete_deck(user, child.id)
+    with pytest.raises(DeckNotFound):
+        content.delete_deck(user, child.id)
+    with pytest.raises(InvalidDeck):
+        content.update_deck(user, parent.id, parent_id=parent.id, change_parent=True)
+    content.delete_deck(user, parent.id)
+
+
+def test_retention_precedence_nearest_ancestor_and_card_override(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    preset_id = default_deck.preset_id
+    content.update_deck(
+        user,
+        default_deck.id,
+        retention_override=0.85,
+        change_retention=True,
+    )
+    child = content.create_deck(
+        user,
+        name="Child",
+        preset_id=preset_id,
+        parent_id=default_deck.id,
+    )
+    note = _basic(content, user, deck_id=child.id)
+    card_id = note.cards[0].card.id
+
+    retention = content.resolve_card_retention(user, card_id)
+    assert retention.retention == pytest.approx(0.85)
+    assert retention.source == "deck"
+
+    content.update_deck(
+        user,
+        child.id,
+        retention_override=0.8,
+        change_retention=True,
+    )
+    retention = content.resolve_card_retention(user, card_id)
+    assert retention.retention == pytest.approx(0.8)
+    assert retention.source == "deck"
+
+    with context.uow_factory() as uow:
+        card = uow.cards.get(user, CardId(card_id))
+        assert card is not None
+        uow.cards.save(
+            user,
+            replace(card, retention_override=0.7),
+            expected_version=card.version,
+        )
+        uow.commit()
+    retention = content.resolve_card_retention(user, card_id)
+    assert retention.retention == pytest.approx(0.7)
+    assert retention.source == "card"
+
+
+def test_priority_setting_and_labels(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    assert content.get_card_priority(user, card_id) == 3
+    assert content.set_card_priority(user, card_id, 5) == 5
+    assert content.get_card_priority(user, card_id) == 5
+    with pytest.raises(InvalidPriority):
+        content.set_card_priority(user, card_id, 6)
+
+    labels = content.get_priority_labels(user)
+    assert labels[2].label == "Normal"
+    saved = content.save_priority_labels(
+        user,
+        [replace(label, label=f"P{label.priority}") for label in labels],
+    )
+    assert [label.label for label in saved] == ["P1", "P2", "P3", "P4", "P5"]
+    with pytest.raises(InvalidPriorityLabels):
+        content.save_priority_labels(user, labels[:4])
+
+
+def test_preset_crud_and_version_conflicts(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_preset = content.list_presets(user)[0]
+    created = content.create_preset(
+        user,
+        name="Exam",
+        desired_retention=0.8,
+        learning_steps=(30,),
+        relearning_steps=(60,),
+        new_per_day=5,
+        reviews_per_day=50,
+    )
+    assert created.version == 0
+    updated = content.update_preset(
+        user,
+        created.id,
+        expected_version=0,
+        desired_retention=0.85,
+    )
+    assert updated.version == 1
+    assert updated.scheduler.desired_retention == pytest.approx(0.85)
+    with pytest.raises(ConcurrencyConflict):
+        content.update_preset(user, created.id, expected_version=0, name="Stale")
+    with pytest.raises(PresetReferencedByDeck):
+        content.delete_preset(user, default_preset.id)
+    content.delete_preset(user, created.id)
+    assert {preset.id for preset in content.list_presets(user)} == {default_preset.id}
+
+
+def test_settings_update_and_validation(content: ContentService, user: UserId) -> None:
+    settings = content.get_settings(user)
+    updated = content.update_settings(
+        user,
+        expected_version=settings.version,
+        timezone="Europe/Berlin",
+        day_start_hour=3,
+    )
+    assert updated.timezone == "Europe/Berlin"
+    assert updated.day_start_hour == 3
+    assert updated.version == 2
+    with pytest.raises(ConcurrencyConflict):
+        content.update_settings(user, expected_version=1, timezone="UTC")
+    with pytest.raises(PresetNotFound):
+        content.update_settings(
+            user,
+            expected_version=2,
+            default_preset_id=uuid4(),
+            change_default_preset=True,
+        )
+
+
+def test_groups_dynamic_and_snapshot(content: ContentService, user: UserId) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    dynamic = content.create_group(
+        user,
+        name="Hard deck",
+        kind="dynamic",
+        filter_json={"schema_version": 1, "deck_ids": [str(_deck_id(content, user))]},
+        retention_override=0.8,
+    )
+    assert dynamic.filter_schema_version == 1
+    assert dynamic.retention_override == pytest.approx(0.8)
+
+    snapshot = content.create_group(
+        user,
+        name="Selection",
+        kind="snapshot",
+        filter_json={"schema_version": 1},
+    )
+    with_members = content.set_group_members(user, snapshot.id, [card_id])
+    assert with_members.member_card_ids == (CardId(card_id),)
+    with pytest.raises(InvalidGroup):
+        content.set_group_members(user, dynamic.id, [card_id])
+    with pytest.raises(CardDefinitionNotFound):
+        content.set_group_members(user, snapshot.id, [uuid4()])
+
+    content.update_group(
+        user,
+        snapshot.id,
+        retention_override=0.75,
+        change_retention=True,
+    )
+    assert content.get_group(user, snapshot.id).retention_override == pytest.approx(0.75)
+
+    content.delete_group(user, snapshot.id)
+    with pytest.raises(GroupNotFound):
+        content.get_group(user, snapshot.id)
+
+
+def test_weight_profiles(content: ContentService, user: UserId) -> None:
+    deck_id = _deck_id(content, user)
+    profile = content.create_weight_profile(
+        user,
+        name="Exam weights",
+        weights={deck_id: 750},
+    )
+    assert profile.weights == {deck_id: 750}
+
+    with pytest.raises(DuplicateName):
+        content.create_weight_profile(user, name="exam weights", weights={deck_id: 1})
+    with pytest.raises(InvalidWeightProfile):
+        content.create_weight_profile(user, name="Bad", weights={deck_id: 1001})
+    with pytest.raises(DeckNotFound):
+        content.create_weight_profile(user, name="Bad deck", weights={uuid4(): 10})
+
+    updated = content.update_weight_profile(
+        user,
+        profile.id,
+        name="Renamed",
+        weights={deck_id: 500},
+    )
+    assert updated.name == "Renamed"
+    assert updated.weights == {deck_id: 500}
+    content.delete_weight_profile(user, profile.id)
+    with pytest.raises(WeightProfileNotFound):
+        content.delete_weight_profile(user, profile.id)
+
+
+def test_notes_cursor_pagination(content: ContentService, user: UserId) -> None:
+    for index in range(3):
+        _basic(content, user, front=f"Q{index}", back=f"A{index}")
+    first = content.list_notes(user, limit=2)
+    assert len(first.items) == 2
+    assert first.next_cursor is not None
+    second = content.list_notes(user, limit=2, cursor=first.next_cursor)
+    assert len(second.items) == 1
+    assert second.next_cursor is None
+    with pytest.raises(InvalidNote):
+        content.list_notes(user, cursor=uuid4())
+
+
+def test_cross_user_isolation(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    other = UserId(uuid4())
+    now = datetime.now(UTC)
+    with context.session_factory() as session:
+        session.execute(
+            insert(users).values(
+                user_id=other,
+                display_name="Other",
+                is_local=False,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.commit()
+    content.ensure_defaults(other)
+    with pytest.raises(NoteNotFound):
+        content.get_note(other, note.note.id)
+    with pytest.raises(DeckNotFound):
+        content.create_note(
+            other,
+            CreateNoteCommand(
+                note_type_key="basic",
+                deck_id=_deck_id(content, user),
+                fields={"front": "a", "back": "b"},
+            ),
+        )
+    other_decks = content.list_decks(other)
+    assert other_decks
+    assert other_decks[0].id != _deck_id(content, user)
+
+
+def test_preset_default_version_is_zero(content: ContentService, user: UserId) -> None:
+    preset = content.list_presets(user)[0]
+    assert isinstance(preset, SchedulingPreset)
+    assert preset.version == 0

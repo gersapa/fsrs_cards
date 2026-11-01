@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Node
+node_modules/
+.vite/
+coverage/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/gen/schemas/
+
+# Local configuration
+.env
+.env.local
+*.local
+.claude/settings.local.json
+
+# Application data (portable libraries and SQLite sidecar files)
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

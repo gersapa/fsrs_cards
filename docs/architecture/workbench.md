@@ -1,0 +1,156 @@
+# Frontend Workbench
+
+- **Status:** All v1 panels are implemented: Notes, Browse & Start, Review, Weighted
+  Review, Session History, Statistics, Settings, Planner, and Import / Export.
+- **Date:** 2026-10-31
+
+## Regions
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ header: brand · library · Commands (Ctrl/Cmd+K)              │
+├───┬───────────────┬──────────────────────────────────────────┤
+│ A │ contextual    │  Dockview: tabs + splits + floating      │
+│ c │ sidebar       │  panels                                  │
+│ t │ 260px         │                                          │
+│ i │               │                                          │
+│ v │               │                                          │
+│ i │               │                                          │
+│ t │               │                                          │
+│ y │               │                                          │
+├───┴───────────────┴──────────────────────────────────────────┤
+│ status: library · active panel · readiness                    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Users may move panels anywhere Dockview supports; the regions are defaults only.
+
+## Panel catalog
+
+| Panel | Responsibility | Status |
+|---|---|---|
+| Welcome | Product, API health, current slice | implemented |
+| Notes / Card Editor | note types, fields, templates, multiple-choice authoring, priorities | implemented |
+| Browser / Search | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
+| Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt | implemented |
+| Session History | session list, status, kinds and planned/reviewed/skipped counts | implemented |
+| Planner | exam target, capacity, plan preview/replan, versions, stale notification | implemented |
+| Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
+| Settings | study days, presets, daily limits, priority labels, randomization defaults | implemented |
+| Import / Export | native JSON export/import, CSV/TSV export and mapped import, reports | implemented |
+| Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
+
+## Panel contracts
+
+- `PANEL_REGISTRY` maps every panel type to a title, default config, and component.
+- `createPanelInstance` returns a typed instance with a stable ID; multiple instances of a
+  type are first-class.
+- Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
+- Panels never import another panel, the registry, Dockview, or Tauri APIs. An
+  architecture test enforces this.
+- Panel config is JSON and versioned. It contains references and presentation state,
+  never note or card content.
+- Cross-panel communication uses the typed event bus; payloads carry IDs, not objects.
+
+## Session UI
+
+- **Start session:** choose scope (deck/subtree, tag, saved filter, selection), mode
+  (`normal`/`weighted`/`filtered`), category order, priority-first/due-first, randomization
+  mode/quota, and optional ahead. Show target/cap and coverage before starting.
+- **Weighted review:** target count, per-deck weight rows (0–100, one decimal), saved
+  profile selection or save, ordering/randomization settings, and the returned allocation
+  (effective target, per-deck allocation/eligibility/shortfall, learning outside). The
+  existing Review panel handles the queue.
+- **Browser / Search:** share one filter grammar with dynamic groups and filtered sessions.
+  Choose normal or filtered mode; filtered sessions expose an include-new toggle. Normal
+  sessions can allow ahead reviews and optionally start with ahead cards (horizon/target).
+- **Review:** after the queue empties on an ahead-enabled session, show a warning and a
+  horizon/target form that appends ahead cards. Ahead/filtered review results show up in
+  statistics and session history by kind.
+- **Review:** multiple-choice cards are served through the presentation endpoint, show
+  shuffled options with correctness hidden, record the selection, and reveal correctness
+  before the learner self-rates. Other note types keep the reveal-then-rate flow.
+- **Settings:** study timezone and day-start hour, default preset, preset retention/daily
+  limits, and priority labels use the content APIs.
+- Ahead is a mode on the current session, not a separate panel. Before an ahead block show
+  a warning (configurable). After the queue empties, offer the ahead prompt only when
+  enabled.
+- **Plan staleness:** after a stale-triggering review, the Planner shows the reason with
+  “Replan now” and “Continue with current plan”; never replans silently. The Planner also
+  shows expected vs all-good forecast, feasibility/gap, capacity confidence, warnings,
+  options, and day rows.
+- **Statistics:** combined totals plus a kind filter/breakdown (normal, weighted, ahead,
+  filtered) and a reviewed-ahead count.
+
+## Events
+
+`src/shell/events.ts` defines the event map. Current events:
+
+- `resource.focused` — a panel focused a resource.
+- `cards.changed` — card content changed; consumers invalidate caches.
+- `note.saved` / `note.deleted` — the Notes panel created, edited, or deleted a note.
+- `session.started` — Browse & Start or the Review panel created a session.
+- `session.ended` — a session ended, was abandoned, or completed.
+- `review.submitted` — a rating was persisted; statistics and history refresh.
+- `session.queue.updated` — remaining counts or coverage changed.
+- `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
+  consumers react.
+- `plan.stale` — an active plan needs a user decision (replan or continue).
+
+`session.queue.updated`, `review.ahead`, and `plan.stale` are declared when their features
+land. Event payloads carry IDs; panels fetch through their services.
+
+## Layout persistence
+
+- Strict Zod schema at `src/shell/layout/schema.ts`, version 1.
+- `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen } }`.
+- `dockview` is the serialized Dockview tree; all other fields are validated.
+- Unknown versions, unknown panel types, unknown fields, and malformed JSON fall back to
+  `defaultLayout()`.
+- Migrations are pure functions applied version by version. A schema change requires a
+  migration and a stored-fixture test.
+- Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
+  `beforeunload`, and never persist an empty layout.
+- Storage key: `fsrs-cards.workspace.layout.v1`; blocked storage is swallowed.
+
+## Activity bar, sidebar, palette
+
+- Activity bar: 44px icon rail with accessible labels, `aria-current`, and keyboard focus.
+  v1 has Home, Library, Review, Statistics, and Planner.
+- Contextual sidebar: 260px, content follows the activity; footer holds layout reset.
+- Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
+  Enter runs the first match, Escape closes.
+- Status bar: library identity, active panel, readiness.
+- A classic menu bar (File/Edit/View/Help) is intentionally deferred until real
+  commands exist. Global actions currently live in the header button, the command
+  palette, and the sidebar.
+
+## Design tokens
+
+`src/styles/tokens.css` is authoritative. Dark is the primary theme; a light override is
+provided via `[data-theme="light"]`. Components use CSS Modules and only `var(--token)`.
+Production UI must not hard-code hex colors. Dockview is themed by mapping its variables
+to the tokens in `src/styles/dockview-theme.css`.
+
+## Platform adapters
+
+`src/platform/` exposes `PlatformAdapter` (`openExternal`, `notify`). `createPlatformAdapter`
+chooses the browser or Tauri implementation. Panels never import Tauri APIs. Adding a
+desktop capability requires a plugin, Rust initialization, a capability entry, and an
+adapter method.
+
+## API client
+
+- Backend OpenAPI is the contract; `docs/contracts/openapi.v1.json` is committed.
+- `pnpm client:generate` writes `packages/api-client/src/generated/schema.d.ts`; never
+  hand-edit it.
+- The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
+  and is injectable for tests.
+- The Vite dev server proxies `/api/*` to `127.0.0.1:8000`, stripping the prefix.
+
+## Testing
+
+- Vitest: layout schema/migration, registry, event bus, pure command logic.
+- Playwright: shell smoke test now; walking-skeleton review flows when features land.
+- Tauri is verified with `cargo check` / `tauri dev`; WebView2 cannot be driven by
+  Playwright.

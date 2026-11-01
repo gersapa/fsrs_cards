@@ -1,0 +1,274 @@
+# Database and Persistence
+
+- **Status:** All v1 slices implemented: full library schema, import/export, PostgreSQL
+  portability, and hosted bearer-token authentication.
+- **Date:** 2026-10-31
+
+## Library file
+
+One library is one `.sqlite` file. The default development path is
+`apps/api/data/library.sqlite` (`LIBRARY_PATH` overrides it). The file holds content,
+scheduling, presentation, planning, and identity rows. Users can copy it between PCs and
+open it with any SQLite client.
+
+SQLite runs in WAL mode. A live library may have `library.sqlite-wal` and
+`library.sqlite-shm` sidecars; a safe backup checkpoints first or copies all three files.
+
+## Connection settings
+
+Every application connection sets:
+
+- `PRAGMA foreign_keys=ON`
+- `PRAGMA journal_mode=WAL`
+- `PRAGMA busy_timeout=5000`
+
+Every SQLite transaction starts with `BEGIN IMMEDIATE`. The adapter reads then writes
+inside one transaction (daily-slot claims, compare-and-set updates), so taking the write
+lock up front is what serializes competing writers. The engine opens connections with
+`isolation_level=None` and issues `BEGIN IMMEDIATE` from SQLAlchemy's `begin` event; the
+behavior is covered by the store tests.
+
+## Slice 1 tables
+
+Migration `0002_fsrs_store` adds the fsrs-core persistence contract
+(`fsrs-core/docs/db-contract.md`). Emitted by `infrastructure/fsrs_adapter/models.py`.
+
+| Table | Contract notes |
+|---|---|
+| `presets` | FSRS parameters as a 21-element JSON array, retention, step lists as JSON arrays of whole seconds, max interval, fuzzing, daily limits, `version`. Unique `(user_id, preset_id)` supports the composite card FK. |
+| `cards` | One row per scheduling unit: state/step/memory values, `due`, `last_review`, `reps`, `lapses`, optional `retention_override`, `version`. Composite FK `(user_id, preset_id)` prevents cross-user preset references. |
+| `review_logs` | Append-only; every `fsrs_core.domain.ReviewLog` field. Stored `study_day` is a plain date, never recomputed in SQL. Unique `log_id` and `(user_id, card_id, sequence)`. `preset_id` is indexed but not a foreign key so history survives preset deletion; the composite `(user_id, card_id)` FK protects card ownership. |
+| `user_settings` | `timezone`, `day_start_hour`, optional `default_preset_id`, `version`; PK is `user_id`. |
+
+Daily-slot accounting deliberately has **no counter table**. `claim_daily_slot` counts
+matching committed logs by stored `study_day` plus reservations made inside the current
+transaction. `BEGIN IMMEDIATE` serializes the count-with-reservation across transactions,
+and a rollback releases the reservation. The counting query is a single helper
+(`_count_slot_logs`) with a marked extension point for the session slice to exclude
+`ahead`/`filtered` items via `NOT EXISTS` (ADR 0018) without changing the port.
+
+The local profile is created lazily by `infrastructure/local_profile.py` on first use and
+cached by `AppContext.local_profile_id()`. Importing the application never touches the
+library, so a fresh checkout can start the server before running migrations.
+
+
+## Schema conventions
+
+- `snake_case`, plural table names, stable names (the schema is a public contract).
+- UUID primary keys generated in the application, stored with SQLAlchemy `Uuid`
+  (32-character hex on SQLite, native `uuid` on PostgreSQL).
+- Every user-owned table has indexed `user_id` and a foreign key to `users`.
+- Timestamps are UTC-aware in the application and stored as canonical UTC. SQLite has no
+  timezone type; `UtcDateTime` normalizes on write/read and rejects naive values.
+- Date labels (study days) are stored separately from instants and never recomputed in
+  SQL.
+- Flexible payloads use SQLAlchemy `JSON` (not `JSONB`) and carry `schema_version` when
+  they can evolve.
+- Enums are short `text` with `CHECK` constraints.
+- Content tables add `deleted_at` for soft deletion.
+- `review_logs` are append-only and immutable.
+- Composite `(user_id, target_id)` foreign keys prevent cross-user references.
+
+## Interoperability contract
+
+`library_meta` has exactly one row: `library_id`, `schema_version`, `app_version`,
+`created_at`. Other applications should read `schema_version` before reading data.
+
+Documented, non-private tables and columns are the contract. JSON columns are documented
+per column and versioned. Do not rename or repurpose a public column without a schema
+version bump and migration.
+
+## Slice 2 content tables
+
+Migration `0003_content` adds authored content and app-owned metadata. Built-in note
+types are seeded with stable IDs from `modules/content/note_types.py`; they are library
+rows, not per-user rows, so custom note types can be added later without a schema fork.
+
+| Area | Tables |
+|---|---|
+| Note types | `note_types`, `note_type_fields`, `card_templates` (render spec JSON). |
+| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags`, `note_tags`. |
+| Taxonomy | `decks` (self-referencing hierarchy, preset, nullable retention override, soft delete). |
+| Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
+| Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
+| Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
+
+Rules enforced by the module:
+
+- Note creation generates every card its note type calls for (Basic 1, Basic+Reversed 2,
+  Cloze one per authored ordinal, Multiple Choice 1) and commits note, options, tags,
+  card definitions, FSRS cards, and default priorities in one transaction.
+- Editing fields, options, or tags never changes FSRS memory state. A deck move updates
+  each card's `preset_id` (scheduling configuration) but keeps due/stability/difficulty.
+- Editing cloze text reconciles cards by ordinal: retained ordinals keep their FSRS card,
+  new ordinals get a new card, removed ordinals are soft-deleted.
+- Notes and card definitions use soft deletion (`deleted_at`). The FSRS card rows remain
+  so review logs stay append-only; session composition filters through active card
+  definitions in the session slice.
+- Retention resolution is card > nearest deck/subdeck override > preset
+  (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
+- Multiple-choice authoring allows 2–5 options normally and a hard cap of 8; option
+  positions are immutable, removed options keep their position, and new options take the
+  next free position.
+- The default preset, deck, settings row, and priority labels are created lazily by
+  `ContentService.ensure_defaults` on the first content request.
+
+
+
+## Slice 3 session tables
+
+Migration `0004_sessions` adds the session pair used by normal sessions and reused by
+weighted, ahead, and filtered modes later.
+
+| Table | Notes |
+|---|---|
+| `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`. |
+| `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id`, `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
+
+Rules enforced by the module:
+
+- Start is one transaction: an existing active session becomes `abandoned` (reason
+  `replaced`), then the new session and all planned items are inserted. The partial index
+  rejects a concurrent second active session.
+- Normal planning applies the per-preset new/review allowances from stored study-day
+  counts; learning/relearning cards bypass them. Session-level limit overrides are
+  optional. Soft-deleted content is excluded through active card definitions.
+- Ordering and seeded randomization are pure functions (`modules/sessions/queue.py`);
+  the selected set never changes. Priority 5 sorts before 1; learning stays first.
+- A review submission uses a session-aware UnitOfWork whose commit hook marks the item
+  `reviewed`, links the review log, and ends the session as `completed` when no planned
+  items remain. The hook runs in the same transaction as the card update and log append.
+- A supplied `review_log_id` makes retries idempotent; the fsrs-core idempotency path
+  returns before commit, so the existing item link stays intact.
+- Weighted sessions reuse these tables: `mode='weighted'`, `target_count`, source kind
+  `weighted`, and `coverage_json` storing the requested/effective target, per-deck
+  allocation/shortfall, and learning cards outside the allocation. Resolved weights and
+  the optional weight-profile ID are stored in `settings_json` for audit. No new table is
+  required.
+- Ahead items use `source_kind='ahead'`; filtered sessions use `mode='filtered'` and
+  `source_kind='filtered'`. `original_due` preserves the pre-review due, and
+  `coverage_json` records ahead horizon/counts. A session-scoped UnitOfWork can bypass
+  `claim_daily_slot`; normal/weighted claims exclude logs whose session item kind is
+  `ahead`/`filtered` through `NOT EXISTS`, so early/filtered work never consumes the normal
+  allowance.
+- Filtered sessions replace the active session (`abandoned`/`replaced`) and cover every
+  matching card except NEW by default. Ahead eligibility is `now < due < end_of_local_day`
+  and never includes overdue cards.
+
+## Slice 4 presentation tables
+
+Migration `0005_presentations` adds:
+
+| Table | Notes |
+|---|---|
+| `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
+| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. |
+
+Rules:
+
+- Serving persists the presentation and its shuffled option order before returning it;
+  correctness is hidden until the answer is recorded.
+- The previous completed presentation constrains the new order: no carried option may keep
+  its position. Rejection sampling is bounded and a one-step rotation is the guaranteed
+  fallback (two options therefore swap).
+- Option text and correctness flags are snapshotted, so completed presentations remain
+  auditable after authoring edits.
+- Answering records the selection and correctness without touching FSRS. Editing options
+  after serving makes an unanswered presentation stale (`note_options.updated_at` compared
+  with `served_at`); the answer endpoint rejects it. A rating submission links the answered
+  presentation to the review log in the same transaction as the card update.
+- Correctness never selects a rating; the learner still rates AGAIN/HARD/GOOD/EASY.
+
+## Slice 7 planning tables
+
+Migration `0006_planning` adds the append-only planning store. It never references review
+logs as reviews and never writes cards or `due`.
+
+| Table | Notes |
+|---|---|
+| `revision_plans` | Plan identity, user, target instant/timezone/label/retention, start day, available days, status, full `request_json`, created time, and app-owned staleness (`stale_at`, `stale_reason`, `stale_resolution`). |
+| `revision_plan_versions` | Append-only version with reason, capacity/forecast JSON, the full `plan_json` (lossless), a `result_json` summary (feasible/gap/warnings/options/all-good), and diff JSON. Unique `(plan_id, version)`. |
+| `revision_plan_days` | Per-version study day and estimated minutes (including empty blackout days). |
+| `revision_planned_reviews` | Card/day, reason, predicted recall before/at target, stability before, priority weight. |
+| `revision_capacity_observations` | Per user/day observed reviews, minutes, queue-had-work, unusual/blackout flags, source, day type, seconds per review. |
+| `revision_plan_adjustments` | Added/removed/moved explanations per version. |
+
+Rules: plan generation is read-only and the caller saves `result.plan`; replans append a
+version with a reason and diff. The full request and plan JSON accompany normalized rows so
+round-trips are lossless. Staleness is metadata on the plan row (not a plan version rewrite).
+A filtered review always marks the latest plan stale; an ahead review does so when the card
+is outside plan scope or its original due study day differs from the earliest planned day.
+The user resolves by continuing (the stale mark remains) or replanning (a new version clears
+it). Planning never modifies scheduling state.
+
+## Slice 9 auth table
+
+Migration `0007_auth` adds `api_tokens`: `token_id`, user-scoped `user_id`, a unique
+SHA-256 `token_hash`, label, `created_at`, and nullable `revoked_at`. Raw tokens are never
+stored. The management scripts insert users and tokens; the API resolves active tokens to a
+user and returns 401 otherwise. `AUTH_MODE=local` keeps the desktop local-profile path.
+
+## Import and export
+
+- **Native JSON** (`format_version: 1`) exports the interoperability contract: note
+  types/fields/templates, user settings, presets, decks, notes/options/tags, card
+  definitions, FSRS cards, review logs, priorities/labels, groups/members, weight profiles,
+  and sessions/items. Requests and plans are excluded from this envelope.
+- JSON import restores into an **empty** library only: bootstrap defaults are replaced,
+  every `user_id` is remapped to the current local profile, entity IDs are preserved, and
+  cards/logs are validated against fsrs-core domain invariants. The whole import is one
+  transaction; any invalid row rolls everything back. Import never fabricates reviews.
+- **CSV/TSV** import maps headers to a chosen note type and deck, with optional tags and
+  priority columns and optional multiple-choice option columns. It is additive, reports
+  per-row errors, and creates no scheduling history beyond the cards generated by content
+  authoring. CSV export writes one row per card with note fields, tags, priority, and a
+  scheduling summary.
+- Plans are not part of JSON import/export in v1; the planning history remains in the
+  originating library. The schema itself stays directly readable by other applications.
+
+## Migrations
+
+Alembic owns the schema. Revisions are reversible, use `render_as_batch=True` for SQLite
+ALTER support, and are verified with `upgrade head` → `downgrade base` → `upgrade head`.
+Tests run the same sequence against a temporary library file.
+
+The baseline is `0001_baseline`. `0002_fsrs_store` adds the fsrs-core tables and bumps
+`library_meta.schema_version` to **2**. `0003_content` adds content, priority, group, and
+weight tables, seeds the four built-in note types, and bumps to **3**. `0004_sessions` adds
+review sessions/items and bumps to **4**. `0005_presentations` adds multiple-choice
+presentations and bumps to **5**. `0006_planning` adds plans, versions, capacity
+observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and bumps to
+**7**. Each downgrade drops its tables and restores the previous version. All revisions
+round-trip through `upgrade head → downgrade base → upgrade head` in tests and against the
+development library.
+
+## PostgreSQL portability
+
+| Concern | SQLite now | PostgreSQL later |
+|---|---|---|
+| Types | `Uuid`, `DateTime`, `String`, `Text`, `Integer`, `Float`, `Boolean`, `JSON` | Same SQLAlchemy types; `JSON` maps to `JSONB` if desired |
+| Transactions | WAL, busy timeout, `BEGIN IMMEDIATE` for writes | Row locks; claims lock the user's settings row before counting |
+| Daily slots | Atomic log count inside `BEGIN IMMEDIATE`, excluding ahead/filtered tags | `SELECT ... FOR UPDATE` on the user settings row, then the same count/exclusion |
+| Cursors | `(timestamp, id)` tuple comparison | Native row-value comparison |
+| Session weights | Integer tenths 0–1000 | Same integer type; no floating arithmetic |
+| Partial unique index | Supported (`WHERE status='active'`) | Supported |
+| Migrations | Batch mode | Native ALTER |
+| Tests | `run_store_contract` plus SQLite concurrency tests | Same contract plus PostgreSQL concurrency tests |
+
+Domain and application code never see SQL. The adapter swap is a URL plus a migration
+branch; business rules stay unchanged.
+
+## Rules for adapters
+
+- Map storage errors to `fsrs_core.kernel.errors`; never leak SQL/ORM exceptions.
+- `Card.version`, `Preset.version`, and `UserSettings.version` are compare-and-set locks.
+- Roll back the whole UnitOfWork on any failure.
+- Do not use `fsrs.Card.to_dict`/`from_dict` or `Scheduler.reschedule_card`.
+- `claim_daily_slot` counts matching logs plus in-transaction reservations inside
+  `BEGIN IMMEDIATE`. For normal/weighted submissions it will exclude logs tagged
+  `ahead`/`filtered` via `review_session_items`; the contract suite has no tags and remains
+  green.
+- `count_reviews` and `count_new_introduced` keep their contract semantics (all matching
+  logs); session display counts are computed by the app’s `SessionQueueService`.
+- Statistics breakdowns by session-item kind are app-owned queries over
+  `review_session_items`; `StatsService` cannot filter by tag.

@@ -1,0 +1,145 @@
+"""Review submission, preview, card history, and statistics endpoints."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, status
+from fsrs_core.kernel.study_day import StudyDay
+
+from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
+from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
+from fsrs_cards_api.modules.reviews.schemas import (
+    AnswerPresentationSchema,
+    PresentationOut,
+    PreviewOut,
+    ReviewLogOut,
+    ServePresentationSchema,
+    StatsSummaryOut,
+    SubmitReviewOut,
+    SubmitReviewSchema,
+    presentation_out,
+    preview_out,
+    review_log_out,
+    stats_summary_out,
+    submit_review_out,
+)
+from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
+
+router = APIRouter(prefix="/v1", tags=["reviews"])
+
+
+def _service(context: ContextDep) -> ReviewSubmissionService:
+    return context.review_service
+
+
+def _presentations(context: ContextDep) -> PresentationService:
+    return context.presentation_service
+
+
+ServiceDep = Annotated[ReviewSubmissionService, Depends(_service)]
+PresentationServiceDep = Annotated[PresentationService, Depends(_presentations)]
+
+
+@router.post(
+    "/presentations",
+    response_model=PresentationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def serve_presentation(
+    payload: ServePresentationSchema,
+    user: LocalUserDep,
+    service: PresentationServiceDep,
+) -> PresentationOut:
+    return presentation_out(
+        service.serve(user, payload.card_id, payload.session_id)
+    )
+
+
+@router.get("/presentations/{presentation_id}", response_model=PresentationOut)
+def get_presentation(
+    presentation_id: UUID,
+    user: LocalUserDep,
+    service: PresentationServiceDep,
+) -> PresentationOut:
+    return presentation_out(service.get(user, presentation_id))
+
+
+@router.post(
+    "/presentations/{presentation_id}/answer",
+    response_model=PresentationOut,
+)
+def answer_presentation(
+    presentation_id: UUID,
+    payload: AnswerPresentationSchema,
+    user: LocalUserDep,
+    service: PresentationServiceDep,
+) -> PresentationOut:
+    return presentation_out(
+        service.answer(
+            user,
+            presentation_id,
+            selected_option_id=payload.selected_option_id,
+        )
+    )
+
+
+@router.post("/reviews", response_model=SubmitReviewOut)
+def submit_review(
+    payload: SubmitReviewSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> SubmitReviewOut:
+    submission = service.submit(
+        user,
+        SubmitReviewCommand(
+            session_id=payload.session_id,
+            card_id=payload.card_id,
+            rating=payload.rating,
+            expected_version=payload.expected_version,
+            duration_ms=payload.duration_ms,
+            review_log_id=payload.review_log_id,
+            presentation_id=payload.presentation_id,
+        ),
+    )
+    return submit_review_out(submission.result, submission.state)
+
+
+@router.get("/reviews/preview", response_model=PreviewOut)
+def preview_review(
+    card_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PreviewOut:
+    return preview_out(service.preview(user, card_id))
+
+
+@router.get("/cards/{card_id}/history", response_model=list[ReviewLogOut])
+def card_history(
+    card_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[ReviewLogOut]:
+    return [
+        review_log_out(log)
+        for log in service.history(user, card_id, limit=limit)
+    ]
+
+
+@router.get("/stats/summary", response_model=StatsSummaryOut)
+def stats_summary(
+    user: LocalUserDep,
+    service: ServiceDep,
+    from_day: date | None = None,
+    to_day: date | None = None,
+) -> StatsSummaryOut:
+    report = service.stats_summary(
+        user,
+        from_day=StudyDay(from_day) if from_day is not None else None,
+        to_day=StudyDay(to_day) if to_day is not None else None,
+    )
+    return stats_summary_out(report)

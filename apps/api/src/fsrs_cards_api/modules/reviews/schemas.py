@@ -1,0 +1,310 @@
+"""Request/response schemas for reviews and statistics."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from uuid import UUID
+
+from fsrs_core.domain.dto import (
+    ReviewPreview,
+    ReviewResult,
+    StatsSummary,
+)
+from fsrs_core.domain.review_log import ReviewLog
+from pydantic import BaseModel, Field
+
+from fsrs_cards_api.modules.reviews.models import PresentationView, StatsReport
+from fsrs_cards_api.modules.sessions.models import SessionState
+from fsrs_cards_api.modules.sessions.schemas import (
+    SessionStateOut,
+    session_state_out,
+)
+
+
+class SubmitReviewSchema(BaseModel):
+    session_id: UUID
+    card_id: UUID
+    rating: int = Field(ge=1, le=4)
+    expected_version: int | None = Field(default=None, ge=0)
+    duration_ms: int | None = Field(default=None, ge=0)
+    review_log_id: UUID | None = None
+    presentation_id: UUID | None = None
+
+
+class ServePresentationSchema(BaseModel):
+    card_id: UUID
+    session_id: UUID
+
+
+class AnswerPresentationSchema(BaseModel):
+    selected_option_id: UUID
+
+
+class PresentationOptionOut(BaseModel):
+    option_id: UUID
+    text: str
+    display_position: int
+    is_correct: bool | None
+
+
+class PresentationOut(BaseModel):
+    presentation_id: UUID
+    card_id: UUID
+    note_id: UUID
+    question: str
+    options: list[PresentationOptionOut]
+    selected_option_id: UUID | None
+    is_correct: bool | None
+    served_at: datetime
+    answered_at: datetime | None
+    review_log_id: UUID | None
+
+
+class ReviewLogOut(BaseModel):
+    log_id: UUID
+    card_id: UUID
+    preset_id: UUID
+    preset_version: int
+    sequence: int
+    rating: int
+    review_time: datetime
+    study_day: date
+    state_before: int
+    step_before: int | None
+    state_after: int
+    step_after: int | None
+    scheduled_interval_days: int
+    scheduled_interval_seconds: int
+    duration_ms: int | None
+    elapsed_study_days: int
+    elapsed_engine_days: int
+
+
+class ReviewCardOut(BaseModel):
+    card_id: UUID
+    state: int
+    due: datetime
+    version: int
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+
+
+class SubmitReviewOut(BaseModel):
+    review: ReviewLogOut
+    card: ReviewCardOut
+    session: SessionStateOut | None
+
+
+class PreviewOutcomeOut(BaseModel):
+    rating: int
+    state_after: int
+    step_after: int | None
+    due: datetime
+    interval_days: int
+    interval_seconds: int
+    stability_after: float
+    difficulty_after: float
+
+
+class PreviewOut(BaseModel):
+    card_id: UUID
+    effective_desired_retention: float
+    retention_source: str
+    retrievability: float
+    outcomes: list[PreviewOutcomeOut]
+
+
+class RetentionOut(BaseModel):
+    from_day: date
+    to_day: date
+    include_learning: bool
+    again: int
+    hard: int
+    good: int
+    easy: int
+    total: int
+    retention: float | None
+
+
+class WorkloadDayOut(BaseModel):
+    study_day: date
+    reviews: int
+    duration_ms: int
+
+
+class ForecastDayOut(BaseModel):
+    study_day: date
+    due_count: int
+
+
+class WorkloadOut(BaseModel):
+    days: list[WorkloadDayOut]
+    forecast: list[ForecastDayOut]
+
+
+class IntervalBinOut(BaseModel):
+    low: int
+    high: int
+    count: int
+
+
+class IntervalsOut(BaseModel):
+    bins: list[IntervalBinOut]
+    total: int
+
+
+class LapsesOut(BaseModel):
+    reviews: int
+    lapses: int
+    lapse_rate: float | None
+
+
+class StatsSummaryOut(BaseModel):
+    retention: RetentionOut
+    workload: WorkloadOut
+    intervals: IntervalsOut
+    lapses: LapsesOut
+    kind_breakdown: dict[str, int]
+
+
+def review_log_out(log: ReviewLog) -> ReviewLogOut:
+    return ReviewLogOut(
+        log_id=log.id,
+        card_id=log.card_id,
+        preset_id=log.preset_id,
+        preset_version=log.preset_version,
+        sequence=log.sequence,
+        rating=int(log.rating),
+        review_time=log.review_time,
+        study_day=log.study_day.value,
+        state_before=int(log.state_before),
+        step_before=log.step_before,
+        state_after=int(log.state_after),
+        step_after=log.step_after,
+        scheduled_interval_days=log.scheduled_interval_days,
+        scheduled_interval_seconds=log.scheduled_interval_seconds,
+        duration_ms=log.duration_ms,
+        elapsed_study_days=log.elapsed_study_days,
+        elapsed_engine_days=log.elapsed_engine_days,
+    )
+
+
+def submit_review_out(
+    result: ReviewResult,
+    session_state: SessionState | None,
+) -> SubmitReviewOut:
+    return SubmitReviewOut(
+        review=review_log_out(result.log),
+        card=ReviewCardOut(
+            card_id=result.card.id,
+            state=int(result.card.state),
+            due=result.card.due,
+            version=result.card.version,
+            reps=result.card.reps,
+            lapses=result.card.lapses,
+            stability=result.card.stability,
+            difficulty=result.card.difficulty,
+        ),
+        session=(
+            session_state_out(session_state) if session_state is not None else None
+        ),
+    )
+
+
+def preview_out(preview: ReviewPreview) -> PreviewOut:    return PreviewOut(
+        card_id=preview.card_id,
+        effective_desired_retention=preview.effective_desired_retention,
+        retention_source=preview.retention_source.value,
+        retrievability=preview.retrievability,
+        outcomes=[
+            PreviewOutcomeOut(
+                rating=int(rating),
+                state_after=int(outcome.state_after),
+                step_after=outcome.step_after,
+                due=outcome.due_raw,
+                interval_days=outcome.interval_days,
+                interval_seconds=outcome.interval_seconds,
+                stability_after=outcome.stability_after,
+                difficulty_after=outcome.difficulty_after,
+            )
+            for rating, outcome in sorted(
+                preview.outcomes.items(),
+                key=lambda item: int(item[0]),
+            )
+        ],
+    )
+
+
+def presentation_out(view: PresentationView) -> PresentationOut:
+    return PresentationOut(
+        presentation_id=view.presentation_id,
+        card_id=view.card_id,
+        note_id=view.note_id,
+        question=view.question,
+        options=[
+            PresentationOptionOut(
+                option_id=option.option_id,
+                text=option.text,
+                display_position=option.display_position,
+                is_correct=option.is_correct,
+            )
+            for option in view.options
+        ],
+        selected_option_id=view.selected_option_id,
+        is_correct=view.is_correct,
+        served_at=view.served_at,
+        answered_at=view.answered_at,
+        review_log_id=view.review_log_id,
+    )
+
+
+def stats_summary_out(report: StatsReport) -> StatsSummaryOut:
+    summary: StatsSummary = report.summary
+    retention = summary.retention
+    counts = retention.counts
+    bins = [
+        IntervalBinOut(low=low, high=high, count=count)
+        for (low, high), count in sorted(summary.interval_distribution.bins.items())
+    ]
+    return StatsSummaryOut(
+        retention=RetentionOut(
+            from_day=retention.from_day.value,
+            to_day=retention.to_day.value,
+            include_learning=retention.include_learning,
+            again=counts.again,
+            hard=counts.hard,
+            good=counts.good,
+            easy=counts.easy,
+            total=counts.total,
+            retention=retention.retention,
+        ),
+        workload=WorkloadOut(
+            days=[
+                WorkloadDayOut(
+                    study_day=day.study_day.value,
+                    reviews=day.reviews,
+                    duration_ms=day.duration_ms,
+                )
+                for day in summary.workload.days
+            ],
+            forecast=[
+                ForecastDayOut(
+                    study_day=day.study_day.value,
+                    due_count=day.due_count,
+                )
+                for day in summary.workload.forecast
+            ],
+        ),
+        intervals=IntervalsOut(
+            bins=bins,
+            total=summary.interval_distribution.total,
+        ),
+        lapses=LapsesOut(
+            reviews=summary.lapses.reviews,
+            lapses=summary.lapses.lapses,
+            lapse_rate=summary.lapses.lapse_rate,
+        ),
+        kind_breakdown=dict(report.kind_breakdown),
+    )

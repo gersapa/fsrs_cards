@@ -1,0 +1,95 @@
+.panel {
+  height: 100%;
+  padding: 24px clamp(16px, 4vw, 48px);
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.header p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.table th {
+  padding: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: left;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  padding: 8px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.status {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.status[data-status="active"] {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.status[data-status="abandoned"] {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.status[data-status="ended"] {
+  color: var(--text-secondary);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.ghost {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.ghost:hover {
+  background: var(--surface-3);
+}
+
+.error {
+  padding: 8px 10px;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}

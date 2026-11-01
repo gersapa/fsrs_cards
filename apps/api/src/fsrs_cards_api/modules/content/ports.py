@@ -1,0 +1,250 @@
+"""Ports the content module uses.
+
+SQLAlchemy adapters live under ``infrastructure/content``. The unit of work
+exposes content repositories and the fsrs-core repositories over the same
+transaction, so ``create_note`` can persist authored content and its FSRS cards
+atomically.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
+from typing import Protocol, Self
+from uuid import UUID
+
+from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.ports.repositories import (
+    CardRepository,
+    PresetRepository,
+    ReviewLogRepository,
+    UserSettingsRepository,
+)
+
+from .models import (
+    CardDefinition,
+    Deck,
+    Group,
+    Note,
+    NoteOption,
+    NoteType,
+    PriorityLabel,
+    TagSummary,
+    WeightProfile,
+)
+
+Cursor = tuple[datetime, UUID]
+
+
+class NoteTypeRepository(Protocol):
+    def list_all(self) -> Sequence[NoteType]: ...
+
+    def get_by_key(self, key: str) -> NoteType | None: ...
+
+
+class DeckRepository(Protocol):
+    def get(self, user_id: UserId, deck_id: UUID) -> Deck | None: ...
+
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[Deck]: ...
+
+    def add(self, user_id: UserId, deck: Deck) -> None: ...
+
+    def save(self, user_id: UserId, deck: Deck) -> None: ...
+
+    def list_ancestors(self, user_id: UserId, deck_id: UUID) -> Sequence[Deck]:
+        """The deck and its ancestors, nearest first."""
+        ...
+
+    def count_active_children(self, user_id: UserId, deck_id: UUID) -> int: ...
+
+    def max_position(self, user_id: UserId, parent_id: UUID | None) -> int: ...
+
+
+class NoteRepository(Protocol):
+    def get(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> Note | None: ...
+
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        deck_id: UUID | None,
+        limit: int,
+        cursor: Cursor | None = None,
+    ) -> Sequence[Note]: ...
+
+    def add(self, user_id: UserId, note: Note) -> None: ...
+
+    def save(self, user_id: UserId, note: Note) -> None: ...
+
+
+class NoteOptionRepository(Protocol):
+    def list_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[NoteOption]: ...
+
+    def add(self, user_id: UserId, option: NoteOption) -> None: ...
+
+    def save(self, user_id: UserId, option: NoteOption) -> None: ...
+
+    def max_updated_at(self, user_id: UserId, note_id: UUID) -> datetime | None: ...
+
+
+class TagRepository(Protocol):
+    def ensure(
+        self,
+        user_id: UserId,
+        names: Sequence[str],
+        *,
+        now: datetime,
+    ) -> Sequence[tuple[str, UUID]]:
+        """Return (normalized name, tag id) pairs, creating missing tags."""
+        ...
+
+    def set_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        tag_ids: Collection[UUID],
+    ) -> None: ...
+
+    def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]: ...
+
+    def list_for_user(self, user_id: UserId) -> Sequence[TagSummary]: ...
+
+
+class CardDefinitionRepository(Protocol):
+    def list_active_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> Sequence[CardDefinition]: ...
+
+    def list_active_for_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[CardId],
+    ) -> Sequence[CardDefinition]: ...
+
+    def list_scope_card_ids(
+        self,
+        user_id: UserId,
+        *,
+        deck_ids: Collection[UUID] | None,
+        tag: str | None,
+        card_ids: Collection[CardId] | None,
+        snapshot_members: Collection[CardId] | None,
+    ) -> Sequence[CardId]: ...
+
+    def card_deck_map(
+        self,
+        user_id: UserId,
+        card_ids: Collection[CardId],
+    ) -> Mapping[CardId, UUID]: ...
+
+    def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None: ...
+
+    def find_active_by_fsrs_card(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+    ) -> CardDefinition | None: ...
+
+    def add(self, user_id: UserId, definition: CardDefinition) -> None: ...
+
+    def save(self, user_id: UserId, definition: CardDefinition) -> None: ...
+
+
+class PriorityRepository(Protocol):
+    def get(self, user_id: UserId, card_id: CardId) -> int: ...
+
+    def set(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        priority: int,
+        *,
+        now: datetime,
+    ) -> None: ...
+
+    def labels(self, user_id: UserId) -> Sequence[PriorityLabel]: ...
+
+    def save_labels(
+        self,
+        user_id: UserId,
+        labels: Sequence[PriorityLabel],
+        *,
+        now: datetime,
+    ) -> None: ...
+
+
+class GroupRepository(Protocol):
+    def get(self, user_id: UserId, group_id: UUID) -> Group | None: ...
+
+    def list_for_user(self, user_id: UserId) -> Sequence[Group]: ...
+
+    def add(self, user_id: UserId, group: Group) -> None: ...
+
+    def save(self, user_id: UserId, group: Group) -> None: ...
+
+    def set_members(
+        self,
+        user_id: UserId,
+        group_id: UUID,
+        card_ids: Sequence[CardId],
+    ) -> None: ...
+
+
+class WeightProfileRepository(Protocol):
+    def get(self, user_id: UserId, profile_id: UUID) -> WeightProfile | None: ...
+
+    def list_for_user(self, user_id: UserId) -> Sequence[WeightProfile]: ...
+
+    def add(self, user_id: UserId, profile: WeightProfile) -> None: ...
+
+    def save(self, user_id: UserId, profile: WeightProfile) -> None: ...
+
+    def delete(self, user_id: UserId, profile_id: UUID) -> None: ...
+
+
+class ContentUnitOfWork(Protocol):
+    note_types: NoteTypeRepository
+    decks: DeckRepository
+    notes: NoteRepository
+    options: NoteOptionRepository
+    tags: TagRepository
+    card_definitions: CardDefinitionRepository
+    priorities: PriorityRepository
+    groups: GroupRepository
+    weight_profiles: WeightProfileRepository
+
+    cards: CardRepository
+    presets: PresetRepository
+    settings: UserSettingsRepository
+    review_logs: ReviewLogRepository
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *exc: object) -> None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
+
+
+class ContentUnitOfWorkFactory(Protocol):
+    def __call__(self) -> ContentUnitOfWork: ...

@@ -1,0 +1,137 @@
+"""Session unit of work spanning session rows and the fsrs-core store."""
+
+from __future__ import annotations
+
+from typing import Self
+
+from fsrs_core.ports.repositories import (
+    CardRepository,
+    PresetRepository,
+    ReviewLogRepository,
+    UserSettingsRepository,
+)
+from fsrs_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.infrastructure.content.repositories import SqlPriorityRepository
+from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
+    SqlCardRepository,
+    SqlPresetRepository,
+    SqlReviewLogRepository,
+    SqlUserSettingsRepository,
+)
+from fsrs_cards_api.infrastructure.reviews.repositories import SqlPresentationRepository
+from fsrs_cards_api.modules.content.ports import PriorityRepository
+from fsrs_cards_api.modules.sessions.ports import (
+    PresentationLinkRepository,
+    SessionCardRepository,
+    SessionCommitHook,
+    SessionItemRepository,
+    SessionRepository,
+)
+
+from .repositories import SqlSessionItemRepository, SqlSessionRepository
+
+
+class SqlSessionUnitOfWork:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        before_commit: SessionCommitHook | None = None,
+        bypass_claims: bool = False,
+    ) -> None:
+        self._session = session_factory()
+        self._finished = False
+        self._before_commit = before_commit
+        self._hook_done = False
+
+        self.sessions: SessionRepository = SqlSessionRepository(self._session)
+        self.session_items: SessionItemRepository = SqlSessionItemRepository(
+            self._session
+        )
+        self.presentation_links: PresentationLinkRepository = (
+            SqlPresentationRepository(self._session)
+        )
+        card_repository = SqlCardRepository(self._session)
+        self.cards: CardRepository = card_repository
+        self.session_cards: SessionCardRepository = card_repository
+        self.presets: PresetRepository = SqlPresetRepository(self._session)
+        self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
+        self.review_logs: ReviewLogRepository = SqlReviewLogRepository(
+            self._session,
+            bypass_claims=bypass_claims,
+        )
+        self.priorities: PriorityRepository = SqlPriorityRepository(self._session)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        try:
+            if not self._finished:
+                self._session.rollback()
+        finally:
+            self._session.close()
+            self._finished = True
+
+    def commit(self) -> None:
+        if self._before_commit is not None and not self._hook_done:
+            self._before_commit(self)
+            self._hook_done = True
+        self._session.commit()
+        self._finished = True
+
+    def rollback(self) -> None:
+        self._session.rollback()
+        self._finished = False
+        self._hook_done = False
+
+
+class SqlSessionUnitOfWorkFactory:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def __call__(self) -> SqlSessionUnitOfWork:
+        return SqlSessionUnitOfWork(self._session_factory)
+
+
+class HookedSessionUnitOfWorkFactory:
+    """One-shot factory whose commit hook tags a session item atomically."""
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        hook: SessionCommitHook,
+        *,
+        bypass_claims: bool = False,
+    ) -> None:
+        self._session_factory = session_factory
+        self._hook = hook
+        self._bypass_claims = bypass_claims
+
+    def __call__(self) -> UnitOfWork:
+        return SqlSessionUnitOfWork(
+            self._session_factory,
+            before_commit=self._hook,
+            bypass_claims=self._bypass_claims,
+        )
+
+
+class SqlSessionReviewFactory:
+    """Create one-shot hooked factories for atomic review submission."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def with_hook(
+        self,
+        hook: SessionCommitHook,
+        *,
+        bypass_claims: bool = False,
+    ) -> UnitOfWorkFactory:
+        return HookedSessionUnitOfWorkFactory(
+            self._session_factory,
+            hook,
+            bypass_claims=bypass_claims,
+        )

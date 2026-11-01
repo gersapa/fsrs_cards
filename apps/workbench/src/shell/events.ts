@@ -1,0 +1,34 @@
+export interface WorkbenchEventMap {
+  "resource.focused": { panelId: string; resourceId: string | null };
+  "cards.changed": Record<string, never>;
+  "note.saved": { noteId: string };
+  "note.deleted": { noteId: string };
+  "session.started": { sessionId: string };
+  "session.ended": { sessionId: string; status: string };
+  "review.submitted": { cardId: string; rating: number };
+}
+
+type AnyHandler = (payload: unknown) => void;
+
+export class WorkbenchEventBus {
+  private readonly handlers = new Map<keyof WorkbenchEventMap, Set<AnyHandler>>();
+
+  on<K extends keyof WorkbenchEventMap>(
+    name: K,
+    callback: (payload: WorkbenchEventMap[K]) => void,
+  ): () => void {
+    const handler: AnyHandler = (payload) => {
+      callback(payload as WorkbenchEventMap[K]);
+    };
+    const handlers = this.handlers.get(name) ?? new Set<AnyHandler>();
+    handlers.add(handler);
+    this.handlers.set(name, handlers);
+    return () => {
+      handlers.delete(handler);
+    };
+  }
+
+  emit<K extends keyof WorkbenchEventMap>(name: K, payload: WorkbenchEventMap[K]): void {
+    this.handlers.get(name)?.forEach((handler) => handler(payload));
+  }
+}

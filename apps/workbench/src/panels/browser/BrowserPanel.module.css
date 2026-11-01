@@ -1,0 +1,136 @@
+.panel {
+  height: 100%;
+  padding: 24px clamp(16px, 4vw, 48px);
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.header h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.header p {
+  max-width: 70ch;
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 72ch;
+}
+
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+legend {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+select,
+input {
+  padding: 7px 9px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+select:focus,
+input:focus {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.check {
+  flex-direction: row;
+  align-items: center;
+  text-transform: none;
+}
+
+.primary,
+.danger {
+  align-self: flex-start;
+  padding: 7px 14px;
+  font-size: 12px;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.danger {
+  color: var(--danger);
+  background: transparent;
+  border-color: var(--danger);
+}
+
+.primary:hover {
+  background: var(--focus);
+}
+
+.primary:disabled,
+.danger:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.active {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  max-width: 72ch;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.active strong {
+  color: var(--text-primary);
+}
+
+.error {
+  max-width: 72ch;
+  padding: 8px 10px;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.message {
+  max-width: 72ch;
+  color: var(--success);
+}

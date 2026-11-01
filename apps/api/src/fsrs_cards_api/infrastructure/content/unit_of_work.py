@@ -1,0 +1,99 @@
+"""One transaction spanning content tables and the fsrs-core store.
+
+A single SQLAlchemy session backs both repository sets, so creating a note and
+its FSRS cards commits or rolls back together.
+"""
+
+from __future__ import annotations
+
+from typing import Self
+
+from fsrs_core.ports.repositories import (
+    CardRepository,
+    PresetRepository,
+    ReviewLogRepository,
+    UserSettingsRepository,
+)
+from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
+    SqlCardRepository,
+    SqlPresetRepository,
+    SqlReviewLogRepository,
+    SqlUserSettingsRepository,
+)
+from fsrs_cards_api.modules.content.ports import (
+    CardDefinitionRepository,
+    DeckRepository,
+    GroupRepository,
+    NoteOptionRepository,
+    NoteRepository,
+    NoteTypeRepository,
+    PriorityRepository,
+    TagRepository,
+    WeightProfileRepository,
+)
+
+from .repositories import (
+    SqlCardDefinitionRepository,
+    SqlDeckRepository,
+    SqlGroupRepository,
+    SqlNoteOptionRepository,
+    SqlNoteRepository,
+    SqlNoteTypeRepository,
+    SqlPriorityRepository,
+    SqlTagRepository,
+    SqlWeightProfileRepository,
+)
+
+
+class SqlContentUnitOfWork:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session = session_factory()
+        self._finished = False
+
+        self.note_types: NoteTypeRepository = SqlNoteTypeRepository(self._session)
+        self.decks: DeckRepository = SqlDeckRepository(self._session)
+        self.notes: NoteRepository = SqlNoteRepository(self._session)
+        self.options: NoteOptionRepository = SqlNoteOptionRepository(self._session)
+        self.tags: TagRepository = SqlTagRepository(self._session)
+        self.card_definitions: CardDefinitionRepository = SqlCardDefinitionRepository(
+            self._session
+        )
+        self.priorities: PriorityRepository = SqlPriorityRepository(self._session)
+        self.groups: GroupRepository = SqlGroupRepository(self._session)
+        self.weight_profiles: WeightProfileRepository = SqlWeightProfileRepository(
+            self._session
+        )
+
+        self.cards: CardRepository = SqlCardRepository(self._session)
+        self.presets: PresetRepository = SqlPresetRepository(self._session)
+        self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
+        self.review_logs: ReviewLogRepository = SqlReviewLogRepository(self._session)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        try:
+            if not self._finished:
+                self._session.rollback()
+        finally:
+            self._session.close()
+            self._finished = True
+
+    def commit(self) -> None:
+        self._session.commit()
+        self._finished = True
+
+    def rollback(self) -> None:
+        self._session.rollback()
+        self._finished = False
+
+
+class SqlContentUnitOfWorkFactory:
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def __call__(self) -> SqlContentUnitOfWork:
+        return SqlContentUnitOfWork(self._session_factory)

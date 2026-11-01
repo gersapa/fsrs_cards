@@ -1,0 +1,441 @@
+"""Content, priority, group, and weight-profile tables.
+
+Built-in note types are seeded by migration ``0003_content``; see
+``modules/content/note_types.py`` for the code definitions.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Column,
+    Float,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Table,
+    UniqueConstraint,
+    Uuid,
+)
+
+from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import (  # noqa: F401
+    cards,
+    presets,
+)
+
+note_types = Table(
+    "note_types",
+    metadata,
+    Column("note_type_id", Uuid(as_uuid=True), primary_key=True),
+    Column("key", String(40), nullable=False, unique=True),
+    Column("name", String(100), nullable=False),
+    Column("schema_version", Integer, nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint("schema_version >= 1", name="ck_note_types_schema_version"),
+)
+
+note_type_fields = Table(
+    "note_type_fields",
+    metadata,
+    Column(
+        "note_type_id",
+        Uuid(as_uuid=True),
+        ForeignKey("note_types.note_type_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("ordinal", Integer, primary_key=True),
+    Column("name", String(50), nullable=False),
+    Column("field_type", String(16), nullable=False),
+    Column("required", Boolean, nullable=False),
+    UniqueConstraint("note_type_id", "name", name="uq_note_type_fields_note_type_id_name"),
+    CheckConstraint("ordinal >= 0", name="ck_note_type_fields_ordinal"),
+    CheckConstraint(
+        "field_type IN ('text', 'options')",
+        name="ck_note_type_fields_field_type",
+    ),
+)
+
+card_templates = Table(
+    "card_templates",
+    metadata,
+    Column("template_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "note_type_id",
+        Uuid(as_uuid=True),
+        ForeignKey("note_types.note_type_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("key", String(50), nullable=False),
+    Column("name", String(100), nullable=False),
+    Column("ordinal", Integer, nullable=False),
+    Column("render", JSON, nullable=False),
+    UniqueConstraint(
+        "note_type_id",
+        "key",
+        name="uq_card_templates_note_type_id_key",
+    ),
+    UniqueConstraint(
+        "note_type_id",
+        "ordinal",
+        name="uq_card_templates_note_type_id_ordinal",
+    ),
+    CheckConstraint("ordinal >= 0", name="ck_card_templates_ordinal"),
+)
+
+decks = Table(
+    "decks",
+    metadata,
+    Column("deck_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("parent_deck_id", Uuid(as_uuid=True), nullable=True),
+    Column("name", String(100), nullable=False),
+    Column("preset_id", Uuid(as_uuid=True), nullable=False),
+    Column("retention_override", Float, nullable=True),
+    Column("position", Integer, nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "parent_deck_id"],
+        ["decks.user_id", "decks.deck_id"],
+        name="fk_decks_user_id_parent_deck_id_decks",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "preset_id"],
+        ["presets.user_id", "presets.preset_id"],
+        name="fk_decks_user_id_preset_id_presets",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("user_id", "deck_id", name="uq_decks_user_id_deck_id"),
+    CheckConstraint("position >= 0", name="ck_decks_position"),
+    CheckConstraint(
+        "retention_override IS NULL OR "
+        "(retention_override > 0 AND retention_override < 1)",
+        name="ck_decks_retention_override",
+    ),
+)
+
+Index("ix_decks_user_id_parent_deck_id", decks.c.user_id, decks.c.parent_deck_id)
+
+notes = Table(
+    "notes",
+    metadata,
+    Column("note_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "note_type_id",
+        Uuid(as_uuid=True),
+        ForeignKey("note_types.note_type_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("deck_id", Uuid(as_uuid=True), nullable=False),
+    # {"schema_version": 1, "values": {...}}
+    Column("fields", JSON, nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "deck_id"],
+        ["decks.user_id", "decks.deck_id"],
+        name="fk_notes_user_id_deck_id_decks",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("user_id", "note_id", name="uq_notes_user_id_note_id"),
+)
+
+Index(
+    "ix_notes_user_id_deck_id_created_at",
+    notes.c.user_id,
+    notes.c.deck_id,
+    notes.c.created_at,
+)
+Index("ix_notes_user_id_note_type_id", notes.c.user_id, notes.c.note_type_id)
+
+note_options = Table(
+    "note_options",
+    metadata,
+    Column("option_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("note_id", Uuid(as_uuid=True), nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("text", String(2000), nullable=False),
+    Column("is_correct", Boolean, nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "note_id"],
+        ["notes.user_id", "notes.note_id"],
+        name="fk_note_options_user_id_note_id_notes",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("note_id", "position", name="uq_note_options_note_id_position"),
+    CheckConstraint("position >= 0 AND position <= 7", name="ck_note_options_position"),
+    CheckConstraint("length(trim(text)) > 0", name="ck_note_options_text"),
+)
+
+card_definitions = Table(
+    "card_definitions",
+    metadata,
+    Column("card_definition_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("note_id", Uuid(as_uuid=True), nullable=False),
+    Column(
+        "template_id",
+        Uuid(as_uuid=True),
+        ForeignKey("card_templates.template_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("fsrs_card_id", Uuid(as_uuid=True), nullable=False),
+    # 0 unless the note type generates several cards per template (cloze).
+    Column("ordinal", Integer, nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "note_id"],
+        ["notes.user_id", "notes.note_id"],
+        name="fk_card_definitions_user_id_note_id_notes",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "fsrs_card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_definitions_user_id_fsrs_card_id_cards",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint(
+        "user_id",
+        "fsrs_card_id",
+        name="uq_card_definitions_user_id_fsrs_card_id",
+    ),
+    UniqueConstraint(
+        "user_id",
+        "note_id",
+        "template_id",
+        "ordinal",
+        name="uq_card_definitions_user_id_note_id_template_id_ordinal",
+    ),
+    CheckConstraint("ordinal >= 0", name="ck_card_definitions_ordinal"),
+)
+
+Index(
+    "ix_card_definitions_user_id_note_id",
+    card_definitions.c.user_id,
+    card_definitions.c.note_id,
+)
+
+tags = Table(
+    "tags",
+    metadata,
+    Column("tag_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("name", String(64), nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    UniqueConstraint("user_id", "name", name="uq_tags_user_id_name"),
+    UniqueConstraint("user_id", "tag_id", name="uq_tags_user_id_tag_id"),
+)
+
+note_tags = Table(
+    "note_tags",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("note_id", Uuid(as_uuid=True), primary_key=True),
+    Column("tag_id", Uuid(as_uuid=True), primary_key=True),
+    ForeignKeyConstraint(
+        ["user_id", "note_id"],
+        ["notes.user_id", "notes.note_id"],
+        name="fk_note_tags_user_id_note_id_notes",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "tag_id"],
+        ["tags.user_id", "tags.tag_id"],
+        name="fk_note_tags_user_id_tag_id_tags",
+        ondelete="RESTRICT",
+    ),
+)
+
+card_priorities = Table(
+    "card_priorities",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("priority", Integer, nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_priorities_user_id_card_id_cards",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint("priority >= 1 AND priority <= 5", name="ck_card_priorities_priority"),
+)
+
+priority_labels = Table(
+    "priority_labels",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("priority", Integer, primary_key=True),
+    Column("label", String(40), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint("priority >= 1 AND priority <= 5", name="ck_priority_labels_priority"),
+    CheckConstraint("length(trim(label)) > 0", name="ck_priority_labels_label"),
+)
+
+groups = Table(
+    "groups",
+    metadata,
+    Column("group_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("name", String(100), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("filter_schema_version", Integer, nullable=False),
+    Column("filter_json", JSON, nullable=False),
+    Column("retention_override", Float, nullable=True),
+    Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    UniqueConstraint("user_id", "group_id", name="uq_groups_user_id_group_id"),
+    CheckConstraint("kind IN ('dynamic', 'snapshot')", name="ck_groups_kind"),
+    CheckConstraint(
+        "filter_schema_version >= 1",
+        name="ck_groups_filter_schema_version",
+    ),
+    CheckConstraint(
+        "retention_override IS NULL OR "
+        "(retention_override > 0 AND retention_override < 1)",
+        name="ck_groups_retention_override",
+    ),
+)
+
+Index("ix_groups_user_id", groups.c.user_id)
+
+group_members = Table(
+    "group_members",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("group_id", Uuid(as_uuid=True), primary_key=True),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    ForeignKeyConstraint(
+        ["user_id", "group_id"],
+        ["groups.user_id", "groups.group_id"],
+        name="fk_group_members_user_id_group_id_groups",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_group_members_user_id_card_id_cards",
+        ondelete="RESTRICT",
+    ),
+)
+
+weight_profiles = Table(
+    "weight_profiles",
+    metadata,
+    Column("profile_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("name", String(100), nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    UniqueConstraint("user_id", "name", name="uq_weight_profiles_user_id_name"),
+    UniqueConstraint(
+        "user_id",
+        "profile_id",
+        name="uq_weight_profiles_user_id_profile_id",
+    ),
+)
+
+weight_profile_decks = Table(
+    "weight_profile_decks",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("profile_id", Uuid(as_uuid=True), primary_key=True),
+    Column("deck_id", Uuid(as_uuid=True), primary_key=True),
+    Column("weight_tenths", Integer, nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "profile_id"],
+        ["weight_profiles.user_id", "weight_profiles.profile_id"],
+        name="fk_weight_profile_decks_user_id_profile_id_weight_profiles",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["user_id", "deck_id"],
+        ["decks.user_id", "decks.deck_id"],
+        name="fk_weight_profile_decks_user_id_deck_id_decks",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "weight_tenths >= 0 AND weight_tenths <= 1000",
+        name="ck_weight_profile_decks_weight_tenths",
+    ),
+)

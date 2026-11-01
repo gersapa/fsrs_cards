@@ -1,0 +1,26 @@
+{
+  "name": "fsrs-cards",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "api:dev": "cd apps/api && uv run uvicorn fsrs_cards_api.main:app --reload --port 8000",
+    "api:test": "cd apps/api && uv run pytest",
+    "api:lint": "cd apps/api && uv run ruff check .",
+    "api:typecheck": "cd apps/api && uv run mypy src",
+    "db:init": "cd apps/api && uv run alembic upgrade head",
+    "db:reset": "cd apps/api && uv run alembic downgrade base && uv run alembic upgrade head",
+    "openapi:export": "cd apps/api && uv run python ../../scripts/export_openapi.py",
+    "client:generate": "pnpm --filter @fsrs-cards/api-client generate",
+    "client:typecheck": "pnpm --filter @fsrs-cards/api-client typecheck",
+    "client:test": "pnpm --filter @fsrs-cards/api-client test",
+    "workbench:dev": "pnpm --filter @fsrs-cards/workbench dev",
+    "workbench:build": "pnpm --filter @fsrs-cards/workbench build",
+    "workbench:typecheck": "pnpm --filter @fsrs-cards/workbench typecheck",
+    "workbench:test": "pnpm --filter @fsrs-cards/workbench test",
+    "workbench:e2e": "pnpm --filter @fsrs-cards/workbench e2e",
+    "desktop:dev": "pnpm --filter @fsrs-cards/desktop dev",
+    "desktop:build": "pnpm --filter @fsrs-cards/desktop build",
+    "desktop:check": "pnpm --filter @fsrs-cards/desktop check"
+  }
+}

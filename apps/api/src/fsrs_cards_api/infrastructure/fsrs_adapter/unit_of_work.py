@@ -1,0 +1,71 @@
+"""One transaction per unit of work, backed by a SQLAlchemy session.
+
+The session factory comes from an engine configured for SQLite: every
+transaction starts with ``BEGIN IMMEDIATE``, so a read-then-write sequence such
+as a daily-slot claim cannot race another writer.
+"""
+
+from __future__ import annotations
+
+from typing import Self
+
+from fsrs_core.ports.repositories import (
+    CardRepository,
+    PresetRepository,
+    ReviewLogRepository,
+    UserSettingsRepository,
+)
+from fsrs_core.ports.unit_of_work import UnitOfWork
+from sqlalchemy.orm import Session, sessionmaker
+
+from .repositories import (
+    SqlCardRepository,
+    SqlPresetRepository,
+    SqlReviewLogRepository,
+    SqlUserSettingsRepository,
+)
+
+
+class SqlUnitOfWork:
+    """A transaction-bound unit of work.
+
+    ``commit`` persists every repository write atomically. Leaving the context
+    without committing rolls the transaction back and closes the session.
+    """
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session = session_factory()
+        self._finished = False
+        self.cards: CardRepository = SqlCardRepository(self._session)
+        self.review_logs: ReviewLogRepository = SqlReviewLogRepository(self._session)
+        self.presets: PresetRepository = SqlPresetRepository(self._session)
+        self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        try:
+            if not self._finished:
+                self._session.rollback()
+        finally:
+            self._session.close()
+            self._finished = True
+
+    def commit(self) -> None:
+        self._session.commit()
+        self._finished = True
+
+    def rollback(self) -> None:
+        self._session.rollback()
+        self._finished = False
+
+
+class SqlUnitOfWorkFactory:
+    """Callable factory implementing ``fsrs_core.ports.UnitOfWorkFactory``."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def __call__(self) -> UnitOfWork:
+        return SqlUnitOfWork(self._session_factory)

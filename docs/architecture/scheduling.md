@@ -1,0 +1,179 @@
+# Scheduling and Planning
+
+- **Status:** Normal, weighted, ahead, and filtered sessions, review submission, previews,
+  history, combined statistics, and exam planning/staleness are implemented (slices 3–7).
+- **Date:** 2026-10-31
+
+## Three separate responsibilities
+
+1. **Memory scheduling** — `fsrs-core`. Decides when a card is due and owns stability,
+   difficulty, state, reps, lapses, and review logs.
+2. **Deadline planning** — `exam_revision`. Decides which cards to present on which day
+   for a target date, and reports achievable recall.
+3. **Incremental reading** — not implemented and out of scope. There is no article or
+   extract scheduler in this product.
+
+Planning never writes memory state; memory scheduling never knows about exams. A session
+may be shaped by a plan, but a real review always goes through `ReviewService`.
+
+## Memory scheduling
+
+The app implements the `fsrs_core` persistence ports against SQLite:
+
+`CardRepository`, `ReviewLogRepository`, `PresetRepository`, `UserSettingsRepository`,
+`UnitOfWork`, `UnitOfWorkFactory`, `DailySlotKind`.
+
+Acceptance gate: `fsrs_core.testing.contracts.run_store_contract()` passes, plus
+SQLite-specific concurrency, pagination, and round-trip tests.
+
+Review submission (`ReviewService.submit`) runs in one UnitOfWork:
+
+1. optional idempotency lookup by client-supplied `review_log_id`;
+2. load card, preset, settings;
+3. reject a review earlier than `last_review`;
+4. optional optimistic-version check;
+5. resolve effective retention (card → deck → preset);
+6. compute study/engine elapsed days;
+7. claim a NEW/REVIEW daily slot keyed by the stored study day;
+8. call the FSRS engine;
+9. apply the due policy;
+10. save the card with compare-and-set and append the log;
+11. commit, or roll everything back.
+
+Rules the app must not break:
+
+- Store UTC instants plus the already-computed `study_day`; never re-derive timezone or
+  day-start rules in SQL or the frontend.
+- Learning/relearning reviews bypass daily limits; learning grace keeps same-day steps at
+  engine elapsed 0.
+- Review logs are append-only and carry `sequence`, preset version, parameter hash, and
+  before/after state.
+- Do not use `fsrs.Card.to_dict`/`from_dict`, `Scheduler.reschedule_card`, or py-fsrs
+  directly. `PyFsrsEngine` lives behind the adapter.
+- Do not increment versions by hand; `save(expected_version=...)` owns that.
+
+## Deadline planning
+
+Implemented in slice 7:
+
+- The app implements `PlanningReader` and `PlanRepository` over SQLite. Scope supports
+  preset ids, card ids, tags, deck subtrees, exclusions, and optional NEW inclusion.
+- `Planner.generate_plan` is read-only; the service saves `result.plan`. `replan` reads
+  actual logs/capacity observations and returns a new append-only version with a diff. The
+  full `PlanRequest` and `Plan` are stored as versioned JSON alongside normalized rows.
+- Capacity is declared (minutes/reviews per day) or learned from review history with
+  confidence; rest days are blackout days with zero capacity. Feasibility reports expected
+  mean, gap, warnings, and options; the all-good bound is labeled separately and never
+  presented as the expected result.
+- Plans never write cards, `due`, or review logs. Plan adjustments are separate rows.
+- ADR 0020 chooses **plan-first**: plan coverage for a day precedes user priority, which
+  orders within the planned day and fills spare capacity. Daily queue wiring uses this rule
+  when the planner shapes a session.
+- Staleness: a filtered review always marks the latest plan stale; an ahead review marks it
+  stale when the card is outside plan scope or its original due study day differs from the
+  earliest planned day. The plan row records `stale_at`, `stale_reason`, and
+  `stale_resolution`; the user chooses continue (stays stale) or replan (new version clears
+  it). No automatic replan.
+
+
+## Sessions and the queue
+
+A **session** is a scope plus a mode (`normal`, `weighted`, `filtered`), settings, an
+optional ahead mode, and a seed. It is not a deck.
+
+Implemented in slice 3 (normal mode):
+
+- Scope JSON supports deck/subtree, tag, saved group (snapshot or dynamic), and explicit
+  card selection, combined by intersection over active content definitions.
+- The app’s `SessionQueueService` builds candidates from
+  `CardRepository.list_due_cards`/`list_new_cards`, filters them through the content scope,
+  applies per-preset new/review allowances and session overrides, then orders them with
+  pure functions. `QueueService.get_counts`/`get_queue` are not used.
+- Category order A (learning → review → new) or B (learning → merged review/new);
+  priority-first (priority 5 first) or due-first; learning always stays ordered first.
+- Randomization modes off, within-band shuffle, and an exploration quota, all seeded from
+  the stored session seed. Randomization changes order only.
+- Planned items persist with ordinals, original due, and the session study day. Reviews
+  mark the item `reviewed` and link the append-only log in the same transaction as the card
+  update; the session auto-ends when no planned items remain.
+- Resume after pause or restart reloads the stored session; one active session is enforced
+  by a partial unique index. Starting again abandons the prior active session.
+
+Still pending: group/session retention precedence and plan-aware daily session shaping.
+
+### Weighted review (slice 5)
+
+- Weighted sessions are deck-scoped and require a target count. NEW cards are excluded;
+  learning/relearning cards are included outside the allocation and may exceed the target.
+- Weights come from a reusable profile and/or per-session overrides, stored as integer
+  tenths. Each deck resolves to its nearest explicit weight up the deck chain; absent
+  inherits and explicit `0` excludes. All-zero weights are an error.
+- The pure allocator (`modules/sessions/weighted.py`) uses largest-remainder rounding,
+  deterministic tie-breaks, per-bucket due counts, and shared per-preset review
+  allowances. Surplus after caps is redistributed by bounded water-filling; any remainder
+  is reported as unallocated/shortfall in `coverage_json`.
+- Selected cards are tagged `source_kind=weighted`, ordered with the session's normal
+  ordering/randomization policy, and reviewed through the same `ReviewService` path.
+- Ahead fill for weighted sessions is slice 6.
+
+### Ahead and filtered review (slice 6)
+
+- Ahead is a mode (`allow_ahead`) on normal/weighted sessions. Eligible cards are REVIEW
+  only, `now < due < end_of_local_day(today + N)`; overdue cards stay in the normal queue.
+  Ordering is earliest due day first, priority within the day, with a seeded shuffle
+  confined to each due day. `start_ahead` plans ahead cards immediately; otherwise
+  `POST /sessions/{id}/ahead` appends them when the queue empties.
+- Weighted ahead fills the target remainder by deck allocation, then orders the selected
+  cards by earliest due. Learning cards remain outside the allocation.
+- Filtered review starts a new `filtered` session over the shared filter grammar, replaces
+  the active session, includes every matching non-deleted card in learning/review states,
+  and skips NEW unless `include_new` is set. It has no hard budget.
+- Ahead/filtered submissions go through a session-scoped UnitOfWork whose
+  `claim_daily_slot` returns true without incrementing. Normal/weighted claims exclude
+  tagged logs in SQL, so allowances are unaffected at the claim level. Items are tagged
+  `ahead`/`filtered`; idempotent retries re-link a planned item if a log pre-existed.
+- Statistics break down reviewed items by session kind.
+
+- The app’s `SessionQueueService` builds the working set from
+  `CardRepository.list_due_cards`/`list_new_cards` and `ReviewLogRepository.list_for_user`.
+  **Do not use `QueueService.get_counts`/`get_queue` for session composition:** its counts
+  include ahead/filtered logs and its policy cannot change caps.
+- Normal ordering defaults to learning/relearning → review → new; within review/new the
+  order is priority-first (default) or due-first. Exact keys are in ADR 0012.
+- Weighted review allocates a target across decks by relative weights, respects per-preset
+  due allowances, fills due then optional ahead, and redistributes only after deck/preset
+  caps (ADR 0015).
+- Ahead/filtered logs are real reviews. They are excluded from normal daily allowances at
+  the **claim** level and included in statistics, replay, and capacity with an item-kind
+  breakdown (ADR 0018).
+- Priority is app-owned and never changes FSRS state. Desired retention is resolved
+  app-side into one scalar and passed as `deck_retention_override` on submit, preview, and
+  reschedule (ADR 0013).
+- Review submission still calls `ReviewService` with the real timestamp. Postponement and
+  advancement are planning adjustments stored in planning tables, not changes to
+  `cards.due`.
+- An active plan can shape the session, but ahead/filtered reviews outside the plan mark it
+  stale; the user chooses replan or continue (ADR 0019).
+
+## Daily-limit accounting
+
+- `ReviewService.submit` claims NEW/REVIEW slots before the engine; learning/relearning
+  bypass.
+- The SQLite adapter’s `claim_daily_slot` counts matching logs atomically and excludes logs
+  tagged `ahead`/`filtered` for normal/weighted submissions.
+- Ahead/filtered submissions use a session-scoped `UnitOfWorkFactory` wrapper whose claim
+  returns true without incrementing. The wrapper forwards every repository and transaction
+  method.
+- The tag row is written as a pending session item before submit and confirmed after; the
+  idempotent retry path reuses the pre-generated `review_log_id`.
+- `count_reviews`/`count_new_introduced` stay faithful to the store contract; display
+  counts are computed by the session queue.
+
+## Time
+
+- Study day = local date, shifted back one day when the local hour is before
+  `day_start_hour`.
+- DST gaps/overlaps follow `StudyCalendar`; a 23h or 25h day is one study-day step.
+- The planner's `session_time_local` must map to the requested study day under the user's
+  settings, or the request is rejected.
+- Tests must cover DST transitions and non-hour offsets when scheduling code changes.

@@ -1,0 +1,29 @@
+# 0011 — Import/export scope
+
+- **Status:** Accepted
+- **Date:** 2026-10-31
+
+## Context
+
+Users need to move content in and out and other applications must be able to read the
+library. Anki's `.apkg` format is the largest migration source but includes media,
+templates, and scheduling history with many edge cases.
+
+## Decision
+
+- v1 supports:
+  - CSV/TSV import with field mapping to a chosen note type, and CSV/TSV export.
+  - Native JSON export/import with full fidelity: note types, notes, options, card
+    definitions, decks, presets, and scheduling state.
+  - Direct SQLite access through the documented schema.
+- `.apkg`/`.colpkg` import/export is explicitly deferred. No placeholder code or
+  dependencies are added for it.
+- Import never fabricates reviews. Imported scheduling state is accepted only as explicit
+  card state plus review history, validated against fsrs-core invariants.
+- Export includes a `schema_version` and the library schema version.
+
+## Consequences
+
+- Anki users migrate via CSV and lose review history unless a later slice adds `.apkg`.
+- The native JSON format becomes a compatibility surface and must be versioned.
+- The schema documentation is part of the import/export contract.

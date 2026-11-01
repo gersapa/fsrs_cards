@@ -1,0 +1,96 @@
+"""Alembic environment for the FSRS Cards library schema."""
+
+from __future__ import annotations
+
+import os
+from logging.config import fileConfig
+from pathlib import Path
+
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+from sqlalchemy.engine import make_url
+
+from fsrs_cards_api.infrastructure.content import models as content_models  # noqa: F401
+from fsrs_cards_api.infrastructure.database import models  # noqa: F401
+from fsrs_cards_api.infrastructure.database.base import metadata
+from fsrs_cards_api.infrastructure.fsrs_adapter import models as fsrs_models  # noqa: F401
+from fsrs_cards_api.infrastructure.identity import tokens as identity_tokens  # noqa: F401
+from fsrs_cards_api.infrastructure.planning import models as planning_models  # noqa: F401
+from fsrs_cards_api.infrastructure.reviews import models as review_models  # noqa: F401
+from fsrs_cards_api.infrastructure.sessions import models as session_models  # noqa: F401
+
+config = context.config
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = metadata
+
+DEFAULT_DATABASE_URL = "sqlite+pysqlite:///data/library.sqlite"
+
+
+def database_url() -> str:
+    return (
+        os.environ.get("DATABASE_URL")
+        or config.get_main_option("sqlalchemy.url")
+        or DEFAULT_DATABASE_URL
+    )
+
+
+def ensure_sqlite_parent(url: str) -> None:
+    parsed = make_url(url)
+    if parsed.get_backend_name() != "sqlite":
+        return
+    database = parsed.database
+    if not database or database == ":memory:":
+        return
+    Path(database).expanduser().parent.mkdir(parents=True, exist_ok=True)
+
+
+def run_migrations_offline() -> None:
+    context.configure(
+        url=database_url(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+        render_as_batch=True,
+        compare_type=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    url = database_url()
+    ensure_sqlite_parent(url)
+    section = config.get_section(config.config_ini_section, {})
+    section["sqlalchemy.url"] = url
+    connectable = engine_from_config(
+        section,
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    with connectable.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            render_as_batch=True,
+            compare_type=True,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        # SQLite's legacy transaction handling can auto-commit DDL while the
+        # surrounding transaction (including alembic_version) is rolled back
+        # when the connection closes. Commit explicitly so the revision row and
+        # seeded data are durable.
+        if connection.in_transaction():
+            connection.commit()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()

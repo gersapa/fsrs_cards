@@ -1,0 +1,1121 @@
+"""Session composition, persistence, and queue state."""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from fsrs_core.domain.card import Card
+from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.enums import State
+from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_day import StudyDay
+
+from fsrs_cards_api.modules.content.errors import DeckNotFound
+from fsrs_cards_api.modules.content.models import CardFilter
+from fsrs_cards_api.modules.content.service import ContentService
+
+from .errors import (
+    EmptyAheadHorizon,
+    EmptySessionScope,
+    InvalidScope,
+    ScheduledAheadNotAllowed,
+    SessionConflict,
+    SessionItemNotFound,
+    SessionItemNotPlanned,
+    SessionNotActive,
+    SessionNotFound,
+)
+from .horizon import ahead_eligible, local_day_end, order_ahead
+from .models import (
+    SCOPE_SCHEMA_VERSION,
+    SETTINGS_SCHEMA_VERSION,
+    QueueCandidate,
+    ReviewSession,
+    SessionItem,
+    SessionQueueItem,
+    SessionScope,
+    SessionSettings,
+    SessionState,
+    StartSessionCommand,
+)
+from .ports import SessionUnitOfWorkFactory
+from .queue import order_candidates
+from .weighted import (
+    DeckInfo,
+    WeightedBucket,
+    allocate_weighted,
+    resolve_deck_weights,
+)
+
+_QUEUE_FETCH_LIMIT = 10_000
+
+
+class SessionService:
+    def __init__(
+        self,
+        unit_of_work: SessionUnitOfWorkFactory,
+        content: ContentService,
+        clock: Clock,
+    ) -> None:
+        self._uow = unit_of_work
+        self._content = content
+        self._clock = clock
+
+    # -- planning ----------------------------------------------------------
+
+    def _plan(
+        self,
+        user_id: UserId,
+        scope: SessionScope,
+        settings: SessionSettings,
+        *,
+        now: datetime,
+        seed: int,
+        ahead_horizon_days: int | None = None,
+        ahead_target_count: int | None = None,
+    ) -> tuple[list[QueueCandidate], list[QueueCandidate], StudyDay]:
+        scope_ids = set(
+            self._content.scope_card_ids(user_id, scope.to_card_filter())
+        )
+        with self._uow() as uow:
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            calendar = user_settings.calendar
+            day = calendar.study_day(now)
+            candidates: list[QueueCandidate] = []
+            if scope_ids:
+                for preset in uow.presets.list_for_user(user_id):
+                    new_used = uow.review_logs.count_new_introduced(
+                        user_id,
+                        preset_id=preset.id,
+                        study_day=day,
+                    )
+                    review_used = uow.review_logs.count_reviews(
+                        user_id,
+                        preset_id=preset.id,
+                        study_day=day,
+                    )
+                    new_cap = max(0, preset.limits.new_per_day - new_used)
+                    review_cap = max(0, preset.limits.reviews_per_day - review_used)
+                    if settings.new_limit is not None:
+                        new_cap = min(new_cap, settings.new_limit)
+                    if settings.review_limit is not None:
+                        review_cap = min(review_cap, settings.review_limit)
+
+                    learning = uow.cards.list_due_cards(
+                        user_id,
+                        now_utc=now,
+                        states=(State.LEARNING, State.RELEARNING),
+                        preset_id=preset.id,
+                        limit=_QUEUE_FETCH_LIMIT,
+                    )
+                    candidates.extend(
+                        QueueCandidate(
+                            card=card,
+                            category="learning",
+                            priority=uow.priorities.get(user_id, card.id),
+                        )
+                        for card in learning
+                        if card.id in scope_ids
+                    )
+
+                    if review_cap > 0:
+                        reviews = uow.cards.list_due_cards(
+                            user_id,
+                            now_utc=now,
+                            states=(State.REVIEW,),
+                            preset_id=preset.id,
+                            limit=_QUEUE_FETCH_LIMIT,
+                        )
+                        selected = [card for card in reviews if card.id in scope_ids][
+                            :review_cap
+                        ]
+                        candidates.extend(
+                            QueueCandidate(
+                                card=card,
+                                category="review",
+                                priority=uow.priorities.get(user_id, card.id),
+                            )
+                            for card in selected
+                        )
+
+                    if scope.include_new and new_cap > 0:
+                        new_cards = uow.cards.list_new_cards(
+                            user_id,
+                            preset_id=preset.id,
+                            limit=_QUEUE_FETCH_LIMIT,
+                        )
+                        selected_new = [
+                            card for card in new_cards if card.id in scope_ids
+                        ][:new_cap]
+                        candidates.extend(
+                            QueueCandidate(
+                                card=card,
+                                category="new",
+                                priority=uow.priorities.get(user_id, card.id),
+                            )
+                            for card in selected_new
+                        )
+            ahead_candidates: list[QueueCandidate] = []
+            if ahead_horizon_days is not None and scope_ids:
+                horizon_end = local_day_end(
+                    now,
+                    ahead_horizon_days,
+                    calendar.tz,
+                )
+                selected_ids = {candidate.card.id for candidate in candidates}
+                scope_cards = uow.session_cards.get_many(
+                    user_id,
+                    tuple(scope_ids),
+                )
+                eligible = [
+                    card
+                    for card in scope_cards
+                    if card.id not in selected_ids
+                    and ahead_eligible(card, now, horizon_end)
+                ]
+                ahead_candidates = order_ahead(
+                    [
+                        QueueCandidate(
+                            card=card,
+                            category="review",
+                            priority=uow.priorities.get(user_id, card.id),
+                            source_kind="ahead",
+                        )
+                        for card in eligible
+                    ],
+                    settings,
+                    seed,
+                    calendar.tz,
+                )
+                if ahead_target_count is not None:
+                    ahead_candidates = ahead_candidates[:ahead_target_count]
+            return candidates, ahead_candidates, day
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start_session(
+        self,
+        user_id: UserId,
+        command: StartSessionCommand,
+    ) -> SessionState:
+        if command.mode == "filtered":
+            return self._start_filtered(user_id, command)
+        if command.mode == "weighted":
+            return self._start_weighted(user_id, command)
+        return self._start_normal(user_id, command)
+
+    def _start_normal(
+        self,
+        user_id: UserId,
+        command: StartSessionCommand,
+    ) -> SessionState:
+        now = self._clock.now_utc()
+        seed = command.seed if command.seed is not None else secrets.randbits(62)
+        ahead_days = command.ahead_horizon_days if command.start_ahead else None
+        due_candidates, ahead_candidates, day = self._plan(
+            user_id,
+            command.scope,
+            command.settings,
+            now=now,
+            seed=seed,
+            ahead_horizon_days=ahead_days,
+            ahead_target_count=command.ahead_target_count,
+        )
+        ordered = (
+            order_candidates(due_candidates, command.settings, seed)
+            + ahead_candidates
+        )
+        if not ordered:
+            raise EmptySessionScope()
+        coverage: dict[str, object] = {
+            "cards": len(ordered),
+            "learning": sum(1 for item in ordered if item.category == "learning"),
+            "review": sum(1 for item in ordered if item.category == "review"),
+            "new": sum(1 for item in ordered if item.category == "new"),
+            "ahead": len(ahead_candidates),
+        }
+        if ahead_candidates:
+            coverage["ahead_horizon_days"] = command.ahead_horizon_days
+            coverage["ahead_target"] = command.ahead_target_count
+        allow_ahead = command.allow_ahead or command.start_ahead
+        settings_json = command.settings.to_json(seed)
+        if allow_ahead:
+            settings_json["ahead_horizon_days"] = command.ahead_horizon_days
+        session_id = uuid4()
+        session = ReviewSession(
+            id=session_id,
+            user_id=user_id,
+            mode="normal",
+            allow_ahead=allow_ahead,
+            scope_schema_version=SCOPE_SCHEMA_VERSION,
+            scope_json=command.scope.to_json(),
+            settings_schema_version=SETTINGS_SCHEMA_VERSION,
+            settings_json=settings_json,
+            seed=seed,
+            target_count=len(due_candidates),
+            coverage_json=coverage,
+            queue_as_of=now,
+            status="active",
+            ended_reason=None,
+            created_at=now,
+            updated_at=now,
+            ended_at=None,
+        )
+        items = tuple(
+            SessionItem(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                card_id=candidate.card.id,
+                source_kind=candidate.source_kind,
+                status="planned",
+                log_id=None,
+                ordinal=ordinal,
+                original_due=candidate.card.due,
+                study_day=day,
+                created_at=now,
+                updated_at=now,
+                reviewed_at=None,
+            )
+            for ordinal, candidate in enumerate(ordered)
+        )
+        self._persist_new_session(user_id, session, items, now=now)
+        return self.get_session_state(user_id, session_id)
+
+    def _start_filtered(
+        self,
+        user_id: UserId,
+        command: StartSessionCommand,
+    ) -> SessionState:
+        if command.allow_ahead or command.start_ahead:
+            raise InvalidScope("filtered sessions cannot enter ahead mode")
+        now = self._clock.now_utc()
+        seed = command.seed if command.seed is not None else secrets.randbits(62)
+        scope_ids = self._content.scope_card_ids(
+            user_id,
+            command.scope.to_card_filter(),
+        )
+        with self._uow() as uow:
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            day = user_settings.calendar.study_day(now)
+            cards = (
+                uow.session_cards.get_many(user_id, tuple(scope_ids))
+                if scope_ids
+                else ()
+            )
+            allowed_states = {State.REVIEW, State.LEARNING, State.RELEARNING}
+            if command.include_new:
+                allowed_states.add(State.NEW)
+            candidates = [
+                QueueCandidate(
+                    card=card,
+                    category=(
+                        "new"
+                        if card.state is State.NEW
+                        else "learning"
+                        if card.state in (State.LEARNING, State.RELEARNING)
+                        else "review"
+                    ),
+                    priority=uow.priorities.get(user_id, card.id),
+                    source_kind="filtered",
+                )
+                for card in cards
+                if card.state in allowed_states
+            ]
+        if not candidates:
+            raise EmptySessionScope()
+        ordered = order_candidates(candidates, command.settings, seed)
+        coverage: dict[str, object] = {
+            "cards": len(ordered),
+            "filtered": len(ordered),
+            "learning": sum(1 for item in ordered if item.category == "learning"),
+            "review": sum(1 for item in ordered if item.category == "review"),
+            "new": sum(1 for item in ordered if item.category == "new"),
+        }
+        session_id = uuid4()
+        session = ReviewSession(
+            id=session_id,
+            user_id=user_id,
+            mode="filtered",
+            allow_ahead=False,
+            scope_schema_version=SCOPE_SCHEMA_VERSION,
+            scope_json=command.scope.to_json(),
+            settings_schema_version=SETTINGS_SCHEMA_VERSION,
+            settings_json=command.settings.to_json(seed),
+            seed=seed,
+            target_count=None,
+            coverage_json=coverage,
+            queue_as_of=now,
+            status="active",
+            ended_reason=None,
+            created_at=now,
+            updated_at=now,
+            ended_at=None,
+        )
+        items = tuple(
+            SessionItem(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                card_id=candidate.card.id,
+                source_kind="filtered",
+                status="planned",
+                log_id=None,
+                ordinal=ordinal,
+                original_due=candidate.card.due,
+                study_day=day,
+                created_at=now,
+                updated_at=now,
+                reviewed_at=None,
+            )
+            for ordinal, candidate in enumerate(ordered)
+        )
+        self._persist_new_session(user_id, session, items, now=now)
+        return self.get_session_state(user_id, session_id)
+
+    def _persist_new_session(
+        self,
+        user_id: UserId,
+        session: ReviewSession,
+        items: Sequence[SessionItem],
+        *,
+        now: datetime,
+    ) -> None:
+        with self._uow() as uow:
+            existing = uow.sessions.get_active(user_id)
+            if existing is not None:
+                uow.sessions.save(
+                    user_id,
+                    replace(
+                        existing,
+                        status="abandoned",
+                        ended_reason="replaced",
+                        ended_at=now,
+                        updated_at=now,
+                    ),
+                )
+            uow.sessions.add(user_id, session)
+            uow.session_items.add_many(user_id, items)
+            uow.commit()
+
+    def _start_weighted(
+        self,
+        user_id: UserId,
+        command: StartSessionCommand,
+    ) -> SessionState:
+        target = command.target_count
+        if target is None or target < 1:
+            raise InvalidScope("weighted review requires a positive target count")
+        scope = command.scope
+        if not scope.deck_ids:
+            raise InvalidScope("weighted review requires selected decks")
+        if scope.tag or scope.group_id or scope.card_ids:
+            raise InvalidScope("weighted review scope is deck-only")
+
+        now = self._clock.now_utc()
+        seed = command.seed if command.seed is not None else secrets.randbits(62)
+        decks = self._content.list_decks(user_id)
+        deck_by_id = {deck.id: deck for deck in decks}
+        selected = list(dict.fromkeys(scope.deck_ids))
+        for deck_id in selected:
+            if deck_id not in deck_by_id:
+                raise DeckNotFound(deck_id)
+        parents = {deck.id: deck.parent_id for deck in decks}
+
+        def is_ancestor(ancestor: UUID, deck_id: UUID) -> bool:
+            current = parents.get(deck_id)
+            seen: set[UUID] = set()
+            while current is not None and current not in seen:
+                if current == ancestor:
+                    return True
+                seen.add(current)
+                current = parents.get(current)
+            return False
+
+        for index, first in enumerate(selected):
+            for second in selected[index + 1 :]:
+                if is_ancestor(first, second) or is_ancestor(second, first):
+                    raise InvalidScope(
+                        "selected weighted decks must not overlap"
+                    )
+
+        explicit: dict[UUID, int] = {}
+        if command.weight_profile_id is not None:
+            profile = self._content.get_weight_profile(
+                user_id,
+                command.weight_profile_id,
+            )
+            explicit.update(profile.weights)
+        if command.weights is not None:
+            for deck_id, weight in command.weights.items():
+                if deck_id not in deck_by_id:
+                    raise DeckNotFound(deck_id)
+                if (
+                    not isinstance(weight, int)
+                    or isinstance(weight, bool)
+                    or not 0 <= weight <= 1000
+                ):
+                    raise InvalidScope("deck weights must be integer tenths 0..1000")
+                explicit[deck_id] = weight
+
+        resolved = resolve_deck_weights(
+            selected,
+            {
+                deck.id: DeckInfo(deck.id, deck.parent_id)
+                for deck in decks
+            },
+            explicit,
+        )
+        positive = {
+            deck_id: weight
+            for deck_id, weight in resolved.items()
+            if weight > 0
+        }
+        bucket_scope = {
+            deck_id: set(
+                self._content.scope_card_ids(
+                    user_id,
+                    CardFilter(
+                        deck_ids=(deck_id,),
+                        include_subdecks=scope.include_subdecks,
+                    ),
+                )
+            )
+            for deck_id in positive
+        }
+
+        with self._uow() as uow:
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            day = user_settings.calendar.study_day(now)
+            presets = list(uow.presets.list_for_user(user_id))
+            allowances: dict[UUID, int] = {}
+            due_by_bucket: dict[UUID, dict[UUID, list[Card]]] = {
+                deck_id: {} for deck_id in positive
+            }
+            learning_by_bucket: dict[UUID, list[Card]] = {
+                deck_id: [] for deck_id in positive
+            }
+
+            def bucket_for(card: Card) -> UUID | None:
+                for bucket_id, ids in bucket_scope.items():
+                    if card.id in ids:
+                        return bucket_id
+                return None
+
+            for preset in presets:
+                review_used = uow.review_logs.count_reviews(
+                    user_id,
+                    preset_id=preset.id,
+                    study_day=day,
+                )
+                allowances[preset.id] = max(
+                    0,
+                    preset.limits.reviews_per_day - review_used,
+                )
+                reviews = uow.cards.list_due_cards(
+                    user_id,
+                    now_utc=now,
+                    states=(State.REVIEW,),
+                    preset_id=preset.id,
+                    limit=_QUEUE_FETCH_LIMIT,
+                )
+                for card in reviews:
+                    bucket_id = bucket_for(card)
+                    if bucket_id is not None:
+                        due_by_bucket[bucket_id].setdefault(preset.id, []).append(card)
+                learning = uow.cards.list_due_cards(
+                    user_id,
+                    now_utc=now,
+                    states=(State.LEARNING, State.RELEARNING),
+                    preset_id=preset.id,
+                    limit=_QUEUE_FETCH_LIMIT,
+                )
+                for card in learning:
+                    bucket_id = bucket_for(card)
+                    if bucket_id is not None:
+                        learning_by_bucket[bucket_id].append(card)
+
+            buckets = [
+                WeightedBucket(
+                    deck_id=deck_id,
+                    weight_tenths=positive[deck_id],
+                    due_counts={
+                        preset_id: len(cards)
+                        for preset_id, cards in due_by_bucket[deck_id].items()
+                    },
+                )
+                for deck_id in positive
+            ]
+            allocation = allocate_weighted(target, buckets, allowances)
+            selected_review: list[Card] = []
+            for bucket_allocation in allocation.buckets:
+                for preset_id, count in bucket_allocation.by_preset.items():
+                    selected_review.extend(
+                        due_by_bucket[bucket_allocation.deck_id].get(
+                            preset_id,
+                            [],
+                        )[:count]
+                    )
+            learning_cards = [
+                card
+                for cards in learning_by_bucket.values()
+                for card in cards
+            ]
+            review_candidates = [
+                QueueCandidate(
+                    card=card,
+                    category="review",
+                    priority=uow.priorities.get(user_id, card.id),
+                    source_kind="weighted",
+                )
+                for card in selected_review
+            ]
+            learning_candidates = [
+                QueueCandidate(
+                    card=card,
+                    category="learning",
+                    priority=uow.priorities.get(user_id, card.id),
+                    source_kind="weighted",
+                )
+                for card in learning_cards
+            ]
+            ahead_candidates: list[QueueCandidate] = []
+            remaining_target = max(0, target - len(review_candidates))
+            if command.start_ahead and remaining_target > 0:
+                horizon_end = local_day_end(
+                    now,
+                    command.ahead_horizon_days,
+                    user_settings.calendar.tz,
+                )
+                selected_ids = {
+                    candidate.card.id
+                    for candidate in learning_candidates + review_candidates
+                }
+                all_bucket_ids = tuple(
+                    card_id
+                    for ids in bucket_scope.values()
+                    for card_id in ids
+                )
+                all_cards = (
+                    uow.session_cards.get_many(user_id, all_bucket_ids)
+                    if all_bucket_ids
+                    else ()
+                )
+                ahead_by_bucket: dict[UUID, dict[UUID, list[Card]]] = {
+                    deck_id: {} for deck_id in positive
+                }
+                for card in all_cards:
+                    if card.id in selected_ids:
+                        continue
+                    if not ahead_eligible(card, now, horizon_end):
+                        continue
+                    bucket_id = bucket_for(card)
+                    if bucket_id is None:
+                        continue
+                    ahead_by_bucket[bucket_id].setdefault(
+                        card.preset_id,
+                        [],
+                    ).append(card)
+                ahead_buckets = [
+                    WeightedBucket(
+                        deck_id=deck_id,
+                        weight_tenths=positive[deck_id],
+                        due_counts={
+                            preset_id: len(cards)
+                            for preset_id, cards in ahead_by_bucket[deck_id].items()
+                        },
+                    )
+                    for deck_id in positive
+                ]
+                ahead_allocation = allocate_weighted(
+                    remaining_target,
+                    ahead_buckets,
+                    {
+                        preset_id: 1_000_000
+                        for preset_id in allowances
+                    },
+                )
+                selected_ahead: list[Card] = []
+                for bucket_allocation in ahead_allocation.buckets:
+                    for preset_id, count in bucket_allocation.by_preset.items():
+                        selected_ahead.extend(
+                            ahead_by_bucket[bucket_allocation.deck_id].get(
+                                preset_id,
+                                [],
+                            )[:count]
+                        )
+                ahead_candidates = order_ahead(
+                    [
+                        QueueCandidate(
+                            card=card,
+                            category="review",
+                            priority=uow.priorities.get(user_id, card.id),
+                            source_kind="ahead",
+                        )
+                        for card in selected_ahead
+                    ],
+                    command.settings,
+                    seed,
+                    user_settings.calendar.tz,
+                )
+            coverage: dict[str, object] = {
+                "cards": (
+                    len(review_candidates)
+                    + len(learning_candidates)
+                    + len(ahead_candidates)
+                ),
+                "learning": len(learning_candidates),
+                "weighted": len(review_candidates),
+                "ahead": len(ahead_candidates),
+                "requested_target": target,
+                "effective_target": allocation.effective_target,
+                "allocated": allocation.allocated,
+                "unallocated": allocation.unallocated,
+                "decks": [
+                    {
+                        "deck_id": str(bucket.deck_id),
+                        "weight_tenths": bucket.weight_tenths,
+                        "eligible": bucket.eligible,
+                        "allocated": bucket.allocated,
+                        "shortfall": bucket.shortfall,
+                    }
+                    for bucket in allocation.buckets
+                ],
+            }
+            if ahead_candidates:
+                coverage["ahead_horizon_days"] = command.ahead_horizon_days
+                coverage["ahead_target"] = remaining_target
+
+        candidates = learning_candidates + review_candidates
+        ordered_all = order_candidates(candidates, command.settings, seed)
+        ordered = ordered_all + ahead_candidates
+        if not ordered:
+            raise EmptySessionScope()
+        coverage["cards"] = len(ordered)
+
+        allow_ahead = command.allow_ahead or command.start_ahead
+        settings_json = command.settings.to_json(seed)
+        settings_json.update(
+            {
+                "mode": "weighted",
+                "target_count": target,
+                "allow_ahead": allow_ahead,
+                "ahead_horizon_days": command.ahead_horizon_days,
+                "weight_profile_id": (
+                    str(command.weight_profile_id)
+                    if command.weight_profile_id is not None
+                    else None
+                ),
+                "weights": {
+                    str(deck_id): weight
+                    for deck_id, weight in resolved.items()
+                },
+            }
+        )
+        session_id = uuid4()
+        session = ReviewSession(
+            id=session_id,
+            user_id=user_id,
+            mode="weighted",
+            allow_ahead=allow_ahead,
+            scope_schema_version=SCOPE_SCHEMA_VERSION,
+            scope_json=command.scope.to_json(),
+            settings_schema_version=SETTINGS_SCHEMA_VERSION,
+            settings_json=settings_json,
+            seed=seed,
+            target_count=target,
+            coverage_json=coverage,
+            queue_as_of=now,
+            status="active",
+            ended_reason=None,
+            created_at=now,
+            updated_at=now,
+            ended_at=None,
+        )
+        items = tuple(
+            SessionItem(
+                id=uuid4(),
+                user_id=user_id,
+                session_id=session_id,
+                card_id=candidate.card.id,
+                source_kind=candidate.source_kind,
+                status="planned",
+                log_id=None,
+                ordinal=ordinal,
+                original_due=candidate.card.due,
+                study_day=day,
+                created_at=now,
+                updated_at=now,
+                reviewed_at=None,
+            )
+            for ordinal, candidate in enumerate(ordered)
+        )
+        self._persist_new_session(user_id, session, items, now=now)
+        return self.get_session_state(user_id, session_id)
+
+    def get_active_state(self, user_id: UserId) -> SessionState | None:
+        with self._uow() as uow:
+            session = uow.sessions.get_active(user_id)
+        if session is None:
+            return None
+        return self.get_session_state(user_id, session.id)
+
+    def get_session_state(self, user_id: UserId, session_id: UUID) -> SessionState:
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            items = tuple(uow.session_items.list_for_session(user_id, session_id))
+            cards: dict[CardId, Card] = {}
+            priorities: dict[CardId, int] = {}
+            for item in items:
+                card = uow.cards.get(user_id, item.card_id)
+                if card is not None:
+                    cards[item.card_id] = card
+                    priorities[item.card_id] = uow.priorities.get(
+                        user_id,
+                        item.card_id,
+                    )
+            counts = uow.session_items.counts(user_id, session_id)
+        contents = self._content.card_contents(user_id, tuple(cards))
+        queue_items: list[SessionQueueItem] = []
+        for item in items:
+            card = cards.get(item.card_id)
+            content = contents.get(item.card_id)
+            if card is None or content is None:
+                continue
+            queue_items.append(
+                SessionQueueItem(
+                    item=item,
+                    card=card,
+                    content=content,
+                    priority=priorities.get(item.card_id, 3),
+                )
+            )
+        return SessionState(
+            session=session,
+            items=tuple(queue_items),
+            counts=counts,
+        )
+
+    def add_ahead(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        *,
+        horizon_days: int = 1,
+        target_count: int | None = None,
+    ) -> SessionState:
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.status != "active":
+                raise SessionNotActive(session.status)
+            if not session.allow_ahead:
+                raise ScheduledAheadNotAllowed()
+            if session.mode == "filtered":
+                raise InvalidScope("filtered sessions cannot enter ahead mode")
+        scope = session.scope
+        deck_scopes: dict[UUID, set[CardId]] | None = None
+        if session.mode == "weighted":
+            raw_weights = session.settings_json.get("weights", {})
+            if not isinstance(raw_weights, dict):
+                raise InvalidScope("session weights are missing")
+            positive: dict[UUID, int] = {}
+            try:
+                for key, value in raw_weights.items():
+                    weight = int(value)
+                    if weight > 0:
+                        positive[UUID(str(key))] = weight
+            except (TypeError, ValueError) as exc:
+                raise InvalidScope("session weights are invalid") from exc
+            if not positive:
+                raise InvalidScope("session has no positive deck weights")
+            deck_scopes = {
+                deck_id: set(
+                    self._content.scope_card_ids(
+                        user_id,
+                        CardFilter(
+                            deck_ids=(deck_id,),
+                            include_subdecks=scope.include_subdecks,
+                        ),
+                    )
+                )
+                for deck_id in positive
+            }
+            scope_ids: set[CardId] = set()
+        else:
+            positive = {}
+            scope_ids = set(
+                self._content.scope_card_ids(user_id, scope.to_card_filter())
+            )
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.status != "active":
+                raise SessionNotActive(session.status)
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            calendar = user_settings.calendar
+            day = calendar.study_day(now)
+            items = list(uow.session_items.list_for_session(user_id, session_id))
+            existing_ids = {item.card_id for item in items}
+            horizon_end = local_day_end(now, horizon_days, calendar.tz)
+            ahead: list[QueueCandidate] = []
+
+            def candidate(card: Card) -> QueueCandidate:
+                return QueueCandidate(
+                    card=card,
+                    category="review",
+                    priority=uow.priorities.get(user_id, card.id),
+                    source_kind="ahead",
+                )
+
+            if session.mode == "weighted":
+                if deck_scopes is None or not positive:
+                    raise InvalidScope("session weights are missing")
+                weighted_count = sum(
+                    1
+                    for item in items
+                    if item.source_kind == "weighted" and item.status != "skipped"
+                )
+                target = session.target_count
+                if target is None:
+                    raise InvalidScope("weighted session has no target")
+                remaining = max(0, target - weighted_count)
+                if remaining <= 0:
+                    raise EmptyAheadHorizon()
+                all_ids = tuple(
+                    card_id for ids in deck_scopes.values() for card_id in ids
+                )
+                all_cards = (
+                    uow.session_cards.get_many(user_id, all_ids)
+                    if all_ids
+                    else ()
+                )
+                ahead_by_bucket: dict[UUID, dict[UUID, list[Card]]] = {
+                    deck_id: {} for deck_id in positive
+                }
+                for card in all_cards:
+                    if card.id in existing_ids:
+                        continue
+                    if not ahead_eligible(card, now, horizon_end):
+                        continue
+                    for deck_id, ids in deck_scopes.items():
+                        if card.id in ids:
+                            ahead_by_bucket[deck_id].setdefault(
+                                card.preset_id,
+                                [],
+                            ).append(card)
+                            break
+                ahead_buckets = [
+                    WeightedBucket(
+                        deck_id=deck_id,
+                        weight_tenths=positive[deck_id],
+                        due_counts={
+                            preset_id: len(cards)
+                            for preset_id, cards in ahead_by_bucket[deck_id].items()
+                        },
+                    )
+                    for deck_id in positive
+                ]
+                ahead_allowances = {
+                    preset_id: 1_000_000
+                    for bucket in ahead_buckets
+                    for preset_id in bucket.due_counts
+                }
+                allocation = allocate_weighted(
+                    remaining,
+                    ahead_buckets,
+                    ahead_allowances,
+                )
+                selected: list[Card] = []
+                for bucket_allocation in allocation.buckets:
+                    for preset_id, count in bucket_allocation.by_preset.items():
+                        selected.extend(
+                            ahead_by_bucket[bucket_allocation.deck_id].get(
+                                preset_id,
+                                [],
+                            )[:count]
+                        )
+                ahead = order_ahead(
+                    [candidate(card) for card in selected],
+                    session.settings,
+                    session.seed,
+                    calendar.tz,
+                )
+            else:
+                cards = (
+                    uow.session_cards.get_many(user_id, tuple(scope_ids))
+                    if scope_ids
+                    else ()
+                )
+                eligible = [
+                    card
+                    for card in cards
+                    if card.id not in existing_ids
+                    and ahead_eligible(card, now, horizon_end)
+                ]
+                ahead = order_ahead(
+                    [candidate(card) for card in eligible],
+                    session.settings,
+                    session.seed,
+                    calendar.tz,
+                )
+                if target_count is not None:
+                    ahead = ahead[:target_count]
+
+            if not ahead:
+                raise EmptyAheadHorizon()
+            next_ordinal = max((item.ordinal for item in items), default=-1) + 1
+            new_items = tuple(
+                SessionItem(
+                    id=uuid4(),
+                    user_id=user_id,
+                    session_id=session_id,
+                    card_id=candidate_item.card.id,
+                    source_kind="ahead",
+                    status="planned",
+                    log_id=None,
+                    ordinal=next_ordinal + index,
+                    original_due=candidate_item.card.due,
+                    study_day=day,
+                    created_at=now,
+                    updated_at=now,
+                    reviewed_at=None,
+                )
+                for index, candidate_item in enumerate(ahead)
+            )
+            uow.session_items.add_many(user_id, new_items)
+            coverage = dict(session.coverage_json)
+            coverage["cards"] = int(coverage.get("cards", 0)) + len(new_items)
+            coverage["ahead"] = int(coverage.get("ahead", 0)) + len(new_items)
+            coverage["ahead_horizon_days"] = horizon_days
+            coverage["ahead_horizon_end"] = horizon_end.isoformat()
+            coverage["ahead_target"] = target_count
+            uow.sessions.save(
+                user_id,
+                replace(
+                    session,
+                    coverage_json=coverage,
+                    updated_at=now,
+                ),
+            )
+            uow.commit()
+        return self.get_session_state(user_id, session_id)
+
+    def list_sessions(
+        self,
+        user_id: UserId,
+        *,
+        limit: int = 20,
+    ) -> Sequence[ReviewSession]:
+        with self._uow() as uow:
+            return tuple(uow.sessions.list_for_user(user_id, limit=limit))
+
+    def end_session(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        *,
+        reason: str = "manual",
+    ) -> SessionState:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.status in ("active", "paused"):
+                uow.sessions.save(
+                    user_id,
+                    replace(
+                        session,
+                        status="ended",
+                        ended_reason=reason,
+                        ended_at=now,
+                        updated_at=now,
+                    ),
+                )
+                uow.commit()
+        return self.get_session_state(user_id, session_id)
+
+    def pause_session(self, user_id: UserId, session_id: UUID) -> SessionState:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.status != "active":
+                raise SessionNotActive(session.status)
+            uow.sessions.save(
+                user_id,
+                replace(session, status="paused", updated_at=now),
+            )
+            uow.commit()
+        return self.get_session_state(user_id, session_id)
+
+    def resume_session(self, user_id: UserId, session_id: UUID) -> SessionState:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(user_id, session_id)
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.status != "paused":
+                raise SessionNotActive(session.status)
+            active = uow.sessions.get_active(user_id)
+            if active is not None and active.id != session_id:
+                raise SessionConflict("another session is active")
+            uow.sessions.save(
+                user_id,
+                replace(session, status="active", updated_at=now),
+            )
+            uow.commit()
+        return self.get_session_state(user_id, session_id)
+
+    def skip_item(self, user_id: UserId, item_id: UUID) -> SessionState:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            item = uow.session_items.get(user_id, item_id)
+            if item is None:
+                raise SessionItemNotFound(item_id)
+            session = uow.sessions.get(user_id, item.session_id)
+            if session is None:
+                raise SessionNotFound(item.session_id)
+            if session.status not in ("active", "paused"):
+                raise SessionNotActive(session.status)
+            if not uow.session_items.mark_skipped(
+                user_id,
+                item_id,
+                updated_at=now,
+            ):
+                raise SessionItemNotPlanned(item_id)
+            counts = uow.session_items.counts(user_id, session.id)
+            if counts.planned == 0 and session.status == "active":
+                uow.sessions.save(
+                    user_id,
+                    replace(
+                        session,
+                        status="ended",
+                        ended_reason="completed",
+                        ended_at=now,
+                        updated_at=now,
+                    ),
+                )
+            uow.commit()
+            session_id = session.id
+        return self.get_session_state(user_id, session_id)

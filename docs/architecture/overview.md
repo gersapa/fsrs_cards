@@ -1,0 +1,83 @@
+# Architecture Overview
+
+- **Status:** All v1 slices implemented, including hosted PostgreSQL and bearer
+  authentication. The local desktop mode remains the default.
+- **Date:** 2026-10-31
+
+## System context
+
+```text
+React workbench (browser or Tauri)
+        │ HTTP JSON (/v1)
+        ▼
+FastAPI modular monolith ──► fsrs_core      (memory scheduling)
+        │               └──► exam_revision  (deadline planning)
+        ▼
+SQLite library file (one per library)     [PostgreSQL later]
+```
+
+The desktop shell is thin. It loads the same workbench the browser uses and adds no
+feature logic. The backend is one process; background workers are added only when a
+feature justifies them.
+
+## Repository boundaries
+
+```text
+exam_revision ──► fsrs_core
+fsrs_cards ─────► exam_revision, fsrs_core
+```
+
+- `fsrs_core` is authoritative for FSRS-6. This repository never reimplements, copies, or
+  patches scheduling math, and never edits the sibling package.
+- `exam_revision` is a planning library. This repository implements its ports and saves
+  its plans, but never moves planning logic into the app.
+- `learning-app` is an unrelated sibling. This repository must not import it or share
+  its database.
+
+## Backend modules
+
+Modules are created only when a slice uses them:
+
+| Module | Responsibility |
+|---|---|
+| `health` | Liveness plus dependency/database versions (implemented). |
+| `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
+| `content` | Note types, notes, card definitions, decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, `SessionQueueService` (implemented). |
+| `reviews` | Review submission, previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
+| `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
+| `import_export` | CSV/TSV and native JSON transfer over the documented schema (implemented). |
+| `identity` | Local profile now; tokens and multi-user later. |
+| `shared` | Error envelope, dependencies, common validation. |
+
+Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`
+(`Protocol`), `service.py`, and `errors.py`; SQLAlchemy adapters live under
+`infrastructure/<module>/`. Small modules skip the ceremony.
+
+Modules communicate through typed interfaces and application services, never by reading
+another module's tables.
+
+## Frontend
+
+- One panel registry maps panel types to components.
+- Panels receive `{instance}` and shared services; they never import another panel, the
+  registry, Dockview, or Tauri APIs.
+- Cross-panel communication uses a typed event bus carrying IDs, not objects.
+- Layouts are versioned, Zod-validated, and contain no note or card content.
+- Desktop-only capabilities live behind `src/platform/` adapters.
+
+## Runtime
+
+| Environment | Backend | Database | Frontend |
+|---|---|---|---|
+| Development | uvicorn `127.0.0.1:8000` | `apps/api/data/library.sqlite` | Vite `127.0.0.1:5173` |
+| Desktop | bundled Python sidecar | same portable file in the app data folder | Tauri WebView |
+| Hosted web | FastAPI (Docker) | PostgreSQL | browser |
+
+Hosted mode sets `AUTH_MODE=bearer` and resolves SHA-256-hashed API tokens to users; local
+mode uses the single local profile. CORS origins and JSON logging are environment-driven.
+See `deploy/README.md` and ADR 0021.
+
+The dev workbench proxies `/api/*` to the backend. A packaged Tauri build has no proxy;
+production transport (API origin, CORS, CSP, sidecar packaging) is deferred and must be
+designed before the first installer.

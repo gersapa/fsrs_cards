@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FSRS Cards",
+  "version": "0.1.0",
+  "identifier": "app.fsrscards.workbench",
+  "build": {
+    "beforeDevCommand": "pnpm --dir ../workbench dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "pnpm --dir ../workbench build",
+    "frontendDist": "../../workbench/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "FSRS Cards",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": []
+  }
+}

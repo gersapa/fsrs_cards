@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createFsrsCardsClient, FsrsCardsApiError } from "../src/client";
+
+describe("createFsrsCardsClient", () => {
+  it("fetches health through the configured base URL", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          status: "ok",
+          database: "ok",
+          fsrs_core_version: "0.1.0",
+          exam_revision_version: "0.1.0",
+          library_file: "data/library.sqlite",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const health = await client.getHealth();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/health",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+    expect(health.fsrs_core_version).toBe("0.1.0");
+  });
+
+  it("maps the error envelope to FsrsCardsApiError", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { code: "database_unavailable", message: "No database." } }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    await expect(client.getHealth()).rejects.toMatchObject({
+      name: "FsrsCardsApiError",
+      status: 503,
+      code: "database_unavailable",
+    });
+    await expect(client.getHealth()).rejects.toBeInstanceOf(FsrsCardsApiError);
+  });
+
+  it("posts JSON and returns the parsed note", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          note_id: "note-1",
+          note_type: "basic",
+          deck_id: "deck-1",
+          fields: { front: "Q", back: "A" },
+          options: [],
+          tags: [],
+          cards: [],
+          created_at: "2026-10-30T09:00:00Z",
+          updated_at: "2026-10-30T09:00:00Z",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const note = await client.createNote({
+      note_type: "basic",
+      deck_id: "deck-1",
+      fields: { front: "Q", back: "A" },
+      priority: 3,
+    });
+
+    expect(note.note_id).toBe("note-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/notes",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          note_type: "basic",
+          deck_id: "deck-1",
+          fields: { front: "Q", back: "A" },
+          priority: 3,
+        }),
+      }),
+    );
+  });
+
+  it("supports 204 responses and query parameters", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/notes/note-1")) {
+        return new Response(null, { status: 204 });
+      }
+      return new Response(JSON.stringify({ items: [], next_cursor: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.deleteNote("note-1")).resolves.toBeUndefined();
+    const page = await client.listNotes({ deckId: "deck-1", limit: 25 });
+    expect(page.items).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/notes?deck_id=deck-1&limit=25",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
+  it("starts sessions and requests statistics ranges", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/stats/summary")) {
+        return new Response(JSON.stringify({ retention: { total: 0 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          session: { session_id: "session-1", status: "active" },
+          counts: { planned: 0, reviewed: 0, skipped: 0, remaining: 0 },
+          items: [],
+          next_item_id: null,
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const state = await client.startSession({
+      mode: "normal",
+      include_new: false,
+      allow_ahead: false,
+      start_ahead: false,
+      ahead_horizon_days: 1,
+    });
+    expect(state.session.session_id).toBe("session-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/sessions",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          mode: "normal",
+          include_new: false,
+          allow_ahead: false,
+          start_ahead: false,
+          ahead_horizon_days: 1,
+        }),
+      }),
+    );
+
+    await client.getStatsSummary({ fromDay: "2026-10-01" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/stats/summary?from_day=2026-10-01",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
+  it("exports CSV text and imports JSON payloads", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/export/csv")) {
+        return new Response("note_id,card_id\n", {
+          status: 200,
+          headers: { "Content-Type": "text/csv" },
+        });
+      }
+      return new Response(JSON.stringify({ counts: { notes: 2 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const csv = await client.exportCsv({ deckId: "deck-1", delimiter: "\t" });
+    expect(csv).toContain("note_id");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/export/csv?deck_id=deck-1&delimiter=%09",
+      expect.objectContaining({
+        headers: { Accept: "text/csv, text/tab-separated-values" },
+      }),
+    );
+
+    const report = await client.importJson({ format_version: 1 });
+    expect(report.counts.notes).toBe(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/import/json",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ payload: { format_version: 1 } }),
+      }),
+    );
+  });
+});

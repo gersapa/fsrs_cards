@@ -1,0 +1,102 @@
+import { BrowserPanel } from "../panels/browser/BrowserPanel";
+import { HistoryPanel } from "../panels/history/HistoryPanel";
+import { NotesPanel } from "../panels/notes/NotesPanel";
+import { PlannerPanel } from "../panels/planner/PlannerPanel";
+import { ReviewPanel } from "../panels/review/ReviewPanel";
+import { SettingsPanel } from "../panels/settings/SettingsPanel";
+import { StatisticsPanel } from "../panels/statistics/StatisticsPanel";
+import { TransferPanel } from "../panels/transfer/TransferPanel";
+import { WeightedPanel } from "../panels/weighted/WeightedPanel";
+import { WelcomePanel } from "../panels/welcome/WelcomePanel";
+import {
+  PANEL_TYPES,
+  type PanelDefinition,
+  type PanelInstance,
+  type PanelType,
+} from "./types";
+
+export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
+  welcome: {
+    type: "welcome",
+    title: "Welcome",
+    defaultConfig: { kind: "welcome" },
+    component: WelcomePanel,
+  },
+  notes: {
+    type: "notes",
+    title: "Notes",
+    defaultConfig: { kind: "notes" },
+    component: NotesPanel,
+  },
+  browser: {
+    type: "browser",
+    title: "Browse & Start",
+    defaultConfig: { kind: "browser" },
+    component: BrowserPanel,
+  },
+  review: {
+    type: "review",
+    title: "Review",
+    defaultConfig: { kind: "review" },
+    component: ReviewPanel,
+  },
+  history: {
+    type: "history",
+    title: "Session History",
+    defaultConfig: { kind: "history" },
+    component: HistoryPanel,
+  },
+  statistics: {
+    type: "statistics",
+    title: "Statistics",
+    defaultConfig: { kind: "statistics" },
+    component: StatisticsPanel,
+  },
+  settings: {
+    type: "settings",
+    title: "Settings",
+    defaultConfig: { kind: "settings" },
+    component: SettingsPanel,
+  },
+  weighted: {
+    type: "weighted",
+    title: "Weighted Review",
+    defaultConfig: { kind: "weighted" },
+    component: WeightedPanel,
+  },
+  planner: {
+    type: "planner",
+    title: "Planner",
+    defaultConfig: { kind: "planner" },
+    component: PlannerPanel,
+  },
+  transfer: {
+    type: "transfer",
+    title: "Import / Export",
+    defaultConfig: { kind: "transfer" },
+    component: TransferPanel,
+  },
+};
+
+export interface CreatePanelOptions {
+  id?: string;
+  title?: string;
+  config?: PanelInstance["config"];
+}
+
+export function createPanelInstance(
+  type: PanelType,
+  options: CreatePanelOptions = {},
+): PanelInstance {
+  const definition = PANEL_REGISTRY[type];
+  return {
+    id: options.id ?? crypto.randomUUID(),
+    type,
+    title: options.title ?? definition.title,
+    config: options.config ?? definition.defaultConfig,
+  } as PanelInstance;
+}
+
+export function isPanelType(value: string): value is PanelType {
+  return (PANEL_TYPES as readonly string[]).includes(value);
+}

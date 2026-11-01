@@ -1,0 +1,93 @@
+import type { FsrsCardsClient } from "@fsrs-cards/api-client";
+import type { ComponentType } from "react";
+
+import type { PlatformAdapter } from "../platform/types";
+import type { WorkbenchEventBus } from "./events";
+
+export const PANEL_TYPES = [
+  "welcome",
+  "notes",
+  "browser",
+  "review",
+  "history",
+  "statistics",
+  "settings",
+  "weighted",
+  "planner",
+  "transfer",
+] as const;
+export type PanelType = (typeof PANEL_TYPES)[number];
+
+export interface WelcomePanelConfig {
+  readonly kind?: "welcome";
+}
+
+export interface NotesPanelConfig {
+  readonly kind?: "notes";
+  readonly deckId?: string | null;
+}
+
+export interface BrowserPanelConfig {
+  readonly kind?: "browser";
+}
+
+export interface ReviewPanelConfig {
+  readonly kind?: "review";
+}
+
+export interface HistoryPanelConfig {
+  readonly kind?: "history";
+}
+
+export interface StatisticsPanelConfig {
+  readonly kind?: "statistics";
+}
+
+export interface SettingsPanelConfig {
+  readonly kind?: "settings";
+}
+
+export interface WeightedPanelConfig {
+  readonly kind?: "weighted";
+}
+
+export interface PlannerPanelConfig {
+  readonly kind?: "planner";
+}
+
+export interface TransferPanelConfig {
+  readonly kind?: "transfer";
+}
+
+export type PanelInstance = {
+  id: string;
+  title: string;
+} & (
+  | { type: "welcome"; config: WelcomePanelConfig }
+  | { type: "notes"; config: NotesPanelConfig }
+  | { type: "browser"; config: BrowserPanelConfig }
+  | { type: "review"; config: ReviewPanelConfig }
+  | { type: "history"; config: HistoryPanelConfig }
+  | { type: "statistics"; config: StatisticsPanelConfig }
+  | { type: "settings"; config: SettingsPanelConfig }
+  | { type: "weighted"; config: WeightedPanelConfig }
+  | { type: "planner"; config: PlannerPanelConfig }
+  | { type: "transfer"; config: TransferPanelConfig }
+);
+
+export interface PanelServices {
+  client: FsrsCardsClient;
+  events: WorkbenchEventBus;
+  platform: PlatformAdapter;
+}
+
+export interface PanelProps {
+  instance: PanelInstance;
+}
+
+export interface PanelDefinition {
+  type: PanelType;
+  title: string;
+  defaultConfig: PanelInstance["config"];
+  component: ComponentType<PanelProps>;
+}

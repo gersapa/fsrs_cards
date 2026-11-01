@@ -1,0 +1,1403 @@
+"""Content application service: authoring, taxonomy, priorities, and retention.
+
+All writes run in one content unit of work. Content edits never touch FSRS
+memory state; creating and deleting notes does create/soft-delete the FSRS cards
+that represent them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+from fsrs_core.application.effective_config import EffectiveConfigResolver
+from fsrs_core.domain.card import Card
+from fsrs_core.domain.config import DailyLimits, SchedulerConfig
+from fsrs_core.domain.preset import SchedulingPreset
+from fsrs_core.domain.settings import UserSettings
+from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.errors import (
+    CardNotFound,
+    ConcurrencyConflict,
+    PresetNotFound,
+    SettingsNotFound,
+)
+from fsrs_core.kernel.ids import CardId, PresetId, UserId
+
+from .errors import (
+    CardDefinitionNotFound,
+    DeckHasChildren,
+    DeckHasNotes,
+    DeckNotFound,
+    DuplicateName,
+    GroupNotFound,
+    InvalidDeck,
+    InvalidGroup,
+    InvalidNote,
+    InvalidPriority,
+    InvalidPriorityLabels,
+    InvalidWeightProfile,
+    NoteNotFound,
+    NoteTypeNotFound,
+    PresetReferencedByDeck,
+    WeightProfileNotFound,
+)
+from .models import (
+    CardContent,
+    CardContext,
+    CardDefinition,
+    CardFilter,
+    CardRetention,
+    CardTemplate,
+    CardView,
+    CreateNoteCommand,
+    Deck,
+    Group,
+    GroupKind,
+    Note,
+    NoteOption,
+    NoteOptionInput,
+    NotePage,
+    NoteType,
+    NoteView,
+    PriorityLabel,
+    TagSummary,
+    UpdateNoteCommand,
+    WeightProfile,
+)
+from .note_types import cloze_ordinals
+from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
+from .rendering import build_card_content
+
+DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
+    PriorityLabel(1, "Very low"),
+    PriorityLabel(2, "Low"),
+    PriorityLabel(3, "Normal"),
+    PriorityLabel(4, "High"),
+    PriorityLabel(5, "Very high"),
+)
+
+_MAX_OPTION_POSITIONS = 8
+
+
+def _validate_priority(priority: int) -> None:
+    if not 1 <= priority <= 5:
+        raise InvalidPriority(priority)
+
+
+def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+    if not isinstance(filter_json, Mapping):
+        raise InvalidGroup("filter must be a JSON object")
+    version = filter_json.get("schema_version", 1)
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise InvalidGroup("filter schema_version must be a positive integer")
+    return version, dict(filter_json)
+
+
+class ContentService:
+    def __init__(
+        self,
+        unit_of_work: ContentUnitOfWorkFactory,
+        clock: Clock,
+    ) -> None:
+        self._uow = unit_of_work
+        self._clock = clock
+
+    # -- bootstrap ---------------------------------------------------------
+
+    def ensure_defaults(self, user_id: UserId) -> None:
+        """Create the default preset, deck, settings, and labels once."""
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            presets = uow.presets.list_for_user(user_id)
+            if presets:
+                preset = presets[0]
+            else:
+                preset = SchedulingPreset.default(user_id, now=now)
+                uow.presets.add(user_id, preset)
+
+            if not uow.decks.list_for_user(user_id):
+                deck = Deck(
+                    id=uuid4(),
+                    user_id=user_id,
+                    parent_id=None,
+                    name="Default",
+                    preset_id=preset.id,
+                    retention_override=None,
+                    position=0,
+                    created_at=now,
+                    updated_at=now,
+                )
+                uow.decks.add(user_id, deck)
+
+            if uow.settings.get(user_id) is None:
+                uow.settings.save(
+                    UserSettings(user_id=user_id, timezone="UTC"),
+                    expected_version=0,
+                )
+
+            if not uow.priorities.labels(user_id):
+                uow.priorities.save_labels(
+                    user_id,
+                    DEFAULT_PRIORITY_LABELS,
+                    now=now,
+                )
+            uow.commit()
+
+    # -- note types --------------------------------------------------------
+
+    def list_note_types(self) -> Sequence[NoteType]:
+        with self._uow() as uow:
+            return tuple(uow.note_types.list_all())
+
+    # -- decks -------------------------------------------------------------
+
+    def _require_deck(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> Deck:
+        deck = uow.decks.get(user_id, deck_id)
+        if deck is None or deck.deleted_at is not None:
+            raise DeckNotFound(deck_id)
+        return deck
+
+    def _require_preset(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> SchedulingPreset:
+        preset = uow.presets.get(user_id, PresetId(preset_id))
+        if preset is None:
+            raise PresetNotFound(preset_id)
+        return preset
+
+    def list_decks(self, user_id: UserId) -> Sequence[Deck]:
+        with self._uow() as uow:
+            return tuple(uow.decks.list_for_user(user_id))
+
+    def create_deck(
+        self,
+        user_id: UserId,
+        *,
+        name: str,
+        preset_id: UUID,
+        parent_id: UUID | None = None,
+        retention_override: float | None = None,
+        position: int | None = None,
+    ) -> Deck:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            self._require_preset(uow, user_id, preset_id)
+            if parent_id is not None:
+                self._require_deck(uow, user_id, parent_id)
+            resolved_position = (
+                position
+                if position is not None
+                else uow.decks.max_position(user_id, parent_id) + 1
+            )
+            deck = Deck(
+                id=uuid4(),
+                user_id=user_id,
+                parent_id=parent_id,
+                name=name,
+                preset_id=preset_id,
+                retention_override=retention_override,
+                position=resolved_position,
+                created_at=now,
+                updated_at=now,
+            )
+            uow.decks.add(user_id, deck)
+            uow.commit()
+            return deck
+
+    def update_deck(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        name: str | None = None,
+        preset_id: UUID | None = None,
+        parent_id: UUID | None = None,
+        change_parent: bool = False,
+        retention_override: float | None = None,
+        change_retention: bool = False,
+        position: int | None = None,
+    ) -> Deck:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            if preset_id is not None:
+                self._require_preset(uow, user_id, preset_id)
+            if change_parent:
+                if parent_id == deck_id:
+                    raise InvalidDeck("a deck cannot be its own parent")
+                if parent_id is not None:
+                    self._require_deck(uow, user_id, parent_id)
+                    ancestors = uow.decks.list_ancestors(user_id, parent_id)
+                    if any(candidate.id == deck_id for candidate in ancestors):
+                        raise InvalidDeck("a deck cannot move under its own descendant")
+            if position is not None and position < 0:
+                raise InvalidDeck("deck position must be non-negative")
+            updated = replace(
+                deck,
+                name=name if name is not None else deck.name,
+                preset_id=preset_id if preset_id is not None else deck.preset_id,
+                parent_id=parent_id if change_parent else deck.parent_id,
+                retention_override=(
+                    retention_override if change_retention else deck.retention_override
+                ),
+                position=position if position is not None else deck.position,
+                updated_at=now,
+            )
+            uow.decks.save(user_id, updated)
+            uow.commit()
+            return updated
+
+    def delete_deck(self, user_id: UserId, deck_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            if uow.decks.count_active_children(user_id, deck_id):
+                raise DeckHasChildren(deck_id)
+            if uow.notes.list_for_user(user_id, deck_id=deck_id, limit=1):
+                raise DeckHasNotes(deck_id)
+            uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
+            uow.commit()
+
+    # -- notes -------------------------------------------------------------
+
+    def _validate_fields(
+        self,
+        note_type: NoteType,
+        fields: Mapping[str, str],
+    ) -> dict[str, str]:
+        known = {field.name: field for field in note_type.fields}
+        unknown = sorted(set(fields) - set(known))
+        if unknown:
+            raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
+        values: dict[str, str] = {}
+        for name, field in known.items():
+            raw = fields.get(name, "")
+            if not isinstance(raw, str):
+                raise InvalidNote(f"field {name!r} must be text")
+            if field.required and not raw.strip():
+                raise InvalidNote(f"field {name!r} is required")
+            values[name] = raw
+        return values
+
+    def _generation_specs(
+        self,
+        note_type: NoteType,
+        fields: Mapping[str, str],
+    ) -> tuple[tuple[str, int], ...]:
+        if note_type.key == "basic":
+            return (("basic_forward", 0),)
+        if note_type.key == "basic_reversed":
+            return (("basic_forward", 0), ("basic_reverse", 0))
+        if note_type.key == "cloze":
+            ordinals = cloze_ordinals(fields.get("text", ""))
+            if not ordinals:
+                raise InvalidNote(
+                    "cloze text must contain at least one {{cN::...}} deletion"
+                )
+            return tuple(("cloze", ordinal) for ordinal in ordinals)
+        if note_type.key == "multiple_choice":
+            return (("mc_single", 0),)
+        raise InvalidNote(f"unsupported note type: {note_type.key}")
+
+    def _validated_options(
+        self,
+        options: Sequence[NoteOptionInput],
+    ) -> tuple[NoteOptionInput, ...]:
+        if not 2 <= len(options) <= _MAX_OPTION_POSITIONS:
+            raise InvalidNote("multiple-choice notes need 2 to 8 options")
+        cleaned: list[NoteOptionInput] = []
+        seen: set[str] = set()
+        correct = 0
+        for option in options:
+            text = option.text.strip()
+            if not text:
+                raise InvalidNote("option text must not be empty")
+            key = text.casefold()
+            if key in seen:
+                raise InvalidNote("option text must be unique")
+            seen.add(key)
+            if option.is_correct:
+                correct += 1
+            cleaned.append(
+                NoteOptionInput(
+                    text=text,
+                    is_correct=option.is_correct,
+                    option_id=option.option_id,
+                )
+            )
+        if correct == 0:
+            raise InvalidNote("at least one option must be correct")
+        return tuple(cleaned)
+
+    def _create_generated_card(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        template: CardTemplate,
+        ordinal: int,
+        preset_id: UUID,
+        now: datetime,
+        priority: int,
+    ) -> CardDefinition:
+        card = Card.new(user_id, PresetId(preset_id), now)
+        uow.cards.add(user_id, card)
+        definition = CardDefinition(
+            id=uuid4(),
+            user_id=user_id,
+            note_id=note_id,
+            template_id=template.id,
+            template_key=template.key,
+            fsrs_card_id=CardId(card.id),
+            ordinal=ordinal,
+            created_at=now,
+            updated_at=now,
+        )
+        uow.card_definitions.add(user_id, definition)
+        uow.priorities.set(user_id, CardId(card.id), priority, now=now)
+        return definition
+
+    def create_note(
+        self,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> NoteView:
+        _validate_priority(command.priority)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get_by_key(command.note_type_key)
+            if note_type is None:
+                raise NoteTypeNotFound(command.note_type_key)
+            deck = self._require_deck(uow, user_id, command.deck_id)
+            values = self._validate_fields(note_type, command.fields)
+            options: tuple[NoteOptionInput, ...] = ()
+            if note_type.key == "multiple_choice":
+                options = self._validated_options(command.options)
+                if any(option.option_id is not None for option in options):
+                    raise InvalidNote("new options must not carry ids")
+            elif command.options:
+                raise InvalidNote("only multiple-choice notes carry options")
+            specs = self._generation_specs(note_type, values)
+
+            note_id = uuid4()
+            note = Note(
+                id=note_id,
+                user_id=user_id,
+                note_type_id=note_type.id,
+                note_type_key=note_type.key,
+                deck_id=deck.id,
+                fields=values,
+                created_at=now,
+                updated_at=now,
+            )
+            uow.notes.add(user_id, note)
+
+            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in tag_pairs],
+            )
+
+            if note_type.key == "multiple_choice":
+                for position, option in enumerate(options):
+                    uow.options.add(
+                        user_id,
+                        NoteOption(
+                            id=uuid4(),
+                            user_id=user_id,
+                            note_id=note_id,
+                            position=position,
+                            text=option.text,
+                            is_correct=option.is_correct,
+                            created_at=now,
+                            updated_at=now,
+                        ),
+                    )
+
+            for template_key, ordinal in specs:
+                template = note_type.template(template_key)
+                self._create_generated_card(
+                    uow,
+                    user_id,
+                    note_id,
+                    template,
+                    ordinal,
+                    deck.preset_id,
+                    now,
+                    command.priority,
+                )
+            uow.commit()
+
+        return self.get_note(user_id, note_id)
+
+    def _replace_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        inputs: Sequence[NoteOptionInput],
+        now: datetime,
+    ) -> None:
+        cleaned = self._validated_options(inputs)
+        all_options = uow.options.list_for_note(
+            user_id,
+            note_id,
+            include_deleted=True,
+        )
+        active = [option for option in all_options if option.deleted_at is None]
+        active_by_id = {option.id: option for option in active}
+        used_positions = {option.position for option in all_options}
+        free_positions = [
+            position
+            for position in range(_MAX_OPTION_POSITIONS)
+            if position not in used_positions
+        ]
+        kept: set[UUID] = set()
+        for option_input in cleaned:
+            if option_input.option_id is not None:
+                existing = active_by_id.get(option_input.option_id)
+                if existing is None:
+                    raise InvalidNote("option does not belong to this note")
+                uow.options.save(
+                    user_id,
+                    replace(
+                        existing,
+                        text=option_input.text,
+                        is_correct=option_input.is_correct,
+                        updated_at=now,
+                    ),
+                )
+                kept.add(existing.id)
+            else:
+                if not free_positions:
+                    raise InvalidNote("no option positions remain (hard cap is 8)")
+                position = free_positions.pop(0)
+                option = NoteOption(
+                    id=uuid4(),
+                    user_id=user_id,
+                    note_id=note_id,
+                    position=position,
+                    text=option_input.text,
+                    is_correct=option_input.is_correct,
+                    created_at=now,
+                    updated_at=now,
+                )
+                uow.options.add(user_id, option)
+                kept.add(option.id)
+        for option in active:
+            if option.id not in kept:
+                uow.options.save(
+                    user_id,
+                    replace(option, deleted_at=now, updated_at=now),
+                )
+
+    def _sync_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        note_type: NoteType,
+        specs: Sequence[tuple[str, int]],
+        *,
+        preset_id: UUID,
+        now: datetime,
+        priority: int | None,
+    ) -> None:
+        existing = list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        by_key = {
+            (definition.template_key, definition.ordinal): definition
+            for definition in existing
+        }
+        kept: set[UUID] = set()
+        for template_key, ordinal in specs:
+            template = note_type.template(template_key)
+            current = by_key.get((template_key, ordinal))
+            if current is None:
+                self._create_generated_card(
+                    uow,
+                    user_id,
+                    note.id,
+                    template,
+                    ordinal,
+                    preset_id,
+                    now,
+                    priority if priority is not None else 3,
+                )
+            else:
+                kept.add(current.id)
+                card = uow.cards.get(user_id, current.fsrs_card_id)
+                if card is not None and card.preset_id != preset_id:
+                    uow.cards.save(
+                        user_id,
+                        replace(
+                            card,
+                            preset_id=PresetId(preset_id),
+                            updated_at=now,
+                        ),
+                        expected_version=card.version,
+                    )
+        for definition in existing:
+            if definition.id not in kept:
+                uow.card_definitions.save(
+                    user_id,
+                    replace(definition, deleted_at=now, updated_at=now),
+                )
+
+    def update_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        command: UpdateNoteCommand,
+    ) -> NoteView:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            note_type = uow.note_types.get_by_key(note.note_type_key)
+            if note_type is None:
+                raise NoteTypeNotFound(note.note_type_key)
+
+            values = (
+                self._validate_fields(note_type, command.fields)
+                if command.fields is not None
+                else dict(note.fields)
+            )
+
+            new_preset_id: UUID | None = None
+            deck_id = note.deck_id
+            if command.deck_id is not None and command.deck_id != note.deck_id:
+                deck = self._require_deck(uow, user_id, command.deck_id)
+                deck_id = deck.id
+                new_preset_id = deck.preset_id
+            target_deck = self._require_deck(uow, user_id, deck_id)
+            target_preset_id = (
+                new_preset_id if new_preset_id is not None else target_deck.preset_id
+            )
+
+            if command.options is not None:
+                if note_type.key != "multiple_choice":
+                    raise InvalidNote("only multiple-choice notes carry options")
+                self._replace_options(uow, user_id, note_id, command.options, now)
+
+            if command.tags is not None:
+                tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
+                uow.tags.set_for_note(
+                    user_id,
+                    note_id,
+                    [tag_id for _name, tag_id in tag_pairs],
+                )
+
+            if command.priority is not None:
+                _validate_priority(command.priority)
+
+            specs = self._generation_specs(note_type, values)
+            self._sync_cards(
+                uow,
+                user_id,
+                note,
+                note_type,
+                specs,
+                preset_id=target_preset_id,
+                now=now,
+                priority=command.priority,
+            )
+
+            if command.priority is not None:
+                for definition in uow.card_definitions.list_active_for_note(
+                    user_id,
+                    note_id,
+                ):
+                    uow.priorities.set(
+                        user_id,
+                        definition.fsrs_card_id,
+                        command.priority,
+                        now=now,
+                    )
+
+            updated = replace(
+                note,
+                deck_id=deck_id,
+                fields=values,
+                updated_at=now,
+            )
+            uow.notes.save(user_id, updated)
+            uow.commit()
+
+        return self.get_note(user_id, note_id)
+
+    def _note_view(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+    ) -> NoteView:
+        options = tuple(uow.options.list_for_note(user_id, note.id))
+        definitions = uow.card_definitions.list_active_for_note(user_id, note.id)
+        cards: list[CardView] = []
+        for definition in definitions:
+            card = uow.cards.get(user_id, definition.fsrs_card_id)
+            if card is None:
+                continue
+            cards.append(
+                CardView(
+                    definition=definition,
+                    card=card,
+                    priority=uow.priorities.get(user_id, definition.fsrs_card_id),
+                )
+            )
+        tags = uow.tags.list_for_note(user_id, note.id)
+        return NoteView(
+            note=replace(note, tags=tags),
+            options=options,
+            cards=tuple(cards),
+            tags=tags,
+        )
+
+    def get_note(self, user_id: UserId, note_id: UUID) -> NoteView:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            return self._note_view(uow, user_id, note)
+
+    def list_notes(
+        self,
+        user_id: UserId,
+        *,
+        deck_id: UUID | None = None,
+        limit: int = 50,
+        cursor: UUID | None = None,
+    ) -> NotePage:
+        if limit < 1:
+            limit = 1
+        if limit > 200:
+            limit = 200
+        with self._uow() as uow:
+            cursor_value = None
+            if cursor is not None:
+                cursor_note = uow.notes.get(
+                    user_id,
+                    cursor,
+                    include_deleted=True,
+                )
+                if cursor_note is None:
+                    raise InvalidNote("invalid note cursor")
+                cursor_value = (cursor_note.created_at, cursor_note.id)
+            notes = uow.notes.list_for_user(
+                user_id,
+                deck_id=deck_id,
+                limit=limit,
+                cursor=cursor_value,
+            )
+            items = tuple(self._note_view(uow, user_id, note) for note in notes)
+            next_cursor = notes[-1].id if len(notes) == limit else None
+            return NotePage(items=items, next_cursor=next_cursor)
+
+    def delete_note(self, user_id: UserId, note_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
+                uow.card_definitions.save(
+                    user_id,
+                    replace(definition, deleted_at=now, updated_at=now),
+                )
+            uow.notes.save(user_id, replace(note, deleted_at=now, updated_at=now))
+            uow.commit()
+
+    def delete_card_definition(self, user_id: UserId, card_definition_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            definition = uow.card_definitions.get(user_id, card_definition_id)
+            if definition is None or definition.deleted_at is not None:
+                raise CardDefinitionNotFound(card_definition_id)
+            uow.card_definitions.save(
+                user_id,
+                replace(definition, deleted_at=now, updated_at=now),
+            )
+            uow.commit()
+
+    # -- tags --------------------------------------------------------------
+
+    def list_tags(self, user_id: UserId) -> Sequence[TagSummary]:
+        with self._uow() as uow:
+            return tuple(uow.tags.list_for_user(user_id))
+
+    # -- priorities --------------------------------------------------------
+
+    def get_card_priority(self, user_id: UserId, card_id: UUID) -> int:
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            return uow.priorities.get(user_id, CardId(card_id))
+
+    def set_card_priority(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        priority: int,
+    ) -> int:
+        _validate_priority(priority)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                raise CardDefinitionNotFound(card_id)
+            uow.priorities.set(user_id, CardId(card_id), priority, now=now)
+            uow.commit()
+            return priority
+
+    def get_priority_labels(self, user_id: UserId) -> Sequence[PriorityLabel]:
+        with self._uow() as uow:
+            labels = tuple(uow.priorities.labels(user_id))
+            return labels or DEFAULT_PRIORITY_LABELS
+
+    def save_priority_labels(
+        self,
+        user_id: UserId,
+        labels: Sequence[PriorityLabel],
+    ) -> Sequence[PriorityLabel]:
+        priorities = {label.priority for label in labels}
+        if priorities != {1, 2, 3, 4, 5} or len(labels) != 5:
+            raise InvalidPriorityLabels()
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            uow.priorities.save_labels(user_id, labels, now=now)
+            uow.commit()
+        return tuple(sorted(labels, key=lambda label: label.priority))
+
+    # -- retention ---------------------------------------------------------
+
+    def resolve_card_retention(self, user_id: UserId, card_id: UUID) -> CardRetention:
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                raise CardDefinitionNotFound(card_id)
+            note = uow.notes.get(user_id, definition.note_id)
+            if note is None:
+                raise NoteNotFound(definition.note_id)
+            preset = uow.presets.get(user_id, card.preset_id)
+            if preset is None:
+                raise PresetNotFound(card.preset_id)
+            deck_override: float | None = None
+            for deck in uow.decks.list_ancestors(user_id, note.deck_id):
+                if deck.retention_override is not None:
+                    deck_override = deck.retention_override
+                    break
+            config = EffectiveConfigResolver().resolve(preset, card, deck_override)
+            return CardRetention(
+                card_id=CardId(card_id),
+                retention=config.desired_retention,
+                source=config.retention_source.value,
+            )
+
+    def deck_retention_override(self, user_id: UserId, card_id: UUID) -> float | None:
+        context = self.card_contexts(user_id, (CardId(card_id),)).get(CardId(card_id))
+        return context.deck_retention_override if context is not None else None
+
+    # -- scope and presentation -------------------------------------------
+
+    def _filter_from_json(self, data: Mapping[str, Any]) -> CardFilter:
+        try:
+            deck_ids = tuple(UUID(str(value)) for value in data.get("deck_ids", ()))
+            card_ids = tuple(
+                CardId(UUID(str(value))) for value in data.get("card_ids", ())
+            )
+        except (TypeError, ValueError) as exc:
+            raise InvalidGroup("group filter contains invalid identifiers") from exc
+        tag = data.get("tag")
+        return CardFilter(
+            deck_ids=deck_ids,
+            include_subdecks=bool(data.get("include_subdecks", True)),
+            tag=str(tag) if tag else None,
+            card_ids=card_ids,
+        )
+
+    @staticmethod
+    def _descendant_deck_ids(
+        decks: Sequence[Deck],
+        selected: Sequence[UUID],
+        *,
+        include_subdecks: bool,
+    ) -> set[UUID]:
+        known = {deck.id for deck in decks}
+        roots = [deck_id for deck_id in selected if deck_id in known]
+        if not include_subdecks:
+            return set(roots)
+        children: dict[UUID | None, list[UUID]] = {}
+        for deck in decks:
+            children.setdefault(deck.parent_id, []).append(deck.id)
+        resolved: set[UUID] = set()
+        stack = list(roots)
+        while stack:
+            current = stack.pop()
+            if current in resolved:
+                continue
+            resolved.add(current)
+            stack.extend(children.get(current, []))
+        return resolved
+
+    def _scope_card_ids(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_filter: CardFilter,
+    ) -> tuple[CardId, ...]:
+        deck_selector: set[UUID] | None = None
+        if card_filter.deck_ids:
+            decks = uow.decks.list_for_user(user_id)
+            deck_selector = self._descendant_deck_ids(
+                decks,
+                card_filter.deck_ids,
+                include_subdecks=card_filter.include_subdecks,
+            )
+        tag = (
+            card_filter.tag.strip().lower()
+            if card_filter.tag and card_filter.tag.strip()
+            else None
+        )
+        explicit = card_filter.card_ids or None
+        snapshot_members: set[CardId] | None = None
+        dynamic_allowed: set[CardId] | None = None
+        if card_filter.group_id is not None:
+            group = self._require_group(uow, user_id, card_filter.group_id)
+            if group.kind == "snapshot":
+                snapshot_members = set(group.member_card_ids)
+            else:
+                dynamic_allowed = set(
+                    self._scope_card_ids(
+                        uow,
+                        user_id,
+                        self._filter_from_json(group.filter_json),
+                    )
+                )
+        ids = set(
+            uow.card_definitions.list_scope_card_ids(
+                user_id,
+                deck_ids=deck_selector,
+                tag=tag,
+                card_ids=explicit,
+                snapshot_members=snapshot_members,
+            )
+        )
+        if dynamic_allowed is not None:
+            ids &= dynamic_allowed
+        return tuple(sorted(ids, key=str))
+
+    def scope_card_ids(
+        self,
+        user_id: UserId,
+        card_filter: CardFilter,
+    ) -> tuple[CardId, ...]:
+        with self._uow() as uow:
+            return self._scope_card_ids(uow, user_id, card_filter)
+
+    def card_contexts(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> Mapping[CardId, CardContext]:
+        with self._uow() as uow:
+            deck_map = uow.card_definitions.card_deck_map(user_id, card_ids)
+            decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
+
+            def nearest_override(deck_id: UUID) -> float | None:
+                seen: set[UUID] = set()
+                current: UUID | None = deck_id
+                while current is not None and current not in seen:
+                    seen.add(current)
+                    deck = decks.get(current)
+                    if deck is None:
+                        return None
+                    if deck.retention_override is not None:
+                        return deck.retention_override
+                    current = deck.parent_id
+                return None
+
+            return {
+                card_id: CardContext(
+                    card_id=card_id,
+                    deck_id=deck_id,
+                    deck_retention_override=nearest_override(deck_id),
+                )
+                for card_id, deck_id in deck_map.items()
+            }
+
+    def card_contents(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> Mapping[CardId, CardContent]:
+        with self._uow() as uow:
+            definitions = uow.card_definitions.list_active_for_card_ids(
+                user_id,
+                card_ids,
+            )
+            if not definitions:
+                return {}
+            note_types = {note_type.id: note_type for note_type in uow.note_types.list_all()}
+            notes: dict[UUID, Note] = {}
+            contents: dict[CardId, CardContent] = {}
+            for definition in definitions:
+                note = notes.get(definition.note_id)
+                if note is None:
+                    note = uow.notes.get(user_id, definition.note_id)
+                    if note is None:
+                        continue
+                    notes[note.id] = note
+                note_type = note_types.get(note.note_type_id)
+                if note_type is None:
+                    continue
+                template = note_type.template(definition.template_key)
+                options = (
+                    uow.options.list_for_note(user_id, note.id)
+                    if note_type.key == "multiple_choice"
+                    else ()
+                )
+                contents[definition.fsrs_card_id] = build_card_content(
+                    definition,
+                    template,
+                    note,
+                    note_type,
+                    options,
+                )
+            return contents
+
+    def note_options_changed_since(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        at: datetime,
+    ) -> bool:
+        with self._uow() as uow:
+            latest = uow.options.max_updated_at(user_id, note_id)
+        return latest is not None and latest > at
+
+    # -- presets -----------------------------------------------------------
+
+    def list_presets(self, user_id: UserId) -> Sequence[SchedulingPreset]:
+        with self._uow() as uow:
+            return tuple(uow.presets.list_for_user(user_id))
+
+    def create_preset(
+        self,
+        user_id: UserId,
+        *,
+        name: str,
+        desired_retention: float = 0.9,
+        parameters: Sequence[float] | None = None,
+        learning_steps: Sequence[int] | None = None,
+        relearning_steps: Sequence[int] | None = None,
+        maximum_interval: int = 36500,
+        enable_fuzzing: bool = True,
+        new_per_day: int = 20,
+        reviews_per_day: int = 200,
+    ) -> SchedulingPreset:
+        now = self._clock.now_utc()
+        base = SchedulerConfig()
+        scheduler = SchedulerConfig(
+            parameters=tuple(parameters) if parameters is not None else base.parameters,
+            desired_retention=desired_retention,
+            learning_steps=(
+                tuple(timedelta(seconds=value) for value in learning_steps)
+                if learning_steps is not None
+                else base.learning_steps
+            ),
+            relearning_steps=(
+                tuple(timedelta(seconds=value) for value in relearning_steps)
+                if relearning_steps is not None
+                else base.relearning_steps
+            ),
+            maximum_interval=maximum_interval,
+            enable_fuzzing=enable_fuzzing,
+        )
+        preset = SchedulingPreset(
+            id=PresetId(uuid4()),
+            user_id=user_id,
+            name=name,
+            scheduler=scheduler,
+            limits=DailyLimits(
+                new_per_day=new_per_day,
+                reviews_per_day=reviews_per_day,
+            ),
+            created_at=now,
+            updated_at=now,
+        )
+        with self._uow() as uow:
+            uow.presets.add(user_id, preset)
+            uow.commit()
+        return preset
+
+    def update_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        expected_version: int,
+        name: str | None = None,
+        desired_retention: float | None = None,
+        parameters: Sequence[float] | None = None,
+        learning_steps: Sequence[int] | None = None,
+        relearning_steps: Sequence[int] | None = None,
+        maximum_interval: int | None = None,
+        enable_fuzzing: bool | None = None,
+        new_per_day: int | None = None,
+        reviews_per_day: int | None = None,
+    ) -> SchedulingPreset:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            if preset.version != expected_version:
+                raise ConcurrencyConflict(expected_version, preset.version)
+            scheduler = preset.scheduler
+            if parameters is not None:
+                scheduler = replace(scheduler, parameters=tuple(parameters))
+            if desired_retention is not None:
+                scheduler = replace(scheduler, desired_retention=desired_retention)
+            if learning_steps is not None:
+                scheduler = replace(
+                    scheduler,
+                    learning_steps=tuple(timedelta(seconds=value) for value in learning_steps),
+                )
+            if relearning_steps is not None:
+                scheduler = replace(
+                    scheduler,
+                    relearning_steps=tuple(
+                        timedelta(seconds=value) for value in relearning_steps
+                    ),
+                )
+            if maximum_interval is not None:
+                scheduler = replace(scheduler, maximum_interval=maximum_interval)
+            if enable_fuzzing is not None:
+                scheduler = replace(scheduler, enable_fuzzing=enable_fuzzing)
+            limits = preset.limits
+            if new_per_day is not None or reviews_per_day is not None:
+                limits = DailyLimits(
+                    new_per_day=(
+                        new_per_day if new_per_day is not None else limits.new_per_day
+                    ),
+                    reviews_per_day=(
+                        reviews_per_day
+                        if reviews_per_day is not None
+                        else limits.reviews_per_day
+                    ),
+                )
+            updated = replace(
+                preset,
+                name=name if name is not None else preset.name,
+                scheduler=scheduler,
+                limits=limits,
+                updated_at=now,
+            )
+            saved = uow.presets.save(
+                user_id,
+                updated,
+                expected_version=expected_version,
+            )
+            uow.commit()
+            return saved
+
+    def delete_preset(self, user_id: UserId, preset_id: UUID) -> None:
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            if any(
+                deck.preset_id == preset_id
+                for deck in uow.decks.list_for_user(user_id)
+            ):
+                raise PresetReferencedByDeck(preset_id)
+            uow.presets.delete(
+                user_id,
+                PresetId(preset_id),
+                expected_version=preset.version,
+            )
+            uow.commit()
+
+    # -- settings ----------------------------------------------------------
+
+    def get_settings(self, user_id: UserId) -> UserSettings:
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            return settings
+
+    def update_settings(
+        self,
+        user_id: UserId,
+        *,
+        expected_version: int,
+        timezone: str | None = None,
+        day_start_hour: int | None = None,
+        default_preset_id: UUID | None = None,
+        change_default_preset: bool = False,
+    ) -> UserSettings:
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            if settings.version != expected_version:
+                raise ConcurrencyConflict(expected_version, settings.version)
+            if change_default_preset and default_preset_id is not None:
+                self._require_preset(uow, user_id, default_preset_id)
+            updated = replace(
+                settings,
+                timezone=timezone if timezone is not None else settings.timezone,
+                day_start_hour=(
+                    day_start_hour
+                    if day_start_hour is not None
+                    else settings.day_start_hour
+                ),
+                default_preset_id=(
+                    PresetId(default_preset_id)
+                    if change_default_preset and default_preset_id is not None
+                    else (
+                        None
+                        if change_default_preset
+                        else settings.default_preset_id
+                    )
+                ),
+            )
+            saved = uow.settings.save(updated, expected_version=expected_version)
+            uow.commit()
+            return saved
+
+    # -- groups ------------------------------------------------------------
+
+    def _require_group(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        group_id: UUID,
+    ) -> Group:
+        group = uow.groups.get(user_id, group_id)
+        if group is None:
+            raise GroupNotFound(group_id)
+        return group
+
+    def list_groups(self, user_id: UserId) -> Sequence[Group]:
+        with self._uow() as uow:
+            return tuple(uow.groups.list_for_user(user_id))
+
+    def get_group(self, user_id: UserId, group_id: UUID) -> Group:
+        with self._uow() as uow:
+            return self._require_group(uow, user_id, group_id)
+
+    def create_group(
+        self,
+        user_id: UserId,
+        *,
+        name: str,
+        kind: GroupKind,
+        filter_json: Mapping[str, Any],
+        retention_override: float | None = None,
+    ) -> Group:
+        version, normalized = _normalize_filter(filter_json)
+        now = self._clock.now_utc()
+        group = Group(
+            id=uuid4(),
+            user_id=user_id,
+            name=name,
+            kind=kind,
+            filter_schema_version=version,
+            filter_json=normalized,
+            retention_override=retention_override,
+            created_at=now,
+            updated_at=now,
+        )
+        with self._uow() as uow:
+            uow.groups.add(user_id, group)
+            uow.commit()
+        return group
+
+    def update_group(
+        self,
+        user_id: UserId,
+        group_id: UUID,
+        *,
+        name: str | None = None,
+        filter_json: Mapping[str, Any] | None = None,
+        retention_override: float | None = None,
+        change_retention: bool = False,
+    ) -> Group:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            group = self._require_group(uow, user_id, group_id)
+            version = group.filter_schema_version
+            normalized = dict(group.filter_json)
+            if filter_json is not None:
+                version, normalized = _normalize_filter(filter_json)
+            updated = replace(
+                group,
+                name=name if name is not None else group.name,
+                filter_schema_version=version,
+                filter_json=normalized,
+                retention_override=(
+                    retention_override if change_retention else group.retention_override
+                ),
+                updated_at=now,
+            )
+            uow.groups.save(user_id, updated)
+            uow.commit()
+            return updated
+
+    def delete_group(self, user_id: UserId, group_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            group = self._require_group(uow, user_id, group_id)
+            uow.groups.set_members(user_id, group_id, [])
+            uow.groups.save(user_id, replace(group, deleted_at=now, updated_at=now))
+            uow.commit()
+
+    def set_group_members(
+        self,
+        user_id: UserId,
+        group_id: UUID,
+        card_ids: Sequence[UUID],
+    ) -> Group:
+        with self._uow() as uow:
+            group = self._require_group(uow, user_id, group_id)
+            if group.kind != "snapshot":
+                raise InvalidGroup("only snapshot groups store card members")
+            validated: list[CardId] = []
+            for raw_id in card_ids:
+                card_id = CardId(raw_id)
+                definition = uow.card_definitions.find_active_by_fsrs_card(
+                    user_id,
+                    card_id,
+                )
+                if definition is None:
+                    raise CardDefinitionNotFound(raw_id)
+                validated.append(card_id)
+            uow.groups.set_members(user_id, group_id, validated)
+            uow.commit()
+        return self.get_group(user_id, group_id)
+
+    # -- weight profiles ---------------------------------------------------
+
+    def _validate_weights(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        weights: Mapping[UUID, int],
+    ) -> dict[UUID, int]:
+        cleaned: dict[UUID, int] = {}
+        for deck_id, weight in weights.items():
+            if not isinstance(weight, int) or isinstance(weight, bool):
+                raise InvalidWeightProfile("weights must be integers")
+            if not 0 <= weight <= 1000:
+                raise InvalidWeightProfile("weights must be 0..1000 tenths")
+            deck = uow.decks.get(user_id, deck_id)
+            if deck is None or deck.deleted_at is not None:
+                raise DeckNotFound(deck_id)
+            cleaned[deck_id] = weight
+        return cleaned
+
+    def list_weight_profiles(self, user_id: UserId) -> Sequence[WeightProfile]:
+        with self._uow() as uow:
+            return tuple(uow.weight_profiles.list_for_user(user_id))
+
+    def get_weight_profile(self, user_id: UserId, profile_id: UUID) -> WeightProfile:
+        with self._uow() as uow:
+            profile = uow.weight_profiles.get(user_id, profile_id)
+            if profile is None:
+                raise WeightProfileNotFound(profile_id)
+            return profile
+
+    def create_weight_profile(
+        self,
+        user_id: UserId,
+        *,
+        name: str,
+        weights: Mapping[UUID, int],
+    ) -> WeightProfile:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            cleaned = self._validate_weights(uow, user_id, weights)
+            profile = WeightProfile(
+                id=uuid4(),
+                user_id=user_id,
+                name=name,
+                weights=cleaned,
+                created_at=now,
+                updated_at=now,
+            )
+            if any(
+                existing.name.casefold() == profile.name.casefold()
+                for existing in uow.weight_profiles.list_for_user(user_id)
+            ):
+                raise DuplicateName("weight profile", profile.name)
+            uow.weight_profiles.add(user_id, profile)
+            uow.commit()
+            return profile
+
+    def update_weight_profile(
+        self,
+        user_id: UserId,
+        profile_id: UUID,
+        *,
+        name: str | None = None,
+        weights: Mapping[UUID, int] | None = None,
+    ) -> WeightProfile:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            profile = uow.weight_profiles.get(user_id, profile_id)
+            if profile is None:
+                raise WeightProfileNotFound(profile_id)
+            cleaned = (
+                self._validate_weights(uow, user_id, weights)
+                if weights is not None
+                else dict(profile.weights)
+            )
+            updated = replace(
+                profile,
+                name=name if name is not None else profile.name,
+                weights=cleaned,
+                updated_at=now,
+            )
+            if any(
+                existing.id != profile_id
+                and existing.name.casefold() == updated.name.casefold()
+                for existing in uow.weight_profiles.list_for_user(user_id)
+            ):
+                raise DuplicateName("weight profile", updated.name)
+            uow.weight_profiles.save(user_id, updated)
+            uow.commit()
+            return updated
+
+    def delete_weight_profile(self, user_id: UserId, profile_id: UUID) -> None:
+        with self._uow() as uow:
+            profile = uow.weight_profiles.get(user_id, profile_id)
+            if profile is None:
+                raise WeightProfileNotFound(profile_id)
+            uow.weight_profiles.delete(user_id, profile_id)
+            uow.commit()

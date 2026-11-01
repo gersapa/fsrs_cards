@@ -1,0 +1,314 @@
+import { expect, test } from "@playwright/test";
+
+test("the workbench shell loads and reaches the API", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("activity-bar")).toBeVisible();
+  await expect(page.getByText("FSRS Cards", { exact: false }).first()).toBeVisible();
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+  await expect(page.getByText("API connected")).toBeVisible();
+});
+
+test("the layout survives a reload and can be reset", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
+
+  await page.keyboard.press("Control+k");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Add Welcome panel/ })
+    .click();
+  await expect(page.locator(".dv-tab")).toHaveCount(2);
+
+  await page.waitForFunction(() => {
+    const raw = window.localStorage.getItem("fsrs-cards.workspace.layout.v1");
+    if (!raw) {
+      return false;
+    }
+    try {
+      const parsed = JSON.parse(raw) as { panels?: unknown[] };
+      return Array.isArray(parsed.panels) && parsed.panels.length === 2;
+    } catch {
+      return false;
+    }
+  });
+  await page.reload();
+  await expect(page.locator(".dv-tab")).toHaveCount(2);
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("button", { name: /Reset layout/ }).click();
+  await expect(page.locator(".dv-tab")).toHaveCount(1);
+});
+
+test("a basic note can be authored and deleted from the library", async ({ page }) => {
+  const front = `Playwright question ${Date.now()}`;
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library" }).click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+  const notesPanel = page.getByTestId("notes-panel");
+
+  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByRole("textbox", { name: /front/i }).fill(front);
+  await notesPanel.getByRole("textbox", { name: /back/i }).fill("Playwright answer");
+  await notesPanel.getByRole("button", { name: "Create note" }).click();
+
+  const noteItem = notesPanel.getByRole("button", { name: new RegExp(front) });
+  await expect(noteItem).toBeVisible();
+  await expect(noteItem).toContainText("1 card");
+
+  await notesPanel.getByRole("button", { name: "Delete note" }).click();
+  await notesPanel.getByRole("button", { name: "Confirm delete note" }).click();
+  await expect(notesPanel.getByText(front)).toHaveCount(0);
+});
+
+test("a scoped session can be started and reviewed", async ({ page }) => {
+  const suffix = Date.now();
+  const deckName = `E2E deck ${suffix}`;
+  const question = `E2E question ${suffix}`;
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+  const notesPanel = page.getByTestId("notes-panel");
+  await expect(notesPanel.getByLabel("Deck filter")).toContainText("Default");
+
+  await notesPanel.getByLabel("New deck name").fill(deckName);
+  await notesPanel.getByRole("button", { name: "Add deck" }).click();
+  await expect(notesPanel.getByLabel("Deck filter")).toContainText(deckName);
+
+  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
+  await notesPanel.getByRole("textbox", { name: /front/i }).fill(question);
+  await notesPanel.getByRole("textbox", { name: /back/i }).fill("Session answer");
+  await notesPanel.getByRole("button", { name: "Create note" }).click();
+  await expect(notesPanel.getByText(question)).toBeVisible();
+
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await expect(page.getByTestId("review-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Browse & start session" }).click();
+  await expect(page.getByTestId("browser-panel")).toBeVisible();
+
+  const browserPanel = page.getByTestId("browser-panel");
+  await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
+  await browserPanel.getByLabel("Randomization mode").selectOption("off");
+  await browserPanel.getByRole("button", { name: "Start normal session" }).click();
+  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
+
+  await page.locator(".dv-tab", { hasText: "Review" }).click();
+  await expect(page.getByText(question)).toBeVisible();
+  await page.getByRole("button", { name: "Show answer" }).click();
+  await expect(page.getByText("Session answer")).toBeVisible();
+  await page.getByRole("button", { name: /Good/ }).click();
+  await expect(page.getByText(/ended with/)).toBeVisible();
+});
+
+test("a multiple-choice card is shuffled, answered, and rated", async ({ page }) => {
+  const suffix = Date.now();
+  const deckName = `MC deck ${suffix}`;
+  const prompt = `MC prompt ${suffix}`;
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+  const notesPanel = page.getByTestId("notes-panel");
+  await expect(notesPanel.getByLabel("Deck filter")).toContainText("Default");
+
+  await notesPanel.getByLabel("New deck name").fill(deckName);
+  await notesPanel.getByRole("button", { name: "Add deck" }).click();
+  await expect(notesPanel.getByLabel("Deck filter")).toContainText(deckName);
+
+  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByLabel("Note type").selectOption({ label: "Multiple Choice" });
+  await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
+  await notesPanel.getByRole("textbox", { name: /prompt/i }).fill(prompt);
+  await notesPanel.getByLabel("Option 1").fill("Correct answer");
+  await notesPanel.getByLabel("Option 2").fill("Wrong answer");
+  await notesPanel.getByRole("button", { name: "Create note" }).click();
+  await expect(notesPanel.getByText(prompt)).toBeVisible();
+
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Browse & start session" }).click();
+  const browserPanel = page.getByTestId("browser-panel");
+  await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
+  await browserPanel.getByLabel("Randomization mode").selectOption("off");
+  await browserPanel.getByRole("button", { name: "Start normal session" }).click();
+  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
+
+  await page.locator(".dv-tab", { hasText: "Review" }).click();
+  const reviewPanel = page.getByTestId("review-panel");
+  await expect(reviewPanel.getByText(prompt)).toBeVisible();
+  await reviewPanel.getByRole("button", { name: "Correct answer" }).click();
+  await expect(reviewPanel.getByText("Correct", { exact: true })).toBeVisible();
+  await reviewPanel.getByRole("button", { name: /Good/ }).click();
+  await expect(reviewPanel.getByText(/ended with/)).toBeVisible();
+});
+
+test("the settings panel edits real settings", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByTestId("settings-panel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Study calendar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Presets", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Priority labels" })).toBeVisible();
+});
+
+test("the weighted panel validates an empty deck scope", async ({ page, request }) => {
+  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
+  const presetId = decks[0]?.preset_id;
+  if (!presetId) {
+    throw new Error("No preset available for the weighted E2E deck.");
+  }
+  const deckName = `Weighted deck ${Date.now()}`;
+  const created = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: deckName, preset_id: presetId },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Weighted review", exact: true }).click();
+  const panel = page.getByTestId("weighted-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByLabel(`Include ${deckName}`).check();
+  await panel.getByLabel("Target cards").fill("1");
+  await panel.getByRole("button", { name: "Start weighted session" }).click();
+  await expect(panel.getByRole("alert")).toContainText("No due cards");
+});
+
+test("a filtered session includes new cards and can be reviewed", async ({
+  page,
+  request,
+}) => {
+  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
+  const presetId = decks[0]?.preset_id;
+  if (!presetId) {
+    throw new Error("No preset available for the filtered E2E deck.");
+  }
+  const suffix = Date.now();
+  const deckName = `Filtered deck ${suffix}`;
+  const prompt = `Filtered question ${suffix}`;
+  const deckResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: deckName, preset_id: presetId },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  const noteResponse = await request.post("http://127.0.0.1:8000/v1/notes", {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front: prompt, back: "Filtered answer" },
+    },
+  });
+  expect(noteResponse.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Browse & start session" }).click();
+  const browserPanel = page.getByTestId("browser-panel");
+  await browserPanel.getByLabel("Session mode").selectOption("filtered");
+  await browserPanel.getByLabel("Include new cards").check();
+  await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
+  await browserPanel.getByRole("button", { name: "Start filtered session" }).click();
+  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
+
+  await page.locator(".dv-tab", { hasText: "Review" }).click();
+  const reviewPanel = page.getByTestId("review-panel");
+  await expect(reviewPanel.getByText(prompt)).toBeVisible();
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
+  await expect(reviewPanel.getByText("Filtered answer")).toBeVisible();
+  await reviewPanel.getByRole("button", { name: /Good/ }).click();
+  await expect(reviewPanel.getByText(/ended with/)).toBeVisible();
+});
+
+test("an exam plan is created, replanned, and resolved when stale", async ({
+  page,
+  request,
+}) => {  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
+  const presetId = decks[0]?.preset_id;
+  if (!presetId) {
+    throw new Error("No preset available for the planning E2E deck.");
+  }
+  const suffix = Date.now();
+  const deckName = `Plan deck ${suffix}`;
+  const planLabel = `Plan ${suffix}`;
+  const deckResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: deckName, preset_id: presetId },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  for (let index = 0; index < 3; index += 1) {
+    const note = await request.post("http://127.0.0.1:8000/v1/notes", {
+      data: {
+        note_type: "basic",
+        deck_id: deck.deck_id,
+        fields: { front: `Plan card ${index} ${suffix}`, back: "A" },
+      },
+    });
+    expect(note.ok()).toBeTruthy();
+  }
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Planner" }).click();
+  const planner = page.getByTestId("planner-panel");
+  await expect(planner).toBeVisible();
+  await planner.getByLabel(deckName).check();
+  await planner.getByLabel("Label").fill(planLabel);
+  await planner.getByRole("button", { name: "Create plan" }).click();
+  await expect(planner.getByText(planLabel)).toBeVisible();
+  await expect(planner.getByRole("heading", { name: "Version 1" })).toBeVisible();
+  await expect(planner.getByText("Expected recall")).toBeVisible();
+  await expect(
+    planner.getByRole("button", { name: "Replan", exact: true }),
+  ).toBeVisible();
+
+  await planner.getByRole("button", { name: "Replan", exact: true }).click();
+  await expect(planner.getByRole("heading", { name: "Version 2" })).toBeVisible();
+
+  const session = await request.post("http://127.0.0.1:8000/v1/sessions", {
+    data: {
+      mode: "filtered",
+      include_new: true,
+      scope: { deck_ids: [deck.deck_id] },
+      settings: { randomization_mode: "off" },
+      seed: 21,
+    },
+  });
+  expect(session.ok()).toBeTruthy();
+  const state = (await session.json()) as {
+    session: { session_id: string };
+    items: Array<{ card_id: string }>;
+  };
+  const review = await request.post("http://127.0.0.1:8000/v1/reviews", {
+    data: {
+      session_id: state.session.session_id,
+      card_id: state.items[0]?.card_id,
+      rating: 3,
+    },
+  });
+  expect(review.ok()).toBeTruthy();
+
+  await page.reload();
+  await expect(planner.getByText("Plan needs a decision")).toBeVisible();
+  await planner.getByRole("button", { name: "Continue with current plan" }).click();
+  await expect(planner.getByText("Chosen: continue with the current plan.")).toBeVisible();
+});
+
+test("import/export exports JSON and CSV and imports rows", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Import / export", exact: true }).click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+
+  await panel.getByRole("button", { name: "Export library" }).click();
+  await expect(panel.getByLabel("JSON payload")).toHaveValue(/format_version/);
+
+  await panel.getByRole("button", { name: "Export CSV" }).click();
+  await expect(panel.getByLabel("CSV payload")).toHaveValue(/note_id/);
+
+  await panel
+    .getByLabel("CSV payload")
+    .fill("front,back\nTransfer import question,Answer\n");
+  await panel.getByRole("button", { name: "Import CSV" }).click();
+  await expect(panel.getByText(/Imported 1 row/)).toBeVisible();
+});

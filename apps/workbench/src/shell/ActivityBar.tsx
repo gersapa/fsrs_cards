@@ -1,0 +1,64 @@
+import type { ActivityId } from "./layout/schema";
+import styles from "./ActivityBar.module.css";
+
+const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
+  {
+    id: "home",
+    label: "Home",
+    path: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9.5Z",
+  },
+  {
+    id: "library",
+    label: "Library",
+    path: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm3 3v2h6V7H8Zm0 4v2h6v-2H8Z",
+  },
+  {
+    id: "review",
+    label: "Review",
+    path: "M4 5h16v11H8l-4 4V5Zm4 4h8v2H8V9Zm0 4h5v2H8v-2Z",
+  },
+  {
+    id: "statistics",
+    label: "Statistics",
+    path: "M5 20V10h3v10H5Zm5 0V4h3v16h-3Zm5 0v-7h3v7h-3Z",
+  },
+  {
+    id: "planner",
+    label: "Planner",
+    path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",
+  },
+];
+
+export function ActivityBar({
+  active,
+  onSelect,
+}: {
+  active: ActivityId;
+  onSelect: (activity: ActivityId) => void;
+}) {
+  return (
+    <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
+      {ACTIVITIES.map((activity) => (
+        <button
+          key={activity.id}
+          type="button"
+          className={styles.item}
+          aria-current={active === activity.id ? "page" : undefined}
+          aria-label={activity.label}
+          title={activity.label}
+          onClick={() => onSelect(activity.id)}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d={activity.path}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      ))}
+    </nav>
+  );
+}

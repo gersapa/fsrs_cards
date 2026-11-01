@@ -1,0 +1,226 @@
+"""Session domain models and serialized scope/settings payloads."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from fsrs_core.domain.card import Card
+from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
+from fsrs_core.kernel.study_day import StudyDay
+
+from fsrs_cards_api.modules.content.models import CardContent, CardFilter
+
+from .errors import InvalidSessionSettings
+
+SessionMode = Literal["normal", "weighted", "filtered"]
+SessionStatus = Literal["active", "paused", "ended", "abandoned"]
+ItemKind = Literal["normal", "weighted", "ahead", "filtered"]
+ItemStatus = Literal["planned", "reviewed", "skipped"]
+
+SCOPE_SCHEMA_VERSION = 1
+SETTINGS_SCHEMA_VERSION = 1
+
+CategoryOrder = Literal["learning_review_new", "learning_merged"]
+WithinCategoryOrder = Literal["priority_first", "due_first"]
+RandomizationMode = Literal["off", "within_band", "exploration"]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionScope:
+    deck_ids: tuple[UUID, ...] = ()
+    include_subdecks: bool = True
+    tag: str | None = None
+    group_id: UUID | None = None
+    card_ids: tuple[CardId, ...] = ()
+    include_new: bool = True
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "schema_version": SCOPE_SCHEMA_VERSION,
+            "deck_ids": [str(deck_id) for deck_id in self.deck_ids],
+            "include_subdecks": self.include_subdecks,
+            "tag": self.tag,
+            "group_id": str(self.group_id) if self.group_id is not None else None,
+            "card_ids": [str(card_id) for card_id in self.card_ids],
+            "include_new": self.include_new,
+        }
+
+    def to_card_filter(self) -> CardFilter:
+        return CardFilter(
+            deck_ids=self.deck_ids,
+            include_subdecks=self.include_subdecks,
+            tag=self.tag,
+            group_id=self.group_id,
+            card_ids=self.card_ids,
+        )
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> SessionScope:
+        return cls(
+            deck_ids=tuple(UUID(str(value)) for value in data.get("deck_ids", ())),
+            include_subdecks=bool(data.get("include_subdecks", True)),
+            tag=str(data["tag"]) if data.get("tag") else None,
+            group_id=UUID(str(data["group_id"])) if data.get("group_id") else None,
+            card_ids=tuple(
+                CardId(UUID(str(value))) for value in data.get("card_ids", ())
+            ),
+            include_new=bool(data.get("include_new", True)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSettings:
+    category_order: CategoryOrder = "learning_review_new"
+    within_category_order: WithinCategoryOrder = "priority_first"
+    randomization_mode: RandomizationMode = "within_band"
+    exploration_percent: int = 10
+    new_limit: int | None = None
+    review_limit: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.category_order not in ("learning_review_new", "learning_merged"):
+            raise InvalidSessionSettings("invalid category order")
+        if self.within_category_order not in ("priority_first", "due_first"):
+            raise InvalidSessionSettings("invalid within-category order")
+        if self.randomization_mode not in ("off", "within_band", "exploration"):
+            raise InvalidSessionSettings("invalid randomization mode")
+        if not 0 <= self.exploration_percent <= 100:
+            raise InvalidSessionSettings("exploration percent must be between 0 and 100")
+        if self.new_limit is not None and self.new_limit < 0:
+            raise InvalidSessionSettings("new limit must be non-negative")
+        if self.review_limit is not None and self.review_limit < 0:
+            raise InvalidSessionSettings("review limit must be non-negative")
+
+    def to_json(self, seed: int) -> dict[str, Any]:
+        return {
+            "schema_version": SETTINGS_SCHEMA_VERSION,
+            "category_order": self.category_order,
+            "within_category_order": self.within_category_order,
+            "randomization_mode": self.randomization_mode,
+            "exploration_percent": self.exploration_percent,
+            "new_limit": self.new_limit,
+            "review_limit": self.review_limit,
+            "seed": seed,
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> SessionSettings:
+        return cls(
+            category_order=data.get("category_order", "learning_review_new"),
+            within_category_order=data.get("within_category_order", "priority_first"),
+            randomization_mode=data.get("randomization_mode", "within_band"),
+            exploration_percent=int(data.get("exploration_percent", 10)),
+            new_limit=(
+                int(data["new_limit"]) if data.get("new_limit") is not None else None
+            ),
+            review_limit=(
+                int(data["review_limit"]) if data.get("review_limit") is not None else None
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewSession:
+    id: UUID
+    user_id: UserId
+    mode: SessionMode
+    allow_ahead: bool
+    scope_schema_version: int
+    scope_json: dict[str, Any]
+    settings_schema_version: int
+    settings_json: dict[str, Any]
+    seed: int
+    target_count: int | None
+    coverage_json: dict[str, Any]
+    queue_as_of: datetime
+    status: SessionStatus
+    ended_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+    ended_at: datetime | None = None
+
+    @property
+    def scope(self) -> SessionScope:
+        return SessionScope.from_json(self.scope_json)
+
+    @property
+    def settings(self) -> SessionSettings:
+        return SessionSettings.from_json(self.settings_json)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionItem:
+    id: UUID
+    user_id: UserId
+    session_id: UUID
+    card_id: CardId
+    source_kind: ItemKind
+    status: ItemStatus
+    log_id: ReviewLogId | None
+    ordinal: int
+    original_due: datetime
+    study_day: StudyDay
+    created_at: datetime
+    updated_at: datetime
+    reviewed_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionCounts:
+    planned: int
+    reviewed: int
+    skipped: int
+
+    @property
+    def remaining(self) -> int:
+        return self.planned
+
+
+@dataclass(frozen=True, slots=True)
+class QueueCandidate:
+    card: Card
+    category: Literal["learning", "review", "new"]
+    priority: int
+    source_kind: ItemKind = "normal"
+
+
+@dataclass(frozen=True, slots=True)
+class SessionQueueItem:
+    item: SessionItem
+    card: Card
+    content: CardContent
+    priority: int
+
+
+@dataclass(frozen=True, slots=True)
+class SessionState:
+    session: ReviewSession
+    items: tuple[SessionQueueItem, ...]
+    counts: SessionCounts
+
+    @property
+    def next_item(self) -> SessionQueueItem | None:
+        for item in self.items:
+            if item.item.status == "planned":
+                return item
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class StartSessionCommand:
+    scope: SessionScope = field(default_factory=SessionScope)
+    settings: SessionSettings = field(default_factory=SessionSettings)
+    seed: int | None = None
+    mode: Literal["normal", "weighted", "filtered"] = "normal"
+    target_count: int | None = None
+    weight_profile_id: UUID | None = None
+    weights: Mapping[UUID, int] | None = None
+    allow_ahead: bool = False
+    start_ahead: bool = False
+    ahead_horizon_days: int = 1
+    ahead_target_count: int | None = None
+    include_new: bool = False

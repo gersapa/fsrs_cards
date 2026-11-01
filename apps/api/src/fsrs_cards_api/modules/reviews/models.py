@@ -1,0 +1,99 @@
+"""Review submission DTOs built on fsrs-core results."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from fsrs_core.domain.dto import ReviewPreview, ReviewResult, StatsSummary
+from fsrs_core.domain.review_log import ReviewLog
+from fsrs_core.kernel.study_day import StudyDay
+
+from fsrs_cards_api.modules.sessions.models import SessionState
+
+
+@dataclass(frozen=True, slots=True)
+class SubmitReviewCommand:
+    session_id: UUID
+    card_id: UUID
+    rating: int
+    expected_version: int | None = None
+    duration_ms: int | None = None
+    review_log_id: UUID | None = None
+    presentation_id: UUID | None = None
+    at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PresentationOptionRecord:
+    option_id: UUID
+    display_position: int
+    text: str
+    is_correct: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PresentationRecord:
+    id: UUID
+    user_id: UUID
+    card_id: UUID
+    review_log_id: UUID | None
+    created_at: datetime
+    served_at: datetime
+    answered_at: datetime | None
+    selected_option_id: UUID | None
+    is_correct: bool | None
+    options: tuple[PresentationOptionRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PresentationOptionView:
+    option_id: UUID
+    text: str
+    display_position: int
+    is_correct: bool | None
+
+
+@dataclass(frozen=True, slots=True)
+class PresentationView:
+    presentation_id: UUID
+    card_id: UUID
+    note_id: UUID
+    question: str
+    options: tuple[PresentationOptionView, ...]
+    selected_option_id: UUID | None
+    is_correct: bool | None
+    served_at: datetime
+    answered_at: datetime | None
+    review_log_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewSubmission:
+    result: ReviewResult
+    state: SessionState | None
+
+
+@dataclass(frozen=True, slots=True)
+class StatsReport:
+    summary: StatsSummary
+    kind_breakdown: Mapping[str, int]
+
+    @property
+    def from_day(self) -> StudyDay:
+        return self.summary.retention.from_day
+
+    @property
+    def to_day(self) -> StudyDay:
+        return self.summary.retention.to_day
+
+
+__all__ = [
+    "ReviewLog",
+    "ReviewPreview",
+    "ReviewSubmission",
+    "StatsReport",
+    "SubmitReviewCommand",
+]

@@ -1,0 +1,223 @@
+"""API error envelope and exception handlers."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from exam_revision.domain.errors import (
+    CapacityUnavailable,
+    CrossUserAccess,
+    ExamRevisionError,
+    InvalidPlanRequest,
+    PlanNotFound,
+    PlanVersionConflict,
+    ScopeEmpty,
+    UnboundedPlanningError,
+)
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fsrs_core.kernel.errors import (
+    CardNotFound,
+    ConcurrencyConflict,
+    DailyLimitExceeded,
+    DuplicateReview,
+    FsrsCoreError,
+    InvalidReviewTime,
+    PresetNotFound,
+    SettingsNotFound,
+    ValidationError,
+)
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from fsrs_cards_api.modules.content.errors import (
+    CardDefinitionNotFound,
+    ContentError,
+    DeckHasChildren,
+    DeckHasNotes,
+    DeckNotFound,
+    DuplicateName,
+    GroupNotFound,
+    InvalidDeck,
+    InvalidGroup,
+    InvalidNote,
+    InvalidPriority,
+    InvalidPriorityLabels,
+    InvalidWeightProfile,
+    NoteNotFound,
+    NoteTypeNotFound,
+    PresetReferencedByDeck,
+    WeightProfileNotFound,
+)
+from fsrs_cards_api.modules.import_export.errors import (
+    ImportValidationError,
+    InvalidCsvRequest,
+    LibraryNotEmpty,
+    TransferError,
+    UnsupportedFormatVersion,
+)
+from fsrs_cards_api.modules.planning.errors import (
+    PlanAccessDenied,
+    PlanningError,
+    PlanRequestInvalid,
+    PlanStaleResolutionInvalid,
+)
+from fsrs_cards_api.modules.reviews.errors import (
+    InvalidPresentationOption,
+    NotMultipleChoice,
+    PresentationConflict,
+    PresentationError,
+    PresentationNotAnswered,
+    PresentationNotFound,
+    PresentationStale,
+)
+from fsrs_cards_api.modules.sessions.errors import (
+    EmptyAheadHorizon,
+    EmptySessionScope,
+    InvalidScope,
+    InvalidSessionSettings,
+    NoActiveSession,
+    ScheduledAheadNotAllowed,
+    SessionConflict,
+    SessionError,
+    SessionItemNotFound,
+    SessionItemNotPlanned,
+    SessionNotActive,
+    SessionNotFound,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class ApiError(Exception):
+    """An error that maps directly to the public error envelope."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        details: Any = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.details = details
+
+
+def envelope(code: str, message: str, details: Any = None) -> dict[str, Any]:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if details is not None:
+        error["details"] = details
+    return {"error": error}
+
+
+def _domain_handler(status: int, code: str) -> Callable[[Request, Exception], Any]:
+    async def handler(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status, content=envelope(code, str(exc)))
+
+    return handler
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(
+        ApiError,
+        lambda request, exc: JSONResponse(
+            status_code=exc.status_code,
+            content=envelope(exc.code, exc.message, exc.details),
+        ),
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content=envelope("validation_error", "Request validation failed.", jsonable_encoder(exc.errors())),
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=envelope("http_error", str(exc.detail)),
+        )
+
+    mappings: list[tuple[type[Exception], int, str]] = [
+        (ValidationError, 422, "validation_error"),
+        (InvalidReviewTime, 422, "invalid_review_time"),
+        (PresetNotFound, 404, "not_found"),
+        (SettingsNotFound, 404, "not_found"),
+        (CardNotFound, 404, "not_found"),
+        (NoteTypeNotFound, 404, "not_found"),
+        (DeckNotFound, 404, "not_found"),
+        (NoteNotFound, 404, "not_found"),
+        (CardDefinitionNotFound, 404, "not_found"),
+        (GroupNotFound, 404, "not_found"),
+        (WeightProfileNotFound, 404, "not_found"),
+        (ConcurrencyConflict, 409, "conflict"),
+        (DailyLimitExceeded, 409, "daily_limit_exceeded"),
+        (DuplicateReview, 409, "duplicate_review"),
+        (DeckHasChildren, 409, "conflict"),
+        (DeckHasNotes, 409, "conflict"),
+        (PresetReferencedByDeck, 409, "conflict"),
+        (DuplicateName, 409, "conflict"),
+        (InvalidNote, 422, "validation_error"),
+        (InvalidDeck, 422, "validation_error"),
+        (InvalidGroup, 422, "validation_error"),
+        (InvalidPriority, 422, "validation_error"),
+        (InvalidPriorityLabels, 422, "validation_error"),
+        (InvalidWeightProfile, 422, "validation_error"),
+        (ContentError, 422, "content_error"),
+        (SessionNotFound, 404, "not_found"),
+        (SessionItemNotFound, 404, "not_found"),
+        (NoActiveSession, 409, "no_active_session"),
+        (SessionNotActive, 409, "conflict"),
+        (SessionItemNotPlanned, 409, "conflict"),
+        (SessionConflict, 409, "conflict"),
+        (EmptySessionScope, 422, "empty_session"),
+        (EmptyAheadHorizon, 422, "empty_ahead_horizon"),
+        (ScheduledAheadNotAllowed, 409, "ahead_not_allowed"),
+        (InvalidScope, 422, "validation_error"),
+        (InvalidSessionSettings, 422, "validation_error"),
+        (SessionError, 422, "session_error"),
+        (PresentationNotFound, 404, "not_found"),
+        (PresentationStale, 409, "presentation_stale"),
+        (PresentationNotAnswered, 409, "presentation_not_answered"),
+        (PresentationConflict, 409, "conflict"),
+        (NotMultipleChoice, 422, "validation_error"),
+        (InvalidPresentationOption, 422, "validation_error"),
+        (PresentationError, 422, "presentation_error"),
+        (PlanNotFound, 404, "not_found"),
+        (CrossUserAccess, 404, "not_found"),
+        (PlanAccessDenied, 404, "not_found"),
+        (PlanVersionConflict, 409, "conflict"),
+        (InvalidPlanRequest, 422, "validation_error"),
+        (ScopeEmpty, 422, "empty_plan_scope"),
+        (UnboundedPlanningError, 422, "unbounded_plan"),
+        (CapacityUnavailable, 422, "capacity_unavailable"),
+        (PlanRequestInvalid, 422, "validation_error"),
+        (PlanStaleResolutionInvalid, 422, "validation_error"),
+        (PlanningError, 422, "planning_error"),
+        (ExamRevisionError, 422, "planning_error"),
+        (LibraryNotEmpty, 409, "library_not_empty"),
+        (UnsupportedFormatVersion, 422, "unsupported_format_version"),
+        (ImportValidationError, 422, "import_validation_error"),
+        (InvalidCsvRequest, 422, "validation_error"),
+        (TransferError, 422, "transfer_error"),
+    ]
+    for error_type, status, code in mappings:
+        app.add_exception_handler(error_type, _domain_handler(status, code))
+
+    @app.exception_handler(FsrsCoreError)
+    async def fsrs_handler(request: Request, exc: FsrsCoreError) -> JSONResponse:
+        logger.exception("Unmapped fsrs-core error")
+        return JSONResponse(status_code=500, content=envelope("scheduling_error", str(exc)))
+
+    @app.exception_handler(Exception)
+    async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled API error")
+        return JSONResponse(status_code=500, content=envelope("internal_error", "Internal server error."))

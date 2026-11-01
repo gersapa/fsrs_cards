@@ -1,0 +1,157 @@
+.panel {
+  height: 100%;
+  padding: 24px clamp(16px, 4vw, 48px);
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.header p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.block {
+  max-width: 860px;
+  padding: 16px 0 22px;
+  border-top: 1px solid var(--border);
+}
+
+.block h2 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+select,
+input {
+  padding: 7px 9px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+select:focus,
+input:focus {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.presetList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.preset {
+  padding: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.labels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.hint {
+  align-self: end;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.primary,
+.ghost,
+.danger {
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.primary {
+  color: var(--status-text);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.primary:hover {
+  background: var(--focus);
+}
+
+.ghost {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+
+.ghost:hover {
+  background: var(--surface-3);
+}
+
+.danger {
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid var(--danger);
+}
+
+.primary:disabled,
+.ghost:disabled,
+.danger:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.error {
+  padding: 8px 10px;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.message {
+  color: var(--success);
+}

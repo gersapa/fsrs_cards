@@ -1,0 +1,414 @@
+import type { components, paths } from "./generated/schema";
+
+export type ApiPaths = paths;
+type Schemas = components["schemas"];
+
+export type CardOut = Schemas["CardOut"];
+export type CardPriorityOut = Schemas["CardPriorityOut"];
+export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
+export type CardRetentionOut = Schemas["CardRetentionOut"];
+export type DeckCreate = Schemas["DeckCreateSchema"];
+export type DeckOut = Schemas["DeckOut"];
+export type DeckUpdate = Schemas["DeckUpdateSchema"];
+export type GroupCreate = Schemas["GroupCreateSchema"];
+export type GroupMembersUpdate = Schemas["GroupMembersUpdateSchema"];
+export type GroupOut = Schemas["GroupOut"];
+export type GroupUpdate = Schemas["GroupUpdateSchema"];
+export type NoteCreate = Schemas["NoteCreateSchema"];
+export type NoteOut = Schemas["NoteOut"];
+export type NotePageOut = Schemas["NotePageOut"];
+export type NoteTypeOut = Schemas["NoteTypeOut"];
+export type NoteUpdate = Schemas["NoteUpdateSchema"];
+export type OptionInput = Schemas["OptionInputSchema"];
+export type PresetCreate = Schemas["PresetCreateSchema"];
+export type PresetOut = Schemas["PresetOut"];
+export type PresetUpdate = Schemas["PresetUpdateSchema"];
+export type PriorityLabelOut = Schemas["PriorityLabelOut"];
+export type PriorityLabelsUpdate = Schemas["PriorityLabelsUpdateSchema"];
+export type SettingsOut = Schemas["SettingsOut"];
+export type SettingsUpdate = Schemas["SettingsUpdateSchema"];
+export type TagOut = Schemas["TagOut"];
+export type WeightProfileCreate = Schemas["WeightProfileCreateSchema"];
+export type WeightProfileOut = Schemas["WeightProfileOut"];
+export type WeightProfileUpdate = Schemas["WeightProfileUpdateSchema"];
+export type ScopeSchema = Schemas["ScopeSchema"];
+export type SessionSettingsSchema = Schemas["SessionSettingsSchema"];
+export type StartSession = Schemas["StartSessionSchema"];
+export type EndSession = Schemas["EndSessionSchema"];
+export type SessionSummaryOut = Schemas["SessionSummaryOut"];
+export type SessionStateOut = Schemas["SessionStateOut"];
+export type SessionItemOut = Schemas["SessionItemOut"];
+export type SubmitReview = Schemas["SubmitReviewSchema"];
+export type SubmitReviewOut = Schemas["SubmitReviewOut"];
+export type PreviewOut = Schemas["PreviewOut"];
+export type ReviewLogOut = Schemas["ReviewLogOut"];
+export type StatsSummaryOut = Schemas["StatsSummaryOut"];
+export type PresentationOut = Schemas["PresentationOut"];
+export type ServePresentation = Schemas["ServePresentationSchema"];
+export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
+export type AddAhead = Schemas["AddAheadSchema"];
+export type CreatePlan = Schemas["CreatePlanSchema"];
+export type PlanOut = Schemas["PlanOut"];
+export type PlanScope = Schemas["PlanScopeSchema"];
+export type PlanVersionOut = Schemas["PlanVersionOut"];
+export type StaleResolution = Schemas["StaleResolutionSchema"];
+export type ImportJson = Schemas["ImportJsonSchema"];
+export type ImportReport = Schemas["ImportReportOut"];
+export type CsvImport = Schemas["CsvImportSchema"];
+export type CsvImportReport = Schemas["CsvImportReportOut"];
+
+export interface HealthResponse {
+  status: string;
+  database: string;
+  fsrs_core_version: string;
+  exam_revision_version: string;
+  library_file: string;
+}
+
+export interface ErrorEnvelope {
+  error: {
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+}
+
+export class FsrsCardsApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "FsrsCardsApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface ListNotesOptions {
+  deckId?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface StatsRangeOptions {
+  fromDay?: string;
+  toDay?: string;
+}
+
+export interface FsrsCardsClient {
+  getHealth(): Promise<HealthResponse>;
+
+  listNoteTypes(): Promise<NoteTypeOut[]>;
+
+  listDecks(): Promise<DeckOut[]>;
+  createDeck(body: DeckCreate): Promise<DeckOut>;
+  updateDeck(deckId: string, body: DeckUpdate): Promise<DeckOut>;
+  deleteDeck(deckId: string): Promise<void>;
+
+  listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
+  createNote(body: NoteCreate): Promise<NoteOut>;
+  getNote(noteId: string): Promise<NoteOut>;
+  updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
+  deleteNote(noteId: string): Promise<void>;
+  deleteCardDefinition(cardDefinitionId: string): Promise<void>;
+
+  listTags(): Promise<TagOut[]>;
+
+  listPresets(): Promise<PresetOut[]>;
+  createPreset(body: PresetCreate): Promise<PresetOut>;
+  updatePreset(presetId: string, body: PresetUpdate): Promise<PresetOut>;
+  deletePreset(presetId: string): Promise<void>;
+
+  getSettings(): Promise<SettingsOut>;
+  updateSettings(body: SettingsUpdate): Promise<SettingsOut>;
+
+  listPriorityLabels(): Promise<PriorityLabelOut[]>;
+  savePriorityLabels(body: PriorityLabelsUpdate): Promise<PriorityLabelOut[]>;
+  getCardPriority(cardId: string): Promise<CardPriorityOut>;
+  setCardPriority(cardId: string, body: CardPriorityUpdate): Promise<CardPriorityOut>;
+  getCardRetention(cardId: string): Promise<CardRetentionOut>;
+
+  listGroups(): Promise<GroupOut[]>;
+  createGroup(body: GroupCreate): Promise<GroupOut>;
+  getGroup(groupId: string): Promise<GroupOut>;
+  updateGroup(groupId: string, body: GroupUpdate): Promise<GroupOut>;
+  deleteGroup(groupId: string): Promise<void>;
+  setGroupMembers(groupId: string, body: GroupMembersUpdate): Promise<GroupOut>;
+
+  listWeightProfiles(): Promise<WeightProfileOut[]>;
+  createWeightProfile(body: WeightProfileCreate): Promise<WeightProfileOut>;
+  updateWeightProfile(
+    profileId: string,
+    body: WeightProfileUpdate,
+  ): Promise<WeightProfileOut>;
+  deleteWeightProfile(profileId: string): Promise<void>;
+
+  startSession(body: StartSession): Promise<SessionStateOut>;
+  getActiveSession(): Promise<SessionStateOut | null>;
+  listSessions(limit?: number): Promise<SessionSummaryOut[]>;
+  getSession(sessionId: string): Promise<SessionStateOut>;
+  endSession(sessionId: string, body?: EndSession): Promise<SessionStateOut>;
+  pauseSession(sessionId: string): Promise<SessionStateOut>;
+  resumeSession(sessionId: string): Promise<SessionStateOut>;
+  skipSessionItem(itemId: string): Promise<SessionStateOut>;
+  addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
+
+  submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
+  previewReview(cardId: string): Promise<PreviewOut>;
+  getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
+  getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
+
+  servePresentation(body: ServePresentation): Promise<PresentationOut>;
+  getPresentation(presentationId: string): Promise<PresentationOut>;
+  answerPresentation(
+    presentationId: string,
+    body: AnswerPresentation,
+  ): Promise<PresentationOut>;
+
+  createPlan(body: CreatePlan): Promise<PlanOut>;
+  getLatestPlan(): Promise<PlanOut | null>;
+  listPlanVersions(): Promise<PlanVersionOut[]>;
+  getPlan(planId: string): Promise<PlanOut>;
+  replanPlan(planId: string): Promise<PlanOut>;
+  resolveStale(planId: string, body: StaleResolution): Promise<PlanOut>;
+
+  exportJson(): Promise<Record<string, unknown>>;
+  importJson(payload: Record<string, unknown>): Promise<ImportReport>;
+  exportCsv(options?: { deckId?: string; delimiter?: string }): Promise<string>;
+  importCsv(body: CsvImport): Promise<CsvImportReport>;
+}
+
+export interface ClientOptions {
+  baseUrl?: string;
+  fetch?: typeof fetch;
+}
+
+export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsClient {
+  const baseUrl = options.baseUrl ?? "/api";
+  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+
+  async function call<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!response.ok) {
+      throw await errorFrom(response);
+    }
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  async function callText(path: string): Promise<string> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      headers: { Accept: "text/csv, text/tab-separated-values" },
+    });
+    if (!response.ok) {
+      throw await errorFrom(response);
+    }
+    return response.text();
+  }
+
+  async function errorFrom(response: Response): Promise<FsrsCardsApiError> {
+    let code = "http_error";
+    let message = response.statusText || "Request failed.";
+    let details: unknown;
+    try {
+      const payload = (await response.json()) as ErrorEnvelope;
+      if (payload.error) {
+        code = payload.error.code;
+        message = payload.error.message;
+        details = payload.error.details;
+      }
+    } catch {
+      // Non-JSON error body; keep the status text.
+    }
+    return new FsrsCardsApiError(response.status, code, message, details);
+  }
+
+  function jsonBody(method: string, body: unknown): RequestInit {
+    return {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+  }
+
+  return {
+    getHealth: () => call<HealthResponse>("/health"),
+
+    listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
+
+    listDecks: () => call<DeckOut[]>("/v1/decks"),
+    createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
+    updateDeck: (deckId, body) =>
+      call<DeckOut>(`/v1/decks/${deckId}`, jsonBody("PATCH", body)),
+    deleteDeck: (deckId) =>
+      call<void>(`/v1/decks/${deckId}`, { method: "DELETE" }),
+
+    listNotes: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      if (options.cursor) {
+        params.set("cursor", options.cursor);
+      }
+      const query = params.toString();
+      return call<NotePageOut>(`/v1/notes${query ? `?${query}` : ""}`);
+    },
+    createNote: (body) => call<NoteOut>("/v1/notes", jsonBody("POST", body)),
+    getNote: (noteId) => call<NoteOut>(`/v1/notes/${noteId}`),
+    updateNote: (noteId, body) =>
+      call<NoteOut>(`/v1/notes/${noteId}`, jsonBody("PATCH", body)),
+    deleteNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}`, { method: "DELETE" }),
+    deleteCardDefinition: (cardDefinitionId) =>
+      call<void>(`/v1/card-definitions/${cardDefinitionId}`, { method: "DELETE" }),
+
+    listTags: () => call<TagOut[]>("/v1/tags"),
+
+    listPresets: () => call<PresetOut[]>("/v1/presets"),
+    createPreset: (body) =>
+      call<PresetOut>("/v1/presets", jsonBody("POST", body)),
+    updatePreset: (presetId, body) =>
+      call<PresetOut>(`/v1/presets/${presetId}`, jsonBody("PATCH", body)),
+    deletePreset: (presetId) =>
+      call<void>(`/v1/presets/${presetId}`, { method: "DELETE" }),
+
+    getSettings: () => call<SettingsOut>("/v1/settings"),
+    updateSettings: (body) =>
+      call<SettingsOut>("/v1/settings", jsonBody("PATCH", body)),
+
+    listPriorityLabels: () =>
+      call<PriorityLabelOut[]>("/v1/priority-labels"),
+    savePriorityLabels: (body) =>
+      call<PriorityLabelOut[]>("/v1/priority-labels", jsonBody("PUT", body)),
+    getCardPriority: (cardId) =>
+      call<CardPriorityOut>(`/v1/cards/${cardId}/priority`),
+    setCardPriority: (cardId, body) =>
+      call<CardPriorityOut>(
+        `/v1/cards/${cardId}/priority`,
+        jsonBody("PATCH", body),
+      ),
+    getCardRetention: (cardId) =>
+      call<CardRetentionOut>(`/v1/cards/${cardId}/retention`),
+
+    listGroups: () => call<GroupOut[]>("/v1/groups"),
+    createGroup: (body) => call<GroupOut>("/v1/groups", jsonBody("POST", body)),
+    getGroup: (groupId) => call<GroupOut>(`/v1/groups/${groupId}`),
+    updateGroup: (groupId, body) =>
+      call<GroupOut>(`/v1/groups/${groupId}`, jsonBody("PATCH", body)),
+    deleteGroup: (groupId) =>
+      call<void>(`/v1/groups/${groupId}`, { method: "DELETE" }),
+    setGroupMembers: (groupId, body) =>
+      call<GroupOut>(`/v1/groups/${groupId}/members`, jsonBody("PUT", body)),
+
+    listWeightProfiles: () =>
+      call<WeightProfileOut[]>("/v1/weight-profiles"),
+    createWeightProfile: (body) =>
+      call<WeightProfileOut>("/v1/weight-profiles", jsonBody("POST", body)),
+    updateWeightProfile: (profileId, body) =>
+      call<WeightProfileOut>(
+        `/v1/weight-profiles/${profileId}`,
+        jsonBody("PATCH", body),
+      ),
+    deleteWeightProfile: (profileId) =>
+      call<void>(`/v1/weight-profiles/${profileId}`, { method: "DELETE" }),
+
+    startSession: (body) =>
+      call<SessionStateOut>("/v1/sessions", jsonBody("POST", body)),
+    getActiveSession: () => call<SessionStateOut | null>("/v1/sessions/active"),
+    listSessions: (limit = 20) =>
+      call<SessionSummaryOut[]>(`/v1/sessions?limit=${limit}`),
+    getSession: (sessionId) =>
+      call<SessionStateOut>(`/v1/sessions/${sessionId}`),
+    endSession: (sessionId, body = { reason: "manual" }) =>
+      call<SessionStateOut>(
+        `/v1/sessions/${sessionId}/end`,
+        jsonBody("POST", body),
+      ),
+    pauseSession: (sessionId) =>
+      call<SessionStateOut>(`/v1/sessions/${sessionId}/pause`, {
+        method: "POST",
+      }),
+    resumeSession: (sessionId) =>
+      call<SessionStateOut>(`/v1/sessions/${sessionId}/resume`, {
+        method: "POST",
+      }),
+    skipSessionItem: (itemId) =>
+      call<SessionStateOut>(`/v1/session-items/${itemId}/skip`, {
+        method: "POST",
+      }),
+    addAhead: (sessionId, body) =>
+      call<SessionStateOut>(
+        `/v1/sessions/${sessionId}/ahead`,
+        jsonBody("POST", body),
+      ),
+
+    submitReview: (body) =>
+      call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
+    previewReview: (cardId) =>
+      call<PreviewOut>(`/v1/reviews/preview?card_id=${cardId}`),
+    getCardHistory: (cardId, limit = 50) =>
+      call<ReviewLogOut[]>(`/v1/cards/${cardId}/history?limit=${limit}`),
+    getStatsSummary: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.fromDay) {
+        params.set("from_day", options.fromDay);
+      }
+      if (options.toDay) {
+        params.set("to_day", options.toDay);
+      }
+      const query = params.toString();
+      return call<StatsSummaryOut>(`/v1/stats/summary${query ? `?${query}` : ""}`);
+    },
+
+    servePresentation: (body) =>
+      call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),
+    getPresentation: (presentationId) =>
+      call<PresentationOut>(`/v1/presentations/${presentationId}`),
+    answerPresentation: (presentationId, body) =>
+      call<PresentationOut>(
+        `/v1/presentations/${presentationId}/answer`,
+        jsonBody("POST", body),
+      ),
+
+    createPlan: (body) => call<PlanOut>("/v1/plans", jsonBody("POST", body)),
+    getLatestPlan: () => call<PlanOut | null>("/v1/plans/latest"),
+    listPlanVersions: () => call<PlanVersionOut[]>("/v1/plans"),
+    getPlan: (planId) => call<PlanOut>(`/v1/plans/${planId}`),
+    replanPlan: (planId) =>
+      call<PlanOut>(`/v1/plans/${planId}/replan`, { method: "POST" }),
+    resolveStale: (planId, body) =>
+      call<PlanOut>(
+        `/v1/plans/${planId}/stale-resolution`,
+        jsonBody("POST", body),
+      ),
+
+    exportJson: () => call<Record<string, unknown>>("/v1/export/json"),
+    importJson: (payload) =>
+      call<ImportReport>("/v1/import/json", jsonBody("POST", { payload })),
+    exportCsv: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      params.set("delimiter", options.delimiter ?? ",");
+      return callText(`/v1/export/csv?${params.toString()}`);
+    },
+    importCsv: (body) =>
+      call<CsvImportReport>("/v1/import/csv", jsonBody("POST", body)),
+  };
+}

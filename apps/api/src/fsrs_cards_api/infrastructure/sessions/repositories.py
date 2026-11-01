@@ -1,0 +1,245 @@
+"""SQL repositories for review sessions and session items."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from datetime import datetime
+from typing import Any, cast
+from uuid import UUID
+
+from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
+from fsrs_core.kernel.study_day import StudyDay
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
+    describe,
+    mentions_constraint,
+    unique_conflict_columns,
+)
+from fsrs_cards_api.modules.sessions.errors import SessionConflict
+from fsrs_cards_api.modules.sessions.models import (
+    ReviewSession,
+    SessionCounts,
+    SessionItem,
+)
+
+from .mappers import item_from_row, item_to_values, session_from_row, session_to_values
+from .models import review_session_items, review_sessions
+
+
+def _execute_update(session: Session, statement: Any) -> int:
+    result = session.execute(statement)
+    return int(cast(CursorResult[Any], result).rowcount)
+
+
+class SqlSessionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, user_id: UserId, session_id: UUID) -> ReviewSession | None:
+        row = self._session.execute(
+            select(review_sessions).where(
+                review_sessions.c.user_id == user_id,
+                review_sessions.c.session_id == session_id,
+            )
+        ).mappings().first()
+        return session_from_row(row) if row is not None else None
+
+    def get_active(self, user_id: UserId) -> ReviewSession | None:
+        row = self._session.execute(
+            select(review_sessions).where(
+                review_sessions.c.user_id == user_id,
+                review_sessions.c.status == "active",
+            )
+        ).mappings().first()
+        return session_from_row(row) if row is not None else None
+
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        limit: int,
+    ) -> Sequence[ReviewSession]:
+        if limit <= 0:
+            return ()
+        rows = self._session.execute(
+            select(review_sessions)
+            .where(review_sessions.c.user_id == user_id)
+            .order_by(review_sessions.c.created_at.desc())
+            .limit(limit)
+        ).mappings()
+        return tuple(session_from_row(row) for row in rows)
+
+    def add(self, user_id: UserId, session: ReviewSession) -> None:
+        if session.user_id != user_id:
+            raise SessionConflict("session does not belong to this user")
+        try:
+            self._session.execute(
+                insert(review_sessions).values(**session_to_values(session))
+            )
+        except IntegrityError as exc:
+            columns = unique_conflict_columns(exc)
+            if (
+                (columns and "review_sessions.user_id" in columns)
+                or mentions_constraint(exc, "uq_review_sessions_active_user")
+            ):
+                raise SessionConflict("another session is already active") from exc
+            raise SessionConflict(describe(exc)) from exc
+
+    def save(self, user_id: UserId, session: ReviewSession) -> None:
+        if session.user_id != user_id:
+            raise SessionConflict("session does not belong to this user")
+        self._session.execute(
+            update(review_sessions)
+            .where(
+                review_sessions.c.user_id == user_id,
+                review_sessions.c.session_id == session.id,
+            )
+            .values(**session_to_values(session))
+        )
+
+
+class SqlSessionItemRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_session(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+    ) -> Sequence[SessionItem]:
+        rows = self._session.execute(
+            select(review_session_items)
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+            )
+            .order_by(review_session_items.c.ordinal)
+        ).mappings()
+        return tuple(item_from_row(row) for row in rows)
+
+    def get(self, user_id: UserId, item_id: UUID) -> SessionItem | None:
+        row = self._session.execute(
+            select(review_session_items).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.item_id == item_id,
+            )
+        ).mappings().first()
+        return item_from_row(row) if row is not None else None
+
+    def find_for_card(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        card_id: CardId,
+    ) -> SessionItem | None:
+        row = self._session.execute(
+            select(review_session_items).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+                review_session_items.c.card_id == card_id,
+            )
+        ).mappings().first()
+        return item_from_row(row) if row is not None else None
+
+    def add_many(self, user_id: UserId, items: Sequence[SessionItem]) -> None:
+        for item in items:
+            if item.user_id != user_id:
+                raise SessionConflict("session item does not belong to this user")
+            try:
+                self._session.execute(
+                    insert(review_session_items).values(**item_to_values(item))
+                )
+            except IntegrityError as exc:
+                raise SessionConflict(describe(exc)) from exc
+
+    def mark_reviewed(
+        self,
+        user_id: UserId,
+        item_id: UUID,
+        *,
+        log_id: ReviewLogId,
+        reviewed_at: datetime,
+    ) -> bool:
+        updated = _execute_update(
+            self._session,
+            update(review_session_items)
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.item_id == item_id,
+                review_session_items.c.status == "planned",
+            )
+            .values(
+                status="reviewed",
+                log_id=log_id,
+                reviewed_at=reviewed_at,
+                updated_at=reviewed_at,
+            ),
+        )
+        return updated == 1
+
+    def mark_skipped(
+        self,
+        user_id: UserId,
+        item_id: UUID,
+        *,
+        updated_at: datetime,
+    ) -> bool:
+        updated = _execute_update(
+            self._session,
+            update(review_session_items)
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.item_id == item_id,
+                review_session_items.c.status == "planned",
+            )
+            .values(status="skipped", updated_at=updated_at),
+        )
+        return updated == 1
+
+    def counts(self, user_id: UserId, session_id: UUID) -> SessionCounts:
+        rows = self._session.execute(
+            select(review_session_items.c.status, func.count())
+            .where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+            )
+            .group_by(review_session_items.c.status)
+        ).all()
+        counts = {status: int(total) for status, total in rows}
+        return SessionCounts(
+            planned=counts.get("planned", 0),
+            reviewed=counts.get("reviewed", 0),
+            skipped=counts.get("skipped", 0),
+        )
+
+    def breakdown(
+        self,
+        user_id: UserId,
+        *,
+        from_day: StudyDay,
+        to_day: StudyDay,
+        source_kinds: Collection[str] | None = None,
+    ) -> Mapping[str, int]:
+        conditions = [
+            review_session_items.c.user_id == user_id,
+            review_session_items.c.status == "reviewed",
+            review_session_items.c.study_day >= from_day.value,
+            review_session_items.c.study_day <= to_day.value,
+        ]
+        if source_kinds is not None:
+            conditions.append(
+                review_session_items.c.source_kind.in_(list(source_kinds))
+            )
+        rows = self._session.execute(
+            select(
+                review_session_items.c.source_kind,
+                func.count(),
+            )
+            .where(*conditions)
+            .group_by(review_session_items.c.source_kind)
+        ).all()
+        return {kind: int(total) for kind, total in rows}

@@ -1,0 +1,185 @@
+"""Composition root for the FSRS Cards API."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from fsrs_core.adapters.fsrs.engine import PyFsrsEngine
+from fsrs_core.kernel.clock import Clock, SystemClock
+from fsrs_core.kernel.ids import UserId
+from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
+from sqlalchemy import Engine, make_url
+from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.infrastructure.content.unit_of_work import (
+    SqlContentUnitOfWorkFactory,
+)
+from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+from fsrs_cards_api.infrastructure.database.session import create_session_factory
+from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
+    SqlUnitOfWorkFactory,
+)
+from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
+from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
+from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
+from fsrs_cards_api.infrastructure.reviews.unit_of_work import (
+    SqlPresentationUnitOfWorkFactory,
+)
+from fsrs_cards_api.infrastructure.sessions.unit_of_work import (
+    SqlSessionReviewFactory,
+    SqlSessionUnitOfWorkFactory,
+)
+from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.import_export.service import TransferService
+from fsrs_cards_api.modules.planning.service import PlanningService
+from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
+from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
+from fsrs_cards_api.modules.sessions.service import SessionService
+
+DEFAULT_LIBRARY_PATH = "data/library.sqlite"
+DEFAULT_DATABASE_URL = "sqlite+pysqlite:///data/library.sqlite"
+
+
+def default_database_url() -> str:
+    """Build an absolute SQLite URL so Windows drive letters and backslashes are safe."""
+    library_path = Path(os.environ.get("LIBRARY_PATH", DEFAULT_LIBRARY_PATH)).expanduser().resolve()
+    library_path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite+pysqlite:///{library_path.as_posix()}"
+
+
+def _ensure_sqlite_parent(url: str) -> None:
+    parsed = make_url(url)
+    if parsed.get_backend_name() != "sqlite":
+        return
+    database = parsed.database
+    if not database or database == ":memory:":
+        return
+    Path(database).expanduser().parent.mkdir(parents=True, exist_ok=True)
+
+
+@dataclass
+class AppContext:
+    """Everything the HTTP layer needs, assembled once at startup."""
+
+    environment: str
+    database_url: str
+    library_file: str | None
+    db_engine: Engine
+    session_factory: sessionmaker[Session]
+    clock: Clock
+    uow_factory: UnitOfWorkFactory
+    content_service: ContentService
+    session_service: SessionService
+    review_service: ReviewSubmissionService
+    presentation_service: PresentationService
+    planning_service: PlanningService
+    transfer_service: TransferService
+    auth_mode: str
+    cors_origins: tuple[str, ...]
+    _local_user_id: UserId | None = field(default=None, init=False, repr=False)
+
+    @property
+    def dev_auth_enabled(self) -> bool:
+        return self.environment == "development"
+
+    def local_profile_id(self) -> UserId:
+        """Resolve (and lazily create) the single local profile.
+
+        Later modules call this once per request or service construction and
+        scope every repository call by the returned ID.
+        """
+        if self._local_user_id is None:
+            self._local_user_id = ensure_local_profile(
+                self.session_factory,
+                now=self.clock.now_utc(),
+            )
+        return self._local_user_id
+
+    def dispose(self) -> None:
+        self.db_engine.dispose()
+
+
+def create_app_context(
+    database_url: str | None = None,
+    *,
+    environment: str | None = None,
+    clock: Clock | None = None,
+    auth_mode: str | None = None,
+    cors_origins: tuple[str, ...] | None = None,
+) -> AppContext:
+    url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
+    _ensure_sqlite_parent(url)
+    env = environment or os.environ.get("APP_ENV", "development")
+    mode = auth_mode or os.environ.get("AUTH_MODE", "local")
+    if mode not in ("local", "bearer"):
+        raise ValueError("AUTH_MODE must be 'local' or 'bearer'")
+    origins = cors_origins
+    if origins is None:
+        origins = tuple(
+            origin.strip()
+            for origin in os.environ.get("CORS_ORIGINS", "").split(",")
+            if origin.strip()
+        )
+    engine = create_db_engine(url)
+    parsed = make_url(url)
+    library_file = parsed.database if parsed.get_backend_name() == "sqlite" else None
+    session_factory = create_session_factory(engine)
+    app_clock = clock or SystemClock()
+    fsrs_uow_factory = SqlUnitOfWorkFactory(session_factory)
+    content_service = ContentService(
+        SqlContentUnitOfWorkFactory(session_factory),
+        app_clock,
+    )
+    session_uow_factory = SqlSessionUnitOfWorkFactory(session_factory)
+    session_service = SessionService(
+        session_uow_factory,
+        content_service,
+        app_clock,
+    )
+    presentation_service = PresentationService(
+        SqlPresentationUnitOfWorkFactory(session_factory),
+        session_uow_factory,
+        content_service,
+        app_clock,
+    )
+    planning_service = PlanningService(
+        SqlPlanningReader(session_factory, fsrs_uow_factory, content_service),
+        SqlPlanRepository(session_factory),
+        content_service,
+        app_clock,
+    )
+    transfer_service = TransferService(
+        session_factory,
+        content_service,
+        app_clock,
+    )
+    review_service = ReviewSubmissionService(
+        fsrs_unit_of_work=fsrs_uow_factory,
+        session_unit_of_work=session_uow_factory,
+        session_review_factory=SqlSessionReviewFactory(session_factory),
+        engine=PyFsrsEngine(),
+        content=content_service,
+        sessions=session_service,
+        presentations=presentation_service,
+        clock=app_clock,
+        staleness=planning_service,
+    )
+    return AppContext(
+        environment=env,
+        database_url=url,
+        library_file=library_file,
+        db_engine=engine,
+        session_factory=session_factory,
+        clock=app_clock,
+        uow_factory=fsrs_uow_factory,
+        content_service=content_service,
+        session_service=session_service,
+        review_service=review_service,
+        presentation_service=presentation_service,
+        planning_service=planning_service,
+        transfer_service=transfer_service,
+        auth_mode=mode,
+        cors_origins=origins,
+    )

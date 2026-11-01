@@ -1,0 +1,19 @@
+.bar {
+  height: 22px;
+  flex: 0 0 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px;
+  color: var(--status-text);
+  background: var(--status-bg);
+  font-size: 12px;
+}
+
+.item {
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}

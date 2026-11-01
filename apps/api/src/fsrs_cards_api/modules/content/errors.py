@@ -1,0 +1,97 @@
+"""Content domain errors.
+
+They map to the API error envelope in ``shared/errors.py``. Storage and ORM
+exceptions never escape the adapters.
+"""
+
+from __future__ import annotations
+
+
+class ContentError(Exception):
+    """Base class for content-module failures."""
+
+
+class NoteTypeNotFound(ContentError, LookupError):
+    def __init__(self, key: str) -> None:
+        super().__init__(f"Note type not found: {key}")
+        self.key = key
+
+
+class DeckNotFound(ContentError, LookupError):
+    def __init__(self, deck_id: object) -> None:
+        super().__init__(f"Deck not found: {deck_id}")
+        self.deck_id = deck_id
+
+
+class NoteNotFound(ContentError, LookupError):
+    def __init__(self, note_id: object) -> None:
+        super().__init__(f"Note not found: {note_id}")
+        self.note_id = note_id
+
+
+class CardDefinitionNotFound(ContentError, LookupError):
+    def __init__(self, card_definition_id: object) -> None:
+        super().__init__(f"Card not found: {card_definition_id}")
+        self.card_definition_id = card_definition_id
+
+
+class GroupNotFound(ContentError, LookupError):
+    def __init__(self, group_id: object) -> None:
+        super().__init__(f"Group not found: {group_id}")
+        self.group_id = group_id
+
+
+class WeightProfileNotFound(ContentError, LookupError):
+    def __init__(self, profile_id: object) -> None:
+        super().__init__(f"Weight profile not found: {profile_id}")
+        self.profile_id = profile_id
+
+
+class InvalidNote(ContentError, ValueError):
+    """Note fields or options violate the note type."""
+
+
+class InvalidDeck(ContentError, ValueError):
+    """Deck name, parent, or retention value is invalid."""
+
+
+class DeckHasChildren(ContentError, ValueError):
+    def __init__(self, deck_id: object) -> None:
+        super().__init__(f"Deck {deck_id} still has subdecks")
+
+
+class DeckHasNotes(ContentError, ValueError):
+    def __init__(self, deck_id: object) -> None:
+        super().__init__(f"Deck {deck_id} still has notes")
+
+
+class PresetReferencedByDeck(ContentError, ValueError):
+    def __init__(self, preset_id: object) -> None:
+        super().__init__(f"Preset {preset_id} is selected by a deck")
+        self.preset_id = preset_id
+
+
+class DuplicateName(ContentError, ValueError):
+    def __init__(self, kind: str, name: str) -> None:
+        super().__init__(f"A {kind} named {name!r} already exists")
+
+
+class InvalidPriority(ContentError, ValueError):
+    def __init__(self, priority: int) -> None:
+        super().__init__(f"Priority must be between 1 and 5, got {priority}")
+        self.priority = priority
+
+
+class InvalidPriorityLabels(ContentError, ValueError):
+    """Priority labels must cover exactly the five priority values."""
+
+    def __init__(self) -> None:
+        super().__init__("Priority labels must provide exactly one label for each of 1..5")
+
+
+class InvalidGroup(ContentError, ValueError):
+    """Group kind, filter JSON, or members are invalid."""
+
+
+class InvalidWeightProfile(ContentError, ValueError):
+    """Weight profile name or weights are invalid."""
