@@ -156,6 +156,16 @@ class CardDefinitionRepository(Protocol):
         card_ids: Collection[CardId],
     ) -> Mapping[CardId, UUID]: ...
 
+    def deck_state_counts(
+        self,
+        user_id: UserId,
+        *,
+        now_utc: datetime,
+    ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
+        """Own per-deck (new, learning/relearning, due review, total, mature,
+        young) counts. Mature means review stability of at least 21 days."""
+        ...
+
     def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None: ...
 
     def find_active_by_fsrs_card(

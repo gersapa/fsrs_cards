@@ -6,6 +6,7 @@ import {
   canMoveDeck,
   canPlaceDeck,
   isDeckInSubtree,
+  rollUpDeckCounts,
 } from "../src/shell/deckTreeBuilder";
 
 function deck(
@@ -100,5 +101,51 @@ describe("deck moves", () => {
     expect(canPlaceDeck(root, "root", byId)).toBe(false);
     expect(canPlaceDeck(root, "child", byId)).toBe(false);
     expect(canPlaceDeck(root, "grandchild", byId)).toBe(false);
+  });
+});
+
+describe("rollUpDeckCounts", () => {
+  it("sums own counts into every ancestor and defaults to zero", () => {
+    const tree = buildDeckTree([
+      deck("root", "Root"),
+      deck("child", "Child", "root"),
+      deck("grandchild", "Grandchild", "child"),
+    ]);
+    const counts = rollUpDeckCounts(
+      tree,
+      new Map([
+        ["root", { new: 1, learn: 2, due: 3, total: 10, mature: 4, young: 5 }],
+        ["child", { new: 4, learn: 5, due: 6, total: 20, mature: 7, young: 8 }],
+        [
+          "grandchild",
+          { new: 7, learn: 8, due: 9, total: 30, mature: 10, young: 11 },
+        ],
+      ]),
+    );
+
+    expect(counts.get("grandchild")).toEqual({
+      new: 7,
+      learn: 8,
+      due: 9,
+      total: 30,
+      mature: 10,
+      young: 11,
+    });
+    expect(counts.get("child")).toEqual({
+      new: 11,
+      learn: 13,
+      due: 15,
+      total: 50,
+      mature: 17,
+      young: 19,
+    });
+    expect(counts.get("root")).toEqual({
+      new: 12,
+      learn: 15,
+      due: 18,
+      total: 60,
+      mature: 21,
+      young: 24,
+    });
   });
 });

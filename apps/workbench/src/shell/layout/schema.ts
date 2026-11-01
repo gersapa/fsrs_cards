@@ -1,11 +1,25 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 3 as const;
+export const LAYOUT_VERSION = 4 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 260;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
 export const MIN_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 600;
+
+export const deckColumnsSchema = z.strictObject({
+  new: z.boolean(),
+  learn: z.boolean(),
+  due: z.boolean(),
+});
+
+export type DeckColumns = z.infer<typeof deckColumnsSchema>;
+
+export const DEFAULT_DECK_COLUMNS: DeckColumns = {
+  new: true,
+  learn: true,
+  due: true,
+};
 
 export function clampSidebarWidth(width: number): number {
   if (!Number.isFinite(width)) {
@@ -73,6 +87,12 @@ const plannerPanelConfigSchema = z.strictObject({
 
 const transferPanelConfigSchema = z.strictObject({
   kind: z.literal("transfer").optional(),
+  deckId: z.string().uuid().nullable().optional(),
+});
+
+const deckSummaryPanelConfigSchema = z.strictObject({
+  kind: z.literal("deck-summary").optional(),
+  deckId: z.string().uuid().nullable().optional(),
 });
 
 const panelBase = {
@@ -131,6 +151,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     type: z.literal("transfer"),
     config: transferPanelConfigSchema,
   }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("deck-summary"),
+    config: deckSummaryPanelConfigSchema,
+  }),
 ]);
 
 export type PanelInstance = z.infer<typeof panelInstanceSchema>;
@@ -147,6 +172,7 @@ export const layoutSchema = z.strictObject({
     sidebarWidth: sidebarWidthSchema,
     secondarySidebarOpen: z.boolean(),
     secondarySidebarWidth: sidebarWidthSchema,
+    deckColumns: deckColumnsSchema,
   }),
 });
 

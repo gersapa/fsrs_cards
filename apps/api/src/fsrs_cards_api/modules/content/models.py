@@ -108,6 +108,17 @@ class Deck:
 
 
 @dataclass(frozen=True, slots=True)
+class DeckCounts:
+    deck_id: UUID
+    new: int
+    learn: int
+    due: int
+    total: int
+    mature: int
+    young: int
+
+
+@dataclass(frozen=True, slots=True)
 class NoteOption:
     id: UUID
     user_id: UserId

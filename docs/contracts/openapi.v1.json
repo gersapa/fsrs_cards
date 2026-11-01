@@ -694,6 +694,50 @@
         "title": "CsvRowErrorOut",
         "type": "object"
       },
+      "DeckCountsOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "due": {
+            "title": "Due",
+            "type": "integer"
+          },
+          "learn": {
+            "title": "Learn",
+            "type": "integer"
+          },
+          "mature": {
+            "title": "Mature",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "young": {
+            "title": "Young",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deck_id",
+          "new",
+          "learn",
+          "due",
+          "total",
+          "mature",
+          "young"
+        ],
+        "title": "DeckCountsOut",
+        "type": "object"
+      },
       "DeckCreateSchema": {
         "properties": {
           "name": {
@@ -4647,6 +4691,36 @@
           }
         ],
         "summary": "Create Deck",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/decks/counts": {
+      "get": {
+        "operationId": "deck_counts_v1_decks_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeckCountsOut"
+                  },
+                  "title": "Response Deck Counts V1 Decks Counts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Deck Counts",
         "tags": [
           "content"
         ]

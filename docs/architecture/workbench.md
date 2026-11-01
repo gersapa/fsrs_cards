@@ -110,6 +110,12 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `library.changed` — an import or library refresh changed content; panels and the deck
   tree refresh.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.
+- `deck.selected` — a deck row was selected; the Notes panel filters to it and the shell
+  focuses or opens Notes.
+- `deck.summaryRequested` — a deck row was double-clicked; the shell focuses or opens its
+  Deck Summary panel.
+- `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
+  Import / Export with that deck preselected.
 - `session.queue.updated` — remaining counts or coverage changed.
 - `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
   consumers react.
@@ -120,13 +126,14 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 ## Layout persistence
 
-- Strict Zod schema at `src/shell/layout/schema.ts`, version 3.
-- `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen, sidebarWidth, secondarySidebarOpen, secondarySidebarWidth } }`.
+- Strict Zod schema at `src/shell/layout/schema.ts`, version 4.
+- `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen, sidebarWidth, secondarySidebarOpen, secondarySidebarWidth, deckColumns } }`.
 - `dockview` is the serialized Dockview tree; all other fields are validated.
 - Unknown versions, unknown panel types, unknown fields, and malformed JSON fall back to
   `defaultLayout()`.
 - Migrations are pure functions applied version by version. Version 1 → 2 adds the
-  primary sidebar width; version 2 → 3 adds the secondary sidebar open state and width.
+  primary sidebar width; version 2 → 3 adds the secondary sidebar open state and width;
+  version 3 → 4 adds the deck-browser column visibility preference.
   A schema change requires a migration and a stored-fixture test.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.
@@ -138,13 +145,25 @@ land. Event payloads carry IDs; panels fetch through their services.
   v1 has Home, Library, Decks, Review, Statistics, and Planner. Clicking an icon opens or
   switches the contextual sidebar to that area; clicking the already-active icon while the
   sidebar is open closes it. Selecting an activity also focuses or opens its dockview
-  panel; the close click only hides the sidebar.
-- Decks activity: the sidebar renders a nested deck/subdeck tree from `listDecks`. Parent
-  rows are disclosure buttons with `aria-expanded`; leaves render without a chevron. Deck
-  labels are 120% size and top-level labels are bold. The section header's ⋯ menu has an
-  “Organize deck” toggle (off by default); only then are rows draggable, insertion lines
-  between rows and the “Top level” drop zone shown. Drop onto a deck to nest it, onto an
-  insertion line to reorder it between siblings, or onto Top level to move it out;
+  panel; the close click only hides the sidebar. A divider-separated Notes shortcut below
+  the activities always focuses or opens the Notes pane without changing the activity.
+- Decks activity: the sidebar renders an Anki-style table (Deck | New | Learn | Due) over
+  the deck hierarchy from `listDecks` plus per-deck own counts from `GET /v1/decks/counts`.
+  Counts roll up through every descendant and are colored (New accent, Learn warning, Due
+  success). Parent rows have a `+`/`−` disclosure button; leaves render a spacer. Deck
+  labels are 120% size, first-level labels are bold, and indentation shows depth. Clicking
+  a deck name selects it (dark row highlight, first-level ancestor highlighted) and emits
+  `deck.selected`; the shell focuses or opens Notes filtered to that deck. The selected
+  row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
+  deck; Options toggles the New/Learn/Due columns (`deckColumns` in the layout).
+  Double-clicking a deck name opens or focuses its Deck Summary panel (counts rolled up
+  through the subtree, maturity from review stability, and a Study Now action that starts
+  a normal session and focuses Review). The
+  section header's ⋯ menu has New deck first (a Create Deck dialog whose input suggests
+  the selected deck's `path::` placeholder; Tab or ArrowLeft accepts it) and then an
+  “Organize deck” toggle (off by default). Only organize mode makes rows draggable, shows
+  insertion lines between rows and the “Top level” drop zone. Drop onto a deck to nest it,
+  onto an insertion line to reorder it between siblings, or onto Top level to move it out;
   self/descendant moves are rejected, and the tree plus the Notes deck paths refresh via
   `decks.changed`. Opening Decks does not open a dockview panel.
 - Contextual sidebar: resizable from 200px to 600px (default 260px), content follows the

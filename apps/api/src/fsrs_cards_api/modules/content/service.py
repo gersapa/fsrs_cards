@@ -55,6 +55,7 @@ from .models import (
     CardView,
     CreateNoteCommand,
     Deck,
+    DeckCounts,
     Group,
     GroupKind,
     Note,
@@ -180,6 +181,26 @@ class ContentService:
     def list_decks(self, user_id: UserId) -> Sequence[Deck]:
         with self._uow() as uow:
             return tuple(uow.decks.list_for_user(user_id))
+
+    def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            rows = uow.card_definitions.deck_state_counts(
+                user_id,
+                now_utc=now,
+            )
+        return tuple(
+            DeckCounts(
+                deck_id=deck_id,
+                new=new,
+                learn=learn,
+                due=due,
+                total=total,
+                mature=mature,
+                young=young,
+            )
+            for deck_id, new, learn, due, total, mature, young in rows
+        )
 
     def create_deck(
         self,

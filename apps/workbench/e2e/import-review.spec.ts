@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const API = "http://127.0.0.1:8000";
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("imported CSV questions refresh the library and can be reviewed", async ({
   page,

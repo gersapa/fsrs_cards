@@ -139,3 +139,128 @@
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 100%);
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.modalClose {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.modalClose:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.modalLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.modalInput {
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.modalInput:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.modalInput::placeholder {
+  color: var(--text-muted);
+  font-style: italic;
+  opacity: 1;
+}
+
+.modalError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.modalActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.modalPrimary,
+.modalButton {
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.modalPrimary {
+  color: var(--status-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.modalPrimary:hover:not(:disabled) {
+  background: var(--focus);
+}
+
+.modalButton:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.modalPrimary:disabled,
+.modalButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

@@ -66,6 +66,7 @@ export function PlannerPanel({ instance }: PanelProps) {
   const [message, setMessage] = useState<string | null>(null);
 
   const lastEditedRef = useRef<WindowSelector>("start");
+  const userEditedRef = useRef(false);
   const targetLocalRef = useRef(targetLocal);
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewGenerationRef = useRef(0);
@@ -98,6 +99,11 @@ export function PlannerPanel({ instance }: PanelProps) {
       return;
     }
     initialPreviewStartedRef.current = true;
+    // Do not let a late settings load clobber a selector the user has already
+    // typed; their own edit scheduled the preview request.
+    if (userEditedRef.current) {
+      return;
+    }
     const generation = invalidatePreview();
     scheduleWindow({ targetLocal: targetLocalRef.current }, generation, 0);
     // The initial request deliberately sends no selector; the backend derives
@@ -178,6 +184,7 @@ export function PlannerPanel({ instance }: PanelProps) {
   function changeStartDay(value: string) {
     setStartDay(value);
     lastEditedRef.current = "start";
+    userEditedRef.current = true;
     const generation = invalidatePreview();
     if (value !== "") {
       scheduleWindow(
@@ -190,6 +197,7 @@ export function PlannerPanel({ instance }: PanelProps) {
   function changeAvailableDays(value: string) {
     setAvailableDays(value);
     lastEditedRef.current = "days";
+    userEditedRef.current = true;
     const generation = invalidatePreview();
     const days = parseDays(value);
     if (days !== null) {
@@ -203,6 +211,7 @@ export function PlannerPanel({ instance }: PanelProps) {
   function changeTargetLocal(value: string) {
     targetLocalRef.current = value;
     setTargetLocal(value);
+    userEditedRef.current = true;
     const generation = invalidatePreview();
     const days = parseDays(availableDays);
     if (lastEditedRef.current === "days" && days !== null) {

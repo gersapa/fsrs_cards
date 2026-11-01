@@ -38,10 +38,12 @@ export function ActivityBar({
   active,
   sidebarOpen,
   onSelect,
+  onOpenNotes,
 }: {
   active: ActivityId;
   sidebarOpen: boolean;
   onSelect: (activity: ActivityId) => void;
+  onOpenNotes: () => void;
 }) {
   return (
     <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
@@ -74,6 +76,25 @@ export function ActivityBar({
           </button>
         );
       })}
+      <span className={styles.divider} aria-hidden="true" />
+      <button
+        type="button"
+        className={styles.item}
+        aria-label="Notes"
+        title="Open the Notes pane"
+        data-testid="notes-shortcut"
+        onClick={onOpenNotes}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 3h9l4 4v14H6V3Zm8 1.5V8h3.5M9 12h6M9 15h6M9 18h4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
     </nav>
   );
 }

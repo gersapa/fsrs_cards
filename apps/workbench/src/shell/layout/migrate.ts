@@ -1,8 +1,10 @@
 import {
+  DEFAULT_DECK_COLUMNS,
   DEFAULT_SECONDARY_SIDEBAR_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
   layoutSchema,
+  type DeckColumns,
   type Layout,
 } from "./schema";
 
@@ -24,6 +26,7 @@ export function defaultLayout(): Layout {
       sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
       secondarySidebarOpen: false,
       secondarySidebarWidth: DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+      deckColumns: { ...DEFAULT_DECK_COLUMNS } satisfies DeckColumns,
     },
   };
 }
@@ -32,6 +35,7 @@ export function defaultLayout(): Layout {
  * Pure layout migration:
  *   v1 → v2 adds the resizable primary sidebar width
  *   v2 → v3 adds the secondary sidebar state and width
+ *   v3 → v4 adds the deck column visibility preference
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -63,11 +67,26 @@ export function migrateLayout(raw: unknown): Layout | null {
     }
     candidate = {
       ...candidate,
-      version: LAYOUT_VERSION,
+      version: 3,
       shell: {
         ...(shell as Record<string, unknown>),
         secondarySidebarOpen: false,
         secondarySidebarWidth: DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+      },
+    };
+  }
+
+  if (candidate.version === 3) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    candidate = {
+      ...candidate,
+      version: LAYOUT_VERSION,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        deckColumns: { ...DEFAULT_DECK_COLUMNS },
       },
     };
   }

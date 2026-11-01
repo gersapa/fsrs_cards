@@ -1,11 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
 test("the workbench shell loads and reaches the API", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("activity-bar")).toBeVisible();
   await expect(page.getByText("FSRS Cards", { exact: false }).first()).toBeVisible();
   await expect(page.getByTestId("welcome-panel")).toBeVisible();
   await expect(page.getByText("API connected")).toBeVisible();
+});
+
+test("the fixed sidebar Notes shortcut opens the notes pane", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
 test("the layout survives a reload and can be reset", async ({ page }) => {
@@ -107,7 +115,7 @@ test("the decks activity shows a collapsible deck tree", async ({
   page,
   request,
 }) => {
-  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const deckListResponse = await request.get(`${API}/v1/decks`);
   expect(deckListResponse.ok()).toBeTruthy();
   const deckList = (await deckListResponse.json()) as Array<{
     preset_id: string;
@@ -118,12 +126,12 @@ test("the decks activity shows a collapsible deck tree", async ({
   const suffix = Date.now();
   const parentName = `Tree parent ${suffix}`;
   const childName = `Tree child ${suffix}`;
-  const parentResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const parentResponse = await request.post(`${API}/v1/decks`, {
     data: { name: parentName, preset_id: presetId },
   });
   expect(parentResponse.ok()).toBeTruthy();
   const parent = (await parentResponse.json()) as { deck_id: string };
-  const childResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const childResponse = await request.post(`${API}/v1/decks`, {
     data: { name: childName, preset_id: presetId, parent_id: parent.deck_id },
   });
   expect(childResponse.ok()).toBeTruthy();
@@ -139,15 +147,24 @@ test("the decks activity shows a collapsible deck tree", async ({
     exact: true,
   });
   await expect(parentButton).toBeVisible();
-  await expect(parentButton).toHaveAttribute("aria-expanded", "false");
+  const disclosure = sidebar.getByRole("button", {
+    name: `Expand ${parentName}`,
+  });
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
   await expect(sidebar.getByText(childName)).toHaveCount(0);
 
-  await parentButton.click();
-  await expect(parentButton).toHaveAttribute("aria-expanded", "true");
+  await disclosure.click();
+  await expect(
+    sidebar.getByRole("button", { name: `Collapse ${parentName}` }),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(sidebar.getByText(childName)).toBeVisible();
 
-  await parentButton.click();
-  await expect(parentButton).toHaveAttribute("aria-expanded", "false");
+  await sidebar
+    .getByRole("button", { name: `Collapse ${parentName}` })
+    .click();
+  await expect(
+    sidebar.getByRole("button", { name: `Expand ${parentName}` }),
+  ).toHaveAttribute("aria-expanded", "false");
   await expect(sidebar.getByText(childName)).toHaveCount(0);
 });
 
@@ -168,10 +185,10 @@ test("the new deck input creates a subdeck path", async ({ page }) => {
   const sidebar = page.getByTestId("contextual-sidebar");
   const rootButton = sidebar.getByRole("button", { name: root, exact: true });
   await expect(rootButton).toBeVisible();
-  await rootButton.click();
+  await sidebar.getByRole("button", { name: `Expand ${root}` }).click();
   const stepButton = sidebar.getByRole("button", { name: "Step1", exact: true });
   await expect(stepButton).toBeVisible();
-  await stepButton.click();
+  await sidebar.getByRole("button", { name: "Expand Step1" }).click();
   await expect(sidebar.getByText("Cardiology")).toBeVisible();
 });
 
@@ -179,7 +196,7 @@ test("decks can be dragged into and out of another deck", async ({
   page,
   request,
 }) => {
-  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const deckListResponse = await request.get(`${API}/v1/decks`);
   expect(deckListResponse.ok()).toBeTruthy();
   const deckList = (await deckListResponse.json()) as Array<{
     preset_id: string;
@@ -190,11 +207,11 @@ test("decks can be dragged into and out of another deck", async ({
   const suffix = Date.now();
   const parentName = `Drag parent ${suffix}`;
   const childName = `Drag child ${suffix}`;
-  const parentResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const parentResponse = await request.post(`${API}/v1/decks`, {
     data: { name: parentName, preset_id: presetId },
   });
   expect(parentResponse.ok()).toBeTruthy();
-  const childResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const childResponse = await request.post(`${API}/v1/decks`, {
     data: { name: childName, preset_id: presetId },
   });
   expect(childResponse.ok()).toBeTruthy();
@@ -216,16 +233,20 @@ test("decks can be dragged into and out of another deck", async ({
 
   await childRow.dragTo(parentRow);
   await expect(
-    sidebar.getByRole("button", { name: parentName, exact: true }),
+    sidebar.getByRole("button", { name: `Collapse ${parentName}` }),
   ).toHaveAttribute("aria-expanded", "true");
   await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
 
   await sidebar
     .getByText(childName, { exact: true })
     .dragTo(page.getByTestId("deck-root-drop"));
+  const movedChild = sidebar.locator("[data-deck-row]").filter({
+    has: page.getByRole("button", { name: childName, exact: true }),
+  });
+  await expect(movedChild).toHaveAttribute("data-deck-depth", "0");
   await expect(
     sidebar.getByRole("button", { name: parentName, exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
 });
 
@@ -233,7 +254,7 @@ test("decks can be reordered between siblings in organize mode", async ({
   page,
   request,
 }) => {
-  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const deckListResponse = await request.get(`${API}/v1/decks`);
   expect(deckListResponse.ok()).toBeTruthy();
   const deckList = (await deckListResponse.json()) as Array<{
     preset_id: string;
@@ -249,7 +270,7 @@ test("decks can be reordered between siblings in organize mode", async ({
   ];
   const created: Array<{ deck_id: string }> = [];
   for (const name of names) {
-    const response = await request.post("http://127.0.0.1:8000/v1/decks", {
+    const response = await request.post(`${API}/v1/decks`, {
       data: { name, preset_id: presetId },
     });
     expect(response.ok()).toBeTruthy();
@@ -271,19 +292,25 @@ test("decks can be reordered between siblings in organize mode", async ({
     .getByText(cName, { exact: true })
     .dragTo(page.getByTestId(`deck-insert-before-${bId}`));
 
-  const order = await sidebar
-    .locator("[data-deck-row]")
-    .evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute("data-deck-name")),
-    );
-  const aIndex = order.indexOf(aName);
-  const bIndex = order.indexOf(bName);
-  const cIndex = order.indexOf(cName);
-  expect(aIndex).toBeGreaterThanOrEqual(0);
-  expect(bIndex).toBeGreaterThanOrEqual(0);
-  expect(cIndex).toBeGreaterThanOrEqual(0);
-  expect(cIndex).toBeGreaterThan(aIndex);
-  expect(cIndex).toBeLessThan(bIndex);
+  await expect
+    .poll(async () => {
+      const order = await sidebar
+        .locator("[data-deck-row]")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("data-deck-name")),
+        );
+      const aIndex = order.indexOf(aName);
+      const bIndex = order.indexOf(bName);
+      const cIndex = order.indexOf(cName);
+      return (
+        aIndex >= 0 &&
+        bIndex >= 0 &&
+        cIndex >= 0 &&
+        cIndex > aIndex &&
+        cIndex < bIndex
+      );
+    })
+    .toBe(true);
 });
 
 test("the header toggles both sidebars and the secondary sidebar resizes", async ({
@@ -352,6 +379,7 @@ test("a basic note can be authored and deleted from the library", async ({ page 
   const notesPanel = page.getByTestId("notes-panel");
 
   await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByLabel("Note deck").selectOption({ label: "Default" });
   await notesPanel.getByRole("textbox", { name: /front/i }).fill(front);
   await notesPanel.getByRole("textbox", { name: /back/i }).fill("Playwright answer");
   await notesPanel.getByRole("button", { name: "Create note" }).click();
@@ -365,8 +393,8 @@ test("a basic note can be authored and deleted from the library", async ({ page 
   await expect(notesPanel.getByText(front)).toHaveCount(0);
 });
 
-test("a note without a specific deck goes to Default", async ({ page }) => {
-  const front = `Default note ${Date.now()}`;
+test("creating a note requires an explicit deck", async ({ page }) => {
+  const front = `Explicit deck note ${Date.now()}`;
   await page.goto("/");
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   const notes = page.getByTestId("notes-panel");
@@ -374,13 +402,181 @@ test("a note without a specific deck goes to Default", async ({ page }) => {
   await expect(notes.getByLabel("Deck filter")).toHaveValue("");
 
   await notes.getByRole("button", { name: "New note" }).first().click();
+  const create = notes.getByRole("button", { name: "Create note" });
+  await expect(notes.getByLabel("Note deck")).toHaveValue("");
+  await expect(create).toBeDisabled();
+
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await expect(create).toBeEnabled();
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("A");
-  await notes.getByRole("button", { name: "Create note" }).click();
+  await create.click();
   await expect(notes.getByText(front)).toBeVisible();
 
   await notes.getByLabel("Deck filter").selectOption({ label: "Default" });
   await expect(notes.getByText(front)).toBeVisible();
+});
+
+test("a deck row selects and filters notes and its cog toggles columns", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const header = sidebar.getByTestId("deck-table-header");
+  await expect(header.getByText("Deck", { exact: true })).toBeVisible();
+  await expect(header.getByText("New", { exact: true })).toBeVisible();
+  await expect(header.getByText("Learn", { exact: true })).toBeVisible();
+  await expect(header.getByText("Due", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Deck options" }).click();
+  const headerMenu = sidebar.getByRole("menu");
+  const headerItems = await headerMenu
+    .locator('[role="menuitem"], [role="menuitemcheckbox"]')
+    .allTextContents();
+  expect(headerItems[0]).toContain("New deck");
+  expect(headerItems[1]).toContain("Organize deck");
+  await sidebar.getByRole("heading", { name: "Decks" }).click();
+
+  const defaultRow = sidebar.locator("[data-deck-row]").filter({
+    has: page.getByRole("button", { name: "Default", exact: true }),
+  });
+  await defaultRow.hover();
+  await defaultRow.getByRole("button", { name: "Deck actions for Default" }).click();
+  const menu = sidebar.getByRole("menu", { name: "Actions for Default" });
+  for (const item of [
+    "Rename",
+    "Options",
+    "Export",
+    "Import",
+    "Delete",
+    "Reset deck",
+  ]) {
+    await expect(menu.getByRole("menuitem", { name: item })).toBeVisible();
+  }
+
+  await menu.getByRole("menuitem", { name: "Options" }).click();
+  const options = sidebar.getByRole("dialog", { name: "Deck options for Default" });
+  await options.getByRole("checkbox", { name: "Learn" }).uncheck();
+  await options.getByRole("checkbox", { name: "Due" }).uncheck();
+  await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
+  await expect(header.getByText("Due", { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  const reloadedSidebar = page.getByTestId("contextual-sidebar");
+  const reloadedHeader = reloadedSidebar.getByTestId("deck-table-header");
+  await expect(reloadedHeader.getByText("New", { exact: true })).toBeVisible();
+  await expect(reloadedHeader.getByText("Learn", { exact: true })).toHaveCount(0);
+  await expect(reloadedHeader.getByText("Due", { exact: true })).toHaveCount(0);
+
+  await reloadedSidebar.getByRole("button", { name: "Default", exact: true }).click();
+  const reloadedRow = reloadedSidebar.locator("[data-deck-row]").filter({
+    has: page.getByRole("button", { name: "Default", exact: true }),
+  });
+  await expect(
+    reloadedRow.getByRole("button", { name: "Default", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByLabel("Deck filter").locator("option:checked")).toHaveText(
+    "Default",
+  );
+
+  await reloadedRow.hover();
+  await reloadedRow.getByRole("button", { name: "Deck actions for Default" }).click();
+  await reloadedSidebar
+    .getByRole("menu", { name: "Actions for Default" })
+    .getByRole("menuitem", { name: "Options" })
+    .click();
+  const reloadedOptions = reloadedSidebar.getByRole("dialog", {
+    name: "Deck options for Default",
+  });
+  await reloadedOptions.getByRole("checkbox", { name: "Learn" }).check();
+  await reloadedOptions.getByRole("checkbox", { name: "Due" }).check();
+  await expect(reloadedHeader.getByText("Learn", { exact: true })).toBeVisible();
+  await expect(reloadedHeader.getByText("Due", { exact: true })).toBeVisible();
+});
+
+test("the decks header menu creates a deck path", async ({ page }) => {
+  const deckName = `Menu deck ${Date.now()}`;
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await sidebar.getByRole("menuitem", { name: "New deck" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Create Deck" });
+  await expect(dialog).toBeVisible();
+  const input = dialog.getByLabel("New deck name:");
+  await input.fill(deckName);
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(
+    sidebar.getByRole("button", { name: deckName, exact: true }),
+  ).toBeVisible();
+
+  await sidebar.getByRole("button", { name: deckName, exact: true }).click();
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await sidebar.getByRole("menuitem", { name: "New deck" }).click();
+  const subdeckDialog = page.getByRole("dialog", { name: "Create Deck" });
+  const subdeckInput = subdeckDialog.getByLabel("New deck name:");
+  await expect(subdeckInput).toHaveAttribute("placeholder", `${deckName}::`);
+  await subdeckInput.press("Tab");
+  await expect(subdeckInput).toHaveValue(`${deckName}::`);
+  await subdeckInput.pressSequentially("Child");
+  await subdeckDialog.getByRole("button", { name: "OK" }).click();
+  await sidebar.getByRole("button", { name: `Expand ${deckName}` }).click();
+  await expect(
+    sidebar.getByRole("button", { name: "Child", exact: true }),
+  ).toBeVisible();
+});
+
+test("double-clicking a deck opens its summary and Study Now reviews it", async ({
+  page,
+  request,
+}) => {
+  const decksResponse = await request.get(`${API}/v1/decks`);
+  const deckList = (await decksResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  if (!presetId) {
+    throw new Error("No preset available for the summary E2E deck.");
+  }
+  const suffix = Date.now();
+  const deckName = `Summary deck ${suffix}`;
+  const front = `Summary question ${suffix}`;
+  const deckResponse = await request.post(`${API}/v1/decks`, {
+    data: { name: deckName, preset_id: presetId },
+  });
+  expect(deckResponse.ok()).toBeTruthy();
+  const deck = (await deckResponse.json()) as { deck_id: string };
+  const noteResponse = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front, back: "Summary answer" },
+    },
+  });
+  expect(noteResponse.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await sidebar.getByRole("button", { name: deckName, exact: true }).dblclick();
+
+  const summary = page.getByTestId("deck-summary-panel");
+  await expect(summary).toBeVisible();
+  await expect(summary.getByRole("heading", { name: deckName })).toBeVisible();
+  await expect(summary.getByText("Total:", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Unseen:", { exact: true })).toBeVisible();
+  const studyNow = summary.getByRole("button", { name: "Study Now" });
+  await expect(studyNow).toBeEnabled();
+  await studyNow.click();
+
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByText(front)).toBeVisible();
 });
 
 test("a scoped session can be started and reviewed", async ({ page }) => {
@@ -475,14 +671,14 @@ test("the settings panel edits real settings", async ({ page }) => {
 });
 
 test("the weighted panel validates an empty deck scope", async ({ page, request }) => {
-  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const decksResponse = await request.get(`${API}/v1/decks`);
   const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
   const presetId = decks[0]?.preset_id;
   if (!presetId) {
     throw new Error("No preset available for the weighted E2E deck.");
   }
   const deckName = `Weighted deck ${Date.now()}`;
-  const created = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const created = await request.post(`${API}/v1/decks`, {
     data: { name: deckName, preset_id: presetId },
   });
   expect(created.ok()).toBeTruthy();
@@ -501,7 +697,7 @@ test("a filtered session includes new cards and can be reviewed", async ({
   page,
   request,
 }) => {
-  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  const decksResponse = await request.get(`${API}/v1/decks`);
   const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
   const presetId = decks[0]?.preset_id;
   if (!presetId) {
@@ -510,12 +706,12 @@ test("a filtered session includes new cards and can be reviewed", async ({
   const suffix = Date.now();
   const deckName = `Filtered deck ${suffix}`;
   const prompt = `Filtered question ${suffix}`;
-  const deckResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const deckResponse = await request.post(`${API}/v1/decks`, {
     data: { name: deckName, preset_id: presetId },
   });
   expect(deckResponse.ok()).toBeTruthy();
   const deck = (await deckResponse.json()) as { deck_id: string };
-  const noteResponse = await request.post("http://127.0.0.1:8000/v1/notes", {
+  const noteResponse = await request.post(`${API}/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deck.deck_id,
@@ -546,7 +742,7 @@ test("a filtered session includes new cards and can be reviewed", async ({
 test("an exam plan is created, replanned, and resolved when stale", async ({
   page,
   request,
-}) => {  const decksResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+}) => {  const decksResponse = await request.get(`${API}/v1/decks`);
   const decks = (await decksResponse.json()) as Array<{ preset_id: string }>;
   const presetId = decks[0]?.preset_id;
   if (!presetId) {
@@ -555,13 +751,13 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   const suffix = Date.now();
   const deckName = `Plan deck ${suffix}`;
   const planLabel = `Plan ${suffix}`;
-  const deckResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+  const deckResponse = await request.post(`${API}/v1/decks`, {
     data: { name: deckName, preset_id: presetId },
   });
   expect(deckResponse.ok()).toBeTruthy();
   const deck = (await deckResponse.json()) as { deck_id: string };
   for (let index = 0; index < 3; index += 1) {
-    const note = await request.post("http://127.0.0.1:8000/v1/notes", {
+    const note = await request.post(`${API}/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deck.deck_id,
@@ -591,7 +787,7 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   await planner.getByRole("button", { name: "Replan", exact: true }).click();
   await expect(planner.getByRole("heading", { name: "Version 2" })).toBeVisible();
 
-  const session = await request.post("http://127.0.0.1:8000/v1/sessions", {
+  const session = await request.post(`${API}/v1/sessions`, {
     data: {
       mode: "filtered",
       include_new: true,
@@ -605,7 +801,7 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
     session: { session_id: string };
     items: Array<{ card_id: string }>;
   };
-  const review = await request.post("http://127.0.0.1:8000/v1/reviews", {
+  const review = await request.post(`${API}/v1/reviews`, {
     data: {
       session_id: state.session.session_id,
       card_id: state.items[0]?.card_id,
@@ -633,7 +829,7 @@ test("the planner syncs start date and days available", async ({ page, request }
   );
 
   const preview10Response = await request.post(
-    "http://127.0.0.1:8000/v1/plans/window",
+    `${API}/v1/plans/window`,
     { data: { target_at: targetAt, available_days: 10 } },
   );
   expect(preview10Response.ok()).toBeTruthy();
@@ -657,7 +853,7 @@ test("the planner syncs start date and days available", async ({ page, request }
   ).toBeVisible();
 
   const preview3Response = await request.post(
-    "http://127.0.0.1:8000/v1/plans/window",
+    `${API}/v1/plans/window`,
     { data: { target_at: targetAt, available_days: 3 } },
   );
   expect(preview3Response.ok()).toBeTruthy();

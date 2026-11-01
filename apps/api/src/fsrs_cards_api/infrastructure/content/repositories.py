@@ -7,8 +7,9 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import and_, case, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
     describe,
     unique_conflict_columns,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
     DuplicateName,
@@ -587,6 +589,106 @@ class SqlCardDefinitionRepository:
             )
         ).all()
         return {CardId(card_id): deck_id for card_id, deck_id in rows}
+
+    def deck_state_counts(
+        self,
+        user_id: UserId,
+        *,
+        now_utc: datetime,
+    ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
+        new_state = State.NEW.value
+        learning_states = (State.LEARNING.value, State.RELEARNING.value)
+        review_state = State.REVIEW.value
+        mature_threshold_days = 21.0
+        rows = self._session.execute(
+            select(
+                notes.c.deck_id,
+                func.sum(
+                    case((cards.c.state == new_state, 1), else_=0)
+                ).label("new_count"),
+                func.sum(
+                    case((cards.c.state.in_(learning_states), 1), else_=0)
+                ).label("learn_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.due <= now_utc,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("due_count"),
+                func.count().label("total_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.stability >= mature_threshold_days,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("mature_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.stability < mature_threshold_days,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("young_count"),
+            )
+            .select_from(
+                card_definitions.join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                ).join(
+                    cards,
+                    and_(
+                        cards.c.user_id == card_definitions.c.user_id,
+                        cards.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                )
+            )
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.deleted_at.is_(None),
+                notes.c.deleted_at.is_(None),
+            )
+            .group_by(notes.c.deck_id)
+        ).all()
+        return tuple(
+            (
+                deck_id,
+                int(new_count),
+                int(learn_count),
+                int(due_count),
+                int(total_count),
+                int(mature_count),
+                int(young_count),
+            )
+            for (
+                deck_id,
+                new_count,
+                learn_count,
+                due_count,
+                total_count,
+                mature_count,
+                young_count,
+            ) in rows
+        )
 
     def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None:
         row = self._session.execute(

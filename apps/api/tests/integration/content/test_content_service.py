@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from fsrs_core.domain.card import State
 from fsrs_core.domain.preset import SchedulingPreset
 from fsrs_core.kernel.errors import CardNotFound, ConcurrencyConflict, PresetNotFound
 from fsrs_core.kernel.ids import CardId, UserId
-from sqlalchemy import insert
+from sqlalchemy import insert, update
 
 from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.database.models import users
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
     DeckHasChildren,
@@ -339,6 +341,51 @@ def test_deleting_a_note_hides_all_cards_but_keeps_scheduling_rows(
         content.set_card_priority(user, fsrs_card_id, 4)
     with pytest.raises(CardNotFound):
         content.get_card_priority(user, uuid4())
+
+
+def test_deck_state_counts_are_owned_per_deck(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    preset_id = default_deck.preset_id
+    deck_a = content.create_deck(user, name="Counts A", preset_id=preset_id)
+    deck_b = content.create_deck(user, name="Counts B", preset_id=preset_id)
+    notes_a = [_basic(content, user, deck_id=deck_a.id) for _ in range(3)]
+    _basic(content, user, deck_id=deck_b.id)
+    card_ids = [note.cards[0].card.id for note in notes_a]
+    now = datetime.now(UTC)
+
+    with context.session_factory() as session:
+        session.execute(
+            update(cards)
+            .where(cards.c.user_id == user, cards.c.card_id == card_ids[0])
+            .values(state=State.LEARNING.value, due=now)
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.user_id == user, cards.c.card_id == card_ids[1])
+            .values(state=State.REVIEW.value, due=now, stability=30.0)
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.user_id == user, cards.c.card_id == card_ids[2])
+            .values(
+                state=State.REVIEW.value,
+                due=now + timedelta(days=7),
+                stability=5.0,
+            )
+        )
+        session.commit()
+
+    counts = {entry.deck_id: entry for entry in content.deck_counts(user)}
+    a = counts[deck_a.id]
+    assert (a.new, a.learn, a.due) == (0, 1, 1)
+    assert (a.total, a.mature, a.young) == (3, 1, 1)
+    b = counts[deck_b.id]
+    assert (b.new, b.learn, b.due) == (1, 0, 0)
+    assert (b.total, b.mature, b.young) == (1, 0, 0)
 
 
 def test_deck_rules_and_moves(content: ContentService, user: UserId) -> None:

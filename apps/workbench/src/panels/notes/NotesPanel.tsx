@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
-import { deckPathLabel, parseDeckPath } from "./deckPath";
+import { createDeckPath, deckPathLabel, parseDeckPath } from "../../shell/deckPath";
 import styles from "./NotesPanel.module.css";
 
 type Mode = "none" | "new" | "edit";
@@ -52,24 +52,19 @@ export function NotesPanel({ instance }: PanelProps) {
   const [tags, setTags] = useState<TagOut[]>([]);
   const [notes, setNotes] = useState<NoteOut[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [deckFilter, setDeckFilter] = useState("");
+  const initialDeckId =
+    instance.type === "notes" ? instance.config.deckId ?? "" : "";
+  const [deckFilter, setDeckFilter] = useState(initialDeckId);
   const [mode, setMode] = useState<Mode>("none");
   const [selectedNote, setSelectedNote] = useState<NoteOut | null>(null);
   const [typeKey, setTypeKey] = useState("basic");
-  const [deckId, setDeckId] = useState("");
+  const [deckId, setDeckId] = useState(initialDeckId);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [tagsText, setTagsText] = useState("");
   const [priority, setPriority] = useState(3);
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
-    [decks],
-  );
-  const defaultDeckId = useMemo(
-    () =>
-      decks.find((deck) => deck.name === "Default")?.deck_id ??
-      decks[0]?.deck_id ??
-      "",
     [decks],
   );
   const [newDeckName, setNewDeckName] = useState("");
@@ -105,11 +100,12 @@ export function NotesPanel({ instance }: PanelProps) {
     setLabels(labelList);
     setTags(tagList);
     setDeckId((current) =>
-      deckList.some((deck) => deck.deck_id === current)
+      deckList.some((deck) => deck.deck_id === current) ? current : "",
+    );
+    setDeckFilter((current) =>
+      current === "" || deckList.some((deck) => deck.deck_id === current)
         ? current
-        : (deckList.find((deck) => deck.name === "Default")?.deck_id ??
-          deckList[0]?.deck_id ??
-          ""),
+        : "",
     );
     return deckList;
   }, [client]);
@@ -168,6 +164,13 @@ export function NotesPanel({ instance }: PanelProps) {
     };
   }, [deckFilter, events, loadNotes, refreshReferenceData]);
 
+  useEffect(() => {
+    return events.on("deck.selected", ({ deckId: selectedDeckId }) => {
+      setDeckFilter(selectedDeckId);
+      setDeckId(selectedDeckId);
+    });
+  }, [events]);
+
   function startNew(nextTypeKey?: string) {
     const type = nextTypeKey
       ? noteTypes.find((candidate) => candidate.key === nextTypeKey)
@@ -184,7 +187,7 @@ export function NotesPanel({ instance }: PanelProps) {
     setOptions(key === "multiple_choice" ? defaultOptions() : []);
     setTagsText("");
     setPriority(3);
-    setDeckId(deckFilter || defaultDeckId);
+    setDeckId(deckFilter);
     setConfirmDelete(false);
     setError(null);
   }
@@ -334,25 +337,12 @@ export function NotesPanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      let parentId: string | null = null;
-      let finalDeckId = "";
-      let knownDecks = decks;
-      for (const name of parts) {
-        let deck = knownDecks.find(
-          (candidate) =>
-            candidate.parent_id === parentId && candidate.name === name,
-        );
-        if (!deck) {
-          deck = await client.createDeck({
-            name,
-            preset_id: preset.preset_id,
-            parent_id: parentId,
-          });
-          knownDecks = [...knownDecks, deck];
-        }
-        parentId = deck.deck_id;
-        finalDeckId = deck.deck_id;
-      }
+      const { deckId: finalDeckId } = await createDeckPath(
+        client,
+        parts,
+        preset.preset_id,
+        decks,
+      );
       setNewDeckName("");
       await refreshReferenceData();
       setDeckId(finalDeckId);
@@ -510,9 +500,10 @@ export function NotesPanel({ instance }: PanelProps) {
                   value={deckId}
                   onChange={(event) => setDeckId(event.target.value)}
                 >
+                  <option value="">Choose a deck…</option>
                   {decks.map((deck) => (
                     <option key={deck.deck_id} value={deck.deck_id}>
-                      {deck.name}
+                      {deckPathLabel(deck, deckById)}
                     </option>
                   ))}
                 </select>
@@ -641,7 +632,11 @@ export function NotesPanel({ instance }: PanelProps) {
             ) : null}
 
             <div className={styles.actions}>
-              <button className={styles.primary} type="submit" disabled={busy}>
+              <button
+                className={styles.primary}
+                type="submit"
+                disabled={busy || !deckId}
+              >
                 {busy ? "Saving…" : mode === "new" ? "Create note" : "Save changes"}
               </button>
               <button

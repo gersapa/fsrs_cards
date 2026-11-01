@@ -162,6 +162,16 @@ class DeckOut(BaseModel):
     updated_at: datetime
 
 
+class DeckCountsOut(BaseModel):
+    deck_id: UUID
+    new: int
+    learn: int
+    due: int
+    total: int
+    mature: int
+    young: int
+
+
 class NoteOptionOut(BaseModel):
     option_id: UUID
     position: int

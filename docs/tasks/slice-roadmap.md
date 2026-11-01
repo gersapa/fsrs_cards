@@ -12,11 +12,11 @@
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
   2026-11-01 refinements are in this commit.
-- **Current verification (2026-11-01):** 224 backend tests collected, 217 passed and 7
-  PostgreSQL skipped; `ruff` and strict `mypy` pass. 14 api-client tests, 63 workbench
-  tests, both typechecks, and the Vite build pass; 21/21 local Playwright tests pass on an
-  isolated temporary library. The auth Playwright suite, PostgreSQL suite, and desktop/Rust
-  checks were not re-run.
+- **Current verification (2026-11-01, deck browser):** 224 backend tests collected, 217
+  passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 66
+  workbench tests, both typechecks, and the Vite build pass; 25/25 local Playwright tests
+  pass on an isolated temporary library. The auth Playwright suite, PostgreSQL suite, and
+  desktop/Rust checks were not re-run.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
   tests skipped without `TEST_POSTGRES_URL`; the gated PostgreSQL suite passes 7 tests.
   11 api-client tests, 31 workbench tests, 12 local-mode Playwright tests (including
@@ -145,6 +145,72 @@
   normalized to `medicine::cardiology`. The planner sync spec also passes after a
   stale-target race fix in the planner form. The auth Playwright suite and desktop/Rust
   checks were not re-run.
+
+## Deck browser table, explicit note decks, and planner initial-preview race
+
+- **Status:** implemented in the working tree; no database schema or migration change. The
+  workbench layout schema moves to version 4 with a pure v3→v4 migration.
+- **Deck table:** the primary sidebar's Decks activity is now an Anki-style table with
+  Deck | New | Learn | Due columns. `GET /v1/decks/counts` returns each deck's own NEW,
+  learning/relearning, due-review, total, and mature/young review counts (mature means
+  review stability of at least 21 days); `rollUpDeckCounts` sums them into every
+  ancestor. Counts are colored (New accent, Learn warning, Due success), all labels and
+  counts use the 120% deck-label size, first-level decks are bold, and depth is indented.
+- **Deck summary:** double-clicking a deck name opens or focuses a Deck Summary panel. It
+  shows the deck path and subtree-rolled New, Learning, Review, Mature, Young, Learned,
+  Unseen, and Total counts with percentages, plus an estimated “Done in N days / on date”
+  from the deck preset's daily limits and a Study Now button that starts a normal,
+  subdeck-inclusive session and focuses Review.
+- **Navigation:** `+`/`−` only expands or collapses; clicking a deck name selects it, gives
+  it the dark row highlight, highlights its first-level ancestor, emits `deck.selected`, and
+  the shell focuses or opens Notes filtered to that deck. The row's hover-revealed cog menu
+  has Rename, Options, Export, Import, Delete, and Reset deck (reset remains a disabled
+  placeholder because forgetting cards needs a scheduling contract and a new ADR); Options
+  toggles the New/Learn/Due columns, persisted in the layout and restored on reload. A
+  fixed Notes shortcut below the activity icons always focuses or opens the Notes pane as a
+  reminder.
+- **Deck creation:** the section header's ⋯ menu lists New deck first, then the Organize
+  deck toggle. New deck opens a small Create Deck dialog; if a deck is selected, the name
+  input shows that deck's `Parent::Child::` path as a lighter placeholder suggestion, and
+  Tab or ArrowLeft accepts it so the user can append the new segment. Typing replaces the
+  suggestion. Missing ancestors are created through the shared `createDeckPath` helper
+  (also used by the Notes panel).
+- **Default and notes:** Default is an ordinary first-level deck and not a parent. New
+  decks without a parent are siblings of Default. A note requires an explicit deck: the
+  automatic Default selection is removed, the form shows “Choose a deck…”, Create note is
+  disabled until a deck is chosen (including after the chosen deck disappears), and
+  selecting a deck in the tree prefilters Notes and prefills the new-note deck.
+- **Planner race:** a late settings load could re-issue the initial window preview and
+  overwrite a start/days selector the user had already typed. The panel now skips that
+  initial preview after any user edit, so the user's scheduled preview is not clobbered.
+- **Traceability:** `REQ-CONTENT-001`/`REQ-CONTENT-002`/`REQ-SHELL-003`
+  (`docs/product/PROJECT_BRIEF.md` §3 and §8) →
+  `apps/api/src/fsrs_cards_api/modules/content/{api,schemas,service,models,ports}.py`,
+  `apps/api/src/fsrs_cards_api/infrastructure/content/repositories.py`,
+  `packages/api-client/src/client.ts` → `apps/workbench/src/shell/{DeckTree.tsx,
+  deckTreeBuilder.ts,ContextualSidebar.tsx,Workbench.tsx,events.ts,deckPath.ts}`,
+  `apps/workbench/src/panels/notes/NotesPanel.tsx`,
+  `apps/workbench/src/panels/deckSummary/DeckSummaryPanel.tsx`,
+  `apps/workbench/src/panels/planner/PlannerPanel.tsx`, and
+  `apps/workbench/src/shell/layout/{schema,migrate}.ts` →
+  `apps/api/tests/integration/content/test_content_service.py` (own per-deck counts),
+  `apps/workbench/tests/{deckTree,deckPath,layout}.test.ts`, the api-client counts test,
+  and the Playwright deck-table, explicit-deck, column-persistence, Create Deck suggestion,
+  deck-summary/Study Now, and planner-sync specs.
+- **Evidence (2026-11-01):** 224 backend tests collected, 217 passed and 7 PostgreSQL
+  skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 66 workbench tests, both
+  typechecks, and the Vite build pass. 25/25 local Playwright tests pass on the isolated
+  temporary library using alternate ports 8010/5180 while the developer servers stayed
+  running. The auth Playwright suite, PostgreSQL suite, and desktop/Rust checks were not
+  re-run.
+- **Assumptions and limits:** “mature” is review stability ≥ 21 days (the app does not
+  store an Anki-style interval); “Done in/on” is an estimate from the deck preset's daily
+  new/review limits and is shown as “—” when a limit is zero; buried/suspended states do
+  not exist in this app and are omitted from the summary; Reset deck remains disabled
+  because forgetting cards needs a scheduling contract and a new ADR; a summary panel is
+  per deck (several may be open at once).
+- **Next task:** user review of the deck-table/summary visuals; decide whether Reset deck
+  (forget cards) gets an ADR and a supported scheduling operation.
 
 ## How to resume in a new session
 

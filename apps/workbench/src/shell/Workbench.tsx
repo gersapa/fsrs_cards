@@ -23,12 +23,14 @@ import { ContextualSidebar } from "./ContextualSidebar";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
 import {
   clampSidebarWidth,
+  DEFAULT_DECK_COLUMNS,
   DEFAULT_SECONDARY_SIDEBAR_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   type ActivityId,
+  type DeckColumns,
   type Layout,
 } from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
@@ -83,7 +85,7 @@ function HeaderIcon({
   );
 }
 
-const dockviewComponents = {
+const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   welcome: PanelHost,
   notes: PanelHost,
   browser: PanelHost,
@@ -94,6 +96,7 @@ const dockviewComponents = {
   weighted: PanelHost,
   planner: PanelHost,
   transfer: PanelHost,
+  "deck-summary": PanelHost,
 };
 
 export function Workbench({
@@ -121,6 +124,7 @@ export function Workbench({
     startX: number;
     startWidth: number;
   } | null>(null);
+  const deckColumnsRef = useRef<DeckColumns>({ ...DEFAULT_DECK_COLUMNS });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [panels, setPanelsState] = useState<PanelInstance[]>([]);
@@ -134,6 +138,9 @@ export function Workbench({
   const [secondarySidebarWidth, setSecondarySidebarWidthState] = useState(
     DEFAULT_SECONDARY_SIDEBAR_WIDTH,
   );
+  const [deckColumns, setDeckColumnsState] = useState<DeckColumns>({
+    ...DEFAULT_DECK_COLUMNS,
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
@@ -173,6 +180,11 @@ export function Workbench({
     setSecondarySidebarWidthState(width);
   }, []);
 
+  const setDeckColumns = useCallback((next: DeckColumns) => {
+    deckColumnsRef.current = next;
+    setDeckColumnsState(next);
+  }, []);
+
   const buildLayout = useCallback(
     (): Layout => ({
       version: LAYOUT_VERSION,
@@ -185,6 +197,7 @@ export function Workbench({
         sidebarWidth: sidebarWidthRef.current,
         secondarySidebarOpen: secondarySidebarRef.current,
         secondarySidebarWidth: secondarySidebarWidthRef.current,
+        deckColumns: deckColumnsRef.current,
       },
     }),
     [],
@@ -203,6 +216,10 @@ export function Workbench({
     }
     saveTimer.current = setTimeout(saveNow, 250);
   }, [saveNow]);
+
+  useEffect(() => {
+    scheduleSave();
+  }, [deckColumns, scheduleSave]);
 
   useEffect(() => {
     return () => {
@@ -233,12 +250,15 @@ export function Workbench({
   }, []);
 
   const addPanel = useCallback(
-    (type: PanelType) => {
+    (type: PanelType, config?: PanelInstance["config"]) => {
       const api = apiRef.current;
       if (!api) {
         return;
       }
-      const instance = createPanelInstance(type);
+      const instance = createPanelInstance(
+        type,
+        config ? { config } : {},
+      );
       api.addPanel({
         id: instance.id,
         component: instance.type,
@@ -429,6 +449,75 @@ export function Workbench({
     return services.events.on("review.requested", requestReview);
   }, [requestReview, services.events]);
 
+  const requestDeck = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("notes", { kind: "notes", deckId: payload.deckId });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.selected", requestDeck);
+  }, [requestDeck, services.events]);
+
+  const openNotes = useCallback(() => {
+    const existing = panelsRef.current.find(
+      (panel) => panel.type === "notes",
+    );
+    if (existing) {
+      focusPanel(existing.id);
+    } else {
+      addPanel("notes");
+    }
+  }, [addPanel, focusPanel]);
+
+  const requestDeckSummary = useCallback(    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "deck-summary" &&
+          panel.config.deckId === payload.deckId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("deck-summary", {
+          kind: "deck-summary",
+          deckId: payload.deckId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.summaryRequested", requestDeckSummary);
+  }, [requestDeckSummary, services.events]);
+
+  const requestTransfer = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "transfer",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("transfer", { kind: "transfer", deckId: payload.deckId });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("transfer.deckRequested", requestTransfer);
+  }, [requestTransfer, services.events]);
+
   const resetLayout = useCallback(() => {
     const api = apiRef.current;
     if (!api) {
@@ -443,6 +532,7 @@ export function Workbench({
     setSidebarWidth(next.shell.sidebarWidth);
     setSecondarySidebarOpen(next.shell.secondarySidebarOpen);
     setSecondarySidebarWidth(next.shell.secondarySidebarWidth);
+    setDeckColumns(next.shell.deckColumns);
     for (const panel of next.panels) {
       api.addPanel({
         id: panel.id,
@@ -455,6 +545,7 @@ export function Workbench({
   }, [
     scheduleSave,
     setActivity,
+    setDeckColumns,
     setPanels,
     setSecondarySidebarOpen,
     setSecondarySidebarWidth,
@@ -473,6 +564,7 @@ export function Workbench({
       setSidebarWidth(initial.shell.sidebarWidth);
       setSecondarySidebarOpen(initial.shell.secondarySidebarOpen);
       setSecondarySidebarWidth(initial.shell.secondarySidebarWidth);
+      setDeckColumns(initial.shell.deckColumns);
 
       let restored = false;
       if (initial.dockview) {
@@ -506,6 +598,7 @@ export function Workbench({
     [
       scheduleSave,
       setActivity,
+      setDeckColumns,
       setPanels,
       setSecondarySidebarOpen,
       setSecondarySidebarWidth,
@@ -695,11 +788,14 @@ export function Workbench({
           active={activity}
           sidebarOpen={sidebarOpen}
           onSelect={selectActivity}
+          onOpenNotes={openNotes}
         />
         <ContextualSidebar
           activity={activity}
           width={sidebarWidth}
           hidden={!sidebarOpen}
+          deckColumns={deckColumns}
+          onDeckColumnsChange={setDeckColumns}
           onAddPanel={addPanel}
           onResetLayout={resetLayout}
           onOpenPalette={() => setPaletteOpen(true)}

@@ -1,4 +1,5 @@
 import { BrowserPanel } from "../panels/browser/BrowserPanel";
+import { DeckSummaryPanel } from "../panels/deckSummary/DeckSummaryPanel";
 import { HistoryPanel } from "../panels/history/HistoryPanel";
 import { NotesPanel } from "../panels/notes/NotesPanel";
 import { PlannerPanel } from "../panels/planner/PlannerPanel";
@@ -75,6 +76,12 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     title: "Import / Export",
     defaultConfig: { kind: "transfer" },
     component: TransferPanel,
+  },
+  "deck-summary": {
+    type: "deck-summary",
+    title: "Deck Summary",
+    defaultConfig: { kind: "deck-summary" },
+    component: DeckSummaryPanel,
   },
 };
 

@@ -8,6 +8,9 @@ export interface WorkbenchEventMap {
   "review.submitted": { cardId: string; rating: number };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
+  "deck.selected": { deckId: string };
+  "deck.summaryRequested": { deckId: string };
+  "transfer.deckRequested": { deckId: string };
   "review.requested": Record<string, never>;
 }
 

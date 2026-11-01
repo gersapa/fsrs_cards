@@ -7,6 +7,7 @@ export type CardOut = Schemas["CardOut"];
 export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
+export type DeckCounts = Schemas["DeckCountsOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
 export type DeckMove = Schemas["DeckMoveSchema"];
 export type DeckOut = Schemas["DeckOut"];
@@ -124,6 +125,7 @@ export interface FsrsCardsClient {
   listNoteTypes(): Promise<NoteTypeOut[]>;
 
   listDecks(): Promise<DeckOut[]>;
+  getDeckCounts(): Promise<DeckCounts[]>;
   createDeck(body: DeckCreate): Promise<DeckOut>;
   updateDeck(deckId: string, body: DeckUpdate): Promise<DeckOut>;
   moveDeck(deckId: string, body: DeckMove): Promise<DeckOut>;
@@ -299,6 +301,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
 
     listDecks: () => call<DeckOut[]>("/v1/decks"),
+    getDeckCounts: () => call<DeckCounts[]>("/v1/decks/counts"),
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
     updateDeck: (deckId, body) =>
       call<DeckOut>(`/v1/decks/${deckId}`, jsonBody("PATCH", body)),

@@ -135,6 +135,44 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("fetches deck roll-up ownership counts", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify([
+          {
+            deck_id: "deck-1",
+            new: 2,
+            learn: 3,
+            due: 4,
+            total: 10,
+            mature: 5,
+            young: 5,
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const counts = await client.getDeckCounts();
+
+    expect(counts[0]).toEqual({
+      deck_id: "deck-1",
+      new: 2,
+      learn: 3,
+      due: 4,
+      total: 10,
+      mature: 5,
+      young: 5,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/decks/counts",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
   it("moves decks with an explicit parent and position", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

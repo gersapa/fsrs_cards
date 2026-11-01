@@ -25,6 +25,7 @@ from fsrs_cards_api.modules.content.schemas import (
     CardPriorityUpdateSchema,
     CardRetentionOut,
     CardTemplateOut,
+    DeckCountsOut,
     DeckCreateSchema,
     DeckMoveSchema,
     DeckOut,
@@ -207,6 +208,22 @@ def list_note_types(service: ServiceDep) -> list[NoteTypeOut]:
 @router.get("/decks", response_model=list[DeckOut])
 def list_decks(user: UserDep, service: ServiceDep) -> list[DeckOut]:
     return [_deck_out(deck) for deck in service.list_decks(user)]
+
+
+@router.get("/decks/counts", response_model=list[DeckCountsOut])
+def deck_counts(user: UserDep, service: ServiceDep) -> list[DeckCountsOut]:
+    return [
+        DeckCountsOut(
+            deck_id=counts.deck_id,
+            new=counts.new,
+            learn=counts.learn,
+            due=counts.due,
+            total=counts.total,
+            mature=counts.mature,
+            young=counts.young,
+        )
+        for counts in service.deck_counts(user)
+    ]
 
 
 @router.post("/decks", response_model=DeckOut, status_code=status.HTTP_201_CREATED)

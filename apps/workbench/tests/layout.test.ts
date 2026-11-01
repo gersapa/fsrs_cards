@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultLayout, migrateLayout } from "../src/shell/layout/migrate";
 import {
   clampSidebarWidth,
+  DEFAULT_DECK_COLUMNS,
   DEFAULT_SECONDARY_SIDEBAR_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
@@ -21,9 +22,10 @@ describe("layout persistence", () => {
     expect(layout.shell.secondarySidebarWidth).toBe(
       DEFAULT_SECONDARY_SIDEBAR_WIDTH,
     );
+    expect(layout.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
   });
 
-  it("migrates a version 1 layout through version 2 to the current shape", () => {
+  it("migrates a version 1 layout to the current shape", () => {
     const current = defaultLayout();
     const legacy = {
       ...current,
@@ -39,6 +41,7 @@ describe("layout persistence", () => {
     expect(migrated?.shell.secondarySidebarWidth).toBe(
       DEFAULT_SECONDARY_SIDEBAR_WIDTH,
     );
+    expect(migrated?.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
   });
 
   it("migrates a version 2 layout and preserves its primary width", () => {
@@ -61,6 +64,40 @@ describe("layout persistence", () => {
     expect(migrated?.shell.secondarySidebarWidth).toBe(
       DEFAULT_SECONDARY_SIDEBAR_WIDTH,
     );
+    expect(migrated?.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
+  });
+
+  it("migrates a version 3 layout and preserves its sidebar widths", () => {
+    const current = defaultLayout();
+    const legacy = {
+      ...current,
+      version: 3,
+      shell: {
+        activity: "home" as const,
+        sidebarOpen: true,
+        sidebarWidth: 320,
+        secondarySidebarOpen: true,
+        secondarySidebarWidth: 340,
+      },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.sidebarWidth).toBe(320);
+    expect(migrated?.shell.secondarySidebarOpen).toBe(true);
+    expect(migrated?.shell.secondarySidebarWidth).toBe(340);
+    expect(migrated?.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
+  });
+
+  it("rejects malformed deck columns", () => {
+    const layout = defaultLayout();
+    expect(
+      migrateLayout({
+        ...layout,
+        shell: { ...layout.shell, deckColumns: { new: true } },
+      }),
+    ).toBeNull();
   });
 
   it("rejects invalid primary and secondary sidebar widths", () => {

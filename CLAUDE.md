@@ -29,7 +29,13 @@ preview with strict blackout bounds; the workbench has a sidebar-only Decks acti
 `Parent::Child` deck paths, click-collapsible trees, and organize-mode drag (nest, move
 out, and between-sibling reorder); the header carries primary/secondary sidebar toggles
 with a resizable persisted secondary sidebar; local E2E runs against a temporary library;
-CSV import reports column-count errors. The workbench layout schema is version 3.
+CSV import reports column-count errors. The Decks sidebar is an Anki-style table
+(Deck | New | Learn | Due with descendant roll-up and persisted column toggles); clicking
+a deck selects it and filters the Notes panel, a new note requires an explicit deck, and
+the Create Deck dialog suggests the selected deck's path. Double-clicking a deck opens a
+Deck Summary panel with per-deck New/Learning/Review, Mature/Young, Learned/Unseen,
+total, and an estimated done day, plus Study Now. The workbench layout schema is
+version 4.
 
 ## Governance and document authority
 
@@ -154,7 +160,9 @@ installed once:
 `pnpm --filter @fsrs-cards/workbench exec playwright install chromium`.
 The local E2E API uses a temporary `DATABASE_URL`/`LIBRARY_PATH` and
 `reuseExistingServer: false`, so it never writes to a real library. Stop any running dev
-API before `pnpm workbench:e2e`; the hosted auth suite already uses its own temporary
+API before `pnpm workbench:e2e`, or set `E2E_API_PORT` and `E2E_WEB_PORT` (for example
+`E2E_API_PORT=8010 E2E_WEB_PORT=5180`) to run beside it; the Playwright config points the
+Vite proxy at the alternate API port. The hosted auth suite already uses its own temporary
 database.
 
 ## Repository layout

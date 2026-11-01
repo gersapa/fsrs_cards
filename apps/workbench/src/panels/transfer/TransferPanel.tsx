@@ -14,9 +14,11 @@ import styles from "./TransferPanel.module.css";
 
 export function TransferPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
+  const initialDeckId =
+    instance.type === "transfer" ? instance.config.deckId ?? "" : "";
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
-  const [deckId, setDeckId] = useState("");
+  const [deckId, setDeckId] = useState(initialDeckId);
   const [delimiter, setDelimiter] = useState(",");
   const [jsonText, setJsonText] = useState("");
   const [csvText, setCsvText] = useState("");
@@ -38,7 +40,11 @@ export function TransferPanel({ instance }: PanelProps) {
         }
         setDecks(deckList);
         setNoteTypes(typeList);
-        setDeckId(deckList[0]?.deck_id ?? "");
+        setDeckId((current) =>
+          deckList.some((deck) => deck.deck_id === current)
+            ? current
+            : (deckList[0]?.deck_id ?? ""),
+        );
         setNoteTypeKey(typeList[0]?.key ?? "basic");
       })
       .catch((caught: unknown) => {
@@ -50,6 +56,12 @@ export function TransferPanel({ instance }: PanelProps) {
       mounted = false;
     };
   }, [client]);
+
+  useEffect(() => {
+    return events.on("transfer.deckRequested", ({ deckId: requested }) => {
+      setDeckId(requested);
+    });
+  }, [events]);
 
   const selectedType = useMemo(
     () => noteTypes.find((type) => type.key === noteTypeKey),

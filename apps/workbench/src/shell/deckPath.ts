@@ -1,0 +1,62 @@
+import type { DeckOut, FsrsCardsClient } from "@fsrs-cards/api-client";
+
+/** Split an absolute deck path such as `USMLE::Step1::Cardiology`. */
+export function parseDeckPath(input: string): string[] | null {
+  const parts = input.split("::").map((part) => part.trim());
+  if (parts.length === 0 || parts.some((part) => part === "")) {
+    return null;
+  }
+  return parts;
+}
+
+/** Render a deck's full `Parent::Child::Leaf` path for selectors. */
+export function deckPathLabel(
+  deck: DeckOut,
+  byId: Map<string, DeckOut>,
+): string {
+  const parts = [deck.name];
+  const seen = new Set<string>([deck.deck_id]);
+  let parentId = deck.parent_id;
+  while (parentId !== null && !seen.has(parentId)) {
+    const parent = byId.get(parentId);
+    if (!parent) {
+      break;
+    }
+    parts.unshift(parent.name);
+    seen.add(parent.deck_id);
+    parentId = parent.parent_id;
+  }
+  return parts.join("::");
+}
+
+/**
+ * Create each missing segment of a `Parent::Child` path and return the leaf.
+ * Existing decks with the same parent and name are reused.
+ */
+export async function createDeckPath(
+  client: Pick<FsrsCardsClient, "createDeck">,
+  parts: string[],
+  presetId: string,
+  existing: DeckOut[],
+): Promise<{ deckId: string; decks: DeckOut[] }> {
+  let parentId: string | null = null;
+  let finalDeckId = "";
+  let knownDecks = existing;
+  for (const name of parts) {
+    let deck = knownDecks.find(
+      (candidate) =>
+        candidate.parent_id === parentId && candidate.name === name,
+    );
+    if (!deck) {
+      deck = await client.createDeck({
+        name,
+        preset_id: presetId,
+        parent_id: parentId,
+      });
+      knownDecks = [...knownDecks, deck];
+    }
+    parentId = deck.deck_id;
+    finalDeckId = deck.deck_id;
+  }
+  return { deckId: finalDeckId, decks: knownDecks };
+}

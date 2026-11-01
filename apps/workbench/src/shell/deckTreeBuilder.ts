@@ -85,3 +85,46 @@ export function canMoveDeck(
   }
   return !isDeckInSubtree(deck.deck_id, targetParentId, byId);
 }
+
+export interface DeckCount {
+  new: number;
+  learn: number;
+  due: number;
+  total: number;
+  mature: number;
+  young: number;
+}
+
+const ZERO_DECK_COUNT: DeckCount = {
+  new: 0,
+  learn: 0,
+  due: 0,
+  total: 0,
+  mature: 0,
+  young: 0,
+};
+
+/** Sum own counts into every ancestor (Anki-style deck roll-up). */
+export function rollUpDeckCounts(
+  nodes: DeckTreeNode[],
+  own: Map<string, DeckCount>,
+): Map<string, DeckCount> {
+  const result = new Map<string, DeckCount>();
+  const visit = (node: DeckTreeNode): DeckCount => {
+    const base = own.get(node.deck.deck_id) ?? ZERO_DECK_COUNT;
+    const totals = { ...base };
+    for (const child of node.children) {
+      const childTotals = visit(child);
+      totals.new += childTotals.new;
+      totals.learn += childTotals.learn;
+      totals.due += childTotals.due;
+      totals.total += childTotals.total;
+      totals.mature += childTotals.mature;
+      totals.young += childTotals.young;
+    }
+    result.set(node.deck.deck_id, totals);
+    return totals;
+  };
+  nodes.forEach(visit);
+  return result;
+}

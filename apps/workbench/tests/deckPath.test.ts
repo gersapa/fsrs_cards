@@ -1,7 +1,7 @@
 import type { DeckOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
-import { deckPathLabel, parseDeckPath } from "../src/panels/notes/deckPath";
+import { deckPathLabel, parseDeckPath } from "../src/shell/deckPath";
 
 function deck(
   deck_id: string,

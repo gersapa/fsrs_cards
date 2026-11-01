@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/decks/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deck Counts */
+        get: operations["deck_counts_v1_decks_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/decks/{deck_id}": {
         parameters: {
             query?: never;
@@ -1178,6 +1195,26 @@ export interface components {
             message: string;
             /** Row */
             row: number;
+        };
+        /** DeckCountsOut */
+        DeckCountsOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Due */
+            due: number;
+            /** Learn */
+            learn: number;
+            /** Mature */
+            mature: number;
+            /** New */
+            new: number;
+            /** Total */
+            total: number;
+            /** Young */
+            young: number;
         };
         /** DeckCreateSchema */
         DeckCreateSchema: {
@@ -2843,6 +2880,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deck_counts_v1_decks_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckCountsOut"][];
                 };
             };
         };
