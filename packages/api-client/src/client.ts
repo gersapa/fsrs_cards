@@ -184,17 +184,22 @@ export interface FsrsCardsClient {
 export interface ClientOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
+  authToken?: string;
 }
 
 export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsClient {
   const baseUrl = options.baseUrl ?? "/api";
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const authorization: Record<string, string> = options.authToken
+    ? { Authorization: `Bearer ${options.authToken}` }
+    : {};
 
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
       headers: {
         Accept: "application/json",
+        ...authorization,
         ...(init?.headers ?? {}),
       },
     });
@@ -209,7 +214,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
 
   async function callText(path: string): Promise<string> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
-      headers: { Accept: "text/csv, text/tab-separated-values" },
+      headers: {
+        Accept: "text/csv, text/tab-separated-values",
+        ...authorization,
+      },
     });
     if (!response.ok) {
       throw await errorFrom(response);

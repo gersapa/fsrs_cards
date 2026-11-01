@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+
+import { createPanelServices } from "../src/app/services";
+import type { PlatformAdapter } from "../src/platform";
+import { browserBackendInfo } from "../src/platform/browser";
+
+const platform: PlatformAdapter = {
+  resolveBackend: async () => browserBackendInfo({}),
+  restartBackend: async () => undefined,
+  revealPath: async () => undefined,
+  openExternal: async () => undefined,
+  notify: async () => undefined,
+};
+
+describe("browserBackendInfo", () => {
+  it("uses the dev proxy by default", () => {
+    expect(browserBackendInfo({})).toEqual({
+      status: "ready",
+      baseUrl: "/api",
+      token: undefined,
+    });
+  });
+
+  it("honors a hosted or explicit base URL and token", () => {
+    expect(
+      browserBackendInfo({
+        VITE_API_BASE_URL: "https://app.example.com",
+        VITE_API_TOKEN: "token-1",
+      }),
+    ).toEqual({
+      status: "ready",
+      baseUrl: "https://app.example.com",
+      token: "token-1",
+    });
+  });
+});
+
+describe("createPanelServices", () => {
+  it("builds the client and keeps the platform adapter", () => {
+    const services = createPanelServices(
+      { baseUrl: "http://127.0.0.1:43123", token: "launch-token" },
+      platform,
+    );
+
+    expect(services.platform).toBe(platform);
+    expect(typeof services.client.listDecks).toBe("function");
+    expect(services.events).toBeDefined();
+  });
+});

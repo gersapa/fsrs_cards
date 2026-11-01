@@ -1,0 +1,137 @@
+"""Launch the frozen desktop backend and verify readiness, auth, and migrations."""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE_NAME = "fsrs-cards-api.exe" if os.name == "nt" else "fsrs-cards-api"
+EXE = ROOT / "apps" / "desktop" / "src-tauri" / "backend-dist" / "fsrs-cards-api" / EXE_NAME
+EXPECTED_SCHEMA_VERSION = 7
+TOKEN = "smoke-test-token-0123456789"
+
+
+def request(url: str, token: str | None = None) -> tuple[int, bytes]:
+    req = urllib.request.Request(url)
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def wait_for_ready(child: subprocess.Popen[str], timeout: float) -> int:
+    stdout = child.stdout
+    if stdout is None:
+        raise RuntimeError("backend stdout is not piped")
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def pump() -> None:
+        for line in stdout:
+            lines.put(line.strip())
+        lines.put(None)
+
+    threading.Thread(target=pump, daemon=True).start()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            line = lines.get(timeout=0.5)
+        except queue.Empty:
+            if child.poll() is not None:
+                raise RuntimeError(f"backend exited with {child.returncode} before ready")
+            continue
+        if line is None:
+            raise RuntimeError("backend closed stdout before ready")
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("event") == "ready":
+            return int(event["port"])
+        if event.get("event") == "error":
+            raise RuntimeError(str(event.get("message", "backend startup failed")))
+    raise RuntimeError(f"backend did not become ready within {timeout}s")
+
+
+def main() -> int:
+    if not EXE.is_file():
+        raise SystemExit(f"missing backend executable: {EXE} (run desktop:backend:build)")
+    with tempfile.TemporaryDirectory(prefix="fsrs-desktop-smoke-") as directory:
+        temp = Path(directory)
+        library = temp / "library.sqlite"
+        stderr_path = temp / "stderr.log"
+        env = os.environ.copy()
+        env.pop("DATABASE_URL", None)
+        env.update(
+            {
+                "LIBRARY_PATH": str(library),
+                "AUTH_MODE": "local",
+                "APP_ENV": "production",
+                "FSRS_API_TOKEN": TOKEN,
+            }
+        )
+        with stderr_path.open("w", encoding="utf-8", errors="replace") as stderr_file:
+            child = subprocess.Popen(
+                [str(EXE), "--host", "127.0.0.1", "--port", "0"],
+                cwd=temp,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stderr_file,
+                text=True,
+                bufsize=1,
+            )
+            try:
+                port = wait_for_ready(child, timeout=60)
+                base = f"http://127.0.0.1:{port}"
+
+                status, body = request(f"{base}/health")
+                assert status == 200, (status, body)
+                assert json.loads(body)["status"] == "ok"
+
+                status, _ = request(f"{base}/v1/decks")
+                assert status == 401, f"expected 401 without token, got {status}"
+
+                status, body = request(f"{base}/v1/decks", TOKEN)
+                assert status == 200, (status, body)
+                assert len(json.loads(body)) == 1
+
+                connection = sqlite3.connect(library)
+                try:
+                    version = connection.execute(
+                        "SELECT schema_version FROM library_meta"
+                    ).fetchone()[0]
+                finally:
+                    connection.close()
+                assert version == EXPECTED_SCHEMA_VERSION, version
+
+                if child.stdin is not None:
+                    child.stdin.close()
+                child.wait(timeout=10)
+                assert child.returncode == 0, child.returncode
+            except BaseException:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=10)
+                stderr_file.flush()
+                print(stderr_path.read_text(encoding="utf-8", errors="replace"))
+                raise
+        print(f"desktop backend smoke ok (schema {EXPECTED_SCHEMA_VERSION})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

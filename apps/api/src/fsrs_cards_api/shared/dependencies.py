@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
@@ -34,6 +35,13 @@ def get_current_user(
     """Resolve the local profile or a bearer token's user, then ensure defaults."""
     user_id: UserId | None
     if context.auth_mode == "local":
+        if context.local_api_token:
+            header = request.headers.get("Authorization", "")
+            scheme, _, token = header.partition(" ")
+            if scheme.lower() != "bearer" or not secrets.compare_digest(
+                token.strip(), context.local_api_token
+            ):
+                raise _unauthorized()
         user_id = context.local_profile_id()
     else:
         header = request.headers.get("Authorization", "")

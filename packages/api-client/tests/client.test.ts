@@ -204,4 +204,61 @@ describe("createFsrsCardsClient", () => {
       }),
     );
   });
+
+  it("sends the configured bearer token on JSON and text requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/v1/export/csv")
+        ? new Response("note_id\n", { status: 200 })
+        : new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:43123",
+      fetch: fetchMock as unknown as typeof fetch,
+      authToken: "launch-token",
+    });
+
+    await client.listDecks();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:43123/v1/decks",
+      expect.objectContaining({
+        headers: {
+          Accept: "application/json",
+          Authorization: "Bearer launch-token",
+        },
+      }),
+    );
+
+    await client.exportCsv();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:43123/v1/export/csv?delimiter=%2C",
+      expect.objectContaining({
+        headers: {
+          Accept: "text/csv, text/tab-separated-values",
+          Authorization: "Bearer launch-token",
+        },
+      }),
+    );
+  });
+
+  it("omits the Authorization header without a token", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listDecks();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/decks",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
 });

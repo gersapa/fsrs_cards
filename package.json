@@ -21,6 +21,9 @@
     "workbench:e2e": "pnpm --filter @fsrs-cards/workbench e2e",
     "desktop:dev": "pnpm --filter @fsrs-cards/desktop dev",
     "desktop:build": "pnpm --filter @fsrs-cards/desktop build",
+    "desktop:backend:build": "python scripts/build_desktop_backend.py",
+    "desktop:bundle": "pnpm --filter @fsrs-cards/desktop bundle",
+    "desktop:smoke": "python scripts/smoke_desktop_backend.py",
     "desktop:check": "pnpm --filter @fsrs-cards/desktop check"
   }
 }

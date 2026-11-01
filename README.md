@@ -46,6 +46,29 @@ Open <http://127.0.0.1:5173>. The workbench proxies `/api` to the backend on por
 
 See `CLAUDE.md` for the full developer guide.
 
+## Desktop app (Windows, unsigned)
+
+The Tauri shell bundles a PyInstaller one-dir backend and starts it automatically on a
+random loopback port. The library lives in
+`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite`; logs are written to
+`logs\api.log` beside it. The first launch creates and migrates the library.
+
+```powershell
+pnpm install
+pnpm desktop:backend:build   # PyInstaller backend (requires `uv sync --group build`)
+pnpm desktop:smoke           # frozen backend readiness, auth, schema, shutdown
+pnpm desktop:bundle          # unsigned per-user NSIS installer
+```
+
+The installer is written to
+`apps/desktop/src-tauri/target/release/bundle/nsis/FSRS Cards_0.1.0_x64-setup.exe`.
+It is unsigned, so Windows SmartScreen may warn. Code signing, auto-update, macOS/Linux,
+and MSI packaging are future work.
+
+For development, keep the API and Vite separate (`pnpm api:dev` then `pnpm desktop:dev`);
+packaging is opt-in. Set `FSRS_CARDS_SPAWN_BACKEND=1` to make a dev shell launch the built
+sidecar instead.
+
 ## Hosted deployment
 
 The same API runs against PostgreSQL with bearer-token authentication:

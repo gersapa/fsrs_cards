@@ -134,10 +134,21 @@ to the tokens in `src/styles/dockview-theme.css`.
 
 ## Platform adapters
 
-`src/platform/` exposes `PlatformAdapter` (`openExternal`, `notify`). `createPlatformAdapter`
-chooses the browser or Tauri implementation. Panels never import Tauri APIs. Adding a
-desktop capability requires a plugin, Rust initialization, a capability entry, and an
-adapter method.
+`src/platform/` exposes `PlatformAdapter` (`resolveBackend`, `restartBackend`,
+`revealPath`, `openExternal`, `notify`). `createPlatformAdapter` chooses the browser or
+Tauri implementation; dynamic Tauri imports stay inside `src/platform/tauri.ts`.
+Panels never import Tauri APIs. Adding a desktop capability requires a plugin, Rust
+initialization, a capability entry, and an adapter method.
+
+`resolveBackend` returns a `BackendInfo` with `status` (`starting`, `ready`, or `error`),
+`baseUrl`, an optional per-launch `token`, and the library/log paths. The browser adapter
+returns `/api` plus optional `VITE_API_BASE_URL`/`VITE_API_TOKEN` overrides. The Tauri
+adapter invokes `backend_info` and polls while the sidecar is starting; `restartBackend`
+invokes `backend_restart` and `revealPath` opens Explorer at the log file.
+
+`App.tsx` resolves the backend asynchronously and renders `BootScreen` while starting or
+on error. Only a ready backend constructs `PanelServices`; the client receives the base URL
+and bearer token, and every panel continues to use `useServices()`.
 
 ## API client
 
@@ -145,12 +156,15 @@ adapter method.
 - `pnpm client:generate` writes `packages/api-client/src/generated/schema.d.ts`; never
   hand-edit it.
 - The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
-  and is injectable for tests.
+  accepts `baseUrl`/`authToken`/`fetch` options, and is injectable for tests.
 - The Vite dev server proxies `/api/*` to `127.0.0.1:8000`, stripping the prefix.
+- A packaged build has no proxy: the client receives the sidecar's dynamic loopback URL
+  and the per-launch bearer token from the platform adapter.
 
 ## Testing
 
-- Vitest: layout schema/migration, registry, event bus, pure command logic.
+- Vitest: layout schema/migration, registry, event bus, pure command logic, backend config,
+  and client token plumbing.
 - Playwright: shell smoke test now; walking-skeleton review flows when features land.
-- Tauri is verified with `cargo check` / `tauri dev`; WebView2 cannot be driven by
-  Playwright.
+- Tauri is verified with `cargo check`, `cargo test`, `pnpm desktop:smoke`, and an installed
+  build; WebView2 cannot be driven by Playwright.

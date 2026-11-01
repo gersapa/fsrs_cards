@@ -78,6 +78,7 @@ class AppContext:
     transfer_service: TransferService
     auth_mode: str
     cors_origins: tuple[str, ...]
+    local_api_token: str | None = None
     _local_user_id: UserId | None = field(default=None, init=False, repr=False)
 
     @property
@@ -108,6 +109,7 @@ def create_app_context(
     clock: Clock | None = None,
     auth_mode: str | None = None,
     cors_origins: tuple[str, ...] | None = None,
+    local_api_token: str | None = None,
 ) -> AppContext:
     url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
     _ensure_sqlite_parent(url)
@@ -115,6 +117,11 @@ def create_app_context(
     mode = auth_mode or os.environ.get("AUTH_MODE", "local")
     if mode not in ("local", "bearer"):
         raise ValueError("AUTH_MODE must be 'local' or 'bearer'")
+    token = (
+        local_api_token
+        if local_api_token is not None
+        else os.environ.get("FSRS_API_TOKEN") or None
+    )
     origins = cors_origins
     if origins is None:
         origins = tuple(
@@ -182,4 +189,5 @@ def create_app_context(
         transfer_service=transfer_service,
         auth_mode=mode,
         cors_origins=origins,
+        local_api_token=token,
     )

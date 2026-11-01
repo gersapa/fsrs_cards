@@ -10,4 +10,4 @@ export function createPlatformAdapter(): PlatformAdapter {
   return isTauri() ? tauriPlatform : browserPlatform;
 }
 
-export type { PlatformAdapter } from "./types";
+export type { BackendConfig, BackendInfo, BackendStatus, PlatformAdapter } from "./types";

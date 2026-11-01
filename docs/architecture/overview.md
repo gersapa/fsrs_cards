@@ -1,7 +1,8 @@
 # Architecture Overview
 
-- **Status:** All v1 slices implemented, including hosted PostgreSQL and bearer
-  authentication. The local desktop mode remains the default.
+- **Status:** All v1 slices plus the desktop packaging slice (10) implemented, including
+  hosted PostgreSQL, bearer authentication, and a bundled Windows installer. The local
+  desktop mode remains the default.
 - **Date:** 2026-10-31
 
 ## System context
@@ -71,13 +72,21 @@ another module's tables.
 | Environment | Backend | Database | Frontend |
 |---|---|---|---|
 | Development | uvicorn `127.0.0.1:8000` | `apps/api/data/library.sqlite` | Vite `127.0.0.1:5173` |
-| Desktop | bundled Python sidecar | same portable file in the app data folder | Tauri WebView |
+| Desktop | PyInstaller one-dir sidecar on an ephemeral loopback port | `%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` | Tauri WebView |
 | Hosted web | FastAPI (Docker) | PostgreSQL | browser |
 
 Hosted mode sets `AUTH_MODE=bearer` and resolves SHA-256-hashed API tokens to users; local
 mode uses the single local profile. CORS origins and JSON logging are environment-driven.
 See `deploy/README.md` and ADR 0021.
 
-The dev workbench proxies `/api/*` to the backend. A packaged Tauri build has no proxy;
-production transport (API origin, CORS, CSP, sidecar packaging) is deferred and must be
-designed before the first installer.
+The desktop installer ships the Python backend as a PyInstaller one-dir resource. Rust
+launches it at `127.0.0.1:0`, reads the port from a stdout ready event, and exposes the base
+URL plus a per-launch bearer token to the workbench through the `backend_info` command. In
+local mode a configured `FSRS_API_TOKEN` makes business endpoints require that token;
+`/health` stays open. The sidecar migrates the local app-data library before serving, refuses
+a newer schema, checkpoints WAL on clean shutdown, and exits when the Tauri shell closes its
+stdin pipe. CORS allows the Tauri origins; the production CSP permits only self assets,
+Tauri IPC, and `http://127.0.0.1:*`. See ADR 0022.
+
+The dev workbench still proxies `/api/*` to the backend; only packaged builds use the
+dynamic loopback transport.

@@ -6,6 +6,9 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
+    "bundle": "tauri build",
+    "backend:build": "python ../../scripts/build_desktop_backend.py",
+    "smoke": "python ../../scripts/smoke_desktop_backend.py",
     "check": "cargo check --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {

@@ -1,7 +1,8 @@
 # Database and Persistence
 
-- **Status:** All v1 slices implemented: full library schema, import/export, PostgreSQL
-  portability, and hosted bearer-token authentication.
+- **Status:** All v1 slices and desktop packaging implemented: full library schema,
+  import/export, PostgreSQL portability, hosted bearer-token authentication, and a bundled
+  desktop library that migrates on startup.
 - **Date:** 2026-10-31
 
 ## Library file
@@ -11,8 +12,17 @@ One library is one `.sqlite` file. The default development path is
 scheduling, presentation, planning, and identity rows. Users can copy it between PCs and
 open it with any SQLite client.
 
+The packaged desktop app stores its library in the Tauri local app-data directory:
+`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` on Windows. The sidecar
+runs Alembic before serving, so installing a newer app migrates an existing library on the
+next launch. It refuses to open a library whose `library_meta.schema_version` is newer than
+the app supports and never deletes data on failure. Its log is written to
+`%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log`.
+
 SQLite runs in WAL mode. A live library may have `library.sqlite-wal` and
 `library.sqlite-shm` sidecars; a safe backup checkpoints first or copies all three files.
+The desktop sidecar checkpoints WAL on clean shutdown, so a normally closed app leaves a
+single library file.
 
 ## Connection settings
 
@@ -206,7 +216,9 @@ it). Planning never modifies scheduling state.
 Migration `0007_auth` adds `api_tokens`: `token_id`, user-scoped `user_id`, a unique
 SHA-256 `token_hash`, label, `created_at`, and nullable `revoked_at`. Raw tokens are never
 stored. The management scripts insert users and tokens; the API resolves active tokens to a
-user and returns 401 otherwise. `AUTH_MODE=local` keeps the desktop local-profile path.
+user and returns 401 otherwise. `AUTH_MODE=local` keeps the desktop local-profile path, but
+the packaged desktop launcher sets `FSRS_API_TOKEN`: local-mode business endpoints then
+require that per-launch bearer token while `/health` stays unauthenticated.
 
 ## Import and export
 
@@ -240,7 +252,9 @@ presentations and bumps to **5**. `0006_planning` adds plans, versions, capacity
 observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and bumps to
 **7**. Each downgrade drops its tables and restores the previous version. All revisions
 round-trip through `upgrade head → downgrade base → upgrade head` in tests and against the
-development library.
+development library. The packaged desktop sidecar also migrates on startup and refuses a
+library newer than `EXPECTED_SCHEMA_VERSION` (currently 7); that constant must be bumped with
+each schema version.
 
 ## PostgreSQL portability
 

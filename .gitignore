@@ -24,6 +24,7 @@ blob-report/
 # Rust / Tauri
 target/
 apps/desktop/src-tauri/gen/schemas/
+apps/desktop/src-tauri/backend-dist/
 
 # Local configuration
 .env

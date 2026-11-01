@@ -13,13 +13,14 @@ over a portable SQLite library file.
 This is a fresh repository. Do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only.
 
-Current state: **all v1 slices (0–9) complete**. The local-first application and its hosted
-mode exist: SQLite/PostgreSQL storage, migrations `0001`–`0007`, fsrs-core adapter, content
-authoring, every session mode with daily accounting, reviews/statistics, multiple-choice
-presentations, Settings, exam planning/versions/staleness, native JSON and CSV/TSV
-import/export, bearer-token authentication, CORS/logging, and a Docker Compose deployment.
-ADRs 0001–0021 record the settled decisions. `docs/tasks/slice-roadmap.md` is the handoff
-document; read it before starting work.
+Current state: **v1 slices (0–9) and desktop packaging (10) complete**. The local-first
+application and its hosted mode exist: SQLite/PostgreSQL storage, migrations `0001`–`0007`,
+fsrs-core adapter, content authoring, every session mode with daily accounting,
+reviews/statistics, multiple-choice presentations, Settings, exam planning/versions/staleness,
+native JSON and CSV/TSV import/export, bearer-token authentication, CORS/logging, a Docker
+Compose deployment, and an unsigned Windows NSIS installer that launches a bundled
+PyInstaller backend. ADRs 0001–0022 record the settled decisions.
+`docs/tasks/slice-roadmap.md` is the handoff document; read it before starting work.
 
 ## Sibling dependencies (read-only)
 
@@ -46,6 +47,7 @@ Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with 
 
 ```powershell
 uv sync                                             # install backend + both editable siblings
+uv sync --group build                               # add PyInstaller for the desktop backend
 uv run alembic upgrade head                         # create/upgrade data/library.sqlite
 uv run alembic downgrade base                       # migration round-trip (then upgrade again)
 uv run pytest                                       # full backend suite
@@ -98,6 +100,9 @@ pnpm workbench:e2e      # Playwright; install Chromium once, API must be reachab
 pnpm desktop:dev        # Tauri window (starts the workbench dev server; run the API first)
 pnpm desktop:check      # cargo check
 pnpm desktop:build      # tauri build --no-bundle (compile check only)
+pnpm desktop:backend:build  # PyInstaller one-dir backend under src-tauri/backend-dist
+pnpm desktop:smoke      # frozen backend: readiness, token, schema, shutdown
+pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
 
 Contract change order: edit the API → `pnpm openapi:export` → `pnpm client:generate` →
@@ -113,7 +118,9 @@ installed once:
 ```text
 apps/api/          FastAPI backend
   src/fsrs_cards_api/
-    main.py            create_app, module-level app
+    main.py            module-level ASGI app
+    app_factory.py     create_app (safe to import without building an app)
+    desktop.py         frozen desktop entry: migrate, bind, announce, watch stdin
     composition.py     AppContext, SQLite URL, environment
     shared/            dependencies, error envelope
     infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export; identity tokens
@@ -125,13 +132,15 @@ apps/workbench/    React/Vite/Dockview workbench
   src/app/           App composition + shared services
   src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
   src/panels/        one directory per panel
-  src/platform/      browser/Tauri adapters
+  src/platform/      browser/Tauri adapters, backend resolution + token
   src/styles/        tokens.css (authoritative), base.css, dockview theme
-  src/api/           client instantiation
 apps/desktop/      thin Tauri 2 shell
+  backend/           PyInstaller spec and build work directory
+  src-tauri/         main.rs, backend.rs lifecycle, tauri.conf.json, icons
+  assets/            icon source
 packages/api-client/ generated OpenAPI types + hand-written client
 docs/              product brief, architecture, ADRs, contracts, slice roadmap
-scripts/           export_openapi.py
+scripts/           export_openapi.py, desktop backend build/smoke, deploy staging
 ```
 
 Create feature module directories only in the slice that uses them; avoid speculative
@@ -142,6 +151,11 @@ boilerplate.
 Modular monolith: one React workbench (browser and Tauri), one FastAPI backend, one
 database, `fsrs_core` and `exam_revision` linked as libraries. No microservices, no second
 UI implementation, no background worker until a feature needs it.
+
+The desktop shell is thin: Tauri starts and supervises the bundled PyInstaller backend,
+owns its lifecycle, and exposes the loopback URL plus a per-launch token to the workbench.
+All application logic stays in the FastAPI backend; no scheduling or content logic moves
+into Rust.
 
 Backend modules communicate through typed interfaces and application services, never by
 reading another module's tables. A module may use
@@ -252,6 +266,10 @@ card-only product.
 - One local library = one portable `.sqlite` file. Default: `apps/api/data/library.sqlite`
   (`LIBRARY_PATH` overrides it). `DATABASE_URL` selects SQLite or PostgreSQL. The schema is
   a public interoperability contract.
+- The packaged desktop app uses
+  `%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite`, logs to `logs/api.log`
+  beside it, and migrates on startup. It refuses a library newer than
+  `EXPECTED_SCHEMA_VERSION` and checkpoints WAL on clean shutdown.
 - SQLite connections must set `PRAGMA foreign_keys=ON`, `journal_mode=WAL`, and
   `busy_timeout`. Scheduling write transactions use `BEGIN IMMEDIATE`. On PostgreSQL,
   daily-slot claims lock the user's settings row (`SELECT ... FOR UPDATE`) before counting.
@@ -274,6 +292,9 @@ card-only product.
 - Hosted authentication: `AUTH_MODE=bearer` resolves SHA-256-hashed `api_tokens`; never
   store plaintext tokens or enable local mode on a shared host. `CORS_ORIGINS` and
   `LOG_JSON` are environment-driven; deployment files live under `deploy/`.
+- The packaged desktop launcher sets `FSRS_API_TOKEN`; local-mode business endpoints then
+  require that per-launch bearer token, while `/health` stays unauthenticated. Other local
+  processes cannot call the library API without it.
 
 ## Contracts and frontend rules
 
@@ -288,14 +309,18 @@ card-only product.
   or card content; malformed/future layouts fall back to the default.
 - `src/styles/tokens.css` is authoritative. Production UI uses `var(--token)` only, no raw
   colors. Desktop-only APIs stay behind `src/platform/` adapters.
+- The platform adapter resolves the backend asynchronously (`resolveBackend`), restarts it,
+  and reveals log paths. The client receives the resulting `baseUrl` and `authToken`; the
+  browser keeps `/api` plus the Vite proxy. Panels never learn about sidecars or Tauri.
 
 ## Testing
 
 - Backend: pytest. `tests/` holds health/snapshot/architecture tests; add
   `tests/integration/` for database and HTTP flows and `tests/unit/` for pure logic. The
   fsrs store contract test is the gate for the persistence adapter.
-- Frontend: Vitest for layout, registry, events, commands, and pure logic; Playwright for
-  browser flows; `cargo check`/manual Tauri checklist for the desktop shell.
+- Frontend: Vitest for layout, registry, events, commands, backend config, and pure logic;
+  Playwright for browser flows; `cargo check`/`cargo test`, `pnpm desktop:smoke`, and manual
+  WebView2 checks for the desktop shell. `pnpm desktop:bundle` builds the installer.
 - Session tests: exact ordering keys, randomization seed replay, weighted apportionment
   with per-preset caps and redistribution, ahead horizon/DST boundaries, filtered
   selection, retention precedence/conflicts, allowance unchanged by ahead/filtered at the
@@ -308,7 +333,7 @@ card-only product.
 
 ## Documentation and repository practice
 
-- Accepted ADRs in `docs/decisions/` (0001–0021) are not re-litigated; a correction is a
+- Accepted ADRs in `docs/decisions/` (0001–0022) are not re-litigated; a correction is a
   new ADR. Update architecture docs when a contract changes.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements; keep operational guidance
   in this file and current work in the slice roadmap.

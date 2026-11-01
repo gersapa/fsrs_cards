@@ -2,40 +2,8 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fsrs_cards_api.app_factory import create_app
 
-from fsrs_cards_api.composition import AppContext, create_app_context
-from fsrs_cards_api.logging_config import configure_logging
-from fsrs_cards_api.modules.content.api import router as content_router
-from fsrs_cards_api.modules.health.api import router as health_router
-from fsrs_cards_api.modules.import_export.api import router as transfer_router
-from fsrs_cards_api.modules.planning.api import router as planning_router
-from fsrs_cards_api.modules.reviews.api import router as reviews_router
-from fsrs_cards_api.modules.sessions.api import router as sessions_router
-from fsrs_cards_api.shared.errors import install_error_handlers
-
-
-def create_app(context: AppContext | None = None) -> FastAPI:
-    configure_logging()
-    app_context = context or create_app_context()
-    application = FastAPI(title="FSRS Cards API", version="0.1.0")
-    application.state.context = app_context
-    if app_context.cors_origins:
-        application.add_middleware(
-            CORSMiddleware,
-            allow_origins=list(app_context.cors_origins),
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
-    application.include_router(health_router)
-    application.include_router(content_router)
-    application.include_router(sessions_router)
-    application.include_router(reviews_router)
-    application.include_router(planning_router)
-    application.include_router(transfer_router)
-    install_error_handlers(application)
-    return application
-
+__all__ = ["app", "create_app"]
 
 app = create_app()

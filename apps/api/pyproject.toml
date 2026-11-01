@@ -28,6 +28,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
 ]
+build = ["pyinstaller>=6.10,<7"]
 
 [tool.uv.sources]
 fsrs-core = { path = "../../../Kuremo/fsrs-core", editable = true }
