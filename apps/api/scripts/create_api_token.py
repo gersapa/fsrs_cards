@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
@@ -21,6 +21,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Issue an API token")
     parser.add_argument("--user-id", required=True)
     parser.add_argument("--label", default="hosted")
+    parser.add_argument(
+        "--expires-in-days",
+        type=int,
+        default=None,
+        help="Optional expiry; omitted means the token never expires",
+    )
     parser.add_argument(
         "--database-url",
         default=os.environ.get("DATABASE_URL")
@@ -43,11 +49,21 @@ def main() -> int:
             if exists is None:
                 print(f"no such user: {user_id}", file=sys.stderr)
                 return 1
+            now = datetime.now(UTC)
+            if args.expires_in_days is not None and args.expires_in_days <= 0:
+                print("--expires-in-days must be positive", file=sys.stderr)
+                return 2
+            expires_at = (
+                now + timedelta(days=args.expires_in_days)
+                if args.expires_in_days is not None
+                else None
+            )
             _token_id, token = create_api_token(
                 session,
                 user_id,
                 label=args.label,
-                now=datetime.now(UTC),
+                now=now,
+                expires_at=expires_at,
             )
             session.commit()
     finally:

@@ -1,8 +1,8 @@
 # Database and Persistence
 
-- **Status:** All v1 slices and desktop packaging implemented: full library schema,
-  import/export, PostgreSQL portability, hosted bearer-token authentication, and a bundled
-  desktop library that migrates on startup.
+- **Status:** All v1 slices, desktop packaging, and hosted identity implemented: full
+  library schema, import/export, PostgreSQL portability, hosted email/password accounts and
+  expiring tokens, and a bundled desktop library that migrates on startup.
 - **Date:** 2026-10-31
 
 ## Library file
@@ -220,6 +220,23 @@ user and returns 401 otherwise. `AUTH_MODE=local` keeps the desktop local-profil
 the packaged desktop launcher sets `FSRS_API_TOKEN`: local-mode business endpoints then
 require that per-launch bearer token while `/health` stays unauthenticated.
 
+## Slice 11 identity
+
+Migration `0008_identity` adds hosted accounts and token expiry:
+
+| Column | Notes |
+|---|---|
+| `users.email` | Nullable, normalized to lowercase by the application; unique where non-null (`uq_users_email`). Local profiles and legacy users keep `NULL`. |
+| `users.password_hash` | Nullable Argon2id encoded hash. Never a SHA-256 token hash. |
+| `users.is_active` | Non-null, server default true; token resolution requires an active user. |
+| `api_tokens.expires_at` | Nullable UTC instant. Login tokens always expire; management tokens may omit expiry. |
+
+Token resolution joins `users` and accepts only unrevoked, unexpired tokens belonging to an
+active user. Login/registration rate limiting is in-process, not stored in the database.
+There is no email verification or email-based reset; an operator resets a password with
+`scripts/reset_password.py`, which updates the hash and revokes all of that user's tokens.
+Downgrading `0008_identity` drops these columns and destroys credentials and expiries.
+
 ## Import and export
 
 - **Native JSON** (`format_version: 1`) exports the interoperability contract: note
@@ -250,10 +267,11 @@ weight tables, seeds the four built-in note types, and bumps to **3**. `0004_ses
 review sessions/items and bumps to **4**. `0005_presentations` adds multiple-choice
 presentations and bumps to **5**. `0006_planning` adds plans, versions, capacity
 observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and bumps to
-**7**. Each downgrade drops its tables and restores the previous version. All revisions
-round-trip through `upgrade head → downgrade base → upgrade head` in tests and against the
-development library. The packaged desktop sidecar also migrates on startup and refuses a
-library newer than `EXPECTED_SCHEMA_VERSION` (currently 7); that constant must be bumped with
+**7**. `0008_identity` adds account credentials, active flags, and token expiry and bumps to
+**8**. Each downgrade drops its tables/columns and restores the previous version. All
+revisions round-trip through `upgrade head → downgrade base → upgrade head` in tests and
+against the development library. The packaged desktop sidecar also migrates on startup and refuses a
+library newer than `EXPECTED_SCHEMA_VERSION` (currently 8); that constant must be bumped with
 each schema version.
 
 ## PostgreSQL portability

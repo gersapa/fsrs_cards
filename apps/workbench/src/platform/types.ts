@@ -13,9 +13,12 @@ export interface BackendInfo extends BackendConfig {
 }
 
 export interface PlatformAdapter {
+  readonly canLogin: boolean;
   resolveBackend(): Promise<BackendInfo>;
   restartBackend(): Promise<void>;
   revealPath(path: string): Promise<void>;
+  getSessionToken(): string | null;
+  setSessionToken(token: string | null): void;
   openExternal(url: string): Promise<void>;
   notify(message: string): Promise<void>;
 }

@@ -5,9 +5,12 @@ import type { PlatformAdapter } from "../src/platform";
 import { browserBackendInfo } from "../src/platform/browser";
 
 const platform: PlatformAdapter = {
+  canLogin: true,
   resolveBackend: async () => browserBackendInfo({}),
   restartBackend: async () => undefined,
   revealPath: async () => undefined,
+  getSessionToken: () => null,
+  setSessionToken: () => undefined,
   openExternal: async () => undefined,
   notify: async () => undefined,
 };

@@ -1,7 +1,8 @@
 # Frontend Workbench
 
-- **Status:** All v1 panels are implemented: Notes, Browse & Start, Review, Weighted
-  Review, Session History, Statistics, Settings, Planner, and Import / Export.
+- **Status:** All v1 panels plus the hosted auth gate are implemented: Notes, Browse &
+  Start, Review, Weighted Review, Session History, Statistics, Settings, Planner, Import /
+  Export, login/register, and sign-out.
 - **Date:** 2026-10-31
 
 ## Regions
@@ -135,10 +136,11 @@ to the tokens in `src/styles/dockview-theme.css`.
 ## Platform adapters
 
 `src/platform/` exposes `PlatformAdapter` (`resolveBackend`, `restartBackend`,
-`revealPath`, `openExternal`, `notify`). `createPlatformAdapter` chooses the browser or
-Tauri implementation; dynamic Tauri imports stay inside `src/platform/tauri.ts`.
-Panels never import Tauri APIs. Adding a desktop capability requires a plugin, Rust
-initialization, a capability entry, and an adapter method.
+`revealPath`, `canLogin`, `getSessionToken`, `setSessionToken`, `openExternal`, `notify`).
+`createPlatformAdapter` chooses the browser or Tauri implementation; dynamic Tauri imports
+stay inside `src/platform/tauri.ts`. Panels never import Tauri APIs. Adding a desktop
+capability requires a plugin, Rust initialization, a capability entry, and an adapter
+method.
 
 `resolveBackend` returns a `BackendInfo` with `status` (`starting`, `ready`, or `error`),
 `baseUrl`, an optional per-launch `token`, and the library/log paths. The browser adapter
@@ -146,17 +148,26 @@ returns `/api` plus optional `VITE_API_BASE_URL`/`VITE_API_TOKEN` overrides. The
 adapter invokes `backend_info` and polls while the sidecar is starting; `restartBackend`
 invokes `backend_restart` and `revealPath` opens Explorer at the log file.
 
-`App.tsx` resolves the backend asynchronously and renders `BootScreen` while starting or
-on error. Only a ready backend constructs `PanelServices`; the client receives the base URL
-and bearer token, and every panel continues to use `useServices()`.
+`App.tsx` resolves the backend asynchronously, fetches `/v1/auth/config`, and probes
+`/v1/auth/me`. It renders `BootScreen` while starting or on a backend error, `LoginScreen`
+when hosted login is enabled and no usable token exists, and the workbench only when ready.
+Panel services receive the base URL and token; every panel continues to use `useServices()`.
+
+Browser sessions store only the raw token in `localStorage`
+(`fsrs-cards.session.token.v1`). A stored session takes precedence over a build-time
+`VITE_API_TOKEN`; the desktop ignores stored sessions and uses its launch token. Sign-out
+calls `/v1/auth/logout`, clears the token, and returns to login. A 401 on a session-bearing
+client clears the token and returns to login; local/Tauri clients do not show login.
 
 ## API client
 
-- Backend OpenAPI is the contract; `docs/contracts/openapi.v1.json` is committed.
+- Backend OpenAPI is the contract; `docs/contracts/openapi.v1.json` is committed and
+  documents the `BearerAuth` scheme on protected operations.
 - `pnpm client:generate` writes `packages/api-client/src/generated/schema.d.ts`; never
   hand-edit it.
 - The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
-  accepts `baseUrl`/`authToken`/`fetch` options, and is injectable for tests.
+  accepts `baseUrl`/`authToken`/`fetch`/`onUnauthorized` options, and is injectable for
+  tests. It also exposes `getAuthConfig`, `register`, `login`, `me`, and `logout`.
 - The Vite dev server proxies `/api/*` to `127.0.0.1:8000`, stripping the prefix.
 - A packaged build has no proxy: the client receives the sidecar's dynamic loopback URL
   and the per-launch bearer token from the platform adapter.
@@ -164,7 +175,9 @@ and bearer token, and every panel continues to use `useServices()`.
 ## Testing
 
 - Vitest: layout schema/migration, registry, event bus, pure command logic, backend config,
-  and client token plumbing.
-- Playwright: shell smoke test now; walking-skeleton review flows when features land.
+  session storage, auth token precedence, and client token plumbing.
+- Playwright: the main suite runs the local-mode workbench; `pnpm workbench:e2e:auth` starts
+  a bearer-mode API with a temporary migrated database and verifies register, session
+  persistence, sign-out, and login.
 - Tauri is verified with `cargo check`, `cargo test`, `pnpm desktop:smoke`, and an installed
   build; WebView2 cannot be driven by Playwright.

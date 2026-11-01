@@ -25,17 +25,53 @@ The API container runs `alembic upgrade head` before starting (set `RUN_MIGRATIO
 when running several replicas and migrate once separately), then serves
 `0.0.0.0:8000`. `GET /health` is the readiness probe.
 
-### Create a user and token
+### Hosted accounts
 
-Tokens are stored as SHA-256 hashes; the raw token is printed once.
+`REGISTRATION_ENABLED=1` allows self-service signup through the workbench
+(`POST /v1/auth/register`). There is **no email verification and no email-based password
+reset**. Sessions use expiring opaque bearer tokens (30 days by default); the browser stores
+the token in localStorage, so the deployment must serve the workbench over HTTPS with a
+strict CSP. Sign out revokes the current token.
+
+Disable registration after onboarding if the host is publicly reachable:
+
+```powershell
+# deploy/.env
+REGISTRATION_ENABLED=0
+docker compose up -d api
+```
+
+Reset a password and revoke all of that user's tokens (there is no email flow):
+
+```powershell
+echo "new-long-password" | docker compose exec -T api python /app/scripts/reset_password.py `
+  --email learner@example.com --password-stdin
+```
+
+Create an account without the UI (works even when registration is disabled):
+
+```powershell
+echo "long-password" | docker compose exec -T api python /app/scripts/create_user.py `
+  --display-name "Learner" --email learner@example.com --password-stdin --no-token
+```
+
+Management tokens remain available for automation and are stored as SHA-256 hashes; the raw
+token is printed once. Management tokens do not expire unless `--expires-in-days` is passed.
 
 ```powershell
 docker compose exec api python /app/scripts/create_user.py --display-name "Learner"
-docker compose exec api python /app/scripts/create_api_token.py --user-id <uuid>
+docker compose exec api python /app/scripts/create_api_token.py --user-id <uuid> --expires-in-days 30
 ```
 
 Call the API with `Authorization: Bearer <token>`. `AUTH_MODE=local` is only for
 single-user/local deployments and must not be used on a shared host.
+
+### Workbench hosting
+
+This slice ships the identity API and the browser login UI, not a hosted frontend server.
+Build the workbench with `VITE_API_BASE_URL` pointing at the API (or serve it behind the same
+origin/reverse proxy) and add its origin to `CORS_ORIGINS`. A committed nginx/compose web
+service is deferred.
 
 ## Configuration
 
@@ -47,6 +83,15 @@ single-user/local deployments and must not be used on a shared host.
 | `LOG_JSON` | `1` for structured JSON logs. |
 | `RUN_MIGRATIONS` | `1` to run Alembic in the entrypoint. |
 | `LIBRARY_PATH` | SQLite library path when no `DATABASE_URL` is set. |
+| `REGISTRATION_ENABLED` | `1` to allow self-service signup; code default is `0`. |
+| `AUTH_TOKEN_TTL_HOURS` | Login token lifetime (default 720). |
+| `PASSWORD_MIN_LENGTH` | Minimum password length (default 12, minimum 8). |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_MINUTES` | Login rate limit per IP and per IP+email (default 10 / 15). |
+| `REGISTER_MAX_ATTEMPTS` / `REGISTER_WINDOW_MINUTES` | Registration rate limit (default 5 / 60). |
+
+The rate limiter is in-process. Run one uvicorn worker (the default entrypoint) or add a
+shared limiter before scaling to multiple workers or replicas. Behind a trusted reverse
+proxy, the entrypoint's `--proxy-headers` supplies the client address.
 
 ## PostgreSQL notes
 
@@ -64,12 +109,16 @@ uv run pytest tests/integration/postgres
 ```
 
 The PostgreSQL suite runs the fsrs-core store contract, concurrent claims, schema
-version checks, and bearer auth. It drops and recreates the schema in the test database.
+version checks, bearer auth, and hosted identity (registration/login/logout/expiry). It
+drops and recreates the schema in the test database.
 
 ## Backups and secrets
 
 - PostgreSQL: use `pg_dump`/`pg_restore`; keep credentials out of source control.
 - SQLite: checkpoint WAL or copy `library.sqlite`, `-wal`, and `-shm` together.
-- Treat raw bearer tokens as secrets. Revoke a token by marking `revoked_at`; issue a
-  replacement with the token script. Never store plaintext tokens.
+- Treat raw bearer tokens and passwords as secrets. Only token hashes and Argon2id password
+  hashes are stored. Revoke a token by marking `revoked_at`; reset a password with
+  `reset_password.py`, which also revokes all tokens.
 - The hosted image sets `AUTH_MODE=bearer`; do not override it to `local` on a shared host.
+- Migration `0008_identity` is additive on upgrade. Downgrading it destroys account
+  credentials and token expiries.

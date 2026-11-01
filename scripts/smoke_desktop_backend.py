@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE_NAME = "fsrs-cards-api.exe" if os.name == "nt" else "fsrs-cards-api"
 EXE = ROOT / "apps" / "desktop" / "src-tauri" / "backend-dist" / "fsrs-cards-api" / EXE_NAME
-EXPECTED_SCHEMA_VERSION = 7
+EXPECTED_SCHEMA_VERSION = 8
 TOKEN = "smoke-test-token-0123456789"
 
 
@@ -108,6 +108,16 @@ def main() -> int:
                 status, body = request(f"{base}/v1/decks", TOKEN)
                 assert status == 200, (status, body)
                 assert len(json.loads(body)) == 1
+
+                status, body = request(f"{base}/v1/auth/config")
+                assert status == 200, (status, body)
+                auth_config = json.loads(body)
+                assert auth_config["auth_mode"] == "local"
+                assert auth_config["login_enabled"] is False
+
+                status, body = request(f"{base}/v1/auth/me", TOKEN)
+                assert status == 200, (status, body)
+                assert json.loads(body)["is_local"] is True
 
                 connection = sqlite3.connect(library)
                 try:

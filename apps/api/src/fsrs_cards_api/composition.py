@@ -21,6 +21,7 @@ from fsrs_cards_api.infrastructure.database.session import create_session_factor
 from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
     SqlUnitOfWorkFactory,
 )
+from fsrs_cards_api.infrastructure.identity.rate_limit import FixedWindowRateLimiter
 from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
@@ -32,6 +33,7 @@ from fsrs_cards_api.infrastructure.sessions.unit_of_work import (
     SqlSessionUnitOfWorkFactory,
 )
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
@@ -76,6 +78,8 @@ class AppContext:
     presentation_service: PresentationService
     planning_service: PlanningService
     transfer_service: TransferService
+    identity_settings: IdentitySettings
+    identity_service: IdentityService
     auth_mode: str
     cors_origins: tuple[str, ...]
     local_api_token: str | None = None
@@ -110,13 +114,21 @@ def create_app_context(
     auth_mode: str | None = None,
     cors_origins: tuple[str, ...] | None = None,
     local_api_token: str | None = None,
+    identity_settings: IdentitySettings | None = None,
+    rate_limiter: FixedWindowRateLimiter | None = None,
 ) -> AppContext:
     url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
     _ensure_sqlite_parent(url)
     env = environment or os.environ.get("APP_ENV", "development")
-    mode = auth_mode or os.environ.get("AUTH_MODE", "local")
+    if identity_settings is not None:
+        if auth_mode is not None and auth_mode != identity_settings.auth_mode:
+            raise ValueError("auth_mode and identity_settings disagree")
+        mode = identity_settings.auth_mode
+    else:
+        mode = auth_mode or os.environ.get("AUTH_MODE", "local")
     if mode not in ("local", "bearer"):
         raise ValueError("AUTH_MODE must be 'local' or 'bearer'")
+    settings = identity_settings or IdentitySettings.from_env(mode)
     token = (
         local_api_token
         if local_api_token is not None
@@ -134,6 +146,13 @@ def create_app_context(
     library_file = parsed.database if parsed.get_backend_name() == "sqlite" else None
     session_factory = create_session_factory(engine)
     app_clock = clock or SystemClock()
+    limiter = rate_limiter or FixedWindowRateLimiter(app_clock)
+    identity_service = IdentityService(
+        session_factory,
+        app_clock,
+        settings,
+        limiter,
+    )
     fsrs_uow_factory = SqlUnitOfWorkFactory(session_factory)
     content_service = ContentService(
         SqlContentUnitOfWorkFactory(session_factory),
@@ -187,6 +206,8 @@ def create_app_context(
         presentation_service=presentation_service,
         planning_service=planning_service,
         transfer_service=transfer_service,
+        identity_settings=settings,
+        identity_service=identity_service,
         auth_mode=mode,
         cors_origins=origins,
         local_api_token=token,

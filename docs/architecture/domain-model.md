@@ -9,7 +9,7 @@
 | Area | Tables | Owner |
 |---|---|---|
 | Library | `library_meta` | app |
-| Identity | `users` | app (local profile now) |
+| Identity | `users` | app (local profile and hosted email/password accounts) |
 | Content | `note_types`, `note_type_fields`, `card_templates`, `notes`, `note_options`, `card_definitions`, `decks`, `tags`, `note_tags` | content module |
 | Priority and retention | `card_priorities`, `priority_labels`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content/priority module |
 | Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-core contract; app persists |

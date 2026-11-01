@@ -101,12 +101,14 @@ class ApiError(Exception):
         code: str,
         message: str,
         details: Any = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.details = details
+        self.headers = headers
 
 
 def envelope(code: str, message: str, details: Any = None) -> dict[str, Any]:
@@ -129,6 +131,7 @@ def install_error_handlers(app: FastAPI) -> None:
         lambda request, exc: JSONResponse(
             status_code=exc.status_code,
             content=envelope(exc.code, exc.message, exc.details),
+            headers=exc.headers,
         ),
     )
 

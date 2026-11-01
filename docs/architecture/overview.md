@@ -1,8 +1,8 @@
 # Architecture Overview
 
-- **Status:** All v1 slices plus the desktop packaging slice (10) implemented, including
-  hosted PostgreSQL, bearer authentication, and a bundled Windows installer. The local
-  desktop mode remains the default.
+- **Status:** All v1 slices plus desktop packaging (10) and hosted identity (11)
+  implemented, including PostgreSQL, email/password accounts, bearer tokens, a browser
+  login flow, and a bundled Windows installer. The local desktop mode remains the default.
 - **Date:** 2026-10-31
 
 ## System context
@@ -14,7 +14,7 @@ React workbench (browser or Tauri)
 FastAPI modular monolith ──► fsrs_core      (memory scheduling)
         │               └──► exam_revision  (deadline planning)
         ▼
-SQLite library file (one per library)     [PostgreSQL later]
+SQLite library file (one per library)     [PostgreSQL for hosted mode]
 ```
 
 The desktop shell is thin. It loads the same workbench the browser uses and adds no
@@ -48,7 +48,7 @@ Modules are created only when a slice uses them:
 | `reviews` | Review submission, previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
 | `import_export` | CSV/TSV and native JSON transfer over the documented schema (implemented). |
-| `identity` | Local profile now; tokens and multi-user later. |
+| `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |
 
 Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`
@@ -66,6 +66,9 @@ another module's tables.
 - Cross-panel communication uses a typed event bus carrying IDs, not objects.
 - Layouts are versioned, Zod-validated, and contain no note or card content.
 - Desktop-only capabilities live behind `src/platform/` adapters.
+- The app resolves the backend, probes `/v1/auth/config` and `/v1/auth/me`, and shows a
+  login/register gate only when hosted login is enabled. Browser sessions store the token
+  in localStorage; the desktop uses its launch token and skips the gate.
 
 ## Runtime
 
@@ -73,11 +76,19 @@ another module's tables.
 |---|---|---|---|
 | Development | uvicorn `127.0.0.1:8000` | `apps/api/data/library.sqlite` | Vite `127.0.0.1:5173` |
 | Desktop | PyInstaller one-dir sidecar on an ephemeral loopback port | `%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` | Tauri WebView |
-| Hosted web | FastAPI (Docker) | PostgreSQL | browser |
+| Hosted web | FastAPI (Docker) | PostgreSQL | browser (workbench hosted separately) |
 
 Hosted mode sets `AUTH_MODE=bearer` and resolves SHA-256-hashed API tokens to users; local
 mode uses the single local profile. CORS origins and JSON logging are environment-driven.
 See `deploy/README.md` and ADR 0021.
+
+Hosted users register with a unique normalized email and an Argon2id password
+(`REGISTRATION_ENABLED`), then log in to receive an opaque bearer token with an expiry
+(default 30 days). Token resolution requires an unrevoked, unexpired token and an active
+user; logout revokes the current token. Login and registration are rate-limited in-process
+and return `429` with `Retry-After`. There is no email verification or email-based password
+reset; operators use `reset_password.py`. Local mode rejects login/register/logout and never
+shows the login screen. Hosted static hosting is a later deployment slice. See ADR 0023.
 
 The desktop installer ships the Python backend as a PyInstaller one-dir resource. Rust
 launches it at `127.0.0.1:0`, reads the port from a stdout ready event, and exposes the base

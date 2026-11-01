@@ -13,14 +13,15 @@ over a portable SQLite library file.
 This is a fresh repository. Do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only.
 
-Current state: **v1 slices (0–9) and desktop packaging (10) complete**. The local-first
-application and its hosted mode exist: SQLite/PostgreSQL storage, migrations `0001`–`0007`,
-fsrs-core adapter, content authoring, every session mode with daily accounting,
-reviews/statistics, multiple-choice presentations, Settings, exam planning/versions/staleness,
-native JSON and CSV/TSV import/export, bearer-token authentication, CORS/logging, a Docker
-Compose deployment, and an unsigned Windows NSIS installer that launches a bundled
-PyInstaller backend. ADRs 0001–0022 record the settled decisions.
-`docs/tasks/slice-roadmap.md` is the handoff document; read it before starting work.
+Current state: **v1 slices (0–9), desktop packaging (10), and hosted identity (11)
+complete**. The local-first application and its hosted mode exist: SQLite/PostgreSQL
+storage, migrations `0001`–`0008`, fsrs-core adapter, content authoring, every session mode
+with daily accounting, reviews/statistics, multiple-choice presentations, Settings, exam
+planning/versions/staleness, native JSON and CSV/TSV import/export, email/password
+registration, expiring bearer tokens, CORS/logging, a Docker Compose deployment, and an
+unsigned Windows NSIS installer that launches a bundled PyInstaller backend. ADRs 0001–0023
+record the settled decisions. `docs/tasks/slice-roadmap.md` is the handoff document; read
+it before starting work.
 
 ## Sibling dependencies (read-only)
 
@@ -70,9 +71,13 @@ python ../../scripts/prepare_deploy_context.py      # stage Docker build context
 docker compose -f ../../deploy/docker-compose.yml up --build -d
 ```
 
-`AUTH_MODE=local` is the desktop default; hosted mode uses `AUTH_MODE=bearer` with tokens
-created by `apps/api/scripts/create_user.py`/`create_api_token.py`. `CORS_ORIGINS` and
-`LOG_JSON` configure the hosted app.
+`AUTH_MODE=local` is the desktop default; hosted mode uses `AUTH_MODE=bearer`. Hosted users
+register when `REGISTRATION_ENABLED=1` or are created with
+`apps/api/scripts/create_user.py --email ... --password-stdin`; passwords are recovered with
+`reset_password.py`. Login tokens expire after `AUTH_TOKEN_TTL_HOURS` (default 720); the
+in-process limiter uses `LOGIN_MAX_ATTEMPTS`/`LOGIN_WINDOW_MINUTES` and
+`REGISTER_MAX_ATTEMPTS`/`REGISTER_WINDOW_MINUTES`. `CORS_ORIGINS` and `LOG_JSON` configure
+the hosted app. Management tokens remain available through `create_api_token.py`.
 
 Database-backed tests use a temporary SQLite file created by running Alembic by default. A
 separate PostgreSQL suite runs only when `TEST_POSTGRES_URL` points at a dedicated database
@@ -96,7 +101,8 @@ pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
 pnpm workbench:test     # Vitest
 pnpm workbench:typecheck
 pnpm workbench:build
-pnpm workbench:e2e      # Playwright; install Chromium once, API must be reachable
+pnpm workbench:e2e      # Playwright local-mode flows; install Chromium once
+pnpm workbench:e2e:auth # Playwright hosted register/login against a temp bearer DB
 pnpm desktop:dev        # Tauri window (starts the workbench dev server; run the API first)
 pnpm desktop:check      # cargo check
 pnpm desktop:build      # tauri build --no-bundle (compile check only)
@@ -122,14 +128,15 @@ apps/api/          FastAPI backend
     app_factory.py     create_app (safe to import without building an app)
     desktop.py         frozen desktop entry: migrate, bind, announce, watch stdin
     composition.py     AppContext, SQLite URL, environment
-    shared/            dependencies, error envelope
-    infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export; identity tokens
-    modules/           health, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0007)
-  scripts/             OpenAPI export, user/token creation, deploy-context staging
-  tests/               unit/integration/architecture
+    shared/            dependencies, error envelope, HTTPBearer principal
+    infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
+                       identity (users, tokens, Argon2 passwords, in-process rate limiter)
+    modules/           health, identity, content, sessions, reviews, planning, import_export
+  migrations/          Alembic (0001–0008)
+  scripts/             OpenAPI export, user/token/password admin, deploy-context staging
+  tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
-  src/app/           App composition + shared services
+  src/app/           App composition, auth gate/login, services
   src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
   src/panels/        one directory per panel
   src/platform/      browser/Tauri adapters, backend resolution + token
@@ -279,9 +286,10 @@ card-only product.
 - All instants are normalized to UTC by `UtcDateTime`; naive datetimes are rejected. SQLite
   stores canonical UTC and returns aware datetimes. `Uuid` is stored as 32-character hex on
   SQLite; document that for external readers.
-- Alembic uses batch mode; every migration is reversible and tested
+- Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
+  because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 7).
+  schema version (currently 8).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
   `review_session_items`, and `api_tokens`. Session items are the join point for daily-limit
@@ -289,9 +297,16 @@ card-only product.
   log is harmless.
 - Live SQLite libraries have `-wal` and `-shm` sidecars. Back up by checkpointing or copying
   all three files. Hosted backups use `pg_dump`.
-- Hosted authentication: `AUTH_MODE=bearer` resolves SHA-256-hashed `api_tokens`; never
-  store plaintext tokens or enable local mode on a shared host. `CORS_ORIGINS` and
-  `LOG_JSON` are environment-driven; deployment files live under `deploy/`.
+- Hosted authentication: `AUTH_MODE=bearer` resolves SHA-256-hashed `api_tokens` only when
+  the token is unrevoked, unexpired, and belongs to an active user. Hosted passwords use
+  Argon2id (`infrastructure/identity/passwords.py`), never the token hash. Never store
+  plaintext tokens/passwords, log them, or enable local mode on a shared host.
+  `CORS_ORIGINS` and `LOG_JSON` are environment-driven; deployment files live under
+  `deploy/`.
+- Hosted users have a normalized unique email, optional display name, and `is_active`; local
+  profiles keep null credentials. Login tokens expire (`AUTH_TOKEN_TTL_HOURS`); logout
+  revokes only the current token; `reset_password.py` revokes all of a user's tokens.
+  Registration/login rate limiting is in-process and assumes one uvicorn worker.
 - The packaged desktop launcher sets `FSRS_API_TOKEN`; local-mode business endpoints then
   require that per-launch bearer token, while `/health` stays unauthenticated. Other local
   processes cannot call the library API without it.
@@ -310,17 +325,28 @@ card-only product.
 - `src/styles/tokens.css` is authoritative. Production UI uses `var(--token)` only, no raw
   colors. Desktop-only APIs stay behind `src/platform/` adapters.
 - The platform adapter resolves the backend asynchronously (`resolveBackend`), restarts it,
-  and reveals log paths. The client receives the resulting `baseUrl` and `authToken`; the
+  reveals log paths, and owns the browser session token (`canLogin`, `getSessionToken`,
+  `setSessionToken`). The client receives the resulting `baseUrl` and `authToken`; the
   browser keeps `/api` plus the Vite proxy. Panels never learn about sidecars or Tauri.
+- The auth gate fetches `/v1/auth/config`, probes `/v1/auth/me`, and only shows
+  `LoginScreen` when hosted login is enabled and no usable token exists. Browser sessions
+  store only the raw token in localStorage; the desktop uses its launch token and never
+  shows login. A session 401 clears the token and returns to login.
 
 ## Testing
 
 - Backend: pytest. `tests/` holds health/snapshot/architecture tests; add
   `tests/integration/` for database and HTTP flows and `tests/unit/` for pure logic. The
   fsrs store contract test is the gate for the persistence adapter.
-- Frontend: Vitest for layout, registry, events, commands, backend config, and pure logic;
-  Playwright for browser flows; `cargo check`/`cargo test`, `pnpm desktop:smoke`, and manual
-  WebView2 checks for the desktop shell. `pnpm desktop:bundle` builds the installer.
+- Identity tests: password hashing/strength, fixed-window rate limiting, email
+  normalization, register/login/me/logout, duplicate/weak/inactive/expired/revoked cases,
+  rate-limit rollover, reset-password revocation, local-mode rejection, migration 0008, and
+  the gated PostgreSQL identity suite.
+- Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
+  session storage, and client token plumbing; Playwright for local-mode flows and
+  `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
+  `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
+  `pnpm desktop:bundle` builds the installer.
 - Session tests: exact ordering keys, randomization seed replay, weighted apportionment
   with per-preset caps and redistribution, ahead horizon/DST boundaries, filtered
   selection, retention precedence/conflicts, allowance unchanged by ahead/filtered at the
@@ -333,7 +359,7 @@ card-only product.
 
 ## Documentation and repository practice
 
-- Accepted ADRs in `docs/decisions/` (0001–0022) are not re-litigated; a correction is a
+- Accepted ADRs in `docs/decisions/` (0001–0023) are not re-litigated; a correction is a
   new ADR. Update architecture docs when a contract changes.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements; keep operational guidance
   in this file and current work in the slice roadmap.

@@ -80,5 +80,20 @@ Copy-Item .env.example .env   # set POSTGRES_PASSWORD and CORS_ORIGINS
 docker compose up --build -d
 ```
 
-See `deploy/README.md` for token creation, configuration, backups, and the PostgreSQL
+Hosted users register with email/password when `REGISTRATION_ENABLED=1`, or an operator
+creates them with `create_user.py --email ... --password-stdin`. Sessions are expiring
+opaque bearer tokens (30 days by default) stored in the browser's localStorage. There is no
+email verification or email-based password reset; use `reset_password.py` to set a new
+password and revoke the user's tokens.
+
+```powershell
+echo "new-long-password" | docker compose exec -T api python /app/scripts/reset_password.py `
+  --email learner@example.com --password-stdin
+```
+
+The hosted workbench must be served over HTTPS and its origin added to `CORS_ORIGINS` (or
+served behind the same origin/reverse proxy as the API). A committed static-hosting service
+is future work.
+
+See `deploy/README.md` for account management, configuration, backups, and the PostgreSQL
 test suite.

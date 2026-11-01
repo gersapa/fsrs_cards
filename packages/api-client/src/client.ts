@@ -56,6 +56,11 @@ export type ImportJson = Schemas["ImportJsonSchema"];
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
 export type CsvImportReport = Schemas["CsvImportReportOut"];
+export type AuthConfig = Schemas["AuthConfigOut"];
+export type AuthUser = Schemas["UserOut"];
+export type AuthToken = Schemas["AuthTokenOut"];
+export type RegisterInput = Schemas["RegisterSchema"];
+export type LoginInput = Schemas["LoginSchema"];
 
 export interface HealthResponse {
   status: string;
@@ -100,6 +105,12 @@ export interface StatsRangeOptions {
 
 export interface FsrsCardsClient {
   getHealth(): Promise<HealthResponse>;
+
+  getAuthConfig(): Promise<AuthConfig>;
+  register(body: RegisterInput): Promise<AuthToken>;
+  login(body: LoginInput): Promise<AuthToken>;
+  me(): Promise<AuthUser>;
+  logout(): Promise<void>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
 
@@ -185,6 +196,7 @@ export interface ClientOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
   authToken?: string;
+  onUnauthorized?: (error: FsrsCardsApiError) => void;
 }
 
 export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsClient {
@@ -204,7 +216,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       },
     });
     if (!response.ok) {
-      throw await errorFrom(response);
+      const error = await errorFrom(response);
+      notifyUnauthorized(response, error);
+      throw error;
     }
     if (response.status === 204) {
       return undefined as T;
@@ -220,9 +234,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       },
     });
     if (!response.ok) {
-      throw await errorFrom(response);
+      const error = await errorFrom(response);
+      notifyUnauthorized(response, error);
+      throw error;
     }
     return response.text();
+  }
+
+  function notifyUnauthorized(response: Response, error: FsrsCardsApiError): void {
+    if (response.status === 401 && options.authToken) {
+      options.onUnauthorized?.(error);
+    }
   }
 
   async function errorFrom(response: Response): Promise<FsrsCardsApiError> {
@@ -252,6 +274,12 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
 
   return {
     getHealth: () => call<HealthResponse>("/health"),
+
+    getAuthConfig: () => call<AuthConfig>("/v1/auth/config"),
+    register: (body) => call<AuthToken>("/v1/auth/register", jsonBody("POST", body)),
+    login: (body) => call<AuthToken>("/v1/auth/login", jsonBody("POST", body)),
+    me: () => call<AuthUser>("/v1/auth/me"),
+    logout: () => call<void>("/v1/auth/logout", { method: "POST" }),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
 

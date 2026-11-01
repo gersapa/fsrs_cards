@@ -12,6 +12,7 @@ function startupTimeout(): BackendInfo {
 }
 
 export const tauriPlatform: PlatformAdapter = {
+  canLogin: false,
   async resolveBackend(): Promise<BackendInfo> {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -33,6 +34,12 @@ export const tauriPlatform: PlatformAdapter = {
   async restartBackend(): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("backend_restart");
+  },
+  getSessionToken(): string | null {
+    return null;
+  },
+  setSessionToken(_token: string | null): void {
+    // The desktop uses the per-launch backend token, never a stored session.
   },
   async revealPath(path: string): Promise<void> {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");

@@ -51,7 +51,19 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "api_tokens",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (7, "0.1.0")
+        assert row == (8, "0.1.0")
+        user_columns = {
+            row[1] for row in connection.execute("pragma table_info(users)")
+        }
+        assert {"email", "password_hash", "is_active"} <= user_columns
+        token_columns = {
+            row[1] for row in connection.execute("pragma table_info(api_tokens)")
+        }
+        assert "expires_at" in token_columns
+        user_indexes = {
+            row[1] for row in connection.execute("pragma index_list(users)")
+        }
+        assert "uq_users_email" in user_indexes
         journal_mode = connection.execute("pragma journal_mode").fetchone()[0]
         assert str(journal_mode).lower() == "wal"
         note_type_keys = {

@@ -1,3 +1,4 @@
+import type { AuthUser } from "@fsrs-cards/api-client";
 import {
   DockviewReact,
   type DockviewApi,
@@ -46,7 +47,15 @@ const ACTIVITY_PANEL: Record<ActivityId, PanelType> = {
   planner: "planner",
 };
 
-export function Workbench({ services }: { services: PanelServices }) {
+export function Workbench({
+  services,
+  user,
+  onSignOut,
+}: {
+  services: PanelServices;
+  user?: AuthUser | null;
+  onSignOut?: () => void;
+}) {
   const apiRef = useRef<DockviewApi | null>(null);
   const panelsRef = useRef<PanelInstance[]>([]);
   const activePanelRef = useRef<string | null>(null);
@@ -321,8 +330,18 @@ export function Workbench({ services }: { services: PanelServices }) {
         group: "Workspace",
         run: resetLayout,
       },
+      ...(user && onSignOut
+        ? [
+            {
+              id: "account.signOut",
+              label: "Sign out",
+              group: "Account",
+              run: onSignOut,
+            },
+          ]
+        : []),
     ],
-    [addPanel, focusPanel, panels, resetLayout, setSidebarOpen],
+    [addPanel, focusPanel, panels, resetLayout, setSidebarOpen, user, onSignOut],
   );
 
   const activeTitle = panels.find((panel) => panel.id === activePanelId)?.title ?? "Welcome";
@@ -331,8 +350,22 @@ export function Workbench({ services }: { services: PanelServices }) {
     <div className={styles.shell}>
       <header className={styles.header}>
         <span className={styles.brand}>FSRS Cards</span>
-        <span className={styles.subtitle}>Local library</span>
+        <span className={styles.subtitle}>
+          {user && !user.is_local ? "Hosted library" : "Local library"}
+        </span>
         <span className={styles.spacer} />
+        {user && !user.is_local ? (
+          <span className={styles.account}>{user.display_name}</span>
+        ) : null}
+        {onSignOut ? (
+          <button
+            className={styles.commandButton}
+            type="button"
+            onClick={onSignOut}
+          >
+            Sign out
+          </button>
+        ) : null}
         <button
           className={styles.commandButton}
           type="button"

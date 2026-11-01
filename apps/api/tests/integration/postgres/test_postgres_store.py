@@ -83,7 +83,7 @@ def test_schema_version_on_postgres(pg_store: PgStore) -> None:
                 )
             )
         }
-    assert version == 7
+    assert version == 8
     assert {"cards", "review_logs", "review_sessions", "api_tokens"} <= tables
 
 

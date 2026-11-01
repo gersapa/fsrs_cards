@@ -1,3 +1,4 @@
+import { browserStorage, loadSessionToken, saveSessionToken } from "./session";
 import type { BackendInfo, PlatformAdapter } from "./types";
 
 export interface BrowserEnv {
@@ -16,8 +17,15 @@ export function browserBackendInfo(
 }
 
 export const browserPlatform: PlatformAdapter = {
+  canLogin: true,
   async resolveBackend(): Promise<BackendInfo> {
     return browserBackendInfo();
+  },
+  getSessionToken(): string | null {
+    return loadSessionToken(browserStorage());
+  },
+  setSessionToken(token: string | null): void {
+    saveSessionToken(browserStorage(), token);
   },
   async restartBackend(): Promise<void> {
     // The browser has no local backend process to restart.

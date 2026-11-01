@@ -1,15 +1,16 @@
 # FSRS Cards — Product Brief
 
-- **Status:** Canonical requirements for v1. All v1 slices (0–9), including hosted
-  PostgreSQL/bearer-auth deployment, are implemented.
+- **Status:** Canonical requirements for v1. All v1 slices (0–9), desktop packaging (10),
+  and hosted identity (11) are implemented, including PostgreSQL, a Windows installer, and
+  hosted email/password accounts.
 - **Date:** 2026-10-31
 
 ## 1. Product
 
-FSRS Cards is a local-first, card-only spaced-repetition application for one learner. It
-keeps Anki's separation between authored notes and scheduled cards, uses `fsrs-core` as
-the authoritative memory scheduler, and uses `exam_revision` to plan reviews toward a
-fixed date such as an exam.
+FSRS Cards is a local-first, card-only spaced-repetition application for one learner per
+library. Hosted mode supports multiple accounts over PostgreSQL. It keeps Anki's separation
+between authored notes and scheduled cards, uses `fsrs-core` as the authoritative memory
+scheduler, and uses `exam_revision` to plan reviews toward a fixed date such as an exam.
 
 The desktop application is a VS Code-like workbench: activity bar, contextual sidebar,
 tabs, dockable panels, and a command palette. The same React workbench must be able to
@@ -33,7 +34,8 @@ Out of scope, permanently or until an explicit later decision:
 - Knowledge graphs, AI assistants, and gap finders.
 - Mobile applications.
 - Anki `.apkg`/`.colpkg` import/export in v1.
-- Multi-user accounts and server sync in v1.
+- Server sync. Hosted multi-user accounts were added after v1 (slice 11); the desktop
+  remains a single local profile.
 
 ## 3. Core concepts
 

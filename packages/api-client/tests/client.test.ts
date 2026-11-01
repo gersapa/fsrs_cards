@@ -261,4 +261,81 @@ describe("createFsrsCardsClient", () => {
       expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
   });
+
+  it("logs in and logs out through the auth endpoints", async () => {
+    const token = {
+      access_token: "token-1",
+      token_type: "bearer",
+      expires_at: "2026-11-30T09:00:00Z",
+      user: {
+        user_id: "5c2b4d24-5a0d-4d2e-8b0f-8b1f4f6f2a10",
+        display_name: "Learner",
+        email: "learner@example.com",
+        is_local: false,
+      },
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/v1/auth/logout")
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify(token), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.login({
+      email: "learner@example.com",
+      password: "correct horse battery staple",
+    });
+    expect(result.access_token).toBe("token-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/auth/login",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          email: "learner@example.com",
+          password: "correct horse battery staple",
+        }),
+      }),
+    );
+
+    await expect(client.logout()).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:8000/v1/auth/logout",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("notifies the unauthorized handler only for token-bearing 401s", async () => {
+    const unauthorized = new Response(
+      JSON.stringify({ error: { code: "unauthorized", message: "No." } }),
+      { status: 401, headers: { "Content-Type": "application/json" } },
+    );
+    const onUnauthorized = vi.fn();
+    const withToken = createFsrsCardsClient({
+      authToken: "expired",
+      fetch: vi.fn(async () => unauthorized.clone()) as unknown as typeof fetch,
+      onUnauthorized,
+    });
+
+    await expect(withToken.me()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized.mock.calls[0]?.[0]).toMatchObject({
+      name: "FsrsCardsApiError",
+      status: 401,
+    });
+
+    const anonymous = createFsrsCardsClient({
+      fetch: vi.fn(async () => unauthorized.clone()) as unknown as typeof fetch,
+      onUnauthorized,
+    });
+    await expect(anonymous.login({ email: "a@example.com", password: "x" })).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
 });

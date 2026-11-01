@@ -31,7 +31,7 @@ from fsrs_cards_api.composition import (
     default_database_url,
 )
 
-EXPECTED_SCHEMA_VERSION = 7
+EXPECTED_SCHEMA_VERSION = 8
 
 
 def bundle_root() -> Path:

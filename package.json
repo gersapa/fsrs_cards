@@ -19,6 +19,7 @@
     "workbench:typecheck": "pnpm --filter @fsrs-cards/workbench typecheck",
     "workbench:test": "pnpm --filter @fsrs-cards/workbench test",
     "workbench:e2e": "pnpm --filter @fsrs-cards/workbench e2e",
+    "workbench:e2e:auth": "pnpm --filter @fsrs-cards/workbench e2e:auth",
     "desktop:dev": "pnpm --filter @fsrs-cards/desktop dev",
     "desktop:build": "pnpm --filter @fsrs-cards/desktop build",
     "desktop:backend:build": "python scripts/build_desktop_backend.py",
