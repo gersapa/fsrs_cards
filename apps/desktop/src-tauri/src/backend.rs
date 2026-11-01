@@ -76,6 +76,7 @@ pub struct BackendState {
     info: Mutex<BackendInfo>,
     running: Mutex<Option<Running>>,
     spawning: AtomicBool,
+    restoring: AtomicBool,
 }
 
 impl BackendState {
@@ -84,6 +85,7 @@ impl BackendState {
             info: Mutex::new(BackendInfo::starting()),
             running: Mutex::new(None),
             spawning: AtomicBool::new(false),
+            restoring: AtomicBool::new(false),
         }
     }
 
@@ -113,6 +115,9 @@ struct SidecarEvent {
 
 pub fn start_async(app: AppHandle) {
     let state = app.state::<BackendState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return;
+    }
     if state.spawning.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -145,11 +150,253 @@ pub fn start_async(app: AppHandle) {
 
 pub fn restart(app: &AppHandle) {
     let state = app.state::<BackendState>();
-    if state.spawning.load(Ordering::SeqCst) {
+    if state.restoring.load(Ordering::SeqCst) || state.spawning.load(Ordering::SeqCst) {
         return;
     }
     stop(&state);
     start_async(app.clone());
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreOutcome {
+    pub restored: bool,
+    pub backend_restarted: bool,
+    pub message: String,
+}
+
+pub fn restore(
+    app: &AppHandle,
+    state: &BackendState,
+    backup_name: &str,
+) -> Result<RestoreOutcome, String> {
+    if !should_spawn() {
+        return Err(
+            "Restore is only available when the desktop manages the library.".into(),
+        );
+    }
+    if state.restoring.swap(true, Ordering::SeqCst) {
+        return Err("A restore is already in progress.".into());
+    }
+    let result = restore_inner(app, state, backup_name);
+    state.restoring.store(false, Ordering::SeqCst);
+    result
+}
+
+fn restore_inner(
+    app: &AppHandle,
+    state: &BackendState,
+    backup_name: &str,
+) -> Result<RestoreOutcome, String> {
+    if state.spawning.load(Ordering::SeqCst) {
+        return Err("The backend is still starting; try again in a moment.".into());
+    }
+
+    let (library, log_path) = prepare_paths(app)?;
+    let backups_dir = library
+        .parent()
+        .ok_or_else(|| "cannot resolve the library directory".to_string())?
+        .join("backups");
+    let backup = validate_backup_name(&backups_dir, backup_name)?;
+    if !library.is_file() {
+        return Err("there is no current library to back up before restoring".into());
+    }
+
+    stop(state);
+
+    let rollback_dir = library
+        .parent()
+        .ok_or_else(|| "cannot resolve the library directory".to_string())?
+        .join(format!(
+            "restore-rollback-{}",
+            Uuid::new_v4().simple()
+        ));
+    fs::create_dir_all(&rollback_dir)
+        .map_err(|error| format!("cannot create the rollback directory: {error}"))?;
+    if let Err(message) = copy_library_set(&library, &rollback_dir) {
+        let _ = fs::remove_dir_all(&rollback_dir);
+        let relaunch = launch(app, state, &library, &log_path);
+        return match relaunch {
+            Ok(()) => Err(format!(
+                "Restore failed before changing the library ({message}); the library is running."
+            )),
+            Err(second) => {
+                state.replace_info(BackendInfo::error(
+                    format!("{message}; restart failed: {second}"),
+                    Some(log_path),
+                    Some(library),
+                ));
+                Err(format!(
+                    "Restore failed ({message}); the backend could not restart ({second})."
+                ))
+            }
+        };
+    }
+
+    let replace_result = replace_library_with(&library, &backup);
+    if let Err(message) = replace_result {
+        let _ = restore_library_set(&rollback_dir, &library);
+        let relaunch = launch(app, state, &library, &log_path);
+        let _ = fs::remove_dir_all(&rollback_dir);
+        return match relaunch {
+            Ok(()) => Err(format!(
+                "Restore failed before replacing the library ({message}); the previous library is running."
+            )),
+            Err(second) => {
+                state.replace_info(BackendInfo::error(
+                    format!("{message}; restart failed: {second}"),
+                    Some(log_path),
+                    Some(library),
+                ));
+                Err(format!(
+                    "Restore failed ({message}); the previous library could not be restarted ({second})."
+                ))
+            }
+        };
+    }
+
+    match launch(app, state, &library, &log_path) {
+        Ok(()) => {
+            let _ = fs::remove_dir_all(&rollback_dir);
+            Ok(RestoreOutcome {
+                restored: true,
+                backend_restarted: true,
+                message: "Library restored.".into(),
+            })
+        }
+        Err(first) => {
+            let _ = remove_library_set(&library);
+            let restore_result = restore_library_set(&rollback_dir, &library);
+            if let Err(message) = restore_result {
+                state.replace_info(BackendInfo::error(
+                    message.clone(),
+                    Some(log_path.clone()),
+                    Some(library.clone()),
+                ));
+                return Err(format!(
+                    "Restore failed ({first}); rolling back failed ({message}). The rollback files remain in {}.",
+                    rollback_dir.display()
+                ));
+            }
+            match launch(app, state, &library, &log_path) {
+                Ok(()) => {
+                    let _ = fs::remove_dir_all(&rollback_dir);
+                    Ok(RestoreOutcome {
+                        restored: false,
+                        backend_restarted: true,
+                        message: format!(
+                            "Restore failed ({first}); the previous library was restored."
+                        ),
+                    })
+                }
+                Err(second) => {
+                    state.replace_info(BackendInfo::error(
+                        format!("{first}; rollback also failed: {second}"),
+                        Some(log_path.clone()),
+                        Some(library.clone()),
+                    ));
+                    Err(format!(
+                        "Restore failed ({first}); the previous library could not restart ({second}). Rollback files remain in {}.",
+                        rollback_dir.display()
+                    ))
+                }
+            }
+        }
+    }
+}
+
+fn library_sidecar(library: &Path, suffix: &str) -> PathBuf {
+    PathBuf::from(format!("{}-{}", library.display(), suffix))
+}
+
+fn copy_library_set(library: &Path, destination: &Path) -> Result<(), String> {
+    for path in [
+        library.to_path_buf(),
+        library_sidecar(library, "wal"),
+        library_sidecar(library, "shm"),
+    ] {
+        if !path.exists() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .ok_or_else(|| format!("cannot resolve {}", path.display()))?;
+        fs::copy(&path, destination.join(name)).map_err(|error| {
+            format!("cannot copy {} for rollback: {error}", path.display())
+        })?;
+    }
+    Ok(())
+}
+
+fn restore_library_set(source: &Path, library: &Path) -> Result<(), String> {
+    let _ = remove_library_set(library);
+    for entry in fs::read_dir(source).map_err(|error| {
+        format!("cannot read the rollback directory {}: {error}", source.display())
+    })? {
+        let entry = entry.map_err(|error| format!("cannot read rollback entry: {error}"))?;
+        let target = library
+            .parent()
+            .ok_or_else(|| "cannot resolve the library directory".to_string())?
+            .join(entry.file_name());
+        fs::copy(entry.path(), target).map_err(|error| {
+            format!("cannot restore {}: {error}", entry.path().display())
+        })?;
+    }
+    Ok(())
+}
+
+fn remove_library_set(library: &Path) -> Result<(), String> {
+    for path in [
+        library.to_path_buf(),
+        library_sidecar(library, "wal"),
+        library_sidecar(library, "shm"),
+    ] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!("cannot remove {}: {error}", path.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn replace_library_with(library: &Path, backup: &Path) -> Result<(), String> {
+    remove_library_set(library)?;
+    fs::copy(backup, library).map_err(|error| {
+        format!(
+            "cannot copy backup {} into place: {error}",
+            backup.display()
+        )
+    })?;
+    Ok(())
+}
+
+pub(crate) fn validate_backup_name(backups_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+        || !name.starts_with("library-")
+        || !name.ends_with(".sqlite")
+    {
+        return Err("invalid backup name".into());
+    }
+    if Path::new(name).file_name().and_then(|value| value.to_str()) != Some(name) {
+        return Err("invalid backup name".into());
+    }
+    let canonical_dir = backups_dir
+        .canonicalize()
+        .map_err(|error| format!("cannot access the backups directory: {error}"))?;
+    let candidate = canonical_dir
+        .join(name)
+        .canonicalize()
+        .map_err(|error| format!("cannot access the backup: {error}"))?;
+    if candidate.parent() != Some(canonical_dir.as_path()) || !candidate.is_file() {
+        return Err("backup is outside the backups directory".into());
+    }
+    Ok(candidate)
 }
 
 pub fn stop(state: &BackendState) {
@@ -433,5 +680,67 @@ mod tests {
     #[test]
     fn ignores_unrelated_lines() {
         assert!(serde_json::from_str::<SidecarEvent>("not json").is_err());
+    }
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "fsrs-backend-test-{}",
+            Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn validates_backup_names_inside_the_backups_directory() {
+        let root = temp_dir();
+        let backups = root.join("backups");
+        fs::create_dir_all(&backups).unwrap();
+        let name = "library-20261031-090000-manual.sqlite";
+        let backup = backups.join(name);
+        fs::write(&backup, b"db").unwrap();
+
+        let resolved = validate_backup_name(&backups, name).unwrap();
+        assert_eq!(resolved, backup.canonicalize().unwrap());
+
+        for invalid in [
+            "",
+            "../x.sqlite",
+            "a/b.sqlite",
+            "a\\b.sqlite",
+            "library-x.txt",
+            "manual.sqlite",
+            "C:\\library-x.sqlite",
+        ] {
+            assert!(
+                validate_backup_name(&backups, invalid).is_err(),
+                "{invalid}"
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn copies_and_restores_the_library_set() {
+        let root = temp_dir();
+        let library = root.join("library.sqlite");
+        let wal = library_sidecar(&library, "wal");
+        let shm = library_sidecar(&library, "shm");
+        fs::write(&library, b"main").unwrap();
+        fs::write(&wal, b"wal").unwrap();
+        fs::write(&shm, b"shm").unwrap();
+        let rollback = root.join("rollback");
+        fs::create_dir_all(&rollback).unwrap();
+
+        copy_library_set(&library, &rollback).unwrap();
+        remove_library_set(&library).unwrap();
+        assert!(!library.exists());
+        fs::write(&library, b"replacement").unwrap();
+
+        restore_library_set(&rollback, &library).unwrap();
+        assert_eq!(fs::read(&library).unwrap(), b"main");
+        assert_eq!(fs::read(&wal).unwrap(), b"wal");
+        assert_eq!(fs::read(&shm).unwrap(), b"shm");
+        fs::remove_dir_all(root).unwrap();
     }
 }

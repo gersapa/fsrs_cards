@@ -36,6 +36,21 @@ pnpm workbench:dev
 
 Open <http://127.0.0.1:5173>. The workbench proxies `/api` to the backend on port 8000.
 
+## Import questions and review
+
+1. Open **Import / export** from the contextual sidebar (or `Ctrl/Cmd+K`).
+2. Under **CSV / TSV**, choose a deck and note type, then choose a CSV/TSV file or click
+   **Load sample CSV**. The header row drives the field and tags/priority pickers. Imported
+   notes are created immediately; their cards are NEW and due right away.
+3. Click **Review these cards** (or open **Review → Start a session**, or **Browse & Start**
+   for a scoped session) and rate them with FSRS.
+4. New cards are introduced under the preset's daily new-card limit (default 20). Raise the
+   preset limit in Settings or use Browse & Start's **New cards** allowance override to
+   introduce more today.
+
+Native JSON is content transfer, not a full backup: it requires an empty library and excludes
+planning history. Use Settings → Data & backups for complete snapshots.
+
 ## Layout
 
 - `apps/api` — FastAPI backend, SQLAlchemy Core, Alembic migrations.
@@ -68,6 +83,17 @@ and MSI packaging are future work.
 For development, keep the API and Vite separate (`pnpm api:dev` then `pnpm desktop:dev`);
 packaging is opt-in. Set `FSRS_CARDS_SPAWN_BACKEND=1` to make a dev shell launch the built
 sidecar instead.
+
+### Backups and restore
+
+Complete SQLite snapshots live in
+`%LOCALAPPDATA%\app.fsrscards.workbench\library\backups\`. The desktop creates a snapshot
+before a schema upgrade, once per launch day, before a restore, and whenever you click
+**Settings → Data & backups → Back up now**. Ten daily snapshots are kept; other snapshots
+remain until you delete them. Restoring is confirmed twice, saves a pre-restore snapshot,
+restarts the app, and rolls back if the restored library cannot start. Backups are
+unencrypted and contain the entire local library; protect the backups folder. Hosted
+PostgreSQL deployments continue to use `pg_dump`/`pg_restore`.
 
 ## Hosted deployment
 

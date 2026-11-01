@@ -6,8 +6,14 @@ import { browserBackendInfo } from "../src/platform/browser";
 
 const platform: PlatformAdapter = {
   canLogin: true,
+  canRestoreBackups: false,
   resolveBackend: async () => browserBackendInfo({}),
   restartBackend: async () => undefined,
+  restoreBackup: async () => ({
+    restored: false,
+    backendRestarted: false,
+    message: "not available",
+  }),
   revealPath: async () => undefined,
   getSessionToken: () => null,
   setSessionToken: () => undefined,

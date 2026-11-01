@@ -71,3 +71,12 @@
   font-size: 15px;
   color: var(--text-primary);
 }
+
+.steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.steps li {
+  margin-bottom: 6px;
+}

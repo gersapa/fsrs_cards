@@ -33,6 +33,26 @@ def request(url: str, token: str | None = None) -> tuple[int, bytes]:
         return error.code, error.read()
 
 
+def post_json(
+    url: str,
+    payload: dict[str, object],
+    token: str | None = None,
+) -> tuple[int, bytes]:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
 def wait_for_ready(child: subprocess.Popen[str], timeout: float) -> int:
     stdout = child.stdout
     if stdout is None:
@@ -118,6 +138,25 @@ def main() -> int:
                 status, body = request(f"{base}/v1/auth/me", TOKEN)
                 assert status == 200, (status, body)
                 assert json.loads(body)["is_local"] is True
+
+                status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
+                assert status == 200, (status, body)
+                assert json.loads(body)["supported"] is True
+
+                status, body = post_json(
+                    f"{base}/v1/maintenance/backups",
+                    {"reason": "manual"},
+                    TOKEN,
+                )
+                assert status == 201, (status, body)
+                backup_name = json.loads(body)["name"]
+                status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
+                assert status == 200, (status, body)
+                names = {
+                    entry["name"] for entry in json.loads(body)["backups"]
+                }
+                assert backup_name in names
+                assert (temp / "backups" / backup_name).is_file()
 
                 connection = sqlite3.connect(library)
                 try:

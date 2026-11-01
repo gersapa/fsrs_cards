@@ -13,6 +13,7 @@ from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 from sqlalchemy import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.backup.service import BackupService
 from fsrs_cards_api.infrastructure.content.unit_of_work import (
     SqlContentUnitOfWorkFactory,
 )
@@ -80,6 +81,7 @@ class AppContext:
     transfer_service: TransferService
     identity_settings: IdentitySettings
     identity_service: IdentityService
+    backup_service: BackupService | None
     auth_mode: str
     cors_origins: tuple[str, ...]
     local_api_token: str | None = None
@@ -146,6 +148,15 @@ def create_app_context(
     library_file = parsed.database if parsed.get_backend_name() == "sqlite" else None
     session_factory = create_session_factory(engine)
     app_clock = clock or SystemClock()
+    backup_service = None
+    if parsed.get_backend_name() == "sqlite" and library_file not in (
+        None,
+        ":memory:",
+    ):
+        backup_service = BackupService(
+            Path(library_file).expanduser().resolve(),
+            app_clock,
+        )
     limiter = rate_limiter or FixedWindowRateLimiter(app_clock)
     identity_service = IdentityService(
         session_factory,
@@ -208,6 +219,7 @@ def create_app_context(
         transfer_service=transfer_service,
         identity_settings=settings,
         identity_service=identity_service,
+        backup_service=backup_service,
         auth_mode=mode,
         cors_origins=origins,
         local_api_token=token,

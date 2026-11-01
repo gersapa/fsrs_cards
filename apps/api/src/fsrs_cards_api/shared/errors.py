@@ -58,7 +58,9 @@ from fsrs_cards_api.modules.import_export.errors import (
     LibraryNotEmpty,
     TransferError,
     UnsupportedFormatVersion,
+    UnsupportedLibrarySchema,
 )
+from fsrs_cards_api.modules.maintenance.errors import BackupError
 from fsrs_cards_api.modules.planning.errors import (
     PlanAccessDenied,
     PlanningError,
@@ -208,9 +210,11 @@ def install_error_handlers(app: FastAPI) -> None:
         (ExamRevisionError, 422, "planning_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
+        (UnsupportedLibrarySchema, 422, "unsupported_library_schema_version"),
         (ImportValidationError, 422, "import_validation_error"),
         (InvalidCsvRequest, 422, "validation_error"),
         (TransferError, 422, "transfer_error"),
+        (BackupError, 500, "backup_failed"),
     ]
     for error_type, status, code in mappings:
         app.add_exception_handler(error_type, _domain_handler(status, code))

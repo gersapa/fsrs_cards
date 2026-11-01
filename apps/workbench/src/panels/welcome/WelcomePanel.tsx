@@ -52,12 +52,24 @@ export function WelcomePanel({ instance }: PanelProps) {
         {error ? <span>{error}</span> : null}
       </div>
       <div className={styles.next}>
-        <h2>v1 complete</h2>
+        <h2>Quick start</h2>
+        <ol className={styles.steps}>
+          <li>
+            Open <strong>Import / export</strong> and load the sample CSV (or paste your
+            questions). Imported cards are NEW and due immediately.
+          </li>
+          <li>
+            Open <strong>Review</strong> and choose <strong>Start a session</strong> to rate
+            them with FSRS.
+          </li>
+          <li>
+            Use <strong>Settings → Data &amp; backups</strong> to snapshot or restore the
+            desktop library.
+          </li>
+        </ol>
         <p>
-          The full local-first workflow is in place — authoring, every review mode, exam
-          planning, statistics, settings, import/export — and the same API runs hosted on
-          PostgreSQL with bearer authentication. Multiple-choice cards reshuffle on every
-          serving; plans never change scheduling state.
+          New cards are introduced under your preset&apos;s daily new-card limit; raise the
+          limit in Settings or the session allowance if you want more today.
         </p>
       </div>
     </section>

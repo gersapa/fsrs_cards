@@ -14,6 +14,19 @@ fn backend_restart(app: tauri::AppHandle) {
     backend::restart(&app);
 }
 
+#[tauri::command]
+async fn restore_backup(
+    app: tauri::AppHandle,
+    name: String,
+) -> Result<backend::RestoreOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<backend::BackendState>();
+        backend::restore(&app, &state, &name)
+    })
+    .await
+    .map_err(|error| format!("restore task failed: {error}"))?
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -26,7 +39,11 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(backend::BackendState::new())
-        .invoke_handler(tauri::generate_handler![backend_info, backend_restart])
+        .invoke_handler(tauri::generate_handler![
+            backend_info,
+            backend_restart,
+            restore_backup
+        ])
         .setup(|app| {
             backend::start_async(app.handle().clone());
             Ok(())

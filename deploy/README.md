@@ -114,8 +114,13 @@ drops and recreates the schema in the test database.
 
 ## Backups and secrets
 
-- PostgreSQL: use `pg_dump`/`pg_restore`; keep credentials out of source control.
-- SQLite: checkpoint WAL or copy `library.sqlite`, `-wal`, and `-shm` together.
+- PostgreSQL: use `pg_dump`/`pg_restore`; keep credentials out of source control. This
+  deployment does not include hosted backup automation; schedule and rotate dumps according
+  to your retention policy.
+- SQLite (desktop only): use Settings → Data & backups for online snapshots and restore.
+  The maintenance endpoints report `supported: false` on PostgreSQL and reject backup
+  creation with 409 `backup_unsupported`. Manual copies of a live library require a WAL
+  checkpoint or copying `library.sqlite`, `-wal`, and `-shm` together.
 - Treat raw bearer tokens and passwords as secrets. Only token hashes and Argon2id password
   hashes are stored. Revoke a token by marking `revoked_at`; reset a password with
   `reset_password.py`, which also revokes all tokens.

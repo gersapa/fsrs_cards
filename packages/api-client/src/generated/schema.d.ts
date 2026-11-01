@@ -333,6 +333,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/maintenance/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Backups */
+        get: operations["list_backups_v1_maintenance_backups_get"];
+        put?: never;
+        /** Create Backup */
+        post: operations["create_backup_v1_maintenance_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/note-types": {
         parameters: {
             query?: never;
@@ -889,6 +907,36 @@ export interface components {
             token_type: "bearer";
             user: components["schemas"]["UserOut"];
         };
+        /** BackupListOut */
+        BackupListOut: {
+            /** Backup Dir */
+            backup_dir: string | null;
+            /** Backups */
+            backups: components["schemas"]["BackupOut"][];
+            /** Library Path */
+            library_path: string | null;
+            /** Supported */
+            supported: boolean;
+        };
+        /** BackupOut */
+        BackupOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "daily" | "pre-migration" | "manual" | "pre-restore";
+            /** Schema Version */
+            schema_version: number | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
         /** CapacityOut */
         CapacityOut: {
             /** Censored Days */
@@ -986,6 +1034,15 @@ export interface components {
              * Format: uuid
              */
             template_id: string;
+        };
+        /** CreateBackupSchema */
+        CreateBackupSchema: {
+            /**
+             * Reason
+             * @default manual
+             * @enum {string}
+             */
+            reason: "manual" | "pre-restore";
         };
         /** CreatePlanSchema */
         CreatePlanSchema: {
@@ -3068,6 +3125,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_v1_maintenance_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupListOut"];
+                };
+            };
+        };
+    };
+    create_backup_v1_maintenance_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBackupSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupOut"];
                 };
             };
             /** @description Validation Error */

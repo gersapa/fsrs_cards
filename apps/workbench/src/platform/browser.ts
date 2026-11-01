@@ -1,5 +1,5 @@
 import { browserStorage, loadSessionToken, saveSessionToken } from "./session";
-import type { BackendInfo, PlatformAdapter } from "./types";
+import type { BackendInfo, PlatformAdapter, RestoreOutcome } from "./types";
 
 export interface BrowserEnv {
   VITE_API_BASE_URL?: string;
@@ -18,8 +18,12 @@ export function browserBackendInfo(
 
 export const browserPlatform: PlatformAdapter = {
   canLogin: true,
+  canRestoreBackups: false,
   async resolveBackend(): Promise<BackendInfo> {
     return browserBackendInfo();
+  },
+  async restoreBackup(_name: string): Promise<RestoreOutcome> {
+    throw new Error("Restoring backups is only available in the desktop app.");
   },
   getSessionToken(): string | null {
     return loadSessionToken(browserStorage());

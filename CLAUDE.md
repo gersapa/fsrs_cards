@@ -13,15 +13,16 @@ over a portable SQLite library file.
 This is a fresh repository. Do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only.
 
-Current state: **v1 slices (0–9), desktop packaging (10), and hosted identity (11)
-complete**. The local-first application and its hosted mode exist: SQLite/PostgreSQL
-storage, migrations `0001`–`0008`, fsrs-core adapter, content authoring, every session mode
-with daily accounting, reviews/statistics, multiple-choice presentations, Settings, exam
-planning/versions/staleness, native JSON and CSV/TSV import/export, email/password
-registration, expiring bearer tokens, CORS/logging, a Docker Compose deployment, and an
-unsigned Windows NSIS installer that launches a bundled PyInstaller backend. ADRs 0001–0023
-record the settled decisions. `docs/tasks/slice-roadmap.md` is the handoff document; read
-it before starting work.
+Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), and library
+safety (12) complete**. The local-first application and its hosted mode exist:
+SQLite/PostgreSQL storage, migrations `0001`–`0008`, fsrs-core adapter, content authoring,
+every session mode with daily accounting, reviews/statistics, multiple-choice presentations,
+Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/export with a
+sample and post-import review flow, email/password registration, expiring bearer tokens,
+automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
+deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
+backend. ADRs 0001–0024 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+handoff document; read it before starting work.
 
 ## Sibling dependencies (read-only)
 
@@ -130,16 +131,16 @@ apps/api/          FastAPI backend
     composition.py     AppContext, SQLite URL, environment
     shared/            dependencies, error envelope, HTTPBearer principal
     infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
-                       identity (users, tokens, Argon2 passwords, in-process rate limiter)
-    modules/           health, identity, content, sessions, reviews, planning, import_export
+                       identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
+    modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
   migrations/          Alembic (0001–0008)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
   src/app/           App composition, auth gate/login, services
   src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
-  src/panels/        one directory per panel
-  src/platform/      browser/Tauri adapters, backend resolution + token
+  src/panels/        one directory per panel; transfer sample/header helpers, Settings backups
+  src/platform/      browser/Tauri adapters, backend resolution, session/backup restore
   src/styles/        tokens.css (authoritative), base.css, dockview theme
 apps/desktop/      thin Tauri 2 shell
   backend/           PyInstaller spec and build work directory
@@ -295,8 +296,11 @@ card-only product.
   `review_session_items`, and `api_tokens`. Session items are the join point for daily-limit
   exclusion, resume, plan staleness, and statistics breakdowns; a pending item without a
   log is harmless.
-- Live SQLite libraries have `-wal` and `-shm` sidecars. Back up by checkpointing or copying
-  all three files. Hosted backups use `pg_dump`.
+- Live SQLite libraries have `-wal` and `-shm` sidecars. The desktop creates online,
+  integrity-checked snapshots with `sqlite3.Connection.backup` under `<library_dir>/backups/`
+  (`daily`/`pre-migration`/`manual`/`pre-restore`), keeps ten daily snapshots, and restores
+  through Rust with a transient rollback copy. Manual/pre-migration/pre-restore snapshots are
+  not auto-pruned. Hosted backups remain `pg_dump`/`pg_restore`.
 - Hosted authentication: `AUTH_MODE=bearer` resolves SHA-256-hashed `api_tokens` only when
   the token is unrevoked, unexpired, and belongs to an active user. Hosted passwords use
   Argon2id (`infrastructure/identity/passwords.py`), never the token hash. Never store
@@ -325,13 +329,16 @@ card-only product.
 - `src/styles/tokens.css` is authoritative. Production UI uses `var(--token)` only, no raw
   colors. Desktop-only APIs stay behind `src/platform/` adapters.
 - The platform adapter resolves the backend asynchronously (`resolveBackend`), restarts it,
-  reveals log paths, and owns the browser session token (`canLogin`, `getSessionToken`,
-  `setSessionToken`). The client receives the resulting `baseUrl` and `authToken`; the
+  reveals paths, owns the browser session token (`canLogin`, `getSessionToken`,
+  `setSessionToken`), and exposes desktop-only restore (`canRestoreBackups`,
+  `restoreBackup`). The client receives the resulting `baseUrl` and `authToken`; the
   browser keeps `/api` plus the Vite proxy. Panels never learn about sidecars or Tauri.
 - The auth gate fetches `/v1/auth/config`, probes `/v1/auth/me`, and only shows
   `LoginScreen` when hosted login is enabled and no usable token exists. Browser sessions
   store only the raw token in localStorage; the desktop uses its launch token and never
   shows login. A session 401 clears the token and returns to login.
+- The typed event bus includes `library.changed` (after imports, for panel refresh) and
+  `review.requested` (shell focuses/adds Review). Panels never open other panels directly.
 
 ## Testing
 
@@ -342,9 +349,14 @@ card-only product.
   normalization, register/login/me/logout, duplicate/weak/inactive/expired/revoked cases,
   rate-limit rollover, reset-password revocation, local-mode rejection, migration 0008, and
   the gated PostgreSQL identity suite.
+- Backup/import tests: WAL-inclusive online backups, integrity/schema, naming/listing,
+  24-hour daily rule, retention, pre-migration failure aborts, maintenance API/auth,
+  CSV-imported cards entering and completing a review, JSON schema-version validation, client
+  backup methods, import-review and Settings-backup Playwright specs, and Rust restore
+  name/path/rollback helpers. The packaged restore drill uses WebView2 debugging.
 - Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
-  session storage, and client token plumbing; Playwright for local-mode flows and
-  `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
+  session storage, CSV headers, and client token/backup plumbing; Playwright for local-mode
+  flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
   `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
   `pnpm desktop:bundle` builds the installer.
 - Session tests: exact ordering keys, randomization seed replay, weighted apportionment
@@ -359,7 +371,7 @@ card-only product.
 
 ## Documentation and repository practice
 
-- Accepted ADRs in `docs/decisions/` (0001–0023) are not re-litigated; a correction is a
+- Accepted ADRs in `docs/decisions/` (0001–0024) are not re-litigated; a correction is a
   new ADR. Update architecture docs when a contract changes.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements; keep operational guidance
   in this file and current work in the slice roadmap.

@@ -128,6 +128,25 @@ export function NotesPanel({ instance }: PanelProps) {
     };
   }, [deckFilter, loadNotes]);
 
+  useEffect(() => {
+    let active = true;
+    const off = events.on("library.changed", () => {
+      void refreshReferenceData()
+        .then(() => loadNotes(deckFilter))
+        .catch((caught: unknown) => {
+          if (active) {
+            setError(
+              caught instanceof Error ? caught.message : "Could not refresh the library.",
+            );
+          }
+        });
+    });
+    return () => {
+      active = false;
+      off();
+    };
+  }, [deckFilter, events, loadNotes, refreshReferenceData]);
+
   function startNew(nextTypeKey?: string) {
     const type = nextTypeKey
       ? noteTypes.find((candidate) => candidate.key === nextTypeKey)

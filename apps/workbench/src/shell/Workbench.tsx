@@ -187,6 +187,19 @@ export function Workbench({
     [addPanel, focusPanel, setActivity],
   );
 
+  const requestReview = useCallback(() => {
+    const existing = panelsRef.current.find((panel) => panel.type === "review");
+    if (existing) {
+      focusPanel(existing.id);
+    } else {
+      addPanel("review");
+    }
+  }, [addPanel, focusPanel]);
+
+  useEffect(() => {
+    return services.events.on("review.requested", requestReview);
+  }, [requestReview, services.events]);
+
   const resetLayout = useCallback(() => {
     const api = apiRef.current;
     if (!api) {

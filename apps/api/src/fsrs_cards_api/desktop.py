@@ -22,6 +22,7 @@ from pathlib import Path
 import uvicorn
 from alembic import command
 from alembic.config import Config
+from fsrs_core.kernel.clock import SystemClock
 from sqlalchemy.engine import make_url
 
 from fsrs_cards_api.app_factory import create_app
@@ -30,6 +31,8 @@ from fsrs_cards_api.composition import (
     create_app_context,
     default_database_url,
 )
+from fsrs_cards_api.infrastructure.backup.service import BackupEntry, BackupService
+from fsrs_cards_api.modules.maintenance.errors import BackupError
 
 EXPECTED_SCHEMA_VERSION = 8
 
@@ -96,6 +99,39 @@ def assert_supported_schema(database_url: str) -> None:
             f"Library schema {current} is newer than this app supports "
             f"({EXPECTED_SCHEMA_VERSION}). Update FSRS Cards."
         )
+
+
+def backup_before_migration(database_url: str) -> BackupEntry | None:
+    """Snapshot an existing older library before Alembic mutates it."""
+    path = _sqlite_path(database_url)
+    if path is None or not path.exists():
+        return None
+    current = read_schema_version(database_url)
+    if current is not None and current >= EXPECTED_SCHEMA_VERSION:
+        return None
+    backup_dir = path.parent / "backups"
+    try:
+        return BackupService(path, SystemClock()).create("pre-migration")
+    except BackupError as exc:
+        raise RuntimeError(
+            "Refusing to migrate without a pre-migration backup in "
+            f"{backup_dir}: {exc}"
+        ) from exc
+
+
+def create_startup_daily_backup(database_url: str) -> BackupEntry | None:
+    """Create at most one daily snapshot per 24 hours; never block startup."""
+    path = _sqlite_path(database_url)
+    if path is None or not path.exists():
+        return None
+    try:
+        return BackupService(path, SystemClock()).ensure_daily()
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "Daily library backup failed; continuing startup.",
+            exc_info=True,
+        )
+        return None
 
 
 def migrate(database_url: str) -> None:
@@ -167,7 +203,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         database_url = default_database_url()
         assert_supported_schema(database_url)
+        branch = _sqlite_path(database_url)
+        library_existed = branch is not None and branch.exists()
+        backup_before_migration(database_url)
         migrate(database_url)
+        if library_existed:
+            create_startup_daily_backup(database_url)
 
         context = create_app_context(database_url=database_url)
         application = create_app(context)

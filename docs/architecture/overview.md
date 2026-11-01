@@ -1,8 +1,9 @@
 # Architecture Overview
 
-- **Status:** All v1 slices plus desktop packaging (10) and hosted identity (11)
-  implemented, including PostgreSQL, email/password accounts, bearer tokens, a browser
-  login flow, and a bundled Windows installer. The local desktop mode remains the default.
+- **Status:** All v1 slices plus desktop packaging (10), hosted identity (11), and library
+  safety (12) implemented, including PostgreSQL, email/password accounts, bearer tokens, a
+  browser login flow, a bundled Windows installer, and automatic/manual desktop backups with
+  in-app restore. The local desktop mode remains the default.
 - **Date:** 2026-10-31
 
 ## System context
@@ -49,6 +50,7 @@ Modules are created only when a slice uses them:
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
 | `import_export` | CSV/TSV and native JSON transfer over the documented schema (implemented). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
+| `maintenance` | SQLite backup snapshots, listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |
 
 Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`
@@ -98,6 +100,13 @@ local mode a configured `FSRS_API_TOKEN` makes business endpoints require that t
 a newer schema, checkpoints WAL on clean shutdown, and exits when the Tauri shell closes its
 stdin pipe. CORS allows the Tauri origins; the production CSP permits only self assets,
 Tauri IPC, and `http://127.0.0.1:*`. See ADR 0022.
+
+The desktop sidecar keeps online SQLite snapshots beside the library under `backups/`
+(pre-migration, daily, manual, pre-restore), and Rust can restore one by stopping the
+sidecar, replacing the library with a transient rollback copy in hand, and relaunching.
+Hosted PostgreSQL backups remain operator `pg_dump`/`pg_restore`. The Transfer panel reads
+files, offers a sample CSV, and refreshes other panels after an import. Backed-up snapshots
+contain the whole local library and are unencrypted.
 
 The dev workbench still proxies `/api/*` to the backend; only packaged builds use the
 dynamic loopback transport.

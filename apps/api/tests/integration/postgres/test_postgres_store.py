@@ -182,3 +182,25 @@ def test_bearer_auth_on_postgres(pg_store: PgStore) -> None:
         assert len(response.json()) == 1
     finally:
         context.dispose()
+
+
+def test_backups_are_unsupported_on_postgres(pg_store: PgStore) -> None:
+    context = create_app_context(
+        database_url=pg_store.url,
+        environment="test",
+    )
+    client = TestClient(create_app(context), raise_server_exceptions=False)
+    try:
+        listing = client.get("/v1/maintenance/backups")
+        assert listing.status_code == 200
+        assert listing.json()["supported"] is False
+        assert listing.json()["backups"] == []
+
+        created = client.post(
+            "/v1/maintenance/backups",
+            json={"reason": "manual"},
+        )
+        assert created.status_code == 409
+        assert created.json()["error"]["code"] == "backup_unsupported"
+    finally:
+        context.dispose()

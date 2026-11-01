@@ -16,6 +16,7 @@ from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
     UnsupportedFormatVersion,
+    UnsupportedLibrarySchema,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
@@ -121,7 +122,7 @@ def test_json_round_trip_into_a_fresh_library(
     seeded = _seed_source(content, sessions, reviews, user)
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format_version"] == 1
-    assert payload["library_schema_version"] == 6
+    assert payload["library_schema_version"] == 8
     assert len(payload["notes"]) == 2
 
     target = _fresh_context(tmp_path, "target.sqlite")
@@ -192,6 +193,10 @@ def test_json_import_rejections(
         target.content_service.ensure_defaults(target_user)
         with pytest.raises(UnsupportedFormatVersion):
             target.transfer_service.import_json(target_user, bad_version)
+        newer_schema = copy.deepcopy(payload)
+        newer_schema["library_schema_version"] = 9
+        with pytest.raises(UnsupportedLibrarySchema):
+            target.transfer_service.import_json(target_user, newer_schema)
         broken = copy.deepcopy(payload)
         broken["cards"][0]["state"] = 0
         broken["cards"][0]["stability"] = 1.0

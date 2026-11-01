@@ -100,6 +100,99 @@
         "title": "AuthTokenOut",
         "type": "object"
       },
+      "BackupListOut": {
+        "properties": {
+          "backup_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Dir"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupOut"
+            },
+            "title": "Backups",
+            "type": "array"
+          },
+          "library_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Path"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "library_path",
+          "backup_dir",
+          "backups"
+        ],
+        "title": "BackupListOut",
+        "type": "object"
+      },
+      "BackupOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "daily",
+              "pre-migration",
+              "manual",
+              "pre-restore"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "size_bytes": {
+            "minimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "reason",
+          "created_at",
+          "size_bytes",
+          "schema_version"
+        ],
+        "title": "BackupOut",
+        "type": "object"
+      },
       "CapacityOut": {
         "properties": {
           "censored_days": {
@@ -333,6 +426,21 @@
           "render"
         ],
         "title": "CardTemplateOut",
+        "type": "object"
+      },
+      "CreateBackupSchema": {
+        "properties": {
+          "reason": {
+            "default": "manual",
+            "enum": [
+              "manual",
+              "pre-restore"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "CreateBackupSchema",
         "type": "object"
       },
       "CreatePlanSchema": {
@@ -5000,6 +5108,76 @@
         "summary": "Import Json",
         "tags": [
           "transfer"
+        ]
+      }
+    },
+    "/v1/maintenance/backups": {
+      "get": {
+        "operationId": "list_backups_v1_maintenance_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Backups",
+        "tags": [
+          "maintenance"
+        ]
+      },
+      "post": {
+        "operationId": "create_backup_v1_maintenance_backups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBackupSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Backup",
+        "tags": [
+          "maintenance"
         ]
       }
     },

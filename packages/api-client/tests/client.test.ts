@@ -338,4 +338,53 @@ describe("createFsrsCardsClient", () => {
     });
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
+
+  it("lists and creates backups", async () => {
+    const entry = {
+      name: "library-20261031-090000-manual.sqlite",
+      reason: "manual",
+      created_at: "2026-10-31T09:00:00Z",
+      size_bytes: 4096,
+      schema_version: 8,
+    };
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "POST"
+          ? new Response(JSON.stringify(entry), {
+              status: 201,
+              headers: { "Content-Type": "application/json" },
+            })
+          : new Response(
+              JSON.stringify({
+                supported: true,
+                library_path: "C:/library.sqlite",
+                backup_dir: "C:/backups",
+                backups: [entry],
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const listing = await client.listBackups();
+    expect(listing.supported).toBe(true);
+    expect(listing.backups[0]?.name).toBe(entry.name);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups",
+      expect.anything(),
+    );
+
+    const created = await client.createBackup({ reason: "manual" });
+    expect(created.name).toBe(entry.name);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ reason: "manual" }),
+      }),
+    );
+  });
 });

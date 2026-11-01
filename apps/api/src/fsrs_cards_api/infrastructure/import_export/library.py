@@ -75,10 +75,11 @@ from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
     UnsupportedFormatVersion,
+    UnsupportedLibrarySchema,
 )
 
 FORMAT_VERSION = 1
-LIBRARY_SCHEMA_VERSION = 6
+LIBRARY_SCHEMA_VERSION = 8
 
 
 def _instant(value: datetime | None) -> str | None:
@@ -627,6 +628,11 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
 def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]) -> dict[str, int]:
     if int(payload.get("format_version", 0)) != FORMAT_VERSION:
         raise UnsupportedFormatVersion(str(payload.get("format_version")))
+    raw_schema_version = payload.get("library_schema_version")
+    if not isinstance(raw_schema_version, int) or isinstance(raw_schema_version, bool):
+        raise ImportValidationError("library_schema_version must be an integer")
+    if raw_schema_version > LIBRARY_SCHEMA_VERSION:
+        raise UnsupportedLibrarySchema(str(raw_schema_version))
     notes_count = int(
         session.execute(
             select(func.count()).select_from(notes).where(notes.c.user_id == user_id)

@@ -17,6 +17,14 @@ class UnsupportedFormatVersion(TransferError, ValueError):
         self.version = version
 
 
+class UnsupportedLibrarySchema(TransferError, ValueError):
+    def __init__(self, version: str | None) -> None:
+        super().__init__(
+            f"Library schema version {version} is newer than this application supports"
+        )
+        self.version = version
+
+
 class LibraryNotEmpty(TransferError):
     def __init__(self) -> None:
         super().__init__(

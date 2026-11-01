@@ -1,8 +1,9 @@
 # Database and Persistence
 
-- **Status:** All v1 slices, desktop packaging, and hosted identity implemented: full
-  library schema, import/export, PostgreSQL portability, hosted email/password accounts and
-  expiring tokens, and a bundled desktop library that migrates on startup.
+- **Status:** All v1 slices, desktop packaging, hosted identity, and library safety
+  implemented: full library schema, import/export, PostgreSQL portability, hosted
+  email/password accounts and expiring tokens, a bundled desktop library that migrates on
+  startup, and automatic/manual SQLite snapshots with in-app restore.
 - **Date:** 2026-10-31
 
 ## Library file
@@ -20,9 +21,33 @@ the app supports and never deletes data on failure. Its log is written to
 `%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log`.
 
 SQLite runs in WAL mode. A live library may have `library.sqlite-wal` and
-`library.sqlite-shm` sidecars; a safe backup checkpoints first or copies all three files.
-The desktop sidecar checkpoints WAL on clean shutdown, so a normally closed app leaves a
-single library file.
+`library.sqlite-shm` sidecars. The desktop app creates consistent snapshots with SQLite's
+online backup API rather than copying a live file; the sidecar also checkpoints WAL on clean
+shutdown. Manual copies of a live library are safe only when all three files are copied
+together after a checkpoint.
+
+## Backups and restore
+
+The desktop backup service writes complete SQLite files to `<library_dir>/backups/` named
+`library-YYYYMMDD-HHMMSS-<reason>.sqlite`, with reasons `daily`, `pre-migration`, `manual`,
+and `pre-restore`. Each snapshot is written through a temporary file, checked with
+`PRAGMA integrity_check`, and tagged with the source `library_meta.schema_version`.
+
+- A `pre-migration` snapshot is created before upgrading an older library; if it fails the
+  sidecar refuses to migrate.
+- A `daily` snapshot is created after migration when the newest daily is older than 24 hours;
+  the newest 10 are retained.
+- Manual and pre-restore snapshots come from `/v1/maintenance/backups`; they are never
+  auto-pruned.
+- Restore is desktop-only. Rust stops the sidecar, keeps a transient rollback copy of the
+  library plus WAL/SHM, replaces the library with the chosen snapshot, and relaunches. A
+  startup failure rolls back and relaunches the previous library; the UI reloads because the
+  port and launch token change.
+- Snapshots contain the entire library (including identity rows) and are unencrypted; they
+  inherit the user profile's file permissions. Hosted PostgreSQL backups remain
+  `pg_dump`/`pg_restore` operations.
+
+This slice adds no tables and does not change `library_meta.schema_version`.
 
 ## Connection settings
 

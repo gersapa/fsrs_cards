@@ -7,9 +7,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from alembic import command
 
 from fsrs_cards_api import desktop
-from tests.support import sqlite_url
+from fsrs_cards_api.modules.maintenance.errors import BackupError
+from tests.support import alembic_config, sqlite_url
 
 
 def test_migrations_dir_resolves_in_source_tree() -> None:
@@ -61,3 +63,65 @@ def test_bind_socket_uses_an_ephemeral_port() -> None:
         assert sock.getsockname()[1] > 0
     finally:
         sock.close()
+
+
+def _older_library(tmp_path: Path) -> tuple[str, Path]:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    command.downgrade(alembic_config(url), "0007_auth")
+    assert desktop.read_schema_version(url) == 7
+    return url, path
+
+
+def test_pre_migration_backup_is_created_for_an_older_library(
+    tmp_path: Path,
+) -> None:
+    url, _path = _older_library(tmp_path)
+
+    entry = desktop.backup_before_migration(url)
+
+    assert entry is not None
+    assert entry.reason == "pre-migration"
+    assert (tmp_path / "backups" / entry.name).is_file()
+    assert entry.schema_version == 7
+
+    desktop.migrate(url)
+    assert desktop.read_schema_version(url) == 8
+
+
+def test_pre_migration_backup_failure_aborts_migration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url, _path = _older_library(tmp_path)
+
+    def fail(self: object, reason: str) -> object:
+        raise BackupError("disk full")
+
+    monkeypatch.setattr(desktop.BackupService, "create", fail)
+    with pytest.raises(RuntimeError, match="Refusing to migrate"):
+        desktop.backup_before_migration(url)
+    assert desktop.read_schema_version(url) == 7
+
+
+def test_daily_backup_on_startup_is_limited(tmp_path: Path) -> None:
+    url = sqlite_url(tmp_path / "library.sqlite")
+    desktop.migrate(url)
+
+    first = desktop.create_startup_daily_backup(url)
+    assert first is not None
+    assert first.reason == "daily"
+    assert desktop.create_startup_daily_backup(url) is None
+
+
+def test_missing_library_needs_no_backup(tmp_path: Path) -> None:
+    url = sqlite_url(tmp_path / "missing.sqlite")
+    assert desktop.backup_before_migration(url) is None
+    assert desktop.create_startup_daily_backup(url) is None
+
+
+def test_current_library_needs_no_pre_migration_backup(tmp_path: Path) -> None:
+    url = sqlite_url(tmp_path / "library.sqlite")
+    desktop.migrate(url)
+    assert desktop.backup_before_migration(url) is None

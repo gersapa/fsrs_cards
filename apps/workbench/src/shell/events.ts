@@ -6,6 +6,8 @@ export interface WorkbenchEventMap {
   "session.started": { sessionId: string };
   "session.ended": { sessionId: string; status: string };
   "review.submitted": { cardId: string; rating: number };
+  "library.changed": { imported: number };
+  "review.requested": Record<string, never>;
 }
 
 type AnyHandler = (payload: unknown) => void;

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import { BackupsSection } from "./BackupsSection";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -404,6 +405,8 @@ export function SettingsPanel({ instance }: PanelProps) {
           Save labels
         </button>
       </section>
+
+      <BackupsSection />
     </section>
   );
 }

@@ -1,8 +1,9 @@
 # FSRS Cards — Product Brief
 
 - **Status:** Canonical requirements for v1. All v1 slices (0–9), desktop packaging (10),
-  and hosted identity (11) are implemented, including PostgreSQL, a Windows installer, and
-  hosted email/password accounts.
+  hosted identity (11), and library safety (12) are implemented, including PostgreSQL, a
+  Windows installer, hosted email/password accounts, import-to-review polish, and desktop
+  backups/restore.
 - **Date:** 2026-10-31
 
 ## 1. Product
@@ -179,6 +180,9 @@ Requirements:
 - The same application code must be able to move to PostgreSQL for a hosted webapp
   without changing domain logic.
 - WAL sidecar files must be checkpointed before copying a live library.
+- The desktop app creates automatic and manual SQLite snapshots (including pre-migration,
+  daily, and pre-restore) and restores them in-app with a rollback safety net. Hosted
+  PostgreSQL deployments use operator `pg_dump`/`pg_restore`.
 
 ## 10. Success criteria for v1
 

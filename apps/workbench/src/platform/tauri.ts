@@ -1,4 +1,4 @@
-import type { BackendInfo, PlatformAdapter } from "./types";
+import type { BackendInfo, PlatformAdapter, RestoreOutcome } from "./types";
 
 const POLL_INTERVAL_MS = 250;
 const STARTUP_TIMEOUT_MS = 120_000;
@@ -13,6 +13,7 @@ function startupTimeout(): BackendInfo {
 
 export const tauriPlatform: PlatformAdapter = {
   canLogin: false,
+  canRestoreBackups: true,
   async resolveBackend(): Promise<BackendInfo> {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -34,6 +35,10 @@ export const tauriPlatform: PlatformAdapter = {
   async restartBackend(): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("backend_restart");
+  },
+  async restoreBackup(name: string): Promise<RestoreOutcome> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<RestoreOutcome>("restore_backup", { name });
   },
   getSessionToken(): string | null {
     return null;

@@ -246,6 +246,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     try {
       const started = await client.startSession({
         mode: "normal",
+        scope: { include_new: true, include_subdecks: true },
         include_new: false,
         allow_ahead: false,
         start_ahead: false,

@@ -1,8 +1,9 @@
 # Frontend Workbench
 
-- **Status:** All v1 panels plus the hosted auth gate are implemented: Notes, Browse &
-  Start, Review, Weighted Review, Session History, Statistics, Settings, Planner, Import /
-  Export, login/register, and sign-out.
+- **Status:** All v1 panels plus the hosted auth gate, import polish, and desktop backup UI
+  are implemented: Notes, Browse & Start, Review, Weighted Review, Session History,
+  Statistics, Settings (including Data & backups), Planner, Import / Export (file inputs,
+  sample, header pickers), login/register, and sign-out.
 - **Date:** 2026-10-31
 
 ## Regions
@@ -136,7 +137,8 @@ to the tokens in `src/styles/dockview-theme.css`.
 ## Platform adapters
 
 `src/platform/` exposes `PlatformAdapter` (`resolveBackend`, `restartBackend`,
-`revealPath`, `canLogin`, `getSessionToken`, `setSessionToken`, `openExternal`, `notify`).
+`revealPath`, `canLogin`, `getSessionToken`, `setSessionToken`, `canRestoreBackups`,
+`restoreBackup`, `openExternal`, `notify`).
 `createPlatformAdapter` chooses the browser or Tauri implementation; dynamic Tauri imports
 stay inside `src/platform/tauri.ts`. Panels never import Tauri APIs. Adding a desktop
 capability requires a plugin, Rust initialization, a capability entry, and an adapter
@@ -159,6 +161,21 @@ Browser sessions store only the raw token in `localStorage`
 calls `/v1/auth/logout`, clears the token, and returns to login. A 401 on a session-bearing
 client clears the token and returns to login; local/Tauri clients do not show login.
 
+## Import and backups in the UI
+
+The Transfer panel reads CSV/TSV or JSON files into its existing import flow, offers a
+tracked sample CSV, and derives field/tag/priority pickers from the parsed header row. A
+successful import emits `library.changed`, which the Notes panel uses to refresh, and shows a
+"Review these cards" action that emits `review.requested`; the Workbench focuses or adds the
+Review panel. Imported cards are NEW under the preset daily limit.
+
+Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
+snapshots (reason, time, size, schema), creates a manual snapshot, reveals the backups
+folder, and performs a two-step restore. Restore is only offered when
+`platform.canRestoreBackups`; it creates a pre-restore snapshot through the API, invokes the
+Rust restore command, and reloads the app on success (or shows a reload action after a
+post-stop failure).
+
 ## API client
 
 - Backend OpenAPI is the contract; `docs/contracts/openapi.v1.json` is committed and
@@ -167,7 +184,8 @@ client clears the token and returns to login; local/Tauri clients do not show lo
   hand-edit it.
 - The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
   accepts `baseUrl`/`authToken`/`fetch`/`onUnauthorized` options, and is injectable for
-  tests. It also exposes `getAuthConfig`, `register`, `login`, `me`, and `logout`.
+  tests. It also exposes `getAuthConfig`, `register`, `login`, `me`, `logout`, `listBackups`,
+  and `createBackup`.
 - The Vite dev server proxies `/api/*` to `127.0.0.1:8000`, stripping the prefix.
 - A packaged build has no proxy: the client receives the sidecar's dynamic loopback URL
   and the per-launch bearer token from the platform adapter.
@@ -175,8 +193,10 @@ client clears the token and returns to login; local/Tauri clients do not show lo
 ## Testing
 
 - Vitest: layout schema/migration, registry, event bus, pure command logic, backend config,
-  session storage, auth token precedence, and client token plumbing.
-- Playwright: the main suite runs the local-mode workbench; `pnpm workbench:e2e:auth` starts
+  session storage, auth token precedence, CSV headers, and client token/backup plumbing.
+- Playwright: the main suite runs the local-mode workbench, including an import→review flow
+  (sample/file input, Notes refresh, imported card rated) and Settings backup list/create;
+  `pnpm workbench:e2e:auth` starts
   a bearer-mode API with a temporary migrated database and verifies register, session
   persistence, sign-out, and login.
 - Tauri is verified with `cargo check`, `cargo test`, `pnpm desktop:smoke`, and an installed

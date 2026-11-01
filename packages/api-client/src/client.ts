@@ -61,6 +61,9 @@ export type AuthUser = Schemas["UserOut"];
 export type AuthToken = Schemas["AuthTokenOut"];
 export type RegisterInput = Schemas["RegisterSchema"];
 export type LoginInput = Schemas["LoginSchema"];
+export type BackupOut = Schemas["BackupOut"];
+export type BackupListOut = Schemas["BackupListOut"];
+export type CreateBackup = Schemas["CreateBackupSchema"];
 
 export interface HealthResponse {
   status: string;
@@ -111,6 +114,9 @@ export interface FsrsCardsClient {
   login(body: LoginInput): Promise<AuthToken>;
   me(): Promise<AuthUser>;
   logout(): Promise<void>;
+
+  listBackups(): Promise<BackupListOut>;
+  createBackup(body: CreateBackup): Promise<BackupOut>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
 
@@ -280,6 +286,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     login: (body) => call<AuthToken>("/v1/auth/login", jsonBody("POST", body)),
     me: () => call<AuthUser>("/v1/auth/me"),
     logout: () => call<void>("/v1/auth/logout", { method: "POST" }),
+
+    listBackups: () => call<BackupListOut>("/v1/maintenance/backups"),
+    createBackup: (body) =>
+      call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
 
