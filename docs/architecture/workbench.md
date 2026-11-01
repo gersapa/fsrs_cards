@@ -82,6 +82,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - **Review:** multiple-choice cards are served through the presentation endpoint, show
   shuffled options with correctness hidden, record the selection, and reveal correctness
   before the learner self-rates. Other note types keep the reveal-then-rate flow.
+- **Review layout:** the panel fills its dock area; the card stretches to the remaining
+  width and height. Preview and card history live in a right side pane toggled by the
+  `Stats` button next to Skip (`aria-pressed`, active styling); closing it gives the card
+  the full width. Below 800px the side pane stacks under the card.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, and priority labels use the content APIs.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
@@ -184,7 +188,10 @@ land. Event payloads carry IDs; panels fetch through their services.
   characters are displayed; Clear chat resets the in-memory conversation. Anthropic calls
   use `@anthropic-ai/sdk` with `dangerouslyAllowBrowser`; OpenAI and DeepSeek use their
   OpenAI-compatible `/chat/completions` endpoints with a bearer key. Keys never reach the
-  FSRS backend. The desktop CSP permits the three provider hosts in `connect-src`.
+  FSRS backend. Assistant replies render GFM Markdown (headings, lists, tables, code,
+  links) through `AssistantMarkdown`/`react-markdown`; raw HTML is not injected. The chat
+  fills the panel width with 8px margins. The desktop CSP permits the three provider hosts
+  in `connect-src`.
 - Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
   Enter runs the first match, Escape closes.
 - Status bar: library identity, active panel, readiness.

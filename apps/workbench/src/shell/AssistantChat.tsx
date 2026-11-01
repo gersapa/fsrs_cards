@@ -6,6 +6,9 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { AssistantMarkdown } from "./AssistantMarkdown";
+import styles from "./AssistantChat.module.css";
+
 import {
   ASSISTANT_PROVIDERS,
   assistantErrorMessage,
@@ -20,7 +23,6 @@ import {
   type AssistantProvider,
   type ChatTurn,
 } from "./assistant";
-import styles from "./AssistantChat.module.css";
 
 export function AssistantChat() {
   const [provider, setProvider] = useState<AssistantProvider>(() =>
@@ -198,9 +200,13 @@ export function AssistantChat() {
                 key={`${index}-${turn.role}`}
                 className={`${styles.bubble} ${
                   turn.role === "user" ? styles.user : styles.assistant
-                }`}
+                } ${turn.role === "assistant" ? styles.markdown : ""}`}
               >
-                {turn.content}
+                {turn.role === "assistant" ? (
+                  <AssistantMarkdown content={turn.content} />
+                ) : (
+                  turn.content
+                )}
               </div>
             ))
           )}

@@ -39,9 +39,12 @@ secondary sidebar hosts a minimal phone-style assistant chat with a provider dro
 (Anthropic, OpenAI, DeepSeek): its ⋯ menu stores one key per provider in this browser
 profile, shows only the last four characters, and calls the selected provider directly
 from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
-OpenAI-compatible chat-completions endpoints). The desktop CSP allows
-`api.anthropic.com`, `api.openai.com`, and `api.deepseek.com`. The workbench layout schema
-is version 4.
+OpenAI-compatible chat-completions endpoints). Assistant replies render GFM Markdown as
+React elements (`react-markdown`, no raw HTML injection) and the chat fills the pane with
+minimal margins. The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
+`api.deepseek.com`. The workbench layout schema is version 4. The Review pane fills its
+dock area, and its Preview/card-history pane folds in and out from a Stats toggle next to
+Skip.
 
 ## Governance and document authority
 

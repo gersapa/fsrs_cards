@@ -14,7 +14,7 @@
   2026-11-01 refinements are in this commit.
 - **Current verification (2026-11-01, deck browser + assistant):** 224 backend tests
   collected, 217 passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 15
-  api-client tests, 68 workbench tests, both typechecks, and the Vite build pass; 26/26
+  api-client tests, 70 workbench tests, both typechecks, and the Vite build pass; 27/27
   local Playwright tests pass on an isolated temporary library. The auth Playwright suite,
   PostgreSQL suite, and desktop/Rust checks were not re-run.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
@@ -199,8 +199,8 @@
   and the Playwright deck-table, explicit-deck, column-persistence, Create Deck suggestion,
   deck-summary/Study Now, and planner-sync specs.
 - **Evidence (2026-11-01):** 224 backend tests collected, 217 passed and 7 PostgreSQL
-  skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 68 workbench tests, both
-  typechecks, and the Vite build pass. 26/26 local Playwright tests pass on the isolated
+  skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 70 workbench tests, both
+  typechecks, and the Vite build pass. 27/27 local Playwright tests pass on the isolated
   temporary library using alternate ports 8010/5180 while the developer servers stayed
   running. The auth Playwright suite, PostgreSQL suite, and desktop/Rust checks were not
   re-run.
@@ -219,13 +219,16 @@
   It is a deliberately small v1.
 - **Behavior:** the secondary sidebar now hosts a minimal, phone-style assistant chat
   (user bubbles right, assistant bubbles left, a one-line composer with a round send
-  button, no other chrome). The `⋯` menu in its upper-right corner opens Assistant
-  settings and Clear chat. Assistant settings has a provider dropdown (Anthropic, OpenAI,
-  DeepSeek) and one API key per provider; keys are stored in this browser profile under
-  `fsrs-cards.assistant.api-key.<provider>.v1`, the active provider under
-  `fsrs-cards.assistant.provider.v1`. After saving, the UI shows only `****` plus the last
-  four characters (`****1234`) in the menu and the dialog, and the key input is masked.
-  The chat sends the whole in-memory conversation to the selected provider:
+  button, no other chrome) that fills the panel width with minimal margins. Assistant
+  replies render GFM Markdown (headings, lists, tables, inline code and code blocks,
+  links, blockquotes) through `AssistantMarkdown`/`react-markdown`; raw HTML is not
+  injected, and links open in a new window. The `⋯` menu in its upper-right corner opens
+  Assistant settings and Clear chat. Assistant settings has a provider dropdown
+  (Anthropic, OpenAI, DeepSeek) and one API key per provider; keys are stored in this
+  browser profile under `fsrs-cards.assistant.api-key.<provider>.v1`, the active provider
+  under `fsrs-cards.assistant.provider.v1`. After saving, the UI shows only `****` plus
+  the last four characters (`****1234`) in the menu and the dialog, and the key input is
+  masked. The chat sends the whole in-memory conversation to the selected provider:
   Anthropic (`claude-opus-5-5`) through `@anthropic-ai/sdk` with
   `dangerouslyAllowBrowser` (the SDK sends
   `anthropic-dangerous-direct-browser-access: true`), and OpenAI (`gpt-4o-mini`) or
@@ -243,13 +246,28 @@
   browser. OpenAI/DeepSeek browser calls depend on those hosts' CORS policy; a network
   error is shown rather than proxied through the FSRS backend.
 - **Traceability:** `apps/workbench/src/shell/{AssistantChat.tsx,AssistantChat.module.css,
-  assistant.ts,SecondarySidebar.tsx,SecondarySidebar.module.css}`,
+  AssistantMarkdown.tsx,assistant.ts,SecondarySidebar.tsx,SecondarySidebar.module.css}`,
   `apps/workbench/package.json`, `apps/desktop/src-tauri/tauri.conf.json` →
-  `apps/workbench/tests/assistant.test.ts` (key masking) and the Playwright per-provider
-  masked-key persistence spec.
-- **Evidence (2026-11-01):** 68 workbench tests and the Vite build pass; the assistant,
+  `apps/workbench/tests/{assistant.test.ts,assistantMarkdown.test.ts}` (key masking and
+  safe Markdown-to-HTML) and the Playwright per-provider key and rendered-Markdown specs.
+- **Evidence (2026-11-01):** 70 workbench tests and the Vite build pass; the assistant,
   deck single-click, and full local Playwright suite pass on the isolated temporary
-  library. Desktop packaging/Rust checks were not re-run.
+  library, including a routed Anthropic reply that renders headings, bold, lists, and
+  inline code. Desktop packaging/Rust checks were not re-run.
+
+## Review layout and foldable statistics
+
+- **Status:** implemented in the working tree; no API, schema, or migration change.
+- **Behavior:** the Review panel now fills its dock area instead of reserving a permanent
+  260px column. The card stretches to the remaining width and height, and Preview plus card
+  history appear in a side pane to the right. A `Stats` toggle next to Skip
+  (`aria-pressed`, active styling) opens and closes that pane, letting the card use the
+  full width when closed. Below 800px the pane stacks under the card.
+- **Traceability:** `apps/workbench/src/panels/review/{ReviewPanel.tsx,ReviewPanel.module.css}`
+  → the Playwright scoped-session spec (toggle changes `aria-pressed` and hides/restores
+  Preview).
+- **Evidence (2026-11-01):** included in the current-verification line below; the full
+  local Playwright suite and the scoped-session spec pass.
 
 ## How to resume in a new session
 

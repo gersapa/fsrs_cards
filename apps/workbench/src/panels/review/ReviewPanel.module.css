@@ -1,17 +1,17 @@
 .panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   height: 100%;
-  padding: 24px clamp(16px, 4vw, 48px);
-  overflow: auto;
+  padding: 16px clamp(16px, 3vw, 32px);
+  overflow: hidden;
   color: var(--text-primary);
   background: var(--surface-0);
 }
 
 .header {
   display: flex;
-  grid-column: 1 / -1;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-start;
@@ -35,8 +35,18 @@
   color: var(--text-muted);
 }
 
+.main {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
 .card {
+  flex: 1;
+  min-width: 0;
   padding: 20px;
+  overflow: auto;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -159,7 +169,9 @@
 }
 
 .sidebar {
-  padding-left: 20px;
+  flex: 0 0 260px;
+  padding-left: 16px;
+  overflow: auto;
   border-left: 1px solid var(--border);
 }
 
@@ -227,8 +239,13 @@
   opacity: 0.55;
 }
 
+.statsActive {
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .error {
-  grid-column: 1 / -1;
   padding: 8px 10px;
   margin: 0;
   color: var(--danger);
@@ -278,12 +295,15 @@
 }
 
 @media (width <= 800px) {
-  .panel {
-    grid-template-columns: 1fr;
+  .main {
+    flex-direction: column;
   }
 
   .sidebar {
+    flex: 0 0 auto;
+    padding-top: 12px;
     padding-left: 0;
+    border-top: 1px solid var(--border);
     border-left: none;
   }
 }

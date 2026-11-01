@@ -10,6 +10,61 @@ test("the workbench shell loads and reaches the API", async ({ page }) => {
   await expect(page.getByText("API connected")).toBeVisible();
 });
 
+test("the assistant renders markdown replies", async ({ page }) => {
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [
+          {
+            type: "text",
+            text: "## Study tips\n\n- **Review** daily\n- Take breaks\n\nUse `short` sessions.",
+          },
+        ],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await secondary.getByRole("menuitem", { name: "API key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assistant settings" });
+  await dialog.getByLabel("API key").fill("sk-ant-test-1234");
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill("How should I study?");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByRole("heading", { name: "Study tips" }),
+  ).toBeVisible();
+  await expect(conversation.locator("strong")).toHaveText("Review");
+  await expect(conversation.locator("li")).toHaveCount(2);
+  await expect(conversation.locator("code")).toHaveText("short");
+});
+
 test("the fixed sidebar Notes shortcut opens the notes pane", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
@@ -661,7 +716,15 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
 
   await page.locator(".dv-tab", { hasText: "Review" }).click();
   await expect(page.getByText(question)).toBeVisible();
-  await page.getByRole("button", { name: "Show answer" }).click();
+  const reviewPanel = page.getByTestId("review-panel");
+  const statsToggle = reviewPanel.getByRole("button", { name: "Stats" });
+  await expect(statsToggle).toHaveAttribute("aria-pressed", "true");
+  await statsToggle.click();
+  await expect(statsToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(reviewPanel.getByText("Preview", { exact: true })).toHaveCount(0);
+  await statsToggle.click();
+  await expect(reviewPanel.getByText("Preview", { exact: true })).toBeVisible();
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(page.getByText("Session answer")).toBeVisible();
   await page.getByRole("button", { name: /Good/ }).click();
   await expect(page.getByText(/ended with/)).toBeVisible();
@@ -868,8 +931,15 @@ test("the planner syncs start date and days available", async ({ page, request }
   await page.getByTestId("activity-bar").getByRole("button", { name: "Planner" }).click();
   const planner = page.getByTestId("planner-panel");
   await expect(planner).toBeVisible();
+  // Wait for settings and the initial window so later edits are not raced by it.
+  await expect(planner.getByText(/Study timezone/)).toBeVisible();
 
   const targetInput = planner.getByLabel("Target date/time");
+  const daysInput = planner.getByLabel("Days available");
+  const startInput = planner.getByLabel("Start date");
+  const blackoutInput = planner.getByLabel("Blackout days");
+  await expect(startInput).not.toHaveValue("");
+
   await targetInput.fill("2027-06-15T09:00");
   const targetAt = await targetInput.evaluate((element) =>
     new Date((element as HTMLInputElement).value).toISOString(),
@@ -886,13 +956,18 @@ test("the planner syncs start date and days available", async ({ page, request }
     available_days: number;
   };
 
-  const daysInput = planner.getByLabel("Days available");
-  const startInput = planner.getByLabel("Start date");
-  const blackoutInput = planner.getByLabel("Blackout days");
-
   await expect(daysInput).toHaveAttribute("type", "number");
   await expect(blackoutInput).toHaveAttribute("type", "number");
+  // The default window can already be 10 days; clear first so the fill is a change.
+  await daysInput.fill("");
+  const daysResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/v1/plans/window") &&
+      (response.request().postData() ?? "").includes('"available_days":10'),
+    { timeout: 15_000 },
+  );
   await daysInput.fill("10");
+  await daysResponse;
   await expect(startInput).toHaveValue(preview10.start_day);
   await expect(blackoutInput).toHaveAttribute("max", "9");
   await expect(
@@ -906,7 +981,16 @@ test("the planner syncs start date and days available", async ({ page, request }
   expect(preview3Response.ok()).toBeTruthy();
   const preview3 = (await preview3Response.json()) as { start_day: string };
 
+  const startResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/v1/plans/window") &&
+      (response.request().postData() ?? "").includes(
+        `"start_day":"${preview3.start_day}"`,
+      ),
+    { timeout: 15_000 },
+  );
   await startInput.fill(preview3.start_day);
+  await startResponse;
   await expect(daysInput).toHaveValue("3");
   await expect(blackoutInput).toHaveAttribute("max", "2");
 });

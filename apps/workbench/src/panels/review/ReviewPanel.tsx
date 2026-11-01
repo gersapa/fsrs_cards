@@ -53,6 +53,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [aheadTarget, setAheadTarget] = useState("");
   const [aheadBusy, setAheadBusy] = useState(false);
   const [aheadError, setAheadError] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(true);
   const servedCardRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
@@ -389,6 +390,14 @@ export function ReviewPanel({ instance }: PanelProps) {
           <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
             Skip
           </button>
+          <button
+            className={`${styles.ghost} ${statsOpen ? styles.statsActive : ""}`}
+            type="button"
+            aria-pressed={statsOpen}
+            onClick={() => setStatsOpen((open) => !open)}
+          >
+            Stats
+          </button>
         </div>
       </header>
 
@@ -398,7 +407,8 @@ export function ReviewPanel({ instance }: PanelProps) {
         </p>
       ) : null}
 
-      <article className={styles.card}>
+      <div className={styles.main}>
+        <article className={styles.card}>
         <p className={styles.kicker}>
           {item.content.note_type} · {item.content.template}
         </p>
@@ -475,7 +485,8 @@ export function ReviewPanel({ instance }: PanelProps) {
         ) : null}
       </article>
 
-      <aside className={styles.sidebar}>
+        {statsOpen ? (
+          <aside className={styles.sidebar}>
         <h2>Preview</h2>
         {preview ? (
           <p className={styles.muted}>
@@ -499,7 +510,9 @@ export function ReviewPanel({ instance }: PanelProps) {
         ) : (
           <p className={styles.muted}>No previous reviews.</p>
         )}
-      </aside>
+          </aside>
+        ) : null}
+      </div>
     </section>
   );
 }
