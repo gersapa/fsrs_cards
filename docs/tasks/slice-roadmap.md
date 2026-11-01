@@ -12,11 +12,11 @@
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
   2026-11-01 refinements are in this commit.
-- **Current verification (2026-11-01, deck browser):** 224 backend tests collected, 217
-  passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 66
-  workbench tests, both typechecks, and the Vite build pass; 25/25 local Playwright tests
-  pass on an isolated temporary library. The auth Playwright suite, PostgreSQL suite, and
-  desktop/Rust checks were not re-run.
+- **Current verification (2026-11-01, deck browser + assistant):** 224 backend tests
+  collected, 217 passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 15
+  api-client tests, 68 workbench tests, both typechecks, and the Vite build pass; 26/26
+  local Playwright tests pass on an isolated temporary library. The auth Playwright suite,
+  PostgreSQL suite, and desktop/Rust checks were not re-run.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
   tests skipped without `TEST_POSTGRES_URL`; the gated PostgreSQL suite passes 7 tests.
   11 api-client tests, 31 workbench tests, 12 local-mode Playwright tests (including
@@ -106,7 +106,8 @@
   secondary-sidebar toggle. The secondary sidebar is a right-side auxiliary region, closed
   by default (default 280px, clamped 200–600px), resizable by dragging its left separator
   or Arrow/Home/End; its open state and width persist in the layout and restore on reload.
-  The secondary region currently shows a placeholder; its content is future work.
+  The secondary region currently shows a placeholder; its content is future work. (Later
+  filled by the assistant chat below.)
 - **Traceability:** `REQ-SHELL-004` (`docs/product/PROJECT_BRIEF.md` §8) →
   `apps/workbench/src/shell/{Workbench.tsx,SecondarySidebar.tsx,layout/schema.ts,layout/migrate.ts}`
   → `apps/workbench/tests/layout.test.ts` and the Playwright header/secondary spec.
@@ -161,14 +162,14 @@
   Unseen, and Total counts with percentages, plus an estimated “Done in N days / on date”
   from the deck preset's daily limits and a Study Now button that starts a normal,
   subdeck-inclusive session and focuses Review.
-- **Navigation:** `+`/`−` only expands or collapses; clicking a deck name selects it, gives
-  it the dark row highlight, highlights its first-level ancestor, emits `deck.selected`, and
-  the shell focuses or opens Notes filtered to that deck. The row's hover-revealed cog menu
-  has Rename, Options, Export, Import, Delete, and Reset deck (reset remains a disabled
-  placeholder because forgetting cards needs a scheduling contract and a new ADR); Options
-  toggles the New/Learn/Due columns, persisted in the layout and restored on reload. A
-  fixed Notes shortcut below the activity icons always focuses or opens the Notes pane as a
-  reminder.
+- **Navigation:** `+`/`−` only expands or collapses; clicking a deck name only highlights it
+  (dark row highlight and first-level ancestor), remembers it for the Create Deck
+  suggestion, and never opens a panel. Double-clicking opens the Deck Summary. The
+  hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset deck
+  (reset remains a disabled placeholder because forgetting cards needs a scheduling
+  contract and a new ADR); Options toggles the New/Learn/Due columns, persisted in the
+  layout and restored on reload. A fixed Notes shortcut below the activity icons is the
+  explicit way to focus or open the Notes pane.
 - **Deck creation:** the section header's ⋯ menu lists New deck first, then the Organize
   deck toggle. New deck opens a small Create Deck dialog; if a deck is selected, the name
   input shows that deck's `Parent::Child::` path as a lighter placeholder suggestion, and
@@ -198,8 +199,8 @@
   and the Playwright deck-table, explicit-deck, column-persistence, Create Deck suggestion,
   deck-summary/Study Now, and planner-sync specs.
 - **Evidence (2026-11-01):** 224 backend tests collected, 217 passed and 7 PostgreSQL
-  skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 66 workbench tests, both
-  typechecks, and the Vite build pass. 25/25 local Playwright tests pass on the isolated
+  skipped; `ruff` and strict `mypy` pass. 15 api-client tests, 68 workbench tests, both
+  typechecks, and the Vite build pass. 26/26 local Playwright tests pass on the isolated
   temporary library using alternate ports 8010/5180 while the developer servers stayed
   running. The auth Playwright suite, PostgreSQL suite, and desktop/Rust checks were not
   re-run.
@@ -211,6 +212,44 @@
   per deck (several may be open at once).
 - **Next task:** user review of the deck-table/summary visuals; decide whether Reset deck
   (forget cards) gets an ADR and a supported scheduling operation.
+
+## Secondary-pane AI assistant (v1)
+
+- **Status:** implemented in the working tree; no backend, API, schema, or migration change.
+  It is a deliberately small v1.
+- **Behavior:** the secondary sidebar now hosts a minimal, phone-style assistant chat
+  (user bubbles right, assistant bubbles left, a one-line composer with a round send
+  button, no other chrome). The `⋯` menu in its upper-right corner opens Assistant
+  settings and Clear chat. Assistant settings has a provider dropdown (Anthropic, OpenAI,
+  DeepSeek) and one API key per provider; keys are stored in this browser profile under
+  `fsrs-cards.assistant.api-key.<provider>.v1`, the active provider under
+  `fsrs-cards.assistant.provider.v1`. After saving, the UI shows only `****` plus the last
+  four characters (`****1234`) in the menu and the dialog, and the key input is masked.
+  The chat sends the whole in-memory conversation to the selected provider:
+  Anthropic (`claude-opus-5-5`) through `@anthropic-ai/sdk` with
+  `dangerouslyAllowBrowser` (the SDK sends
+  `anthropic-dangerous-direct-browser-access: true`), and OpenAI (`gpt-4o-mini`) or
+  DeepSeek (`deepseek-chat`) through their OpenAI-compatible chat-completions endpoints
+  with a bearer key. All calls are non-streaming with `max_tokens` 4096. Keys never reach
+  the FSRS backend. Without a key for the active provider the composer is disabled and the
+  pane says which provider to configure. Errors are mapped to short messages (rejected key,
+  rate limit, network, other provider errors).
+- **Desktop:** the Tauri CSP now allows `https://api.anthropic.com`,
+  `https://api.openai.com`, and `https://api.deepseek.com` in `connect-src`; dev mode
+  already had no CSP.
+- **Security note:** v1 keeps keys unencrypted in localStorage, one per provider, and has
+  no conversation persistence or streaming. Users on shared machines should remove keys
+  when done; the hosted build sends a key only to the selected provider from the viewer's
+  browser. OpenAI/DeepSeek browser calls depend on those hosts' CORS policy; a network
+  error is shown rather than proxied through the FSRS backend.
+- **Traceability:** `apps/workbench/src/shell/{AssistantChat.tsx,AssistantChat.module.css,
+  assistant.ts,SecondarySidebar.tsx,SecondarySidebar.module.css}`,
+  `apps/workbench/package.json`, `apps/desktop/src-tauri/tauri.conf.json` →
+  `apps/workbench/tests/assistant.test.ts` (key masking) and the Playwright per-provider
+  masked-key persistence spec.
+- **Evidence (2026-11-01):** 68 workbench tests and the Vite build pass; the assistant,
+  deck single-click, and full local Playwright suite pass on the isolated temporary
+  library. Desktop packaging/Rust checks were not re-run.
 
 ## How to resume in a new session
 

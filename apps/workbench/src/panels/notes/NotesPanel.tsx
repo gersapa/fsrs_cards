@@ -164,13 +164,6 @@ export function NotesPanel({ instance }: PanelProps) {
     };
   }, [deckFilter, events, loadNotes, refreshReferenceData]);
 
-  useEffect(() => {
-    return events.on("deck.selected", ({ deckId: selectedDeckId }) => {
-      setDeckFilter(selectedDeckId);
-      setDeckId(selectedDeckId);
-    });
-  }, [events]);
-
   function startNew(nextTypeKey?: string) {
     const type = nextTypeKey
       ? noteTypes.find((candidate) => candidate.key === nextTypeKey)

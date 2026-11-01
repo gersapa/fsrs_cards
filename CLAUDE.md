@@ -31,11 +31,17 @@ out, and between-sibling reorder); the header carries primary/secondary sidebar 
 with a resizable persisted secondary sidebar; local E2E runs against a temporary library;
 CSV import reports column-count errors. The Decks sidebar is an Anki-style table
 (Deck | New | Learn | Due with descendant roll-up and persisted column toggles); clicking
-a deck selects it and filters the Notes panel, a new note requires an explicit deck, and
-the Create Deck dialog suggests the selected deck's path. Double-clicking a deck opens a
-Deck Summary panel with per-deck New/Learning/Review, Mature/Young, Learned/Unseen,
-total, and an estimated done day, plus Study Now. The workbench layout schema is
-version 4.
+a deck highlights it only (Notes opens from the fixed Notes shortcut), a new note requires
+an explicit deck, and the Create Deck dialog suggests the selected deck's path.
+Double-clicking a deck opens a Deck Summary panel with per-deck New/Learning/Review,
+Mature/Young, Learned/Unseen, total, and an estimated done day, plus Study Now. The
+secondary sidebar hosts a minimal phone-style assistant chat with a provider dropdown
+(Anthropic, OpenAI, DeepSeek): its ⋯ menu stores one key per provider in this browser
+profile, shows only the last four characters, and calls the selected provider directly
+from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
+OpenAI-compatible chat-completions endpoints). The desktop CSP allows
+`api.anthropic.com`, `api.openai.com`, and `api.deepseek.com`. The workbench layout schema
+is version 4.
 
 ## Governance and document authority
 

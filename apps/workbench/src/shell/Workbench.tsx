@@ -449,24 +449,6 @@ export function Workbench({
     return services.events.on("review.requested", requestReview);
   }, [requestReview, services.events]);
 
-  const requestDeck = useCallback(
-    (payload: { deckId: string }) => {
-      const existing = panelsRef.current.find(
-        (panel) => panel.type === "notes",
-      );
-      if (existing) {
-        focusPanel(existing.id);
-      } else {
-        addPanel("notes", { kind: "notes", deckId: payload.deckId });
-      }
-    },
-    [addPanel, focusPanel],
-  );
-
-  useEffect(() => {
-    return services.events.on("deck.selected", requestDeck);
-  }, [requestDeck, services.events]);
-
   const openNotes = useCallback(() => {
     const existing = panelsRef.current.find(
       (panel) => panel.type === "notes",

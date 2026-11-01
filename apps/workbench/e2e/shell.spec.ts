@@ -16,6 +16,56 @@ test("the fixed sidebar Notes shortcut opens the notes pane", async ({ page }) =
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
+test("the assistant stores masked keys per provider", async ({ page }) => {
+  const anthropicKey = "sk-ant-test-1234567890";
+  const openaiKey = "sk-openai-test-abcdef4321";
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await expect(secondary.getByRole("heading", { name: "Assistant" })).toBeVisible();
+
+  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await secondary.getByRole("menuitem", { name: "API key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assistant settings" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Provider")).toHaveValue("anthropic");
+  await dialog.getByLabel("API key").fill(anthropicKey);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await expect(
+    secondary.getByRole("menuitem", { name: "Anthropic ****7890" }),
+  ).toBeVisible();
+  await secondary.getByRole("menuitem", { name: "Anthropic ****7890" }).click();
+
+  const secondDialog = page.getByRole("dialog", { name: "Assistant settings" });
+  await expect(
+    secondDialog.getByText("****7890", { exact: true }),
+  ).toBeVisible();
+  await secondDialog.getByLabel("Provider").selectOption("openai");
+  await expect(
+    secondDialog.getByText("No key saved for OpenAI."),
+  ).toBeVisible();
+  await secondDialog.getByLabel("API key").fill(openaiKey);
+  await secondDialog.getByRole("button", { name: "Save" }).click();
+
+  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await expect(
+    secondary.getByRole("menuitem", { name: "OpenAI ****4321" }),
+  ).toBeVisible();
+
+  await page.reload();
+  const reloaded = page.getByTestId("secondary-sidebar");
+  await reloaded.getByRole("button", { name: "Assistant options" }).click();
+  await expect(
+    reloaded.getByRole("menuitem", { name: "OpenAI ****4321" }),
+  ).toBeVisible();
+  await expect(
+    reloaded.getByRole("textbox", { name: "Message the assistant" }),
+  ).toBeEnabled();
+});
+
 test("the layout survives a reload and can be reset", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
@@ -345,7 +395,7 @@ test("the header toggles both sidebars and the secondary sidebar resizes", async
   await secondaryToggle.click();
   await expect(secondary).toBeVisible();
   await expect(
-    secondary.getByRole("heading", { name: "Secondary" }),
+    secondary.getByRole("heading", { name: "Assistant" }),
   ).toBeVisible();
 
   const before = await secondary.boundingBox();
@@ -417,7 +467,7 @@ test("creating a note requires an explicit deck", async ({ page }) => {
   await expect(notes.getByText(front)).toBeVisible();
 });
 
-test("a deck row selects and filters notes and its cog toggles columns", async ({
+test("a deck row highlights without opening notes and its cog toggles columns", async ({
   page,
 }) => {
   await page.goto("/");
@@ -476,11 +526,8 @@ test("a deck row selects and filters notes and its cog toggles columns", async (
   await expect(
     reloadedRow.getByRole("button", { name: "Default", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  const notes = page.getByTestId("notes-panel");
-  await expect(notes).toBeVisible();
-  await expect(notes.getByLabel("Deck filter").locator("option:checked")).toHaveText(
-    "Default",
-  );
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(page.locator(".dv-tab", { hasText: "Notes" })).toHaveCount(0);
 
   await reloadedRow.hover();
   await reloadedRow.getByRole("button", { name: "Deck actions for Default" }).click();

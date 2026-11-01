@@ -152,20 +152,20 @@ land. Event payloads carry IDs; panels fetch through their services.
   Counts roll up through every descendant and are colored (New accent, Learn warning, Due
   success). Parent rows have a `+`/`−` disclosure button; leaves render a spacer. Deck
   labels are 120% size, first-level labels are bold, and indentation shows depth. Clicking
-  a deck name selects it (dark row highlight, first-level ancestor highlighted) and emits
-  `deck.selected`; the shell focuses or opens Notes filtered to that deck. The selected
+  a deck name highlights it (dark row highlight, first-level ancestor highlighted) and
+  remembers it for the Create Deck suggestion; it does not open a panel. The selected
   row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
   deck; Options toggles the New/Learn/Due columns (`deckColumns` in the layout).
-  Double-clicking a deck name opens or focuses its Deck Summary panel (counts rolled up
-  through the subtree, maturity from review stability, and a Study Now action that starts
-  a normal session and focuses Review). The
-  section header's ⋯ menu has New deck first (a Create Deck dialog whose input suggests
-  the selected deck's `path::` placeholder; Tab or ArrowLeft accepts it) and then an
-  “Organize deck” toggle (off by default). Only organize mode makes rows draggable, shows
-  insertion lines between rows and the “Top level” drop zone. Drop onto a deck to nest it,
-  onto an insertion line to reorder it between siblings, or onto Top level to move it out;
-  self/descendant moves are rejected, and the tree plus the Notes deck paths refresh via
-  `decks.changed`. Opening Decks does not open a dockview panel.
+  Double-clicking opens or focuses the Deck Summary panel (counts rolled up through the
+  subtree, maturity from review stability, and a Study Now action that starts a normal
+  session and focuses Review). The section header's ⋯ menu has New deck first (a Create
+  Deck dialog whose input suggests the selected deck's `path::` placeholder; Tab or
+  ArrowLeft accepts it) and then an “Organize deck” toggle (off by default). Only organize
+  mode makes rows draggable, shows insertion lines between rows and the “Top level” drop
+  zone. Drop onto a deck to nest it, onto an insertion line to reorder it between
+  siblings, or onto Top level to move it out; self/descendant moves are rejected, and the
+  tree plus the Notes deck paths refresh via `decks.changed`. Opening Decks does not open a
+  dockview panel.
 - Contextual sidebar: resizable from 200px to 600px (default 260px), content follows the
   activity, mounted while hidden so its state survives a toggle; the footer holds layout
   reset. Drag the separator on the right edge, or focus it and use Arrow/Home/End. The
@@ -174,9 +174,17 @@ land. Event payloads carry IDs; panels fetch through their services.
 - Header controls: Commands is on the left; the right-side icon group has two disabled
   placeholders (notifications/help), the primary-sidebar toggle, and the secondary-sidebar
   toggle. Both toggles expose `aria-pressed`.
-- Secondary sidebar: right-side auxiliary region, closed by default (default width 280px,
+- Secondary sidebar: right-side assistant region, closed by default (default width 280px,
   clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
-  state and width persist in the layout and restore on reload.
+  state and width persist in the layout and restore on reload. It hosts a minimal
+  phone-style chat (`AssistantChat`) with a `⋯` menu. The menu opens Assistant settings: a
+  provider dropdown (Anthropic, OpenAI, DeepSeek) and an API key per provider, stored in
+  this browser profile under `fsrs-cards.assistant.api-key.<provider>.v1` (the active
+  provider is `fsrs-cards.assistant.provider.v1`). Only `****` plus the last four
+  characters are displayed; Clear chat resets the in-memory conversation. Anthropic calls
+  use `@anthropic-ai/sdk` with `dangerouslyAllowBrowser`; OpenAI and DeepSeek use their
+  OpenAI-compatible `/chat/completions` endpoints with a bearer key. Keys never reach the
+  FSRS backend. The desktop CSP permits the three provider hosts in `connect-src`.
 - Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
   Enter runs the first match, Escape closes.
 - Status bar: library identity, active panel, readiness.

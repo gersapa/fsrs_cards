@@ -1,3 +1,4 @@
+import { AssistantChat } from "./AssistantChat";
 import styles from "./SecondarySidebar.module.css";
 
 export function SecondarySidebar({
@@ -12,14 +13,11 @@ export function SecondarySidebar({
       id="secondary-sidebar"
       className={styles.sidebar}
       style={{ width, flexBasis: width }}
-      aria-label="Secondary sidebar"
+      aria-label="Assistant sidebar"
       data-testid="secondary-sidebar"
       hidden={hidden}
     >
-      <section className={styles.section}>
-        <h2 className={styles.heading}>Secondary</h2>
-        <p className={styles.note}>Auxiliary panels will live here.</p>
-      </section>
+      <AssistantChat />
     </aside>
   );
 }
