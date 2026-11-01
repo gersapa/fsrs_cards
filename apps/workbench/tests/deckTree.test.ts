@@ -1,0 +1,104 @@
+import type { DeckOut } from "@fsrs-cards/api-client";
+import { describe, expect, it } from "vitest";
+
+import {
+  buildDeckTree,
+  canMoveDeck,
+  canPlaceDeck,
+  isDeckInSubtree,
+} from "../src/shell/deckTreeBuilder";
+
+function deck(
+  deck_id: string,
+  name: string,
+  parent_id: string | null = null,
+  position = 0,
+): DeckOut {
+  return {
+    deck_id,
+    parent_id,
+    name,
+    preset_id: "preset-1",
+    retention_override: null,
+    position,
+    created_at: "2026-11-01T00:00:00Z",
+    updated_at: "2026-11-01T00:00:00Z",
+  };
+}
+
+describe("buildDeckTree", () => {
+  it("nests subdecks and sorts by position then name", () => {
+    const tree = buildDeckTree([
+      deck("root-b", "Beta", null, 2),
+      deck("root-a", "Alpha", null, 1),
+      deck("child-b", "Zeta", "root-a", 2),
+      deck("child-a", "Aardvark", "root-a", 1),
+      deck("grandchild", "Nested", "child-a"),
+    ]);
+
+    expect(tree.map((node) => node.deck.name)).toEqual(["Alpha", "Beta"]);
+    expect(tree[0]?.children.map((node) => node.deck.name)).toEqual([
+      "Aardvark",
+      "Zeta",
+    ]);
+    expect(tree[0]?.children[0]?.children[0]?.deck.name).toBe("Nested");
+  });
+
+  it("shows decks with a missing parent at the top level", () => {
+    const tree = buildDeckTree([
+      deck("orphan", "Orphan", "missing-parent"),
+      deck("root", "Root"),
+    ]);
+
+    expect(tree.map((node) => node.deck.name).sort()).toEqual([
+      "Orphan",
+      "Root",
+    ]);
+  });
+
+  it("returns an empty list for no decks", () => {
+    expect(buildDeckTree([])).toEqual([]);
+  });
+});
+
+describe("deck moves", () => {
+  const root = deck("root", "Root");
+  const other = deck("other", "Other");
+  const child = deck("child", "Child", "root");
+  const grandchild = deck("grandchild", "Grandchild", "child");
+  const byId = new Map([
+    [root.deck_id, root],
+    [other.deck_id, other],
+    [child.deck_id, child],
+    [grandchild.deck_id, grandchild],
+  ]);
+
+  it("detects a deck and its descendants", () => {
+    expect(isDeckInSubtree("root", "root", byId)).toBe(true);
+    expect(isDeckInSubtree("root", "grandchild", byId)).toBe(true);
+    expect(isDeckInSubtree("root", "other", byId)).toBe(false);
+  });
+
+  it("allows moving under an unrelated deck or out to the top level", () => {
+    expect(canMoveDeck(other, "root", byId)).toBe(true);
+    expect(canMoveDeck(grandchild, "other", byId)).toBe(true);
+    expect(canMoveDeck(child, null, byId)).toBe(true);
+  });
+
+  it("rejects self, descendant, and same-parent moves", () => {
+    expect(canMoveDeck(root, "root", byId)).toBe(false);
+    expect(canMoveDeck(root, "child", byId)).toBe(false);
+    expect(canMoveDeck(root, "grandchild", byId)).toBe(false);
+    expect(canMoveDeck(child, "root", byId)).toBe(false);
+    expect(canMoveDeck(root, null, byId)).toBe(false);
+  });
+
+  it("allows between-sibling placement, including the same parent", () => {
+    expect(canPlaceDeck(root, null, byId)).toBe(true);
+    expect(canPlaceDeck(child, "root", byId)).toBe(true);
+    expect(canPlaceDeck(root, "other", byId)).toBe(true);
+    expect(canPlaceDeck(root, "root", byId)).toBe(false);
+    expect(canPlaceDeck(root, "child", byId)).toBe(false);
+    expect(canPlaceDeck(root, "grandchild", byId)).toBe(false);
+  });
+});

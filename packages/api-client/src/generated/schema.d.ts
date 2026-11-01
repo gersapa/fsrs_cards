@@ -211,6 +211,23 @@ export interface paths {
         patch: operations["update_deck_v1_decks__deck_id__patch"];
         trace?: never;
     };
+    "/v1/decks/{deck_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Deck */
+        post: operations["move_deck_v1_decks__deck_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/csv": {
         parameters: {
             query?: never;
@@ -434,6 +451,23 @@ export interface paths {
         get: operations["latest_plan_v1_plans_latest_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/plans/window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Plan Window */
+        post: operations["resolve_plan_window_v1_plans_window_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1161,6 +1195,16 @@ export interface components {
             /** Retention Override */
             retention_override?: number | null;
         };
+        /** DeckMoveSchema */
+        DeckMoveSchema: {
+            /** Parent Id */
+            parent_id?: string | null;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+        };
         /** DeckOut */
         DeckOut: {
             /**
@@ -1643,6 +1687,38 @@ export interface components {
             message: string;
             /** Severity */
             severity: string;
+        };
+        /** PlanWindowOut */
+        PlanWindowOut: {
+            /** Available Days */
+            available_days: number;
+            /**
+             * Start Day
+             * Format: date
+             */
+            start_day: string;
+            /**
+             * Target Day
+             * Format: date
+             */
+            target_day: string;
+        };
+        /** PlanWindowSchema */
+        PlanWindowSchema: {
+            /** Available Days */
+            available_days?: number | null;
+            /**
+             * Include Target Day
+             * @default false
+             */
+            include_target_day: boolean;
+            /** Start Day */
+            start_day?: string | null;
+            /**
+             * Target At
+             * Format: date-time
+             */
+            target_at: string;
         };
         /** PlannedReviewOut */
         PlannedReviewOut: {
@@ -2835,6 +2911,41 @@ export interface operations {
             };
         };
     };
+    move_deck_v1_decks__deck_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeckMoveSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_csv_v1_export_csv_get: {
         parameters: {
             query?: {
@@ -3441,6 +3552,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanOut"] | null;
+                };
+            };
+        };
+    };
+    resolve_plan_window_v1_plans_window_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanWindowSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWindowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

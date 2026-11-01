@@ -752,6 +752,30 @@
         "title": "DeckCreateSchema",
         "type": "object"
       },
+      "DeckMoveSchema": {
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "position": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "title": "DeckMoveSchema",
+        "type": "object"
+      },
       "DeckOut": {
         "properties": {
           "created_at": {
@@ -2060,6 +2084,75 @@
           "severity"
         ],
         "title": "PlanWarningOut",
+        "type": "object"
+      },
+      "PlanWindowOut": {
+        "properties": {
+          "available_days": {
+            "title": "Available Days",
+            "type": "integer"
+          },
+          "start_day": {
+            "format": "date",
+            "title": "Start Day",
+            "type": "string"
+          },
+          "target_day": {
+            "format": "date",
+            "title": "Target Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_day",
+          "start_day",
+          "available_days"
+        ],
+        "title": "PlanWindowOut",
+        "type": "object"
+      },
+      "PlanWindowSchema": {
+        "properties": {
+          "available_days": {
+            "anyOf": [
+              {
+                "maximum": 3660.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Days"
+          },
+          "include_target_day": {
+            "default": false,
+            "title": "Include Target Day",
+            "type": "boolean"
+          },
+          "start_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Day"
+          },
+          "target_at": {
+            "format": "date-time",
+            "title": "Target At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_at"
+        ],
+        "title": "PlanWindowSchema",
         "type": "object"
       },
       "PlannedReviewOut": {
@@ -4656,6 +4749,64 @@
         ]
       }
     },
+    "/v1/decks/{deck_id}/move": {
+      "post": {
+        "operationId": "move_deck_v1_decks__deck_id__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deck_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Deck Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeckMoveSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Move Deck",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/export/csv": {
       "get": {
         "operationId": "export_csv_v1_export_csv_get",
@@ -5585,6 +5736,52 @@
           }
         ],
         "summary": "Latest Plan",
+        "tags": [
+          "planning"
+        ]
+      }
+    },
+    "/v1/plans/window": {
+      "post": {
+        "operationId": "resolve_plan_window_v1_plans_window_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanWindowSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanWindowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Resolve Plan Window",
         "tags": [
           "planning"
         ]

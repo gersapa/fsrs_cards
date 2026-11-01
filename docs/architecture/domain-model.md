@@ -1,8 +1,10 @@
 # Domain Model
 
-- **Status:** Slices 1–7 implemented: scheduling, content, session, session-item,
-  presentation, and planning tables exist.
-- **Date:** 2026-10-31
+- **Status:** Slices 1–12 implemented: scheduling, content, session, session-item,
+  presentation, planning, auth/identity, and backup metadata tables exist. Group/session
+  retention precedence and plan-aware session shaping remain pending (see §7 of the
+  initialization report).
+- **Date:** 2026-11-01
 
 ## Entity ownership
 
@@ -46,9 +48,18 @@ is 8.
 state.
 
 **Deck** — hierarchical content taxonomy. A deck selects a preset and may carry a
-retention override. Decks are not scheduling buckets.
+retention override. Decks are not scheduling buckets. `parent_id` links the hierarchy and
+`name` stores one segment; `position` orders siblings. Decks are the only note containers;
+the tree's Top level is grouping only and cannot hold cards. The app seeds a Default deck
+and uses it for a new note when no specific deck is selected. The new-deck input resolves
+`Parent::Child` paths into rows and creates missing ancestors. Do not store `::` in
+`decks.name`. Moving or reordering a deck updates `parent_id`/`position` only; its segment
+name and descendants are unchanged, the derived full path changes, and self/descendant
+moves are rejected.
 
-**Tag** — normalized (`lower(trim(name))`), unique per user; `note_tags` is the join.
+**Tag** — normalized (`lower(trim(name))`), unique per user; `note_tags` is the join. Tags
+use `::` for hierarchy (e.g. `medicine::cardiology::arrhythmias`); the full path is stored
+as one tag and there is no tag parent table.
 
 ## Priority and retention
 
@@ -122,7 +133,9 @@ guarantee the reshuffle rule against the previous completed presentation.
 day, available days, status, and the full `PlanRequest` JSON (so replan can round-trip
 every policy, blackout day, and session time). The API accepts
 `blackout_before_target_days` as an input count, but the stored request always holds the
-resolved concrete blackout dates. It also carries `stale_at`, `stale_reason`, and
+resolved concrete blackout dates, and the count must be fewer than the window. The
+read-only `POST /v1/plans/window` preview resolves the start/day pair from the settings
+calendar and never persists a plan. It also carries `stale_at`, `stale_reason`, and
 `stale_resolution` (`replan`/`continue`).
 
 **RevisionPlanVersion** — append-only version with reason, created time, capacity and

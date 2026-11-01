@@ -1,0 +1,94 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.12.17"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  playwright:
+    name: Playwright (local and auth)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_FROZEN: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: fsrs_cards
+          persist-credentials: false
+
+      - name: Check out sibling libraries
+        uses: ./fsrs_cards/.github/actions/checkout-siblings
+        with:
+          fsrs_core_repository: ${{ vars.FSRS_CORE_REPOSITORY }}
+          fsrs_core_ref: ${{ vars.FSRS_CORE_REF }}
+          exam_revision_repository: ${{ vars.EXAM_REVISION_REPOSITORY }}
+          exam_revision_ref: ${{ vars.EXAM_REVISION_REF }}
+          token: ${{ secrets.SIBLING_REPOS_TOKEN }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: fsrs_cards/apps/api/uv.lock
+
+      - name: Install Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10.34.9"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: fsrs_cards/.nvmrc
+          cache: pnpm
+          cache-dependency-path: fsrs_cards/pnpm-lock.yaml
+
+      - name: Verify lockfile
+        working-directory: fsrs_cards/apps/api
+        run: uv lock --check
+
+      - name: Install backend
+        working-directory: fsrs_cards/apps/api
+        run: uv sync --frozen
+
+      - name: Install frontend
+        working-directory: fsrs_cards
+        run: pnpm install --frozen-lockfile
+
+      - name: Migrate the local E2E library
+        working-directory: fsrs_cards/apps/api
+        env:
+          DATABASE_URL: sqlite+pysqlite:///${{ runner.temp }}/e2e-library.sqlite
+        run: uv run alembic upgrade head
+
+      - name: Install Chromium
+        working-directory: fsrs_cards
+        run: pnpm --filter @fsrs-cards/workbench exec playwright install --with-deps chromium
+
+      - name: Local-mode Playwright
+        working-directory: fsrs_cards
+        env:
+          DATABASE_URL: sqlite+pysqlite:///${{ runner.temp }}/e2e-library.sqlite
+        run: pnpm workbench:e2e
+
+      - name: Hosted-auth Playwright
+        working-directory: fsrs_cards
+        run: pnpm workbench:e2e:auth

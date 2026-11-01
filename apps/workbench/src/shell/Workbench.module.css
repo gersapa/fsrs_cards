@@ -28,6 +28,60 @@
   font-size: 12px;
 }
 
+.iconGroup {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.iconButton {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.iconButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.iconButton:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.iconButton[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.iconButton:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.sidebarResizer {
+  flex: 0 0 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.sidebarResizer:hover,
+.sidebarResizer:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+
 .account {
   color: var(--text-secondary);
   font-size: 12px;

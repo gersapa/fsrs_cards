@@ -26,20 +26,33 @@ class PlanScopeSchema(BaseModel):
     include_subdecks: bool = True
 
 
-class CreatePlanSchema(BaseModel):
+class WindowSelectorSchema(BaseModel):
+    start_day: date | None = None
+    available_days: int | None = Field(default=None, ge=0, le=3660)
+    include_target_day: bool = False
+
+
+class CreatePlanSchema(WindowSelectorSchema):
     target_at: datetime
     target_timezone: str = Field(min_length=1, max_length=64)
     label: str | None = Field(default=None, max_length=200)
-    start_day: date | None = None
-    available_days: int | None = Field(default=None, ge=0, le=3660)
     target_retention: float | None = Field(default=0.9, gt=0, lt=1)
-    include_target_day: bool = False
     time_per_day_minutes: int | None = Field(default=60, gt=0)
     max_reviews_per_day: int | None = Field(default=None, ge=0)
     scope: PlanScopeSchema = Field(default_factory=PlanScopeSchema)
     blackout_before_target_days: int = Field(default=0, ge=0, le=3660)
     session_time_local: time = time(9, 0)
     allow_second_pass: bool = True
+
+
+class PlanWindowSchema(WindowSelectorSchema):
+    target_at: datetime
+
+
+class PlanWindowOut(BaseModel):
+    target_day: date
+    start_day: date
+    available_days: int
 
 
 class StaleResolutionSchema(BaseModel):

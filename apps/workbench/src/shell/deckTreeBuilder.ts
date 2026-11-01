@@ -1,0 +1,87 @@
+import type { DeckOut } from "@fsrs-cards/api-client";
+
+export interface DeckTreeNode {
+  deck: DeckOut;
+  children: DeckTreeNode[];
+}
+
+/**
+ * Build the deck/subdeck tree from the flat deck list. Decks whose parent is
+ * missing are shown at the top level; the backend prevents cyclic parents.
+ */
+export function buildDeckTree(decks: DeckOut[]): DeckTreeNode[] {
+  const nodes = new Map<string, DeckTreeNode>();
+  for (const deck of decks) {
+    nodes.set(deck.deck_id, { deck, children: [] });
+  }
+
+  const roots: DeckTreeNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.deck.parent_id
+      ? nodes.get(node.deck.parent_id)
+      : undefined;
+    if (parent) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+
+  const sort = (list: DeckTreeNode[]) => {
+    list.sort(
+      (left, right) =>
+        left.deck.position - right.deck.position ||
+        left.deck.name.localeCompare(right.deck.name),
+    );
+  };
+  sort(roots);
+  for (const node of nodes.values()) {
+    sort(node.children);
+  }
+  return roots;
+}
+
+/** True when `candidateId` is `deckId` or a descendant of it. */
+export function isDeckInSubtree(
+  deckId: string,
+  candidateId: string,
+  byId: Map<string, DeckOut>,
+): boolean {
+  const seen = new Set<string>();
+  let current: string | null = candidateId;
+  while (current !== null && !seen.has(current)) {
+    if (current === deckId) {
+      return true;
+    }
+    seen.add(current);
+    current = byId.get(current)?.parent_id ?? null;
+  }
+  return false;
+}
+
+/** Whether `deck` may be placed under `targetParentId` (null = top level). */
+export function canPlaceDeck(
+  deck: DeckOut,
+  targetParentId: string | null,
+  byId: Map<string, DeckOut>,
+): boolean {
+  if (targetParentId === null) {
+    return true;
+  }
+  return !isDeckInSubtree(deck.deck_id, targetParentId, byId);
+}
+
+/** Whether `deck` may be moved under `targetParentId` (null = top level). */
+export function canMoveDeck(
+  deck: DeckOut,
+  targetParentId: string | null,
+  byId: Map<string, DeckOut>,
+): boolean {
+  if (deck.parent_id === targetParentId) {
+    return false;
+  }
+  if (targetParentId === null) {
+    return true;
+  }
+  return !isDeckInSubtree(deck.deck_id, targetParentId, byId);
+}

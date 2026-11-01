@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultLayout, migrateLayout } from "../src/shell/layout/migrate";
-import { LAYOUT_VERSION } from "../src/shell/layout/schema";
+import {
+  clampSidebarWidth,
+  DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  LAYOUT_VERSION,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+} from "../src/shell/layout/schema";
 
 describe("layout persistence", () => {
   it("accepts the default layout", () => {
@@ -9,6 +16,76 @@ describe("layout persistence", () => {
     expect(migrateLayout(layout)).toEqual(layout);
     expect(layout.version).toBe(LAYOUT_VERSION);
     expect(layout.panels).toHaveLength(1);
+    expect(layout.shell.sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH);
+    expect(layout.shell.secondarySidebarOpen).toBe(false);
+    expect(layout.shell.secondarySidebarWidth).toBe(
+      DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+    );
+  });
+
+  it("migrates a version 1 layout through version 2 to the current shape", () => {
+    const current = defaultLayout();
+    const legacy = {
+      ...current,
+      version: 1,
+      shell: { activity: "home" as const, sidebarOpen: true },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH);
+    expect(migrated?.shell.secondarySidebarOpen).toBe(false);
+    expect(migrated?.shell.secondarySidebarWidth).toBe(
+      DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+    );
+  });
+
+  it("migrates a version 2 layout and preserves its primary width", () => {
+    const current = defaultLayout();
+    const legacy = {
+      ...current,
+      version: 2,
+      shell: {
+        activity: "home" as const,
+        sidebarOpen: true,
+        sidebarWidth: 320,
+      },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.sidebarWidth).toBe(320);
+    expect(migrated?.shell.secondarySidebarOpen).toBe(false);
+    expect(migrated?.shell.secondarySidebarWidth).toBe(
+      DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+    );
+  });
+
+  it("rejects invalid primary and secondary sidebar widths", () => {
+    const layout = defaultLayout();
+    for (const field of ["sidebarWidth", "secondarySidebarWidth"] as const) {
+      for (const width of [
+        MIN_SIDEBAR_WIDTH - 1,
+        MAX_SIDEBAR_WIDTH + 1,
+        260.5,
+      ]) {
+        expect(
+          migrateLayout({
+            ...layout,
+            shell: { ...layout.shell, [field]: width },
+          }),
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("clamps sidebar widths for drag and keyboard resizing", () => {
+    expect(clampSidebarWidth(MIN_SIDEBAR_WIDTH - 50)).toBe(MIN_SIDEBAR_WIDTH);
+    expect(clampSidebarWidth(400)).toBe(400);
+    expect(clampSidebarWidth(MAX_SIDEBAR_WIDTH + 50)).toBe(MAX_SIDEBAR_WIDTH);
+    expect(clampSidebarWidth(Number.NaN)).toBe(DEFAULT_SIDEBAR_WIDTH);
   });
 
   it("rejects an unknown layout version", () => {

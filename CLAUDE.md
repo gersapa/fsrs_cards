@@ -24,6 +24,36 @@ deployment, and an unsigned Windows NSIS installer that launches a bundled PyIns
 backend. ADRs 0001–0024 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
+Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
+preview with strict blackout bounds; the workbench has a sidebar-only Decks activity with
+`Parent::Child` deck paths, click-collapsible trees, and organize-mode drag (nest, move
+out, and between-sibling reorder); the header carries primary/secondary sidebar toggles
+with a resizable persisted secondary sidebar; local E2E runs against a temporary library;
+CSV import reports column-count errors. The workbench layout schema is version 3.
+
+## Governance and document authority
+
+`docs/SDLC-GOVERNANCE.md` is the process authority: it defines how requirements, slices,
+tests, releases, risks, and maintenance are managed. `docs/PROJECT-INITIALIZATION-REPORT.md`
+is the dated 2026-11-01 baseline audit. Neither restates the product brief or the
+architecture.
+
+| Layer | Authority | How it changes |
+|---|---|---|
+| Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
+| Technical decisions | `docs/decisions/0001`–`0024` | New ADR; accepted ADRs are not re-litigated |
+| Current technical description | `docs/architecture/` | Update when a contract changes |
+| Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
+| Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
+| Commands and boundaries | this file | Update when commands or invariants change |
+
+If documents conflict, record the conflict in the initialization report or risk register
+and resolve it through a brief revision or a new ADR; never silently choose a side. Start
+every substantial session by reading this file, the governance document, the initialization
+report, the roadmap, and the relevant architecture/ADRs. End it with the governance
+completion report: work, files, requirements, commands and outcomes, assumptions, decisions,
+docs, and next task.
+
 ## Sibling dependencies (read-only)
 
 Both are editable path dependencies from `apps/api`:
@@ -88,6 +118,9 @@ Root orchestration (`pnpm`; pnpm 10 is required because Node 26 does not bundle 
 
 ```powershell
 pnpm install
+pnpm ci:backend         # local PR gate: ruff + mypy + pytest
+pnpm ci:frontend        # local PR gate: client/workbench typecheck + tests + build
+pnpm ci:postgres        # gated PostgreSQL suite; needs TEST_POSTGRES_URL
 pnpm api:dev            # uvicorn on 127.0.0.1:8000
 pnpm api:test
 pnpm api:lint
@@ -119,6 +152,10 @@ snapshot is stale. Never hand-edit `packages/api-client/src/generated/schema.d.t
 The Playwright config starts the API and Vite itself, but the Chromium browser must be
 installed once:
 `pnpm --filter @fsrs-cards/workbench exec playwright install chromium`.
+The local E2E API uses a temporary `DATABASE_URL`/`LIBRARY_PATH` and
+`reuseExistingServer: false`, so it never writes to a real library. Stop any running dev
+API before `pnpm workbench:e2e`; the hosted auth suite already uses its own temporary
+database.
 
 ## Repository layout
 
@@ -192,7 +229,14 @@ SQL/ORM exceptions.
   reveal-then-self-rate; correctness never auto-selects a rating. See ADR 0007 for the
   presentation tables and algorithm.
 - Decks are content taxonomy, not scheduling buckets. A deck may select a preset and a
-  retention override.
+  retention override. Deck hierarchy is `parent_id` plus a single-segment `name`; the
+  new-deck input accepts `Parent::Child` paths and creates missing ancestors. Never store
+  `::` in `decks.name`. Moving or reordering a deck changes `parent_id`/sibling positions
+  only; enable drag moves only through the Decks ⋯ “Organize deck” toggle (default off) and
+  reject self/descendant moves. Notes must belong to a real deck; the tree's Top level is
+  grouping only and new notes fall back to the seeded Default deck. Tags may contain `::`
+  and are normalized to `lower(trim(name))`; there is no tag parent table. CSV tags split
+  on `;` and preserve `::` inside a tag.
 - Card priority is app-owned **1–5, default 3**, labels configurable; percentile is a
   computed view. Normal sessions use only the card’s own priority; deck/subdeck priority
   values are not inherited and have no effect outside weighted review.
@@ -266,10 +310,11 @@ Deadline planning (`exam_revision`):
 - Rest days are blackout days with zero capacity. Plan input takes either a start day or
   a number of days before the target; the derived window ends the day before the target
   (unless `include_target_day`). Blackout is a count of trailing no-study days inside that
-  window; a count larger than the window is a 422. Resolve the count to concrete
-  `StudyDay`s in the service, and store only the resolved request. Report capacity
-  confidence and feasibility honestly; never present the all-good bound as the expected
-  result.
+  window; a count that is not fewer than the window is a 422. Resolve the count to
+  concrete `StudyDay`s in the service, and store only the resolved request. The workbench
+  keeps the start/days pair in sync through the read-only `POST /v1/plans/window` preview;
+  never derive study days in the frontend. Report capacity confidence and feasibility
+  honestly; never present the all-good bound as the expected result.
 
 Incremental reading, articles, and extracts are out of scope permanently. This is a
 card-only product.
@@ -342,8 +387,9 @@ card-only product.
   `LoginScreen` when hosted login is enabled and no usable token exists. Browser sessions
   store only the raw token in localStorage; the desktop uses its launch token and never
   shows login. A session 401 clears the token and returns to login.
-- The typed event bus includes `library.changed` (after imports, for panel refresh) and
-  `review.requested` (shell focuses/adds Review). Panels never open other panels directly.
+- The typed event bus includes `library.changed` (after imports, for panel refresh),
+  `decks.changed` (deck tree refresh), and `review.requested` (shell focuses/adds Review).
+  Panels never open other panels directly.
 
 ## Testing
 
@@ -356,9 +402,12 @@ card-only product.
   the gated PostgreSQL identity suite.
 - Backup/import tests: WAL-inclusive online backups, integrity/schema, naming/listing,
   24-hour daily rule, retention, pre-migration failure aborts, maintenance API/auth,
-  CSV-imported cards entering and completing a review, JSON schema-version validation, client
-  backup methods, import-review and Settings-backup Playwright specs, and Rust restore
-  name/path/rollback helpers. The packaged restore drill uses WebView2 debugging.
+  CSV-imported cards entering and completing a review, malformed CSV rows whose parsed
+  column count differs from the header being reported and skipped, JSON schema-version
+  validation, client backup methods, import-review and Settings-backup Playwright specs,
+  and Rust restore name/path/rollback helpers. CSV import remains additive and
+  non-idempotent; re-importing duplicates notes and there is no duplicate check by
+  design. The packaged restore drill uses WebView2 debugging.
 - Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
   session storage, CSV headers, and client token/backup plumbing; Playwright for local-mode
   flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
@@ -376,10 +425,13 @@ card-only product.
 
 ## Documentation and repository practice
 
-- Accepted ADRs in `docs/decisions/` (0001–0024) are not re-litigated; a correction is a
-  new ADR. Update architecture docs when a contract changes.
-- `docs/product/PROJECT_BRIEF.md` is canonical for requirements; keep operational guidance
-  in this file and current work in the slice roadmap.
+- Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
+  control. It is the authority for how work is managed.
+- `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
+  `docs/decisions/` (0001–0024) are not re-litigated; a correction is a new ADR. Update
+  architecture docs when a contract changes; update the slice roadmap every slice.
+- Keep operational guidance in this file and current work in the slice roadmap. Do not
+  duplicate the governance or product brief here.
 - Do not create commits, tags, or pushes unless the user asks. Never amend or rewrite
   history that already exists.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are

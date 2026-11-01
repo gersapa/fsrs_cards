@@ -51,6 +51,30 @@ one note and one card template.
 retention override. Decks are not user folders in the filesystem sense; the library is
 one file.
 
+**Tag** — a normalized, user-unique label; a note may have many. Tags use `::` for
+hierarchy.
+
+**REQ-CONTENT-001 — Hierarchical deck paths.** The new-deck input accepts
+`Parent::Child::Leaf`; missing ancestors are created. Each deck row stores one segment in
+`name` and links via `parent_id`, and the Decks tree renders the hierarchy. Drag-and-drop
+moves are disabled by default and enabled only by the Decks ⋯ menu's “Organize deck”
+toggle; dropping onto a deck nests it, dropping on an insertion line between sibling decks
+reorders it, dropping on “Top level” moves it out, and self/descendant moves are rejected.
+Deck labels are 120% size; top-level deck labels are bold. Acceptance:
+`USMLE::Step1::Cardiology` creates three decks and a nested tree; a moved deck's derived
+full path updates; a deck can be placed between two siblings.
+
+**REQ-CONTENT-002 — Hierarchical tags.** Tag names use `::` for hierarchy, e.g.
+`Medicine::Cardiology::Arrhythmias`. The full path is one normalized tag
+(`lower(trim(name))`); there is no tag parent table. CSV import splits a tags cell on `;`
+and preserves `::` inside a tag. Acceptance: `Medicine::Cardiology` round-trips as
+`medicine::cardiology` and remains one tag.
+
+**REQ-CONTENT-003 — Notes always have a deck, with Default fallback.** Notes cannot live
+at the tree's Top level; that level is grouping only. When no specific deck is selected, a
+new note goes to the seeded Default deck. Acceptance: with “All decks” selected, creating
+a note stores it in Default.
+
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-core`.
 
@@ -136,6 +160,14 @@ Requirements:
 
 - Create a plan with a target date/time and timezone, target retention, daily time or
   review cap, scope (decks/cards/tags), and rest days.
+- **REQ-PLAN-001 — Two-way window input.** The Planner accepts either a start date or a
+  count of days available before the exam; choosing one fills the other from the exam
+  study day. "Days available" is the window length from the start date through the day
+  before the exam and includes blackout days. Acceptance: a start-date change fills days
+  available; a days change fills the start date; the resolved exam study day is shown.
+- **REQ-PLAN-002 — Rest-day input.** Blackout days are an integer count of trailing
+  no-study days before the exam, strictly fewer than days available. Acceptance: the API
+  returns 422 when the count is not fewer than the window; no date entry is required.
 - Preview expected mean recall, gap to target, warnings, and options
   (more time, more days, narrower scope, lower retention).
 - Replan after missed days or new capacity evidence; create a new append-only version
@@ -164,6 +196,27 @@ Requirements:
 
 - Activity bar, contextual sidebar, tabbed dock, splittable and dockable panels,
   status bar, and `Ctrl/Cmd+K` command palette.
+- **REQ-SHELL-001 — Activity bar toggles the primary sidebar.** Clicking an activity icon
+  opens the contextual sidebar for that area or switches to it; clicking the already-active
+  icon while the sidebar is open closes it. The active icon is highlighted only while the
+  sidebar is open. Acceptance: closed → open; open A → click A closes; open A → click B
+  switches; selecting an activity still focuses or opens its dockview panel.
+- **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
+  separator or with Arrow/Home/End keys, clamped to 200–600px (default 260px). The width
+  persists in the versioned layout and is restored on reload; v1 layouts migrate to v2
+  with the default width. Acceptance: drag changes the width; reload preserves it;
+  out-of-range widths are rejected or clamped.
+- **REQ-SHELL-003 — Decks activity and nested deck tree.** The activity bar includes a
+  Decks entry; its primary-sidebar area lists decks and subdecks as a nested tree. Parent
+  rows expand/collapse on click (Acrobat-bookmark style); leaves show without a disclosure
+  control. Acceptance: parent/child decks render nested; collapsing hides descendants;
+  deck changes refresh the tree; opening Decks does not open a dockview panel.
+- **REQ-SHELL-004 — Header workspace controls and secondary sidebar.** Commands sits on
+  the left of the header; the right side has four icon slots: two disabled placeholders,
+  a primary-sidebar toggle, and a secondary-sidebar toggle. The secondary sidebar is a
+  right-side auxiliary region, resizable from 200–600px (default 280px), with its open
+  state and width persisted in the layout. Acceptance: both toggles work and reflect state;
+  the secondary sidebar drags and restores after reload; v2 layouts migrate to v3.
 - Multiple instances of a panel type; panel config contains references, never note or
   card content.
 - Layout survives reload and is versioned and validated.

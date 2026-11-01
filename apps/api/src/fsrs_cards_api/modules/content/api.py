@@ -26,6 +26,7 @@ from fsrs_cards_api.modules.content.schemas import (
     CardRetentionOut,
     CardTemplateOut,
     DeckCreateSchema,
+    DeckMoveSchema,
     DeckOut,
     DeckUpdateSchema,
     GroupCreateSchema,
@@ -241,6 +242,22 @@ def update_deck(
         change_parent="parent_id" in payload.model_fields_set,
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
+        position=payload.position,
+    )
+    return _deck_out(deck)
+
+
+@router.post("/decks/{deck_id}/move", response_model=DeckOut)
+def move_deck(
+    deck_id: UUID,
+    payload: DeckMoveSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> DeckOut:
+    deck = service.move_deck(
+        user,
+        deck_id,
+        parent_id=payload.parent_id,
         position=payload.position,
     )
     return _deck_out(deck)

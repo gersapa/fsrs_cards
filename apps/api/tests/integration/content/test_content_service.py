@@ -374,6 +374,79 @@ def test_deck_rules_and_moves(content: ContentService, user: UserId) -> None:
     content.delete_deck(user, parent.id)
 
 
+def test_deck_move_updates_parent_and_rejects_cycles(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    preset_id = default_deck.preset_id
+    a = content.create_deck(user, name="Move A", preset_id=preset_id)
+    b = content.create_deck(
+        user,
+        name="Move B",
+        preset_id=preset_id,
+        parent_id=a.id,
+    )
+    c = content.create_deck(
+        user,
+        name="Move C",
+        preset_id=preset_id,
+        parent_id=b.id,
+    )
+
+    moved = content.update_deck(user, c.id, parent_id=a.id, change_parent=True)
+    assert moved.parent_id == a.id
+
+    with pytest.raises(InvalidDeck):
+        content.update_deck(user, a.id, parent_id=c.id, change_parent=True)
+
+    rooted = content.update_deck(user, c.id, parent_id=None, change_parent=True)
+    assert rooted.parent_id is None
+
+    by_name = {deck.name: deck for deck in content.list_decks(user)}
+    assert by_name["Move B"].parent_id == a.id
+    assert by_name["Move C"].parent_id is None
+    assert by_name["Move C"].name == "Move C"
+
+
+def test_move_deck_reorders_between_siblings_and_across_parents(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    preset_id = default_deck.preset_id
+    a = content.create_deck(user, name="Order A", preset_id=preset_id)
+    b = content.create_deck(user, name="Order B", preset_id=preset_id)
+    c = content.create_deck(user, name="Order C", preset_id=preset_id)
+
+    moved = content.move_deck(user, c.id, parent_id=None, position=1)
+    assert moved.parent_id is None
+    assert moved.position == 1
+    by_name = {deck.name: deck for deck in content.list_decks(user)}
+    assert by_name["Order C"].position == 1
+    assert by_name["Order A"].position == 2
+    assert by_name["Order B"].position == 3
+    assert by_name["Default"].position == 0
+
+    content.move_deck(user, b.id, parent_id=a.id, position=0)
+    content.move_deck(user, c.id, parent_id=a.id, position=0)
+    by_name = {deck.name: deck for deck in content.list_decks(user)}
+    assert by_name["Order C"].parent_id == a.id
+    assert by_name["Order C"].position == 0
+    assert by_name["Order B"].parent_id == a.id
+    assert by_name["Order B"].position == 1
+
+    root_positions = sorted(
+        deck.position for deck in by_name.values() if deck.parent_id is None
+    )
+    assert root_positions == list(range(len(root_positions)))
+
+    with pytest.raises(InvalidDeck):
+        content.move_deck(user, a.id, parent_id=c.id, position=0)
+    with pytest.raises(InvalidDeck):
+        content.move_deck(user, a.id, parent_id=a.id, position=0)
+
+
 def test_retention_precedence_nearest_ancestor_and_card_override(
     context: AppContext,
     content: ContentService,

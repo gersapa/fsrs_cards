@@ -1,8 +1,36 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 1 as const;
+export const LAYOUT_VERSION = 3 as const;
 
-export const ACTIVITY_IDS = ["home", "library", "review", "statistics", "planner"] as const;
+export const DEFAULT_SIDEBAR_WIDTH = 260;
+export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
+export const MIN_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 600;
+
+export function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) {
+    return DEFAULT_SIDEBAR_WIDTH;
+  }
+  return Math.min(
+    MAX_SIDEBAR_WIDTH,
+    Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)),
+  );
+}
+
+export const sidebarWidthSchema = z
+  .number()
+  .int()
+  .min(MIN_SIDEBAR_WIDTH)
+  .max(MAX_SIDEBAR_WIDTH);
+
+export const ACTIVITY_IDS = [
+  "home",
+  "library",
+  "decks",
+  "review",
+  "statistics",
+  "planner",
+] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
 export type ActivityId = z.infer<typeof activitySchema>;
 
@@ -116,6 +144,9 @@ export const layoutSchema = z.strictObject({
   shell: z.strictObject({
     activity: activitySchema,
     sidebarOpen: z.boolean(),
+    sidebarWidth: sidebarWidthSchema,
+    secondarySidebarOpen: z.boolean(),
+    secondarySidebarWidth: sidebarWidthSchema,
   }),
 });
 

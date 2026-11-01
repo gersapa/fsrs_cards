@@ -259,6 +259,64 @@ class ContentService:
             uow.commit()
             return updated
 
+    def move_deck(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        parent_id: UUID | None,
+        position: int,
+    ) -> Deck:
+        if position < 0:
+            raise InvalidDeck("deck position must be non-negative")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            if parent_id == deck_id:
+                raise InvalidDeck("a deck cannot be its own parent")
+            if parent_id is not None:
+                self._require_deck(uow, user_id, parent_id)
+                ancestors = uow.decks.list_ancestors(user_id, parent_id)
+                if any(candidate.id == deck_id for candidate in ancestors):
+                    raise InvalidDeck("a deck cannot move under its own descendant")
+            all_decks = list(uow.decks.list_for_user(user_id))
+
+            def ordered(target_parent: UUID | None) -> list[Deck]:
+                return sorted(
+                    (
+                        candidate
+                        for candidate in all_decks
+                        if candidate.parent_id == target_parent
+                        and candidate.id != deck_id
+                    ),
+                    key=lambda candidate: (candidate.position, candidate.name),
+                )
+
+            target = ordered(parent_id)
+            index = min(position, len(target))
+            moved = replace(
+                deck,
+                parent_id=parent_id,
+                position=index,
+                updated_at=now,
+            )
+            target.insert(index, moved)
+            for sibling_index, sibling in enumerate(target):
+                updated = replace(sibling, position=sibling_index)
+                uow.decks.save(user_id, updated)
+                if sibling.id == deck_id:
+                    moved = updated
+
+            if deck.parent_id != parent_id:
+                for sibling_index, sibling in enumerate(ordered(deck.parent_id)):
+                    if sibling.position != sibling_index:
+                        uow.decks.save(
+                            user_id,
+                            replace(sibling, position=sibling_index),
+                        )
+            uow.commit()
+            return moved
+
     def delete_deck(self, user_id: UserId, deck_id: UUID) -> None:
         now = self._clock.now_utc()
         with self._uow() as uow:

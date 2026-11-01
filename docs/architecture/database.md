@@ -122,8 +122,8 @@ rows, not per-user rows, so custom note types can be added later without a schem
 | Area | Tables |
 |---|---|
 | Note types | `note_types`, `note_type_fields`, `card_templates` (render spec JSON). |
-| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags`, `note_tags`. |
-| Taxonomy | `decks` (self-referencing hierarchy, preset, nullable retention override, soft delete). |
+| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |

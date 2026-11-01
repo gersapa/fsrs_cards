@@ -135,6 +135,76 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("moves decks with an explicit parent and position", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          deck_id: "deck-1",
+          parent_id: null,
+          name: "Deck",
+          preset_id: "preset-1",
+          retention_override: null,
+          position: 1,
+          created_at: "2026-11-01T00:00:00Z",
+          updated_at: "2026-11-01T00:00:00Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.moveDeck("deck-1", { parent_id: null, position: 1 });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/decks/deck-1/move",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ parent_id: null, position: 1 }),
+      }),
+    );
+  });
+
+  it("resolves a plan window without creating a plan", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          target_day: "2026-11-20",
+          start_day: "2026-11-10",
+          available_days: 10,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const window = await client.resolvePlanWindow({
+      target_at: "2026-11-20T09:00:00Z",
+      available_days: 10,
+      include_target_day: false,
+    });
+
+    expect(window).toEqual({
+      target_day: "2026-11-20",
+      start_day: "2026-11-10",
+      available_days: 10,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/plans/window",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          target_at: "2026-11-20T09:00:00Z",
+          available_days: 10,
+          include_target_day: false,
+        }),
+      }),
+    );
+  });
+
   it("supports 204 responses and query parameters", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

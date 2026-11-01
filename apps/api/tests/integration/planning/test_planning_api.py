@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi.testclient import TestClient
+from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
@@ -147,17 +148,138 @@ def test_plan_rejects_both_start_selectors(client: TestClient) -> None:
     assert "either" in error["message"]
 
 
-def test_plan_rejects_blackout_larger_than_window(client: TestClient) -> None:
+def test_plan_rejects_blackout_not_fewer_than_window(client: TestClient) -> None:
     response = client.post(
         "/v1/plans",
         json={
             "target_at": (NOW + timedelta(days=10)).isoformat(),
             "target_timezone": "UTC",
             "available_days": 7,
-            "blackout_before_target_days": 8,
+            "blackout_before_target_days": 7,
         },
     )
     assert response.status_code == 422, response.text
     error = response.json()["error"]
     assert error["code"] == "validation_error"
-    assert "exceeds" in error["message"]
+    assert "fewer" in error["message"]
+
+
+def test_plan_window_preview_from_start_day(
+    content: ContentService,
+    user: object,
+    client: TestClient,
+) -> None:
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    target_at = datetime(2027, 1, 20, 9, 0, tzinfo=UTC)
+    target_day = settings.calendar.study_day(target_at)
+    start = StudyDay(date(2027, 1, 1))
+
+    response = client.post(
+        "/v1/plans/window",
+        json={
+            "target_at": target_at.isoformat(),
+            "start_day": start.value.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["target_day"] == target_day.value.isoformat()
+    assert body["start_day"] == start.value.isoformat()
+    assert body["available_days"] == start.days_until(target_day)
+    assert client.get("/v1/plans/latest").json() is None
+
+
+def test_plan_window_preview_from_available_days(
+    content: ContentService,
+    user: object,
+    client: TestClient,
+) -> None:
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    target_at = datetime(2027, 1, 20, 9, 0, tzinfo=UTC)
+    target_day = settings.calendar.study_day(target_at)
+
+    response = client.post(
+        "/v1/plans/window",
+        json={
+            "target_at": target_at.isoformat(),
+            "available_days": 10,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["target_day"] == target_day.value.isoformat()
+    assert body["start_day"] == target_day.add_days(-10).value.isoformat()
+    assert body["available_days"] == 10
+
+
+def test_plan_window_preview_start_after_target_returns_zero_days(
+    content: ContentService,
+    user: object,
+    client: TestClient,
+) -> None:
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    target_at = datetime(2027, 1, 20, 9, 0, tzinfo=UTC)
+    target_day = settings.calendar.study_day(target_at)
+    start = target_day.add_days(5)
+
+    response = client.post(
+        "/v1/plans/window",
+        json={
+            "target_at": target_at.isoformat(),
+            "start_day": start.value.isoformat(),
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["start_day"] == start.value.isoformat()
+    assert body["available_days"] == 0
+
+
+def test_plan_window_preview_uses_settings_timezone(
+    content: ContentService,
+    user: object,
+    client: TestClient,
+) -> None:
+    settings = content.get_settings(user)  # type: ignore[arg-type]
+    patched = client.patch(
+        "/v1/settings",
+        json={"version": settings.version, "timezone": "America/Los_Angeles"},
+    )
+    assert patched.status_code == 200, patched.text
+
+    target_at = datetime(2027, 1, 19, 2, 0, tzinfo=UTC)
+    response = client.post(
+        "/v1/plans/window",
+        json={
+            "target_at": target_at.isoformat(),
+            "available_days": 7,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["target_day"] == "2027-01-18"
+    assert body["start_day"] == "2027-01-11"
+    assert body["available_days"] == 7
+
+
+def test_plan_window_preview_rejects_both_selectors(
+    user: object,
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/v1/plans/window",
+        json={
+            "target_at": datetime(2027, 1, 20, 9, 0, tzinfo=UTC).isoformat(),
+            "start_day": "2027-01-01",
+            "available_days": 10,
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "either" in error["message"]

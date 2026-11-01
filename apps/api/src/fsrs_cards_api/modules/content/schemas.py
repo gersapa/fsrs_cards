@@ -48,6 +48,11 @@ class DeckUpdateSchema(BaseModel):
     position: int | None = Field(default=None, ge=0)
 
 
+class DeckMoveSchema(BaseModel):
+    parent_id: UUID | None = None
+    position: int = Field(default=0, ge=0)
+
+
 class PresetCreateSchema(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     desired_retention: float = Field(default=0.9, gt=0, lt=1)

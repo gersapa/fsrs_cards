@@ -7,6 +7,7 @@ export interface WorkbenchEventMap {
   "session.ended": { sessionId: string; status: string };
   "review.submitted": { cardId: string; rating: number };
   "library.changed": { imported: number };
+  "decks.changed": Record<string, never>;
   "review.requested": Record<string, never>;
 }
 

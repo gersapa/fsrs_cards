@@ -264,10 +264,12 @@ def test_start_selectors_are_mutually_exclusive(
         )
 
 
-def test_blackout_larger_than_the_window_is_rejected(
+@pytest.mark.parametrize("blackout", [7, 8])
+def test_blackout_must_be_fewer_than_the_window(
     content: ContentService,
     user: object,
     planning: PlanningService,
+    blackout: int,
 ) -> None:
     deck = _deck(content, user)
     _notes(content, user, deck.id)
@@ -279,9 +281,31 @@ def test_blackout_larger_than_the_window_is_rejected(
                 user,
                 deck.id,
                 available_days=7,
-                blackout_before_target_days=8,
+                blackout_before_target_days=blackout,
             ),
         )
+
+
+def test_blackout_at_the_window_limit_minus_one_is_allowed(
+    content: ContentService,
+    user: object,
+    planning: PlanningService,
+) -> None:
+    deck = _deck(content, user)
+    _notes(content, user, deck.id)
+    result = planning.create_plan(
+        user,  # type: ignore[arg-type]
+        _command(
+            content,
+            user,
+            deck.id,
+            available_days=7,
+            blackout_before_target_days=6,
+        ),
+    )
+    blackouts = result.plan.request.blackout_days
+    assert len(blackouts) == 6
+    assert blackouts[-1] == result.plan.request.start_day.add_days(6)
 
 
 def test_infeasible_target_is_reported_honestly(

@@ -1,6 +1,6 @@
 .sidebar {
-  width: 260px;
-  flex: 0 0 260px;
+  flex: 0 0 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -10,10 +10,94 @@
   border-right: 1px solid var(--border);
 }
 
+.sidebar[hidden] {
+  display: none;
+}
+
 .section {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.sectionHeader {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menuWrap {
+  position: relative;
+}
+
+.menuButton {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.menuButton:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.menu {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  z-index: 20;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+}
+
+.menuItem {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.menuItem:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.menuItem[aria-checked="true"] {
+  color: var(--text-primary);
+}
+
+.menuState {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-transform: uppercase;
 }
 
 .heading {

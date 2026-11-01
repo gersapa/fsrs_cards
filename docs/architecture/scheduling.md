@@ -1,8 +1,10 @@
 # Scheduling and Planning
 
 - **Status:** Normal, weighted, ahead, and filtered sessions, review submission, previews,
-  history, combined statistics, and exam planning/staleness are implemented (slices 3–7).
-- **Date:** 2026-10-31
+  history, combined statistics, and exam planning/staleness are implemented (slices 3–7,
+  extended through slice 12). Group/session retention precedence and plan-aware daily
+  session shaping remain pending (see below).
+- **Date:** 2026-11-01
 
 ## Three separate responsibilities
 
@@ -66,9 +68,12 @@ Implemented in slice 7:
   (`include_target_day` keeps the library's "end on the target" meaning). Capacity is
   declared (minutes/reviews per day) or learned from review history with confidence.
   Rest days are entered as `blackout_before_target_days` and resolved to the trailing
-  concrete days of that window; a count larger than the window is rejected with a 422.
-  Feasibility reports expected mean, gap, warnings, and options; the all-good bound is
-  labeled separately and never presented as the expected result.
+  concrete days of that window; a count that is not fewer than the window is rejected
+  with a 422. The workbench keeps the start date and days-available fields in sync
+  through the read-only `POST /v1/plans/window` preview, which resolves the pair from the
+  user's settings calendar and returns the target study day; the frontend never derives
+  study days itself. Feasibility reports expected mean, gap, warnings, and options; the
+  all-good bound is labeled separately and never presented as the expected result.
 - Plans never write cards, `due`, or review logs. Plan adjustments are separate rows.
 - ADR 0020 chooses **plan-first**: plan coverage for a day precedes user priority, which
   orders within the planned day and fills spare capacity. Daily queue wiring uses this rule

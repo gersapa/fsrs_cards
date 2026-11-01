@@ -4,8 +4,19 @@
   safety (12: import-to-review polish and desktop backups/restore) complete. PostgreSQL,
   email/password accounts with expiring tokens, an unsigned Windows installer, automatic
   local backups, and the gated PostgreSQL suite are implemented.
-- **Baseline:** commits `6530202` (v1), `6af75f3` (desktop packaging), and `ecb673c`
-  (hosted identity); slice 12 changes are in the working tree.
+- **Post-slice refinements (2026-11-01):** planner window sync and strict blackout,
+  workbench header and secondary-sidebar controls, hierarchical Decks activity with
+  organize-mode nest/out/between-sibling reorder, isolated local E2E, and CSV row
+  validation. The dated sections below carry the evidence.
+- **Baseline:** commits `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted
+  identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
+  (count-based blackout and date-or-number start); the governance/CI documentation and the
+  2026-11-01 refinements are in this commit.
+- **Current verification (2026-11-01):** 224 backend tests collected, 217 passed and 7
+  PostgreSQL skipped; `ruff` and strict `mypy` pass. 14 api-client tests, 63 workbench
+  tests, both typechecks, and the Vite build pass; 21/21 local Playwright tests pass on an
+  isolated temporary library. The auth Playwright suite, PostgreSQL suite, and desktop/Rust
+  checks were not re-run.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
   tests skipped without `TEST_POSTGRES_URL`; the gated PostgreSQL suite passes 7 tests.
   11 api-client tests, 31 workbench tests, 12 local-mode Playwright tests (including
@@ -13,18 +24,141 @@
   (`upgrade → downgrade base → upgrade`, schema 8), `ruff`, `mypy`, `tsc`, Vite build,
   `cargo check`, the frozen sidecar smoke (schema 8, backup API), an NSIS installer
   build/install/launch, and a packaged restore/rollback drill were verified.
+- **Fast re-run (2026-11-01, commit `dcfff77`):** 208 backend tests passed and 7 PostgreSQL
+  tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
+  tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
+  PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Planning window sync (REQ-PLAN-001, REQ-PLAN-002)
+
+- **Status:** implemented in the working tree after `aa154bc`; no migration or ADR.
+- **Requirement:** the Planner keeps Start date and Days available in two-way sync
+  through the read-only `POST /v1/plans/window` preview; blackout days are an integer
+  strictly fewer than days available; the form shows the resolved exam study day.
+- **Traceability:** `REQ-PLAN-001`/`REQ-PLAN-002` (`docs/product/PROJECT_BRIEF.md` §6) →
+  `apps/workbench/src/panels/planner/PlannerPanel.tsx` and
+  `apps/workbench/src/panels/planner/window.ts` →
+  `apps/workbench/tests/plannerWindow.test.ts`,
+  `apps/api/tests/integration/planning/`, and `apps/workbench/e2e/shell.spec.ts`.
+- **Evidence (2026-11-01):** 215 backend tests passed and 7 PostgreSQL tests skipped
+  (`222` collected); `ruff` and strict `mypy` pass. 13 api-client tests, 43 workbench
+  tests, both typechecks, and the Vite build pass. 13 local Playwright tests pass on a
+  fresh temporary library, including the new planner sync spec. The gated PostgreSQL
+  suite, Rust/desktop checks, and a packaged desktop rebuild were not re-run.
+
+## Activity bar sidebar toggle and resizable sidebar
+
+- **Status:** implemented in the working tree; no API, schema, or database migration. The
+  workbench layout schema moves to version 2 with a pure v1→v2 migration.
+- **Behavior:** clicking an activity icon opens or switches the contextual sidebar to that
+  area; clicking the already-active icon while the sidebar is open closes it. The active
+  icon is highlighted only while the sidebar is open. Selecting an activity still focuses
+  or opens its dockview panel. The sidebar is resizable by dragging its right edge or with
+  Arrow/Home/End on the separator (200–600px, default 260px); the width is saved in the
+  layout and restored on reload.
+- **Traceability:** `REQ-SHELL-001`/`REQ-SHELL-002` (`docs/product/PROJECT_BRIEF.md` §8) →
+  `apps/workbench/src/shell/activity.ts` → `apps/workbench/tests/activity.test.ts`;
+  `apps/workbench/src/shell/layout/{schema,migrate}.ts` →
+  `apps/workbench/tests/layout.test.ts`; the `ActivityBar`, `ContextualSidebar`, and
+  `Workbench` shell components; Playwright cases in `apps/workbench/e2e/shell.spec.ts`.
+- **Evidence (2026-11-01):** 50 workbench unit tests, typecheck, and Vite build pass. The
+  activity-bar and sidebar-resize Playwright specs pass (also run alone); the layout and
+  planner specs were re-run and pass. The full 15-test e2e suite was not re-run after the
+  resize change. An earlier full run reused the running dev servers on ports 8000/5173 and
+  had three pre-existing session failures because that dev library exhausted its
+  20-new-cards/day preset limit (unrelated to these changes).
+
+## Test-library cleanup, isolated E2E, CSV validation, and Decks tree
+
+- **Status:** implemented in the working tree; no API, database-schema, or migration change.
+  The disposable dev library was reset and its polluted snapshot archived outside the repo.
+- **Cleanup:** the E2E runs had created 40 test decks, 65 notes in them, 5
+  “Transfer import question” notes in Default, 27 sessions (one active), 34 review logs,
+  10 plans, and 5 manual backups in `apps/api/data`. The library was archived to
+  `%TEMP%\fsrs-cards-cleanup-20261101-020627` and recreated with `alembic upgrade head`;
+  the fresh app has only the Default deck and settings. The installed desktop library is a
+  separate file and was not touched.
+- **E2E isolation:** `apps/workbench/playwright.config.ts` now creates a temporary library
+  per run, sets `DATABASE_URL`/`LIBRARY_PATH`, and uses `reuseExistingServer: false` for the
+  API. The suite refuses to run while a dev API owns port 8000, so tests cannot write to a
+  real library.
+- **CSV validation:** `import_csv` now reports rows whose parsed column count differs from
+  the header instead of silently importing shifted data. The malformed row in the test file
+  was repaired in a copy at `%USERPROFILE%\Downloads\temp1-fixed.csv`; the original was not
+  modified. Duplicate detection remains deferred; import is still additive.
+- **Decks activity/tree:** `REQ-SHELL-003` (`docs/product/PROJECT_BRIEF.md` §8) →
+  `apps/workbench/src/shell/{DeckTree.tsx,deckTreeBuilder.ts,activities.ts,ContextualSidebar.tsx}`
+  → `apps/workbench/tests/deckTree.test.ts` and the Playwright deck-tree spec. It adds a
+  Decks activity icon and a nested, click-collapsible deck/subdeck tree in the primary
+  sidebar; `buildDeckTree` is pure and unit-tested; the tree refreshes on
+  `decks.changed`/`library.changed`.
+- **Evidence (2026-11-01):** 215 backend tests passed and 7 PostgreSQL tests skipped (222
+  collected); `ruff` and strict `mypy` pass; 53 workbench unit tests, typecheck, and Vite
+  build pass; 16/16 local Playwright tests pass on the isolated temporary library. The
+  auth Playwright suite and desktop/Rust checks were not re-run.
+
+## Header controls and secondary sidebar
+
+- **Status:** implemented in the working tree; the workbench layout schema moves to version
+  3 with a pure v2→v3 migration (v1→v2→v3 chain).
+- **Behavior:** Commands moved to the left of the header. The right-side icon group has two
+  disabled placeholders (notifications/help), the primary-sidebar toggle, and the
+  secondary-sidebar toggle. The secondary sidebar is a right-side auxiliary region, closed
+  by default (default 280px, clamped 200–600px), resizable by dragging its left separator
+  or Arrow/Home/End; its open state and width persist in the layout and restore on reload.
+  The secondary region currently shows a placeholder; its content is future work.
+- **Traceability:** `REQ-SHELL-004` (`docs/product/PROJECT_BRIEF.md` §8) →
+  `apps/workbench/src/shell/{Workbench.tsx,SecondarySidebar.tsx,layout/schema.ts,layout/migrate.ts}`
+  → `apps/workbench/tests/layout.test.ts` and the Playwright header/secondary spec.
+- **Evidence (2026-11-01):** 54 workbench unit tests, typecheck, and Vite build pass;
+  17/17 local Playwright tests pass on the isolated temporary library. The auth Playwright
+  suite and desktop/Rust checks were not re-run.
+
+## Hierarchical deck paths and tag convention
+
+- **Status:** implemented in the working tree; no API, database-schema, or migration change.
+- **Behavior:** the new-deck input accepts `Parent::Child::Leaf`; missing ancestors are
+  created through `parent_id`; the Notes deck selector shows full `::` paths and the Decks
+  sidebar tree renders the hierarchy (deck labels 120%, top-level labels bold). The Decks
+  section header's ⋯ menu has an “Organize deck” toggle (off by default); only then are
+  rows draggable, insertion lines between rows and the “Top level” drop zone shown. Drop
+  onto a deck to nest it, onto an insertion line to reorder it between siblings, or onto
+  Top level to move it out; moving changes `parent_id`/sibling positions only,
+  self/descendant moves are rejected, and the tree plus Notes paths refresh. Notes require
+  a deck; the Top level is grouping only and a new note without a specific deck goes to the
+  seeded Default deck. Tags use `::` for hierarchy; the full path is stored as one
+  normalized (lowercased) tag; CSV tags split on `;` and preserve `::`; a tag tree is
+  future work.
+- **Traceability:** `REQ-CONTENT-001`/`REQ-CONTENT-002`/`REQ-CONTENT-003`
+  (`docs/product/PROJECT_BRIEF.md` §3) → `apps/workbench/src/panels/notes/{NotesPanel.tsx,deckPath.ts}`
+  and `apps/workbench/src/shell/{DeckTree.tsx,deckTreeBuilder.ts,ContextualSidebar.tsx}`;
+  `apps/api/src/fsrs_cards_api/modules/content/{service,api,schemas}.py` and
+  `packages/api-client/src/client.ts` for `move_deck` →
+  `apps/workbench/tests/{deckPath.test.ts,deckTree.test.ts}`,
+  `apps/api/tests/integration/content/test_content_service.py`, the transfer tag test, the
+  client `moveDeck` test, and the Playwright deck-path/drag/reorder/Default specs.
+- **Evidence (2026-11-01):** 217 backend tests passed and 7 PostgreSQL tests skipped (224
+  collected); `ruff` and strict `mypy` pass. 14 api-client tests, 63 workbench unit tests,
+  both typechecks, and the Vite build pass; 21/21 local Playwright tests pass on the
+  isolated temporary library, including organize-gated nest/out, between-sibling reorder,
+  and the Default-deck note fallback. The transfer test covers `Medicine::Cardiology`
+  normalized to `medicine::cardiology`. The planner sync spec also passes after a
+  stale-target race fix in the planner form. The auth Playwright suite and desktop/Rust
+  checks were not re-run.
 
 ## How to resume in a new session
 
 Read, in this order:
 
 1. `CLAUDE.md` — commands, boundaries, invariants.
-2. This file — current slice and next steps.
-3. `docs/architecture/` — overview, domain model, database, scheduling, workbench.
-4. `docs/decisions/0001`–`0024` — accepted decisions; do not re-litigate them (0020 settles
+2. `docs/SDLC-GOVERNANCE.md` — process authority and quality gates.
+3. `docs/PROJECT-INITIALIZATION-REPORT.md` — dated baseline audit and known gaps.
+4. This file — current slice and next steps.
+5. `docs/architecture/` — overview, domain model, database, scheduling, workbench.
+6. `docs/decisions/0001`–`0024` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
    identity; 0024 settles local backups/restore).
-5. `git log --oneline` — what was actually delivered.
+7. `git log --oneline` — what was actually delivered.
 
 Then verify the baseline:
 
@@ -55,6 +189,12 @@ pnpm desktop:smoke
 
 Do not prompt only "build using PROJECT_BRIEF.md". The brief states requirements; it does
 not describe what exists or which decisions are settled.
+
+CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
+(nightly/manual Playwright). It requires the three private GitHub repositories, the
+`FSRS_CORE_*`/`EXAM_REVISION_*` repository variables, and `SIBLING_REPOS_TOKEN`; see
+`docs/SDLC-GOVERNANCE.md` §9.2. Until those exist, `pnpm ci:backend`, `pnpm ci:frontend`,
+and `pnpm ci:postgres` are the local gate.
 
 ## What exists now (slice 12)
 
@@ -236,9 +376,11 @@ Known limits at handoff:
   manual/pre-migration/pre-restore snapshots are not auto-pruned; daily snapshots are created
   only on launch. Restore is desktop-only and reloads the app. Hosted PostgreSQL backups
   remain operator-run `pg_dump`/`pg_restore`; no hosted backup automation is included.
-- Import remains additive and non-idempotent (re-importing duplicates notes); multiple-choice
-  option columns are HTTP-only; JSON import is content transfer, requires an empty library,
-  and is not a full backup. Import/export of planning history remains future.
+- Import remains additive and non-idempotent (re-importing duplicates notes); malformed
+  rows whose parsed column count differs from the header are reported and skipped;
+  multiple-choice option columns are HTTP-only; JSON import is content transfer, requires
+  an empty library, and is not a full backup. Duplicate detection/import idempotency and
+  import/export of planning history remain future.
 - Visual/DevTools inspection inside WebView2 remains a manual check; Playwright cannot drive
   it, though the packaged restore drill used the WebView2 debugging protocol.
 - Hosted identity has no email verification, email-based password reset, OAuth, or refresh
@@ -246,8 +388,8 @@ Known limits at handoff:
   deployments require HTTPS and a strict CSP. The rate limiter is per process (one uvicorn
   worker). Hosted static serving, per-user layout scoping, account-deactivation UI, and
   token rotation remain future work.
-- Commits: `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted identity); the
-  slice 12 changes are not committed yet.
+- Commits: `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted identity), and
+  `dcfff77` (slice 12: import-review flow and desktop backups). The tree is clean.
 
 ### Post-handoff verification (2026-10-31)
 

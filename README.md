@@ -4,9 +4,10 @@ A local-first, card-only spaced-repetition application. It keeps Anki's note/car
 separation and adds exam-date-driven planning from the `exam_revision` library, plus
 multiple-choice cards whose option positions are reshuffled on every repetition.
 
-The desktop UI is a VS Code-like workbench: activity bar, contextual sidebar, tabs,
-dockable panels, and a command palette. The same React workbench is intended to ship as
-a webapp later; the backend is a FastAPI modular monolith with a portable SQLite library
+The desktop UI is a VS Code-like workbench: an activity bar with a hierarchical Decks
+tree, resizable primary and optional secondary sidebars, a contextual sidebar, tabs,
+dockable panels, and a command palette. The same React workbench is intended to ship as a
+webapp later; the backend is a FastAPI modular monolith with a portable SQLite library
 file.
 
 ## Dependencies
@@ -57,7 +58,8 @@ planning history. Use Settings → Data & backups for complete snapshots.
 - `apps/workbench` — React + Vite + Dockview workbench.
 - `apps/desktop` — thin Tauri 2 shell.
 - `packages/api-client` — generated OpenAPI types and typed client.
-- `docs` — product brief, architecture, decisions, and slice roadmap.
+- `docs` — SDLC governance, the project initialization report, product brief, architecture,
+  decisions, and slice roadmap.
 
 See `CLAUDE.md` for the full developer guide.
 

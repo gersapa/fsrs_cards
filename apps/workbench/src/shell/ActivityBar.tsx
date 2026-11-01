@@ -13,6 +13,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm3 3v2h6V7H8Zm0 4v2h6v-2H8Z",
   },
   {
+    id: "decks",
+    label: "Decks",
+    path: "M12 4 3 9l9 5 9-5-9-5Zm-9 8 9 5 9-5M3 16l9 5 9-5",
+  },
+  {
     id: "review",
     label: "Review",
     path: "M4 5h16v11H8l-4 4V5Zm4 4h8v2H8V9Zm0 4h5v2H8v-2Z",
@@ -31,34 +36,44 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
 
 export function ActivityBar({
   active,
+  sidebarOpen,
   onSelect,
 }: {
   active: ActivityId;
+  sidebarOpen: boolean;
   onSelect: (activity: ActivityId) => void;
 }) {
   return (
     <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
-      {ACTIVITIES.map((activity) => (
-        <button
-          key={activity.id}
-          type="button"
-          className={styles.item}
-          aria-current={active === activity.id ? "page" : undefined}
-          aria-label={activity.label}
-          title={activity.label}
-          onClick={() => onSelect(activity.id)}
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d={activity.path}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      ))}
+      {ACTIVITIES.map((activity) => {
+        const isActiveActivity = active === activity.id;
+        const isCurrent = isActiveActivity && sidebarOpen;
+        return (
+          <button
+            key={activity.id}
+            type="button"
+            className={styles.item}
+            aria-current={isCurrent ? "page" : undefined}
+            aria-expanded={isActiveActivity ? sidebarOpen : undefined}
+            aria-controls={
+              isActiveActivity ? "contextual-sidebar" : undefined
+            }
+            aria-label={activity.label}
+            title={activity.label}
+            onClick={() => onSelect(activity.id)}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d={activity.path}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        );
+      })}
     </nav>
   );
 }

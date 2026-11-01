@@ -39,6 +39,311 @@ test("the layout survives a reload and can be reset", async ({ page }) => {
   await expect(page.locator(".dv-tab")).toHaveCount(1);
 });
 
+test("the activity bar opens, switches, and closes the primary sidebar", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const activityBar = page.getByTestId("activity-bar");
+  const sidebar = page.getByTestId("contextual-sidebar");
+
+  await expect(sidebar).toBeVisible();
+  await activityBar.getByRole("button", { name: "Library" }).click();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(1);
+
+  await activityBar.getByRole("button", { name: "Planner" }).click();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Planner" })).toBeVisible();
+  await expect(
+    activityBar.getByRole("button", { name: "Planner" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await activityBar.getByRole("button", { name: "Planner" }).click();
+  await expect(sidebar).toBeHidden();
+  await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(
+    activityBar.getByRole("button", { name: "Planner" }),
+  ).toHaveAttribute("aria-expanded", "false");
+
+  await activityBar.getByRole("button", { name: "Planner" }).click();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Planner" })).toBeVisible();
+  await expect(
+    activityBar.getByRole("button", { name: "Planner" }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("the primary sidebar can be resized and remembers the width", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const resizer = page.getByTestId("sidebar-resizer");
+  await expect(sidebar).toBeVisible();
+  await expect(resizer).toBeVisible();
+
+  const before = await sidebar.boundingBox();
+  const handle = await resizer.boundingBox();
+  expect(before).not.toBeNull();
+  expect(handle).not.toBeNull();
+
+  const startX = handle!.x + handle!.width / 2;
+  const startY = handle!.y + handle!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 80, startY, { steps: 5 });
+  await page.mouse.up();
+
+  const after = await sidebar.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width + 40);
+
+  await page.reload();
+  const reloaded = await page.getByTestId("contextual-sidebar").boundingBox();
+  expect(reloaded!.width).toBeGreaterThan(before!.width + 40);
+});
+
+test("the decks activity shows a collapsible deck tree", async ({
+  page,
+  request,
+}) => {
+  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  expect(deckListResponse.ok()).toBeTruthy();
+  const deckList = (await deckListResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const parentName = `Tree parent ${suffix}`;
+  const childName = `Tree child ${suffix}`;
+  const parentResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: parentName, preset_id: presetId },
+  });
+  expect(parentResponse.ok()).toBeTruthy();
+  const parent = (await parentResponse.json()) as { deck_id: string };
+  const childResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: childName, preset_id: presetId, parent_id: parent.deck_id },
+  });
+  expect(childResponse.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole("heading", { name: "Decks" })).toBeVisible();
+
+  const parentButton = sidebar.getByRole("button", {
+    name: parentName,
+    exact: true,
+  });
+  await expect(parentButton).toBeVisible();
+  await expect(parentButton).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar.getByText(childName)).toHaveCount(0);
+
+  await parentButton.click();
+  await expect(parentButton).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar.getByText(childName)).toBeVisible();
+
+  await parentButton.click();
+  await expect(parentButton).toHaveAttribute("aria-expanded", "false");
+  await expect(sidebar.getByText(childName)).toHaveCount(0);
+});
+
+test("the new deck input creates a subdeck path", async ({ page }) => {
+  const suffix = Date.now();
+  const root = `Path ${suffix}`;
+  const fullPath = `${root}::Step1::Cardiology`;
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByLabel("New deck name").fill(fullPath);
+  await notes.getByRole("button", { name: "Add deck" }).click();
+  await expect(notes.getByLabel("Deck filter")).toContainText(fullPath);
+
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const rootButton = sidebar.getByRole("button", { name: root, exact: true });
+  await expect(rootButton).toBeVisible();
+  await rootButton.click();
+  const stepButton = sidebar.getByRole("button", { name: "Step1", exact: true });
+  await expect(stepButton).toBeVisible();
+  await stepButton.click();
+  await expect(sidebar.getByText("Cardiology")).toBeVisible();
+});
+
+test("decks can be dragged into and out of another deck", async ({
+  page,
+  request,
+}) => {
+  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  expect(deckListResponse.ok()).toBeTruthy();
+  const deckList = (await deckListResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const parentName = `Drag parent ${suffix}`;
+  const childName = `Drag child ${suffix}`;
+  const parentResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: parentName, preset_id: presetId },
+  });
+  expect(parentResponse.ok()).toBeTruthy();
+  const childResponse = await request.post("http://127.0.0.1:8000/v1/decks", {
+    data: { name: childName, preset_id: presetId },
+  });
+  expect(childResponse.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const childRow = sidebar.getByText(childName, { exact: true });
+  const parentRow = sidebar.getByText(parentName, { exact: true });
+  await expect(childRow).toBeVisible();
+  await expect(parentRow).toBeVisible();
+  await expect(page.getByTestId("deck-root-drop")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await page
+    .getByRole("menuitemcheckbox", { name: /Organize deck/ })
+    .click();
+  await expect(page.getByTestId("deck-root-drop")).toBeVisible();
+
+  await childRow.dragTo(parentRow);
+  await expect(
+    sidebar.getByRole("button", { name: parentName, exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+
+  await sidebar
+    .getByText(childName, { exact: true })
+    .dragTo(page.getByTestId("deck-root-drop"));
+  await expect(
+    sidebar.getByRole("button", { name: parentName, exact: true }),
+  ).toHaveCount(0);
+  await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+});
+
+test("decks can be reordered between siblings in organize mode", async ({
+  page,
+  request,
+}) => {
+  const deckListResponse = await request.get("http://127.0.0.1:8000/v1/decks");
+  expect(deckListResponse.ok()).toBeTruthy();
+  const deckList = (await deckListResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const names = [
+    `Order A ${suffix}`,
+    `Order B ${suffix}`,
+    `Order C ${suffix}`,
+  ];
+  const created: Array<{ deck_id: string }> = [];
+  for (const name of names) {
+    const response = await request.post("http://127.0.0.1:8000/v1/decks", {
+      data: { name, preset_id: presetId },
+    });
+    expect(response.ok()).toBeTruthy();
+    created.push((await response.json()) as { deck_id: string });
+  }
+  const bId = created[1]?.deck_id;
+  expect(bId).toBeTruthy();
+  const [aName, bName, cName] = names as [string, string, string];
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await page
+    .getByRole("menuitemcheckbox", { name: /Organize deck/ })
+    .click();
+
+  await sidebar
+    .getByText(cName, { exact: true })
+    .dragTo(page.getByTestId(`deck-insert-before-${bId}`));
+
+  const order = await sidebar
+    .locator("[data-deck-row]")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-deck-name")),
+    );
+  const aIndex = order.indexOf(aName);
+  const bIndex = order.indexOf(bName);
+  const cIndex = order.indexOf(cName);
+  expect(aIndex).toBeGreaterThanOrEqual(0);
+  expect(bIndex).toBeGreaterThanOrEqual(0);
+  expect(cIndex).toBeGreaterThanOrEqual(0);
+  expect(cIndex).toBeGreaterThan(aIndex);
+  expect(cIndex).toBeLessThan(bIndex);
+});
+
+test("the header toggles both sidebars and the secondary sidebar resizes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const primary = page.getByTestId("contextual-sidebar");
+  const secondary = page.getByTestId("secondary-sidebar");
+  const primaryToggle = page.getByRole("button", {
+    name: "Toggle primary sidebar",
+  });
+  const secondaryToggle = page.getByRole("button", {
+    name: "Toggle secondary sidebar",
+  });
+
+  await expect(primary).toBeVisible();
+  await expect(secondary).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Notifications (coming soon)" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Help (coming soon)" }),
+  ).toBeDisabled();
+
+  await expect(primaryToggle).toHaveAttribute("aria-pressed", "true");
+  await primaryToggle.click();
+  await expect(primary).toBeHidden();
+  await expect(primaryToggle).toHaveAttribute("aria-pressed", "false");
+  await primaryToggle.click();
+  await expect(primary).toBeVisible();
+
+  await secondaryToggle.click();
+  await expect(secondary).toBeVisible();
+  await expect(
+    secondary.getByRole("heading", { name: "Secondary" }),
+  ).toBeVisible();
+
+  const before = await secondary.boundingBox();
+  const resizer = page.getByTestId("secondary-sidebar-resizer");
+  const handle = await resizer.boundingBox();
+  expect(before).not.toBeNull();
+  expect(handle).not.toBeNull();
+
+  const startX = handle!.x + handle!.width / 2;
+  const startY = handle!.y + handle!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 60, startY, { steps: 5 });
+  await page.mouse.up();
+
+  const after = await secondary.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width + 30);
+
+  await page.reload();
+  const reloaded = page.getByTestId("secondary-sidebar");
+  await expect(reloaded).toBeVisible();
+  const reloadedBox = await reloaded.boundingBox();
+  expect(reloadedBox!.width).toBeGreaterThan(before!.width + 30);
+});
+
 test("a basic note can be authored and deleted from the library", async ({ page }) => {
   const front = `Playwright question ${Date.now()}`;
   await page.goto("/");
@@ -58,6 +363,24 @@ test("a basic note can be authored and deleted from the library", async ({ page 
   await notesPanel.getByRole("button", { name: "Delete note" }).click();
   await notesPanel.getByRole("button", { name: "Confirm delete note" }).click();
   await expect(notesPanel.getByText(front)).toHaveCount(0);
+});
+
+test("a note without a specific deck goes to Default", async ({ page }) => {
+  const front = `Default note ${Date.now()}`;
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByLabel("Deck filter")).toHaveValue("");
+
+  await notes.getByRole("button", { name: "New note" }).first().click();
+  await notes.getByRole("textbox", { name: /front/i }).fill(front);
+  await notes.getByRole("textbox", { name: /back/i }).fill("A");
+  await notes.getByRole("button", { name: "Create note" }).click();
+  await expect(notes.getByText(front)).toBeVisible();
+
+  await notes.getByLabel("Deck filter").selectOption({ label: "Default" });
+  await expect(notes.getByText(front)).toBeVisible();
 });
 
 test("a scoped session can be started and reviewed", async ({ page }) => {
@@ -254,7 +577,7 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   await expect(planner).toBeVisible();
   await planner.getByLabel(deckName).check();
   await planner.getByLabel("Label").fill(planLabel);
-  await planner.getByLabel("Days before exam").fill("7");
+  await planner.getByLabel("Days available").fill("7");
   await planner.getByLabel("Blackout days").fill("2");
   await planner.getByRole("button", { name: "Create plan" }).click();
   await expect(planner.getByText(planLabel)).toBeVisible();
@@ -295,6 +618,54 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
   await expect(planner.getByText("Plan needs a decision")).toBeVisible();
   await planner.getByRole("button", { name: "Continue with current plan" }).click();
   await expect(planner.getByText("Chosen: continue with the current plan.")).toBeVisible();
+});
+
+test("the planner syncs start date and days available", async ({ page, request }) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Planner" }).click();
+  const planner = page.getByTestId("planner-panel");
+  await expect(planner).toBeVisible();
+
+  const targetInput = planner.getByLabel("Target date/time");
+  await targetInput.fill("2027-06-15T09:00");
+  const targetAt = await targetInput.evaluate((element) =>
+    new Date((element as HTMLInputElement).value).toISOString(),
+  );
+
+  const preview10Response = await request.post(
+    "http://127.0.0.1:8000/v1/plans/window",
+    { data: { target_at: targetAt, available_days: 10 } },
+  );
+  expect(preview10Response.ok()).toBeTruthy();
+  const preview10 = (await preview10Response.json()) as {
+    target_day: string;
+    start_day: string;
+    available_days: number;
+  };
+
+  const daysInput = planner.getByLabel("Days available");
+  const startInput = planner.getByLabel("Start date");
+  const blackoutInput = planner.getByLabel("Blackout days");
+
+  await expect(daysInput).toHaveAttribute("type", "number");
+  await expect(blackoutInput).toHaveAttribute("type", "number");
+  await daysInput.fill("10");
+  await expect(startInput).toHaveValue(preview10.start_day);
+  await expect(blackoutInput).toHaveAttribute("max", "9");
+  await expect(
+    planner.getByText(`Exam study day: ${preview10.target_day}`),
+  ).toBeVisible();
+
+  const preview3Response = await request.post(
+    "http://127.0.0.1:8000/v1/plans/window",
+    { data: { target_at: targetAt, available_days: 3 } },
+  );
+  expect(preview3Response.ok()).toBeTruthy();
+  const preview3 = (await preview3Response.json()) as { start_day: string };
+
+  await startInput.fill(preview3.start_day);
+  await expect(daysInput).toHaveValue("3");
+  await expect(blackoutInput).toHaveAttribute("max", "2");
 });
 
 test("import/export exports JSON and CSV and imports rows", async ({ page }) => {

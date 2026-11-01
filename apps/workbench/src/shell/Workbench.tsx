@@ -5,15 +5,35 @@ import {
   type DockviewReadyEvent,
   type IDockviewPanelProps,
 } from "dockview-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { ActivityBar } from "./ActivityBar";
+import { ACTIVITY_PANEL } from "./activities";
+import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
-import type { ActivityId, Layout } from "./layout/schema";
+import {
+  clampSidebarWidth,
+  DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  LAYOUT_VERSION,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  type ActivityId,
+  type Layout,
+} from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
+import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
 import styles from "./Workbench.module.css";
@@ -24,6 +44,43 @@ function PanelHost(props: IDockviewPanelProps) {
   const { instance } = props.params as DockviewPanelParams;
   const Component = PANEL_REGISTRY[instance.type].component;
   return <Component instance={instance} />;
+}
+
+function HeaderIcon({
+  label,
+  path,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  path: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d={path}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
 }
 
 const dockviewComponents = {
@@ -37,14 +94,6 @@ const dockviewComponents = {
   weighted: PanelHost,
   planner: PanelHost,
   transfer: PanelHost,
-};
-
-const ACTIVITY_PANEL: Record<ActivityId, PanelType> = {
-  home: "welcome",
-  library: "notes",
-  review: "review",
-  statistics: "statistics",
-  planner: "planner",
 };
 
 export function Workbench({
@@ -61,12 +110,30 @@ export function Workbench({
   const activePanelRef = useRef<string | null>(null);
   const activityRef = useRef<ActivityId>("home");
   const sidebarRef = useRef(true);
+  const sidebarWidthRef = useRef(DEFAULT_SIDEBAR_WIDTH);
+  const sidebarDragRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const secondarySidebarRef = useRef(false);
+  const secondarySidebarWidthRef = useRef(DEFAULT_SECONDARY_SIDEBAR_WIDTH);
+  const secondarySidebarDragRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [panels, setPanelsState] = useState<PanelInstance[]>([]);
   const [activePanelId, setActivePanelId] = useState<string | null>(null);
   const [activity, setActivityState] = useState<ActivityId>("home");
   const [sidebarOpen, setSidebarOpenState] = useState(true);
+  const [sidebarWidth, setSidebarWidthState] = useState(
+    DEFAULT_SIDEBAR_WIDTH,
+  );
+  const [secondarySidebarOpen, setSecondarySidebarOpenState] = useState(false);
+  const [secondarySidebarWidth, setSecondarySidebarWidthState] = useState(
+    DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
@@ -89,15 +156,35 @@ export function Workbench({
     setSidebarOpenState(next);
   }, []);
 
+  const setSidebarWidth = useCallback((next: number) => {
+    const width = clampSidebarWidth(next);
+    sidebarWidthRef.current = width;
+    setSidebarWidthState(width);
+  }, []);
+
+  const setSecondarySidebarOpen = useCallback((next: boolean) => {
+    secondarySidebarRef.current = next;
+    setSecondarySidebarOpenState(next);
+  }, []);
+
+  const setSecondarySidebarWidth = useCallback((next: number) => {
+    const width = clampSidebarWidth(next);
+    secondarySidebarWidthRef.current = width;
+    setSecondarySidebarWidthState(width);
+  }, []);
+
   const buildLayout = useCallback(
     (): Layout => ({
-      version: 1,
+      version: LAYOUT_VERSION,
       panels: panelsRef.current,
       activePanelId: activePanelRef.current,
       dockview: apiRef.current?.toJSON() ?? null,
       shell: {
         activity: activityRef.current,
         sidebarOpen: sidebarRef.current,
+        sidebarWidth: sidebarWidthRef.current,
+        secondarySidebarOpen: secondarySidebarRef.current,
+        secondarySidebarWidth: secondarySidebarWidthRef.current,
       },
     }),
     [],
@@ -175,16 +262,158 @@ export function Workbench({
 
   const selectActivity = useCallback(
     (next: ActivityId) => {
-      setActivity(next);
-      const panelType = ACTIVITY_PANEL[next];
-      const existing = panelsRef.current.find((panel) => panel.type === panelType);
-      if (existing) {
-        focusPanel(existing.id);
-      } else {
-        addPanel(panelType);
+      const action = resolveActivityClick(
+        activityRef.current,
+        sidebarRef.current,
+        next,
+      );
+      if (action.kind === "close") {
+        setSidebarOpen(false);
+        scheduleSave();
+        return;
+      }
+      setActivity(action.activity);
+      setSidebarOpen(true);
+      scheduleSave();
+      const panelType = ACTIVITY_PANEL[action.activity];
+      if (panelType) {
+        const existing = panelsRef.current.find(
+          (panel) => panel.type === panelType,
+        );
+        if (existing) {
+          focusPanel(existing.id);
+        } else {
+          addPanel(panelType);
+        }
       }
     },
-    [addPanel, focusPanel, setActivity],
+    [addPanel, focusPanel, scheduleSave, setActivity, setSidebarOpen],
+  );
+
+  const beginSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      sidebarDragRef.current = {
+        startX: event.clientX,
+        startWidth: sidebarWidthRef.current,
+      };
+    },
+    [],
+  );
+
+  const moveSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = sidebarDragRef.current;
+      if (drag === null) {
+        return;
+      }
+      setSidebarWidth(drag.startWidth + event.clientX - drag.startX);
+    },
+    [setSidebarWidth],
+  );
+
+  const endSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (sidebarDragRef.current === null) {
+        return;
+      }
+      sidebarDragRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const keySidebarResize = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      let next: number | null = null;
+      if (event.key === "ArrowLeft") {
+        next = sidebarWidthRef.current - 16;
+      } else if (event.key === "ArrowRight") {
+        next = sidebarWidthRef.current + 16;
+      } else if (event.key === "Home") {
+        next = MIN_SIDEBAR_WIDTH;
+      } else if (event.key === "End") {
+        next = MAX_SIDEBAR_WIDTH;
+      }
+      if (next === null) {
+        return;
+      }
+      event.preventDefault();
+      setSidebarWidth(next);
+      scheduleSave();
+    },
+    [scheduleSave, setSidebarWidth],
+  );
+
+  const beginSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      secondarySidebarDragRef.current = {
+        startX: event.clientX,
+        startWidth: secondarySidebarWidthRef.current,
+      };
+    },
+    [],
+  );
+
+  const moveSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = secondarySidebarDragRef.current;
+      if (drag === null) {
+        return;
+      }
+      setSecondarySidebarWidth(
+        drag.startWidth - (event.clientX - drag.startX),
+      );
+    },
+    [setSecondarySidebarWidth],
+  );
+
+  const endSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (secondarySidebarDragRef.current === null) {
+        return;
+      }
+      secondarySidebarDragRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const keySecondarySidebarResize = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      let next: number | null = null;
+      if (event.key === "ArrowLeft") {
+        next = secondarySidebarWidthRef.current + 16;
+      } else if (event.key === "ArrowRight") {
+        next = secondarySidebarWidthRef.current - 16;
+      } else if (event.key === "Home") {
+        next = MIN_SIDEBAR_WIDTH;
+      } else if (event.key === "End") {
+        next = MAX_SIDEBAR_WIDTH;
+      }
+      if (next === null) {
+        return;
+      }
+      event.preventDefault();
+      setSecondarySidebarWidth(next);
+      scheduleSave();
+    },
+    [scheduleSave, setSecondarySidebarWidth],
   );
 
   const requestReview = useCallback(() => {
@@ -211,6 +440,9 @@ export function Workbench({
     setActivePanel(next.activePanelId);
     setActivity(next.shell.activity);
     setSidebarOpen(next.shell.sidebarOpen);
+    setSidebarWidth(next.shell.sidebarWidth);
+    setSecondarySidebarOpen(next.shell.secondarySidebarOpen);
+    setSecondarySidebarWidth(next.shell.secondarySidebarWidth);
     for (const panel of next.panels) {
       api.addPanel({
         id: panel.id,
@@ -220,7 +452,15 @@ export function Workbench({
       });
     }
     scheduleSave();
-  }, [scheduleSave, setActivity, setPanels, setSidebarOpen]);
+  }, [
+    scheduleSave,
+    setActivity,
+    setPanels,
+    setSecondarySidebarOpen,
+    setSecondarySidebarWidth,
+    setSidebarOpen,
+    setSidebarWidth,
+  ]);
 
   const onReady = useCallback(
     (event: DockviewReadyEvent) => {
@@ -230,6 +470,9 @@ export function Workbench({
       setActivePanel(initial.activePanelId);
       setActivity(initial.shell.activity);
       setSidebarOpen(initial.shell.sidebarOpen);
+      setSidebarWidth(initial.shell.sidebarWidth);
+      setSecondarySidebarOpen(initial.shell.secondarySidebarOpen);
+      setSecondarySidebarWidth(initial.shell.secondarySidebarWidth);
 
       let restored = false;
       if (initial.dockview) {
@@ -260,7 +503,15 @@ export function Workbench({
       });
       event.api.onDidLayoutChange(() => scheduleSave());
     },
-    [scheduleSave, setActivity, setPanels, setSidebarOpen],
+    [
+      scheduleSave,
+      setActivity,
+      setPanels,
+      setSecondarySidebarOpen,
+      setSecondarySidebarWidth,
+      setSidebarOpen,
+      setSidebarWidth,
+    ],
   );
 
   const commands = useMemo<WorkbenchCommand[]>(
@@ -335,7 +586,19 @@ export function Workbench({
         id: "workspace.toggleSidebar",
         label: "Toggle sidebar",
         group: "Workspace",
-        run: () => setSidebarOpen(!sidebarRef.current),
+        run: () => {
+          setSidebarOpen(!sidebarRef.current);
+          scheduleSave();
+        },
+      },
+      {
+        id: "workspace.toggleSecondarySidebar",
+        label: "Toggle secondary sidebar",
+        group: "Workspace",
+        run: () => {
+          setSecondarySidebarOpen(!secondarySidebarRef.current);
+          scheduleSave();
+        },
       },
       {
         id: "workspace.reset",
@@ -354,7 +617,17 @@ export function Workbench({
           ]
         : []),
     ],
-    [addPanel, focusPanel, panels, resetLayout, setSidebarOpen, user, onSignOut],
+    [
+      addPanel,
+      focusPanel,
+      panels,
+      resetLayout,
+      scheduleSave,
+      setSecondarySidebarOpen,
+      setSidebarOpen,
+      user,
+      onSignOut,
+    ],
   );
 
   const activeTitle = panels.find((panel) => panel.id === activePanelId)?.title ?? "Welcome";
@@ -366,6 +639,13 @@ export function Workbench({
         <span className={styles.subtitle}>
           {user && !user.is_local ? "Hosted library" : "Local library"}
         </span>
+        <button
+          className={styles.commandButton}
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+        >
+          Commands <kbd>Ctrl K</kbd>
+        </button>
         <span className={styles.spacer} />
         {user && !user.is_local ? (
           <span className={styles.account}>{user.display_name}</span>
@@ -379,22 +659,67 @@ export function Workbench({
             Sign out
           </button>
         ) : null}
-        <button
-          className={styles.commandButton}
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-        >
-          Commands <kbd>Ctrl K</kbd>
-        </button>
+        <div className={styles.iconGroup} role="group" aria-label="Workspace controls">
+          <HeaderIcon
+            label="Notifications (coming soon)"
+            path="M12 4a5 5 0 0 0-5 5v3l-2 3h14l-2-3V9a5 5 0 0 0-5-5Zm0 16a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Z"
+            disabled
+          />
+          <HeaderIcon
+            label="Help (coming soon)"
+            path="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 12h.01M9.5 9a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 1.5-2 3"
+            disabled
+          />
+          <HeaderIcon
+            label="Toggle primary sidebar"
+            path="M4 5h16v14H4V5Zm4 0v14"
+            pressed={sidebarOpen}
+            onClick={() => {
+              setSidebarOpen(!sidebarRef.current);
+              scheduleSave();
+            }}
+          />
+          <HeaderIcon
+            label="Toggle secondary sidebar"
+            path="M4 5h16v14H4V5Zm12 0v14"
+            pressed={secondarySidebarOpen}
+            onClick={() => {
+              setSecondarySidebarOpen(!secondarySidebarRef.current);
+              scheduleSave();
+            }}
+          />
+        </div>
       </header>
       <div className={styles.body}>
-        <ActivityBar active={activity} onSelect={selectActivity} />
+        <ActivityBar
+          active={activity}
+          sidebarOpen={sidebarOpen}
+          onSelect={selectActivity}
+        />
+        <ContextualSidebar
+          activity={activity}
+          width={sidebarWidth}
+          hidden={!sidebarOpen}
+          onAddPanel={addPanel}
+          onResetLayout={resetLayout}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
         {sidebarOpen ? (
-          <ContextualSidebar
-            activity={activity}
-            onAddPanel={addPanel}
-            onResetLayout={resetLayout}
-            onOpenPalette={() => setPaletteOpen(true)}
+          <div
+            className={styles.sidebarResizer}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize primary sidebar"
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            data-testid="sidebar-resizer"
+            onPointerDown={beginSidebarResize}
+            onPointerMove={moveSidebarResize}
+            onPointerUp={endSidebarResize}
+            onPointerCancel={endSidebarResize}
+            onKeyDown={keySidebarResize}
           />
         ) : null}
         <div className={styles.dock}>
@@ -404,6 +729,28 @@ export function Workbench({
             className="dockview-theme-dark"
           />
         </div>
+        {secondarySidebarOpen ? (
+          <div
+            className={styles.sidebarResizer}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize secondary sidebar"
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            aria-valuenow={secondarySidebarWidth}
+            tabIndex={0}
+            data-testid="secondary-sidebar-resizer"
+            onPointerDown={beginSecondarySidebarResize}
+            onPointerMove={moveSecondarySidebarResize}
+            onPointerUp={endSecondarySidebarResize}
+            onPointerCancel={endSecondarySidebarResize}
+            onKeyDown={keySecondarySidebarResize}
+          />
+        ) : null}
+        <SecondarySidebar
+          hidden={!secondarySidebarOpen}
+          width={secondarySidebarWidth}
+        />
       </div>
       <StatusBar activeTitle={activeTitle} />
       {paletteOpen ? (

@@ -1,0 +1,21 @@
+import type { ActivityId } from "./layout/schema";
+import type { PanelType } from "./types";
+
+/** Activities that also open/focus a dockview panel when selected. */
+export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
+  home: "welcome",
+  library: "notes",
+  review: "review",
+  statistics: "statistics",
+  planner: "planner",
+};
+
+/** Headings used by the contextual sidebar. */
+export const ACTIVITY_TITLE: Record<ActivityId, string> = {
+  home: "Workspace",
+  library: "Library",
+  decks: "Decks",
+  review: "Review",
+  statistics: "Statistics",
+  planner: "Planner",
+};

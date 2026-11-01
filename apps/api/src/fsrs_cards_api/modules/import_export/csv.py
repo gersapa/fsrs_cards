@@ -89,6 +89,12 @@ def import_csv(
     errors: list[CsvRowError] = []
     for line_number, row in enumerate(reader, start=2):
         try:
+            if None in row or any(
+                row.get(header) is None for header in reader.fieldnames
+            ):
+                raise ValueError(
+                    "CSV row column count does not match the header"
+                )
             fields = {
                 field: (row.get(header) or "")
                 for field, header in command.field_mapping.items()

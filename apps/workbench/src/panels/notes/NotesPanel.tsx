@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import { deckPathLabel, parseDeckPath } from "./deckPath";
 import styles from "./NotesPanel.module.css";
 
 type Mode = "none" | "new" | "edit";
@@ -60,6 +61,17 @@ export function NotesPanel({ instance }: PanelProps) {
   const [options, setOptions] = useState<OptionDraft[]>([]);
   const [tagsText, setTagsText] = useState("");
   const [priority, setPriority] = useState(3);
+  const deckById = useMemo(
+    () => new Map(decks.map((deck) => [deck.deck_id, deck])),
+    [decks],
+  );
+  const defaultDeckId = useMemo(
+    () =>
+      decks.find((deck) => deck.name === "Default")?.deck_id ??
+      decks[0]?.deck_id ??
+      "",
+    [decks],
+  );
   const [newDeckName, setNewDeckName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +104,13 @@ export function NotesPanel({ instance }: PanelProps) {
     setPresets(presetList);
     setLabels(labelList);
     setTags(tagList);
-    setDeckId((current) => current || deckList[0]?.deck_id || "");
+    setDeckId((current) =>
+      deckList.some((deck) => deck.deck_id === current)
+        ? current
+        : (deckList.find((deck) => deck.name === "Default")?.deck_id ??
+          deckList[0]?.deck_id ??
+          ""),
+    );
     return deckList;
   }, [client]);
 
@@ -130,7 +148,7 @@ export function NotesPanel({ instance }: PanelProps) {
 
   useEffect(() => {
     let active = true;
-    const off = events.on("library.changed", () => {
+    const refresh = () => {
       void refreshReferenceData()
         .then(() => loadNotes(deckFilter))
         .catch((caught: unknown) => {
@@ -140,10 +158,13 @@ export function NotesPanel({ instance }: PanelProps) {
             );
           }
         });
-    });
+    };
+    const offLibrary = events.on("library.changed", refresh);
+    const offDecks = events.on("decks.changed", refresh);
     return () => {
       active = false;
-      off();
+      offLibrary();
+      offDecks();
     };
   }, [deckFilter, events, loadNotes, refreshReferenceData]);
 
@@ -163,7 +184,7 @@ export function NotesPanel({ instance }: PanelProps) {
     setOptions(key === "multiple_choice" ? defaultOptions() : []);
     setTagsText("");
     setPriority(3);
-    setDeckId(deckFilter || decks[0]?.deck_id || "");
+    setDeckId(deckFilter || defaultDeckId);
     setConfirmDelete(false);
     setError(null);
   }
@@ -299,18 +320,43 @@ export function NotesPanel({ instance }: PanelProps) {
   }
 
   async function createDeck() {
-    const name = newDeckName.trim();
     const preset = presets[0];
-    if (!name || !preset) {
+    const parts = parseDeckPath(newDeckName);
+    if (!preset) {
+      return;
+    }
+    if (parts === null) {
+      if (newDeckName.trim() !== "") {
+        setError("Deck paths cannot contain empty segments. Use Name::Subdeck.");
+      }
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const deck = await client.createDeck({ name, preset_id: preset.preset_id });
+      let parentId: string | null = null;
+      let finalDeckId = "";
+      let knownDecks = decks;
+      for (const name of parts) {
+        let deck = knownDecks.find(
+          (candidate) =>
+            candidate.parent_id === parentId && candidate.name === name,
+        );
+        if (!deck) {
+          deck = await client.createDeck({
+            name,
+            preset_id: preset.preset_id,
+            parent_id: parentId,
+          });
+          knownDecks = [...knownDecks, deck];
+        }
+        parentId = deck.deck_id;
+        finalDeckId = deck.deck_id;
+      }
       setNewDeckName("");
       await refreshReferenceData();
-      setDeckId(deck.deck_id);
+      setDeckId(finalDeckId);
+      events.emit("decks.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not create the deck.");
     } finally {
@@ -347,7 +393,7 @@ export function NotesPanel({ instance }: PanelProps) {
             <option value="">All decks</option>
             {decks.map((deck) => (
               <option key={deck.deck_id} value={deck.deck_id}>
-                {deck.name}
+                {deckPathLabel(deck, deckById)}
               </option>
             ))}
           </select>
@@ -386,7 +432,7 @@ export function NotesPanel({ instance }: PanelProps) {
         <div className={styles.deckCreate}>
           <input
             aria-label="New deck name"
-            placeholder="New deck name"
+            placeholder="Parent::Child"
             value={newDeckName}
             onChange={(event) => setNewDeckName(event.target.value)}
           />
@@ -399,6 +445,10 @@ export function NotesPanel({ instance }: PanelProps) {
             Add deck
           </button>
         </div>
+        <p className={styles.hint}>
+          Use <code>::</code> for subdecks, e.g.{" "}
+          <code>USMLE::Step1::Cardiology</code>. Tags may use the same hierarchy.
+        </p>
         <p className={styles.hint}>
           {tags.length
             ? `Tags: ${tags.map((tag) => `${tag.name} (${tag.note_count})`).join(", ")}`

@@ -8,6 +8,7 @@ export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
+export type DeckMove = Schemas["DeckMoveSchema"];
 export type DeckOut = Schemas["DeckOut"];
 export type DeckUpdate = Schemas["DeckUpdateSchema"];
 export type GroupCreate = Schemas["GroupCreateSchema"];
@@ -48,6 +49,8 @@ export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
 export type AddAhead = Schemas["AddAheadSchema"];
 export type CreatePlan = Schemas["CreatePlanSchema"];
+export type PlanWindowRequest = Schemas["PlanWindowSchema"];
+export type PlanWindow = Schemas["PlanWindowOut"];
 export type PlanOut = Schemas["PlanOut"];
 export type PlanScope = Schemas["PlanScopeSchema"];
 export type PlanVersionOut = Schemas["PlanVersionOut"];
@@ -123,6 +126,7 @@ export interface FsrsCardsClient {
   listDecks(): Promise<DeckOut[]>;
   createDeck(body: DeckCreate): Promise<DeckOut>;
   updateDeck(deckId: string, body: DeckUpdate): Promise<DeckOut>;
+  moveDeck(deckId: string, body: DeckMove): Promise<DeckOut>;
   deleteDeck(deckId: string): Promise<void>;
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
@@ -186,6 +190,7 @@ export interface FsrsCardsClient {
   ): Promise<PresentationOut>;
 
   createPlan(body: CreatePlan): Promise<PlanOut>;
+  resolvePlanWindow(body: PlanWindowRequest): Promise<PlanWindow>;
   getLatestPlan(): Promise<PlanOut | null>;
   listPlanVersions(): Promise<PlanVersionOut[]>;
   getPlan(planId: string): Promise<PlanOut>;
@@ -297,6 +302,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
     updateDeck: (deckId, body) =>
       call<DeckOut>(`/v1/decks/${deckId}`, jsonBody("PATCH", body)),
+    moveDeck: (deckId, body) =>
+      call<DeckOut>(`/v1/decks/${deckId}/move`, jsonBody("POST", body)),
     deleteDeck: (deckId) =>
       call<void>(`/v1/decks/${deckId}`, { method: "DELETE" }),
 
@@ -432,6 +439,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
 
     createPlan: (body) => call<PlanOut>("/v1/plans", jsonBody("POST", body)),
+    resolvePlanWindow: (body) =>
+      call<PlanWindow>("/v1/plans/window", jsonBody("POST", body)),
     getLatestPlan: () => call<PlanOut | null>("/v1/plans/latest"),
     listPlanVersions: () => call<PlanVersionOut[]>("/v1/plans"),
     getPlan: (planId) => call<PlanOut>(`/v1/plans/${planId}`),

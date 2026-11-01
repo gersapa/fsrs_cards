@@ -1,20 +1,23 @@
 import type { DeckOut, PlanOut, SettingsOut } from "@fsrs-cards/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./PlannerPanel.module.css";
+import {
+  blackoutMax,
+  buildWindowSelector,
+  MAX_WINDOW_DAYS,
+  parseDays,
+  validateBlackout,
+  type WindowSelector,
+} from "./window";
 
 function localInput(value: Date): string {
   const pad = (number: number) => String(number).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(
     value.getDate(),
   )}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
-}
-
-function dateInput(value: Date): string {
-  const pad = (number: number) => String(number).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
 function defaultTarget(): Date {
@@ -28,6 +31,14 @@ function percent(value: number | null): string {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
+type WindowStatus = "initializing" | "stale" | "loading" | "ready" | "error";
+
+interface WindowRequest {
+  targetLocal: string;
+  start_day?: string;
+  available_days?: number;
+}
+
 export function PlannerPanel({ instance }: PanelProps) {
   const { client } = useServices();
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -36,8 +47,8 @@ export function PlannerPanel({ instance }: PanelProps) {
   const [targetLocal, setTargetLocal] = useState(localInput(defaultTarget()));
   const [timezone, setTimezone] = useState("UTC");
   const [label, setLabel] = useState("Exam");
-  const [startDay, setStartDay] = useState(dateInput(new Date()));
-  const [startBeforeDays, setStartBeforeDays] = useState("");
+  const [startDay, setStartDay] = useState("");
+  const [availableDays, setAvailableDays] = useState("");
   const [retention, setRetention] = useState(0.9);
   const [minutesPerDay, setMinutesPerDay] = useState(60);
   const [maxPerDay, setMaxPerDay] = useState("");
@@ -45,10 +56,20 @@ export function PlannerPanel({ instance }: PanelProps) {
   const [sessionTime, setSessionTime] = useState("09:00");
   const [allowSecondPass, setAllowSecondPass] = useState(true);
   const [blackoutBeforeDays, setBlackoutBeforeDays] = useState(0);
+  const [targetDay, setTargetDay] = useState<string | null>(null);
+  const [windowStatus, setWindowStatus] =
+    useState<WindowStatus>("initializing");
+  const [windowError, setWindowError] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanOut | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const lastEditedRef = useRef<WindowSelector>("start");
+  const targetLocalRef = useRef(targetLocal);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewGenerationRef = useRef(0);
+  const initialPreviewStartedRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -72,36 +93,165 @@ export function PlannerPanel({ instance }: PanelProps) {
     };
   }, [client]);
 
+  useEffect(() => {
+    if (!settings || initialPreviewStartedRef.current) {
+      return;
+    }
+    initialPreviewStartedRef.current = true;
+    const generation = invalidatePreview();
+    scheduleWindow({ targetLocal: targetLocalRef.current }, generation, 0);
+    // The initial request deliberately sends no selector; the backend derives
+    // both fields from the settings calendar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings]);
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current !== null) {
+        clearTimeout(previewTimerRef.current);
+      }
+      previewGenerationRef.current += 1;
+    };
+  }, []);
+
+  function invalidatePreview(): number {
+    const generation = ++previewGenerationRef.current;
+    if (previewTimerRef.current !== null) {
+      clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    setWindowStatus("stale");
+    return generation;
+  }
+
+  function scheduleWindow(
+    request: WindowRequest,
+    generation: number,
+    delay = 250,
+  ) {
+    previewTimerRef.current = setTimeout(() => {
+      previewTimerRef.current = null;
+      void resolveWindowPreview(generation, request);
+    }, delay);
+  }
+
+  async function resolveWindowPreview(
+    generation: number,
+    request: WindowRequest,
+  ) {
+    if (generation !== previewGenerationRef.current) {
+      return;
+    }
+    const target = new Date(request.targetLocal);
+    if (Number.isNaN(target.getTime())) {
+      setWindowStatus("error");
+      setWindowError("Enter a valid target date and time.");
+      return;
+    }
+    setWindowStatus("loading");
+    setWindowError(null);
+    try {
+      const result = await client.resolvePlanWindow({
+        target_at: target.toISOString(),
+        include_target_day: false,
+        start_day: request.start_day ?? null,
+        available_days: request.available_days ?? null,
+      });
+      if (generation !== previewGenerationRef.current) {
+        return;
+      }
+      setStartDay(result.start_day);
+      setAvailableDays(String(result.available_days));
+      setTargetDay(result.target_day);
+      setWindowStatus("ready");
+    } catch (caught) {
+      if (generation !== previewGenerationRef.current) {
+        return;
+      }
+      setWindowStatus("error");
+      setWindowError(
+        caught instanceof Error ? caught.message : "Could not resolve the plan window.",
+      );
+    }
+  }
+
+  function changeStartDay(value: string) {
+    setStartDay(value);
+    lastEditedRef.current = "start";
+    const generation = invalidatePreview();
+    if (value !== "") {
+      scheduleWindow(
+        { targetLocal: targetLocalRef.current, start_day: value },
+        generation,
+      );
+    }
+  }
+
+  function changeAvailableDays(value: string) {
+    setAvailableDays(value);
+    lastEditedRef.current = "days";
+    const generation = invalidatePreview();
+    const days = parseDays(value);
+    if (days !== null) {
+      scheduleWindow(
+        { targetLocal: targetLocalRef.current, available_days: days },
+        generation,
+      );
+    }
+  }
+
+  function changeTargetLocal(value: string) {
+    targetLocalRef.current = value;
+    setTargetLocal(value);
+    const generation = invalidatePreview();
+    const days = parseDays(availableDays);
+    if (lastEditedRef.current === "days" && days !== null) {
+      scheduleWindow({ targetLocal: value, available_days: days }, generation);
+      return;
+    }
+    if (startDay !== "") {
+      scheduleWindow({ targetLocal: value, start_day: startDay }, generation);
+      return;
+    }
+    if (days !== null) {
+      scheduleWindow({ targetLocal: value, available_days: days }, generation);
+    }
+  }
+
   async function createPlan() {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const target = new Date(targetLocal);
+      const target = new Date(targetLocalRef.current);
       if (Number.isNaN(target.getTime())) {
         throw new Error("Enter a valid target date and time.");
       }
-      const startBefore =
-        startBeforeDays.trim() === "" ? null : Number(startBeforeDays);
-      if (
-        startBefore !== null &&
-        (!Number.isInteger(startBefore) || startBefore < 1 || startBefore > 3660)
-      ) {
-        throw new Error("Days before exam must be a whole number between 1 and 3660.");
+      if (windowStatus !== "ready") {
+        throw new Error("Wait for the plan window to finish calculating.");
       }
-      if (
-        !Number.isInteger(blackoutBeforeDays) ||
-        blackoutBeforeDays < 0 ||
-        blackoutBeforeDays > 3660
-      ) {
-        throw new Error("Blackout days must be a whole number between 0 and 3660.");
+      const days = parseDays(availableDays);
+      if (days === null) {
+        throw new Error("Set a start date or days available.");
       }
+      if (days < 1) {
+        throw new Error("Start date must be before the exam study day.");
+      }
+      const blackoutError = validateBlackout(blackoutBeforeDays, days);
+      if (blackoutError !== null) {
+        throw new Error(blackoutError);
+      }
+      const selector = buildWindowSelector(
+        lastEditedRef.current,
+        startDay,
+        days,
+      );
       const created = await client.createPlan({
         target_at: target.toISOString(),
         target_timezone: timezone,
         label: label || null,
-        start_day: startBefore === null ? startDay || null : null,
-        available_days: startBefore,
+        start_day: selector.start_day,
+        available_days: selector.available_days,
         target_retention: retention,
         include_target_day: false,
         time_per_day_minutes: minutesPerDay,
@@ -125,20 +275,6 @@ export function PlannerPanel({ instance }: PanelProps) {
       setError(caught instanceof Error ? caught.message : "Could not create the plan.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  function changeStartDay(value: string) {
-    setStartDay(value);
-    if (value) {
-      setStartBeforeDays("");
-    }
-  }
-
-  function changeStartBeforeDays(value: string) {
-    setStartBeforeDays(value);
-    if (value.trim() !== "") {
-      setStartDay("");
     }
   }
 
@@ -238,7 +374,7 @@ export function PlannerPanel({ instance }: PanelProps) {
             <input
               type="datetime-local"
               value={targetLocal}
-              onChange={(event) => setTargetLocal(event.target.value)}
+              onChange={(event) => changeTargetLocal(event.target.value)}
             />
           </label>
           <label>
@@ -250,7 +386,7 @@ export function PlannerPanel({ instance }: PanelProps) {
             <input value={label} onChange={(event) => setLabel(event.target.value)} />
           </label>
           <label>
-            Start day
+            Start date
             <input
               type="date"
               value={startDay}
@@ -258,21 +394,36 @@ export function PlannerPanel({ instance }: PanelProps) {
             />
           </label>
           <label>
-            Days before exam
+            Days available
             <input
               type="number"
-              min={1}
-              max={3660}
+              min={0}
+              max={MAX_WINDOW_DAYS}
+              step={1}
               placeholder="or pick a date"
-              value={startBeforeDays}
-              onChange={(event) => changeStartBeforeDays(event.target.value)}
+              value={availableDays}
+              onChange={(event) => changeAvailableDays(event.target.value)}
             />
           </label>
         </div>
         <p className={styles.hint}>
-          Pick a start day, or enter days before the exam to derive it. Study runs
-          through the day before the exam; blackout days are the last N days.
+          Pick a start date or enter days available; the other field updates. The window
+          runs from the start date through the day before the exam study day and includes
+          blackout days.
         </p>
+        {windowStatus === "stale" || windowStatus === "loading" ? (
+          <p className={styles.hint}>Calculating window…</p>
+        ) : null}
+        {targetDay ? (
+          <p className={styles.hint}>
+            Exam study day: {targetDay} ({settings?.timezone ?? timezone})
+          </p>
+        ) : null}
+        {windowError ? (
+          <p className={styles.fieldError} role="alert">
+            {windowError}
+          </p>
+        ) : null}
         <div className={styles.row}>
           <label>
             Target retention
@@ -317,13 +468,18 @@ export function PlannerPanel({ instance }: PanelProps) {
             <input
               type="number"
               min={0}
-              max={3660}
+              max={blackoutMax(parseDays(availableDays)) ?? MAX_WINDOW_DAYS}
+              step={1}
               placeholder="0"
               value={blackoutBeforeDays}
               onChange={(event) => setBlackoutBeforeDays(Number(event.target.value))}
             />
           </label>
         </div>
+        <p className={styles.hint}>
+          Blackout days are the last days before the exam with no study; they must be
+          fewer than days available.
+        </p>
         <div className={styles.checks}>
           <label className={styles.check}>
             <input
@@ -354,7 +510,12 @@ export function PlannerPanel({ instance }: PanelProps) {
             </label>
           ))}
         </div>
-        <button className={styles.primary} type="button" onClick={() => void createPlan()} disabled={busy}>
+        <button
+          className={styles.primary}
+          type="button"
+          onClick={() => void createPlan()}
+          disabled={busy || windowStatus !== "ready"}
+        >
           {busy ? "Planning…" : "Create plan"}
         </button>
       </section>

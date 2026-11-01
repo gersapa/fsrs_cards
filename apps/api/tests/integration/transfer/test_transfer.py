@@ -254,6 +254,27 @@ def test_csv_export_and_import(
     assert added.tags == ("newtag", "two")
     assert added.cards[0].priority == 5
 
+    path_report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        CsvImportCommand(
+            content=(
+                "Front,Back,Tags\n"
+                "Q5,A5,Medicine::Cardiology;topic::leaf\n"
+            ),
+            note_type="basic",
+            deck_id=deck.id,
+            field_mapping={"front": "Front", "back": "Back"},
+            tags_column="Tags",
+        ),
+    )
+    assert path_report.imported == 1
+    path_note = next(
+        note
+        for note in content.list_notes(user, deck_id=deck.id).items  # type: ignore[arg-type]
+        if note.note.fields["front"] == "Q5"
+    )
+    assert path_note.tags == ("medicine::cardiology", "topic::leaf")
+
     error_report = transfer.import_csv(
         user,  # type: ignore[arg-type]
         CsvImportCommand(
@@ -265,6 +286,24 @@ def test_csv_export_and_import(
     )
     assert error_report.imported == 0
     assert len(error_report.errors) == 1
+
+    malformed_report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        CsvImportCommand(
+            content=(
+                "Front,Back,Tags\n"
+                "Good,Answer,tag\n"
+                "A phenotypically male 46,XY child,Answer,tag2\n"
+            ),
+            note_type="basic",
+            deck_id=deck.id,
+            field_mapping={"front": "Front", "back": "Back"},
+            tags_column="Tags",
+        ),
+    )
+    assert malformed_report.imported == 1
+    assert len(malformed_report.errors) == 1
+    assert "column count" in malformed_report.errors[0].message
 
     mc_report = transfer.import_csv(
         user,  # type: ignore[arg-type]

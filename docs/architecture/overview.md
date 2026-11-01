@@ -3,8 +3,11 @@
 - **Status:** All v1 slices plus desktop packaging (10), hosted identity (11), and library
   safety (12) implemented, including PostgreSQL, email/password accounts, bearer tokens, a
   browser login flow, a bundled Windows installer, and automatic/manual desktop backups with
-  in-app restore. The local desktop mode remains the default.
-- **Date:** 2026-10-31
+  in-app restore. The local desktop mode remains the default. Post-slice refinements
+  (2026-11-01): planner window sync/strict blackout, shell header and secondary-sidebar
+  controls, hierarchical Decks activity with organize-mode nest/out/reorder, isolated E2E,
+  and CSV row validation.
+- **Date:** 2026-11-01
 
 ## System context
 

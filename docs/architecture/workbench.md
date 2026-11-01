@@ -10,7 +10,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ header: brand · library · Commands (Ctrl/Cmd+K)              │
+│ header: brand · library · Commands (Ctrl/Cmd+K) · icons      │
 ├───┬───────────────┬──────────────────────────────────────────┤
 │ A │ contextual    │  Dockview: tabs + splits + floating      │
 │ c │ sidebar       │  panels                                  │
@@ -25,6 +25,10 @@
 └──────────────────────────────────────────────────────────────┘
 ```
 
+The optional secondary sidebar sits to the right of the Dockview area. The header's
+right-side icon group contains two disabled placeholders (notifications/help) followed by
+the primary-sidebar and secondary-sidebar toggles; Commands sits on the left.
+
 Users may move panels anywhere Dockview supports; the regions are defaults only.
 
 ## Panel catalog
@@ -36,7 +40,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Browser / Search | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt | implemented |
 | Session History | session list, status, kinds and planned/reviewed/skipped counts | implemented |
-| Planner | exam target, capacity, plan preview/replan, versions, stale notification | implemented |
+| Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Settings | study days, presets, daily limits, priority labels, randomization defaults | implemented |
 | Import / Export | native JSON export/import, CSV/TSV export and mapped import, reports | implemented |
@@ -53,6 +57,12 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - Panel config is JSON and versioned. It contains references and presentation state,
   never note or card content.
 - Cross-panel communication uses the typed event bus; payloads carry IDs, not objects.
+- **Notes / Card Editor:** the new-deck input accepts `Parent::Child::Leaf` paths,
+  creates missing ancestors via `parent_id`, and the deck selector shows full `::` paths.
+  The Decks sidebar tree renders the hierarchy. New notes require a deck; with no specific
+  deck selected the form defaults to the seeded Default deck, and the tree's Top level
+  cannot hold notes. Tag names may contain `::`; the store normalizes them to lowercase,
+  and a hierarchical tag tree is future work.
 
 ## Session UI
 
@@ -81,6 +91,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   “Replan now” and “Continue with current plan”; never replans silently. The Planner also
   shows expected vs all-good forecast, feasibility/gap, capacity confidence, warnings,
   options, and day rows.
+- **Plan window:** Start date and Days available stay in sync through the read-only
+  `POST /v1/plans/window` preview; the form shows the resolved exam study day. Blackout
+  days are an integer strictly fewer than days available.
 - **Statistics:** combined totals plus a kind filter/breakdown (normal, weighted, ahead,
   filtered) and a reviewed-ahead count.
 
@@ -94,6 +107,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `session.started` — Browse & Start or the Review panel created a session.
 - `session.ended` — a session ended, was abandoned, or completed.
 - `review.submitted` — a rating was persisted; statistics and history refresh.
+- `library.changed` — an import or library refresh changed content; panels and the deck
+  tree refresh.
+- `decks.changed` — a deck was created or updated; the deck tree refreshes.
 - `session.queue.updated` — remaining counts or coverage changed.
 - `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
   consumers react.
@@ -104,13 +120,14 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 ## Layout persistence
 
-- Strict Zod schema at `src/shell/layout/schema.ts`, version 1.
-- `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen } }`.
+- Strict Zod schema at `src/shell/layout/schema.ts`, version 3.
+- `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen, sidebarWidth, secondarySidebarOpen, secondarySidebarWidth } }`.
 - `dockview` is the serialized Dockview tree; all other fields are validated.
 - Unknown versions, unknown panel types, unknown fields, and malformed JSON fall back to
   `defaultLayout()`.
-- Migrations are pure functions applied version by version. A schema change requires a
-  migration and a stored-fixture test.
+- Migrations are pure functions applied version by version. Version 1 → 2 adds the
+  primary sidebar width; version 2 → 3 adds the secondary sidebar open state and width.
+  A schema change requires a migration and a stored-fixture test.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.
 - Storage key: `fsrs-cards.workspace.layout.v1`; blocked storage is swallowed.
@@ -118,8 +135,29 @@ land. Event payloads carry IDs; panels fetch through their services.
 ## Activity bar, sidebar, palette
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, and keyboard focus.
-  v1 has Home, Library, Review, Statistics, and Planner.
-- Contextual sidebar: 260px, content follows the activity; footer holds layout reset.
+  v1 has Home, Library, Decks, Review, Statistics, and Planner. Clicking an icon opens or
+  switches the contextual sidebar to that area; clicking the already-active icon while the
+  sidebar is open closes it. Selecting an activity also focuses or opens its dockview
+  panel; the close click only hides the sidebar.
+- Decks activity: the sidebar renders a nested deck/subdeck tree from `listDecks`. Parent
+  rows are disclosure buttons with `aria-expanded`; leaves render without a chevron. Deck
+  labels are 120% size and top-level labels are bold. The section header's ⋯ menu has an
+  “Organize deck” toggle (off by default); only then are rows draggable, insertion lines
+  between rows and the “Top level” drop zone shown. Drop onto a deck to nest it, onto an
+  insertion line to reorder it between siblings, or onto Top level to move it out;
+  self/descendant moves are rejected, and the tree plus the Notes deck paths refresh via
+  `decks.changed`. Opening Decks does not open a dockview panel.
+- Contextual sidebar: resizable from 200px to 600px (default 260px), content follows the
+  activity, mounted while hidden so its state survives a toggle; the footer holds layout
+  reset. Drag the separator on the right edge, or focus it and use Arrow/Home/End. The
+  width is persisted in the layout and restored on reload. The active activity icon is
+  highlighted only while the sidebar is open.
+- Header controls: Commands is on the left; the right-side icon group has two disabled
+  placeholders (notifications/help), the primary-sidebar toggle, and the secondary-sidebar
+  toggle. Both toggles expose `aria-pressed`.
+- Secondary sidebar: right-side auxiliary region, closed by default (default width 280px,
+  clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
+  state and width persist in the layout and restore on reload.
 - Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
   Enter runs the first match, Escape closes.
 - Status bar: library identity, active panel, readiness.
