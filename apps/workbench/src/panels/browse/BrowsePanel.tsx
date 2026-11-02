@@ -87,10 +87,6 @@ const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
   { label: "Purple", query: "flag:7" },
 ];
 
-function deckIndent(path: string): number {
-  return (path.split("::").length - 1) * 12;
-}
-
 export function BrowsePanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -119,11 +115,17 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
+  const [collapsedTags, setCollapsedTags] = useState<Set<string>>(new Set());
+  const [collapsedDecks, setCollapsedDecks] = useState<Set<string>>(new Set());
   const [editorPane, setEditorPane] = useState<EditorPanePrefs>(() =>
     loadEditorPane(),
   );
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
   const [editingNew, setEditingNew] = useState(false);
+  // The pager owns the embedded editor's split/preview toggle.
+  const [editorPaneMode, setEditorPaneMode] = useState<"split" | "editor">(
+    "split",
+  );
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const editorDragRef = useRef<{
     start: number;
@@ -273,6 +275,114 @@ export function BrowsePanel({ instance }: PanelProps) {
     matchesSidebar(noteType.name),
   );
   const visibleTags = tags.filter((tag) => matchesSidebar(tag.name));
+  const tagTree = useMemo(
+    () => buildTagTree(visibleTags.slice(0, 300)),
+    [visibleTags],
+  );
+  const deckTree = useMemo(
+    () => buildDeckTree(visibleDecks.map((deck) => deck.path)),
+    [visibleDecks],
+  );
+
+  function toggleDeckNode(path: string) {
+    setCollapsedDecks((current) => {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }
+
+  /** Nested deck tree: `Parent::Child` decks indent under their parent. */
+  function renderDeckNodes(nodes: DeckTreeNode[], depth: number): ReactNode {
+    return nodes.map((node) => {
+      const hasChildren = node.children.length > 0;
+      const collapsed = collapsedDecks.has(node.path);
+      const term = deckSearch(node.path);
+      return (
+        <div key={node.path}>
+          <div className={styles.tagNode}>
+            {hasChildren ? (
+              <button
+                type="button"
+                className={styles.tagToggle}
+                aria-label={`${collapsed ? "Expand" : "Collapse"} ${node.path}`}
+                aria-expanded={!collapsed}
+                onClick={() => toggleDeckNode(node.path)}
+              >
+                {collapsed ? "▸" : "▾"}
+              </button>
+            ) : (
+              <span className={styles.tagToggleSpacer} aria-hidden="true" />
+            )}
+            <FilterButton
+              label={node.segment}
+              query={term}
+              active={query === term}
+              indent={depth * 12}
+              onClick={(event) => applyFilter(term, event)}
+            />
+          </div>
+          {hasChildren && !collapsed
+            ? renderDeckNodes(node.children, depth + 1)
+            : null}
+        </div>
+      );
+    });
+  }
+
+  function toggleTagNode(path: string) {
+    setCollapsedTags((current) => {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }
+
+  /** Nested tag tree: `Parent::Child` tags indent under their prefix. */
+  function renderTagNodes(nodes: TagTreeNode[], depth: number): ReactNode {
+    return nodes.map((node) => {
+      const hasChildren = node.children.length > 0;
+      const collapsed = collapsedTags.has(node.path);
+      const term = tagSearch(node.path);
+      return (
+        <div key={node.path}>
+          <div className={styles.tagNode}>
+            {hasChildren ? (
+              <button
+                type="button"
+                className={styles.tagToggle}
+                aria-label={`${collapsed ? "Expand" : "Collapse"} ${node.path}`}
+                aria-expanded={!collapsed}
+                onClick={() => toggleTagNode(node.path)}
+              >
+                {collapsed ? "▸" : "▾"}
+              </button>
+            ) : (
+              <span className={styles.tagToggleSpacer} aria-hidden="true" />
+            )}
+            <FilterButton
+              label={`${node.segment} (${node.total})`}
+              query={term}
+              active={query === term}
+              indent={depth * 12}
+              onClick={(event) => applyFilter(term, event)}
+            />
+          </div>
+          {hasChildren && !collapsed
+            ? renderTagNodes(node.children, depth + 1)
+            : null}
+        </div>
+      );
+    });
+  }
 
   function toggleSort(column: BrowseColumn) {
     if (!column.sort) {
@@ -564,68 +674,27 @@ export function BrowsePanel({ instance }: PanelProps) {
         className={styles.editorPane}
         style={{ flexBasis: `${editorPane.size}%` }}
       >
-        <div className={styles.editorHeader}>
-          <strong>Card editor</strong>
-          <span className={styles.muted}>
-            {editingNew || editorNoteId === null ? "New note" : "Selected note"}
-          </span>
-          <span className={styles.spacer} />
-          <button
-            type="button"
-            className={styles.textButton}
-            onClick={() => {
-              setEditingNew(true);
-              updateEditorPane({ open: true });
-            }}
-          >
-            New note
-          </button>
-          <button
-            type="button"
-            className={styles.textButton}
-            disabled={editorNoteId === null || editingNew}
-            title="Open this note in its own pane beside the browser"
-            onClick={() => {
-              if (editorNoteId !== null) {
-                events.emit("editor.detachRequested", {
-                  noteId: editorNoteId,
-                });
-                // The editor has left the browser area; the split pane owns it.
-                updateEditorPane({ open: false });
-              }
-            }}
-          >
-            Detach
-          </button>
-          <button
-            type="button"
-            className={styles.textButton}
-            title={
-              editorPane.dock === "bottom"
-                ? "Dock the editor on the right"
-                : "Dock the editor at the bottom"
-            }
-            onClick={() =>
-              updateEditorPane({
-                dock: editorPane.dock === "bottom" ? "right" : "bottom",
-              })
-            }
-          >
-            {editorPane.dock === "bottom" ? "Dock right" : "Dock bottom"}
-          </button>
-          <button
-            type="button"
-            className={styles.textButton}
-            aria-label="Hide card editor"
-            onClick={() => updateEditorPane({ open: false })}
-          >
-            Hide
-          </button>
-        </div>
         <div className={styles.editorHost}>
           <BrowserEditCard
             noteId={editingNew ? null : editorNoteId}
             previewPosition={editorPane.dock === "right" ? "bottom" : "side"}
+            paneMode={editorPaneMode}
+            onPaneModeToggle={() =>
+              setEditorPaneMode((current) =>
+                current === "split" ? "editor" : "split",
+              )
+            }
+            hidePaneToggle
+            browserControls={{
+              open: editorPane.open,
+              dock: editorPane.dock,
+              onToggleOpen: () => updateEditorPane({ open: !editorPane.open }),
+              onToggleDock: () =>
+                updateEditorPane({
+                  dock: editorPane.dock === "bottom" ? "right" : "bottom",
+                }),
+              onHide: () => updateEditorPane({ open: false }),
+            }}
           />
         </div>
       </div>
@@ -714,14 +783,6 @@ export function BrowsePanel({ instance }: PanelProps) {
           onClick={() => setSaveOpen(true)}
         >
           Save search…
-        </button>
-        <button
-          type="button"
-          className={styles.textButton}
-          aria-pressed={editorPane.open}
-          onClick={() => updateEditorPane({ open: !editorPane.open })}
-        >
-          {editorPane.open ? "Hide editor" : "Show editor"}
         </button>
       </div>
 
@@ -815,16 +876,7 @@ export function BrowsePanel({ instance }: PanelProps) {
           </FilterSection>
 
           <FilterSection title="Decks" defaultOpen>
-            {visibleDecks.map((deck) => (
-              <FilterButton
-                key={deck.id}
-                label={deck.path}
-                query={deckSearch(deck.path)}
-                active={query === deckSearch(deck.path)}
-                indent={deckIndent(deck.path)}
-                onClick={(event) => applyFilter(deckSearch(deck.path), event)}
-              />
-            ))}
+            {renderDeckNodes(deckTree, 0)}
           </FilterSection>
 
           <FilterSection title="Note Types" defaultOpen>
@@ -842,15 +894,7 @@ export function BrowsePanel({ instance }: PanelProps) {
           </FilterSection>
 
           <FilterSection title="Tags">
-            {visibleTags.slice(0, 300).map((tag) => (
-              <FilterButton
-                key={tag.name}
-                label={`${tag.name} (${tag.note_count})`}
-                query={tagSearch(tag.name)}
-                active={query === tagSearch(tag.name)}
-                onClick={(event) => applyFilter(tagSearch(tag.name), event)}
-              />
-            ))}
+            {renderTagNodes(tagTree, 0)}
             {tags.length === 0 ? (
               <p className={styles.filterEmpty}>No tags yet.</p>
             ) : null}
@@ -1040,6 +1084,7 @@ export function BrowsePanel({ instance }: PanelProps) {
             </button>
           </div>
 
+          {(page?.total ?? 0) > PAGE_SIZE ? (
           <div className={styles.pager}>
             <span>
               {start}–{end} of {page?.total ?? 0}
@@ -1067,6 +1112,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               Next
             </button>
           </div>
+          ) : null}
             </div>
             {editorPane.open ? editorNode : null}
           </div>
@@ -1133,6 +1179,72 @@ export function BrowsePanel({ instance }: PanelProps) {
       ) : null}
     </section>
   );
+}
+
+interface DeckTreeNode {
+  segment: string;
+  path: string;
+  children: DeckTreeNode[];
+}
+
+/** Build a `Parent::Child` tree from deck paths. */
+function buildDeckTree(paths: string[]): DeckTreeNode[] {
+  const roots: DeckTreeNode[] = [];
+  for (const path of paths) {
+    let level = roots;
+    let prefix = "";
+    path.split("::").forEach((segment, index) => {
+      prefix = index === 0 ? segment : `${prefix}::${segment}`;
+      let node = level.find((candidate) => candidate.segment === segment);
+      if (!node) {
+        node = { segment, path: prefix, children: [] };
+        level.push(node);
+        level.sort((left, right) => left.segment.localeCompare(right.segment));
+      }
+      level = node.children;
+    });
+  }
+  return roots;
+}
+
+interface TagTreeNode {
+  segment: string;
+  path: string;
+  /** Notes carrying this exact tag. */
+  own: number;
+  /** This tag plus every descendant tag. */
+  total: number;
+  children: TagTreeNode[];
+}
+
+/** Build a `Parent::Child` tree from the flat tag list. */
+function buildTagTree(tags: TagOut[]): TagTreeNode[] {
+  const roots: TagTreeNode[] = [];
+  for (const tag of tags) {
+    let level = roots;
+    let path = "";
+    const parts = tag.name.split("::");
+    parts.forEach((segment, index) => {
+      path = index === 0 ? segment : `${path}::${segment}`;
+      let node = level.find((candidate) => candidate.segment === segment);
+      if (!node) {
+        node = { segment, path, own: 0, total: 0, children: [] };
+        level.push(node);
+        level.sort((left, right) => left.segment.localeCompare(right.segment));
+      }
+      if (index === parts.length - 1) {
+        node.own += tag.note_count;
+      }
+      level = node.children;
+    });
+  }
+  const accumulate = (node: TagTreeNode): number => {
+    node.total =
+      node.own + node.children.reduce((sum, child) => sum + accumulate(child), 0);
+    return node.total;
+  };
+  roots.forEach(accumulate);
+  return roots;
 }
 
 function FilterSection({

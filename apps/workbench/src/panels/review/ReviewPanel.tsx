@@ -9,8 +9,9 @@ import type {
   SessionItemOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import { CardActionsMenu } from "./CardActionsMenu";
@@ -168,6 +169,10 @@ export function ReviewPanel({ instance }: PanelProps) {
   const cardId = item?.card_id ?? null;
   const noteId = item?.content.note_id ?? null;
   const isMultipleChoice = item?.content.note_type === "multiple_choice";
+  const cardCss = useMemo(
+    () => scopedCss(item?.content.css ?? "", `.${styles.cardScope}`),
+    [item?.content.css],
+  );
   const displayKey = state ? `${state.session.session_id}:${cardId}` : cardId;
   const shownKeyRef = useRef<string | null>(null);
 
@@ -845,64 +850,96 @@ export function ReviewPanel({ instance }: PanelProps) {
 
   if (!state || !item) {
     return (
-      <section className={styles.panel} data-testid="review-panel">
-        <h1>Review</h1>
+      <section
+        className={styles.panel}
+        data-testid="review-panel"
+        aria-label={instance.title}
+      >
+        <header className={styles.header}>
+          <div>
+            <h1>Review</h1>
+            <p className={styles.muted}>
+              {state
+                ? `This session is ${state.session.status} with ${state.counts.remaining} planned cards.`
+                : "There is no active session."}
+            </p>
+          </div>
+        </header>
         {error ? (
           <p className={styles.error} role="alert">
             {error}
           </p>
         ) : null}
-        <p className={styles.muted}>
-          {state
-            ? `This session is ${state.session.status} with ${state.counts.remaining} planned cards.`
-            : "There is no active session."}
-        </p>
-        {state?.session.status === "active" && state.session.allow_ahead ? (
-          <section className={styles.ahead}>
-            <h2>Review ahead</h2>
-            <p className={styles.warning}>
-              Reviewing early changes future intervals. Ahead reviews are real reviews and do
-              not consume the normal daily allowance.
-            </p>
-            <div className={styles.actions}>
-              <label className={styles.inline}>
-                Horizon days
-                <input
-                  type="number"
-                  min={1}
-                  value={aheadHorizon}
-                  onChange={(event) => setAheadHorizon(Number(event.target.value))}
-                />
-              </label>
-              <label className={styles.inline}>
-                Target (optional)
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="all in horizon"
-                  value={aheadTarget}
-                  onChange={(event) => setAheadTarget(event.target.value)}
-                />
-              </label>
-              <button
-                className={styles.primary}
-                type="button"
-                onClick={() => void requestAhead()}
-                disabled={aheadBusy}
-              >
-                {aheadBusy ? "Planning…" : "Review ahead"}
-              </button>
+        <div className={styles.main}>
+          <article className={styles.card}>
+            <div className={styles.cardBody}>
+              {state?.session.status === "active" && state.session.allow_ahead ? (
+                <section className={styles.ahead}>
+                  <h2>Review ahead</h2>
+                  <p className={styles.warning}>
+                    Reviewing early changes future intervals. Ahead reviews are real reviews
+                    and do not consume the normal daily allowance.
+                  </p>
+                  <div className={styles.actions}>
+                    <label className={styles.inline}>
+                      Horizon days
+                      <input
+                        type="number"
+                        min={1}
+                        value={aheadHorizon}
+                        onChange={(event) => setAheadHorizon(Number(event.target.value))}
+                      />
+                    </label>
+                    <label className={styles.inline}>
+                      Target (optional)
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="all in horizon"
+                        value={aheadTarget}
+                        onChange={(event) => setAheadTarget(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      className={styles.primary}
+                      type="button"
+                      onClick={() => void requestAhead()}
+                      disabled={aheadBusy}
+                    >
+                      {aheadBusy ? "Planning…" : "Review ahead"}
+                    </button>
+                  </div>
+                  {aheadError ? (
+                    <p className={styles.error} role="alert">
+                      {aheadError}
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
+              <div className={styles.emptyBody}>
+                <p className={styles.muted}>
+                  {state
+                    ? "Start a new session when you are ready."
+                    : "Start a session to review the cards that are due today."}
+                </p>
+              </div>
             </div>
-            {aheadError ? (
-              <p className={styles.error} role="alert">
-                {aheadError}
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-        <button className={styles.primary} type="button" onClick={quickStart} disabled={busy}>
-          Start a session
-        </button>
+            {/* Same bottom bar as the front of a card: the primary action is
+                centered on the card's lower edge. */}
+            <div className={styles.cardFooter}>
+              <span className={styles.footerSpacer} aria-hidden="true" />
+              <button
+                className={`${styles.primary} ${styles.showAnswer}`}
+                type="button"
+                onClick={quickStart}
+                disabled={busy}
+              >
+                {busy ? "Starting…" : "Start a session"}
+              </button>
+              <span className={styles.footerSpacer} aria-hidden="true" />
+            </div>
+          </article>
+        </div>
       </section>
     );
   }
@@ -968,7 +1005,8 @@ export function ReviewPanel({ instance }: PanelProps) {
       ) : null}
 
       <div className={styles.main}>
-        <article className={styles.card}>
+        <article className={`${styles.card} card ${styles.cardScope}`}>
+        <style>{cardCss}</style>
         <div className={styles.cardBody}>
         <p className={styles.kicker}>
           {flag ? (

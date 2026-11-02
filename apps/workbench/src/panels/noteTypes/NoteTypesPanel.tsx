@@ -34,6 +34,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     cloneFrom: string;
   } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -168,7 +169,84 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         <div className={styles.layout}>
           <aside className={styles.listPane} aria-label="Note types">
             <div className={styles.listHeader}>
-              <h2>Note types</h2>
+              <div className={styles.listHeaderTitle}>
+                <div className={styles.menuWrap}>
+                  <button
+                    className={styles.menuButton}
+                    type="button"
+                    aria-label="Note type menu"
+                    title="Note type menu"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      setMenuOpen((current) => !current);
+                    }}
+                  >
+                    <MenuIcon />
+                  </button>
+                  {menuOpen ? (
+                    <div
+                      className={styles.menu}
+                      role="menu"
+                      aria-label="Note type menu"
+                    >
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy || noteTypes.length === 0}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          resetTransient();
+                          setPrompt({
+                            kind: "new",
+                            value: "",
+                            cloneFrom:
+                              selected?.key ?? noteTypes[0]?.key ?? "basic",
+                          });
+                        }}
+                      >
+                        New…
+                      </button>
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy || !selected}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          resetTransient();
+                          setPrompt({
+                            kind: "rename",
+                            value: selected?.name ?? "",
+                            cloneFrom: selected?.key ?? "",
+                          });
+                        }}
+                      >
+                        Rename…
+                      </button>
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy || !selected}
+                        onClick={() => {
+                          if (!confirmDelete) {
+                            setConfirmDelete(true);
+                            return;
+                          }
+                          setMenuOpen(false);
+                          void deleteSelected();
+                        }}
+                      >
+                        {confirmDelete ? "Confirm delete" : "Delete"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <h2>Note types</h2>
+              </div>
               <span className={styles.count}>{noteTypes.length}</span>
             </div>
             <input
@@ -205,86 +283,50 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                 <li className={styles.empty}>No note types match.</li>
               ) : null}
             </ul>
-            <div className={styles.listActions}>
-              <button
-                className={styles.secondary}
-                type="button"
-                disabled={busy || noteTypes.length === 0}
-                onClick={() => {
-                  resetTransient();
-                  setPrompt({
-                    kind: "new",
-                    value: "",
-                    cloneFrom: selected?.key ?? noteTypes[0]?.key ?? "basic",
-                  });
-                }}
-              >
-                New…
-              </button>
-              <button
-                className={styles.secondary}
-                type="button"
-                disabled={busy || !selected}
-                onClick={() => {
-                  resetTransient();
-                  setPrompt({
-                    kind: "rename",
-                    value: selected?.name ?? "",
-                    cloneFrom: selected?.key ?? "",
-                  });
-                }}
-              >
-                Rename…
-              </button>
-              <button
-                className={styles.secondary}
-                type="button"
-                disabled={busy || !selected}
-                onClick={() => void deleteSelected()}
-              >
-                {confirmDelete ? "Confirm delete" : "Delete"}
-              </button>
-            </div>
           </aside>
 
           <div className={styles.workspace}>
             {selected ? (
               <>
                 <header className={styles.workspaceHeader}>
-                  <div>
-                    <h2>{selected.name}</h2>
-                    <p className={styles.meta}>
-                      {KIND_LABELS[selected.kind] ?? selected.kind} ·{" "}
-                      {selected.note_count} note
-                      {selected.note_count === 1 ? "" : "s"}
-                      {selected.is_builtin ? " · built-in" : " · custom"}
-                    </p>
-                  </div>
+                  <h2>{selected.name}</h2>
                   <HelpButton
                     topic="note-types"
                     hint="Fields hold content; templates create the card types; options store LaTeX settings."
                     subject="note types"
                   />
                 </header>
-                <div className={styles.tabs} role="tablist" aria-label="Note type editor">
-                  {(
-                    [
-                      ["fields", "Fields"],
-                      ["templates", "Templates"],
-                      ["options", "Options"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      className={tab === value ? styles.tabActive : styles.tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === value}
-                      onClick={() => setTab(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className={styles.tabsBar}>
+                  <div
+                    className={styles.tabs}
+                    role="tablist"
+                    aria-label="Note type editor"
+                  >
+                    {(
+                      [
+                        ["fields", "Fields"],
+                        ["templates", "Templates"],
+                        ["options", "Options"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        className={tab === value ? styles.tabActive : styles.tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === value}
+                        onClick={() => setTab(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className={styles.editorMeta}>
+                    {KIND_LABELS[selected.kind] ?? selected.kind} ·{" "}
+                    {selected.note_count} note
+                    {selected.note_count === 1 ? "" : "s"}
+                    {selected.is_builtin ? " · built-in" : " · custom"}
+                  </span>
                 </div>
                 <div className={styles.editorHost}>
                   {tab === "fields" ? (
@@ -396,5 +438,19 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M4 7h16M4 12h16M4 17h16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }

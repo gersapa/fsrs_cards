@@ -173,6 +173,7 @@ class NoteTypeTemplateEditSchema(BaseModel):
     answer: str | None = Field(default=None, max_length=10000)
     requires_field: str | None = Field(default=None, max_length=50)
     answer_mode: Literal["typed"] | None = None
+    css: str | None = Field(default=None, max_length=20000)
 
 
 class NoteTypeTemplatesUpdateSchema(BaseModel):

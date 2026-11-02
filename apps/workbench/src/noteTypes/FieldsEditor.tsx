@@ -1,5 +1,6 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
-import { useEffect, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
 import { fieldDescription } from "./preview";
@@ -16,6 +17,18 @@ interface FieldDraft {
   collapsed: boolean;
   excludeFromSearch: boolean;
 }
+
+// Default share of the width given to the field list, matching the reference
+// proportion; the splitter lets the user change it while the window is open.
+const DEFAULT_SPLIT = 38;
+
+const FONT_CHOICES = [
+  "Segoe UI",
+  "Arial",
+  "Consolas",
+  "Times New Roman",
+  "Georgia",
+];
 
 function draftsFrom(noteType: NoteTypeOut): FieldDraft[] {
   return noteType.fields.map((field) => ({
@@ -50,7 +63,6 @@ export function FieldsEditor({
   noteType,
   onSaved,
   onClose,
-  onFocusField,
   showClose = true,
 }: {
   noteType: NoteTypeOut;
@@ -59,7 +71,6 @@ export function FieldsEditor({
     changes: FieldSaveChanges,
   ) => Promise<void> | void;
   onClose?: () => void;
-  onFocusField?: (name: string) => void;
   showClose?: boolean;
 }) {
   const { client } = useServices();
@@ -73,7 +84,17 @@ export function FieldsEditor({
     value: string;
   } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [reposition, setReposition] = useState(false);
+  const [organize, setOrganize] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const [split, setSplit] = useState(DEFAULT_SPLIT);
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const splitDragRef = useRef<{
+    startX: number;
+    origin: number;
+    width: number;
+  } | null>(null);
 
   useEffect(() => {
     setDrafts(draftsFrom(noteType));
@@ -81,16 +102,29 @@ export function FieldsEditor({
     setIndex(0);
     setPrompt(null);
     setConfirmDelete(false);
-    setReposition(false);
+    setOrganize(false);
+    setMenuOpen(false);
+    setSplit(DEFAULT_SPLIT);
+    setDragFrom(null);
+    setDragOver(null);
     setError(null);
   }, [noteType]);
 
   const selected = drafts[index];
+  // The note type owns one typography for every field; the menu edits them all
+  // together and the first field carries the displayed value.
+  const noteFontName = drafts[0]?.fontName ?? "Segoe UI";
+  const noteFontSize = drafts[0]?.fontSize ?? 13;
 
   function update(position: number, patch: Partial<FieldDraft>) {
     setDrafts((current) =>
       current.map((draft, at) => (at === position ? { ...draft, ...patch } : draft)),
     );
+  }
+
+  function applyFont(patch: { fontName?: string; fontSize?: number }) {
+    setDrafts((current) => current.map((draft) => ({ ...draft, ...patch })));
+    setError(null);
   }
 
   function submitPrompt() {
@@ -108,8 +142,8 @@ export function FieldsEditor({
           originalName: null,
           name: value,
           description: "",
-          fontName: "Segoe UI",
-          fontSize: 13,
+          fontName: noteFontName,
+          fontSize: noteFontSize,
           htmlEditor: false,
           rtl: false,
           collapsed: false,
@@ -138,29 +172,74 @@ export function FieldsEditor({
       setSortIndex(Math.max(0, drafts.length - 2));
     }
     setConfirmDelete(false);
-    setReposition(false);
     setError(null);
   }
 
-  function move(delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= drafts.length) {
+  function reorder(from: number, to: number) {
+    if (from === to || from < 0 || to < 0 || to >= drafts.length) {
       return;
     }
-    setDrafts((current) => {
-      const next = [...current];
-      const [item] = next.splice(index, 1);
-      if (item) {
-        next.splice(target, 0, item);
-      }
-      return next;
-    });
-    if (sortIndex === index) {
-      setSortIndex(target);
-    } else if (sortIndex === target) {
-      setSortIndex(index);
+    const next = [...drafts];
+    const [item] = next.splice(from, 1);
+    if (!item) {
+      return;
     }
-    setIndex(target);
+    next.splice(to, 0, item);
+    setDrafts(next);
+    // Keep "sort by this field" attached to the same field after the move.
+    const sortDraft = drafts[sortIndex];
+    if (sortDraft) {
+      setSortIndex(Math.max(0, next.indexOf(sortDraft)));
+    }
+    setIndex(to);
+    setConfirmDelete(false);
+    setPrompt(null);
+  }
+
+  function endDrag() {
+    setDragFrom(null);
+    setDragOver(null);
+  }
+
+  function beginSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    splitDragRef.current = {
+      startX: event.clientX,
+      origin: split,
+      width: splitRef.current?.clientWidth ?? 0,
+    };
+  }
+
+  function moveSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = splitDragRef.current;
+    if (!drag || drag.width === 0) {
+      return;
+    }
+    const next = drag.origin + ((event.clientX - drag.startX) / drag.width) * 100;
+    setSplit(Math.min(75, Math.max(20, next)));
+  }
+
+  function endSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!splitDragRef.current) {
+      return;
+    }
+    splitDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function keySplit(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
+    event.preventDefault();
+    const delta = event.key === "ArrowLeft" ? -4 : 4;
+    setSplit((current) => Math.min(75, Math.max(20, current + delta)));
   }
 
   async function save() {
@@ -221,82 +300,248 @@ export function FieldsEditor({
   return (
     <div className={styles.editor}>
       <div className={styles.body}>
-        <div className={styles.split}>
-          <ul className={styles.list} aria-label="Fields">
-            {drafts.map((draft, at) => (
-              <li key={`${draft.originalName ?? "new"}-${at}`}>
+        <div
+          className={styles.fieldsSplit}
+          ref={splitRef}
+          style={{ "--fields-split": `${split}%` } as CSSProperties}
+        >
+          <div className={styles.fieldsLeft}>
+            <div className={styles.sectionHeader}>
+              <div className={styles.menuWrap}>
                 <button
-                  className={at === index ? styles.rowActive : styles.row}
+                  className={styles.moreButton}
                   type="button"
-                  aria-current={at === index}
-                  onClick={() => {
-                    setIndex(at);
-                    setConfirmDelete(false);
-                    setPrompt(null);
+                  aria-label="Field menu"
+                  title="Field menu"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((current) => !current)}
+                >
+                  <MenuIcon />
+                </button>
+                {menuOpen ? (
+                  <div
+                    className={`${styles.menu} ${styles.menuLeft} ${styles.menuWide}`}
+                    role="menu"
+                    aria-label="Field menu"
+                  >
+                    <button
+                      className={styles.menuItem}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={organize}
+                      onClick={() => {
+                        setOrganize((current) => !current);
+                        setMenuOpen(false);
+                      }}
+                    >
+                      <span className={styles.menuCheck}>{organize ? "✓" : ""}</span>
+                      Organize fields
+                      <span className={styles.menuValue}>
+                        {organize ? "Yes" : "No"}
+                      </span>
+                    </button>
+                    <div className={styles.menuSeparator} role="separator" />
+                    <div className={styles.menuSection} role="presentation">
+                      Note type styling
+                    </div>
+                    <label className={styles.menuField}>
+                      <span>Font</span>
+                      <select
+                        value={noteFontName}
+                        onChange={(event) => applyFont({ fontName: event.target.value })}
+                      >
+                        {FONT_CHOICES.includes(noteFontName) ? null : (
+                          <option value={noteFontName}>{noteFontName}</option>
+                        )}
+                        {FONT_CHOICES.map((font) => (
+                          <option key={font} value={font}>
+                            {font}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={styles.menuField}>
+                      <span>Size</span>
+                      <input
+                        type="number"
+                        min={6}
+                        max={72}
+                        value={noteFontSize}
+                        onChange={(event) =>
+                          applyFont({
+                            fontSize: Number(event.target.value) || noteFontSize,
+                          })
+                        }
+                      />
+                    </label>
+                    <p className={styles.menuHint}>
+                      Applies to every field in this note type and overrides the app
+                      theme while editing notes.
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+              <h3 className={styles.paneTitle}>
+                {noteType.name}&rsquo;s field list
+              </h3>
+              <span className={styles.sectionMeta}>
+                {organize
+                  ? "Drag a field to reorder it."
+                  : `${drafts.length} field${drafts.length === 1 ? "" : "s"}`}
+              </span>
+            </div>
+            <div className={styles.listBox}>
+            <ul className={styles.list} aria-label="Fields">
+              {drafts.map((draft, at) => (
+                <li
+                  key={`${draft.originalName ?? "new"}-${at}`}
+                  className={
+                    dragOver === at && dragFrom !== null
+                      ? styles.dropTarget
+                      : undefined
+                  }
+                  draggable={organize}
+                  onDragStart={(event) => {
+                    if (!organize) {
+                      event.preventDefault();
+                      return;
+                    }
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", String(at));
+                    setDragFrom(at);
                   }}
+                  onDragOver={(event) => {
+                    if (dragFrom === null) {
+                      return;
+                    }
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    setDragOver(at);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (dragFrom !== null) {
+                      reorder(dragFrom, at);
+                    }
+                    endDrag();
+                  }}
+                  onDragEnd={endDrag}
                 >
-                  <span className={styles.ordinal}>{at + 1}:</span>
-                  <span>{draft.name || "(unnamed)"}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className={styles.buttons}>
-            <button
-              className={styles.secondary}
-              type="button"
-              onClick={() => {
-                setConfirmDelete(false);
-                setPrompt({ kind: "add", value: "" });
-              }}
-            >
-              Add
-            </button>
-            <button
-              className={styles.secondary}
-              type="button"
-              disabled={drafts.length <= 1 || busy}
-              onClick={deleteSelected}
-            >
-              {confirmDelete ? "Confirm delete" : "Delete"}
-            </button>
-            <button
-              className={styles.secondary}
-              type="button"
-              disabled={!selected}
-              onClick={() => {
-                setConfirmDelete(false);
-                setPrompt({ kind: "rename", value: selected?.name ?? "" });
-              }}
-            >
-              Rename
-            </button>
-            <button
-              className={styles.secondary}
-              type="button"
-              aria-pressed={reposition}
-              onClick={() => setReposition((current) => !current)}
-            >
-              Reposition
-            </button>
-            {reposition ? (
+                  <button
+                    className={at === index ? styles.rowActive : styles.row}
+                    type="button"
+                    aria-current={at === index}
+                    onClick={() => {
+                      setIndex(at);
+                      setConfirmDelete(false);
+                      setPrompt(null);
+                    }}
+                  >
+                    {organize ? (
+                      <span className={styles.dragHandle} aria-hidden="true">
+                        ⋮⋮
+                      </span>
+                    ) : null}
+                    <span className={styles.ordinal}>{at + 1}:</span>
+                    <span>{draft.name || "(unnamed)"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            </div>
+          </div>
+
+          <div
+            className={styles.fieldsSplitter}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize field options"
+            aria-valuemin={20}
+            aria-valuemax={75}
+            aria-valuenow={Math.round(split)}
+            tabIndex={0}
+            onPointerDown={beginSplitDrag}
+            onPointerMove={moveSplitDrag}
+            onPointerUp={endSplitDrag}
+            onPointerCancel={endSplitDrag}
+            onKeyDown={keySplit}
+          />
+
+          <div className={styles.fieldsRight}>
+            {selected ? (
               <>
-                <button
-                  className={styles.secondary}
-                  type="button"
-                  disabled={index === 0}
-                  onClick={() => move(-1)}
-                >
-                  ↑ Move up
-                </button>
-                <button
-                  className={styles.secondary}
-                  type="button"
-                  disabled={index >= drafts.length - 1}
-                  onClick={() => move(1)}
-                >
-                  ↓ Move down
-                </button>
+                <h3 className={`${styles.paneTitle} ${styles.settingsHeader}`}>
+                  {selected.name || "(unnamed)"} field settings
+                </h3>
+                <fieldset className={styles.optionSet}>
+                  <legend>Description</legend>
+                  <textarea
+                    className={styles.descriptionInput}
+                    rows={3}
+                    aria-label="Description"
+                    value={selected.description}
+                    placeholder={fieldDescription(selected.name)}
+                    onChange={(event) =>
+                      update(index, { description: event.target.value })
+                    }
+                  />
+                </fieldset>
+                <fieldset className={styles.optionSet}>
+                  <legend>Options</legend>
+                  <label className={styles.optionLine}>
+                    <input
+                      type="checkbox"
+                      checked={sortIndex === index}
+                      onChange={(event) =>
+                        setSortIndex(event.target.checked ? index : 0)
+                      }
+                    />
+                    <span>Sort by this field in browser</span>
+                  </label>
+                  <label className={styles.optionLine}>
+                    <input
+                      type="checkbox"
+                      checked={selected.rtl}
+                      onChange={(event) =>
+                        update(index, { rtl: event.target.checked })
+                      }
+                    />
+                    <span>Reverse text direction (RTL)</span>
+                  </label>
+                  <label className={styles.optionLine}>
+                    <input
+                      type="checkbox"
+                      checked={selected.htmlEditor}
+                      onChange={(event) =>
+                        update(index, { htmlEditor: event.target.checked })
+                      }
+                    />
+                    <span>Use HTML editor by default</span>
+                  </label>
+                  <label className={styles.optionLine}>
+                    <input
+                      type="checkbox"
+                      checked={selected.collapsed}
+                      onChange={(event) =>
+                        update(index, { collapsed: event.target.checked })
+                      }
+                    />
+                    <span>Collapse by default</span>
+                  </label>
+                  <label className={styles.optionLine}>
+                    <input
+                      type="checkbox"
+                      checked={selected.excludeFromSearch}
+                      onChange={(event) =>
+                        update(index, {
+                          excludeFromSearch: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Exclude from unqualified searches (slower)</span>
+                  </label>
+                </fieldset>
               </>
             ) : null}
           </div>
@@ -343,114 +588,11 @@ export function FieldsEditor({
           </p>
         ) : null}
 
-        {selected ? (
-          <div className={styles.detail}>
-            <label className={styles.field}>
-              <span>Description</span>
-              <input
-                value={selected.description}
-                placeholder={fieldDescription(selected.name)}
-                onChange={(event) =>
-                  update(index, { description: event.target.value })
-                }
-              />
-            </label>
-            <div className={styles.fontRow}>
-              <label className={styles.field}>
-                <span>Editing Font</span>
-                <select
-                  value={selected.fontName}
-                  onChange={(event) =>
-                    update(index, { fontName: event.target.value })
-                  }
-                >
-                  {[
-                    "Segoe UI",
-                    "Arial",
-                    "Consolas",
-                    "Times New Roman",
-                    "Georgia",
-                  ].map((font) => (
-                    <option key={font} value={font}>
-                      {font}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={styles.field}>
-                <span>Size</span>
-                <input
-                  type="number"
-                  min={6}
-                  max={72}
-                  value={selected.fontSize}
-                  onChange={(event) =>
-                    update(index, {
-                      fontSize: Number(event.target.value) || 13,
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <fieldset className={styles.optionSet}>
-              <legend>Options</legend>
-              <label className={styles.optionLine}>
-                <input
-                  type="radio"
-                  name={`sort-field-${noteType.note_type_id}`}
-                  checked={sortIndex === index}
-                  onChange={() => setSortIndex(index)}
-                />{" "}
-                Sort by this field in browser
-              </label>
-              <label className={styles.optionLine}>
-                <input
-                  type="checkbox"
-                  checked={selected.rtl}
-                  onChange={(event) =>
-                    update(index, { rtl: event.target.checked })
-                  }
-                />{" "}
-                Reverse text direction (RTL)
-              </label>
-              <label className={styles.optionLine}>
-                <input
-                  type="checkbox"
-                  checked={selected.htmlEditor}
-                  onChange={(event) =>
-                    update(index, { htmlEditor: event.target.checked })
-                  }
-                />{" "}
-                Use HTML editor by default
-              </label>
-              <label className={styles.optionLine}>
-                <input
-                  type="checkbox"
-                  checked={selected.collapsed}
-                  onChange={(event) =>
-                    update(index, { collapsed: event.target.checked })
-                  }
-                />{" "}
-                Collapse by default
-              </label>
-              <label className={styles.optionLine}>
-                <input
-                  type="checkbox"
-                  checked={selected.excludeFromSearch}
-                  onChange={(event) =>
-                    update(index, { excludeFromSearch: event.target.checked })
-                  }
-                />{" "}
-                Exclude from unqualified searches (slower)
-              </label>
-            </fieldset>
-            <p className={styles.note}>
-              Editing a built-in note type copies it into your profile the first
-              time, and your notes move with the copy. Renamed fields keep their
-              content and update the templates.
-            </p>
-          </div>
-        ) : null}
+        <p className={styles.note}>
+          Editing a built-in note type copies it into your profile the first time,
+          and your notes move with the copy. Renamed fields keep their content and
+          update the templates.
+        </p>
 
         {error ? (
           <p className={styles.error} role="alert">
@@ -460,26 +602,59 @@ export function FieldsEditor({
       </div>
 
       <div className={styles.footer}>
+        <button
+          className={styles.secondary}
+          type="button"
+          onClick={() => {
+            setConfirmDelete(false);
+            setPrompt({ kind: "add", value: "" });
+          }}
+        >
+          Add
+        </button>
+        <button
+          className={styles.secondary}
+          type="button"
+          disabled={drafts.length <= 1 || busy}
+          onClick={deleteSelected}
+        >
+          {confirmDelete ? "Confirm delete" : "Delete"}
+        </button>
+        <button
+          className={styles.secondary}
+          type="button"
+          disabled={!selected}
+          onClick={() => {
+            setConfirmDelete(false);
+            setPrompt({ kind: "rename", value: selected?.name ?? "" });
+          }}
+        >
+          Rename
+        </button>
         <span className={styles.spacer} />
-        {onFocusField ? (
-          <button
-            className={styles.secondary}
-            type="button"
-            disabled={!selected}
-            onClick={() => selected && onFocusField(selected.name)}
-          >
-            Focus field
-          </button>
-        ) : null}
         <button className={styles.primary} type="button" disabled={busy} onClick={() => void save()}>
           {busy ? "Saving…" : "Save"}
         </button>
         {showClose && onClose ? (
           <button className={styles.secondary} type="button" onClick={onClose}>
-            Close
+            Cancel
           </button>
         ) : null}
       </div>
     </div>
+  );
+}
+
+function MenuIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M4 7h16M4 12h16M4 17h16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }

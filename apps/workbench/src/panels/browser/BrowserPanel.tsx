@@ -364,13 +364,15 @@ export function BrowserPanel({ instance }: PanelProps) {
           </label>
         </fieldset>
 
-        <button className={styles.primary} type="submit" disabled={busy}>
-          {busy
-            ? "Starting…"
-            : mode === "filtered"
-              ? "Start filtered session"
-              : "Start normal session"}
-        </button>
+        <div className={styles.actions}>
+          <button className={styles.primary} type="submit" disabled={busy}>
+            {busy
+              ? "Starting…"
+              : mode === "filtered"
+                ? "Start filtered session"
+                : "Start normal session"}
+          </button>
+        </div>
       </form>
     </section>
   );

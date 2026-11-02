@@ -43,6 +43,11 @@
   min-height: 0;
 }
 
+/* Scoping root for the card type's own CSS (ADR 0040). */
+.cardScope {
+  isolation: isolate;
+}
+
 .card {
   position: relative;
   display: flex;
@@ -60,6 +65,16 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+/* The no-session card centers its message; the footer carries Start a session. */
+.emptyBody {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
 }
 
 /* Show answer (front) and the four ratings (back) close the card at its

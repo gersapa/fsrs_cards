@@ -11,7 +11,7 @@ test("the note types activity edits fields, templates, and options", async ({ pa
   await expect(panel).toBeVisible();
 
   await panel.getByRole("button", { name: /Multiple Choice/ }).click();
-  await expect(panel.getByRole("heading", { name: "Multiple Choice" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Multiple Choice", exact: true })).toBeVisible();
 
   await panel.getByRole("tab", { name: "Options" }).click();
   await panel.getByLabel("LaTeX header").fill("\begin{document}");
@@ -26,13 +26,15 @@ test("the note types activity edits fields, templates, and options", async ({ pa
     panel.getByRole("textbox", { name: "Front template" }),
   ).toHaveValue("{{prompt}}");
 
-  await panel.getByRole("button", { name: "New…" }).click();
+  await panel.getByRole("button", { name: "Note type menu" }).click();
+  await panel.getByRole("menuitem", { name: "New…" }).click();
   const prompt = panel.getByRole("dialog", { name: "New note type" });
   await prompt.getByRole("textbox", { name: "Note type name" }).fill(`Panel ${suffix}`);
   await prompt.getByRole("button", { name: "Add", exact: true }).click();
   await expect(panel.getByRole("button", { name: new RegExp(`Panel ${suffix}`) })).toBeVisible();
 
-  await panel.getByRole("button", { name: "Rename…" }).click();
+  await panel.getByRole("button", { name: "Note type menu" }).click();
+  await panel.getByRole("menuitem", { name: "Rename…" }).click();
   const rename = panel.getByRole("dialog", { name: "Rename note type" });
   await rename.getByRole("textbox", { name: "Note type name" }).fill(`Panel renamed ${suffix}`);
   await rename.getByRole("button", { name: "Rename", exact: true }).click();
@@ -40,8 +42,9 @@ test("the note types activity edits fields, templates, and options", async ({ pa
     panel.getByRole("button", { name: new RegExp(`Panel renamed ${suffix}`) }),
   ).toBeVisible();
 
-  await panel.getByRole("button", { name: "Delete", exact: true }).click();
-  await panel.getByRole("button", { name: "Confirm delete" }).click();
+  await panel.getByRole("button", { name: "Note type menu" }).click();
+  await panel.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await panel.getByRole("menuitem", { name: "Confirm delete" }).click();
   await expect(
     panel.getByRole("button", { name: new RegExp(`Panel renamed ${suffix}`) }),
   ).toHaveCount(0);

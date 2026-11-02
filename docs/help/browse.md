@@ -54,8 +54,10 @@ name.
 - **Today** has Due, Added, Edited, Studied, and Overdue.
 - **Flags** lists the seven colors plus No flag.
 - **Card State** lists New, Learning, Review, Suspended, and Buried.
-- **Decks**, **Note Types**, and **Tags** list the library's own values; tags include
-  their note counts.
+- **Decks**, **Note Types**, and **Tags** list the library's own values. Decks and tags
+  are trees: `Parent::Child` names indent under their parent, the arrow collapses a
+  branch, and choosing a parent includes its descendants. Tag rows show how many notes
+  carry that tag and everything below it. Hairlines separate the sidebar sections.
 
 ## Columns, sorting, and selection
 
@@ -74,12 +76,14 @@ its note into the card editor pane.
 ## The card editor pane
 
 The browser embeds the same editor as the Notes window. It opens below the table at 60% of
-the available height and always stretches to the full width of the table area. **Dock right** moves it beside the table
-(border drag changes its width); **Dock bottom** returns it below (border drag changes its
-height). **Hide** collapses it and **Show editor** reopens it. The selected row's note loads
-automatically; **New note** starts a fresh note. **Detach** opens the note in its own Notes
-pane beside the browser, which can then be detached into a separate window from the
-workspace controls.
+the available height and always stretches to the full width of the table area. Its own top
+bar carries the compact **Note | Card | Deck | New** controls, the preview swap icon, and
+**Editor / Dock right / Dock bottom / Hide** at the right. **Dock right** moves it beside
+the table (border drag changes its width); **Dock bottom** returns it below (border drag
+changes its height). The selected row's note loads automatically; **New** starts a fresh
+note, and **Open** picks another. The formatting tools hide behind the grab bar above the
+first field until you hover or focus it. To return after hiding, choose a row and use
+**Edit** in the selection bar.
 
 When docked right, the fields stay on top and the **Front of the Card** / **Back of the
 Card** preview moves below them, with a draggable horizontal separator. Docked at the

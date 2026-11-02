@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useServices } from "./PanelServicesContext";
-import { deckPathLabel } from "./deckPath";
+import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
 import {
   buildDeckTree,
   canMoveDeck,
@@ -402,7 +402,7 @@ export function DeckTree({
 
   function renameDeck(deck: DeckOut) {
     setRenameTarget(deck);
-    setRenameValue(deck.name);
+    setRenameValue(deckPathLabel(deck, deckById));
     setActionError(null);
   }
 
@@ -416,29 +416,62 @@ export function DeckTree({
       return;
     }
     const name = renameValue.trim();
-    if (!name || name === renameTarget.name) {
+    if (!name) {
       closeRename();
       return;
     }
-    if (name.includes("::")) {
-      setActionError(
-        "Deck names are one segment; use the New deck field for full paths.",
-      );
+    const parts = parseDeckPath(name);
+    if (!parts) {
+      setActionError("Use Name::Subdeck for a nested deck path.");
       return;
     }
     const target = renameTarget;
-    void client
-      .updateDeck(target.deck_id, { name })
-      .then(() => {
-        setActionError(null);
+    const leaf = parts[parts.length - 1] as string;
+    if (parts.length === 1 && leaf === target.name) {
+      closeRename();
+      return;
+    }
+    setActionError(null);
+    void (async () => {
+      try {
+        if (parts.length === 1) {
+          await client.updateDeck(target.deck_id, { name: leaf });
+        } else {
+          // A full path re-parents the deck under the named ancestors, creating
+          // any that are missing, and uses the last segment as its new name.
+          const deckList = await client.listDecks();
+          const { deckId: parentId } = await createDeckPath(
+            client,
+            parts.slice(0, -1),
+            target.preset_id,
+            deckList,
+          );
+          const byId = new Map(deckList.map((deck) => [deck.deck_id, deck]));
+          let cursor: DeckOut | undefined = byId.get(parentId);
+          while (cursor) {
+            if (cursor.deck_id === target.deck_id) {
+              throw new Error(
+                "A deck cannot be moved into one of its own subdecks.",
+              );
+            }
+            cursor =
+              cursor.parent_id === null ? undefined : byId.get(cursor.parent_id);
+          }
+          const position = deckList.filter(
+            (deck) => deck.parent_id === parentId,
+          ).length;
+          await client.moveDeck(target.deck_id, { parent_id: parentId, position });
+          setExpanded((current) => new Set(current).add(parentId));
+          await client.updateDeck(target.deck_id, { name: leaf });
+        }
         closeRename();
         events.emit("decks.changed", {});
-      })
-      .catch((caught: unknown) =>
+      } catch (caught: unknown) {
         setActionError(
           caught instanceof Error ? caught.message : "Could not rename the deck.",
-        ),
-      );
+        );
+      }
+    })();
   }
 
   function exportDeck(deck: DeckOut) {
@@ -636,6 +669,10 @@ export function DeckTree({
                   autoFocus
                 />
               </label>
+              <p className={styles.hint}>
+                Use Parent::Child to move the deck under a nested path; missing
+                ancestors are created.
+              </p>
               <div className={styles.modalActions}>
                 <button type="button" onClick={closeRename}>
                   Cancel

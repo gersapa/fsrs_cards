@@ -1048,7 +1048,6 @@ export function Workbench({
         ) : null}
         <div className={styles.dock}>
           <div className={styles.dockBar}>
-            <span className={styles.dockBarTitle}>Workspace</span>
             <span className={styles.spacer} />
             <div
               className={styles.dockControls}

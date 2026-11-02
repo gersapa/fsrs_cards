@@ -55,15 +55,21 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `createPanelInstance` returns a typed instance with a stable ID; multiple instances of a
   type are first-class.
 - Activities: Home, Library, Browse, Decks, Note types, Review, Statistics, Planner. The
-  Note types activity opens the `note-types` panel: a filterable note-type list
-  (New/Rename/Delete) beside Fields/Templates/Options tabs, sharing `src/noteTypes/`
-  editors with the Notes panel dialogs. The Browse activity opens the `browse` panel.
+  Note types activity opens the `note-types` panel: a filterable note-type list with a
+  ☰ menu holding New…/Rename…/Delete beside Fields/Templates/Options tabs (the selected
+  type's kind/note-count summary sits at the tab bar's right in the theme's blue), sharing
+  `src/noteTypes/` editors with the Notes panel dialogs. The Browse activity opens the
+  `browse` panel.
 - **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
   `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
   `due:`, `prop:` comparisons, `-` negation, `or`, parentheses, and `*`/`_` wildcards.
   The left filter sidebar mirrors the grammar with Today, Flags, Card State, Decks, Note
-  Types, and Tags sections plus browser-local saved searches; clicking a filter replaces
+  Types, and Tags sections plus browser-local saved searches, separated by hairlines.
+  Decks and Tags render as collapsible trees: paths and tags split on `::` indent one
+  level per segment, each parent row toggles its children, deck rows use segment names,
+  and tag rows show subtree note counts. Clicking a parent `deck:`/`tag:` filter includes
+  its descendants. Clicking a filter replaces
   the query, Ctrl-click appends AND, Shift-click appends a parenthesized OR, and
   Alt-click appends the negation, and the sidebar's Filter box narrows the lists. Rows
   carry a flag, suspended, or marked accent in that precedence. The table sorts
@@ -73,10 +79,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Double-click or Enter loads the row into the embedded **card editor** pane (ADR 0039):
   the shared `noteEditor/NoteEditor`, mounted through `panels/browse/BrowserEditCard.tsx`,
   starts open at 60% docked at the bottom and can be docked right (fields above a stacked
-  Front/Back preview with a horizontal divider), resized by its border, collapsed, or
-  detached into its own Notes split pane through `editor.detachRequested`. Visible
-  columns, saved searches, and the pane's open/dock/size geometry persist in this browser
-  profile under `fsrs-cards.browse.*`.
+  Front/Back preview with a horizontal divider) or resized by its border. There is no
+  separate "Card editor" header row: the editor's own top bar carries the single-line
+  `Note | Card | Deck | New` controls (labels shortened only in this embedded editor),
+  the preview swap, and the host controls **Editor**, **Dock right/bottom**, and
+  **Hide** on the right. The browser editor's formatting tools collapse to a rounded grab
+  bar above the first field and slide open on hover or keyboard focus; preview face titles
+  and field titles render slightly smaller here. The bottom pager (Previous/Next) only
+  appears when the library exceeds the 100-row page. Visible columns, saved searches, and
+  the pane's open/dock/size geometry persist in this browser profile under
+  `fsrs-cards.browse.*`; the split/preview toggle is host-owned while embedded.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Panels never import another panel, the registry, Dockview, or Tauri APIs. An
   architecture test enforces this.
@@ -117,24 +129,42 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   the two-area view and editor-only. Field editors start one line tall and auto-grow with
   their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
   with the type-settings gear and
-  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field. Fields… opens the editable Fields window:
-  the numbered field list with working Add, Delete (two-step confirm), Rename, and
-  Reposition (Move up / Move down), plus the selected field's description, editing font
-  and size, sort-field radio, and the RTL, HTML-editor, collapse, and search-exclusion
-  options; Save persists the whole list. Renaming or deleting a field migrates note
+  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field.
+  Fields… opens a floating **Fields for {note type}** window that moves by its title bar,
+  resizes from its corner, and detaches into its own window. It is split by a draggable
+  divider (default 38% left): the left half holds the ☰ menu, the note type's field list
+  with the field count, and the selected row; the right half shows **{FIELD} FIELD
+  SETTINGS** with a fixed three-line Description box and a bordered Options box whose
+  checkbox rows sit one per line. The ☰ menu toggles **Organize fields** (drag rows to
+  reorder) and sets one note-type Font and Size applied to every field. Add, Delete
+  (two-step confirm), and Rename sit on the footer's left with Save and Cancel on the
+  right; Save persists the whole list. Renaming or deleting a field migrates note
   values and template references, and editing a built-in type materializes a user-owned
-  copy (ADR 0032). Cards… opens the editable **Card types for {note type}** window: a
-  Template selector, an Options ▾ menu (Add Card Type…, Rename Card Type…, Remove Card
-  Type…, Reposition Card Type…), Front/Back template textareas with Insert field, an
-  informational Styling tab, a live Front/Back preview, the Generate-when field and typed
-  answer option, and saved-card delete actions. Save persists the complete template list;
+  copy (ADR 0032). Cards… opens the floating **Card types for {note type}** window, which
+  moves when its title bar is dragged and resizes from its bottom-right corner, and whose
+  two halves are headed **Template** and **Preview**. The Template half has a
+  three-line options menu and the preview swap at the left of its tab strip, Front / Back /
+  Styling tabs, and a field box plus a small insert (+) button at its right; the Styling tab
+  edits the selected card type's own CSS (stored as `render.css`, ADR 0040), applied to the
+  preview and to the Review card with every selector scoped under the card. The Preview
+  half has Front / Back tabs and a ⋯ preview-options menu at its right. The bottom row
+  holds the Card type selector, Generate box, and Yes/No Type-the-answer toggle on the
+  left, with Save and Cancel on the right. The three-line menu offers Restore to Default,
+  Add Card Type…, Rename Card Type…, Remove Card Type…, Reposition Card Type…, the disabled
+  Deck Override…(off), Copy Info to Clipboard, and the disabled Browser Appearance…. The
+  insert button appends the selected field's token to the active template tab. The split
+  halves are draggable; the swap icon cycles Both / Preview only / Template only, and the
+  preview menu toggles Fill Empty Fields, Night Mode, and Add Mobile Class. The same editor
+  backs the Note Types panel. Save persists the complete template list;
   adding a card type creates its cards for existing notes and removing one soft-deletes
   them (ADR 0033). Neither edits
   note-type fields or templates; ADR 0004 defers that. Fields are
   plain text, so rich-text formatting is not offered. Retention and Priority apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
-  `Parent::Child::Leaf` paths and creates missing ancestors. New notes require a deck; the
+  `Parent::Child::Leaf` paths and creates missing ancestors; the deck rename dialog accepts
+  a full path too, moving the deck under the created/resolved ancestors with the last
+  segment as its name, and rejects moves into its own subdecks. New notes require a deck; the
   tree's Top level cannot hold notes. Tag names may contain `::`; the store normalizes them
   to lowercase, and a hierarchical tag tree is future work.
 
@@ -160,7 +190,11 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - **Review layout:** the panel fills its dock area; the card stretches to the remaining
   width and height, and its answer controls are pinned to the card's bottom edge: **Show
   answer** (sized to its label, centered) closes the front and the four rating buttons
-  close the back. Space or Enter also reveals the answer from anywhere on the question
+  close the back. The card applies its template's CSS (`content.css`, ADR 0040) inside a
+  scope class so it cannot alter the workbench. With no active session the same card and
+  bottom bar are shown empty, with
+  a centered message and the centered **Start a session** button where Show answer sits.
+  Space or Enter also reveals the answer from anywhere on the question
   side except text inputs, dialogs, and menus. Preview and card
   history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed

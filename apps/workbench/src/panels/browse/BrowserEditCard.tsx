@@ -10,10 +10,25 @@ import { NoteEditor } from "../../noteEditor/NoteEditor";
 export function BrowserEditCard({
   noteId,
   previewPosition = "side",
+  paneMode,
+  onPaneModeToggle,
+  hidePaneToggle = false,
+  browserControls,
 }: {
   noteId: string | null;
   /** Docked right stacks fields above the front/back preview. */
   previewPosition?: "side" | "bottom";
+  /** The browser pager owns the split/preview toggle for this editor. */
+  paneMode?: "split" | "editor";
+  onPaneModeToggle?: () => void;
+  hidePaneToggle?: boolean;
+  browserControls?: {
+    open: boolean;
+    dock: "bottom" | "right";
+    onToggleOpen: () => void;
+    onToggleDock: () => void;
+    onHide: () => void;
+  };
 }) {
   return (
     <NoteEditor
@@ -21,6 +36,10 @@ export function BrowserEditCard({
       noteId={noteId}
       embedded
       previewPosition={previewPosition}
+      paneMode={paneMode}
+      onPaneModeToggle={onPaneModeToggle}
+      hidePaneToggle={hidePaneToggle}
+      browserControls={browserControls}
     />
   );
 }

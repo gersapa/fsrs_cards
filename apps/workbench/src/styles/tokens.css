@@ -42,6 +42,10 @@
   --shadow-overlay: 0 12px 40px rgb(0 0 0 / 45%);
   --scrim: rgb(0 0 0 / 45%);
   --z-command-palette: 100;
+
+  /* Card-preview Night Mode stays dark in both app themes. */
+  --preview-night-bg: #101010;
+  --preview-night-text: #e6e6e6;
 }
 
 :root[data-theme="light"] {

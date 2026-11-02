@@ -67,6 +67,7 @@ def build_card_content(
             question=question,
             answer=answer,
             kind="cloze",
+            css=str(template.render.get("css", "")),
         )
 
     question = render_template(
@@ -101,4 +102,5 @@ def build_card_content(
         options=option_content,
         kind=kind,
         answer_mode=str(answer_mode) if answer_mode else None,
+        css=str(template.render.get("css", "")),
     )

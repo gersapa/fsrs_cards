@@ -70,7 +70,8 @@ test("the browse panel lists, searches, and filters cards", async ({ page }) => 
   await expect(browse.getByTestId("browse-editor-resizer")).toBeVisible();
   await browse.getByRole("button", { name: "Hide card editor" }).click();
   await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
-  await browse.getByRole("button", { name: "Show editor" }).click();
+  // Edit in the selection bar brings the editor back; its controls sit on its top bar.
+  await browse.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
   await browse.getByRole("button", { name: "Dock right" }).click();
   await expect(browse.getByRole("button", { name: "Dock bottom" })).toBeVisible();
@@ -111,27 +112,19 @@ test("the browse panel lists, searches, and filters cards", async ({ page }) => 
   // Ctrl appends AND, Shift appends OR, and Alt negates, as in Anki.
   await browse.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(search).toHaveValue("");
-  await browse
+  const filters = browse.getByLabel("Browse filters");
+  await filters
     .getByRole("button", { name: "New", exact: true })
     .click({ modifiers: ["Control"] });
   await expect(search).toHaveValue("is:new");
-  await browse
+  await filters
     .getByRole("button", { name: "Review", exact: true })
     .click({ modifiers: ["Shift"] });
   await expect(search).toHaveValue("(is:new or is:review)");
-  await browse
+  await filters
     .getByRole("button", { name: "Learning", exact: true })
     .click({ modifiers: ["Alt"] });
   await expect(search).toHaveValue("(is:new or is:review) -is:learn");
-
-  // The editor can leave the browser area as its own split pane.
-  await browse.getByRole("button", { name: "Detach", exact: true }).click();
-  const detached = page.getByTestId("notes-panel");
-  await expect(detached).toBeVisible();
-  await expect(detached.getByRole("textbox", { name: /front/i })).toHaveValue(
-    front,
-  );
-  await expect(browse).toBeVisible();
 
   // The sidebar has its own filter box.
   await browse.getByLabel("Filter sidebar").fill("Default");

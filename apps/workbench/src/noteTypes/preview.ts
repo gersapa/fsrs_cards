@@ -14,6 +14,7 @@ export interface TemplateDraft {
   requiresField: string;
   answerMode: boolean;
   kind: string;
+  css: string;
 }
 
 export interface PreviewCard {
@@ -87,12 +88,13 @@ export function templateDraftRender(
   clozeField: string,
 ): Record<string, unknown> {
   if (draft.kind === "cloze") {
-    return { kind: "cloze", field: clozeField };
+    return { kind: "cloze", field: clozeField, css: draft.css };
   }
   const render: Record<string, unknown> = {
     kind: draft.kind,
     question: draft.question,
     answer: draft.answer,
+    css: draft.css,
   };
   if (draft.requiresField) {
     render.requires_field = draft.requiresField;

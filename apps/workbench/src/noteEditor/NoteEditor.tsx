@@ -15,6 +15,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
 
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import {
@@ -25,7 +27,10 @@ import {
 } from "../noteTypes/preview";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { HelpButton } from "../shell/HelpButton";
-import { useServices } from "../shell/PanelServicesContext";
+import {
+  PanelServicesProvider,
+  useServices,
+} from "../shell/PanelServicesContext";
 import type { PanelInstance } from "../shell/types";
 import {
   createDeckPath,
@@ -155,6 +160,18 @@ export interface NoteEditorProps {
    * fields above the preview instead of placing it beside them.
    */
   previewPosition?: "side" | "bottom";
+  /** Browser host may own the split/preview toggle instead of the editor. */
+  paneMode?: PaneMode;
+  onPaneModeToggle?: () => void;
+  hidePaneToggle?: boolean;
+  /** Browser host controls rendered in the editor's top action bar. */
+  browserControls?: {
+    open: boolean;
+    dock: "bottom" | "right";
+    onToggleOpen: () => void;
+    onToggleDock: () => void;
+    onHide: () => void;
+  };
 }
 
 export function NoteEditor({
@@ -162,9 +179,14 @@ export function NoteEditor({
   noteId,
   embedded = false,
   previewPosition = "side",
+  paneMode: paneModeProp,
+  onPaneModeToggle,
+  hidePaneToggle = false,
+  browserControls,
 }: NoteEditorProps) {
   const stackedPreview = previewPosition === "bottom";
-  const { client, events } = useServices();
+  const services = useServices();
+  const { client, events } = services;
   // Panels are typed and may be docked more than once, so the form id used by
   // the Save button must be unique per instance.
   const formId = useId();
@@ -194,12 +216,29 @@ export function NoteEditor({
   const [retentionTouched, setRetentionTouched] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [previewWidth, setPreviewWidth] = useState(readPreviewWidth);
-  const [paneMode, setPaneMode] = useState<PaneMode>(readPaneMode);
+  const [paneModeState, setPaneModeState] = useState<PaneMode>(readPaneMode);
+  const paneMode = paneModeProp ?? paneModeState;
   const [resizing, setResizing] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [clozeOrdinal, setClozeOrdinal] = useState(1);
   const [fieldsDialog, setFieldsDialog] = useState(false);
   const [cardsDialog, setCardsDialog] = useState(false);
+  const [cardsOffset, setCardsOffset] = useState({ x: 0, y: 0 });
+  const cardsDragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const cardsPopupRef = useRef<{ window: Window; root: Root } | null>(null);
+  const [fieldsOffset, setFieldsOffset] = useState({ x: 0, y: 0 });
+  const fieldsDragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const fieldsPopupRef = useRef<{ window: Window; root: Root } | null>(null);
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [collapsedFields, setCollapsedFields] = useState<Record<string, boolean>>({});
   const [previewSplit, setPreviewSplit] = useState(readPreviewSplit);
@@ -609,6 +648,7 @@ export function NoteEditor({
 
   function openFieldsDialog() {
     setOpenMenu(null);
+    setFieldsOffset({ x: 0, y: 0 });
     setFieldsDialog(true);
   }
 
@@ -705,7 +745,241 @@ export function NoteEditor({
 
   function openCardsDialog() {
     setOpenMenu(null);
+    setCardsOffset({ x: 0, y: 0 });
     setCardsDialog(true);
+  }
+
+  function beginCardsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    // Keep the header buttons (help, close) clickable.
+    if ((event.target as Element).closest("button")) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    cardsDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: cardsOffset.x,
+      originY: cardsOffset.y,
+    };
+  }
+
+  function moveCardsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = cardsDragRef.current;
+    if (!drag) {
+      return;
+    }
+    setCardsOffset({
+      x: drag.originX + event.clientX - drag.startX,
+      y: drag.originY + event.clientY - drag.startY,
+    });
+  }
+
+  function endCardsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!cardsDragRef.current) {
+      return;
+    }
+    cardsDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function beginFieldsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    if ((event.target as Element).closest("button")) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    fieldsDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: fieldsOffset.x,
+      originY: fieldsOffset.y,
+    };
+  }
+
+  function moveFieldsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = fieldsDragRef.current;
+    if (!drag) {
+      return;
+    }
+    setFieldsOffset({
+      x: drag.originX + event.clientX - drag.startX,
+      y: drag.originY + event.clientY - drag.startY,
+    });
+  }
+
+  function endFieldsDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!fieldsDragRef.current) {
+      return;
+    }
+    fieldsDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  /** Opens the Fields editor in its own same-origin window. */
+  function detachFieldsWindow() {
+    if (!selectedType) {
+      return;
+    }
+    const existing = fieldsPopupRef.current;
+    if (existing && !existing.window.closed) {
+      existing.window.focus();
+      return;
+    }
+    const popup = window.open("", "fsrs-note-fields", "width=900,height=640");
+    if (!popup) {
+      events.emit("status.hint", {
+        text: "The browser blocked the detached window. Allow popups for this app.",
+      });
+      return;
+    }
+    const doc = popup.document;
+    doc.title = `Fields for ${selectedType.name}`;
+    const theme = document.documentElement.dataset.theme;
+    if (theme) {
+      doc.documentElement.dataset.theme = theme;
+    }
+    doc.documentElement.classList.add("popout-window");
+    for (const node of Array.from(
+      document.querySelectorAll('style, link[rel="stylesheet"]'),
+    )) {
+      doc.head.appendChild(node.cloneNode(true));
+    }
+    doc.body.style.margin = "0";
+    const mount = doc.createElement("div");
+    doc.body.appendChild(mount);
+    const root = createRoot(mount);
+    const close = () => popup.close();
+    const noteType = selectedType;
+    root.render(
+      <PanelServicesProvider services={services}>
+        <div className={styles.detachedShell}>
+          <header className={styles.detachedHeader}>
+            <h2>Fields for {noteType.name}</h2>
+            <div className={styles.detachedActions}>
+              <HelpButton
+                topic="note-types"
+                hint="Fields are the note's content slots; saving a built-in type copies it into your profile first."
+                subject="note-type fields"
+              />
+              <button
+                className={styles.dialogClose}
+                type="button"
+                aria-label="Close detached fields window"
+                onClick={close}
+              >
+                ×
+              </button>
+            </div>
+          </header>
+          <div className={styles.detachedBody}>
+            <FieldsEditor
+              noteType={noteType}
+              onSaved={handleFieldsSaved}
+              onClose={close}
+            />
+          </div>
+        </div>
+      </PanelServicesProvider>,
+    );
+    fieldsPopupRef.current = { window: popup, root };
+    popup.addEventListener("beforeunload", () => {
+      fieldsPopupRef.current = null;
+      try {
+        root.unmount();
+      } catch {
+        // The popup document is already gone.
+      }
+    });
+  }
+
+  /** Opens the Cards editor in its own same-origin window (ADR 0040 follow-up). */
+  function detachCardsWindow() {
+    if (!selectedType) {
+      return;
+    }
+    const existing = cardsPopupRef.current;
+    if (existing && !existing.window.closed) {
+      existing.window.focus();
+      return;
+    }
+    const popup = window.open("", "fsrs-card-types", "width=1000,height=720");
+    if (!popup) {
+      events.emit("status.hint", {
+        text: "The browser blocked the detached window. Allow popups for this app.",
+      });
+      return;
+    }
+    const doc = popup.document;
+    doc.title = `Card types for ${selectedType.name}`;
+    const theme = document.documentElement.dataset.theme;
+    if (theme) {
+      doc.documentElement.dataset.theme = theme;
+    }
+    doc.documentElement.classList.add("popout-window");
+    for (const node of Array.from(
+      document.querySelectorAll('style, link[rel="stylesheet"]'),
+    )) {
+      doc.head.appendChild(node.cloneNode(true));
+    }
+    doc.body.style.margin = "0";
+    const mount = doc.createElement("div");
+    doc.body.appendChild(mount);
+    const root = createRoot(mount);
+    const close = () => popup.close();
+    const noteType = selectedType;
+    root.render(
+      <PanelServicesProvider services={services}>
+        <div className={styles.detachedShell}>
+          <header className={styles.detachedHeader}>
+            <h2>Card types for {noteType.name}</h2>
+            <div className={styles.detachedActions}>
+              <HelpButton
+                topic="card-types"
+                hint="Each template creates one card type; saving updates every note of this type."
+                subject="card types"
+              />
+              <button
+                className={styles.dialogClose}
+                type="button"
+                aria-label="Close detached card types window"
+                onClick={close}
+              >
+                ×
+              </button>
+            </div>
+          </header>
+          <div className={styles.detachedBody}>
+            <TemplatesEditor
+              noteType={noteType}
+              sampleFields={fields}
+              onSaved={handleNoteTypeSaved}
+              onClose={close}
+            />
+          </div>
+        </div>
+      </PanelServicesProvider>,
+    );
+    cardsPopupRef.current = { window: popup, root };
+    popup.addEventListener("beforeunload", () => {
+      cardsPopupRef.current = null;
+      try {
+        root.unmount();
+      } catch {
+        // The popup document is already gone.
+      }
+    });
+    setCardsDialog(false);
   }
 
   function resizeTextarea(element: HTMLTextAreaElement | null) {
@@ -714,6 +988,17 @@ export function NoteEditor({
     }
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
+  }
+
+  function clearField(name: string) {
+    setFields((current) => ({ ...current, [name]: "" }));
+    requestAnimationFrame(() => {
+      const element = fieldRefs.current[name];
+      if (element) {
+        resizeTextarea(element);
+        element.focus();
+      }
+    });
   }
 
   function toggleField(name: string) {
@@ -836,14 +1121,6 @@ export function NoteEditor({
     });
   }
 
-  function focusField(name: string) {
-    setOpenMenu(null);
-    setFocusedField(name);
-    const element = fieldRefs.current[name];
-    element?.scrollIntoView({ block: "center" });
-    element?.focus();
-  }
-
   function wrapCloze() {
     const name = focusedField ?? selectedType?.fields[0]?.name;
     if (!name) {
@@ -905,7 +1182,11 @@ export function NoteEditor({
   }
 
   function togglePaneMode() {
-    setPaneMode((current) => {
+    if (onPaneModeToggle) {
+      onPaneModeToggle();
+      return;
+    }
+    setPaneModeState((current) => {
       const next: PaneMode = current === "split" ? "editor" : "split";
       persistPaneMode(next);
       return next;
@@ -936,7 +1217,7 @@ export function NoteEditor({
 
   return (
     <section
-      className={styles.panel}
+      className={embedded ? `${styles.panel} ${styles.embeddedPanel}` : styles.panel}
       data-testid={embedded ? "browser-edit-card" : "notes-panel"}
       aria-label={instance?.title ?? "Card editor"}
     >
@@ -946,10 +1227,14 @@ export function NoteEditor({
         <>
       {/* The bar spans the whole work area, preview and editor alike, and stays
           put when the swap icon collapses the preview. */}
-      <header className={styles.topbar}>
+      <header
+        className={
+          embedded ? `${styles.topbar} ${styles.topbarInline}` : styles.topbar
+        }
+      >
         <div className={styles.topFields}>
         <div className={styles.topField}>
-          <span>Note type</span>
+          <span>{embedded ? "Note" : "Note type"}</span>
           <div className={styles.controlRow}>
             <button
               className={styles.typeButton}
@@ -982,7 +1267,7 @@ export function NoteEditor({
           </div>
         </div>
         <div className={styles.topField}>
-          <span>Card type</span>
+          <span>{embedded ? "Card" : "Card type"}</span>
           <div className={styles.controlRow}>
             <select
               aria-label="Card type"
@@ -1023,7 +1308,7 @@ export function NoteEditor({
               value={deckId}
               onChange={(event) => setDeckId(event.target.value)}
             >
-              <option value="">Choose a deck…</option>
+              <option value="">{embedded ? "Choose…" : "Choose a deck…"}</option>
               {decks.map((deck) => (
                 <option key={deck.deck_id} value={deck.deck_id}>
                   {deckPathLabel(deck, deckById)}
@@ -1031,13 +1316,13 @@ export function NoteEditor({
               ))}
             </select>
             <button
-              className={styles.moreButton}
+              className={styles.newDeckButton}
               type="button"
-              aria-label="Deck options"
+              aria-label="New deck"
               title="New deck"
               onClick={() => setNewDeckOpen(true)}
             >
-              ⋯
+              New
             </button>
           </div>
         </div>
@@ -1046,6 +1331,7 @@ export function NoteEditor({
 
         <div className={styles.topActions}>
           <span className={styles.topDivider} aria-hidden="true" />
+          {hidePaneToggle ? null : (
           <button
             className={styles.ghost}
             type="button"
@@ -1071,6 +1357,74 @@ export function NoteEditor({
               )}
             </svg>
           </button>
+          )}
+          {browserControls ? (
+            <>
+              <button
+                className={styles.ghost}
+                type="button"
+                aria-label="Toggle preview pane"
+                aria-pressed={paneMode === "editor"}
+                title={
+                  paneMode === "split" ? "Hide preview pane" : "Show preview pane"
+                }
+                onClick={togglePaneMode}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect
+                    x="1.5"
+                    y="2.5"
+                    width="13"
+                    height="11"
+                    rx="1.5"
+                    fill="none"
+                    stroke="currentColor"
+                  />
+                  {paneMode === "editor" ? (
+                    <rect
+                      x="2.5"
+                      y="3.5"
+                      width="11"
+                      height="9"
+                      fill="currentColor"
+                      opacity="0.35"
+                    />
+                  ) : (
+                    <line
+                      x1="6.5"
+                      y1="2.5"
+                      x2="6.5"
+                      y2="13.5"
+                      stroke="currentColor"
+                    />
+                  )}
+                </svg>
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                aria-pressed={browserControls.open}
+                onClick={browserControls.onToggleOpen}
+              >
+                Editor
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={browserControls.onToggleDock}
+              >
+                {browserControls.dock === "bottom" ? "Dock right" : "Dock bottom"}
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                aria-label="Hide card editor"
+                onClick={browserControls.onHide}
+              >
+                Hide
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -1222,6 +1576,16 @@ export function NoteEditor({
         ) : null}
 
         <div className={styles.editor}>
+          <div
+            className={
+              embedded
+                ? `${styles.toolsHost} ${styles.toolsCollapse}`
+                : styles.toolsHost
+            }
+          >
+          {embedded ? (
+            <div className={styles.toolsGrip} aria-hidden="true" />
+          ) : null}
           <div className={styles.editorToolbar}>
             <div className={styles.formatRow} role="toolbar" aria-label="Card editing">
               <button
@@ -1239,7 +1603,7 @@ export function NoteEditor({
                 aria-label="Editing font"
                 value={focusedField ? selectedFont : "Segoe UI"}
                 disabled
-                title="The editing font is configured per field in Fields…"
+                title="The note type's editing font is set in the Fields… menu and applies to every field."
               >
                 {["Segoe UI", "Arial", "Consolas", "Times New Roman", "Georgia"].map(
                   (font) => (
@@ -1255,7 +1619,7 @@ export function NoteEditor({
                 type="number"
                 value={focusedField ? selectedFontSize : 13}
                 disabled
-                title="The editing font size is configured per field in Fields…"
+                title="The note type's editing font size is set in the Fields… menu and applies to every field."
               />
               <span className={styles.toolDivider} aria-hidden="true" />
               {(
@@ -1430,6 +1794,7 @@ export function NoteEditor({
               </span>
             </div>
           </div>
+          </div>
 
           <form
             id={formId}
@@ -1468,9 +1833,7 @@ export function NoteEditor({
                       type="button"
                       aria-label={`Clear ${field.name} field`}
                       title="Clear this field"
-                      onClick={() =>
-                        setFields((current) => ({ ...current, [field.name]: "" }))
-                      }
+                      onClick={() => clearField(field.name)}
                     >
                       ×
                     </button>
@@ -1685,7 +2048,7 @@ export function NoteEditor({
                   aria-expanded={openMenu === "notes"}
                   onClick={() => void openNotePicker()}
                 >
-                  Open note…
+                  {embedded ? "Open" : "Open note…"}
                 </button>
               </div>
               <button
@@ -1693,7 +2056,7 @@ export function NoteEditor({
                 type="button"
                 onClick={() => beginNew(noteTypes, decks, typeKey, deckId)}
               >
-                New note
+                {embedded ? "New" : "New note"}
               </button>
               <button
                 className={styles.ghost}
@@ -2118,70 +2481,124 @@ export function NoteEditor({
         />
       ) : null}
 
-      {fieldsDialog && selectedType ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setFieldsDialog(false);
-            }
-          }}
-        >
-          <div
-            className={styles.dialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Fields for ${selectedType.name}`}
-          >
-            <header className={styles.dialogHeader}>
-              <h2>Fields for {selectedType.name}</h2>
-              <div className={styles.dialogHeaderActions}>
-                <HelpButton
-                  topic="note-types"
-                  hint="Fields are the note's content slots; saving a built-in type copies it into your profile first."
-                  subject="note-type fields"
-                />
-                <button
-                  className={styles.dialogClose}
-                  type="button"
-                  aria-label="Close fields dialog"
-                  onClick={() => setFieldsDialog(false)}
-                >
-                  ×
-                </button>
-              </div>
-            </header>
-            <FieldsEditor
-              noteType={selectedType}
-              onSaved={handleFieldsSaved}
-              onFocusField={(name) => {
-                focusField(name);
-                setFieldsDialog(false);
+      {fieldsDialog && selectedType
+        ? createPortal(
+            <div
+              className={`${styles.dialogBackdrop} ${styles.fieldsBackdrop}`}
+              onPointerDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setFieldsDialog(false);
+                }
               }}
-              onClose={() => setFieldsDialog(false)}
-            />
-          </div>
-        </div>
-      ) : null}
+            >
+              <div
+                className={`${styles.dialog} ${styles.fieldsWindow}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Fields for ${selectedType.name}`}
+                style={{
+                  transform: `translate(${fieldsOffset.x}px, ${fieldsOffset.y}px)`,
+                }}
+              >
+                <header
+                  className={`${styles.dialogHeader} ${styles.cardsHeader}`}
+                  onPointerDown={beginFieldsDrag}
+                  onPointerMove={moveFieldsDrag}
+                  onPointerUp={endFieldsDrag}
+                  onPointerCancel={endFieldsDrag}
+                >
+                  <h2>Fields for {selectedType.name}</h2>
+                  <div className={styles.dialogHeaderActions}>
+                    <button
+                      className={styles.dialogClose}
+                      type="button"
+                      aria-label="Detach window"
+                      title="Open in its own window"
+                      onClick={detachFieldsWindow}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                    <HelpButton
+                      topic="note-types"
+                      hint="Fields are the note's content slots; saving a built-in type copies it into your profile first."
+                      subject="note-type fields"
+                    />
+                    <button
+                      className={styles.dialogClose}
+                      type="button"
+                      aria-label="Close fields dialog"
+                      onClick={() => setFieldsDialog(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </header>
+                <FieldsEditor
+                  noteType={selectedType}
+                  onSaved={handleFieldsSaved}
+                  onClose={() => setFieldsDialog(false)}
+                />
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
-      {cardsDialog && selectedType ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setCardsDialog(false);
-            }
-          }}
-        >
+      {cardsDialog && selectedType
+        ? createPortal(
+            <div
+              className={`${styles.dialogBackdrop} ${styles.cardsBackdrop}`}
+              onPointerDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setCardsDialog(false);
+                }
+              }}
+            >
           <div
-            className={`${styles.dialog} ${styles.dialogWide}`}
+            className={`${styles.dialog} ${styles.cardsWindow}`}
             role="dialog"
             aria-modal="true"
             aria-label={`Card types for ${selectedType.name}`}
+            style={{
+              transform: `translate(${cardsOffset.x}px, ${cardsOffset.y}px)`,
+            }}
           >
-            <header className={styles.dialogHeader}>
+            <header
+              className={`${styles.dialogHeader} ${styles.cardsHeader}`}
+              onPointerDown={beginCardsDrag}
+              onPointerMove={moveCardsDrag}
+              onPointerUp={endCardsDrag}
+              onPointerCancel={endCardsDrag}
+            >
               <h2>Card types for {selectedType.name}</h2>
               <div className={styles.dialogHeaderActions}>
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Detach window"
+                  title="Open in its own window"
+                  onClick={detachCardsWindow}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
                 <HelpButton
                   topic="card-types"
                   hint="Each template creates one card type; saving updates every note of this type."
@@ -2226,8 +2643,10 @@ export function NoteEditor({
               </section>
             ) : null}
           </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
         </>
       )}
     </section>

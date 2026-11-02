@@ -21,7 +21,7 @@ Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/expor
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0039 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0040 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -58,12 +58,26 @@ a Preview button opens the same stacked view in a window. The Notes panel's Type
 opens a floating, resizable
 Choose Note Type window (filter, list, Choose/Manage…/Cancel); Manage… opens the Note
 Types window (note counts, Add… by cloning, Rename…, Delete, Options…, Close) and
-Options… edits a type's LaTeX header/footer and dvisvgm flag. Fields… edits the field
-list (add, delete, rename, reposition, description, font, size, and the five field
-options); renames and deletions migrate note values and template references, and editing
-a built-in first copies it into the profile and moves the profile's notes to the copy.
-The Cards window edits templates (add by copying, rename, remove with confirmation,
-reposition, front/back text, generate-when field, typed answer); templates are
+Options… edits a type's LaTeX header/footer and dvisvgm flag. Fields… opens a floating
+window (drag its title bar to move it, resize the corner, detach it into its own window,
+and drag the divider between the field list and the field options): the left half lists
+the fields with Add/Delete/Rename beneath it and drag-reordering enabled by the
+three-line menu's **Organize fields** toggle; the selected field is highlighted and its
+description and five options appear as a left-justified checkbox list on the right. The
+same menu sets one note-type font and size applied to every field, which takes precedence
+over workbench theme styling for field editing. Renames and deletions migrate note values
+and template references, and editing a built-in first copies it into the profile and
+moves the profile's notes to the copy.
+The Cards window is a floating editor (drag its title bar to move it, resize from the
+bottom-right corner) with a **Template** half and a **Preview** half. The Template half's
+top strip carries a three-line options menu (Restore to Default,
+Add/Rename/Remove/Reposition Card Type…, Copy Info to Clipboard, and disabled Deck
+Override…(off) and Browser Appearance…), the preview swap, the Front/Back/Styling tabs,
+and a field box with a small insert (+) button; the Preview half has Front/Back tabs and a
+⋯ menu with Fill Empty Fields, Night Mode, and Add Mobile Class. The split is draggable, the
+swap icon cycles Both / Preview only / Template only, and the bottom row holds Card type,
+Generate, and the Yes/No Type-the-answer toggle on the left with Save and Cancel on
+the right. Templates are
 soft-deleted when removed. Deleting a type is refused while any note (including
 soft-deleted notes) references it; deleting a built-in hides it for that profile. No dialog has a Help button: a `?` icon shows a one-line status-bar
 hint on hover/focus and opens `docs/help/<topic>.md` on click. The Review Stats pane
@@ -114,14 +128,22 @@ activity bar has a **Browse** item (magnifier) opening the Anki-style card brows
 `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`/`edited:`/`rated:`/`due:`, `prop:`
 comparisons, negation, `or`, parentheses, wildcards), a filter sidebar with Anki's click
 modifiers (Ctrl=AND, Shift=OR, Alt=not) and its own name filter, sortable/paged columns,
-flag/suspended/marked row accents, and multi-select card actions. The selected card loads
-into an embedded **card editor** pane (ADR 0039) — the shared `src/noteEditor/NoteEditor`
-rendered by `panels/browse/BrowserEditCard.tsx`, open at 60%, docked bottom (full table
-width) or right (fields above a stacked Front/Back preview with a horizontal divider),
-border-resizable, collapsible, and detachable into its own Notes split pane via
-`editor.detachRequested`. The
+flag/suspended/marked row accents, and multi-select card actions. Deck and tag filters are
+collapsible `::` trees (parent rows include descendants; tag rows show subtree counts)
+separated by hairlines. The selected card loads into an embedded **card editor** pane
+(ADR 0039) — the shared `src/noteEditor/NoteEditor` rendered by
+`panels/browse/BrowserEditCard.tsx`, open at 60% and docked bottom (full table width) or
+right (fields above a stacked Front/Back preview with a horizontal divider), border-
+resizable. The pane has no separate header: the editor's top bar is one compact line
+(`Note | Card | Deck | New`, labels shortened here), its formatting tools collapse to a
+grab bar above the first field, and **Editor / Dock right–bottom / Hide / swap** sit at
+the bar's right. The pager row appears only past the 100-row page. New/Open labels are
+shortened in this embedded editor, and the full Notes pane remains reachable through the
+selection bar's Edit action. The
 former "Browse & Start" launcher is titled **Start Session** (panel type `browser`
-unchanged). The Review pane fills its dock area, and its Preview/card-history pane folds
+unchanged). The Review pane fills its dock area; with no active session it shows an empty
+card whose centered bottom-bar button **Start a session** sits where **Show answer** does
+during a card, and its Preview/card-history pane folds
 in and out from a Stats toggle next to Skip.
 
 ## Governance and document authority
@@ -134,7 +156,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0039` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0040` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -342,7 +364,9 @@ SQL/ORM exceptions.
   name real fields; the front must not be empty; cloze note types keep exactly one
   template. Adding a template creates its card for every eligible existing note; removing
   one soft-deletes that card type's cards and hides the template; renaming and reordering
-  touch no cards. Styling stays theme-token based; per-note-type CSS is not stored.
+  touch no cards. Each template stores its own CSS (`render.css`, ADR 0040) so one card
+  type can be styled without affecting others; the Cards window's Styling tab edits it and
+  both the scoped preview and the Review card apply it.
 - Fields are editable through `PUT /v1/note-types/{id}/fields` (ADR 0032): the full field
   list with `original_name`, metadata, order, and a sort field index. Renames move note
   field keys and rewrite template tokens; deletions strip note values and template
@@ -360,8 +384,9 @@ SQL/ORM exceptions.
   presentation tables and algorithm.
 - Decks are content taxonomy, not scheduling buckets. A deck may select a preset and a
   retention override. Deck hierarchy is `parent_id` plus a single-segment `name`; the
-  new-deck input accepts `Parent::Child` paths and creates missing ancestors. Never store
-  `::` in `decks.name`. Moving or reordering a deck changes `parent_id`/sibling positions
+  new-deck input and the rename dialog accept `Parent::Child` paths and create missing
+  ancestors; renaming to a path moves the deck under them and keeps the last segment as its
+  name. Never store `::` in `decks.name`. Moving or reordering a deck changes `parent_id`/sibling positions
   only; enable drag moves only through the Decks ⋯ “Organize deck” toggle (default off) and
   reject self/descendant moves. Notes must belong to a real deck; the tree's Top level is
   grouping only and new notes fall back to the seeded Default deck. Tags may contain `::`
@@ -574,7 +599,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0039) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0040) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

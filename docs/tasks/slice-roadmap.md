@@ -14,16 +14,27 @@
   with persisted local conversation history (ADR 0037), the tab-free single-pane workspace
   with splits and detached windows (ADR 0038), and the browser's embedded card editor
   (ADR 0039). The dated sections below carry the evidence.
+- **Post-slice refinements (2026-11-02, UX pass):** the Fields window redesigned as a
+  floating, corner-resizable, detachable two-pane editor with a draggable splitter,
+  ☰ Organize-fields drag reordering, note-type-wide font/size, a three-line Description
+  box, and a bordered checkbox Options list; the Note Types panel's list actions moved
+  into a ☰ menu with its type summary at the tab bar's right; the browser's embedded
+  editor reduced to one compact top bar (`Note/Card/Deck/New`) with collapsed formatting
+  tools on a grab bar and Editor/Dock/Hide/swap controls in its top bar; the Start-a-session
+  settings distributed as a responsive card grid; the Browse sidebar's Decks and Tags
+  filters rendered as collapsible `::` trees with hairline section separators; and deck
+  rename accepts full `Parent::Child` paths. No schema change (schema 16).
 - **Baseline:** commits `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
   2026-11-01 refinements are in this commit.
-- **Current verification (2026-11-01, sidebar refinements and layout v8):** workbench
-  typecheck, 104 workbench tests (14 files), and the Vite build pass. The full local
-  Playwright suite passes 48/48 on an isolated temporary library (an earlier run had one
-  timing flake in `import-review.spec.ts` that passed on rerun). No backend, API, database,
-  or migration change (schema 16). The auth Playwright suite, PostgreSQL suite, and
-  desktop/Rust checks were not re-run.
+- **Current verification (2026-11-01, card types window, per-template CSS, review empty
+  state, sidebar refinements):** backend `ruff`/`mypy` clean with 281 tests passed and 7
+  PostgreSQL skipped; client typecheck with 19 tests; workbench typecheck, 104 tests, and
+  the Vite build pass. The full local Playwright suite passes 51/51 on an isolated
+  temporary library (an earlier run had one timing flake in `import-review.spec.ts` that
+  passed on rerun). Schema 16, no migration. The auth Playwright suite, PostgreSQL suite,
+  and desktop/Rust checks were not re-run.
 - **Prior verification (2026-11-01, single-pane workspace and browser card editor):** 277
   backend tests passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 19
   api-client tests, 102 workbench tests, both typechecks, and the Vite build pass. The
@@ -52,6 +63,54 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Card types window redesign
+
+- **Status:** implemented in the working tree. ADR 0040 adds an optional per-template
+  `css` value stored in the template's `render` JSON, so the API contract and generated
+  client change; there is no database-schema or migration change.
+- **Delivered:** the Notes editor's Cards window is now a floating window portaled above
+  the sidebars that moves when its title bar is dragged and resizes from its bottom-right
+  corner (CSS `resize: both`, 960×640 default), split into **Template** and **Preview**
+  halves with equal padding. The
+  Template half's top strip has the three-line options menu (Restore to Default, Add /
+  Rename / Remove / Reposition Card Type…, the disabled Deck Override…(off), Copy Info to
+  Clipboard, and the disabled Browser Appearance…), the preview swap, Front / Back /
+  Styling tabs, and a field box with a small insert (+) button at its right; the Preview
+  half has Front / Back tabs and a ⋯ menu (Fill Empty Fields, Night Mode, Add Mobile
+  Class). The Styling tab edits the selected card type's own CSS, applied to the preview
+  with every selector scoped under the preview card. The bottom row holds the Card type
+  selector, Generate box, and Yes/No Type-the-answer toggle on the left, with Save
+  and Cancel on the right. The split is draggable; the swap icon cycles Both / Preview
+  only / Template only; and every window keeps the `?` help button at its top right. A
+  detach button opens the same editor in its own browser window, and the Review card
+  applies the card type's CSS (the session content carries it as `css`). The
+  Notes editor's deck row also replaces its deck ⋯ with a narrow labelled **New** button.
+- **Traceability:** `apps/workbench/src/noteTypes/{TemplatesEditor.tsx,editors.module.css,preview.ts}`,
+  `apps/workbench/src/noteEditor/{NoteEditor.tsx,NoteEditor.module.css}`,
+  `apps/workbench/src/styles/tokens.css`, backend template schemas and service,
+  `docs/decisions/0040-per-template-css.md` → `e2e/{zz-note-fields,notes-editor,zz-note-types-panel,shell}.spec.ts`;
+  docs `docs/architecture/workbench.md`, `docs/help/card-types.md`, and `CLAUDE.md`.
+- **Evidence (2026-11-01):** `pnpm ci:backend` (281 passed, 7 PostgreSQL skipped),
+  `pnpm client:typecheck` and 19 client tests, `pnpm workbench:typecheck`,
+  `pnpm workbench:test` (104 tests), `pnpm workbench:build`, and the full local Playwright
+  suite (50/50) pass; the OpenAPI snapshot and generated client were regenerated.
+- **Following task:** Deck Override and Browser Appearance remain placeholders.
+
+## Review empty-state start control
+
+- **Status:** implemented in the working tree; no API, database, schema, or layout change.
+- **Delivered:** with no active session, the Review pane now renders the same card shell as
+  a repetition: the message is centered in the card body and **Start a session** sits in
+  the card's bottom bar, centered where **Show answer** sits on the front of a card. The
+  Review-ahead controls stay above the message when a paused session allows them.
+- **Traceability:** `apps/workbench/src/panels/review/{ReviewPanel.tsx,ReviewPanel.module.css}`
+  → `e2e/shell.spec.ts` (bottom-bar centering); docs `docs/architecture/workbench.md` and
+  `CLAUDE.md`.
+- **Evidence (2026-11-01):** `pnpm workbench:typecheck`, `pnpm workbench:test` (104 tests),
+  and the full local Playwright suite (49/49) pass against an isolated temporary library.
+- **Following task:** decide whether the empty state should offer the Start Session setup
+  panel (scope, weights, filters) alongside the one-click start.
 
 ## Deck sidebar headings, activity-bar reset, and 350px primary sidebar (layout v8)
 

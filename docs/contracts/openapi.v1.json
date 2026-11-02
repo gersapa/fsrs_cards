@@ -2350,6 +2350,18 @@
             ],
             "title": "Answer Mode"
           },
+          "css": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Css"
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -4633,6 +4645,11 @@
           "card_definition_id": {
             "format": "uuid",
             "title": "Card Definition Id",
+            "type": "string"
+          },
+          "css": {
+            "default": "",
+            "title": "Css",
             "type": "string"
           },
           "kind": {

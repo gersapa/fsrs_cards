@@ -67,7 +67,7 @@ test("the notes editor previews fields and edits card options", async ({ page })
   );
 
   await notes.getByRole("button", { name: "Field options" }).click();
-  const fieldsDialog = notes.getByRole("dialog", { name: "Fields for Basic" });
+  const fieldsDialog = page.getByRole("dialog", { name: "Fields for Basic" });
   await expect(fieldsDialog).toBeVisible();
   await fieldsDialog.getByRole("button", { name: /front/ }).click();
   // An unset description stays empty; the per-field hint is only a placeholder.
@@ -77,17 +77,19 @@ test("the notes editor previews fields and edits card options", async ({ page })
     /Question or prompt/,
   );
   await expect(fieldsDialog.getByRole("button", { name: "Add" })).toBeEnabled();
-  await fieldsDialog.getByRole("button", { name: "Focus field" }).click();
+  await fieldsDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(fieldsDialog).toHaveCount(0);
-  await expect(notes.getByRole("textbox", { name: /front/i })).toBeFocused();
 
   await notes.getByRole("button", { name: "Card type options" }).click();
-  const cardsDialog = notes.getByRole("dialog", { name: "Card types for Basic" });
+  const cardsDialog = page.getByRole("dialog", { name: "Card types for Basic" });
   await expect(cardsDialog).toBeVisible();
   await expect(cardsDialog.getByRole("textbox", { name: "Front template" })).toHaveValue(
     "{{front}}",
   );
-  await cardsDialog.getByRole("button", { name: "Back Template" }).click();
+  await cardsDialog
+    .getByRole("tablist", { name: "Template editor" })
+    .getByRole("tab", { name: "Back" })
+    .click();
   await expect(cardsDialog.getByRole("textbox", { name: "Back template" })).toHaveValue(
     "{{back}}",
   );
@@ -132,7 +134,7 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
   );
 
   await notes.getByRole("button", { name: "Card type options" }).click();
-  const cardsDialog = notes.getByRole("dialog", { name: "Card types for Cloze" });
+  const cardsDialog = page.getByRole("dialog", { name: "Card types for Cloze" });
   await expect(
     cardsDialog.getByText(/Cloze templates render the field named/),
   ).toBeVisible();

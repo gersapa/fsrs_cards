@@ -71,6 +71,7 @@ class NoteTypeTemplateEdit:
     answer: str | None = None
     requires_field: str | None = None
     answer_mode: str | None = None
+    css: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -514,6 +515,7 @@ class CardContent:
     options: tuple[CardOptionContent, ...] = ()
     kind: str = "basic"
     answer_mode: str | None = None
+    css: str = ""
 
 
 @dataclass(frozen=True, slots=True)

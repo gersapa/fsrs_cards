@@ -78,8 +78,8 @@ test("the card types window adds, edits, and removes a card type", async ({ page
   await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
   await notes.getByRole("button", { name: "Card type options" }).click();
-  const dialog = notes.getByRole("dialog", { name: "Card types for Basic" });
-  await dialog.getByRole("button", { name: /Options/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Card types for Basic" });
+  await dialog.getByRole("button", { name: "Card type options" }).click();
   await dialog.getByRole("menuitem", { name: "Add Card Type…" }).click();
   await dialog.getByLabel("New card type name").fill("Reverse");
   await dialog.getByRole("button", { name: "Add card type" }).click();
@@ -87,7 +87,10 @@ test("the card types window adds, edits, and removes a card type", async ({ page
     .getByRole("combobox", { name: "Template" })
     .selectOption({ label: "2: Reverse" });
   await dialog.getByRole("textbox", { name: "Front template" }).fill("{{back}}");
-  await dialog.getByRole("button", { name: "Back Template" }).click();
+  await dialog
+    .getByRole("tablist", { name: "Template editor" })
+    .getByRole("tab", { name: "Back" })
+    .click();
   await dialog.getByRole("textbox", { name: "Back template" }).fill("{{front}}");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -110,12 +113,157 @@ test("the card types window adds, edits, and removes a card type", async ({ page
   await dialog.getByRole("combobox", { name: "Template" }).selectOption({
     label: "2: Reverse",
   });
-  await dialog.getByRole("button", { name: /Options/ }).click();
+  await dialog.getByRole("button", { name: "Card type options" }).click();
   await dialog.getByRole("menuitem", { name: "Remove Card Type…" }).click();
   await dialog.getByRole("button", { name: "Remove card type" }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cardTypeSelect.getByRole("option")).toHaveCount(1);
+});
+
+test("the card types window splits, swaps panes, and previews options", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("button", { name: "Card type options" }).click();
+  const dialog = page.getByRole("dialog", { name: "Card types for Basic" });
+  await expect(dialog).toBeVisible();
+
+  // The window floats and can be resized from its bottom-right corner.
+  expect(await dialog.evaluate((element) => getComputedStyle(element).resize)).toBe(
+    "both",
+  );
+
+  const templatePane = dialog.getByRole("region", { name: "Template" });
+  const previewPane = dialog.getByRole("region", { name: "Preview" });
+  const templateTabs = dialog.getByRole("tablist", { name: "Template editor" });
+  const previewTabs = dialog.getByRole("tablist", { name: "Preview" });
+  await expect(templatePane.getByText("Template", { exact: true })).toBeVisible();
+  await expect(previewPane.getByText("Preview", { exact: true })).toBeVisible();
+  await expect(templateTabs.getByRole("tab", { name: "Front" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await templateTabs.getByRole("tab", { name: "Styling" }).click();
+  const templateCss = dialog.getByLabel("Template CSS");
+  await expect(templateCss).toBeVisible();
+  await templateCss.fill(".card { background: rgb(10, 20, 30); }");
+  await templateTabs.getByRole("tab", { name: "Front" }).click();
+  // Template CSS is scoped to the preview, not the workbench.
+  await expect(
+    previewPane.locator(".card").first(),
+  ).toHaveCSS("background-color", "rgb(10, 20, 30)");
+
+  // Dragging the divider widens the template half.
+  const before = await templatePane.boundingBox();
+  const divider = dialog.getByRole("separator", {
+    name: "Resize template and preview",
+  });
+  const handle = await divider.boundingBox();
+  expect(before).not.toBeNull();
+  expect(handle).not.toBeNull();
+  const startX = handle!.x + handle!.width / 2;
+  const startY = handle!.y + handle!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 100, startY, { steps: 5 });
+  await page.mouse.up();
+  const after = await templatePane.boundingBox();
+  expect(after!.width).toBeGreaterThan(before!.width + 40);
+
+  // The preview half has its own Front/Back tabs and options.
+  await expect(previewTabs.getByRole("tab", { name: "Front" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await previewTabs.getByRole("tab", { name: "Back" }).click();
+  await expect(previewPane.getByText("Empty back")).toBeVisible();
+  await previewPane.getByRole("button", { name: "Preview options" }).click();
+  const previewMenu = dialog.getByRole("menu", { name: "Preview options" });
+  const fill = previewMenu.getByRole("menuitemcheckbox", {
+    name: "Fill Empty Fields",
+  });
+  await expect(fill).toHaveAttribute("aria-checked", "false");
+  await fill.click();
+  await expect(fill).toHaveAttribute("aria-checked", "true");
+  await previewTabs.getByRole("tab", { name: "Front" }).click();
+  await expect(previewPane.getByText("front", { exact: true })).toBeVisible();
+  await previewMenu
+    .getByRole("menuitemcheckbox", { name: "Night Mode" })
+    .click();
+  await expect(
+    previewMenu.getByRole("menuitemcheckbox", { name: "Night Mode" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await previewPane.getByRole("button", { name: "Preview options" }).click();
+  await expect(previewMenu).toHaveCount(0);
+
+  // The swap control cycles Both -> Preview only -> Template only -> Both.
+  const swap = dialog.getByRole("button", { name: "Toggle preview layout" });
+  await swap.click();
+  await expect(templatePane).toHaveCount(0);
+  await expect(previewPane).toBeVisible();
+  await swap.click();
+  await expect(previewPane).toHaveCount(0);
+  await expect(templatePane).toBeVisible();
+  await swap.click();
+  await expect(templatePane).toBeVisible();
+  await expect(previewPane).toBeVisible();
+
+  // Card type, Generate, and the Yes/No answer toggle share the bottom row;
+  // Save and Cancel sit at its right.
+  await expect(dialog.getByLabel("Generate")).toBeVisible();
+  const answerMode = dialog.getByRole("group", { name: "Type the answer" });
+  await answerMode.getByRole("button", { name: "Yes" }).click();
+  await expect(
+    answerMode.getByRole("button", { name: "Yes" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    answerMode.getByRole("button", { name: "No" }),
+  ).toHaveAttribute("aria-pressed", "false");
+  const typeCenter = (await dialog
+    .getByRole("combobox", { name: "Template" })
+    .boundingBox())!;
+  const answerCenter = (await answerMode.boundingBox())!;
+  expect(
+    Math.abs(
+      typeCenter.y +
+        typeCenter.height / 2 -
+        (answerCenter.y + answerCenter.height / 2),
+    ),
+  ).toBeLessThan(4);
+
+  // The window footer carries the card options and Save/Cancel.
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+
+  // Dragging the title bar moves the floating window.
+  const startBox = await dialog.boundingBox();
+  const headerBox = await dialog.locator("header").first().boundingBox();
+  expect(startBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  const grabX = headerBox!.x + 60;
+  const grabY = headerBox!.y + headerBox!.height / 2;
+  await page.mouse.move(grabX, grabY);
+  await page.mouse.down();
+  await page.mouse.move(grabX - 60, grabY - 40, { steps: 5 });
+  await page.mouse.up();
+  const movedBox = await dialog.boundingBox();
+  expect(movedBox!.x).toBeLessThan(startBox!.x - 30);
+  expect(movedBox!.y).toBeLessThan(startBox!.y - 20);
+
+  // The window also detaches into its own browser window.
+  const popupPromise = page.waitForEvent("popup");
+  await dialog.getByRole("button", { name: "Detach window" }).click();
+  const popup = await popupPromise;
+  await expect(
+    popup.getByRole("tablist", { name: "Template editor" }),
+  ).toBeVisible();
+  await expect(
+    popup.getByRole("button", { name: "Save", exact: true }),
+  ).toBeVisible();
+  await popup.close();
 });
 
 test("the fields window renames, adds, and saves note-type fields", async ({ page }) => {
@@ -130,7 +278,7 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await expect(notes.getByLabel("Note type")).toBeEnabled();
 
   await notes.getByRole("button", { name: "Field options" }).click();
-  const dialog = notes.getByRole("dialog", { name: "Fields for Basic" });
+  const dialog = page.getByRole("dialog", { name: "Fields for Basic" });
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
@@ -155,8 +303,8 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await expect(notes.getByRole("button", { name: "Field options" })).toBeVisible();
 
   await notes.getByRole("button", { name: "Field options" }).click();
-  const reopened = notes.getByRole("dialog", { name: "Fields for Basic" });
+  const reopened = page.getByRole("dialog", { name: "Fields for Basic" });
   await expect(reopened.getByRole("button", { name: /prompt/ })).toBeVisible();
   await expect(reopened.getByLabel("Description")).toHaveValue("Edited description");
-  await reopened.getByRole("button", { name: "Close", exact: true }).click();
+  await reopened.getByRole("button", { name: "Cancel", exact: true }).click();
 });

@@ -906,7 +906,10 @@ class ContentService:
     ) -> Mapping[str, Any]:
         kind = str(base_render.get("kind", note_type_kind))
         if kind == "cloze":
-            return dict(base_render)
+            cloze_render = dict(base_render)
+            if edit.css is not None:
+                cloze_render["css"] = edit.css
+            return cloze_render
         render: dict[str, Any] = {"kind": kind}
         if edit.question is not None:
             render["question"] = edit.question
@@ -922,6 +925,10 @@ class ContentService:
             render["requires_field"] = edit.requires_field
         if kind == "basic" and edit.answer_mode:
             render["answer_mode"] = edit.answer_mode
+        if edit.css is not None:
+            render["css"] = edit.css
+        elif "css" in base_render:
+            render["css"] = base_render["css"]
         return render
 
     def _materialize_note_type(

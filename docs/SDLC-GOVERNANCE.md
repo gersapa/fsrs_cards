@@ -30,7 +30,7 @@ Authority is layered, not duplicated:
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0039` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0040` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update whenever a contract or invariant changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update at the end of every slice |
 | Process | this document | Owner approval |

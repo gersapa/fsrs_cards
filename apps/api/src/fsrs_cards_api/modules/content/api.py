@@ -462,6 +462,7 @@ def update_note_type_templates(
                 answer=template.answer,
                 requires_field=template.requires_field,
                 answer_mode=template.answer_mode,
+                css=template.css,
             )
             for template in payload.templates
         ),

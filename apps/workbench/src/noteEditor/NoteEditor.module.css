@@ -23,6 +23,87 @@
   border-bottom: 1px solid var(--border);
 }
 
+/*
+ * Browser editor: one compact line — inline label, control, and its ⋯ menu —
+ * instead of stacked label rows. Everything is set at 90% of the base size.
+ */
+.topbarInline {
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 90%;
+}
+
+.topbarInline .topFields {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.topbarInline .topField {
+  flex: 0 1 auto;
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  max-width: none;
+  font-size: 90%;
+}
+
+.topbarInline .topField > span {
+  font-size: 90%;
+  white-space: nowrap;
+}
+
+.topbarInline .controlRow {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.topbarInline .topField select,
+.topbarInline .typeButton {
+  width: 118px;
+  min-width: 0;
+  height: 28px;
+  font-size: 90%;
+}
+
+.topbarInline .topField select[aria-label="Note deck"] {
+  width: 150px;
+}
+
+.topbarInline .newDeckButton,
+.topbarInline .moreButton {
+  height: 28px;
+}
+
+.topbarInline .topActions {
+  margin-top: 0;
+  align-self: center;
+}
+
+.embeddedPanel .fieldToggle {
+  font-size: 10px;
+}
+
+/* Browser preview face headers at ~85% of the standard 10px. */
+.embeddedPanel .previewBlockTitle,
+.embeddedPanel .previewEmptyFlag {
+  font-size: 8.5px;
+}
+
+/* Tighter preview padding in the browser's embedded editor. */
+.embeddedPanel .previewPane {
+  gap: 6px;
+  padding: 10px;
+}
+
+.embeddedPanel .previewCard {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
 /* Only the controls wrap; the pane toggle keeps the right corner. */
 .topFields {
   display: flex;
@@ -553,6 +634,56 @@
   border-radius: var(--radius-md);
 }
 
+.toolsHost {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/*
+ * Browser editor: the formatting tools are replaced by a slim grab bar above
+ * the first field and slide open when the pointer or keyboard focus reaches
+ * that bar.
+ */
+.toolsCollapse {
+  display: flex;
+  flex-direction: column;
+}
+
+.toolsGrip {
+  flex: 0 0 auto;
+  height: 8px;
+  margin: 0 0 8px;
+  /* A step brighter than the field surfaces so the grab bar reads as a bar. */
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+.toolsCollapse .editorToolbar {
+  max-height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+  border: 0;
+  transition:
+    max-height 140ms ease,
+    opacity 140ms ease;
+}
+
+.toolsCollapse:hover .editorToolbar,
+.toolsCollapse:focus-within .editorToolbar {
+  max-height: 220px;
+  padding: 6px;
+  margin-bottom: 12px;
+  opacity: 1;
+  border: 1px solid var(--border);
+}
+
+.toolsCollapse:hover .toolsGrip,
+.toolsCollapse:focus-within .toolsGrip {
+  display: none;
+}
+
 .toolButton {
   padding: 7px 12px;
   font-size: 12px;
@@ -732,6 +863,11 @@
   background: var(--surface-3);
 }
 
+.ghost[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .danger {
   color: var(--danger);
   border-color: var(--danger);
@@ -854,6 +990,91 @@
 
 .dialogWide {
   width: min(920px, 100%);
+}
+
+/*
+ * The Cards window floats over the editor and can be resized from its
+ * bottom-right corner, like the Anki window it mirrors.
+ */
+.cardsWindow {
+  width: min(960px, 100%);
+  height: min(640px, 100%);
+  min-width: 560px;
+  min-height: 400px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  resize: both;
+}
+
+/* The Cards window is portaled to the page so it floats above both sidebars. */
+.cardsBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+/* The Fields window floats like the Cards window: drag the header, resize the corner. */
+.fieldsWindow {
+  width: min(880px, 100%);
+  height: min(580px, 100%);
+  min-width: 520px;
+  min-height: 380px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  resize: both;
+}
+
+.fieldsBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+}
+
+/* Drag the title bar to move the floating window; its corner resizes it. */
+.cardsHeader {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Detached Cards window rendered in its own browser window. */
+.detachedShell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 12px;
+  color: var(--text-primary);
+  background: var(--surface-0);
+}
+
+.detachedHeader {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detachedHeader h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.detachedActions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.detachedBody {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .dialogHeader {
@@ -1133,7 +1354,10 @@
 }
 
 .savedCards {
+  flex: 0 0 auto;
+  max-height: 110px;
   padding-top: 10px;
+  overflow: auto;
   border-top: 1px solid var(--border);
 }
 
@@ -1708,6 +1932,26 @@
   border-color: var(--border-strong);
 }
 
+/* Narrow labelled button next to the deck select. */
+.newDeckButton {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.newDeckButton:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
 .actionStatus {
   display: inline-flex;
   align-items: center;
@@ -1772,6 +2016,9 @@
 }
 
 .fieldClearButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -1782,17 +2029,17 @@
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.fieldBlock:hover .fieldClearButton,
-.fieldBlock:focus-within .fieldClearButton,
-.fieldClearButton:focus-visible {
   opacity: 1;
+  transition:
+    color 100ms ease,
+    border-color 100ms ease,
+    background 100ms ease;
 }
 
-.fieldClearButton:hover {
+.fieldClearButton:hover,
+.fieldClearButton:focus-visible {
   color: var(--danger);
+  background: var(--surface-3);
   border-color: var(--danger);
+  outline: none;
 }

@@ -95,6 +95,7 @@ class SessionCardContentOut(BaseModel):
     question: str
     answer: str
     options: list[SessionOptionOut]
+    css: str = ""
 
 
 class SessionItemOut(BaseModel):
@@ -179,6 +180,7 @@ def session_state_out(state: SessionState) -> SessionStateOut:
                     answer_mode=item.content.answer_mode,
                     question=item.content.question,
                     answer=item.content.answer,
+                    css=item.content.css,
                     options=[
                         SessionOptionOut(
                             option_id=option.option_id,

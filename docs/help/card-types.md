@@ -12,9 +12,12 @@ touching repetition data.
 
 ## Edit card types
 
-**Cards…** opens Card types for the current note type. The **Options ▾** menu mirrors
-Anki:
+**Cards…** opens the floating card-types window. Drag its title bar to move it and resize
+it from the bottom-right corner.
+Its bottom row holds the card-type selector, **Generate**, and the **Type the answer**
+Yes/No toggle; the three-line menu at the left of the template tabs mirrors Anki:
 
+- **Restore to Default** discards your edits to the selected card type.
 - **Add Card Type…** copies the selected template and appends it. Saving creates its card
   for every existing note whose fields satisfy it.
 - **Rename Card Type…** changes the name only.
@@ -22,13 +25,21 @@ Anki:
   that card type's cards from every note; the notes and their other cards stay, and the
   review history is kept.
 - **Reposition Card Type…** moves it to the position you enter.
+- **Copy Info to Clipboard** copies the selected card type's front and back text.
+- **Deck Override…(off)** and **Browser Appearance…** are placeholders.
 
-The **Front Template** and **Back Template** tabs hold the text that builds the card.
-`{{field}}` inserts the value of a field; **Insert field** appends the chosen field. Every
-token must name a real field. The **Styling** tab explains that cards use the workbench
-theme; per-note-type CSS is not stored.
+The window splits into two halves — **Template** and **Preview** — and you can drag the
+divider to resize them. The Template half has **Front**, **Back**, and **Styling** tabs,
+with the field box and insert (+) button at the right of the tab strip. Select a field and
+press + to append its token to the active template. The
+**Styling** tab holds the CSS for this card type; cards created by the template inherit it,
+other card types keep their own styling, and the preview applies it without changing the
+app itself. The Preview half previews the card with **Front** and **Back** tabs;
+its ⋯ menu toggles **Fill Empty Fields** (blanks show as field names), **Night Mode**, and
+**Add Mobile Class**. The swap icon left of the template tabs cycles between both halves,
+preview only, and template only when space is tight.
 
-**Generate when** makes the card conditional: choose a field and the card type exists only
+**Generate** makes the card conditional: choose a field and the card type exists only
 while that field has text (this is how Basic (optional reversed card) works). **Type the
 answer** marks a basic card type so the answer is typed before it is revealed.
 

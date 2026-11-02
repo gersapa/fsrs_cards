@@ -2188,6 +2188,8 @@ export interface components {
             answer?: string | null;
             /** Answer Mode */
             answer_mode?: "typed" | null;
+            /** Css */
+            css?: string | null;
             /** Name */
             name: string;
             /** Original Key */
@@ -2982,6 +2984,11 @@ export interface components {
              * Format: uuid
              */
             card_definition_id: string;
+            /**
+             * Css
+             * @default
+             */
+            css: string;
             /**
              * Kind
              * @default basic

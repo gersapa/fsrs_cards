@@ -10,8 +10,28 @@ test("the workbench shell loads and reaches the API", async ({ page }) => {
   await expect(page.getByText("API connected")).toBeVisible();
 });
 
-test("the assistant renders markdown replies", async ({ page }) => {
-  await page.route("https://api.anthropic.com/**", async (route) => {
+test("the empty review pane centres Start a session on its bottom bar", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  const review = page.getByTestId("review-panel");
+  const start = review.getByRole("button", { name: "Start a session" });
+  await expect(start).toBeVisible();
+
+  const panelBox = await review.boundingBox();
+  const buttonBox = await start.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(buttonBox).not.toBeNull();
+  const panelCenter = panelBox!.x + panelBox!.width / 2;
+  const buttonCenter = buttonBox!.x + buttonBox!.width / 2;
+  expect(Math.abs(panelCenter - buttonCenter)).toBeLessThan(2);
+  const gapToBottom =
+    panelBox!.y + panelBox!.height - (buttonBox!.y + buttonBox!.height);
+  expect(gapToBottom).toBeLessThan(60);
+});
+
+test("the assistant renders markdown replies", async ({ page }) => {  await page.route("https://api.anthropic.com/**", async (route) => {
     const cors = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -563,7 +583,7 @@ test("the new deck input creates a subdeck path", async ({ page }) => {
   await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
-  await notes.getByRole("button", { name: "Deck options" }).click();
+  await notes.getByRole("button", { name: "New deck" }).click();
   const newDeck = notes.getByRole("dialog", { name: "New deck" });
   await newDeck.getByLabel("New deck name").fill(fullPath);
   await newDeck.getByRole("button", { name: "Add deck" }).click();
@@ -1001,7 +1021,7 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
 
-  await notesPanel.getByRole("button", { name: "Deck options" }).click();
+  await notesPanel.getByRole("button", { name: "New deck" }).click();
   const notesNewDeck = notesPanel.getByRole("dialog", { name: "New deck" });
   await notesNewDeck.getByLabel("New deck name").fill(deckName);
   await notesNewDeck.getByRole("button", { name: "Add deck" }).click();
@@ -1057,7 +1077,7 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
 
-  await notesPanel.getByRole("button", { name: "Deck options" }).click();
+  await notesPanel.getByRole("button", { name: "New deck" }).click();
   const notesNewDeck = notesPanel.getByRole("dialog", { name: "New deck" });
   await notesNewDeck.getByLabel("New deck name").fill(deckName);
   await notesNewDeck.getByRole("button", { name: "Add deck" }).click();

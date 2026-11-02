@@ -171,14 +171,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.dockBarTitle {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
 .dockControls {
   display: flex;
   gap: 2px;
