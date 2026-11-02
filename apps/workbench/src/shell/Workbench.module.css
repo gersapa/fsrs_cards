@@ -17,15 +17,41 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Three regions so the command box sits in the middle of the header,
+   whatever the account controls on the right happen to be. */
+.headerLeft,
+.headerRight {
+  display: flex;
+  flex: 1 1 0;
+  gap: 12px;
+  min-width: 0;
+  align-items: center;
+}
+
+.headerRight {
+  justify-content: flex-end;
+}
+
+.headerCenter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
 .brand {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .subtitle {
   color: var(--text-muted);
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .iconGroup {
@@ -91,10 +117,6 @@
   white-space: nowrap;
 }
 
-.spacer {
-  flex: 1;
-}
-
 .commandButton {
   display: flex;
   align-items: center;
@@ -132,7 +154,43 @@
 }
 
 .dock {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.dockBar {
+  display: flex;
+  flex: 0 0 28px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.dockBarTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.dockControls {
+  display: flex;
+  gap: 2px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.dockHost {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }

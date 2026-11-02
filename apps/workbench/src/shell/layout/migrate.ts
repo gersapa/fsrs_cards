@@ -4,6 +4,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
   layoutSchema,
+  MIN_SIDEBAR_WIDTH,
   type DeckColumns,
   type Layout,
 } from "./schema";
@@ -38,6 +39,10 @@ export function defaultLayout(): Layout {
  *   v3 → v4 adds the deck column visibility preference
  *   v4 → v5 adds the optional note target to a Notes panel
  *   v5 → v6 adds the Note Types activity and panel type
+ *   v6 → v7 replaces tabbed groups with one panel per group: only the active
+ *          panel survives and the Dockview tree is rebuilt without tabs
+ *   v7 → v8 raises the primary sidebar's minimum width to 350px so the deck
+ *          table stays legible
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -98,7 +103,50 @@ export function migrateLayout(raw: unknown): Layout | null {
   }
 
   if (candidate.version === 5) {
-    candidate = { ...candidate, version: LAYOUT_VERSION };
+    candidate = { ...candidate, version: 6 };
+  }
+
+  if (candidate.version === 6) {
+    const panels = Array.isArray(candidate.panels) ? candidate.panels : [];
+    const active = panels.find(
+      (panel) =>
+        typeof panel === "object" &&
+        panel !== null &&
+        (panel as { id?: unknown }).id === candidate.activePanelId,
+    );
+    const kept = active ?? panels[0];
+    candidate = {
+      ...candidate,
+      version: 7,
+      panels: kept === undefined ? [] : [kept],
+      activePanelId:
+        kept !== undefined &&
+        typeof kept === "object" &&
+        kept !== null &&
+        typeof (kept as { id?: unknown }).id === "string"
+          ? (kept as { id: string }).id
+          : null,
+      dockview: null,
+    };
+  }
+
+  if (candidate.version === 7) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    const width = (shell as { sidebarWidth?: unknown }).sidebarWidth;
+    candidate = {
+      ...candidate,
+      version: LAYOUT_VERSION,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        sidebarWidth:
+          typeof width === "number" && Number.isFinite(width)
+            ? Math.max(MIN_SIDEBAR_WIDTH, Math.round(width))
+            : DEFAULT_SIDEBAR_WIDTH,
+      },
+    };
   }
 
   const result = layoutSchema.safeParse(candidate);

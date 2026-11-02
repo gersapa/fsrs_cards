@@ -34,7 +34,15 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await transfer.getByRole("button", { name: "Import CSV" }).click();
   await expect(transfer.getByText("Imported 4 row(s)")).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Notes" }).click();
+  // Panes replace each other, so the post-import review action comes first.
+  await transfer.getByTestId("review-imported").click();
+  await expect(page.getByTestId("review-panel")).toBeVisible();
+
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Library" })
+    .click();
+  await expect(notes).toBeVisible();
   await notes.getByRole("button", { name: "Open note…" }).click();
   await notes.getByLabel("Search notes").fill("capital of France");
   await expect(
@@ -42,21 +50,16 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.locator(".dv-tab", { hasText: "Import / Export" }).click();
-  await transfer.getByTestId("review-imported").click();
-  await expect(page.getByTestId("review-panel")).toBeVisible();
-
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Browse & start session" }).click();
+  await page.getByRole("button", { name: "Start a session" }).click();
   const browser = page.getByTestId("browser-panel");
   await browser.getByLabel("Scope deck").selectOption({ label: name });
   await browser.getByLabel("Randomization mode").selectOption("off");
   await browser.getByLabel("New cards", { exact: true }).fill("100");
   await browser.getByRole("button", { name: "Start normal session" }).click();
-  await expect(browser.getByText(/planned cards/)).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Review" }).click();
   const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
   for (let index = 0; index < 4; index += 1) {
     await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
     await review.getByRole("button", { name: "Show answer" }).click();

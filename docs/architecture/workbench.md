@@ -1,10 +1,10 @@
 # Frontend Workbench
 
 - **Status:** All v1 panels plus the hosted auth gate, import polish, and desktop backup UI
-  are implemented: Notes, Browse & Start, Review, Weighted Review, Session History,
-  Statistics, Settings (including Data & backups), Planner, Import / Export (file inputs,
-  sample, header pickers), login/register, and sign-out.
-- **Date:** 2026-10-31
+  are implemented: Notes, Browse, Start Session, Review, Weighted Review, Session
+  History, Statistics, Settings (including Data & backups), Planner, Import / Export (file
+  inputs, sample, header pickers), login/register, and sign-out.
+- **Date:** 2026-11-01
 
 ## Regions
 
@@ -12,9 +12,9 @@
 ┌──────────────────────────────────────────────────────────────┐
 │ header: brand · library · Commands (Ctrl/Cmd+K) · icons      │
 ├───┬───────────────┬──────────────────────────────────────────┤
-│ A │ contextual    │  Dockview: tabs + splits + floating      │
-│ c │ sidebar       │  panels                                  │
-│ t │ 260px         │                                          │
+│ A │ contextual    │  Dockview: one pane per group; split     │
+│ c │ sidebar       │  and popout groups, no tab strip         │
+│ t │ 350px         │                                          │
 │ i │               │                                          │
 │ v │               │                                          │
 │ i │               │                                          │
@@ -36,8 +36,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Panel | Responsibility | Status |
 |---|---|---|
 | Welcome | Product, API health, current slice | implemented |
-| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout | implemented |
-| Browser / Search | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
+| Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
+| Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, selection, card actions, and an embedded card editor docked bottom or right | implemented |
+| Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | session list, status, kinds and planned/reviewed/skipped counts | implemented |
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
@@ -53,10 +54,29 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `PANEL_REGISTRY` maps every panel type to a title, default config, and component.
 - `createPanelInstance` returns a typed instance with a stable ID; multiple instances of a
   type are first-class.
-- Activities: Home, Library, Decks, Note types, Review, Statistics, Planner. The Note
-  types activity opens the `note-types` panel: a filterable note-type list (New/Rename/
-  Delete) beside Fields/Templates/Options tabs, sharing `src/noteTypes/` editors with the
-  Notes panel dialogs.
+- Activities: Home, Library, Browse, Decks, Note types, Review, Statistics, Planner. The
+  Note types activity opens the `note-types` panel: a filterable note-type list
+  (New/Rename/Delete) beside Fields/Templates/Options tabs, sharing `src/noteTypes/`
+  editors with the Notes panel dialogs. The Browse activity opens the `browse` panel.
+- **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
+  accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
+  `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
+  `due:`, `prop:` comparisons, `-` negation, `or`, parentheses, and `*`/`_` wildcards.
+  The left filter sidebar mirrors the grammar with Today, Flags, Card State, Decks, Note
+  Types, and Tags sections plus browser-local saved searches; clicking a filter replaces
+  the query, Ctrl-click appends AND, Shift-click appends a parenthesized OR, and
+  Alt-click appends the negation, and the sidebar's Filter box narrows the lists. Rows
+  carry a flag, suspended, or marked accent in that precedence. The table sorts
+  server-side by any column (click a header to reverse) and pages 100 rows at a time.
+  Selection is click, Ctrl-click, and Shift-click; the action bar edits, suspends/
+  unsuspends, buries, flags, or deletes the selected cards (note deletion is confirmed).
+  Double-click or Enter loads the row into the embedded **card editor** pane (ADR 0039):
+  the shared `noteEditor/NoteEditor`, mounted through `panels/browse/BrowserEditCard.tsx`,
+  starts open at 60% docked at the bottom and can be docked right (fields above a stacked
+  Front/Back preview with a horizontal divider), resized by its border, collapsed, or
+  detached into its own Notes split pane through `editor.detachRequested`. Visible
+  columns, saved searches, and the pane's open/dock/size geometry persist in this browser
+  profile under `fsrs-cards.browse.*`.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Panels never import another panel, the registry, Dockview, or Tauri APIs. An
   architecture test enforces this.
@@ -127,9 +147,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   profile selection or save, ordering/randomization settings, and the returned allocation
   (effective target, per-deck allocation/eligibility/shortfall, learning outside). The
   existing Review panel handles the queue.
-- **Browser / Search:** share one filter grammar with dynamic groups and filtered sessions.
+- **Start Session:** shares one filter grammar with dynamic groups and filtered sessions.
   Choose normal or filtered mode; filtered sessions expose an include-new toggle. Normal
   sessions can allow ahead reviews and optionally start with ahead cards (horizon/target).
+  Starting a session moves the central pane to Review.
 - **Review:** after the queue empties on an ahead-enabled session, show a warning and a
   horizon/target form that appends ahead cards. Ahead/filtered review results show up in
   statistics and session history by kind.
@@ -137,13 +158,21 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   shuffled options with correctness hidden, record the selection, and reveal correctness
   before the learner self-rates. Other note types keep the reveal-then-rate flow.
 - **Review layout:** the panel fills its dock area; the card stretches to the remaining
-  width and height. Preview and card history live in a right side pane toggled by the
+  width and height, and its answer controls are pinned to the card's bottom edge: **Show
+  answer** (sized to its label, centered) closes the front and the four rating buttons
+  close the back. Space or Enter also reveals the answer from anywhere on the question
+  side except text inputs, dialogs, and menus. Preview and card
+  history live in a right side pane toggled by the
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
-- **Card actions:** a three-dot button floats at the card's bottom-right and opens a
+- **Card actions:** a three-dot button sits in the card's bottom bar and opens a
   two-section popover — **Card** (flag, bury, reset, set due date, suspend, card info,
-  previous card info) and **Note** (edit, mark, bury, suspend, create copy, delete). A
+  previous card info, delete card) and **Note** (edit, mark, bury, suspend, create copy,
+  delete note). Entries whose backend is not built yet stay laid out but disabled with a
+  `soon` hint (Forget card, Change note type…). Delete card soft-deletes that card and
+  keeps the note while other cards remain; deleting a note's last card deletes the note
+  too. Delete note removes the whole note. A
   divider separates the Card actions from the card options: Priority (1–5, highest first)
   and Retention (a card override in 80–95% or Inherit). The
   popover floats above the trigger and never reflows the card. Deck `Options` is not in
@@ -174,7 +203,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `resource.focused` — a panel focused a resource.
 - `cards.changed` — card content changed; consumers invalidate caches.
 - `note.saved` / `note.deleted` — the Notes panel created, edited, or deleted a note.
-- `session.started` — Browse & Start or the Review panel created a session.
+- `session.started` — Start Session or the Review panel created a session.
 - `session.ended` — a session ended, was abandoned, or completed.
 - `review.submitted` — a rating was persisted; statistics and history refresh.
 - `library.changed` — an import or library refresh changed content; panels and the deck
@@ -191,6 +220,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `note.editRequested` — the Review card-actions menu asks the shell to open or focus the
   Notes panel on a note; `note.edit` carries the same request to an already-mounted Notes
   panel.
+- `editor.detachRequested` — the browser's embedded card editor asks the shell to open its
+  note in a Notes pane split beside the browser (ADR 0039).
 - `cards.changed` — card-level state changed (authoring, flags, bury, suspension); the deck
   tree refreshes.
 - `settings.changed` — Settings saved study settings or priority labels; the Review card
@@ -205,7 +236,7 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 ## Layout persistence
 
-- Strict Zod schema at `src/shell/layout/schema.ts`, version 5.
+- Strict Zod schema at `src/shell/layout/schema.ts`, version 8.
 - `{ version, panels, activePanelId, dockview, shell: { activity, sidebarOpen, sidebarWidth, secondarySidebarOpen, secondarySidebarWidth, deckColumns } }`.
 - `dockview` is the serialized Dockview tree; all other fields are validated.
 - Unknown versions, unknown panel types, unknown fields, and malformed JSON fall back to
@@ -213,7 +244,13 @@ land. Event payloads carry IDs; panels fetch through their services.
 - Migrations are pure functions applied version by version. Version 1 → 2 adds the
   primary sidebar width; version 2 → 3 adds the secondary sidebar open state and width;
   version 3 → 4 adds the deck-browser column visibility preference; version 4 → 5 adds the
-  optional `noteId` target to a Notes panel.
+  optional `noteId` target to a Notes panel; version 5 → 6 adds the Note Types activity
+  and panel; version 6 → 7 keeps only the active panel and clears the saved Dockview
+  tree, because the central area no longer shows tabs (ADR 0038); version 7 → 8 raises the
+  primary sidebar's minimum width to 350px so the deck table is never truncated (the
+  secondary sidebar keeps its 200px minimum). Adding a new activity
+  or panel type is backward compatible, so the Browse activity and panel needed no
+  version bump.
   A schema change requires a migration and a stored-fixture test.
 - Saves are debounced 250 ms on layout changes, immediate on discrete actions, flushed on
   `beforeunload`, and never persist an empty layout.
@@ -222,18 +259,28 @@ land. Event payloads carry IDs; panels fetch through their services.
 ## Activity bar, sidebar, palette
 
 - Activity bar: 44px icon rail with accessible labels, `aria-current`, and keyboard focus.
-  v1 has Home, Library, Decks, Review, Statistics, and Planner. Clicking an icon opens or
-  switches the contextual sidebar to that area; clicking the already-active icon while the
-  sidebar is open closes it. Selecting an activity also focuses or opens its dockview
-  panel; the close click only hides the sidebar. A divider-separated Notes shortcut below
-  the activities always focuses or opens the Notes pane without changing the activity.
-- Decks activity: the sidebar renders an Anki-style table (Deck | New | Learn | Due) over
+  It has Home, Library, Browse, Decks, Review, Statistics, and Planner. Clicking an icon
+  opens or switches the contextual sidebar to that area; clicking the already-active icon
+  while the sidebar is open closes it. Selecting an activity also focuses or opens its
+  dockview panel by replacing the active pane; the close click only hides the sidebar,
+  except that it brings the activity's pane back if that pane had been replaced. A
+  divider-separated Notes shortcut below the activities always focuses or opens the Notes
+  pane without changing the activity.
+- Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
+  replaces the active one; same-type panels are focused instead. A slim bar at the top
+  right of the workspace splits the active pane vertically (side-by-side) or horizontally
+  (stacked), detaches the active group into its own popout window (`public/popout.html`)
+  for a second monitor, or closes the active pane. Starting a session focuses Review.
+- Decks activity: the sidebar renders an Anki-style table (Decks | New | Learn | Due; no
+  section heading, the `⋯` menu sits at the top right) over
   the deck hierarchy from `listDecks` plus per-deck own counts from `GET /v1/decks/counts`.
   Counts roll up through every descendant and are colored (New accent, Learn warning, Due
   success). Parent rows have a `+`/`−` disclosure button; leaves render a spacer. Deck
   labels are 120% size, first-level labels are bold, and indentation shows depth. Clicking
   a deck name highlights it (dark row highlight, first-level ancestor highlighted) and
-  remembers it for the Create Deck suggestion; it does not open a panel. The selected
+  remembers it for the Create Deck suggestion; it does not open a panel. Hovering any row
+  marks the hovered row and its first-level deck with the same dark row treatment, so a
+  deck without subdecks darkens on its own when hovered. The selected
   row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
   deck; Options opens or focuses the deck's Deck Options panel. Rename uses an in-app
   dialog like Create Deck. The header ⋯ menu carries the New/Learn/Due column toggles
@@ -263,9 +310,11 @@ land. Event payloads carry IDs; panels fetch through their services.
   optimization date, and whether optimization is due. Optimization is explicit (never
   automatic), requires at least 400 reviews for the preset, and recommends 1,000; it
   replaces the preset parameters for future reviews and never reschedules cards.
-- Contextual sidebar: resizable from 200px to 600px (default 260px), content follows the
-  activity, mounted while hidden so its state survives a toggle; the footer holds layout
-  reset. Drag the separator on the right edge, or focus it and use Arrow/Home/End. The
+- Contextual sidebar: resizable from 350px to 600px (default 350px; the secondary sidebar
+  keeps a 200px minimum), content follows the
+  activity, mounted while hidden so its state survives a toggle; Reset layout is an icon
+  pinned to the bottom of the fixed activity bar (the command palette also offers it). Drag
+  the separator on the right edge, or focus it and use Arrow/Home/End. The
   width is persisted in the layout and restored on reload. The active activity icon is
   highlighted only while the sidebar is open.
 - Header controls: Commands is on the left; the right-side icon group has two disabled
@@ -273,18 +322,37 @@ land. Event payloads carry IDs; panels fetch through their services.
   toggle. Both toggles expose `aria-pressed`.
 - Secondary sidebar: right-side assistant region, closed by default (default width 280px,
   clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
-  state and width persist in the layout and restore on reload. It hosts a minimal
-  phone-style chat (`AssistantChat`) with a `⋯` menu. The menu opens Assistant settings: a
-  provider dropdown (Anthropic, OpenAI, DeepSeek) and an API key per provider, stored in
-  this browser profile under `fsrs-cards.assistant.api-key.<provider>.v1` (the active
-  provider is `fsrs-cards.assistant.provider.v1`). Only `****` plus the last four
-  characters are displayed; Clear chat resets the in-memory conversation. Anthropic calls
-  use `@anthropic-ai/sdk` with `dangerouslyAllowBrowser`; OpenAI and DeepSeek use their
-  OpenAI-compatible `/chat/completions` endpoints with a bearer key. Keys never reach the
-  FSRS backend. Assistant replies render GFM Markdown (headings, lists, tables, code,
-  links) through `AssistantMarkdown`/`react-markdown`; raw HTML is not injected. The chat
-  fills the panel width with 8px margins. The desktop CSP permits the three provider hosts
-  in `connect-src`.
+  state and width persist in the layout and restore on reload. It hosts the ChatGPT-style
+  assistant panel (ADR 0037, `AssistantChat`): a toolbar with a circular **Chat history**
+  button, a centered **Chat | Skills** segmented control (Skills is a placeholder pane),
+  and a right-side **New chat** button or pill with **Conversation options** once the
+  conversation has messages. The drawer lists Pinned, Recents (eight, with **See all…**),
+  and Archived conversations, searches titles and message text, and has a blue **New
+  chat** footer pill plus an avatar button opening Assistant settings. Each history row
+  has a `⋯` menu for Pin/Unpin, inline Rename (Enter or blur saves, Escape cancels), and
+  two-step Delete; archived rows offer Rename and Delete only, and deleting the active
+  conversation selects the next most recent one or starts a new chat. The conversation
+  menu offers Share, Pin, Add to project, Lock chat, Uploaded files, Find in chat,
+  Archive, and Delete; Pin, Uploaded files, Archive, and two-step Delete work, the rest are
+  disabled placeholders. User turns are right-aligned accent bubbles; assistant replies are
+  unbubbled GFM Markdown (headings, lists, tables, code, links) through
+  `AssistantMarkdown`/`react-markdown`, with a Copy action (thumbs-down, read-aloud, and
+  share are placeholders); raw HTML is not injected. The pill composer has a `+` menu
+  (Camera, Photos, Files, Plugins; Files reads text files into the prompt, the others are
+  placeholders), a textarea, and a send button or the disabled mic/voice placeholders.
+  Conversations persist in this browser profile under
+  `fsrs-cards.assistant.conversations.v1` (at most 60; active id
+  `fsrs-cards.assistant.active.v1`; mode `fsrs-cards.assistant.mode.v1`). Assistant
+  settings store one API key per provider under
+  `fsrs-cards.assistant.api-key.<provider>.v1` and the active provider under
+  `fsrs-cards.assistant.provider.v1`; only `****` plus the last four characters are shown.
+  Assistant settings also step the panel's own text size between 80% and 140% in 10%
+  increments, persisted under `fsrs-cards.assistant.font-size.v1` and applied through a
+  local CSS variable, so it scales only the assistant panel and not application zoom.
+  Anthropic calls use `@anthropic-ai/sdk` with `dangerouslyAllowBrowser`; OpenAI and
+  DeepSeek use their OpenAI-compatible `/chat/completions` endpoints with a bearer key.
+  Keys and conversation content never reach the FSRS backend. The desktop CSP permits the
+  three provider hosts in `connect-src`.
 - Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
   Enter runs the first match, Escape closes.
 - Status bar: library identity, active panel, readiness.
@@ -364,8 +432,11 @@ post-stop failure).
 - Vitest: layout schema/migration, registry, event bus, pure command logic, backend config,
   session storage, auth token precedence, CSV headers, and client token/backup plumbing.
 - Playwright: the main suite runs the local-mode workbench, including an import→review flow
-  (sample/file input, Notes refresh, imported card rated) and Settings backup list/create;
-  `pnpm workbench:e2e:auth` starts
+  (sample/file input, Notes refresh, imported card rated), Settings backup list/create,
+  pane replacement/split/close, detaching a group into a popout window, the Browse card
+  browser (search, filters, selection, columns, saved searches), and its embedded editor
+  (row load, full table width, collapse, dock right with the stacked preview, detach into
+  a Notes split). `pnpm workbench:e2e:auth` starts
   a bearer-mode API with a temporary migrated database and verifies register, session
   persistence, sign-out, and login.
 - Tauri is verified with `cargo check`, `cargo test`, `pnpm desktop:smoke`, and an installed

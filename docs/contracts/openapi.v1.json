@@ -193,6 +193,233 @@
         "title": "BackupOut",
         "type": "object"
       },
+      "BrowserPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "items"
+        ],
+        "title": "BrowserPageOut",
+        "type": "object"
+      },
+      "BrowserRowOut": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "buried": {
+            "title": "Buried",
+            "type": "boolean"
+          },
+          "card_definition_id": {
+            "format": "uuid",
+            "title": "Card Definition Id",
+            "type": "string"
+          },
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "deck_path": {
+            "title": "Deck Path",
+            "type": "string"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "due": {
+            "format": "date-time",
+            "title": "Due",
+            "type": "string"
+          },
+          "field_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Field Names",
+            "type": "array"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "flag": {
+            "title": "Flag",
+            "type": "integer"
+          },
+          "lapses": {
+            "title": "Lapses",
+            "type": "integer"
+          },
+          "last_review": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Review"
+          },
+          "marked": {
+            "title": "Marked",
+            "type": "boolean"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type": {
+            "title": "Note Type",
+            "type": "string"
+          },
+          "note_type_name": {
+            "title": "Note Type Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "reps": {
+            "title": "Reps",
+            "type": "integer"
+          },
+          "sort_field": {
+            "title": "Sort Field",
+            "type": "string"
+          },
+          "sort_field_name": {
+            "title": "Sort Field Name",
+            "type": "string"
+          },
+          "stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          },
+          "template_ordinal": {
+            "title": "Template Ordinal",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "card_definition_id",
+          "note_id",
+          "note_type",
+          "note_type_name",
+          "template",
+          "template_name",
+          "template_ordinal",
+          "deck_id",
+          "deck_path",
+          "fields",
+          "field_names",
+          "sort_field_name",
+          "sort_field",
+          "answer",
+          "tags",
+          "state",
+          "due",
+          "reps",
+          "lapses",
+          "stability",
+          "difficulty",
+          "priority",
+          "flag",
+          "suspended",
+          "buried",
+          "marked",
+          "created_at",
+          "updated_at",
+          "last_review"
+        ],
+        "title": "BrowserRowOut",
+        "type": "object"
+      },
       "CapacityOut": {
         "properties": {
           "censored_days": {
@@ -5614,6 +5841,101 @@
         ]
       }
     },
+    "/v1/browser/cards": {
+      "get": {
+        "operationId": "browse_cards_v1_browser_cards_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "sort_field",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Browse Cards",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/card-definitions/{card_definition_id}": {
       "delete": {
         "operationId": "delete_card_definition_v1_card_definitions__card_definition_id__delete",
@@ -5650,6 +5972,47 @@
           }
         ],
         "summary": "Delete Card Definition",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}": {
+      "delete": {
+        "operationId": "delete_card_v1_cards__card_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Card",
         "tags": [
           "content"
         ]

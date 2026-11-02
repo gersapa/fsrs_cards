@@ -130,7 +130,7 @@ export function BrowserPanel({ instance }: PanelProps) {
   return (
     <section className={styles.panel} data-testid="browser-panel" aria-label={instance.title}>
       <header className={styles.header}>
-        <h1>Browse &amp; start</h1>
+        <h1>Start a session</h1>
         <p>Choose a scope, ordering, and randomization. Only due cards are planned.</p>
       </header>
 

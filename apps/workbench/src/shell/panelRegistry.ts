@@ -1,3 +1,4 @@
+import { BrowsePanel } from "../panels/browse/BrowsePanel";
 import { BrowserPanel } from "../panels/browser/BrowserPanel";
 import { DeckOptionsPanel } from "../panels/deckOptions/DeckOptionsPanel";
 import { DeckSummaryPanel } from "../panels/deckSummary/DeckSummaryPanel";
@@ -33,9 +34,15 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
   },
   browser: {
     type: "browser",
-    title: "Browse & Start",
+    title: "Start Session",
     defaultConfig: { kind: "browser" },
     component: BrowserPanel,
+  },
+  browse: {
+    type: "browse",
+    title: "Browse",
+    defaultConfig: { kind: "browse" },
+    component: BrowsePanel,
   },
   review: {
     type: "review",

@@ -333,6 +333,46 @@ def test_deleting_one_card_keeps_the_note(
     assert remaining.cards[0].definition.template_key == "basic_reverse"
 
 
+def test_deleting_a_card_by_card_id_keeps_the_note(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic_reversed",
+            deck_id=_deck_id(content, user),
+            fields={"front": "F", "back": "B"},
+        ),
+    )
+    forward = next(
+        card for card in note.cards if card.definition.template_key == "basic_forward"
+    )
+    content.delete_card(user, forward.card.id)
+    remaining = content.get_note(user, note.note.id)
+    assert len(remaining.cards) == 1
+    assert remaining.cards[0].definition.template_key == "basic_reverse"
+    with pytest.raises(CardDefinitionNotFound):
+        content.delete_card(user, forward.card.id)
+
+
+def test_deleting_the_last_card_deletes_the_note(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=_deck_id(content, user),
+            fields={"front": "Only", "back": "Card"},
+        ),
+    )
+    content.delete_card(user, note.cards[0].card.id)
+    with pytest.raises(NoteNotFound):
+        content.get_note(user, note.note.id)
+
+
 def test_deleting_a_note_hides_all_cards_but_keeps_scheduling_rows(
     context: AppContext,
     content: ContentService,

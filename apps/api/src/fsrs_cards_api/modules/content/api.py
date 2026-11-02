@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fsrs_core.domain.preset import SchedulingPreset
 
 from fsrs_cards_api.modules.content.models import (
+    BrowserPage,
+    BrowserRow,
     CreateNoteCommand,
     Deck,
     Group,
@@ -26,6 +28,8 @@ from fsrs_cards_api.modules.content.models import (
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.schemas import (
+    BrowserPageOut,
+    BrowserRowOut,
     CardBurialOut,
     CardDueDateSchema,
     CardFlagOut,
@@ -185,6 +189,50 @@ def _note_out(view: NoteView) -> NoteOut:
         retention_mixed=len(overrides) > 1,
         created_at=view.note.created_at,
         updated_at=view.note.updated_at,
+    )
+
+
+def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
+    return BrowserRowOut(
+        card_id=row.card_id,
+        card_definition_id=row.card_definition_id,
+        note_id=row.note_id,
+        note_type=row.note_type,
+        note_type_name=row.note_type_name,
+        template=row.template,
+        template_name=row.template_name,
+        template_ordinal=row.template_ordinal,
+        deck_id=row.deck_id,
+        deck_path=row.deck_path,
+        fields=dict(row.fields),
+        field_names=list(row.field_names),
+        sort_field_name=row.sort_field_name,
+        sort_field=row.sort_field,
+        answer=row.answer,
+        tags=list(row.tags),
+        state=row.state,
+        due=row.due,
+        reps=row.reps,
+        lapses=row.lapses,
+        stability=row.stability,
+        difficulty=row.difficulty,
+        priority=row.priority,
+        flag=row.flag,
+        suspended=row.suspended,
+        buried=row.buried,
+        marked=row.marked,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        last_review=row.last_review,
+    )
+
+
+def _browser_page_out(page: BrowserPage) -> BrowserPageOut:
+    return BrowserPageOut(
+        total=page.total,
+        offset=page.offset,
+        limit=page.limit,
+        items=[_browser_row_out(row) for row in page.items],
     )
 
 
@@ -541,6 +589,27 @@ def list_notes(
     )
 
 
+@router.get("/browser/cards", response_model=BrowserPageOut)
+def browse_cards(
+    user: UserDep,
+    service: ServiceDep,
+    query: str = "",
+    sort: str = "sort_field",
+    direction: Literal["asc", "desc"] = "asc",
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> BrowserPageOut:
+    page = service.browse_cards(
+        user,
+        query=query,
+        sort=sort,
+        direction=direction,
+        limit=limit,
+        offset=offset,
+    )
+    return _browser_page_out(page)
+
+
 @router.post("/notes", response_model=NoteOut, status_code=status.HTTP_201_CREATED)
 def create_note(
     payload: NoteCreateSchema,
@@ -605,6 +674,12 @@ def update_note(
 @router.delete("/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
     service.delete_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.delete_card(user, card_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

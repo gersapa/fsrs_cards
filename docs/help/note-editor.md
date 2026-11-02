@@ -3,10 +3,9 @@
 The Notes panel is a create/edit window, not a library list.
 
 - **Top bar:** the note type picker, the card type selector, the deck, a separator, and
-  the pane-layout icon. In split view the controls align with the editor column; when you
-  collapse the preview with the swap icon they stay available on the full-width bar. The
-  swap icon toggles between the two-area view and the editor only. Each of the
-  first three controls has a ⋯ menu that opens Fields…, Card types…, or the New deck
+  the pane-layout icon. The bar runs the full width of the work area, above both the
+  preview and the editor, and the swap icon toggles the preview without hiding it. Each of
+  the first three controls has a ⋯ menu that opens Fields…, Card types…, or the New deck
   window.
   Choosing a different type while editing an existing note converts it: fields with the
   same name keep their values and the note's cards are rebuilt from the new templates.

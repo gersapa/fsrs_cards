@@ -56,9 +56,314 @@ function providerDefinition(provider: AssistantProvider) {
   return definition;
 }
 
+export interface AssistantAttachment {
+  id: string;
+  name: string;
+  content: string;
+}
+
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+  attachments?: AssistantAttachment[];
+}
+
+export interface AssistantConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  pinned: boolean;
+  archived: boolean;
+  messages: ChatTurn[];
+}
+
+export type AssistantMode = "chat" | "skills";
+
+export const ASSISTANT_CONVERSATIONS_STORAGE =
+  "fsrs-cards.assistant.conversations.v1";
+export const ASSISTANT_ACTIVE_STORAGE = "fsrs-cards.assistant.active.v1";
+export const ASSISTANT_MODE_STORAGE = "fsrs-cards.assistant.mode.v1";
+export const ASSISTANT_FONT_SIZE_STORAGE =
+  "fsrs-cards.assistant.font-size.v1";
+
+export const ASSISTANT_FONT_SIZE_MIN = 80;
+export const ASSISTANT_FONT_SIZE_MAX = 140;
+export const ASSISTANT_FONT_SIZE_STEP = 10;
+export const ASSISTANT_FONT_SIZE_DEFAULT = 100;
+
+/** Keep the local history bounded; oldest unpinned chats are dropped last. */
+const MAX_CONVERSATIONS = 60;
+const MAX_TITLE_LENGTH = 48;
+export const MAX_ATTACHMENT_CHARS = 20000;
+
+export function isAssistantMode(value: string | null): value is AssistantMode {
+  return value === "chat" || value === "skills";
+}
+
+function createId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+export function createConversation(now: Date = new Date()): AssistantConversation {
+  const stamp = now.toISOString();
+  return {
+    id: createId(),
+    title: "New chat",
+    createdAt: stamp,
+    updatedAt: stamp,
+    pinned: false,
+    archived: false,
+    messages: [],
+  };
+}
+
+/** The drawer title is the first user message, collapsed and truncated. */
+export function deriveConversationTitle(messages: ChatTurn[]): string {
+  const first = messages.find(
+    (turn) => turn.role === "user" && turn.content.trim() !== "",
+  );
+  if (!first) {
+    return "New chat";
+  }
+  const collapsed = first.content.replace(/\s+/g, " ").trim();
+  if (collapsed.length <= MAX_TITLE_LENGTH) {
+    return collapsed;
+  }
+  return `${collapsed.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeAttachment(value: unknown): AssistantAttachment | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, name, content } = value;
+  if (
+    typeof id !== "string" ||
+    id === "" ||
+    typeof name !== "string" ||
+    name === "" ||
+    typeof content !== "string"
+  ) {
+    return null;
+  }
+  return { id, name, content: content.slice(0, MAX_ATTACHMENT_CHARS) };
+}
+
+function normalizeTurn(value: unknown): ChatTurn | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const role = value.role;
+  if ((role !== "user" && role !== "assistant") || typeof value.content !== "string") {
+    return null;
+  }
+  const turn: ChatTurn = { role, content: value.content };
+  if (Array.isArray(value.attachments)) {
+    const attachments = value.attachments
+      .map(normalizeAttachment)
+      .filter((item): item is AssistantAttachment => item !== null);
+    if (attachments.length > 0) {
+      turn.attachments = attachments;
+    }
+  }
+  return turn;
+}
+
+/**
+ * Accept only well-formed conversations from storage. A corrupt or older
+ * payload is dropped item by item rather than breaking the assistant.
+ */
+export function normalizeConversations(value: unknown): AssistantConversation[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const conversations: AssistantConversation[] = [];
+  for (const candidate of value) {
+    if (!isRecord(candidate)) {
+      continue;
+    }
+    const { id, title, createdAt, updatedAt } = candidate;
+    if (typeof id !== "string" || id === "" || seen.has(id)) {
+      continue;
+    }
+    const messages = Array.isArray(candidate.messages)
+      ? candidate.messages
+          .map(normalizeTurn)
+          .filter((turn): turn is ChatTurn => turn !== null)
+      : [];
+    seen.add(id);
+    const created =
+      typeof createdAt === "string" && createdAt !== ""
+        ? createdAt
+        : new Date(0).toISOString();
+    conversations.push({
+      id,
+      title:
+        typeof title === "string" && title.trim() !== ""
+          ? title
+          : deriveConversationTitle(messages),
+      createdAt: created,
+      updatedAt:
+        typeof updatedAt === "string" && updatedAt !== "" ? updatedAt : created,
+      pinned: candidate.pinned === true,
+      archived: candidate.archived === true,
+      messages,
+    });
+  }
+  return conversations.slice(0, MAX_CONVERSATIONS);
+}
+
+/** Pinned chats first, then the most recently updated. */
+export function sortConversations(
+  conversations: AssistantConversation[],
+): AssistantConversation[] {
+  return [...conversations].sort((left, right) => {
+    if (left.pinned !== right.pinned) {
+      return left.pinned ? -1 : 1;
+    }
+    return right.updatedAt.localeCompare(left.updatedAt);
+  });
+}
+
+/** Match the drawer search against titles and message text. */
+export function filterConversations(
+  conversations: AssistantConversation[],
+  query: string,
+): AssistantConversation[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") {
+    return conversations;
+  }
+  return conversations.filter(
+    (conversation) =>
+      conversation.title.toLowerCase().includes(needle) ||
+      conversation.messages.some((turn) =>
+        turn.content.toLowerCase().includes(needle),
+      ),
+  );
+}
+
+/** Expand an attached text file into the prompt sent to the provider. */
+export function buildTurnContent(turn: ChatTurn): string {
+  if (!turn.attachments || turn.attachments.length === 0) {
+    return turn.content;
+  }
+  const blocks = turn.attachments.map(
+    (attachment) =>
+      `--- Attached file: ${attachment.name} ---\n${attachment.content}\n--- End of ${attachment.name} ---`,
+  );
+  return [turn.content, ...blocks].filter((part) => part.trim() !== "").join("\n\n");
+}
+
+export function loadConversations(): AssistantConversation[] {
+  try {
+    const raw = window.localStorage.getItem(ASSISTANT_CONVERSATIONS_STORAGE);
+    if (raw === null) {
+      return [];
+    }
+    return normalizeConversations(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveConversations(
+  conversations: AssistantConversation[],
+): void {
+  try {
+    window.localStorage.setItem(
+      ASSISTANT_CONVERSATIONS_STORAGE,
+      JSON.stringify(conversations.slice(0, MAX_CONVERSATIONS)),
+    );
+  } catch {
+    // Browser storage can be unavailable; history then lasts this session.
+  }
+}
+
+export function loadActiveConversationId(): string | null {
+  try {
+    return window.localStorage.getItem(ASSISTANT_ACTIVE_STORAGE);
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveConversationId(id: string | null): void {
+  try {
+    if (id === null) {
+      window.localStorage.removeItem(ASSISTANT_ACTIVE_STORAGE);
+    } else {
+      window.localStorage.setItem(ASSISTANT_ACTIVE_STORAGE, id);
+    }
+  } catch {
+    // Browser storage can be unavailable; the choice then lasts this session.
+  }
+}
+
+export function loadAssistantMode(): AssistantMode {
+  try {
+    const value = window.localStorage.getItem(ASSISTANT_MODE_STORAGE);
+    return isAssistantMode(value) ? value : "chat";
+  } catch {
+    return "chat";
+  }
+}
+
+export function saveAssistantMode(mode: AssistantMode): void {
+  try {
+    window.localStorage.setItem(ASSISTANT_MODE_STORAGE, mode);
+  } catch {
+    // Browser storage can be unavailable; the choice then lasts this session.
+  }
+}
+
+/**
+ * Clamp a requested chat text size to the supported range and snap it to a
+ * whole 10% step. Only the assistant panel uses this value; the application
+ * zoom is separate.
+ */
+export function clampAssistantFontSize(value: number): number {
+  if (!Number.isFinite(value)) {
+    return ASSISTANT_FONT_SIZE_DEFAULT;
+  }
+  const snapped =
+    Math.round(value / ASSISTANT_FONT_SIZE_STEP) * ASSISTANT_FONT_SIZE_STEP;
+  return Math.min(
+    ASSISTANT_FONT_SIZE_MAX,
+    Math.max(ASSISTANT_FONT_SIZE_MIN, snapped),
+  );
+}
+
+export function loadAssistantFontSize(): number {
+  try {
+    const raw = window.localStorage.getItem(ASSISTANT_FONT_SIZE_STORAGE);
+    return raw === null
+      ? ASSISTANT_FONT_SIZE_DEFAULT
+      : clampAssistantFontSize(Number(raw));
+  } catch {
+    return ASSISTANT_FONT_SIZE_DEFAULT;
+  }
+}
+
+export function saveAssistantFontSize(percent: number): void {
+  try {
+    window.localStorage.setItem(
+      ASSISTANT_FONT_SIZE_STORAGE,
+      String(clampAssistantFontSize(percent)),
+    );
+  } catch {
+    // Browser storage can be unavailable; the choice then lasts this session.
+  }
 }
 
 const SYSTEM_PROMPT =

@@ -577,7 +577,7 @@ export function DeckTree({
           role="row"
           data-testid="deck-table-header"
         >
-          <span className={styles.headerDeck}>Deck</span>
+          <span className={styles.headerDeck}>Decks</span>
           {columns.new ? (
             <span className={styles.headerCount}>New</span>
           ) : null}

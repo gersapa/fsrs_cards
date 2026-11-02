@@ -5,6 +5,9 @@
   Windows installer, hosted email/password accounts, import-to-review polish, and desktop
   backups/restore.
 - **Date:** 2026-10-31
+- **Revision:** 2026-11-01 — the built-in study assistant is admitted to scope as the
+  single AI feature (ADR 0037); standalone AI agents, knowledge graphs, and gap finders
+  remain out of scope.
 
 ## 1. Product
 
@@ -27,12 +30,24 @@ In scope:
 - Exam-date planning with replanning and capacity/forecast reporting.
 - Import/export: CSV/TSV and a native JSON format.
 - One portable SQLite library file per collection.
+- **REQ-ASSIST-001 — Built-in study assistant** (ADR 0037). An optional chat in the
+  secondary sidebar helps the learner reason about FSRS scheduling, study plans, and app
+  use. The user supplies their own provider key (Anthropic, OpenAI, or DeepSeek); the
+  workbench calls the provider directly from the webview, keys and conversations stay in
+  that browser profile, and the assistant cannot read or modify the library. Acceptance:
+  chat, conversation history (create, pin, rename, delete), settings (per-provider key and
+  a panel-only text size), and the app's own zoom remain independent; nothing requires a
+  backend call; no note, card, review, or plan data is transmitted; and the capability
+  adds nothing to the API contract.
 
 Out of scope, permanently or until an explicit later decision:
 
 - Incremental reading, articles, extracts, and reading schedules. This is a card-only
   product; the SuperMemo distinction that matters here is that an article is not a note.
-- Knowledge graphs, AI assistants, and gap finders.
+- Knowledge graphs, gap finders, autonomous study agents, AI-generated cards or
+  schedules, and any AI feature that reads or modifies the library. The built-in study
+  assistant in scope above is the only AI capability; it is a browser-local chat using a
+  user-supplied key.
 - Mobile applications.
 - Anki `.apkg`/`.colpkg` import/export in v1.
 - Server sync. Hosted multi-user accounts were added after v1 (slice 11); the desktop
@@ -245,9 +260,11 @@ Requirements:
   sidebar is open. Acceptance: closed → open; open A → click A closes; open A → click B
   switches; selecting an activity still focuses or opens its dockview panel.
 - **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
-  separator or with Arrow/Home/End keys, clamped to 200–600px (default 260px). The width
-  persists in the versioned layout and is restored on reload; v1 layouts migrate to v2
-  with the default width. Acceptance: drag changes the width; reload preserves it;
+  separator or with Arrow/Home/End keys, clamped to 350–600px (default 350px). The 350px
+  minimum keeps the Decks table's hierarchy readable without truncating deck names. The
+  width persists in the versioned layout and is restored on reload; v1 layouts migrate to
+  v2 with the default width, and v7 layouts migrate to v8 by raising a narrower stored
+  width to the current minimum. Acceptance: drag changes the width; reload preserves it;
   out-of-range widths are rejected or clamped.
 - **REQ-SHELL-003 — Decks activity and nested deck tree.** The activity bar includes a
   Decks entry; its primary-sidebar area lists decks and subdecks as a nested tree. Parent

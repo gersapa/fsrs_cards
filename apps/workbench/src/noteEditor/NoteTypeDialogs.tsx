@@ -1,8 +1,8 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useState } from "react";
 
-import { HelpButton } from "../../shell/HelpButton";
-import { useServices } from "../../shell/PanelServicesContext";
+import { HelpButton } from "../shell/HelpButton";
+import { useServices } from "../shell/PanelServicesContext";
 import styles from "./NoteTypeDialogs.module.css";
 
 function message(caught: unknown, fallback: string): string {

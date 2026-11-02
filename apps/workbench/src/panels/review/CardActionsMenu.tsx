@@ -35,6 +35,7 @@ export interface CardActionsMenuProps {
   onFlag: (flag: number) => void;
   onBuryCard: () => void;
   onResetCard: () => void;
+  onDeleteCard: () => void;
   onSetDueDate: (body: { days: number } | { date: string }) => void;
   onToggleSuspend: () => void;
   onCardInfo: () => void;
@@ -55,6 +56,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("menu");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteCard, setConfirmDeleteCard] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [days, setDays] = useState("3");
   const [date, setDate] = useState("");
@@ -86,6 +88,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     if (!open) {
       setView("menu");
       setConfirmDelete(false);
+      setConfirmDeleteCard(false);
       setConfirmReset(false);
       setDate("");
       setDays("3");
@@ -212,6 +215,16 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 >
                   <span>Previous card info</span>
                 </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  role="menuitem"
+                  disabled
+                  title="Forget card is planned; it will set the card back to new while keeping its review history."
+                >
+                  <span>Forget card</span>
+                  <span className={styles.itemHint}>soon</span>
+                </button>
                 <div className={styles.divider} />
                 <button
                   className={styles.item}
@@ -238,6 +251,28 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                       : "—"}
                     <span className={styles.itemArrow} aria-hidden="true"> ›</span>
                   </span>
+                </button>
+                <div className={styles.divider} />
+                <button
+                  className={`${styles.item} ${styles.itemDanger}`}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    if (confirmDeleteCard) {
+                      run(props.onDeleteCard);
+                    } else {
+                      setConfirmDeleteCard(true);
+                    }
+                  }}
+                >
+                  <span>
+                    {confirmDeleteCard
+                      ? "Confirm delete card"
+                      : "Delete card"}
+                  </span>
+                  {confirmDeleteCard ? null : (
+                    <span className={styles.itemHint}>last card deletes note</span>
+                  )}
                 </button>
               </div>
 
@@ -284,6 +319,16 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   onClick={() => run(props.onCreateCopy)}
                 >
                   <span>Create copy</span>
+                </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  role="menuitem"
+                  disabled
+                  title="Changing the note type from the reviewer is planned; the Notes editor already does it."
+                >
+                  <span>Change note type…</span>
+                  <span className={styles.itemHint}>soon</span>
                 </button>
                 <div className={styles.divider} />
                 <button

@@ -1,10 +1,11 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 6 as const;
+export const LAYOUT_VERSION = 8 as const;
 
-export const DEFAULT_SIDEBAR_WIDTH = 260;
+export const DEFAULT_SIDEBAR_WIDTH = 350;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
-export const MIN_SIDEBAR_WIDTH = 200;
+export const MIN_SIDEBAR_WIDTH = 350;
+export const MIN_SECONDARY_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 600;
 
 export const deckColumnsSchema = z.strictObject({
@@ -21,14 +22,14 @@ export const DEFAULT_DECK_COLUMNS: DeckColumns = {
   due: true,
 };
 
-export function clampSidebarWidth(width: number): number {
+export function clampSidebarWidth(
+  width: number,
+  min = MIN_SIDEBAR_WIDTH,
+): number {
   if (!Number.isFinite(width)) {
     return DEFAULT_SIDEBAR_WIDTH;
   }
-  return Math.min(
-    MAX_SIDEBAR_WIDTH,
-    Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)),
-  );
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(min, Math.round(width)));
 }
 
 export const sidebarWidthSchema = z
@@ -37,9 +38,16 @@ export const sidebarWidthSchema = z
   .min(MIN_SIDEBAR_WIDTH)
   .max(MAX_SIDEBAR_WIDTH);
 
+export const secondarySidebarWidthSchema = z
+  .number()
+  .int()
+  .min(MIN_SECONDARY_SIDEBAR_WIDTH)
+  .max(MAX_SIDEBAR_WIDTH);
+
 export const ACTIVITY_IDS = [
   "home",
   "library",
+  "browse",
   "decks",
   "review",
   "statistics",
@@ -61,6 +69,10 @@ const notesPanelConfigSchema = z.strictObject({
 
 const browserPanelConfigSchema = z.strictObject({
   kind: z.literal("browser").optional(),
+});
+
+const browsePanelConfigSchema = z.strictObject({
+  kind: z.literal("browse").optional(),
 });
 
 const reviewPanelConfigSchema = z.strictObject({
@@ -129,6 +141,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...panelBase,
+    type: z.literal("browse"),
+    config: browsePanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
     type: z.literal("review"),
     config: reviewPanelConfigSchema,
   }),
@@ -192,7 +209,7 @@ export const layoutSchema = z.strictObject({
     sidebarOpen: z.boolean(),
     sidebarWidth: sidebarWidthSchema,
     secondarySidebarOpen: z.boolean(),
-    secondarySidebarWidth: sidebarWidthSchema,
+    secondarySidebarWidth: secondarySidebarWidthSchema,
     deckColumns: deckColumnsSchema,
   }),
 });

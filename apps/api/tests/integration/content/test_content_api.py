@@ -84,6 +84,58 @@ def test_note_authoring_flow(client: TestClient) -> None:
     assert client.get(f"/v1/notes/{note['note_id']}").status_code == 404
 
 
+def test_delete_card_api_keeps_the_note(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_reversed",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "F", "back": "B"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert len(note["cards"]) == 2
+    target = note["cards"][0]
+    survivor = note["cards"][1]
+
+    deleted = client.delete(f"/v1/cards/{target['card_id']}")
+    assert deleted.status_code == 204
+
+    remaining = client.get(f"/v1/notes/{note['note_id']}")
+    assert remaining.status_code == 200
+    assert [card["card_id"] for card in remaining.json()["cards"]] == [
+        survivor["card_id"]
+    ]
+
+    again = client.delete(f"/v1/cards/{target['card_id']}")
+    assert again.status_code == 404
+    assert again.json()["error"]["code"] == "not_found"
+
+    missing = client.delete(f"/v1/cards/{uuid4()}")
+    assert missing.status_code == 404
+
+
+def test_delete_card_api_removes_a_single_card_note(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Only", "back": "Card"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+
+    deleted = client.delete(f"/v1/cards/{note['cards'][0]['card_id']}")
+    assert deleted.status_code == 204
+    # The last card takes its note with it.
+    assert client.get(f"/v1/notes/{note['note_id']}").status_code == 404
+
+
 def test_multiple_choice_api_flow(client: TestClient) -> None:
     deck = client.get("/v1/decks").json()[0]
     created = client.post(

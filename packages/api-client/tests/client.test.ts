@@ -267,6 +267,39 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("searches the card browser with query, sort, and paging", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ total: 0, offset: 20, limit: 50, items: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const page = await client.searchBrowserCards({
+      query: "tag:geo is:due",
+      sort: "due",
+      direction: "desc",
+      limit: 50,
+      offset: 20,
+    });
+
+    const params = new URLSearchParams({
+      query: "tag:geo is:due",
+      sort: "due",
+      direction: "desc",
+      limit: "50",
+      offset: "20",
+    });
+    expect(page.total).toBe(0);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/v1/browser/cards?${params.toString()}`,
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
   it("starts sessions and requests statistics ranges", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

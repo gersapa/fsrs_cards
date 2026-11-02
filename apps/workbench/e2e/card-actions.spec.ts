@@ -19,6 +19,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
   expect(created.ok()).toBeTruthy();
   const deckId = ((await created.json()) as { deck_id: string }).deck_id;
 
+  const noteIds: string[] = [];
   for (const front of ["First action card?", "Second action card?"]) {
     const note = await request.post(`${API}/v1/notes`, {
       data: {
@@ -28,6 +29,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
       },
     });
     expect(note.ok()).toBeTruthy();
+    noteIds.push(((await note.json()) as { note_id: string }).note_id);
   }
 
   const started = await request.post(`${API}/v1/sessions`, {
@@ -89,6 +91,17 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await review.getByRole("menuitem", { name: "Bury card", exact: true }).click();
     await expect(review.getByText("Second action card?")).toBeVisible();
     await expect(review.getByText("First action card?")).toBeHidden();
+
+    // Delete card removes only this card and advances the queue; the note stays.
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await expect(review.getByRole("menuitem", { name: /^Delete card/ })).toBeVisible();
+    await review.getByRole("menuitem", { name: /^Delete card/ }).click();
+    await review.getByRole("menuitem", { name: /^Confirm delete card/ }).click();
+    await expect(review.getByText(/0 planned cards/)).toBeVisible();
+    // The deleted card was its note's only card, so the note went with it; the
+    // note behind the buried card is untouched.
+    expect((await request.get(`${API}/v1/notes/${noteIds[1]}`)).status()).toBe(404);
+    expect((await request.get(`${API}/v1/notes/${noteIds[0]}`)).status()).toBe(200);
   } finally {
     await request.post(`${API}/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },

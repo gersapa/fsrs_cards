@@ -37,6 +37,10 @@
   outline-offset: -2px;
 }
 
+.bottom {
+  margin-top: auto;
+}
+
 .divider {
   width: 24px;
   height: 1px;

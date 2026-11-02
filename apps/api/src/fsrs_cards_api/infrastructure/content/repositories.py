@@ -26,6 +26,7 @@ from fsrs_cards_api.modules.content.errors import (
     InvalidPriority,
 )
 from fsrs_cards_api.modules.content.models import (
+    BrowserRecord,
     CardDefinition,
     CardTemplate,
     Deck,
@@ -46,6 +47,7 @@ from .mappers import (
     card_definition_to_values,
     deck_from_row,
     deck_to_values,
+    fields_values,
     group_from_row,
     group_to_values,
     note_from_row,
@@ -1723,6 +1725,154 @@ class SqlCardBurialRepository:
                 card_burials.c.card_id == card_id,
             )
         )
+
+
+class SqlBrowserRepository:
+    """One denormalized read of every actionable card for the browser.
+
+    The browser filters and sorts in the service so the same search semantics
+    work on SQLite and PostgreSQL without dialect-specific JSON extraction.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
+        query = (
+            select(
+                cards.c.card_id,
+                cards.c.state,
+                cards.c.due,
+                cards.c.reps,
+                cards.c.lapses,
+                cards.c.stability,
+                cards.c.difficulty,
+                cards.c.last_review,
+                card_definitions.c.card_definition_id,
+                card_definitions.c.note_id,
+                card_definitions.c.ordinal.label("definition_ordinal"),
+                card_templates.c.key.label("template_key"),
+                card_templates.c.name.label("template_name"),
+                card_templates.c.ordinal.label("template_ordinal"),
+                notes.c.note_type_id,
+                notes.c.deck_id,
+                notes.c.fields,
+                notes.c.created_at,
+                notes.c.updated_at,
+                card_priorities.c.priority,
+                card_flags.c.flag,
+                card_suspensions.c.card_id.label("suspended_card_id"),
+                card_burials.c.until_day,
+            )
+            .select_from(
+                cards.join(
+                    card_definitions,
+                    and_(
+                        card_definitions.c.user_id == cards.c.user_id,
+                        card_definitions.c.fsrs_card_id == cards.c.card_id,
+                    ),
+                )
+                .join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                )
+                .join(
+                    card_templates,
+                    card_templates.c.template_id == card_definitions.c.template_id,
+                )
+                .outerjoin(
+                    card_priorities,
+                    and_(
+                        card_priorities.c.user_id == cards.c.user_id,
+                        card_priorities.c.card_id == cards.c.card_id,
+                    ),
+                )
+                .outerjoin(
+                    card_flags,
+                    and_(
+                        card_flags.c.user_id == cards.c.user_id,
+                        card_flags.c.card_id == cards.c.card_id,
+                    ),
+                )
+                .outerjoin(
+                    card_suspensions,
+                    and_(
+                        card_suspensions.c.user_id == cards.c.user_id,
+                        card_suspensions.c.card_id == cards.c.card_id,
+                    ),
+                )
+                .outerjoin(
+                    card_burials,
+                    and_(
+                        card_burials.c.user_id == cards.c.user_id,
+                        card_burials.c.card_id == cards.c.card_id,
+                    ),
+                )
+            )
+            .where(
+                cards.c.user_id == user_id,
+                card_definitions.c.deleted_at.is_(None),
+                notes.c.deleted_at.is_(None),
+                card_templates.c.deleted_at.is_(None),
+            )
+            .order_by(cards.c.card_id)
+        )
+        tag_rows = self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .select_from(
+                note_tags.join(
+                    tags,
+                    and_(
+                        tags.c.user_id == note_tags.c.user_id,
+                        tags.c.tag_id == note_tags.c.tag_id,
+                    ),
+                )
+            )
+            .where(note_tags.c.user_id == user_id)
+            .order_by(tags.c.name)
+        ).all()
+        tags_by_note: dict[UUID, list[str]] = {}
+        for note_id, name in tag_rows:
+            tags_by_note.setdefault(note_id, []).append(str(name))
+        records: list[BrowserRecord] = []
+        for row in self._session.execute(query).mappings():
+            records.append(
+                BrowserRecord(
+                    card_id=row["card_id"],
+                    card_definition_id=row["card_definition_id"],
+                    note_id=row["note_id"],
+                    note_type_id=row["note_type_id"],
+                    deck_id=row["deck_id"],
+                    template_key=str(row["template_key"]),
+                    template_name=str(row["template_name"]),
+                    template_ordinal=int(row["definition_ordinal"]),
+                    fields=fields_values(row["fields"]),
+                    state=int(row["state"]),
+                    due=row["due"],
+                    reps=int(row["reps"]),
+                    lapses=int(row["lapses"]),
+                    stability=row["stability"],
+                    difficulty=row["difficulty"],
+                    last_review=row["last_review"],
+                    priority=(
+                        PRIORITY_DEFAULT
+                        if row["priority"] is None
+                        else int(row["priority"])
+                    ),
+                    flag=0 if row["flag"] is None else int(row["flag"]),
+                    suspended=row["suspended_card_id"] is not None,
+                    burial_until=(
+                        None if row["until_day"] is None else str(row["until_day"])
+                    ),
+                    created_at=row["created_at"],
+                    updated_at=row["updated_at"],
+                    tags=tuple(tags_by_note.get(row["note_id"], ())),
+                )
+            )
+        return records
 
 
 class SqlRetentionOptionRepository:

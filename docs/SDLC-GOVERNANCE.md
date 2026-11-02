@@ -30,7 +30,7 @@ Authority is layered, not duplicated:
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0024` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0039` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update whenever a contract or invariant changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update at the end of every slice |
 | Process | this document | Owner approval |
@@ -66,9 +66,12 @@ All decisions support these objectives:
 ### 1.1 Project scope guardrails
 
 - This is a **card-only** spaced-repetition product. Incremental reading, articles,
-  extracts, reading schedules, knowledge graphs, AI assistants, and gap finders are
-  permanently out of scope unless the product brief is explicitly revised and an ADR is
-  accepted.
+  extracts, reading schedules, knowledge graphs, gap finders, autonomous study agents, and
+  AI features that read or modify the library are permanently out of scope unless the
+  product brief is explicitly revised and an ADR is accepted. The single in-scope AI
+  feature is the optional built-in study assistant (REQ-ASSIST-001, ADR 0037): a
+  browser-local chat that uses a user-supplied provider key, keeps conversations in the
+  browser profile, and cannot read or modify the library.
 - The desktop is **Windows-first, local-first**. A hosted webapp is the planned second
   environment. Mobile applications are out of scope.
 - Hosted multi-user PostgreSQL is **not** server sync. Cloud synchronization is out of
@@ -616,7 +619,7 @@ Slice NN — <name>
 ## Appendix C — Requirement ID scheme
 
 ```text
-REQ-<AREA>-NNN    AREA: CONTENT, SESS, REV, PLAN, IMP, IDENT, MAINT, DESKTOP, HOST
+REQ-<AREA>-NNN    AREA: CONTENT, SESS, REV, PLAN, IMP, IDENT, MAINT, DESKTOP, HOST, ASSIST
 NFR-<AREA>-NNN    AREA: PERF, SEC, A11Y, REL, DATA
 G-NNN             confirmed gap
 R-NNN             risk
@@ -632,8 +635,11 @@ record owner, status, and review date for every item.
 
 ## Appendix E — Adaptation notes for the source brief
 
-- The source brief describes incremental reading, AI assistance, and iPad support. Those are
-  **out of scope** here; the card-only scope in `PROJECT_BRIEF.md` governs.
+- The source brief describes incremental reading, AI assistance, and iPad support.
+  Incremental reading and iPad support are **out of scope** here. The only in-scope AI
+  capability is the built-in study assistant (REQ-ASSIST-001, ADR 0037), a browser-local
+  chat that cannot read or modify the library; all other AI assistance is out of scope.
+  The card-only scope in `PROJECT_BRIEF.md` governs.
 - The source brief’s document tree is a template, not a mandate. This repository maps it onto
   its existing `docs/product`, `docs/architecture`, `docs/decisions`, and `docs/tasks`
   structure and creates missing documents when a milestone needs them.

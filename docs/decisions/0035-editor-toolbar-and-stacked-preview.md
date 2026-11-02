@@ -65,10 +65,11 @@ Icon hit targets are 32px with 14px glyphs (about 120% of the previous size).
   The preview lists exactly the cards the note will generate: a template whose
   `requires_field` is blank shows no tab, matching the server's card generation.
 - **Top bar order:** Note type, Card type, Deck, a separator, then the pane-layout (swap)
-  icon at the right. Each of the three controls is 100–250px wide and may shrink when
-  space is tight. In split mode the controls start at the editor column's left edge,
-  aligned with the fields; collapsing the preview with the swap icon leaves the Note
-  type, Card type, and Deck controls on the full-width bar. Retention and Priority are
+  icon at the right. The bar spans the whole create/edit work area — the preview and the
+  editor alike — from its left edge to its right edge, and the swap icon never hides it.
+  The three controls share that width evenly and are 120–250px wide: they shrink with the
+  panel and wrap onto another line only once they hit the minimum. The pane toggle keeps
+  the right corner level with the first row of controls. Retention and Priority are
   no longer in the top bar. Card type is a compact
   selector over the cards the note generates (Forward, Reverse, Cloze 1…); it drives the
   preview and replaces the old card tabs in the preview pane. Each of Note type, Card

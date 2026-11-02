@@ -5,6 +5,7 @@ import type { PanelType } from "./types";
 export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
   home: "welcome",
   library: "notes",
+  browse: "browse",
   review: "review",
   statistics: "statistics",
   planner: "planner",
@@ -15,6 +16,7 @@ export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
 export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   home: "Workspace",
   library: "Library",
+  browse: "Browse",
   decks: "Decks",
   review: "Review",
   statistics: "Statistics",

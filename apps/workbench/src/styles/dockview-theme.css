@@ -17,10 +17,23 @@
   --dv-tabs-container-scrollbar-color: var(--surface-3);
 }
 
+/*
+ * The central work area has no tabs: each group shows exactly one panel and
+ * opening another replaces it. Splits are created from the dock controls.
+ * The tab container is hidden so no tab strip appears for any group.
+ */
 .dockview-theme-dark .dv-tabs-and-actions-container {
-  font-size: 12px;
+  display: none;
 }
 
 .dockview-theme-dark .dv-tab {
   padding: 0 10px;
+}
+
+.popout-window,
+.popout-window body {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--surface-0);
 }

@@ -122,3 +122,7 @@ class InvalidCardAction(ContentError, ValueError):
 
 class InvalidSettings(ContentError, ValueError):
     """A user setting value is outside its supported range."""
+
+
+class InvalidSearch(ContentError, ValueError):
+    """A card-browser search expression is malformed."""

@@ -15,7 +15,7 @@
 
 .topbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 10px;
   align-items: flex-end;
   padding: 10px 14px;
@@ -23,14 +23,25 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Only the controls wrap; the pane toggle keeps the right corner. */
+.topFields {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  min-width: 0;
+}
+
 .topField {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-width: 100px;
+  min-width: 120px;
   max-width: 250px;
   margin: 0;
-  flex: 1 1 250px;
+  /* Share the editor's width evenly, then shrink down to 80px before wrapping. */
+  flex: 1 1 0;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -41,6 +52,11 @@
 .topOption {
   flex: 0 0 132px;
   min-width: 132px;
+}
+
+/* Fixed so the pane toggle's 17px offset stays level with the controls. */
+.topField > span {
+  line-height: 14px;
 }
 
 .topField select {
@@ -56,9 +72,13 @@
 
 .topActions {
   display: flex;
+  flex: 0 0 auto;
   gap: 8px;
   align-items: center;
-  margin-left: auto;
+  /* Level with the first row of controls (label line + gap), even when the
+     controls wrap below it. */
+  align-self: flex-start;
+  margin-top: 17px;
 }
 
 .topActions .primary,
@@ -256,6 +276,30 @@
   min-height: 0;
 }
 
+/*
+ * Browser editor docked on the right: fields on top, Front/Back preview below.
+ * The body becomes a column and the preview keeps its percentage as a height.
+ */
+.bodyStacked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bodyStacked .editor {
+  order: 1;
+}
+
+.bodyStacked .resizeHandleHorizontal {
+  order: 2;
+}
+
+.bodyStacked .previewPane {
+  order: 3;
+  border-top: 1px solid var(--border);
+}
+
 .previewPane {
   display: flex;
   flex: 0 0 42%;
@@ -267,15 +311,26 @@
   background: var(--surface-1);
 }
 
-.resizeHandle {
+.resizeHandle,
+.resizeHandleHorizontal {
   flex: 0 0 6px;
-  cursor: col-resize;
   background: var(--border);
+}
+
+.resizeHandle {
+  cursor: col-resize;
+}
+
+.resizeHandleHorizontal {
+  cursor: row-resize;
 }
 
 .resizeHandle:hover,
 .resizeHandle:focus-visible,
-.resizeHandle[data-active="true"] {
+.resizeHandle[data-active="true"],
+.resizeHandleHorizontal:hover,
+.resizeHandleHorizontal:focus-visible,
+.resizeHandleHorizontal[data-active="true"] {
   background: var(--focus);
   outline: none;
 }

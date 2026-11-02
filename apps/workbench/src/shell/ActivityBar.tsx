@@ -13,6 +13,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm3 3v2h6V7H8Zm0 4v2h6v-2H8Z",
   },
   {
+    id: "browse",
+    label: "Browse",
+    path: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm5.4 10.2 4.6 4.6-1.4 1.4-4.6-4.6 1.4-1.4Z",
+  },
+  {
     id: "decks",
     label: "Decks",
     path: "M12 4 3 9l9 5 9-5-9-5Zm-9 8 9 5 9-5M3 16l9 5 9-5",
@@ -44,11 +49,13 @@ export function ActivityBar({
   sidebarOpen,
   onSelect,
   onOpenNotes,
+  onResetLayout,
 }: {
   active: ActivityId;
   sidebarOpen: boolean;
   onSelect: (activity: ActivityId) => void;
   onOpenNotes: () => void;
+  onResetLayout: () => void;
 }) {
   return (
     <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
@@ -96,6 +103,25 @@ export function ActivityBar({
             fill="none"
             stroke="currentColor"
             strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={`${styles.item} ${styles.bottom}`}
+        aria-label="Reset layout"
+        title="Reset layout"
+        data-testid="reset-layout"
+        onClick={onResetLayout}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
             strokeLinejoin="round"
           />
         </svg>

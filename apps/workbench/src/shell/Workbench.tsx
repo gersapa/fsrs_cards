@@ -28,6 +28,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
   MAX_SIDEBAR_WIDTH,
+  MIN_SECONDARY_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   type ActivityId,
   type DeckColumns,
@@ -89,6 +90,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   welcome: PanelHost,
   notes: PanelHost,
   browser: PanelHost,
+  browse: PanelHost,
   review: PanelHost,
   history: PanelHost,
   statistics: PanelHost,
@@ -178,7 +180,7 @@ export function Workbench({
   }, []);
 
   const setSecondarySidebarWidth = useCallback((next: number) => {
-    const width = clampSidebarWidth(next);
+    const width = clampSidebarWidth(next, MIN_SECONDARY_SIDEBAR_WIDTH);
     secondarySidebarWidthRef.current = width;
     setSecondarySidebarWidthState(width);
   }, []);
@@ -252,6 +254,11 @@ export function Workbench({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  /**
+   * Opens a panel in the active group and removes what was there. The central
+   * area has no tabs: one panel per group, and opening another replaces it.
+   * Splitting is explicit through the dock controls.
+   */
   const addPanel = useCallback(
     (type: PanelType, config?: PanelInstance["config"]) => {
       const api = apiRef.current;
@@ -262,11 +269,57 @@ export function Workbench({
         type,
         config ? { config } : {},
       );
+      const active = api.activePanel;
+      const activeGroup = active?.group;
+      if (active && activeGroup) {
+        api.addPanel({
+          id: instance.id,
+          component: instance.type,
+          title: instance.title,
+          params: { instance },
+          position: { referenceGroup: activeGroup, direction: "within" },
+        });
+        api.removePanel(active);
+        setPanels([
+          ...panelsRef.current.filter((panel) => panel.id !== active.id),
+          instance,
+        ]);
+      } else {
+        api.addPanel({
+          id: instance.id,
+          component: instance.type,
+          title: instance.title,
+          params: { instance },
+        });
+        setPanels([...panelsRef.current, instance]);
+      }
+      setActivePanel(instance.id);
+      scheduleSave();
+    },
+    [scheduleSave, setActivePanel, setPanels],
+  );
+
+  /** Splits the active panel's group in two; each group keeps a single panel. */
+  const splitPanel = useCallback(
+    (direction: "right" | "below") => {
+      const api = apiRef.current;
+      const active = api?.activePanel;
+      if (!api || !active) {
+        return;
+      }
+      const source = panelsRef.current.find((panel) => panel.id === active.id);
+      if (!source) {
+        return;
+      }
+      const instance = createPanelInstance(source.type, {
+        config: source.config,
+      });
       api.addPanel({
         id: instance.id,
         component: instance.type,
         title: instance.title,
         params: { instance },
+        position: { referencePanel: active.id, direction },
       });
       setPanels([...panelsRef.current, instance]);
       setActivePanel(instance.id);
@@ -274,6 +327,45 @@ export function Workbench({
     },
     [scheduleSave, setActivePanel, setPanels],
   );
+
+  const closeActivePane = useCallback(() => {
+    const api = apiRef.current;
+    const active = api?.activePanel;
+    if (!api || !active) {
+      return;
+    }
+    api.removePanel(active);
+    setPanels(panelsRef.current.filter((panel) => panel.id !== active.id));
+    setActivePanel(null);
+    scheduleSave();
+  }, [scheduleSave, setActivePanel, setPanels]);
+
+  /** Opens the active pane in its own same-origin window for a second screen. */
+  const detachActivePane = useCallback(() => {
+    const api = apiRef.current;
+    const active = api?.activePanel;
+    if (!api || !active) {
+      return;
+    }
+    void api
+      .addPopoutGroup(active, {
+        onDidOpen: (event) => {
+          const root = event.window.document.documentElement;
+          const theme = document.documentElement.dataset.theme;
+          if (theme) {
+            root.dataset.theme = theme;
+          }
+          root.classList.add("popout-window");
+        },
+      })
+      .then((opened) => {
+        if (!opened) {
+          services.events.emit("status.hint", {
+            text: "The browser blocked the detached window. Allow popups for this app.",
+          });
+        }
+      });
+  }, [services.events]);
 
   const focusPanel = useCallback(
     (panelId: string) => {
@@ -291,6 +383,15 @@ export function Workbench({
         next,
       );
       if (action.kind === "close") {
+        // If the activity's pane was replaced, clicking its icon brings the
+        // pane back even though the sidebar itself closes.
+        const panelType = ACTIVITY_PANEL[activityRef.current];
+        if (
+          panelType &&
+          !panelsRef.current.some((panel) => panel.type === panelType)
+        ) {
+          addPanel(panelType);
+        }
         setSidebarOpen(false);
         scheduleSave();
         return;
@@ -425,7 +526,7 @@ export function Workbench({
       } else if (event.key === "ArrowRight") {
         next = secondarySidebarWidthRef.current - 16;
       } else if (event.key === "Home") {
-        next = MIN_SIDEBAR_WIDTH;
+        next = MIN_SECONDARY_SIDEBAR_WIDTH;
       } else if (event.key === "End") {
         next = MAX_SIDEBAR_WIDTH;
       }
@@ -450,6 +551,12 @@ export function Workbench({
 
   useEffect(() => {
     return services.events.on("review.requested", requestReview);
+  }, [requestReview, services.events]);
+
+  // Starting a session focuses Review: the central area shows one pane, so the
+  // queue must replace the launcher rather than wait behind a tab.
+  useEffect(() => {
+    return services.events.on("session.started", requestReview);
   }, [requestReview, services.events]);
 
   useEffect(() => {
@@ -490,6 +597,53 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("note.editRequested", requestNoteEdit);
   }, [requestNoteEdit, services.events]);
+
+  /**
+   * Opens a browser editor note in its own pane beside the browser (a split,
+   * not a replacement), so the card editor leaves the browser area.
+   */
+  const detachEditor = useCallback(
+    (payload: { noteId: string }) => {
+      const api = apiRef.current;
+      if (!api) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "notes" && panel.config.noteId === payload.noteId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        return;
+      }
+      const instance = createPanelInstance("notes", {
+        config: { kind: "notes", noteId: payload.noteId },
+      });
+      const active = api.activePanel;
+      api.addPanel({
+        id: instance.id,
+        component: instance.type,
+        title: instance.title,
+        params: { instance },
+        ...(active
+          ? {
+              position: {
+                referencePanel: active.id,
+                direction: "right" as const,
+              },
+            }
+          : {}),
+      });
+      setPanels([...panelsRef.current, instance]);
+      setActivePanel(instance.id);
+      scheduleSave();
+    },
+    [focusPanel, scheduleSave, setActivePanel, setPanels],
+  );
+
+  useEffect(() => {
+    return services.events.on("editor.detachRequested", detachEditor);
+  }, [detachEditor, services.events]);
 
   const requestDeckSummary = useCallback(    (payload: { deckId: string }) => {
       const existing = panelsRef.current.find(
@@ -659,9 +813,15 @@ export function Workbench({
       },
       {
         id: "panel.add.browser",
-        label: "Add Browse & Start panel",
+        label: "Add Start Session panel",
         group: "Panels",
         run: () => addPanel("browser"),
+      },
+      {
+        id: "panel.add.browse",
+        label: "Add Browse panel",
+        group: "Panels",
+        run: () => addPanel("browse"),
       },
       {
         id: "panel.add.review",
@@ -730,6 +890,30 @@ export function Workbench({
         },
       },
       {
+        id: "workspace.splitVertical",
+        label: "Split pane vertically",
+        group: "Workspace",
+        run: () => splitPanel("right"),
+      },
+      {
+        id: "workspace.splitHorizontal",
+        label: "Split pane horizontally",
+        group: "Workspace",
+        run: () => splitPanel("below"),
+      },
+      {
+        id: "workspace.detachPane",
+        label: "Detach pane to a window",
+        group: "Workspace",
+        run: detachActivePane,
+      },
+      {
+        id: "workspace.closePane",
+        label: "Close pane",
+        group: "Workspace",
+        run: closeActivePane,
+      },
+      {
         id: "workspace.reset",
         label: "Reset layout",
         group: "Workspace",
@@ -748,12 +932,15 @@ export function Workbench({
     ],
     [
       addPanel,
+      closeActivePane,
+      detachActivePane,
       focusPanel,
       panels,
       resetLayout,
       scheduleSave,
       setSecondarySidebarOpen,
       setSidebarOpen,
+      splitPanel,
       user,
       onSignOut,
     ],
@@ -764,18 +951,22 @@ export function Workbench({
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <span className={styles.brand}>FSRS Cards</span>
-        <span className={styles.subtitle}>
-          {user && !user.is_local ? "Hosted library" : "Local library"}
-        </span>
-        <button
-          className={styles.commandButton}
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-        >
-          Commands <kbd>Ctrl K</kbd>
-        </button>
-        <span className={styles.spacer} />
+        <div className={styles.headerLeft}>
+          <span className={styles.brand}>FSRS Cards</span>
+          <span className={styles.subtitle}>
+            {user && !user.is_local ? "Hosted library" : "Local library"}
+          </span>
+        </div>
+        <div className={styles.headerCenter}>
+          <button
+            className={styles.commandButton}
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+          >
+            Commands <kbd>Ctrl K</kbd>
+          </button>
+        </div>
+        <div className={styles.headerRight}>
         {user && !user.is_local ? (
           <span className={styles.account}>{user.display_name}</span>
         ) : null}
@@ -818,6 +1009,7 @@ export function Workbench({
             }}
           />
         </div>
+        </div>
       </header>
       <div className={styles.body}>
         <ActivityBar
@@ -825,6 +1017,7 @@ export function Workbench({
           sidebarOpen={sidebarOpen}
           onSelect={selectActivity}
           onOpenNotes={openNotes}
+          onResetLayout={resetLayout}
         />
         <ContextualSidebar
           activity={activity}
@@ -833,7 +1026,6 @@ export function Workbench({
           deckColumns={deckColumns}
           onDeckColumnsChange={setDeckColumns}
           onAddPanel={addPanel}
-          onResetLayout={resetLayout}
           onOpenPalette={() => setPaletteOpen(true)}
         />
         {sidebarOpen ? (
@@ -855,11 +1047,47 @@ export function Workbench({
           />
         ) : null}
         <div className={styles.dock}>
-          <DockviewReact
-            components={dockviewComponents}
-            onReady={onReady}
-            className="dockview-theme-dark"
-          />
+          <div className={styles.dockBar}>
+            <span className={styles.dockBarTitle}>Workspace</span>
+            <span className={styles.spacer} />
+            <div
+              className={styles.dockControls}
+              role="group"
+              aria-label="Pane layout"
+            >
+              <HeaderIcon
+                label="Split vertically"
+                path="M4 5h16v14H4V5Zm8 0v14"
+                disabled={activePanelId === null}
+                onClick={() => splitPanel("right")}
+              />
+              <HeaderIcon
+                label="Split horizontally"
+                path="M4 5h16v14H4V5Zm0 7h16"
+                disabled={activePanelId === null}
+                onClick={() => splitPanel("below")}
+              />
+              <HeaderIcon
+                label="Detach pane to a window"
+                path="M14 4h6v6m0-6-9 9M5 6h6v13H5z"
+                disabled={activePanelId === null}
+                onClick={detachActivePane}
+              />
+              <HeaderIcon
+                label="Close pane"
+                path="M6 6l12 12M18 6 6 18"
+                disabled={panels.length <= 1}
+                onClick={closeActivePane}
+              />
+            </div>
+          </div>
+          <div className={styles.dockHost}>
+            <DockviewReact
+              components={dockviewComponents}
+              onReady={onReady}
+              className="dockview-theme-dark"
+            />
+          </div>
         </div>
         {secondarySidebarOpen ? (
           <div
@@ -867,7 +1095,7 @@ export function Workbench({
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize secondary sidebar"
-            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemin={MIN_SECONDARY_SIDEBAR_WIDTH}
             aria-valuemax={MAX_SIDEBAR_WIDTH}
             aria-valuenow={secondarySidebarWidth}
             tabIndex={0}

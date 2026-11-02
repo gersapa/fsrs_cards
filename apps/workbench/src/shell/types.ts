@@ -8,6 +8,7 @@ export const PANEL_TYPES = [
   "welcome",
   "notes",
   "browser",
+  "browse",
   "review",
   "history",
   "statistics",
@@ -33,6 +34,10 @@ export interface NotesPanelConfig {
 
 export interface BrowserPanelConfig {
   readonly kind?: "browser";
+}
+
+export interface BrowsePanelConfig {
+  readonly kind?: "browse";
 }
 
 export interface ReviewPanelConfig {
@@ -85,6 +90,7 @@ export type PanelInstance = {
   | { type: "welcome"; config: WelcomePanelConfig }
   | { type: "notes"; config: NotesPanelConfig }
   | { type: "browser"; config: BrowserPanelConfig }
+  | { type: "browse"; config: BrowsePanelConfig }
   | { type: "review"; config: ReviewPanelConfig }
   | { type: "history"; config: HistoryPanelConfig }
   | { type: "statistics"; config: StatisticsPanelConfig }

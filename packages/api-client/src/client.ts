@@ -3,6 +3,24 @@ import type { components, paths } from "./generated/schema";
 export type ApiPaths = paths;
 type Schemas = components["schemas"];
 
+export type BrowserPageOut = Schemas["BrowserPageOut"];
+export type BrowserRowOut = Schemas["BrowserRowOut"];
+export type BrowserSort =
+  | "sort_field"
+  | "answer"
+  | "card"
+  | "deck"
+  | "due"
+  | "state"
+  | "reps"
+  | "lapses"
+  | "difficulty"
+  | "stability"
+  | "priority"
+  | "flag"
+  | "added"
+  | "edited"
+  | "tags";
 export type CardOut = Schemas["CardOut"];
 export type CardBurialOut = Schemas["CardBurialOut"];
 export type CardDueDate = Schemas["CardDueDateSchema"];
@@ -126,6 +144,14 @@ export interface ListNotesOptions {
   cursor?: string;
 }
 
+export interface BrowserSearchOptions {
+  query?: string;
+  sort?: BrowserSort;
+  direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+
 export interface StatsRangeOptions {
   fromDay?: string;
   toDay?: string;
@@ -168,6 +194,7 @@ export interface FsrsCardsClient {
   deleteDeck(deckId: string): Promise<void>;
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
+  searchBrowserCards(options?: BrowserSearchOptions): Promise<BrowserPageOut>;
   createNote(body: NoteCreate): Promise<NoteOut>;
   getNote(noteId: string): Promise<NoteOut>;
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
@@ -176,6 +203,7 @@ export interface FsrsCardsClient {
   suspendNote(noteId: string): Promise<void>;
   unsuspendNote(noteId: string): Promise<void>;
   setNoteMarked(noteId: string, body: NoteMarkedUpdate): Promise<NoteTagsOut>;
+  deleteCard(cardId: string): Promise<void>;
   deleteCardDefinition(cardDefinitionId: string): Promise<void>;
   getCardSuspension(cardId: string): Promise<CardSuspensionOut>;
   suspendCard(cardId: string): Promise<void>;
@@ -394,6 +422,16 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     deleteDeck: (deckId) =>
       call<void>(`/v1/decks/${deckId}`, { method: "DELETE" }),
 
+    searchBrowserCards: (options = {}) => {
+      const params = new URLSearchParams();
+      params.set("query", options.query ?? "");
+      params.set("sort", options.sort ?? "sort_field");
+      params.set("direction", options.direction ?? "asc");
+      params.set("limit", String(options.limit ?? 100));
+      params.set("offset", String(options.offset ?? 0));
+      return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`);
+    },
+
     listNotes: (options = {}) => {
       const params = new URLSearchParams();
       if (options.deckId) {
@@ -422,6 +460,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/notes/${noteId}/suspend`, { method: "DELETE" }),
     setNoteMarked: (noteId, body) =>
       call<NoteTagsOut>(`/v1/notes/${noteId}/marked`, jsonBody("PUT", body)),
+    deleteCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}`, { method: "DELETE" }),
     deleteCardDefinition: (cardDefinitionId) =>
       call<void>(`/v1/card-definitions/${cardDefinitionId}`, { method: "DELETE" }),
     getCardSuspension: (cardId) =>

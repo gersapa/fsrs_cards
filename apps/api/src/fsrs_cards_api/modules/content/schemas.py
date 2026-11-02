@@ -279,6 +279,46 @@ class NotePageOut(BaseModel):
     next_cursor: UUID | None
 
 
+class BrowserRowOut(BaseModel):
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type: str
+    note_type_name: str
+    template: str
+    template_name: str
+    template_ordinal: int
+    deck_id: UUID
+    deck_path: str
+    fields: dict[str, str]
+    field_names: list[str]
+    sort_field_name: str
+    sort_field: str
+    answer: str
+    tags: list[str]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    priority: int
+    flag: int
+    suspended: bool
+    buried: bool
+    marked: bool
+    created_at: datetime
+    updated_at: datetime
+    last_review: datetime | None
+
+
+class BrowserPageOut(BaseModel):
+    total: int
+    offset: int
+    limit: int
+    items: list[BrowserRowOut]
+
+
 class CardPriorityOut(BaseModel):
     card_id: UUID
     priority: int

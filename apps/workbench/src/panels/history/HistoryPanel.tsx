@@ -108,7 +108,7 @@ export function HistoryPanel({ instance }: PanelProps) {
         </tbody>
       </table>
       {!loading && sessions.length === 0 ? (
-        <p className={styles.muted}>No sessions yet. Start one from Browse &amp; Start.</p>
+        <p className={styles.muted}>No sessions yet. Start one from Start Session.</p>
       ) : null}
     </section>
   );

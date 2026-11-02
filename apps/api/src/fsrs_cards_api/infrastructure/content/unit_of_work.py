@@ -23,6 +23,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlUserSettingsRepository,
 )
 from fsrs_cards_api.modules.content.ports import (
+    BrowserRepository,
     CardBurialRepository,
     CardDefinitionRepository,
     CardFlagRepository,
@@ -41,6 +42,7 @@ from fsrs_cards_api.modules.content.ports import (
 )
 
 from .repositories import (
+    SqlBrowserRepository,
     SqlCardBurialRepository,
     SqlCardDefinitionRepository,
     SqlCardFlagRepository,
@@ -88,6 +90,7 @@ class SqlContentUnitOfWork:
         )
         self.flags: CardFlagRepository = SqlCardFlagRepository(self._session)
         self.burials: CardBurialRepository = SqlCardBurialRepository(self._session)
+        self.browser: BrowserRepository = SqlBrowserRepository(self._session)
         self.retention_options: RetentionOptionRepository = (
             SqlRetentionOptionRepository(self._session)
         )

@@ -9,19 +9,38 @@
   0032) and card templates (ADR 0033); planner window
   sync and strict blackout,
   workbench header and secondary-sidebar controls, hierarchical Decks activity with
-  organize-mode nest/out/between-sibling reorder, isolated local E2E, and CSV row
-  validation. The dated sections below carry the evidence.
+  organize-mode nest/out/between-sibling reorder, isolated local E2E, CSV row
+  validation, the Anki-style card browser (ADR 0036), the ChatGPT-style assistant panel
+  with persisted local conversation history (ADR 0037), the tab-free single-pane workspace
+  with splits and detached windows (ADR 0038), and the browser's embedded card editor
+  (ADR 0039). The dated sections below carry the evidence.
 - **Baseline:** commits `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
   2026-11-01 refinements are in this commit.
-- **Current verification (2026-11-01, note types, editable fields/templates, conversion,
+- **Current verification (2026-11-01, sidebar refinements and layout v8):** workbench
+  typecheck, 104 workbench tests (14 files), and the Vite build pass. The full local
+  Playwright suite passes 48/48 on an isolated temporary library (an earlier run had one
+  timing flake in `import-review.spec.ts` that passed on rerun). No backend, API, database,
+  or migration change (schema 16). The auth Playwright suite, PostgreSQL suite, and
+  desktop/Rust checks were not re-run.
+- **Prior verification (2026-11-01, single-pane workspace and browser card editor):** 277
+  backend tests passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 19
+  api-client tests, 102 workbench tests, both typechecks, and the Vite build pass. The
+  workspace/browser Playwright set passes 43/43 on an isolated temporary library,
+  including replacement, split, close, a detached popout window, the browser editor's
+  load/collapse/dock-right (stacked preview) behavior, and its detach into a Notes split.
+  The full-suite run also exercised assistant and card-actions specs that were being
+  changed in a parallel session; those two specs were failing there at the time of this
+  run. The migration round-trip is unchanged (no schema change, schema 16). The auth
+  Playwright suite, PostgreSQL suite, and desktop/Rust checks were not re-run.
+- **Prior verification (2026-11-01, card browser):** 277 backend tests passed and 7
+  PostgreSQL skipped; 19 api-client tests, 83 workbench tests; 44/44 local Playwright
+  tests. No schema change (schema 16).
+- **Prior verification (2026-11-01, note types, editable fields/templates, conversion,
   Note Types panel):** 256 backend tests collected, 249 passed and 7 PostgreSQL skipped;
-  `ruff` and strict `mypy` pass. 18 api-client tests, 72 workbench tests, both
-  typechecks, and the Vite build pass; 38/38 local Playwright tests pass on an isolated
-  temporary library. Migration round-trip (`upgrade → downgrade base → upgrade`, schema
-  16) passes. The auth Playwright suite, PostgreSQL suite, and desktop/Rust checks were
-  not re-run.
+  18 api-client tests, 72 workbench tests; 38/38 local Playwright tests. Migration
+  round-trip (schema 16) passed.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
   tests skipped without `TEST_POSTGRES_URL`; the gated PostgreSQL suite passes 7 tests.
   11 api-client tests, 31 workbench tests, 12 local-mode Playwright tests (including
@@ -33,6 +52,134 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Deck sidebar headings, activity-bar reset, and 350px primary sidebar (layout v8)
+
+- **Status:** implemented in the working tree; layout schema 8, no API, database, or
+  migration change.
+- **Delivered:** the Decks sidebar drops its uppercase section title, and the table's
+  first column header reads **Decks** (New / Learn / Due unchanged). **Reset layout** is
+  now an icon pinned to the bottom of the fixed activity bar instead of a text button in
+  the sidebar footer; the `Ctrl K` palette command is unchanged. The primary sidebar's
+  default and minimum width is 350px so the deck table is never truncated; the secondary
+  sidebar keeps its own 200px minimum and 280px default. Layout migration v7 → v8 raises a
+  stored primary width to 350 without discarding panels or any other saved layout state.
+- **Traceability:** `apps/workbench/src/shell/{ActivityBar,ContextualSidebar,DeckTree,Workbench}.tsx`
+  and `shell/layout/{schema,migrate}.ts` → `tests/layout.test.ts` (v7 → v8 migration,
+  per-sidebar minima), `e2e/shell.spec.ts` (icon reset, header label, deck menu close), and
+  `e2e/notes-editor.spec.ts` (the notes action bar may wrap below the retention control at
+  narrow editor widths); docs `docs/architecture/workbench.md` and `CLAUDE.md`.
+- **Evidence (2026-11-01):** `pnpm workbench:typecheck`, `pnpm workbench:test` (104 tests,
+  14 files), `pnpm workbench:build`, and `pnpm workbench:e2e` (48/48) pass on alternate
+  ports against an isolated temporary library. No backend, API, or database change.
+- **Following task:** none; decide separately whether the notes action bar should stay on
+  one line by collapsing overflow into a menu at narrow widths.
+
+## Assistant chat layout (ADR 0037)
+
+- **Status:** complete; no backend, schema, API, migration, or layout-version change.
+- **Delivered:** the secondary sidebar's assistant mirrors the ChatGPT phone layout: a
+  circular **Chat history** button, centered **Chat | Skills** segments (Skills is a
+  placeholder pane), and a **New chat** / **Conversation options** pill. The history
+  drawer has search over titles and message text, Pinned / Recents / Archived sections,
+  **See all…**, a blue **New chat** footer pill, and an avatar button that opens Assistant
+  settings. Every history row has a `⋯` menu for Pin/Unpin, inline Rename (Enter or blur
+  saves, Escape cancels, empty keeps the old title), and two-step Delete; archived rows
+  omit Pin, and deleting the active conversation selects the next most recent unarchived
+  chat or starts a new one. Assistant settings also steps the panel's own text size
+  between 80% and 140% in 10% increments (with a live preview), stored under
+  `fsrs-cards.assistant.font-size.v1`; it scales only the assistant panel, and the app's
+  own zoom still affects everything. User turns are right-aligned accent bubbles; assistant replies are unbubbled
+  Markdown with a working Copy action and disabled thumbs-down/read-aloud/share
+  placeholders. The pill composer has a `+` menu (Files reads text files into the prompt;
+  Camera, Photos, and Plugins are placeholders) and disabled mic/voice buttons. The
+  conversation menu offers Share, Pin, Add to project, Lock chat, Uploaded files, Find in
+  chat, Archive, and two-step Delete; Pin, Uploaded files, Archive, and Delete work, the
+  rest are placeholders. Conversations persist in this browser profile (at most 60,
+  titles from the first user message) under `fsrs-cards.assistant.conversations.v1`, with
+  `fsrs-cards.assistant.active.v1` and `fsrs-cards.assistant.mode.v1`; API keys remain per
+  provider under `fsrs-cards.assistant.api-key.<provider>.v1`, and neither keys nor chat
+  content reach the backend.
+- **Traceability:** ADR 0037 →
+  `apps/workbench/src/shell/{AssistantChat.tsx,AssistantChat.module.css,AssistantIcons.tsx,assistant.ts}`
+  → `apps/workbench/tests/assistant.test.ts` and `apps/workbench/e2e/shell.spec.ts`; docs
+  `docs/architecture/workbench.md` and `CLAUDE.md`.
+- **Evidence (2026-11-01):** `pnpm workbench:test` (103 tests, 14 files) and the Vite
+  build pass. Four assistant Playwright specs pass on alternate ports against an isolated
+  temporary library, covering drawer listing, key persistence per provider after reload,
+  conversation restore after reload, drawer-row Pin, Rename, and two-step Delete, and the
+  panel-only text size scaling and its persistence after reload (the app root's font size
+  stays 16px). `pnpm workbench:typecheck` passes. The full Playwright, api-client, backend,
+  PostgreSQL, and desktop suites were not re-run because no backend or API contract
+  changed.
+- **Following task:** decide whether Skills, share, project assignment, chat locking,
+  in-chat find, read-aloud, and voice become real features, and whether local
+  conversations need export or backup.
+
+## Single-pane workspace and browser card editor (ADRs 0038 and 0039)
+
+- **Status:** complete; layout schema 8, no database change.
+- **Delivered:** the central workspace no longer shows Dockview tabs. Each group holds one
+  panel, opening any panel replaces the active one (same-type panels are focused), and
+  clicking an activity whose pane was replaced brings that pane back. A workspace bar at
+  the top right splits the active pane vertically or horizontally, detaches the active
+  group into its own same-origin popout window (`apps/workbench/public/popout.html`), or
+  closes it. Layout migration v6 → v7 keeps only the active panel and rebuilds the tree
+  without tabs; splits made from then on persist through Dockview JSON. Starting a session
+  focuses Review. The Review presentation request is now StrictMode-safe and cannot
+  overwrite an answered presentation, so a freshly mounted Review pane serves
+  multiple-choice options reliably.
+- **Browser editor:** the Notes editor moved to `src/noteEditor/NoteEditor.tsx`;
+  `NotesPanel` is a thin wrapper and `panels/browse/BrowserEditCard.tsx` embeds the same
+  editor in the browser. It starts open at 60% of the workspace height, docked bottom and
+  full table width, with a border-draggable height; **Dock right** moves it beside the
+  table with a draggable width and stacks the fields above the Front/Back preview with a
+  horizontal draggable divider; **Hide** collapses it and **Show editor** / **Edit** /
+  double-click reopen it. Selecting a row loads its note, **New note** starts one, and
+  **Detach** opens the note in its own Notes split pane (`editor.detachRequested`). The
+  pane's open/dock/size state persists in this browser profile.
+- **Traceability:** ADRs 0038 and 0039 → `shell/{Workbench,events,layout/schema,layout/migrate}.tsx?`,
+  `styles/dockview-theme.css`, `public/popout.html`, `noteEditor/*`,
+  `panels/notes/NotesPanel.tsx`, `panels/browse/{BrowserEditCard,BrowsePanel,editorPane}.*`
+  → tests `tests/{layout,browse}.test.ts`, `e2e/shell.spec.ts` (replace/split/close/
+  detach), `e2e/browse.spec.ts` (editor load/collapse/dock/detach), and the Notes editor
+  suite.
+- **Following task:** moving panels between existing groups without replacing them, and
+  an unsaved-changes guard for the browser editor when a selection changes.
+
+## Card browser (ADR 0036)
+
+- **Status:** complete; no schema, migration, or layout-version change.
+- **Delivered:** a **Browse** activity on the fixed primary bar (magnifier) opens the
+  `browse` panel, an Anki-style card browser. `GET /v1/browser/cards` returns one row per
+  card with content, deck path, template, tags, FSRS state/due/stability/difficulty,
+  priority, flag, suspension, burial, marked state, and timestamps, plus `total` for
+  paging. The service filters and sorts in Python over a single joined read so SQLite and
+  PostgreSQL share one search language. The parser supports bare terms, `deck:`, `note:`,
+  `tag:`, `field:`, `is:` (new/learn/review/due/suspended/buried/flagged/marked/young/
+  mature), `flag:`, `added:`/`edited:`/`rated:`/`due:` study-day windows, `prop:`
+  comparisons, `-` negation, `or`, parentheses, and `*`/`_` wildcards; malformed terms
+  are 422s. The panel has search, a filter sidebar (Saved Searches, Today, Flags, Card
+  State, Decks, Note Types, Tags; Ctrl appends AND, Shift appends OR, Alt negates, and a
+  Filter box narrows the lists), sortable server-side columns with a chooser, 100-row
+  paging, click/Ctrl/Shift selection, Anki-style flag/suspended/marked row accents, card
+  actions (edit via the Notes panel, suspend,
+  unsuspend, bury, flag, delete notes), and a note preview pane. Saved searches and
+  visible columns persist in this browser profile. The old Browse & Start launcher is
+  renamed **Start Session** (panel key `browser` unchanged).
+- **Traceability:** ADR 0036 → `modules/content/{search,api,schemas,models,service}.py`,
+  `infrastructure/content/{repositories,unit_of_work}.py`,
+  `packages/api-client/src/client.ts` → `panels/browse/*`,
+  `shell/{ActivityBar,activities,panelRegistry,types,layout/schema,help}.ts(x)` → tests
+  `tests/unit/content/test_browser_search.py`,
+  `tests/integration/content/test_browser_api.py`,
+  `apps/workbench/tests/browse.test.ts`, `apps/workbench/e2e/browse.spec.ts`, and the
+  client browser-search test. Help: `docs/help/browse.md`.
+- **Following task:** the read-only detail pane was replaced by the embedded card editor
+  (ADR 0039); remaining: Anki's Notes mode (aggregated one-row-per-note view); the remaining
+  Notes/Cards menu commands (change deck, set due date, reset, reposition, create copy,
+  add/remove tags, duplicates, find-and-replace) once their endpoints exist; and an
+  index-backed browser query if a library grows past the in-memory filter/sort budget.
 
 ## Editor toolbar and stacked preview (ADR 0035)
 
@@ -337,6 +484,10 @@
 
 - **Status:** implemented in the working tree; no backend, API, schema, or migration change.
   It is a deliberately small v1.
+- **Superseded by:** ADR 0037 and the “Assistant chat layout (ADR 0037)” section above. The
+  minimal chat, its `⋯` menu, and its in-memory-only conversation were replaced by the
+  ChatGPT-style layout with a history drawer and browser-local conversations. This section
+  records the original v1 behavior and is not current.
 - **Behavior:** the secondary sidebar now hosts a minimal, phone-style assistant chat
   (user bubbles right, assistant bubbles left, a one-line composer with a round send
   button, no other chrome) that fills the panel width with minimal margins. Assistant
@@ -435,10 +586,15 @@
   `card_flags` and `card_burials`; `0013_retention_options` adds the per-user retention
   choice list. The schema is 13; the workbench layout schema moves to version 5 with a
   pure v4→v5 migration. ADR 0028 records the decisions.
-- **Menu:** the Review card has a floating three-dot button at its bottom-right. It opens
-  a two-section popover — **Card** and **Note** — above the trigger without reflowing the
-  card. Anki's `Options` entry is deliberately absent; audio actions, auto advance, and the
-  card's separate keyboard shortcuts are not part of this menu.
+- **Menu:** the Review card has a three-dot button in its bottom bar, beside the answer
+  controls, and the bar itself is pinned to the card's bottom edge (**Show answer** closes
+  the front, is only as wide as its label, and is centered; the four rating buttons close
+  the back). Space or Enter reveals the answer from the question side. The button opens a
+  two-section popover — **Card** and **Note** — above the trigger without reflowing the
+  card. Anki's `Options`
+  entry is deliberately absent; audio actions, auto advance, and the card's separate
+  keyboard shortcuts are not part of this menu. Unimplemented entries (Forget card,
+  Change note type…) stay laid out but disabled with a `soon` hint.
 - **Card actions:** seven flag colors plus Clear (app-owned `card_flags`, colored kicker
   dot), Bury until the next study day (`card_burials`), Reset to NEW through the FSRS card
   repository with the version compare-and-set guard (review logs untouched), Set due date
@@ -455,7 +611,11 @@
 - **Note actions:** Edit (opens the Notes panel in edit mode via `note.editRequested`),
   Mark/Unmark (`marked` tag), Bury note, Suspend/Unsuspend note (all active cards),
   Create copy (same type/deck/fields/options/tags/priority, then opens it for editing), and
-  Delete note (two-click confirmation).
+  Delete note (two-click confirmation). **Delete card** (two-click confirmation, Card
+  section) soft-deletes one card through `DELETE /v1/cards/{card_id}` — review history
+  stays and the queue skips the removed card. The note survives while another card
+  remains; deleting a note's last card deletes the note with it (the service checks the
+  note's remaining active cards in the same transaction).
 - **Queue coherence:** bury, suspend, reset, set due date, note-level bury/suspend, and
   delete skip affected planned session items; burying additionally hides cards from newly
   composed normal, weighted, and ahead queues until the next study day. No action writes a

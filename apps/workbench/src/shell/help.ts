@@ -6,7 +6,11 @@
 
 const HELP_BASE_URL = "https://github.com/gersapa/fsrs_cards/blob/master/docs/help";
 
-export type HelpTopic = "note-types" | "note-editor" | "card-types";
+export type HelpTopic =
+  | "browse"
+  | "note-types"
+  | "note-editor"
+  | "card-types";
 
 export function helpUrl(topic: HelpTopic): string {
   return `${HELP_BASE_URL}/${topic}.md`;

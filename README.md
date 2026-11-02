@@ -5,10 +5,19 @@ separation and adds exam-date-driven planning from the `exam_revision` library, 
 multiple-choice cards whose option positions are reshuffled on every repetition.
 
 The desktop UI is a VS Code-like workbench: an activity bar with a hierarchical Decks
-tree, resizable primary and optional secondary sidebars, a contextual sidebar, tabs,
-dockable panels, and a command palette. The same React workbench is intended to ship as a
-webapp later; the backend is a FastAPI modular monolith with a portable SQLite library
-file.
+tree, resizable primary and optional secondary sidebars, a contextual sidebar, and a
+command palette. The central workspace shows one panel at a time with no tab strip:
+opening anything replaces the current pane, and a top-right workspace bar splits the pane
+vertically or horizontally, closes it, or detaches a group into its own window for a
+second monitor (ADR 0038). The **Browse** activity is an Anki-style card browser with the
+search grammar, filter sidebar, sortable columns, and batch card actions; it embeds the
+same card editor as the Notes window in a right or bottom pane at 60% of the workspace,
+border-resizable and collapsible (ADR 0039). The secondary sidebar hosts an optional,
+browser-only study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek API
+key, conversations and its panel-only text size stay in the browser profile, and the
+assistant never reads or modifies the library (ADR 0037). The same React workbench is
+intended to ship as a webapp later; the backend is a FastAPI modular monolith with a
+portable SQLite library file.
 
 ## Dependencies
 
@@ -43,10 +52,10 @@ Open <http://127.0.0.1:5173>. The workbench proxies `/api` to the backend on por
 2. Under **CSV / TSV**, choose a deck and note type, then choose a CSV/TSV file or click
    **Load sample CSV**. The header row drives the field and tags/priority pickers. Imported
    notes are created immediately; their cards are NEW and due right away.
-3. Click **Review these cards** (or open **Review → Start a session**, or **Browse & Start**
+3. Click **Review these cards** (or open **Review → Start a session**, or **Start Session**
    for a scoped session) and rate them with FSRS.
 4. New cards are introduced under the preset's daily new-card limit (default 20). Raise the
-   preset limit in Settings or use Browse & Start's **New cards** allowance override to
+   preset limit in Settings or use Start Session's **New cards** allowance override to
    introduce more today.
 
 Native JSON is content transfer, not a full backup: it requires an empty library and excludes

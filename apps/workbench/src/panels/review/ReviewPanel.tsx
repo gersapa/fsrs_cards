@@ -107,7 +107,12 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [aheadBusy, setAheadBusy] = useState(false);
   const [aheadError, setAheadError] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(readStatsOpen);
-  const servedCardRef = useRef<string | null>(null);
+  // Keyed by session/card so React StrictMode's double effect run reuses the
+  // first request instead of leaving the card stuck on "Shuffling options…".
+  const servedPresentationRef = useRef<{
+    key: string | null;
+    promise: Promise<PresentationOut>;
+  } | null>(null);
   const [flag, setFlag] = useState(0);
   const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
   const [cardSuspended, setCardSuspended] = useState(false);
@@ -178,7 +183,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setNote(null);
       setPriority(3);
       setCardRetention(null);
-      servedCardRef.current = null;
+      servedPresentationRef.current = null;
       shownKeyRef.current = null;
       shownAtRef.current = 0;
       frozenMsRef.current = null;
@@ -205,28 +210,43 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
     let mounted = true;
     if (isMultipleChoice && state) {
-      if (servedCardRef.current !== displayKey) {
-        servedCardRef.current = displayKey;
-        client
-          .servePresentation({
+      let served = servedPresentationRef.current;
+      if (served?.key !== displayKey) {
+        served = {
+          key: displayKey,
+          promise: client.servePresentation({
             card_id: cardId,
             session_id: state.session.session_id,
-          })
-          .then((served) => {
-            if (mounted) {
-              setPresentation(served);
-            }
-          })
-          .catch((caught: unknown) => {
-            if (mounted) {
-              setError(
-                caught instanceof Error ? caught.message : "Could not serve the card.",
-              );
-            }
-          });
+          }),
+        };
+        servedPresentationRef.current = served;
       }
+      served.promise
+        .then((result) => {
+          if (mounted) {
+            // A re-run of this effect must not replace an already answered
+            // presentation with the unanswered one that was served first.
+            setPresentation((current) =>
+              current !== null &&
+              current.card_id === result.card_id &&
+              current.answered_at !== null
+                ? current
+                : result,
+            );
+          }
+        })
+        .catch((caught: unknown) => {
+          if (servedPresentationRef.current?.key === displayKey) {
+            servedPresentationRef.current = null;
+          }
+          if (mounted) {
+            setError(
+              caught instanceof Error ? caught.message : "Could not serve the card.",
+            );
+          }
+        });
     } else {
-      servedCardRef.current = null;
+      servedPresentationRef.current = null;
     }
     const actionVersion = cardActionVersionRef.current;
     Promise.all([
@@ -393,6 +413,34 @@ export function ReviewPanel({ instance }: PanelProps) {
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
   }, [item, presetOptions, revealed]);
+
+  // Space or Enter reveals the answer from the question side, matching the
+  // Show answer button. Typing targets and focused buttons keep their keys.
+  useEffect(() => {
+    if (!item || revealed || isMultipleChoice) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Enter") {
+        return;
+      }
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setRevealed(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [item, revealed, isMultipleChoice]);
 
   async function chooseOption(optionId: string) {
     if (!presentation || presentation.answered_at !== null) {
@@ -921,6 +969,7 @@ export function ReviewPanel({ instance }: PanelProps) {
 
       <div className={styles.main}>
         <article className={styles.card}>
+        <div className={styles.cardBody}>
         <p className={styles.kicker}>
           {flag ? (
             <span
@@ -978,12 +1027,12 @@ export function ReviewPanel({ instance }: PanelProps) {
                 : "Incorrect"
               : item.content.answer}
           </p>
-        ) : isMultipleChoice ? null : (
-          <button className={styles.primary} type="button" onClick={() => setRevealed(true)}>
-            Show answer
-          </button>
-        )}
+        ) : null}
+        </div>
 
+        {/* The answer buttons sit on the bottom edge of the card: Show answer
+            closes the question side, the four ratings close the answer side. */}
+        <div className={styles.cardFooter}>
         {revealed ? (
           <div className={styles.ratings}>
             {[1, 2, 3, 4].map((rating) => {
@@ -1002,8 +1051,26 @@ export function ReviewPanel({ instance }: PanelProps) {
               );
             })}
           </div>
-        ) : null}
+        ) : isMultipleChoice ? (
+          <p className={styles.muted}>
+            Choose an option, then rate the card.
+          </p>
+        ) : (
+          <>
+            <span className={styles.footerSpacer} aria-hidden="true" />
+            <button
+              className={`${styles.primary} ${styles.showAnswer}`}
+              type="button"
+              onClick={() => setRevealed(true)}
+            >
+              Show answer
+            </button>
+          </>
+        )}
 
+        <span
+          className={revealed ? styles.footerMenu : styles.footerMenuWide}
+        >
         <CardActionsMenu
           cardState={item.state}
           flag={flag}
@@ -1025,6 +1092,25 @@ export function ReviewPanel({ instance }: PanelProps) {
           onResetCard={() => {
             if (cardId) {
               void applyAction(() => client.resetCard(cardId), { skipCurrent: true });
+            }
+          }}
+          onDeleteCard={() => {
+            if (cardId) {
+              void applyAction(
+                async () => {
+                  await client.deleteCard(cardId);
+                  if (noteId) {
+                    // The last card takes its note with it; tell the panels
+                    // that show notes so they drop it.
+                    try {
+                      await client.getNote(noteId);
+                    } catch {
+                      events.emit("note.deleted", { noteId });
+                    }
+                  }
+                },
+                { skipCurrent: true },
+              );
             }
           }}
           onSetDueDate={(body) => {
@@ -1069,6 +1155,8 @@ export function ReviewPanel({ instance }: PanelProps) {
             }
           }}
         />
+        </span>
+        </div>
       </article>
 
         {statsOpen ? (

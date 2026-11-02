@@ -54,14 +54,11 @@ test("the notes editor previews fields and edits card options", async ({ page })
   const menuBox = await notes
     .getByRole("button", { name: "Retention and priority" })
     .boundingBox();
-  const openBox = await notes
-    .getByRole("button", { name: "Open note…" })
-    .boundingBox();
-  for (const box of [menuBox, openBox]) {
-    const statusCenter = statusBox!.y + statusBox!.height / 2;
-    const otherCenter = box!.y + box!.height / 2;
-    expect(Math.abs(statusCenter - otherCenter)).toBeLessThan(1.5);
-  }
+  // The status text sits on the same line as the retention control it describes;
+  // the remaining buttons may wrap below at narrow editor widths.
+  const statusCenter = statusBox!.y + statusBox!.height / 2;
+  const menuCenter = menuBox!.y + menuBox!.height / 2;
+  expect(Math.abs(statusCenter - menuCenter)).toBeLessThan(1.5);
 
   await notes.getByRole("button", { name: "Retention and priority" }).click();
   await notes.getByRole("menuitemradio", { name: "85%", exact: true }).click();
@@ -239,6 +236,52 @@ test("the editor toolbar previews, collapses fields, and inserts plain text", as
   await expect(notes.getByRole("textbox", { name: /front/i })).toHaveCount(0);
   await notes.getByRole("button", { name: "Toggle front field" }).click();
   await expect(notes.getByRole("textbox", { name: /front/i })).toBeVisible();
+});
+
+test("the pane toggle keeps the right corner and the control level", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  const toggle = notes.getByRole("button", { name: "Toggle preview pane" });
+  const typeButton = notes.getByRole("button", { name: "Note type" });
+
+  // Narrow widths wrap Note type, Card type, and Deck; the toggle stays put.
+  for (const width of [1100, 560]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect
+      .poll(async () => {
+        const toggleBox = await toggle.boundingBox();
+        const typeBox = await typeButton.boundingBox();
+        return toggleBox && typeBox
+          ? Math.abs(toggleBox.y - typeBox.y)
+          : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThan(1.5);
+    const toggleBox = await toggle.boundingBox();
+    const panelBox = await notes.boundingBox();
+    const inset =
+      panelBox!.x + panelBox!.width - (toggleBox!.x + toggleBox!.width);
+    expect(inset).toBeGreaterThan(8);
+    expect(inset).toBeLessThan(30);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // The bar spans the whole work area and survives collapsing the preview.
+  const bar = notes.locator("header").first();
+  await expect
+    .poll(async () => {
+      const barBox = await bar.boundingBox();
+      const panelBox = await notes.boundingBox();
+      return barBox && panelBox
+        ? Math.abs(barBox.x - panelBox.x) + Math.abs(barBox.width - panelBox.width)
+        : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThan(4);
+  await toggle.click();
+  await expect(toggle).toBeVisible();
+  await expect(typeButton).toBeVisible();
 });
 
 test("the front and back preview split is draggable and remembered", async ({

@@ -5,6 +5,8 @@ export interface WorkbenchEventMap {
   "note.deleted": { noteId: string };
   "note.editRequested": { noteId: string };
   "note.edit": { noteId: string };
+  // The browser's embedded editor asks the shell for its own split pane.
+  "editor.detachRequested": { noteId: string };
   "settings.changed": Record<string, never>;
   "session.started": { sessionId: string };
   "session.ended": { sessionId: string; status: string };

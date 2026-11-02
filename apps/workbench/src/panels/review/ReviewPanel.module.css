@@ -45,13 +45,65 @@
 
 .card {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
   padding: 20px;
-  overflow: auto;
+  overflow: hidden;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.cardBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Show answer (front) and the four ratings (back) close the card at its
+   bottom edge instead of floating mid-card. */
+.cardFooter {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: flex-end;
+  padding-top: 12px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* The front keeps the button only as wide as its label and centers it in the
+   bar; the actions button still sits at the right edge. */
+.showAnswer {
+  flex: 0 0 auto;
+  padding: 10px 18px;
+  font-size: 13px;
+}
+
+.footerSpacer,
+.footerMenuWide {
+  flex: 1;
+  min-width: 0;
+}
+
+.footerMenu,
+.footerMenuWide {
+  display: flex;
+  align-items: flex-end;
+}
+
+.footerMenu {
+  flex: 0 0 auto;
+}
+
+.footerMenuWide {
+  justify-content: flex-end;
+}
+
+.cardFooter .muted {
+  flex: 1;
 }
 
 .flagBadge {
@@ -226,9 +278,10 @@
 
 .ratings {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 18px;
+  min-width: 0;
 }
 
 .rating {

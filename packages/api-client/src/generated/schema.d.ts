@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/browser/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse Cards */
+        get: operations["browse_cards_v1_browser_cards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/card-definitions/{card_definition_id}": {
         parameters: {
             query?: never;
@@ -118,6 +135,23 @@ export interface paths {
         post?: never;
         /** Delete Card Definition */
         delete: operations["delete_card_definition_v1_card_definitions__card_definition_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Card */
+        delete: operations["delete_card_v1_cards__card_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1318,6 +1352,103 @@ export interface components {
             schema_version: number | null;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** BrowserPageOut */
+        BrowserPageOut: {
+            /** Items */
+            items: components["schemas"]["BrowserRowOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** BrowserRowOut */
+        BrowserRowOut: {
+            /** Answer */
+            answer: string;
+            /** Buried */
+            buried: boolean;
+            /**
+             * Card Definition Id
+             * Format: uuid
+             */
+            card_definition_id: string;
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Deck Path */
+            deck_path: string;
+            /** Difficulty */
+            difficulty: number | null;
+            /**
+             * Due
+             * Format: date-time
+             */
+            due: string;
+            /** Field Names */
+            field_names: string[];
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /** Flag */
+            flag: number;
+            /** Lapses */
+            lapses: number;
+            /** Last Review */
+            last_review: string | null;
+            /** Marked */
+            marked: boolean;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type */
+            note_type: string;
+            /** Note Type Name */
+            note_type_name: string;
+            /** Priority */
+            priority: number;
+            /** Reps */
+            reps: number;
+            /** Sort Field */
+            sort_field: string;
+            /** Sort Field Name */
+            sort_field_name: string;
+            /** Stability */
+            stability: number | null;
+            /** State */
+            state: number;
+            /** Suspended */
+            suspended: boolean;
+            /** Tags */
+            tags: string[];
+            /** Template */
+            template: string;
+            /** Template Name */
+            template_name: string;
+            /** Template Ordinal */
+            template_ordinal: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** CapacityOut */
         CapacityOut: {
@@ -3395,12 +3526,76 @@ export interface operations {
             };
         };
     };
+    browse_cards_v1_browser_cards_get: {
+        parameters: {
+            query?: {
+                query?: string;
+                sort?: string;
+                direction?: "asc" | "desc";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_card_definition_v1_card_definitions__card_definition_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 card_definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_card_v1_cards__card_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
             };
             cookie?: never;
         };

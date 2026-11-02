@@ -24,7 +24,7 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
 .menuWrap {
@@ -125,12 +125,6 @@
   background: var(--surface-2);
   border-color: var(--border);
   outline: none;
-}
-
-.footer {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
 }
 
 .modalBackdrop {

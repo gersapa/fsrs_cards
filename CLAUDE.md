@@ -15,13 +15,13 @@ reuse its proven patterns only.
 
 Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), and library
 safety (12) complete**. The local-first application and its hosted mode exist:
-SQLite/PostgreSQL storage, migrations `0001`–`0008`, fsrs-core adapter, content authoring,
+SQLite/PostgreSQL storage, migrations `0001`–`0016`, fsrs-core adapter, content authoring,
 every session mode with daily accounting, reviews/statistics, multiple-choice presentations,
 Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/export with a
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0035 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0039 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -29,8 +29,9 @@ preview with strict blackout bounds; the workbench has a sidebar-only Decks acti
 `Parent::Child` deck paths, click-collapsible trees, and organize-mode drag (nest, move
 out, and between-sibling reorder); the header carries primary/secondary sidebar toggles
 with a resizable persisted secondary sidebar; local E2E runs against a temporary library;
-CSV import reports column-count errors. The Decks sidebar is an Anki-style table
-(Deck | New | Learn | Due with descendant roll-up and persisted column toggles); clicking
+CSV import reports column-count errors. The Decks sidebar is an Anki-style table with no
+section title, headed Decks | New | Learn | Due (descendant roll-up and persisted column
+toggles); clicking
 a deck highlights it only (Notes opens from the fixed Notes shortcut), a new note requires
 an explicit deck, and the Create Deck dialog suggests the selected deck's path.
 Double-clicking a deck opens a Deck Summary panel with per-deck New/Learning/Review,
@@ -67,11 +68,16 @@ soft-deleted when removed. Deleting a type is refused while any note (including
 soft-deleted notes) references it; deleting a built-in hides it for that profile. No dialog has a Help button: a `?` icon shows a one-line status-bar
 hint on hover/focus and opens `docs/help/<topic>.md` on click. The Review Stats pane
 defaults closed and remembers the choice in
-this browser profile. The Review card has a floating three-dot actions menu in two
-sections: card actions (flag, bury, reset, set due date for non-new cards, suspend, card
-info, previous card info) with Priority (1–5, highest first) and Retention (configured 80–97% choices
-or inherit; defaults 80, 85, 90, 95, 97) below a divider, and note actions (edit, mark, bury, suspend, create
-copy, delete).
+this browser profile. The Review card pins its answer controls to the card's bottom edge —
+Show answer (label-sized, centered; Space or Enter does the same) closes the front, the
+four ratings close the back — and the three-dot actions menu shares that bottom bar. The menu has two sections: card actions (flag, bury, reset, set
+due date for non-new cards, suspend, card info, previous card info, delete card) with
+Priority (1–5, highest first) and Retention (configured 80–97% choices
+or inherit; defaults 80, 85, 90, 95, 97) below a divider, and note actions (edit, mark, bury,
+suspend, create copy, delete note). Planned entries stay laid out but disabled with a
+`soon` hint (Forget card, Change note type…). Delete card soft-deletes one card through
+`DELETE /v1/cards/{card_id}`; the note stays while another card remains and is deleted
+with the last card. Review history is kept.
 It never includes deck Options. Flags and burials live in app-owned tables; note
 suspension reuses `card_suspensions`; actions that remove the current card skip its session
 item. The Notes panel is a create/edit window: Type/Deck plus Retention/Priority card
@@ -81,16 +87,42 @@ toolbar with Cloze insertion, a draggable
 preview/editor split, and a three-state pane toggle (split/preview/editor). There is no
 library list or deck filter; Open note… is a searchable picker, and note-level retention is
 written as each card's `retention_override`. The
-secondary sidebar hosts a minimal phone-style assistant chat with a provider dropdown
-(Anthropic, OpenAI, DeepSeek): its ⋯ menu stores one key per provider in this browser
-profile, shows only the last four characters, and calls the selected provider directly
-from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
-OpenAI-compatible chat-completions endpoints). Assistant replies render GFM Markdown as
-React elements (`react-markdown`, no raw HTML injection) and the chat fills the pane with
-minimal margins. The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
-`api.deepseek.com`. The workbench layout schema is version 6. The Review pane fills its
-dock area, and its Preview/card-history pane folds in and out from a Stats toggle next to
-Skip.
+secondary sidebar hosts the ChatGPT-style assistant panel (ADR 0037): a toolbar with a
+**Chat history** button, a centered **Chat | Skills** segmented control (Skills is a
+placeholder pane), and **New chat** / **Conversation options**; a history drawer with
+search, Pinned/Recents/Archived sections, per-row Pin/Unpin, inline Rename, and two-step
+Delete, a blue New chat pill, and an avatar button for Assistant settings (provider, one
+key per provider, and a panel-only text size of 80–140% in 10% steps persisted under
+`fsrs-cards.assistant.font-size.v1`); right-aligned
+user bubbles; unbubbled Markdown replies with Copy
+(plus disabled placeholders); and a pill composer whose `+` menu offers Camera, Photos,
+Files, and Plugins (only Files is active, reading text files into the prompt).
+Conversations persist in this browser profile (at most 60), as does one API key per
+provider (Anthropic, OpenAI, DeepSeek), showing only the last four characters. Calls go
+directly from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
+OpenAI-compatible chat-completions endpoints); keys and chat content never reach the
+backend. Assistant replies render GFM Markdown as React elements (`react-markdown`, no raw
+HTML injection). The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
+`api.deepseek.com`. The workbench layout schema is version 8: the primary sidebar has a
+350px minimum so the deck table stays legible, Reset layout is an icon pinned to the bottom
+of the fixed activity bar, and the central workspace shows
+one panel per group with no tabs, every newly opened panel replaces the active one, and a
+top-right workspace bar splits that pane vertically/horizontally, detaches the active group
+into a same-origin popout window (`public/popout.html`), or closes it (ADR 0038). The fixed
+activity bar has a **Browse** item (magnifier) opening the Anki-style card browser (ADR
+0036): a card table with server-side search (`/v1/browser/cards`; bare terms, `deck:`,
+`note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`/`edited:`/`rated:`/`due:`, `prop:`
+comparisons, negation, `or`, parentheses, wildcards), a filter sidebar with Anki's click
+modifiers (Ctrl=AND, Shift=OR, Alt=not) and its own name filter, sortable/paged columns,
+flag/suspended/marked row accents, and multi-select card actions. The selected card loads
+into an embedded **card editor** pane (ADR 0039) — the shared `src/noteEditor/NoteEditor`
+rendered by `panels/browse/BrowserEditCard.tsx`, open at 60%, docked bottom (full table
+width) or right (fields above a stacked Front/Back preview with a horizontal divider),
+border-resizable, collapsible, and detachable into its own Notes split pane via
+`editor.detachRequested`. The
+former "Browse & Start" launcher is titled **Start Session** (panel type `browser`
+unchanged). The Review pane fills its dock area, and its Preview/card-history pane folds
+in and out from a Stats toggle next to Skip.
 
 ## Governance and document authority
 
@@ -102,7 +134,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0035` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0039` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -233,14 +265,16 @@ apps/api/          FastAPI backend
     infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
                        identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
     modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0013)
+  migrations/          Alembic (0001–0016)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
   src/app/           App composition, auth gate/login, services
   src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
-  src/panels/        one directory per panel; transfer sample/header helpers, Settings backups
+  src/noteEditor/    shared NoteEditor (Notes panel + browser embedded editor), dialogs, CSS
+  src/panels/        one directory per panel; the Browse editor, transfer helpers, Settings backups
   src/platform/      browser/Tauri adapters, backend resolution, session/backup restore
+  public/            popout.html for panes detached into their own window
   src/styles/        tokens.css (authoritative), base.css, dockview theme
 apps/desktop/      thin Tauri 2 shell
   backend/           PyInstaller spec and build work directory
@@ -436,7 +470,7 @@ card-only product.
 - Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
   because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 13).
+  schema version (currently 16).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
   `review_session_items`, `card_flags`, `card_burials`, `retention_options`,
@@ -472,8 +506,15 @@ card-only product.
 - Panels receive `{instance}` and use `useServices()` / `usePlatform()`. Panels never
   import another panel, the registry, Dockview, or Tauri APIs.
 - Cross-panel communication uses the typed event bus with IDs, not whole objects.
-- Layouts are strict Zod schemas with a version and pure migrations. They contain no note
-  or card content; malformed/future layouts fall back to the default.
+- Layouts are strict Zod schemas with a version and pure migrations (version 8). They
+  contain no note or card content; malformed/future layouts fall back to the default.
+- The central workspace has no tab strip: one panel per group, and opening a panel replaces
+  the active one. Splits, closing, and detaching a group into its own popout window are
+  explicit workspace controls (ADR 0038). Same-type panels are focused rather than
+  duplicated.
+- The Notes editor lives in `src/noteEditor/NoteEditor.tsx`. `NotesPanel` and the browser's
+  `panels/browse/BrowserEditCard.tsx` both render it; put browser-only differences in the
+  latter.
 - `src/styles/tokens.css` is authoritative. Production UI uses `var(--token)` only, no raw
   colors. Desktop-only APIs stay behind `src/platform/` adapters.
 - The platform adapter resolves the backend asynchronously (`resolveBackend`), restarts it,
@@ -487,8 +528,9 @@ card-only product.
   shows login. A session 401 clears the token and returns to login.
 - The typed event bus includes `library.changed` (after imports, for panel refresh),
   `decks.changed` (deck tree refresh), `review.requested` (shell focuses/adds Review),
-  and `status.hint` (one-line contextual help for the status bar; null clears it).
-  Panels never open other panels directly.
+  `editor.detachRequested` (the browser's embedded card editor asks the shell for its own
+  Notes split pane), and `status.hint` (one-line contextual help for the status bar; null
+  clears it). Panels never open other panels directly.
 - Dialogs must not carry Help buttons. Use the shared `HelpButton` (`?`): it emits
   `status.hint` on hover/focus and opens the matching online topic with
   `platform.openExternal`. Help topics live in `docs/help/` and are resolved by
@@ -532,7 +574,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0035) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0039) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

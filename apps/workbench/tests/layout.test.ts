@@ -8,6 +8,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   LAYOUT_VERSION,
   MAX_SIDEBAR_WIDTH,
+  MIN_SECONDARY_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
 } from "../src/shell/layout/schema";
 
@@ -52,14 +53,14 @@ describe("layout persistence", () => {
       shell: {
         activity: "home" as const,
         sidebarOpen: true,
-        sidebarWidth: 320,
+        sidebarWidth: 360,
       },
     };
 
     const migrated = migrateLayout(legacy);
 
     expect(migrated?.version).toBe(LAYOUT_VERSION);
-    expect(migrated?.shell.sidebarWidth).toBe(320);
+    expect(migrated?.shell.sidebarWidth).toBe(360);
     expect(migrated?.shell.secondarySidebarOpen).toBe(false);
     expect(migrated?.shell.secondarySidebarWidth).toBe(
       DEFAULT_SECONDARY_SIDEBAR_WIDTH,
@@ -75,7 +76,7 @@ describe("layout persistence", () => {
       shell: {
         activity: "home" as const,
         sidebarOpen: true,
-        sidebarWidth: 320,
+        sidebarWidth: 360,
         secondarySidebarOpen: true,
         secondarySidebarWidth: 340,
       },
@@ -84,7 +85,7 @@ describe("layout persistence", () => {
     const migrated = migrateLayout(legacy);
 
     expect(migrated?.version).toBe(LAYOUT_VERSION);
-    expect(migrated?.shell.sidebarWidth).toBe(320);
+    expect(migrated?.shell.sidebarWidth).toBe(360);
     expect(migrated?.shell.secondarySidebarOpen).toBe(true);
     expect(migrated?.shell.secondarySidebarWidth).toBe(340);
     expect(migrated?.shell.deckColumns).toEqual(DEFAULT_DECK_COLUMNS);
@@ -140,12 +141,11 @@ describe("layout persistence", () => {
 
   it("rejects invalid primary and secondary sidebar widths", () => {
     const layout = defaultLayout();
-    for (const field of ["sidebarWidth", "secondarySidebarWidth"] as const) {
-      for (const width of [
-        MIN_SIDEBAR_WIDTH - 1,
-        MAX_SIDEBAR_WIDTH + 1,
-        260.5,
-      ]) {
+    for (const [field, minimum] of [
+      ["sidebarWidth", MIN_SIDEBAR_WIDTH],
+      ["secondarySidebarWidth", MIN_SECONDARY_SIDEBAR_WIDTH],
+    ] as const) {
+      for (const width of [minimum - 1, MAX_SIDEBAR_WIDTH + 1, 260.5]) {
         expect(
           migrateLayout({
             ...layout,
@@ -154,6 +154,21 @@ describe("layout persistence", () => {
         ).toBeNull();
       }
     }
+  });
+
+  it("raises a version 7 layout's primary width to the new minimum", () => {
+    const current = defaultLayout();
+    const legacy = {
+      ...current,
+      version: 7,
+      shell: { ...current.shell, sidebarWidth: 260 },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.sidebarWidth).toBe(MIN_SIDEBAR_WIDTH);
+    expect(migrated?.panels).toEqual(current.panels);
   });
 
   it("clamps sidebar widths for drag and keyboard resizing", () => {
@@ -201,6 +216,48 @@ describe("layout persistence", () => {
       shell: { ...layout.shell, activity: "library" as const },
     };
     expect(migrateLayout(candidate)?.panels).toHaveLength(2);
+  });
+
+  it("migrates a version 6 layout to one tab-free panel", () => {
+    const layout = defaultLayout();
+    const first = layout.panels[0];
+    const hidden = {
+      id: "hidden-panel",
+      type: "notes" as const,
+      title: "Notes",
+      config: { kind: "notes" as const },
+    };
+    const legacy = {
+      ...layout,
+      version: 6,
+      panels: [first, hidden],
+      activePanelId: hidden.id,
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.panels).toEqual([hidden]);
+    expect(migrated?.activePanelId).toBe(hidden.id);
+    expect(migrated?.dockview).toBeNull();
+  });
+
+  it("accepts a browse panel and the browse activity", () => {
+    const layout = defaultLayout();
+    const browse = {
+      id: "browse-1",
+      type: "browse" as const,
+      title: "Browse",
+      config: { kind: "browse" as const },
+    };
+    const candidate = {
+      ...layout,
+      panels: [...layout.panels, browse],
+      shell: { ...layout.shell, activity: "browse" as const },
+    };
+    const migrated = migrateLayout(candidate);
+    expect(migrated?.panels).toHaveLength(2);
+    expect(migrated?.shell.activity).toBe("browse");
   });
 
   it("rejects note content stored in a panel config", () => {

@@ -29,6 +29,7 @@ from fsrs_core.kernel.errors import (
     SettingsNotFound,
 )
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
+from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.infrastructure.fsrs_adapter.optimizer import (
@@ -53,6 +54,7 @@ from .errors import (
     InvalidNoteType,
     InvalidPriority,
     InvalidPriorityLabels,
+    InvalidSearch,
     InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
@@ -62,6 +64,9 @@ from .errors import (
     WeightProfileNotFound,
 )
 from .models import (
+    BrowserPage,
+    BrowserRecord,
+    BrowserRow,
     CardContent,
     CardContext,
     CardDefinition,
@@ -99,6 +104,7 @@ from .note_types import (
 )
 from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
 from .rendering import build_card_content
+from .search import parse_search
 
 DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
     PriorityLabel(1, "Very low"),
@@ -113,6 +119,153 @@ MIN_RETENTION = 0.80
 MAX_RETENTION = 0.97
 
 _MAX_OPTION_POSITIONS = 8
+
+BROWSER_SORTS = frozenset(
+    {
+        "sort_field",
+        "answer",
+        "card",
+        "deck",
+        "due",
+        "state",
+        "reps",
+        "lapses",
+        "difficulty",
+        "stability",
+        "priority",
+        "flag",
+        "added",
+        "edited",
+        "tags",
+    }
+)
+BROWSER_MAX_LIMIT = 500
+
+
+def _deck_paths(decks: Sequence[Deck]) -> dict[UUID, str]:
+    by_id = {deck.id: deck for deck in decks}
+    memo: dict[UUID, str] = {}
+
+    def resolve(deck_id: UUID, seen: frozenset[UUID] = frozenset()) -> str:
+        cached = memo.get(deck_id)
+        if cached is not None:
+            return cached
+        deck = by_id.get(deck_id)
+        if deck is None:
+            return ""
+        if deck.id in seen:
+            path = deck.name
+        elif deck.parent_id is not None and deck.parent_id in by_id:
+            parent = resolve(deck.parent_id, seen | {deck.id})
+            path = f"{parent}::{deck.name}" if parent else deck.name
+        else:
+            path = deck.name
+        memo[deck_id] = path
+        return path
+
+    return {deck.id: resolve(deck.id) for deck in decks}
+
+
+def _browser_row(
+    record: BrowserRecord,
+    note_types: Mapping[UUID, NoteType],
+    deck_paths: Mapping[UUID, str],
+    today: date,
+    calendar: StudyCalendar | None,
+) -> BrowserRow:
+    def day_of(value: datetime) -> date:
+        return calendar.study_day(value).value if calendar is not None else value.date()
+
+    note_type = note_types.get(record.note_type_id)
+    fields = note_type.fields if note_type is not None else ()
+    names = tuple(field.name for field in fields)
+    sort_ordinal = note_type.sort_field_ordinal if note_type is not None else 0
+    sort_name = next(
+        (field.name for field in fields if field.ordinal == sort_ordinal),
+        names[0] if names else "",
+    )
+    answer_name = next((name for name in names if name != sort_name), "")
+    return BrowserRow(
+        card_id=record.card_id,
+        card_definition_id=record.card_definition_id,
+        note_id=record.note_id,
+        note_type=note_type.key if note_type is not None else "",
+        note_type_name=note_type.name if note_type is not None else "",
+        template=record.template_key,
+        template_name=record.template_name,
+        template_ordinal=record.template_ordinal,
+        deck_id=record.deck_id,
+        deck_path=deck_paths.get(record.deck_id, ""),
+        fields=record.fields,
+        field_names=names,
+        searchable_field_names=tuple(
+            field.name for field in fields if not field.exclude_from_search
+        ),
+        sort_field_name=sort_name,
+        sort_field=record.fields.get(sort_name, ""),
+        answer=record.fields.get(answer_name, ""),
+        tags=record.tags,
+        state=record.state,
+        due=record.due,
+        reps=record.reps,
+        lapses=record.lapses,
+        stability=record.stability,
+        difficulty=record.difficulty,
+        priority=record.priority,
+        flag=record.flag,
+        suspended=record.suspended,
+        buried=(
+            record.burial_until is not None
+            and record.burial_until > today.isoformat()
+        ),
+        marked=any(tag == "marked" for tag in record.tags),
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        last_review=record.last_review,
+        due_day=day_of(record.due),
+        created_day=day_of(record.created_at),
+        updated_day=day_of(record.updated_at),
+        last_review_day=(
+            None if record.last_review is None else day_of(record.last_review)
+        ),
+    )
+
+
+def _optional_number(value: float | None) -> tuple[bool, float]:
+    return (value is None, 0.0 if value is None else value)
+
+
+def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
+    tie = str(row.note_id), row.template_ordinal, str(row.card_id)
+    if sort == "answer":
+        return (row.answer.casefold(), *tie)
+    if sort == "card":
+        return (row.template_name.casefold(), row.template_ordinal, *tie)
+    if sort == "deck":
+        return (row.deck_path.casefold(), *tie)
+    if sort == "due":
+        return (row.due, *tie)
+    if sort == "state":
+        return (row.state, *tie)
+    if sort == "reps":
+        return (row.reps, *tie)
+    if sort == "lapses":
+        return (row.lapses, *tie)
+    if sort == "difficulty":
+        return (*_optional_number(row.difficulty), *tie)
+    if sort == "stability":
+        return (*_optional_number(row.stability), *tie)
+    if sort == "priority":
+        return (row.priority, *tie)
+    if sort == "flag":
+        return (row.flag, *tie)
+    if sort == "added":
+        return (row.created_at, *tie)
+    if sort == "edited":
+        return (row.updated_at, *tie)
+    if sort == "tags":
+        return (", ".join(row.tags), *tie)
+    return (row.sort_field.casefold(), *tie)
 
 
 def _validate_priority(priority: int) -> None:
@@ -1623,6 +1776,58 @@ class ContentService:
             next_cursor = notes[-1].id if len(notes) == limit else None
             return NotePage(items=items, next_cursor=next_cursor)
 
+    def browse_cards(
+        self,
+        user_id: UserId,
+        *,
+        query: str = "",
+        sort: str = "sort_field",
+        direction: str = "asc",
+        limit: int = 100,
+        offset: int = 0,
+    ) -> BrowserPage:
+        if sort not in BROWSER_SORTS:
+            raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
+        if direction not in {"asc", "desc"}:
+            raise InvalidSearch("Sort direction must be ascending or descending.")
+        expression = parse_search(query)
+        limit = max(1, min(limit, BROWSER_MAX_LIMIT))
+        offset = max(0, offset)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            calendar = settings.calendar if settings is not None else None
+            today = (
+                calendar.study_day(now).value
+                if calendar is not None
+                else now.date()
+            )
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+            deck_paths = _deck_paths(uow.decks.list_for_user(user_id))
+            rows = [
+                _browser_row(record, note_types, deck_paths, today, calendar)
+                for record in uow.browser.list_for_user(user_id)
+            ]
+        matching = [
+            row for row in rows if expression.matches(row, now=now, today=today)
+        ]
+        matching.sort(
+            key=lambda row: _browser_sort_key(row, sort),
+            reverse=direction == "desc",
+        )
+        return BrowserPage(
+            total=len(matching),
+            offset=offset,
+            limit=limit,
+            items=tuple(matching[offset : offset + limit]),
+        )
+
     def delete_note(self, user_id: UserId, note_id: UUID) -> None:
         now = self._clock.now_utc()
         with self._uow() as uow:
@@ -1635,6 +1840,41 @@ class ContentService:
                     replace(definition, deleted_at=now, updated_at=now),
                 )
             uow.notes.save(user_id, replace(note, deleted_at=now, updated_at=now))
+            uow.commit()
+
+    def delete_card(self, user_id: UserId, card_id: UUID) -> None:
+        """Soft-delete one card, and the note when it was the last card.
+
+        A note with other remaining cards keeps them; review history stays
+        append-only in both cases.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                raise CardDefinitionNotFound(card_id)
+            uow.card_definitions.save(
+                user_id,
+                replace(definition, deleted_at=now, updated_at=now),
+            )
+            siblings = [
+                other
+                for other in uow.card_definitions.list_active_for_note(
+                    user_id,
+                    definition.note_id,
+                )
+                if other.id != definition.id
+            ]
+            if not siblings:
+                note = uow.notes.get(user_id, definition.note_id)
+                if note is not None and note.deleted_at is None:
+                    uow.notes.save(
+                        user_id,
+                        replace(note, deleted_at=now, updated_at=now),
+                    )
             uow.commit()
 
     def delete_card_definition(self, user_id: UserId, card_definition_id: UUID) -> None:

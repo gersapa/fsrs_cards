@@ -45,8 +45,7 @@ test("the assistant renders markdown replies", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
   const secondary = page.getByTestId("secondary-sidebar");
-  await secondary.getByRole("button", { name: "Assistant options" }).click();
-  await secondary.getByRole("menuitem", { name: "API key" }).click();
+  await secondary.getByRole("button", { name: "Add API key" }).click();
   const dialog = page.getByRole("dialog", { name: "Assistant settings" });
   await dialog.getByLabel("API key").fill("sk-ant-test-1234");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -63,6 +62,36 @@ test("the assistant renders markdown replies", async ({ page }) => {
   await expect(conversation.locator("strong")).toHaveText("Review");
   await expect(conversation.locator("li")).toHaveCount(2);
   await expect(conversation.locator("code")).toHaveText("short");
+
+  await secondary.getByRole("button", { name: "Chat history" }).click();
+  const drawer = secondary.getByLabel("Recents");
+  await expect(
+    drawer.getByRole("button", {
+      name: "How should I study?",
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await page.reload();
+  const reloaded = page.getByTestId("secondary-sidebar");
+  await expect(
+    reloaded.getByRole("textbox", { name: "Message the assistant" }),
+  ).toBeVisible();
+  await reloaded.getByRole("button", { name: "Chat history" }).click();
+  await expect(
+    reloaded
+      .getByLabel("Recents")
+      .getByRole("button", { name: "How should I study?", exact: true }),
+  ).toBeVisible();
+  await reloaded
+    .getByLabel("Recents")
+    .getByRole("button", { name: "How should I study?", exact: true })
+    .click();
+  await expect(
+    reloaded
+      .getByLabel("Assistant conversation")
+      .getByRole("heading", { name: "Study tips" }),
+  ).toBeVisible();
 });
 
 test("the fixed sidebar Notes shortcut opens the notes pane", async ({ page }) => {
@@ -77,10 +106,11 @@ test("the assistant stores masked keys per provider", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
   const secondary = page.getByTestId("secondary-sidebar");
-  await expect(secondary.getByRole("heading", { name: "Assistant" })).toBeVisible();
+  await expect(
+    secondary.getByRole("button", { name: "Chat history" }),
+  ).toBeVisible();
 
-  await secondary.getByRole("button", { name: "Assistant options" }).click();
-  await secondary.getByRole("menuitem", { name: "API key" }).click();
+  await secondary.getByRole("button", { name: "Add API key" }).click();
   const dialog = page.getByRole("dialog", { name: "Assistant settings" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Provider")).toHaveValue("anthropic");
@@ -88,11 +118,11 @@ test("the assistant stores masked keys per provider", async ({ page }) => {
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
 
-  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await secondary.getByRole("button", { name: "Chat history" }).click();
   await expect(
-    secondary.getByRole("menuitem", { name: "Anthropic ****7890" }),
+    secondary.getByRole("heading", { name: "Assistant" }),
   ).toBeVisible();
-  await secondary.getByRole("menuitem", { name: "Anthropic ****7890" }).click();
+  await secondary.getByRole("button", { name: "Assistant settings" }).click();
 
   const secondDialog = page.getByRole("dialog", { name: "Assistant settings" });
   await expect(
@@ -105,32 +135,166 @@ test("the assistant stores masked keys per provider", async ({ page }) => {
   await secondDialog.getByLabel("API key").fill(openaiKey);
   await secondDialog.getByRole("button", { name: "Save" }).click();
 
-  await secondary.getByRole("button", { name: "Assistant options" }).click();
+  await secondary.getByRole("button", { name: "Chat history" }).click();
+  await secondary.getByRole("button", { name: "Assistant settings" }).click();
   await expect(
-    secondary.getByRole("menuitem", { name: "OpenAI ****4321" }),
+    page.getByRole("dialog", { name: "Assistant settings" }).getByText(
+      "****4321",
+      { exact: true },
+    ),
   ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Assistant settings" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
 
   await page.reload();
   const reloaded = page.getByTestId("secondary-sidebar");
-  await reloaded.getByRole("button", { name: "Assistant options" }).click();
-  await expect(
-    reloaded.getByRole("menuitem", { name: "OpenAI ****4321" }),
-  ).toBeVisible();
   await expect(
     reloaded.getByRole("textbox", { name: "Message the assistant" }),
   ).toBeEnabled();
+  await reloaded.getByRole("button", { name: "Chat history" }).click();
+  await reloaded.getByRole("button", { name: "Assistant settings" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Assistant settings" }).getByText(
+      "****4321",
+      { exact: true },
+    ),
+  ).toBeVisible();
 });
 
-test("the layout survives a reload and can be reset", async ({ page }) => {
+test("assistant history rows pin, rename, and delete conversations", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const now = new Date().toISOString();
+    localStorage.setItem(
+      "fsrs-cards.assistant.conversations.v1",
+      JSON.stringify([
+        {
+          id: "alpha",
+          title: "Alpha chat",
+          createdAt: now,
+          updatedAt: now,
+          pinned: false,
+          archived: false,
+          messages: [{ role: "user", content: "Alpha" }],
+        },
+        {
+          id: "beta",
+          title: "Beta chat",
+          createdAt: now,
+          updatedAt: now,
+          pinned: false,
+          archived: false,
+          messages: [{ role: "user", content: "Beta" }],
+        },
+      ]),
+    );
+    localStorage.setItem("fsrs-cards.assistant.active.v1", "alpha");
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary.getByRole("button", { name: "Chat history" }).click();
+
+  const recents = secondary.getByLabel("Recents");
+  await recents
+    .getByRole("button", { name: "Options for Alpha chat" })
+    .click();
+  await secondary.getByRole("menuitem", { name: "Pin", exact: true }).click();
+
+  const pinned = secondary.getByLabel("Pinned");
+  await expect(pinned.getByRole("button", { name: "Alpha chat", exact: true })).toBeVisible();
+
+  await pinned
+    .getByRole("button", { name: "Options for Alpha chat" })
+    .click();
+  await secondary.getByRole("menuitem", { name: "Rename" }).click();
+  const renameInput = secondary.getByRole("textbox", {
+    name: "Rename conversation",
+  });
+  await renameInput.fill("Alpha renamed");
+  await renameInput.press("Enter");
+  await expect(
+    pinned.getByRole("button", { name: "Alpha renamed", exact: true }),
+  ).toBeVisible();
+
+  await pinned
+    .getByRole("button", { name: "Options for Alpha renamed" })
+    .click();
+  await secondary.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await secondary
+    .getByRole("menuitem", { name: "Confirm delete", exact: true })
+    .click();
+  await expect(
+    secondary.getByRole("button", { name: "Alpha renamed", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    secondary
+      .getByLabel("Recents")
+      .getByRole("button", { name: "Beta chat", exact: true }),
+  ).toBeVisible();
+});
+
+test("assistant text size scales only the chat and persists", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  const input = secondary.getByRole("textbox", {
+    name: "Message the assistant",
+  });
+  const before = await input.evaluate(
+    (element) => getComputedStyle(element).fontSize,
+  );
+
+  await secondary.getByRole("button", { name: "Add API key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assistant settings" });
+  await dialog.getByRole("button", { name: "Increase text size" }).click();
+  await dialog.getByRole("button", { name: "Increase text size" }).click();
+  await expect(dialog.getByText("120%", { exact: true })).toBeVisible();
+
+  const after = await input.evaluate(
+    (element) => getComputedStyle(element).fontSize,
+  );
+  expect(parseFloat(after)).toBeGreaterThan(parseFloat(before));
+  const appFont = await page.evaluate(
+    () => getComputedStyle(document.documentElement).fontSize,
+  );
+  expect(parseFloat(appFont)).toBe(16);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.reload();
+  const reloaded = page.getByTestId("secondary-sidebar");
+  await reloaded.getByRole("button", { name: "Add API key" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Assistant settings" })
+      .getByText("120%", { exact: true }),
+  ).toBeVisible();
+  const persisted = await reloaded
+    .getByRole("textbox", { name: "Message the assistant" })
+    .evaluate((element) => getComputedStyle(element).fontSize);
+  expect(parseFloat(persisted)).toBeCloseTo(15.6, 1);
+});
+
+test("panes replace each other, split, and reset without tabs", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
 
-  await page.keyboard.press("Control+k");
+  // Opening a panel replaces the central pane; no tab strip appears.
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Add Welcome panel/ })
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Library" })
     .click();
-  await expect(page.locator(".dv-tab")).toHaveCount(2);
+  await expect(page.getByTestId("notes-panel")).toHaveCount(1);
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(0);
+  await expect(page.locator(".dv-tab:visible")).toHaveCount(0);
 
   await page.waitForFunction(() => {
     const raw = window.localStorage.getItem("fsrs-cards.workspace.layout.v1");
@@ -139,17 +303,61 @@ test("the layout survives a reload and can be reset", async ({ page }) => {
     }
     try {
       const parsed = JSON.parse(raw) as { panels?: unknown[] };
-      return Array.isArray(parsed.panels) && parsed.panels.length === 2;
+      return Array.isArray(parsed.panels) && parsed.panels.length === 1;
     } catch {
       return false;
     }
   });
   await page.reload();
-  await expect(page.locator(".dv-tab")).toHaveCount(2);
+  await expect(page.getByTestId("notes-panel")).toHaveCount(1);
+  await expect(page.locator(".dv-tab:visible")).toHaveCount(0);
+
+  // The dock controls split the area and each group keeps one pane.
+  await page.getByRole("button", { name: "Split vertically" }).click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(2);
+  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(3);
+
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Statistics" })
+    .click();
+  await expect(page.getByTestId("statistics-panel")).toHaveCount(1);
+  await expect(page.getByTestId("notes-panel")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Close pane" }).click();
+  await expect(page.getByTestId("statistics-panel")).toHaveCount(0);
 
   await page.keyboard.press("Control+k");
   await page.getByRole("dialog").getByRole("button", { name: /Reset layout/ }).click();
-  await expect(page.locator(".dv-tab")).toHaveCount(1);
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // Reset layout is also an icon pinned to the bottom of the fixed activity bar.
+  await page.getByRole("button", { name: "Split vertically" }).click();
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(2);
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Reset layout" })
+    .click();
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
+});
+
+test("a pane detaches into its own window", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Statistics" })
+    .click();
+  await expect(page.getByTestId("statistics-panel")).toBeVisible();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(/popout\.html/);
+  await expect(popup.locator("body")).toContainText("Statistics", {
+    timeout: 15_000,
+  });
 });
 
 test("the activity bar opens, switches, and closes the primary sidebar", async ({
@@ -245,7 +453,10 @@ test("the decks activity shows a collapsible deck tree", async ({
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole("heading", { name: "Decks" })).toBeVisible();
+  await expect(sidebar.getByTestId("deck-table-header")).toBeVisible();
+  await expect(
+    sidebar.getByTestId("deck-table-header").getByText("Decks", { exact: true }),
+  ).toBeVisible();
 
   const parentButton = sidebar.getByRole("button", {
     name: parentName,
@@ -271,6 +482,76 @@ test("the decks activity shows a collapsible deck tree", async ({
     sidebar.getByRole("button", { name: `Expand ${parentName}` }),
   ).toHaveAttribute("aria-expanded", "false");
   await expect(sidebar.getByText(childName)).toHaveCount(0);
+});
+
+test("the command box is centred in the header", async ({ page }) => {
+  await page.goto("/");
+  const header = page.locator("header").first();
+  const command = page.getByRole("button", { name: /Commands/ });
+  await expect(command).toBeVisible();
+  await expect
+    .poll(async () => {
+      const buttonBox = await command.boundingBox();
+      const headerBox = await header.boundingBox();
+      if (!buttonBox || !headerBox) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const buttonCentre = buttonBox.x + buttonBox.width / 2;
+      const headerCentre = headerBox.x + headerBox.width / 2;
+      return Math.abs(buttonCentre - headerCentre);
+    })
+    .toBeLessThan(2);
+});
+
+test("hovering a deck row marks its first-level deck too", async ({
+  page,
+  request,
+}) => {
+  const deckList = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const parentName = `Hover parent ${suffix}`;
+  const childName = `Hover child ${suffix}`;
+  const parent = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: parentName, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string };
+  const child = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: childName, preset_id: presetId, parent_id: parent.deck_id },
+    })
+  ).json()) as { deck_id: string };
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await sidebar.getByRole("button", { name: `Expand ${parentName}` }).click();
+
+  const parentRow = sidebar.locator(`[data-deck-row="${parent.deck_id}"]`);
+  const childRow = sidebar.locator(`[data-deck-row="${child.deck_id}"]`);
+  const otherRow = sidebar.locator('[data-deck-name="Default"]');
+  await expect(childRow).toBeVisible();
+  await expect(otherRow).toBeVisible();
+
+  const background = (row: typeof parentRow) =>
+    row.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const resting = await background(otherRow);
+
+  // Hovering the subdeck marks both it and the first-level deck it belongs to.
+  await childRow.hover();
+  const marked = await background(childRow);
+  expect(marked).not.toBe(resting);
+  expect(await background(parentRow)).toBe(marked);
+
+  // Moving to the first-level deck keeps the same dark treatment.
+  await parentRow.hover();
+  expect(await background(parentRow)).toBe(marked);
+  expect(await background(childRow)).toBe(resting);
 });
 
 test("the new deck input creates a subdeck path", async ({ page }) => {
@@ -452,7 +733,7 @@ test("the header toggles both sidebars and the secondary sidebar resizes", async
   await secondaryToggle.click();
   await expect(secondary).toBeVisible();
   await expect(
-    secondary.getByRole("heading", { name: "Assistant" }),
+    secondary.getByRole("button", { name: "Chat history" }),
   ).toBeVisible();
 
   const before = await secondary.boundingBox();
@@ -529,7 +810,7 @@ test("a deck row highlights without opening notes and its cog opens deck options
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
   const header = sidebar.getByTestId("deck-table-header");
-  await expect(header.getByText("Deck", { exact: true })).toBeVisible();
+  await expect(header.getByText("Decks", { exact: true })).toBeVisible();
   await expect(header.getByText("New", { exact: true })).toBeVisible();
   await expect(header.getByText("Learn", { exact: true })).toBeVisible();
   await expect(header.getByText("Due", { exact: true })).toBeVisible();
@@ -541,7 +822,8 @@ test("a deck row highlights without opening notes and its cog opens deck options
     .allTextContents();
   expect(headerItems[0]).toContain("New deck");
   expect(headerItems[1]).toContain("Organize deck");
-  await sidebar.getByRole("heading", { name: "Decks" }).click();
+  await header.dispatchEvent("pointerdown");
+  await expect(headerMenu).toHaveCount(0);
 
   const defaultRow = sidebar.locator("[data-deck-row]").filter({
     has: page.getByRole("button", { name: "Default", exact: true }),
@@ -701,6 +983,12 @@ test("double-clicking a deck opens its summary and Study Now reviews it", async 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
   await expect(review.getByText(front)).toBeVisible();
+  // Space reveals the answer from the question side, like the Show answer button.
+  await expect(
+    review.getByRole("button", { name: "Show answer", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(review.getByText("Summary answer", { exact: true })).toBeVisible();
 });
 
 test("a scoped session can be started and reviewed", async ({ page }) => {
@@ -730,16 +1018,16 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
   await expect(page.getByTestId("review-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Browse & start session" }).click();
+  await page.getByRole("button", { name: "Start a session" }).click();
   await expect(page.getByTestId("browser-panel")).toBeVisible();
 
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
   await browserPanel.getByRole("button", { name: "Start normal session" }).click();
-  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Review" }).click();
+  // Starting a session moves the central pane to Review.
+  await expect(page.getByTestId("review-panel")).toBeVisible();
   await expect(page.getByText(question)).toBeVisible();
   const reviewPanel = page.getByTestId("review-panel");
   const statsToggle = reviewPanel.getByRole("button", { name: "Stats" });
@@ -790,15 +1078,14 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   ).toBeVisible();
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Browse & start session" }).click();
+  await page.getByRole("button", { name: "Start a session" }).click();
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
   await browserPanel.getByRole("button", { name: "Start normal session" }).click();
-  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Review" }).click();
   const reviewPanel = page.getByTestId("review-panel");
+  await expect(reviewPanel).toBeVisible();
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
   await reviewPanel.getByRole("button", { name: "Correct answer" }).click();
   await expect(reviewPanel.getByText("Correct", { exact: true })).toBeVisible();
@@ -867,16 +1154,15 @@ test("a filtered session includes new cards and can be reviewed", async ({
 
   await page.goto("/");
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Browse & start session" }).click();
+  await page.getByRole("button", { name: "Start a session" }).click();
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Session mode").selectOption("filtered");
   await browserPanel.getByLabel("Include new cards").check();
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByRole("button", { name: "Start filtered session" }).click();
-  await expect(browserPanel.getByText(/planned cards/)).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Review" }).click();
   const reviewPanel = page.getByTestId("review-panel");
+  await expect(reviewPanel).toBeVisible();
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(reviewPanel.getByText("Filtered answer")).toBeVisible();

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -544,3 +544,81 @@ class UpdateNoteCommand:
     priority: int | None = None
     retention_override: float | None = None
     change_retention: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserRecord:
+    """One card row read from storage before search filtering and sorting."""
+
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type_id: UUID
+    deck_id: UUID
+    template_key: str
+    template_name: str
+    template_ordinal: int
+    fields: Mapping[str, str]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    last_review: datetime | None
+    priority: int
+    flag: int
+    suspended: bool
+    burial_until: str | None
+    created_at: datetime
+    updated_at: datetime
+    tags: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserRow:
+    """A fully described browser row: content, scheduling, and app metadata."""
+
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type: str
+    note_type_name: str
+    template: str
+    template_name: str
+    template_ordinal: int
+    deck_id: UUID
+    deck_path: str
+    fields: Mapping[str, str]
+    field_names: tuple[str, ...]
+    searchable_field_names: tuple[str, ...]
+    sort_field_name: str
+    sort_field: str
+    answer: str
+    tags: tuple[str, ...]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    priority: int
+    flag: int
+    suspended: bool
+    buried: bool
+    marked: bool
+    created_at: datetime
+    updated_at: datetime
+    last_review: datetime | None
+    due_day: date
+    created_day: date
+    updated_day: date
+    last_review_day: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserPage:
+    total: int
+    offset: int
+    limit: int
+    items: tuple[BrowserRow, ...]

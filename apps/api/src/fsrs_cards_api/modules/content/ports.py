@@ -22,6 +22,7 @@ from fsrs_core.ports.repositories import (
 )
 
 from .models import (
+    BrowserRecord,
     CardDefinition,
     CardTemplate,
     Deck,
@@ -426,6 +427,12 @@ class CardBurialRepository(Protocol):
     def unbury(self, user_id: UserId, card_id: UUID) -> None: ...
 
 
+class BrowserRepository(Protocol):
+    def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
+        """Every actionable card of the user's library, with note and card data."""
+        ...
+
+
 class RetentionOptionRepository(Protocol):
     def list_for_user(self, user_id: UserId) -> tuple[float, ...]:
         """Ordered retention choices, empty when the user has not customized them."""
@@ -450,6 +457,7 @@ class ContentUnitOfWork(Protocol):
     flags: CardFlagRepository
     burials: CardBurialRepository
     retention_options: RetentionOptionRepository
+    browser: BrowserRepository
 
     cards: CardRepository
     presets: PresetRepository

@@ -45,7 +45,8 @@
 }
 
 .deckRow:hover {
-  background: var(--surface-1);
+  color: var(--text-primary);
+  background: var(--surface-2);
 }
 
 .deckRow.selectedRow {
@@ -55,6 +56,15 @@
 
 .deckRow.ancestorRow {
   background: var(--surface-2);
+}
+
+/* Hovering a row marks it and the first-level deck it belongs to, the way the
+   selection reads: dark on both. A first-level deck with no subdecks has only
+   itself to mark, which falls out of the same rule. */
+.tree > li:has(.deckRow:hover) > .deckRow,
+.tree > li > .group .deckRow:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
 }
 
 .deckRow.dropActive {

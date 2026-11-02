@@ -15,7 +15,6 @@ export function ContextualSidebar({
   deckColumns,
   onDeckColumnsChange,
   onAddPanel,
-  onResetLayout,
   onOpenPalette,
 }: {
   activity: ActivityId;
@@ -24,7 +23,6 @@ export function ContextualSidebar({
   deckColumns: DeckColumns;
   onDeckColumnsChange: (next: DeckColumns) => void;
   onAddPanel: (type: PanelType) => void;
-  onResetLayout: () => void;
   onOpenPalette: () => void;
 }) {
   const panelType = ACTIVITY_PANEL[activity];
@@ -148,7 +146,6 @@ export function ContextualSidebar({
       {activity === "decks" ? (
         <section className={styles.section} aria-label="Decks">
           <div className={styles.sectionHeader}>
-            <h2 className={styles.heading}>Decks</h2>
             <div className={styles.menuWrap} ref={deckMenuRef}>
               <button
                 type="button"
@@ -232,7 +229,7 @@ export function ContextualSidebar({
             Open {panelType === "notes" ? "Notes" : panelType} panel
           </button>
           <button className={styles.action} type="button" onClick={() => onAddPanel("browser")}>
-            Browse & start session
+Start a session
           </button>
           <button className={styles.action} type="button" onClick={() => onAddPanel("history")}>
             Session history
@@ -254,11 +251,6 @@ export function ContextualSidebar({
           </button>
         </section>
       ) : null}
-      <footer className={styles.footer}>
-        <button className={styles.action} type="button" onClick={onResetLayout}>
-          Reset layout
-        </button>
-      </footer>
       {newDeckOpen ? (
         <div
           className={styles.modalBackdrop}
