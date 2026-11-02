@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     String,
     Table,
+    Text,
     UniqueConstraint,
     Uuid,
 )
@@ -32,12 +33,48 @@ note_types = Table(
     "note_types",
     metadata,
     Column("note_type_id", Uuid(as_uuid=True), primary_key=True),
+    # NULL marks a shared built-in; set for user-created (custom) note types.
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        nullable=True,
+    ),
     Column("key", String(40), nullable=False, unique=True),
     Column("name", String(100), nullable=False),
     Column("schema_version", Integer, nullable=False),
+    Column("latex_header", Text, nullable=True),
+    Column("latex_footer", Text, nullable=True),
+    Column("latex_svg", Boolean, nullable=False, server_default="0"),
+    Column("sort_field_ordinal", Integer, nullable=False, server_default="0"),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     CheckConstraint("schema_version >= 1", name="ck_note_types_schema_version"),
+)
+
+# Built-in note types are shared rows, so per-user renames and LaTeX options
+# live here. A hidden row removes the note type from that user's list.
+note_type_prefs = Table(
+    "note_type_user_prefs",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "note_type_id",
+        Uuid(as_uuid=True),
+        ForeignKey("note_types.note_type_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("name", String(100), nullable=True),
+    Column("latex_header", Text, nullable=True),
+    Column("latex_footer", Text, nullable=True),
+    Column("latex_svg", Boolean, nullable=True),
+    Column("hidden", Boolean, nullable=False, server_default="0"),
+    Column("updated_at", UtcDateTime(), nullable=False),
 )
 
 note_type_fields = Table(
@@ -53,6 +90,13 @@ note_type_fields = Table(
     Column("name", String(50), nullable=False),
     Column("field_type", String(16), nullable=False),
     Column("required", Boolean, nullable=False),
+    Column("description", Text, nullable=True),
+    Column("font_name", String(100), nullable=True),
+    Column("font_size", Integer, nullable=True),
+    Column("html_editor", Boolean, nullable=False, server_default="0"),
+    Column("rtl", Boolean, nullable=False, server_default="0"),
+    Column("collapsed", Boolean, nullable=False, server_default="0"),
+    Column("exclude_from_search", Boolean, nullable=False, server_default="0"),
     UniqueConstraint("note_type_id", "name", name="uq_note_type_fields_note_type_id_name"),
     CheckConstraint("ordinal >= 0", name="ck_note_type_fields_ordinal"),
     CheckConstraint(
@@ -75,6 +119,7 @@ card_templates = Table(
     Column("name", String(100), nullable=False),
     Column("ordinal", Integer, nullable=False),
     Column("render", JSON, nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
     UniqueConstraint(
         "note_type_id",
         "key",

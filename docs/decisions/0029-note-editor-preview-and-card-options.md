@@ -31,11 +31,20 @@ custom note-type editing, or a separate note-level retention scope.
 - **Preview is client-side** and mirrors the built-in render kinds (basic template
   substitution, cloze `[...]` masking, multiple-choice options with the correct answer).
   It updates as fields change and never writes a review or card state.
-- **Fields… and Cards…** open navigational menus. Fields lists the note type's fields
-  (required/optional) and focuses the chosen field. Cards lists the cards the current
-  draft generates, their saved state in edit mode, and a delete-card action. These menus
-  do not edit note types or templates: ADR 0004 leaves a custom note-type/template editor
-  for a future template-language decision.
+- **Fields… and Cards…** open dialogs modeled on Anki's Fields and Card Types windows.
+  - **Fields for {note type}:** the numbered field list, Add/Delete/Rename/Reposition,
+    Description, Editing Font, and the five Anki options (sort field, RTL, HTML editor,
+    collapse, exclude from search). The dialog is an inspector: fields are code-defined,
+    so Add/Delete/Rename/Reposition and Save are disabled with an ADR 0004 note;
+    Description, font, and options are shown read-only. Double-clicking a field (or Focus
+    field) closes the dialog and focuses that field in the editor.
+  - **Card types for {note type}:** the Card Type selector, Options, Front Template /
+    Back Template / Styling tabs, a read-only template pane, and a Front/Back preview with
+    a card selector and saved-card state/delete actions. Template editing is deferred
+    (ADR 0004); the templates shown are the built-in render definitions
+    (`{{front}}`/`{{back}}`, `{{cloze:text}}`, multiple-choice prompt/correct options).
+  - Neither dialog edits note types or templates: ADR 0004 leaves a custom
+    note-type/template editor for a future template-language decision.
 - **Text editing toolbar:** plain-text actions only — Fields…, Cards…, Cloze (for Cloze
   notes; wraps the selection in `{{cN::…}}` with a 1–9 ordinal), Clear field, and a
   focused-field character count. Rich-text formatting is deliberately not implemented:

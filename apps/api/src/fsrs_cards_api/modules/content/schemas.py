@@ -26,6 +26,7 @@ class NoteCreateSchema(BaseModel):
 
 
 class NoteUpdateSchema(BaseModel):
+    note_type: str | None = Field(default=None, min_length=1, max_length=40)
     fields: dict[str, str] | None = None
     options: list[OptionInputSchema] | None = None
     tags: list[str] | None = None
@@ -138,6 +139,44 @@ class NoteTypeFieldOut(BaseModel):
     field_type: str
     required: bool
     ordinal: int
+    description: str | None
+    font_name: str | None
+    font_size: int | None
+    html_editor: bool
+    rtl: bool
+    collapsed: bool
+    exclude_from_search: bool
+    sort_field: bool
+
+
+class NoteTypeFieldEditSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    original_name: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    font_name: str | None = Field(default=None, max_length=100)
+    font_size: int | None = Field(default=None, ge=6, le=72)
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+class NoteTypeFieldsUpdateSchema(BaseModel):
+    fields: list[NoteTypeFieldEditSchema] = Field(min_length=1, max_length=100)
+    sort_field_index: int = Field(default=0, ge=0)
+
+
+class NoteTypeTemplateEditSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    original_key: str | None = Field(default=None, max_length=50)
+    question: str | None = Field(default=None, max_length=10000)
+    answer: str | None = Field(default=None, max_length=10000)
+    requires_field: str | None = Field(default=None, max_length=50)
+    answer_mode: Literal["typed"] | None = None
+
+
+class NoteTypeTemplatesUpdateSchema(BaseModel):
+    templates: list[NoteTypeTemplateEditSchema] = Field(min_length=1, max_length=50)
 
 
 class CardTemplateOut(BaseModel):
@@ -152,8 +191,29 @@ class NoteTypeOut(BaseModel):
     note_type_id: UUID
     key: str
     name: str
+    kind: str
+    is_builtin: bool
+    note_count: int
+    latex_header: str | None
+    latex_footer: str | None
+    latex_svg: bool
     fields: list[NoteTypeFieldOut]
     templates: list[CardTemplateOut]
+
+
+class NoteTypeCreateSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    clone_from: str = Field(min_length=1, max_length=40)
+
+
+class NoteTypeUpdateSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class NoteTypeOptionsUpdateSchema(BaseModel):
+    latex_header: str | None = None
+    latex_footer: str | None = None
+    latex_svg: bool = False
 
 
 class DeckOut(BaseModel):

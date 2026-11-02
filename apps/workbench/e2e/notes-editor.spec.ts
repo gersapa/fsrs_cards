@@ -1,4 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+
+import { expect, test, type Locator } from "@playwright/test";
+
+async function chooseNoteType(notes: Locator, name: string) {
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await picker.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+}
 
 test("the notes editor previews fields and edits card options", async ({ page }) => {
   const front = `Editor question ${Date.now()}`;
@@ -12,12 +22,10 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("Preview answer");
+  await expect(preview.getByRole("heading", { name: "Front of the Card" })).toBeVisible();
+  await expect(preview.getByRole("heading", { name: "Back of the Card" })).toBeVisible();
   await expect(preview.getByText(front)).toBeVisible();
-  await expect(preview.getByText("Preview answer")).toHaveCount(0);
-  await preview.getByRole("button", { name: "Back", exact: true }).click();
   await expect(preview.getByText("Preview answer")).toBeVisible();
-  await preview.getByRole("button", { name: "Front", exact: true }).click();
-  await expect(preview.getByText(front)).toBeVisible();
 
   const resize = notes.getByRole("separator", { name: "Resize preview" });
   const before = await preview.boundingBox();
@@ -29,43 +37,70 @@ test("the notes editor previews fields and edits card options", async ({ page })
   const after = await preview.boundingBox();
   expect(after!.width).toBeGreaterThan(before!.width + 20);
 
-  const paneToggle = notes.getByRole("button", { name: "Cycle pane layout" });
-  await paneToggle.click();
-  await expect(preview).toBeVisible();
-  await expect(notes.getByRole("button", { name: "Create note" })).toHaveCount(0);
+  const paneToggle = notes.getByRole("button", { name: "Toggle preview pane" });
   await paneToggle.click();
   await expect(preview).toHaveCount(0);
-  await expect(notes.getByRole("button", { name: "Create note" })).toBeVisible();
+  await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
   await paneToggle.click();
   await expect(preview).toBeVisible();
-  await expect(notes.getByRole("button", { name: "Create note" })).toBeVisible();
+  await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
-  await notes.getByRole("button", { name: /Priority/ }).click();
-  await notes.getByRole("option", { name: /Very high/ }).click();
-  await expect(notes.getByRole("button", { name: /Priority/ })).toContainText(
-    "Very high (5)",
+  await notes.getByRole("button", { name: "Retention and priority" }).click();
+  await notes.getByRole("menuitemradio", { name: /Very high/ }).click();
+  await expect(notes.getByTestId("note-action-status")).toContainText(
+    "Priority: Very high",
+  );
+  const statusBox = await notes.getByTestId("note-action-status").boundingBox();
+  const menuBox = await notes
+    .getByRole("button", { name: "Retention and priority" })
+    .boundingBox();
+  const openBox = await notes
+    .getByRole("button", { name: "Open note…" })
+    .boundingBox();
+  for (const box of [menuBox, openBox]) {
+    const statusCenter = statusBox!.y + statusBox!.height / 2;
+    const otherCenter = box!.y + box!.height / 2;
+    expect(Math.abs(statusCenter - otherCenter)).toBeLessThan(1.5);
+  }
+
+  await notes.getByRole("button", { name: "Retention and priority" }).click();
+  await notes.getByRole("menuitemradio", { name: "85%", exact: true }).click();
+  await expect(notes.getByTestId("note-action-status")).toContainText(
+    "Retention: 85%",
   );
 
-  await notes.getByRole("button", { name: /Retention/ }).click();
-  await notes.getByRole("option", { name: "85%", exact: true }).click();
-  await expect(notes.getByRole("button", { name: /Retention/ })).toContainText("85%");
-
-  await notes.getByRole("button", { name: "Fields…" }).click();
-  await notes.getByRole("menuitem", { name: /front/ }).click();
+  await notes.getByRole("button", { name: "Field options" }).click();
+  const fieldsDialog = notes.getByRole("dialog", { name: "Fields for Basic" });
+  await expect(fieldsDialog).toBeVisible();
+  await fieldsDialog.getByRole("button", { name: /front/ }).click();
+  await expect(fieldsDialog.getByLabel("Description")).toHaveValue(
+    /Question or prompt/,
+  );
+  await expect(fieldsDialog.getByRole("button", { name: "Add" })).toBeEnabled();
+  await fieldsDialog.getByRole("button", { name: "Focus field" }).click();
+  await expect(fieldsDialog).toHaveCount(0);
   await expect(notes.getByRole("textbox", { name: /front/i })).toBeFocused();
 
-  await notes.getByRole("button", { name: "Cards…" }).click();
-  await expect(notes.getByRole("menuitem", { name: /Forward/ })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await notes.getByRole("button", { name: "Card type options" }).click();
+  const cardsDialog = notes.getByRole("dialog", { name: "Card types for Basic" });
+  await expect(cardsDialog).toBeVisible();
+  await expect(cardsDialog.getByRole("textbox", { name: "Front template" })).toHaveValue(
+    "{{front}}",
+  );
+  await cardsDialog.getByRole("button", { name: "Back Template" }).click();
+  await expect(cardsDialog.getByRole("textbox", { name: "Back template" })).toHaveValue(
+    "{{back}}",
+  );
+  await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
 
-  await notes.getByRole("button", { name: "Create note" }).click();
-  await expect(notes.getByLabel("Note type")).toBeDisabled();
+  await notes.getByRole("button", { name: "Save" }).click();
+  await expect(notes.getByLabel("Note type")).toBeEnabled();
   await expect(preview.getByText(front)).toBeVisible();
 
-  await notes.getByRole("button", { name: "Cards…" }).click();
-  await expect(notes.getByRole("menuitem", { name: /Forward/ })).toContainText("New");
-  await expect(notes.getByRole("button", { name: "Delete card" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await notes.getByRole("button", { name: "Card type options" }).click();
+  await expect(cardsDialog.getByText("Saved cards")).toBeVisible();
+  await expect(cardsDialog.getByRole("button", { name: "Delete card" })).toBeVisible();
+  await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
 
   await notes.getByRole("button", { name: "Open note…" }).click();
   await notes.getByLabel("Search notes").fill(front);
@@ -83,7 +118,7 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
   await expect(notes).toBeVisible();
 
   await notes.getByRole("button", { name: "New note" }).click();
-  await notes.getByLabel("Note type").selectOption({ label: "Cloze" });
+  await chooseNoteType(notes, "Cloze");
   const text = notes.getByRole("textbox", { name: /text/i });
   await text.fill("The powerhouse of the cell is the .");
   await text.evaluate((element) => {
@@ -96,10 +131,169 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
     "The powerhouse of the cell is the {{c2::text}}.",
   );
 
-  await notes.getByRole("button", { name: "Cards…" }).click();
-  await expect(notes.getByRole("menuitem", { name: /Cloze 2/ })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await notes.getByRole("button", { name: "Card type options" }).click();
+  const cardsDialog = notes.getByRole("dialog", { name: "Card types for Cloze" });
+  await expect(
+    cardsDialog.getByText(/Cloze templates render the field named/),
+  ).toBeVisible();
+  await expect(cardsDialog.getByRole("combobox", { name: "Template" })).toContainText(
+    "Cloze",
+  );
+  await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
   await expect(
     preview.getByText("The powerhouse of the cell is the [...].", { exact: false }),
   ).toBeVisible();
+});
+
+test("the note type manager adds, renames, and configures a note type", async ({
+  page,
+}) => {
+  const suffix = Date.now();
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await picker.getByRole("button", { name: "Manage…" }).click();
+
+  const manager = notes.getByRole("dialog", { name: "Note Types" });
+  await expect(manager).toBeVisible();
+  await expect(
+    manager.getByRole("option", { name: /Basic \(optional reversed card\)/ }),
+  ).toBeVisible();
+
+  await manager.getByRole("button", { name: "Add…" }).click();
+  const addDialog = notes.getByRole("dialog", { name: "Add Note Type" });
+  await addDialog.getByRole("textbox", { name: "Note type name" }).fill(`Custom ${suffix}`);
+  await addDialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    manager.getByRole("option", { name: new RegExp(`Custom ${suffix}`) }),
+  ).toBeVisible();
+
+  await manager.getByRole("option", { name: new RegExp(`Custom ${suffix}`) }).click();
+  await manager.getByRole("button", { name: "Rename…" }).click();
+  const renameDialog = notes.getByRole("dialog", { name: "Rename Note Type" });
+  await renameDialog.getByRole("textbox", { name: "Note type name" }).fill(`Renamed ${suffix}`);
+  await renameDialog.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(
+    manager.getByRole("option", { name: new RegExp(`Renamed ${suffix}`) }),
+  ).toBeVisible();
+
+  await manager.getByRole("option", { name: new RegExp(`Renamed ${suffix}`) }).click();
+  await manager.getByRole("button", { name: "Options…" }).click();
+  const options = notes.getByRole("dialog", {
+    name: new RegExp(`Options for Renamed ${suffix}`),
+  });
+  await expect(options.getByLabel("LaTeX header")).toHaveValue(/documentclass/);
+  await options.getByLabel("LaTeX header").fill("\begin{document}");
+  await options.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(manager.getByRole("button", { name: "Options…" })).toBeVisible();
+
+  await manager.getByRole("button", { name: /Help for/ }).hover();
+  await expect(page.getByTestId("status-hint")).toBeVisible();
+
+  await manager.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+});
+
+test("the editor toolbar previews, collapses fields, and inserts plain text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const back = notes.getByRole("textbox", { name: /back/i });
+
+  await front.fill("toolbar question");
+  await back.fill("toolbar answer");
+
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Preview" });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText("toolbar question")).toBeVisible();
+  await expect(preview.getByText("toolbar answer")).toHaveCount(0);
+  await preview.getByRole("button", { name: "Show answer" }).click();
+  await expect(preview.getByText("toolbar answer")).toBeVisible();
+  for (const label of ["Again", "Hard", "Good", "Easy"]) {
+    await expect(preview.getByRole("button", { name: label })).toBeVisible();
+  }
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+
+  await expect(notes.getByRole("button", { name: "Bold" })).toBeDisabled();
+  await expect(notes.getByRole("button", { name: "Insert image" })).toBeDisabled();
+  await front.click();
+  await notes.getByRole("button", { name: "Bulleted list" }).click();
+  await expect(front).toHaveValue("• toolbar question");
+  await notes.getByRole("button", { name: "Trademark" }).click();
+  await expect(front).toHaveValue(/™/);
+
+  await notes.getByRole("button", { name: "Toggle front field" }).click();
+  await expect(notes.getByRole("textbox", { name: /front/i })).toHaveCount(0);
+  await notes.getByRole("button", { name: "Toggle front field" }).click();
+  await expect(notes.getByRole("textbox", { name: /front/i })).toBeVisible();
+});
+
+test("the front and back preview split is draggable and remembered", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await notes.getByRole("textbox", { name: /front/i }).fill("split front");
+  await notes.getByRole("textbox", { name: /back/i }).fill("split back");
+
+  const split = preview.getByRole("separator", {
+    name: "Resize front and back preview",
+  });
+  const before = await split.boundingBox();
+  await page.mouse.move(before!.x + before!.width / 2, before!.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(before!.x + before!.width / 2, before!.y + 90);
+  await page.mouse.up();
+  const after = await split.boundingBox();
+  expect(after!.y).toBeGreaterThan(before!.y + 20);
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("fsrs-cards.notes.preview-split.v1"),
+  );
+  expect(Number(stored)).toBeGreaterThan(30);
+
+  await split.focus();
+  await page.keyboard.press("ArrowUp");
+  const shrunk = await split.boundingBox();
+  expect(shrunk!.y).toBeLessThan(after!.y);
+});
+
+test("fields grow with content and tags stay above the actions", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const back = notes.getByRole("textbox", { name: /back/i });
+
+  const frontBefore = await front.boundingBox();
+  const backBefore = await back.boundingBox();
+  expect(Math.abs(frontBefore!.height - backBefore!.height)).toBeLessThan(2);
+
+  await front.fill("line one\nline two\nline three\nline four");
+  const frontAfter = await front.boundingBox();
+  expect(frontAfter!.height).toBeGreaterThan(frontBefore!.height + 20);
+
+  await front.hover();
+  await notes.getByRole("button", { name: "Clear front field" }).click();
+  await expect(front).toHaveValue("");
+  const cleared = await front.boundingBox();
+  expect(cleared!.height).toBeLessThan(frontAfter!.height);
+
+  const tags = notes.getByRole("textbox", { name: "Tags" });
+  await expect(tags).toBeVisible();
+  const tagsBox = await tags.boundingBox();
+  const saveBox = await notes.getByRole("button", { name: "Save" }).boundingBox();
+  expect(tagsBox!.y).toBeLessThan(saveBox!.y);
+  expect(tagsBox!.y + tagsBox!.height).toBeLessThanOrEqual(saveBox!.y + 1);
 });

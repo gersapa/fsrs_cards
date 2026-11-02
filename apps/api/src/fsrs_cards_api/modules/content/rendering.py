@@ -1,7 +1,8 @@
 """Render note content for review presentation.
 
-Slice 3 uses reveal-then-self-rate for every note type. Multiple-choice option
-reshuffling is slice 4; here options keep authoring order and correctness is
+Templates carry the render kind, so built-in, cloned, and custom note types go
+through the same path. Multiple-choice option reshuffling happens in the
+presentation service; here options keep authoring order and correctness is
 included only after the answer is revealed by the client.
 """
 
@@ -49,8 +50,11 @@ def build_card_content(
     options: Sequence[NoteOption],
 ) -> CardContent:
     fields = note.fields
-    if note_type.key == "cloze":
-        text = fields.get("text", "")
+    kind = str(template.render.get("kind", "basic"))
+    answer_mode = template.render.get("answer_mode")
+    if kind == "cloze":
+        cloze_field = str(template.render.get("field", "text"))
+        text = fields.get(cloze_field, "")
         question = cloze_question(text, definition.ordinal)
         answer = cloze_answer(text)
         return CardContent(
@@ -62,6 +66,7 @@ def build_card_content(
             ordinal=definition.ordinal,
             question=question,
             answer=answer,
+            kind="cloze",
         )
 
     question = render_template(
@@ -73,7 +78,7 @@ def build_card_content(
         fields,
     )
     option_content: tuple[CardOptionContent, ...] = ()
-    if note_type.key == "multiple_choice":
+    if kind == "multiple_choice":
         option_content = tuple(
             CardOptionContent(
                 option_id=option.id,
@@ -94,4 +99,6 @@ def build_card_content(
         question=question or fields.get("prompt", ""),
         answer=answer,
         options=option_content,
+        kind=kind,
+        answer_mode=str(answer_mode) if answer_mode else None,
     )

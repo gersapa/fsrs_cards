@@ -47,7 +47,7 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
-| `content` | Note types, notes, card definitions, decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, `SessionQueueService` (implemented). |
 | `reviews` | Review submission, previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |

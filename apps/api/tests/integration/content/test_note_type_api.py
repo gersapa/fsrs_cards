@@ -1,0 +1,585 @@
+"""Note-type management: default types, cloning, renaming, options, deletion."""
+
+from __future__ import annotations
+
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from fsrs_core.kernel.ids import UserId
+
+from fsrs_cards_api.modules.content.service import ContentService
+
+DEFAULT_KEYS = {
+    "basic",
+    "basic_optional_reversed",
+    "basic_reversed",
+    "basic_type_in_answer",
+    "cloze",
+    "multiple_choice",
+}
+
+
+def _by_key(client: TestClient) -> dict[str, dict]:
+    response = client.get("/v1/note-types")
+    assert response.status_code == 200
+    return {item["key"]: item for item in response.json()}
+
+
+def test_default_note_types_carry_fields_options_and_counts(client: TestClient) -> None:
+    types = _by_key(client)
+    assert set(types) == DEFAULT_KEYS
+    for note_type in types.values():
+        assert note_type["is_builtin"] is True
+        assert note_type["note_count"] == 0
+        assert note_type["latex_header"].startswith("\\documentclass")
+        assert note_type["latex_footer"] == "\\end{document}"
+        assert note_type["latex_svg"] is False
+    assert [field["name"] for field in types["basic_optional_reversed"]["fields"]] == [
+        "front",
+        "back",
+        "add_reverse",
+    ]
+    assert len(types["basic_reversed"]["templates"]) == 2
+
+
+def test_custom_note_type_clones_a_builtin_and_authors_notes(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/note-types",
+        json={"name": "Vocabulary", "clone_from": "basic"},
+    )
+    assert created.status_code == 201, created.text
+    clone = created.json()
+    assert clone["is_builtin"] is False
+    assert clone["name"] == "Vocabulary"
+    assert clone["key"] != "basic"
+    assert [field["name"] for field in clone["fields"]] == ["front", "back"]
+
+    duplicate = client.post(
+        "/v1/note-types",
+        json={"name": "vocabulary", "clone_from": "basic"},
+    )
+    assert duplicate.status_code == 409
+
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": clone["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    )
+    assert note.status_code == 201, note.text
+    assert len(note.json()["cards"]) == 1
+
+    listed = _by_key(client)
+    assert listed[clone["key"]]["note_count"] == 1
+
+    in_use = client.delete(f"/v1/note-types/{clone['note_type_id']}")
+    assert in_use.status_code == 409
+
+    # A note is soft-deleted, not purged, so the note type stays referenced.
+    client.delete(f"/v1/notes/{note.json()['note_id']}")
+    still_referenced = client.delete(f"/v1/note-types/{clone['note_type_id']}")
+    assert still_referenced.status_code == 409
+
+    spare = client.post(
+        "/v1/note-types",
+        json={"name": "Spare", "clone_from": "basic"},
+    ).json()
+    removed = client.delete(f"/v1/note-types/{spare['note_type_id']}")
+    assert removed.status_code == 204
+    assert spare["key"] not in _by_key(client)
+
+
+def test_builtin_note_types_can_be_renamed_and_hidden(client: TestClient) -> None:
+    types = _by_key(client)
+    basic = types["basic"]
+
+    renamed = client.patch(
+        f"/v1/note-types/{basic['note_type_id']}",
+        json={"name": "Everyday"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Everyday"
+    assert renamed.json()["key"] == "basic"
+    assert _by_key(client)["basic"]["name"] == "Everyday"
+
+    hidden = client.delete(f"/v1/note-types/{basic['note_type_id']}")
+    assert hidden.status_code == 204
+    assert "basic" not in _by_key(client)
+
+
+def test_note_type_options_are_per_user(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    types = _by_key(client)
+    cloze = types["cloze"]
+    updated = client.put(
+        f"/v1/note-types/{cloze['note_type_id']}/options",
+        json={
+            "latex_header": "\\begin{document}",
+            "latex_footer": "\\end{document}",
+            "latex_svg": True,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["latex_svg"] is True
+    assert updated.json()["latex_header"] == "\\begin{document}"
+
+    other = UserId(uuid4())
+    other_types = {
+        note_type.key: note_type for note_type in content.list_note_types(other)
+    }
+    assert other_types["cloze"].latex_header.startswith("\\documentclass")
+    assert other_types["cloze"].latex_svg is False
+
+
+def test_optional_reverse_and_typed_answer_note_types(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+
+    forward_only = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_optional_reversed",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "day", "back": "día"},
+        },
+    )
+    assert forward_only.status_code == 201, forward_only.text
+    assert len(forward_only.json()["cards"]) == 1
+
+    both = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_optional_reversed",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "night", "back": "noche", "add_reverse": "yes"},
+        },
+    )
+    assert both.status_code == 201, both.text
+    assert {card["template"] for card in both.json()["cards"]} == {
+        "basic_forward",
+        "basic_reverse",
+    }
+
+    typed = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic_type_in_answer",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Capital of France?", "back": "Paris"},
+        },
+    )
+    assert typed.status_code == 201, typed.text
+    card_id = typed.json()["cards"][0]["card_id"]
+    rendered = content.card_contents(user, (UUID(card_id),))[UUID(card_id)]
+    assert rendered.question == "Capital of France?"
+    assert rendered.answer == "Paris"
+    assert rendered.answer_mode == "typed"
+    assert rendered.kind == "basic"
+
+
+def _field(
+    name: str,
+    original_name: str | None = None,
+    **overrides: object,
+) -> dict:
+    payload = {
+        "name": name,
+        "original_name": original_name,
+        "description": None,
+        "font_name": None,
+        "font_size": None,
+        "html_editor": False,
+        "rtl": False,
+        "collapsed": False,
+        "exclude_from_search": False,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_editing_a_builtin_materializes_it_and_rewrites_notes_and_templates(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    basic = _by_key(client)["basic"]
+
+    response = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/fields",
+        json={
+            "fields": [
+                _field("front", "front", description="Prompt", font_size=16),
+                _field("back", "back"),
+                _field("extra"),
+            ],
+            "sort_field_index": 1,
+        },
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["is_builtin"] is False
+    assert updated["key"] != "basic"
+    assert updated["name"] == "Basic"
+    assert [field["name"] for field in updated["fields"]] == [
+        "front",
+        "back",
+        "extra",
+    ]
+    assert updated["fields"][0]["description"] == "Prompt"
+    assert updated["fields"][0]["font_size"] == 16
+    assert [field["sort_field"] for field in updated["fields"]] == [
+        False,
+        True,
+        False,
+    ]
+
+    # The shared built-in is hidden for this profile; the copy replaces it.
+    types = _by_key(client)
+    assert "basic" not in types
+    assert types[updated["key"]]["note_count"] == 1
+
+    refetched = client.get(f"/v1/notes/{note['note_id']}").json()
+    assert refetched["note_type"] == updated["key"]
+    assert refetched["fields"]["extra"] == ""
+    assert len(refetched["cards"]) == 1
+
+    # Rename front -> prompt: note values and the template follow.
+    renamed = client.put(
+        f"/v1/note-types/{updated['note_type_id']}/fields",
+        json={
+            "fields": [
+                _field("prompt", "front"),
+                _field("back", "back"),
+                _field("extra", "extra"),
+            ],
+            "sort_field_index": 0,
+        },
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["templates"][0]["render"]["question"] == "{{prompt}}"
+    migrated = client.get(f"/v1/notes/{note['note_id']}").json()
+    assert migrated["fields"] == {"prompt": "hola", "back": "hello", "extra": ""}
+
+    # Deleting a field removes its value from notes and its tokens from templates.
+    trimmed = client.put(
+        f"/v1/note-types/{updated['note_type_id']}/fields",
+        json={
+            "fields": [_field("prompt", "prompt"), _field("back", "back")],
+            "sort_field_index": 0,
+        },
+    )
+    assert trimmed.status_code == 200, trimmed.text
+    assert [field["name"] for field in trimmed.json()["fields"]] == [
+        "prompt",
+        "back",
+    ]
+    assert client.get(f"/v1/notes/{note['note_id']}").json()["fields"] == {
+        "prompt": "hola",
+        "back": "hello",
+    }
+
+
+def test_field_edit_validation(client: TestClient) -> None:
+    basic = _by_key(client)["basic"]
+    url = f"/v1/note-types/{basic['note_type_id']}/fields"
+
+    duplicate = client.put(
+        url,
+        json={
+            "fields": [_field("front", "front"), _field("Front", "back")],
+            "sort_field_index": 0,
+        },
+    )
+    assert duplicate.status_code == 422
+
+    unknown = client.put(
+        url,
+        json={
+            "fields": [_field("front", "nope"), _field("back", "back")],
+            "sort_field_index": 0,
+        },
+    )
+    assert unknown.status_code == 422
+
+
+def test_cloze_field_can_be_renamed_but_not_deleted(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    cloze = _by_key(client)["cloze"]
+    url = f"/v1/note-types/{cloze['note_type_id']}/fields"
+
+    renamed = client.put(
+        url,
+        json={
+            "fields": [_field("body", "text"), _field("extra")],
+            "sort_field_index": 0,
+        },
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["templates"][0]["render"]["field"] == "body"
+
+    cannot_delete = client.put(
+        f"/v1/note-types/{renamed.json()['note_type_id']}/fields",
+        json={"fields": [_field("extra", "extra")], "sort_field_index": 0},
+    )
+    assert cannot_delete.status_code == 422
+
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": renamed.json()["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {"body": "The {{c1::heart}} pumps blood"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert len(created.json()["cards"]) == 1
+
+
+def test_card_types_can_be_added_renamed_reordered_and_removed(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    basic = _by_key(client)["basic"]
+    url = f"/v1/note-types/{basic['note_type_id']}/templates"
+
+    added = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                },
+                {
+                    "name": "Reverse",
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                },
+            ]
+        },
+    )
+    assert added.status_code == 200, added.text
+    note_type = added.json()
+    assert note_type["is_builtin"] is False
+    assert [template["name"] for template in note_type["templates"]] == [
+        "Forward",
+        "Reverse",
+    ]
+    reverse_key = note_type["templates"][1]["key"]
+    assert reverse_key != "basic_forward"
+    url = f"/v1/note-types/{note_type['note_type_id']}/templates"
+
+    # Adding a card type creates its card for every existing note.
+    cards = client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+    assert len(cards) == 2
+    reverse_card = next(
+        card for card in cards if card["template"] == reverse_key
+    )
+    rendered = content.card_contents(user, (UUID(reverse_card["card_id"]),))[
+        UUID(reverse_card["card_id"])
+    ]
+    assert rendered.question == "hello"
+    assert rendered.answer == "hola"
+
+    reordered = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Backward",
+                    "original_key": reverse_key,
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                },
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}!",
+                    "answer": "{{back}}",
+                },
+            ]
+        },
+    )
+    assert reordered.status_code == 200, reordered.text
+    ordered = reordered.json()["templates"]
+    assert [template["name"] for template in ordered] == ["Backward", "Forward"]
+    assert [template["ordinal"] for template in ordered] == [0, 1]
+    forward_card = next(card for card in cards if card["template"] == "basic_forward")
+    forward_rendered = content.card_contents(user, (UUID(forward_card["card_id"]),))[
+        UUID(forward_card["card_id"])
+    ]
+    assert forward_rendered.question == "hola!"
+
+    removed = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}!",
+                    "answer": "{{back}}",
+                }
+            ]
+        },
+    )
+    assert removed.status_code == 200, removed.text
+    assert [template["name"] for template in removed.json()["templates"]] == [
+        "Forward"
+    ]
+    remaining = client.get(f"/v1/notes/{note['note_id']}").json()
+    assert len(remaining["cards"]) == 1
+    assert remaining["cards"][0]["template"] == "basic_forward"
+
+
+def test_card_type_validation_and_typed_answers(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    basic = _by_key(client)["basic"]
+    url = f"/v1/note-types/{basic['note_type_id']}/templates"
+
+    unknown_field = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{mystery}}",
+                    "answer": "{{back}}",
+                }
+            ]
+        },
+    )
+    assert unknown_field.status_code == 422
+
+    cloze = _by_key(client)["cloze"]
+    cloze_url = f"/v1/note-types/{cloze['note_type_id']}/templates"
+    added_to_cloze = client.put(
+        cloze_url,
+        json={
+            "templates": [
+                {"name": "Cloze", "original_key": "cloze", "question": "x"},
+                {"name": "Extra", "question": "{{text}}", "answer": ""},
+            ]
+        },
+    )
+    assert added_to_cloze.status_code == 422
+
+    renamed_cloze = client.put(
+        cloze_url,
+        json={"templates": [{"name": "Deletions", "original_key": "cloze"}]},
+    )
+    assert renamed_cloze.status_code == 200, renamed_cloze.text
+    assert renamed_cloze.json()["templates"][0]["name"] == "Deletions"
+
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "typed?", "back": "yes"},
+        },
+    ).json()
+    typed = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                },
+                {
+                    "name": "Typed",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                    "answer_mode": "typed",
+                },
+            ]
+        },
+    )
+    assert typed.status_code == 200, typed.text
+    typed_key = typed.json()["templates"][1]["key"]
+    cards = client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+    typed_card = next(card for card in cards if card["template"] == typed_key)
+    rendered = content.card_contents(user, (UUID(typed_card["card_id"]),))[
+        UUID(typed_card["card_id"])
+    ]
+    assert rendered.answer_mode == "typed"
+
+
+def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+            "priority": 4,
+        },
+    ).json()
+    url = f"/v1/notes/{note['note_id']}"
+
+    changed = client.patch(url, json={"note_type": "basic_reversed"})
+    assert changed.status_code == 200, changed.text
+    updated = changed.json()
+    assert updated["note_type"] == "basic_reversed"
+    assert updated["fields"] == {"front": "hola", "back": "hello"}
+    assert len(updated["cards"]) == 2
+    assert {card["priority"] for card in updated["cards"]} == {4}
+
+    # Changing to Cloze without a deletion is refused and changes nothing.
+    refused = client.patch(url, json={"note_type": "cloze"})
+    assert refused.status_code == 422
+    unchanged = client.get(url).json()
+    assert unchanged["note_type"] == "basic_reversed"
+    assert len(unchanged["cards"]) == 2
+
+    # Changing to optional reversed maps add_reverse as empty: one card.
+    optional = client.patch(url, json={"note_type": "basic_optional_reversed"})
+    assert optional.status_code == 200, optional.text
+    assert optional.json()["fields"] == {
+        "front": "hola",
+        "back": "hello",
+        "add_reverse": "",
+    }
+    assert len(optional.json()["cards"]) == 1
+
+    unknown = client.patch(url, json={"note_type": "mystery_type"})
+    assert unknown.status_code == 404

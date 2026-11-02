@@ -1,0 +1,58 @@
+# Note types
+
+A **note** is the content you author: one value per field. Its **note type** is the
+schema — the fields and one or more templates. Each template creates one **card type**
+(Forward, Reverse, Cloze…), and each **card** is one repetition unit of a card type that
+owns its own repetition data.
+
+## Pick a note type
+
+Click the **Type** control above the editor. The Choose Note Type window filters the
+list by name or field, and Choose applies the selection. A note keeps its type after it
+is saved, so choose before you create it.
+
+## The Note types activity
+
+The activity bar's **Note types** item opens a dedicated panel: a filterable list of
+note types with New…, Rename…, and Delete, and Fields / Templates / Options tabs for the
+selected type. It is the same editing surface as the dialogs in the Notes panel.
+
+## Manage note types
+
+**Manage…** in the picker opens the Note Types window:
+
+- **Add…** creates a new note type by copying one that already exists. Fields and card
+  templates are copied; they are not editable yet.
+- **Rename…** changes the display name. Saved notes keep their content.
+- **Delete** removes the type. It is refused while any note still uses it, because
+  deleted notes are kept for review history.
+- **Options…** stores this note type's LaTeX header and footer and the dvisvgm switch.
+  Cards do not render math yet; the values are kept for later.
+
+## Edit fields
+
+**Fields…** opens the field editor for the current note type. You can add a field,
+delete the selected one (press Delete twice), rename it, and reorder it with Reposition
+then Move up / Move down. For the selected field you can set its description, editing
+font and size, the browser sort field, right-to-left text, the HTML editor default,
+collapsing, and exclusion from unqualified searches.
+
+Renaming a field moves every note's content to the new name and updates the card
+templates that use it. Deleting a field removes its content from notes and its references
+from templates. The first time you edit a built-in note type, it is copied into your
+profile and your notes move with the copy, so nobody else's defaults change.
+
+Adding a field does not put it on a card by itself; open **Cards…** and insert the field
+token into a template to use it.
+
+## Default types
+
+| Type | Fields | Card types created |
+| Basic | front, back | one forward card |
+| Basic (and reversed card) | front, back | forward and reverse |
+| Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
+| Basic (type in the answer) | front, back | one card with a typed-answer box |
+| Cloze | text | one card per `{{cN::…}}` deletion |
+| Multiple Choice | prompt plus options | one card |
+
+Renaming a built-in note type and deleting it affect only your profile.

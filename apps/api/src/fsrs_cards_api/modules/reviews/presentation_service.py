@@ -60,7 +60,7 @@ class PresentationService:
         content = self._content_for(user_id, card_id)
         if content is None:
             raise CardDefinitionNotFound(card_id)
-        if content.note_type != "multiple_choice":
+        if content.kind != "multiple_choice":
             raise NotMultipleChoice()
         return content
 

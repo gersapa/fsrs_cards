@@ -21,7 +21,7 @@ Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/expor
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0029 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0035 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -48,7 +48,25 @@ card priority only. Rename uses an in-app dialog like Create Deck. Optimization 
 explicit (never automatic), uses the Rust `fsrs-rs-python` optimizer through the fsrs
 adapter, requires 400 reviews (1,000 recommended), is due after a 30-day/count-doubling
 interval, records each run in `preset_optimizations`, and never reschedules cards. The
-schema is version 13. The Review Stats pane defaults closed and remembers the choice in
+schema is version 16. The Notes editor has a three-row toolbar above the fields (Fields…/Cards…/Type
+settings/Preview, style and paragraph groups, and insert actions); plain-text actions
+work (lists, indent/outdent, horizontal rule, ™, Cloze) while rich text, media, math, and
+HTML source are disabled pending a rich-text decision. The preview pane stacks **Front of
+the Card** and **Back of the Card** with a visible separator and no Front/Back toggle, and
+a Preview button opens the same stacked view in a window. The Notes panel's Type control
+opens a floating, resizable
+Choose Note Type window (filter, list, Choose/Manage…/Cancel); Manage… opens the Note
+Types window (note counts, Add… by cloning, Rename…, Delete, Options…, Close) and
+Options… edits a type's LaTeX header/footer and dvisvgm flag. Fields… edits the field
+list (add, delete, rename, reposition, description, font, size, and the five field
+options); renames and deletions migrate note values and template references, and editing
+a built-in first copies it into the profile and moves the profile's notes to the copy.
+The Cards window edits templates (add by copying, rename, remove with confirmation,
+reposition, front/back text, generate-when field, typed answer); templates are
+soft-deleted when removed. Deleting a type is refused while any note (including
+soft-deleted notes) references it; deleting a built-in hides it for that profile. No dialog has a Help button: a `?` icon shows a one-line status-bar
+hint on hover/focus and opens `docs/help/<topic>.md` on click. The Review Stats pane
+defaults closed and remembers the choice in
 this browser profile. The Review card has a floating three-dot actions menu in two
 sections: card actions (flag, bury, reset, set due date for non-new cards, suspend, card
 info, previous card info) with Priority (1–5, highest first) and Retention (configured 80–97% choices
@@ -58,7 +76,8 @@ It never includes deck Options. Flags and burials live in app-owned tables; note
 suspension reuses `card_suspensions`; actions that remove the current card skip its session
 item. The Notes panel is a create/edit window: Type/Deck plus Retention/Priority card
 options on top, a live card preview on the left, fields and multiple-choice authoring on the
-right, Fields…/Cards… menus, a plain-text toolbar with Cloze insertion, a draggable
+right, Fields…/Cards… read-only inspectors modeled on Anki's dialogs, a plain-text
+toolbar with Cloze insertion, a draggable
 preview/editor split, and a three-state pane toggle (split/preview/editor). There is no
 library list or deck filter; Open note… is a searchable picker, and note-level retention is
 written as each card's `retention_override`. The
@@ -69,7 +88,7 @@ from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
 OpenAI-compatible chat-completions endpoints). Assistant replies render GFM Markdown as
 React elements (`react-markdown`, no raw HTML injection) and the chat fills the pane with
 minimal margins. The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
-`api.deepseek.com`. The workbench layout schema is version 5. The Review pane fills its
+`api.deepseek.com`. The workbench layout schema is version 6. The Review pane fills its
 dock area, and its Preview/card-history pane folds in and out from a Stats toggle next to
 Skip.
 
@@ -83,7 +102,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0029` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0035` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -259,10 +278,43 @@ SQL/ORM exceptions.
 
 ## Domain invariants
 
-- A **note** is authored content; a **card** is an FSRS scheduling unit. One note can
-  generate multiple cards through templates.
-- v1 note types: Basic, Basic+Reversed, Cloze, Multiple Choice. Built-in types are
-  code-defined but stored in tables so custom types do not require a schema fork.
+- Vocabulary (ADR 0031): a **note** is authored content holding one value per field;
+  a **note type** is the schema (field definitions + one or more templates + options);
+  a **template** is a presentation recipe and each template creates one **card type**;
+  a **card** is one repetition unit that owns its repetition data. Notes are divided by
+  note types; a note type presents content through its templates. "Card type" is never a
+  synonym for "template".
+- Default note types (ADR 0030): Basic, Basic (and reversed card), Basic (optional
+  reversed card), Basic (type in the answer), Cloze, Multiple Choice. Built-in types are
+  shared code-seeded rows; each profile stores renames, LaTeX options, and a hidden flag
+  in `note_type_user_prefs`. Custom note types are `note_types` rows owned by their
+  profile and are created by cloning an existing type. Fields and templates are editable
+  (ADRs 0032 and 0033); image occlusion is out of scope.
+- Card generation is template-driven: each template's `render.kind` (`basic`, `cloze`,
+  `multiple_choice`), optional `requires_field` (for the optional reverse card), and
+  optional `answer_mode: "typed"` decide the cards. Never branch on the note-type key.
+  A cloze template names its rendered field in `render.field`.
+- Changing a saved note's type uses `PATCH /v1/notes/{id}` with `note_type` (ADR 0034):
+  fields map by name (unmatched target fields empty, unmatched source fields dropped),
+  the old card bindings are soft-deleted, and new cards are generated from the target
+  templates with fresh FSRS state. A target that generates no card is a 422 and changes
+  nothing.
+- The activity bar has a **Note types** item (`noteTypes`, panel `note-types`) that opens
+  the Note Types panel: filterable type list with New/Rename/Delete and Fields/Templates/
+  Options tabs. It shares `src/noteTypes/` editors with the Notes panel dialogs.
+- Card templates (which create card types) are editable through
+  `PUT /v1/note-types/{id}/templates` (ADR 0033): the complete ordered list with
+  `original_key`, name, front/back text, `requires_field`, and `answer_mode`. Tokens must
+  name real fields; the front must not be empty; cloze note types keep exactly one
+  template. Adding a template creates its card for every eligible existing note; removing
+  one soft-deletes that card type's cards and hides the template; renaming and reordering
+  touch no cards. Styling stays theme-token based; per-note-type CSS is not stored.
+- Fields are editable through `PUT /v1/note-types/{id}/fields` (ADR 0032): the full field
+  list with `original_name`, metadata, order, and a sort field index. Renames move note
+  field keys and rewrite template tokens; deletions strip note values and template
+  tokens; additions seed empty values in existing notes. Editing a shared built-in first
+  materializes a user-owned copy, moves that user's notes and card bindings to it, and
+  hides the built-in. Deleting a cloze template's rendered field is rejected.
 - Creating a note creates all its cards atomically. Editing content never touches FSRS
   memory state.
 - Deleting a card never deletes its note. Deleting a note deletes all cards generated from
@@ -387,7 +439,8 @@ card-only product.
   schema version (currently 13).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
-  `review_session_items`, `card_flags`, `card_burials`, `retention_options`, and
+  `review_session_items`, `card_flags`, `card_burials`, `retention_options`,
+  `note_type_user_prefs` (per-user note-type name/LaTeX overrides and hidden flag), and
   `api_tokens`. Session items are the join point for daily-limit
   exclusion, resume, plan staleness, and statistics breakdowns; a pending item without a
   log is harmless.
@@ -433,8 +486,13 @@ card-only product.
   store only the raw token in localStorage; the desktop uses its launch token and never
   shows login. A session 401 clears the token and returns to login.
 - The typed event bus includes `library.changed` (after imports, for panel refresh),
-  `decks.changed` (deck tree refresh), and `review.requested` (shell focuses/adds Review).
+  `decks.changed` (deck tree refresh), `review.requested` (shell focuses/adds Review),
+  and `status.hint` (one-line contextual help for the status bar; null clears it).
   Panels never open other panels directly.
+- Dialogs must not carry Help buttons. Use the shared `HelpButton` (`?`): it emits
+  `status.hint` on hover/focus and opens the matching online topic with
+  `platform.openExternal`. Help topics live in `docs/help/` and are resolved by
+  `src/shell/help.ts`.
 
 ## Testing
 
@@ -474,7 +532,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0029) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0035) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

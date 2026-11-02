@@ -11,7 +11,14 @@ def test_note_types_and_bootstrap_defaults(client: TestClient) -> None:
     note_types = client.get("/v1/note-types")
     assert note_types.status_code == 200
     keys = {note_type["key"] for note_type in note_types.json()}
-    assert keys == {"basic", "basic_reversed", "cloze", "multiple_choice"}
+    assert keys == {
+        "basic",
+        "basic_optional_reversed",
+        "basic_reversed",
+        "basic_type_in_answer",
+        "cloze",
+        "multiple_choice",
+    }
 
     decks = client.get("/v1/decks").json()
     assert len(decks) == 1

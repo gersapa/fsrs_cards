@@ -98,6 +98,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   transfer: PanelHost,
   "deck-summary": PanelHost,
   "deck-options": PanelHost,
+  "note-types": PanelHost,
 };
 
 export function Workbench({
@@ -143,6 +144,7 @@ export function Workbench({
     ...DEFAULT_DECK_COLUMNS,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [statusHint, setStatusHint] = useState<string | null>(null);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -449,6 +451,15 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("review.requested", requestReview);
   }, [requestReview, services.events]);
+
+  useEffect(() => {
+    return services.events.on("status.hint", ({ text }) => setStatusHint(text));
+  }, [services.events]);
+
+  useEffect(() => {
+    // A hint belongs to the dialog that showed it; switching panels clears it.
+    setStatusHint(null);
+  }, [activePanelId]);
 
   const openNotes = useCallback(() => {
     const existing = panelsRef.current.find(
@@ -873,7 +884,7 @@ export function Workbench({
           width={secondarySidebarWidth}
         />
       </div>
-      <StatusBar activeTitle={activeTitle} />
+      <StatusBar activeTitle={activeTitle} hint={statusHint} />
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       ) : null}

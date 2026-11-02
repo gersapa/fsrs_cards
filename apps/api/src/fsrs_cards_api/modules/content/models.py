@@ -52,6 +52,40 @@ class NoteTypeField:
     field_type: str
     required: bool
     ordinal: int
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTypeTemplateEdit:
+    """One template row as submitted by the Cards window."""
+
+    name: str
+    original_key: str | None = None
+    question: str | None = None
+    answer: str | None = None
+    requires_field: str | None = None
+    answer_mode: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTypeFieldEdit:
+    """One field row as submitted by the Fields window."""
+
+    name: str
+    original_name: str | None = None
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +100,20 @@ class CardTemplate:
 @dataclass(frozen=True, slots=True)
 class NoteType:
     id: UUID
+    user_id: UserId | None
     key: str
     name: str
     schema_version: int
     fields: tuple[NoteTypeField, ...]
     templates: tuple[CardTemplate, ...]
+    latex_header: str | None = None
+    latex_footer: str | None = None
+    latex_svg: bool = False
+    sort_field_ordinal: int = 0
+
+    @property
+    def is_builtin(self) -> bool:
+        return self.user_id is None
 
     def template(self, key: str) -> CardTemplate:
         for template in self.templates:
@@ -81,6 +124,23 @@ class NoteType:
     @property
     def field_names(self) -> tuple[str, ...]:
         return tuple(field.name for field in self.fields)
+
+    @property
+    def kind(self) -> str:
+        """The presentation kind shared by this note type's templates."""
+        kinds = {str(template.render.get("kind", "basic")) for template in self.templates}
+        if "multiple_choice" in kinds:
+            return "multiple_choice"
+        if "cloze" in kinds:
+            return "cloze"
+        return "basic"
+
+    @property
+    def supports_options(self) -> bool:
+        return any(
+            template.render.get("kind") == "multiple_choice"
+            for template in self.templates
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -452,6 +512,8 @@ class CardContent:
     question: str
     answer: str
     options: tuple[CardOptionContent, ...] = ()
+    kind: str = "basic"
+    answer_mode: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -474,6 +536,7 @@ class CreateNoteCommand:
 
 @dataclass(frozen=True, slots=True)
 class UpdateNoteCommand:
+    note_type_key: str | None = None
     fields: Mapping[str, str] | None = None
     options: tuple[NoteOptionInput, ...] | None = None
     tags: tuple[str, ...] | None = None

@@ -90,6 +90,8 @@ class SessionCardContentOut(BaseModel):
     note_id: UUID
     note_type: str
     template: str
+    kind: str = "basic"
+    answer_mode: str | None = None
     question: str
     answer: str
     options: list[SessionOptionOut]
@@ -173,6 +175,8 @@ def session_state_out(state: SessionState) -> SessionStateOut:
                     note_id=item.content.note_id,
                     note_type=item.content.note_type,
                     template=item.content.template,
+                    kind=item.content.kind,
+                    answer_mode=item.content.answer_mode,
                     question=item.content.question,
                     answer=item.content.answer,
                     options=[

@@ -28,6 +28,14 @@ export type NoteOut = Schemas["NoteOut"];
 export type NotePageOut = Schemas["NotePageOut"];
 export type NoteTagsOut = Schemas["NoteTagsOut"];
 export type NoteTypeOut = Schemas["NoteTypeOut"];
+export type NoteTypeCreate = Schemas["NoteTypeCreateSchema"];
+export type NoteTypeUpdate = Schemas["NoteTypeUpdateSchema"];
+export type NoteTypeOptionsUpdate = Schemas["NoteTypeOptionsUpdateSchema"];
+export type NoteTypeFieldsUpdate = Schemas["NoteTypeFieldsUpdateSchema"];
+export type NoteTypeFieldEdit = Schemas["NoteTypeFieldEditSchema"];
+export type NoteTypeFieldOut = Schemas["NoteTypeFieldOut"];
+export type NoteTypeTemplatesUpdate = Schemas["NoteTypeTemplatesUpdateSchema"];
+export type NoteTypeTemplateEdit = Schemas["NoteTypeTemplateEditSchema"];
 export type NoteUpdate = Schemas["NoteUpdateSchema"];
 export type OptionInput = Schemas["OptionInputSchema"];
 export type PresetCreate = Schemas["PresetCreateSchema"];
@@ -136,6 +144,21 @@ export interface FsrsCardsClient {
   createBackup(body: CreateBackup): Promise<BackupOut>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
+  createNoteType(body: NoteTypeCreate): Promise<NoteTypeOut>;
+  renameNoteType(noteTypeId: string, body: NoteTypeUpdate): Promise<NoteTypeOut>;
+  updateNoteTypeOptions(
+    noteTypeId: string,
+    body: NoteTypeOptionsUpdate,
+  ): Promise<NoteTypeOut>;
+  updateNoteTypeFields(
+    noteTypeId: string,
+    body: NoteTypeFieldsUpdate,
+  ): Promise<NoteTypeOut>;
+  updateNoteTypeTemplates(
+    noteTypeId: string,
+    body: NoteTypeTemplatesUpdate,
+  ): Promise<NoteTypeOut>;
+  deleteNoteType(noteTypeId: string): Promise<void>;
 
   listDecks(): Promise<DeckOut[]>;
   getDeckCounts(): Promise<DeckCounts[]>;
@@ -339,6 +362,27 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
+    createNoteType: (body) =>
+      call<NoteTypeOut>("/v1/note-types", jsonBody("POST", body)),
+    renameNoteType: (noteTypeId, body) =>
+      call<NoteTypeOut>(`/v1/note-types/${noteTypeId}`, jsonBody("PATCH", body)),
+    updateNoteTypeOptions: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/options`,
+        jsonBody("PUT", body),
+      ),
+    updateNoteTypeFields: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/fields`,
+        jsonBody("PUT", body),
+      ),
+    updateNoteTypeTemplates: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/templates`,
+        jsonBody("PUT", body),
+      ),
+    deleteNoteType: (noteTypeId) =>
+      call<void>(`/v1/note-types/${noteTypeId}`, { method: "DELETE" }),
 
     listDecks: () => call<DeckOut[]>("/v1/decks"),
     getDeckCounts: () => call<DeckCounts[]>("/v1/decks/counts"),

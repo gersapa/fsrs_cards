@@ -518,6 +518,76 @@ export interface paths {
         /** List Note Types */
         get: operations["list_note_types_v1_note_types_get"];
         put?: never;
+        /** Create Note Type */
+        post: operations["create_note_type_v1_note_types_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/note-types/{note_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Note Type */
+        delete: operations["delete_note_type_v1_note_types__note_type_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Note Type */
+        patch: operations["rename_note_type_v1_note_types__note_type_id__patch"];
+        trace?: never;
+    };
+    "/v1/note-types/{note_type_id}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Note Type Fields */
+        put: operations["update_note_type_fields_v1_note_types__note_type_id__fields_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/note-types/{note_type_id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Note Type Options */
+        put: operations["update_note_type_options_v1_note_types__note_type_id__options_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/note-types/{note_type_id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Note Type Templates */
+        put: operations["update_note_type_templates_v1_note_types__note_type_id__templates_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1864,25 +1934,115 @@ export interface components {
             /** Tags */
             tags: string[];
         };
+        /** NoteTypeCreateSchema */
+        NoteTypeCreateSchema: {
+            /** Clone From */
+            clone_from: string;
+            /** Name */
+            name: string;
+        };
+        /** NoteTypeFieldEditSchema */
+        NoteTypeFieldEditSchema: {
+            /**
+             * Collapsed
+             * @default false
+             */
+            collapsed: boolean;
+            /** Description */
+            description?: string | null;
+            /**
+             * Exclude From Search
+             * @default false
+             */
+            exclude_from_search: boolean;
+            /** Font Name */
+            font_name?: string | null;
+            /** Font Size */
+            font_size?: number | null;
+            /**
+             * Html Editor
+             * @default false
+             */
+            html_editor: boolean;
+            /** Name */
+            name: string;
+            /** Original Name */
+            original_name?: string | null;
+            /**
+             * Rtl
+             * @default false
+             */
+            rtl: boolean;
+        };
         /** NoteTypeFieldOut */
         NoteTypeFieldOut: {
+            /** Collapsed */
+            collapsed: boolean;
+            /** Description */
+            description: string | null;
+            /** Exclude From Search */
+            exclude_from_search: boolean;
             /** Field Type */
             field_type: string;
+            /** Font Name */
+            font_name: string | null;
+            /** Font Size */
+            font_size: number | null;
+            /** Html Editor */
+            html_editor: boolean;
             /** Name */
             name: string;
             /** Ordinal */
             ordinal: number;
             /** Required */
             required: boolean;
+            /** Rtl */
+            rtl: boolean;
+            /** Sort Field */
+            sort_field: boolean;
+        };
+        /** NoteTypeFieldsUpdateSchema */
+        NoteTypeFieldsUpdateSchema: {
+            /** Fields */
+            fields: components["schemas"]["NoteTypeFieldEditSchema"][];
+            /**
+             * Sort Field Index
+             * @default 0
+             */
+            sort_field_index: number;
+        };
+        /** NoteTypeOptionsUpdateSchema */
+        NoteTypeOptionsUpdateSchema: {
+            /** Latex Footer */
+            latex_footer?: string | null;
+            /** Latex Header */
+            latex_header?: string | null;
+            /**
+             * Latex Svg
+             * @default false
+             */
+            latex_svg: boolean;
         };
         /** NoteTypeOut */
         NoteTypeOut: {
             /** Fields */
             fields: components["schemas"]["NoteTypeFieldOut"][];
+            /** Is Builtin */
+            is_builtin: boolean;
             /** Key */
             key: string;
+            /** Kind */
+            kind: string;
+            /** Latex Footer */
+            latex_footer: string | null;
+            /** Latex Header */
+            latex_header: string | null;
+            /** Latex Svg */
+            latex_svg: boolean;
             /** Name */
             name: string;
+            /** Note Count */
+            note_count: number;
             /**
              * Note Type Id
              * Format: uuid
@@ -1890,6 +2050,31 @@ export interface components {
             note_type_id: string;
             /** Templates */
             templates: components["schemas"]["CardTemplateOut"][];
+        };
+        /** NoteTypeTemplateEditSchema */
+        NoteTypeTemplateEditSchema: {
+            /** Answer */
+            answer?: string | null;
+            /** Answer Mode */
+            answer_mode?: "typed" | null;
+            /** Name */
+            name: string;
+            /** Original Key */
+            original_key?: string | null;
+            /** Question */
+            question?: string | null;
+            /** Requires Field */
+            requires_field?: string | null;
+        };
+        /** NoteTypeTemplatesUpdateSchema */
+        NoteTypeTemplatesUpdateSchema: {
+            /** Templates */
+            templates: components["schemas"]["NoteTypeTemplateEditSchema"][];
+        };
+        /** NoteTypeUpdateSchema */
+        NoteTypeUpdateSchema: {
+            /** Name */
+            name: string;
         };
         /** NoteUpdateSchema */
         NoteUpdateSchema: {
@@ -1899,6 +2084,8 @@ export interface components {
             fields?: {
                 [key: string]: string;
             } | null;
+            /** Note Type */
+            note_type?: string | null;
             /** Options */
             options?: components["schemas"]["OptionInputSchema"][] | null;
             /** Priority */
@@ -2657,11 +2844,18 @@ export interface components {
         SessionCardContentOut: {
             /** Answer */
             answer: string;
+            /** Answer Mode */
+            answer_mode?: string | null;
             /**
              * Card Definition Id
              * Format: uuid
              */
             card_definition_id: string;
+            /**
+             * Kind
+             * @default basic
+             */
+            kind: string;
             /**
              * Note Id
              * Format: uuid
@@ -4245,6 +4439,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteTypeOut"][];
+                };
+            };
+        };
+    };
+    create_note_type_v1_note_types_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeCreateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_type_v1_note_types__note_type_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_note_type_v1_note_types__note_type_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_type_fields_v1_note_types__note_type_id__fields_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeFieldsUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_type_options_v1_note_types__note_type_id__options_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeOptionsUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_type_templates_v1_note_types__note_type_id__templates_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeTemplatesUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

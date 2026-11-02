@@ -17,6 +17,25 @@ class NoteTypeNotFound(ContentError, LookupError):
         self.key = key
 
 
+class NoteTypeInUse(ContentError, ValueError):
+    def __init__(self, note_type_id: object, note_count: int) -> None:
+        super().__init__(
+            f"Note type {note_type_id} is still used by {note_count} note(s)"
+        )
+        self.note_type_id = note_type_id
+        self.note_count = note_count
+
+
+class DuplicateNoteType(ContentError, ValueError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"A note type named {name!r} already exists")
+        self.name = name
+
+
+class InvalidNoteType(ContentError, ValueError):
+    """A note type name or option value is invalid."""
+
+
 class DeckNotFound(ContentError, LookupError):
     def __init__(self, deck_id: object) -> None:
         super().__init__(f"Deck not found: {deck_id}")

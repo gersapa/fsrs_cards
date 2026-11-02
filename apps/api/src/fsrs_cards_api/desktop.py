@@ -34,7 +34,7 @@ from fsrs_cards_api.composition import (
 from fsrs_cards_api.infrastructure.backup.service import BackupEntry, BackupService
 from fsrs_cards_api.modules.maintenance.errors import BackupError
 
-EXPECTED_SCHEMA_VERSION = 13
+EXPECTED_SCHEMA_VERSION = 16
 
 
 def bundle_root() -> Path:

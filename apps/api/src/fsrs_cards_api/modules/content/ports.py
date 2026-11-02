@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
-from typing import Protocol, Self
+from typing import Any, Protocol, Self
 from uuid import UUID
 
 from fsrs_core.kernel.ids import CardId, UserId
@@ -23,11 +23,13 @@ from fsrs_core.ports.repositories import (
 
 from .models import (
     CardDefinition,
+    CardTemplate,
     Deck,
     Group,
     Note,
     NoteOption,
     NoteType,
+    NoteTypeField,
     PresetOptimization,
     PresetOptions,
     PriorityLabel,
@@ -39,9 +41,80 @@ Cursor = tuple[datetime, UUID]
 
 
 class NoteTypeRepository(Protocol):
-    def list_all(self) -> Sequence[NoteType]: ...
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> Sequence[NoteType]: ...
 
-    def get_by_key(self, key: str) -> NoteType | None: ...
+    def get(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None: ...
+
+    def get_by_key(
+        self,
+        user_id: UserId,
+        key: str,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None: ...
+
+    def count_notes(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> int: ...
+
+    def replace_fields(
+        self,
+        note_type_id: UUID,
+        fields: Sequence[NoteTypeField],
+    ) -> None: ...
+
+    def update_template(
+        self,
+        template_id: UUID,
+        *,
+        name: str | None = None,
+        render: Mapping[str, Any] | None = None,
+    ) -> None: ...
+
+    def add_template(
+        self,
+        note_type_id: UUID,
+        template: CardTemplate,
+        *,
+        ordinal: int,
+    ) -> None: ...
+
+    def soft_delete_template(self, template_id: UUID, *, now: datetime) -> None: ...
+
+    def reorder_templates(
+        self,
+        note_type_id: UUID,
+        ordered_ids: Sequence[UUID],
+    ) -> None: ...
+
+    def add(self, note_type: NoteType, *, now: datetime) -> None: ...
+
+    def save(
+        self,
+        user_id: UserId,
+        note_type: NoteType,
+        *,
+        now: datetime,
+    ) -> None: ...
+
+    def hide(self, user_id: UserId, note_type_id: UUID, *, now: datetime) -> None: ...
+
+    def delete(self, note_type_id: UUID) -> None: ...
 
 
 class DeckRepository(Protocol):
@@ -84,6 +157,19 @@ class NoteRepository(Protocol):
         limit: int,
         cursor: Cursor | None = None,
     ) -> Sequence[Note]: ...
+
+    def list_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> Sequence[Note]: ...
+
+    def reassign_note_type(
+        self,
+        user_id: UserId,
+        old_note_type_id: UUID,
+        new_note_type_id: UUID,
+    ) -> None: ...
 
     def add(self, user_id: UserId, note: Note) -> None: ...
 
@@ -130,6 +216,21 @@ class TagRepository(Protocol):
 
 
 class CardDefinitionRepository(Protocol):
+    def soft_delete_for_template(
+        self,
+        user_id: UserId,
+        template_id: UUID,
+        *,
+        now: datetime,
+    ) -> None: ...
+
+    def reassign_template(
+        self,
+        user_id: UserId,
+        old_template_id: UUID,
+        new_template_id: UUID,
+    ) -> None: ...
+
     def list_active_for_note(
         self,
         user_id: UserId,

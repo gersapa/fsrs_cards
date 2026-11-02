@@ -14,6 +14,8 @@ from fsrs_cards_api.modules.content.models import (
     Group,
     NoteOptionInput,
     NoteType,
+    NoteTypeFieldEdit,
+    NoteTypeTemplateEdit,
     NoteView,
     PresetOptimization,
     PresetOptimizationOutcome,
@@ -50,8 +52,13 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteOut,
     NotePageOut,
     NoteTagsOut,
+    NoteTypeCreateSchema,
     NoteTypeFieldOut,
+    NoteTypeFieldsUpdateSchema,
+    NoteTypeOptionsUpdateSchema,
     NoteTypeOut,
+    NoteTypeTemplatesUpdateSchema,
+    NoteTypeUpdateSchema,
     NoteUpdateSchema,
     PresetCreateSchema,
     PresetOptimizationOut,
@@ -84,17 +91,31 @@ UserDep = LocalUserDep
 ServiceDep = Annotated[ContentService, Depends(_service)]
 
 
-def _note_type_out(note_type: NoteType) -> NoteTypeOut:
+def _note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
     return NoteTypeOut(
         note_type_id=note_type.id,
         key=note_type.key,
         name=note_type.name,
+        kind=note_type.kind,
+        is_builtin=note_type.is_builtin,
+        note_count=note_count,
+        latex_header=note_type.latex_header,
+        latex_footer=note_type.latex_footer,
+        latex_svg=note_type.latex_svg,
         fields=[
             NoteTypeFieldOut(
                 name=field.name,
                 field_type=field.field_type,
                 required=field.required,
                 ordinal=field.ordinal,
+                description=field.description,
+                font_name=field.font_name,
+                font_size=field.font_size,
+                html_editor=field.html_editor,
+                rtl=field.rtl,
+                collapsed=field.collapsed,
+                exclude_from_search=field.exclude_from_search,
+                sort_field=field.ordinal == note_type.sort_field_ordinal,
             )
             for field in note_type.fields
         ],
@@ -293,8 +314,122 @@ def _priority_label_out(label: PriorityLabel) -> PriorityLabelOut:
 
 
 @router.get("/note-types", response_model=list[NoteTypeOut])
-def list_note_types(service: ServiceDep) -> list[NoteTypeOut]:
-    return [_note_type_out(note_type) for note_type in service.list_note_types()]
+def list_note_types(user: UserDep, service: ServiceDep) -> list[NoteTypeOut]:
+    counts = service.note_type_note_counts(user)
+    return [
+        _note_type_out(note_type, counts.get(note_type.id, 0))
+        for note_type in service.list_note_types(user)
+    ]
+
+
+@router.post(
+    "/note-types",
+    response_model=NoteTypeOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_note_type(
+    payload: NoteTypeCreateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.create_note_type(user, payload.name, payload.clone_from)
+    return _note_type_out(note_type)
+
+
+@router.patch("/note-types/{note_type_id}", response_model=NoteTypeOut)
+def rename_note_type(
+    note_type_id: UUID,
+    payload: NoteTypeUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.rename_note_type(user, note_type_id, payload.name)
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/options", response_model=NoteTypeOut)
+def update_note_type_options(
+    note_type_id: UUID,
+    payload: NoteTypeOptionsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_options(
+        user,
+        note_type_id,
+        latex_header=payload.latex_header,
+        latex_footer=payload.latex_footer,
+        latex_svg=payload.latex_svg,
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/fields", response_model=NoteTypeOut)
+def update_note_type_fields(
+    note_type_id: UUID,
+    payload: NoteTypeFieldsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_fields(
+        user,
+        note_type_id,
+        fields=tuple(
+            NoteTypeFieldEdit(
+                name=field.name,
+                original_name=field.original_name,
+                description=field.description,
+                font_name=field.font_name,
+                font_size=field.font_size,
+                html_editor=field.html_editor,
+                rtl=field.rtl,
+                collapsed=field.collapsed,
+                exclude_from_search=field.exclude_from_search,
+            )
+            for field in payload.fields
+        ),
+        sort_field_index=payload.sort_field_index,
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/templates", response_model=NoteTypeOut)
+def update_note_type_templates(
+    note_type_id: UUID,
+    payload: NoteTypeTemplatesUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_templates(
+        user,
+        note_type_id,
+        templates=tuple(
+            NoteTypeTemplateEdit(
+                name=template.name,
+                original_key=template.original_key,
+                question=template.question,
+                answer=template.answer,
+                requires_field=template.requires_field,
+                answer_mode=template.answer_mode,
+            )
+            for template in payload.templates
+        ),
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.delete("/note-types/{note_type_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note_type(
+    note_type_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> Response:
+    service.delete_note_type(user, note_type_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # -- decks -----------------------------------------------------------------
@@ -444,6 +579,7 @@ def update_note(
     service: ServiceDep,
 ) -> NoteOut:
     command = UpdateNoteCommand(
+        note_type_key=payload.note_type,
         fields=payload.fields,
         options=(
             tuple(

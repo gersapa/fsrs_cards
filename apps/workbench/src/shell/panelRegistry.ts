@@ -2,6 +2,7 @@ import { BrowserPanel } from "../panels/browser/BrowserPanel";
 import { DeckOptionsPanel } from "../panels/deckOptions/DeckOptionsPanel";
 import { DeckSummaryPanel } from "../panels/deckSummary/DeckSummaryPanel";
 import { HistoryPanel } from "../panels/history/HistoryPanel";
+import { NoteTypesPanel } from "../panels/noteTypes/NoteTypesPanel";
 import { NotesPanel } from "../panels/notes/NotesPanel";
 import { PlannerPanel } from "../panels/planner/PlannerPanel";
 import { ReviewPanel } from "../panels/review/ReviewPanel";
@@ -71,6 +72,12 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     title: "Planner",
     defaultConfig: { kind: "planner" },
     component: PlannerPanel,
+  },
+  "note-types": {
+    type: "note-types",
+    title: "Note Types",
+    defaultConfig: { kind: "note-types" },
+    component: NoteTypesPanel,
   },
   transfer: {
     type: "transfer",

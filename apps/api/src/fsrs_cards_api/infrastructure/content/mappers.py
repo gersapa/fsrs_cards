@@ -217,15 +217,27 @@ def note_type_from_rows(
 ) -> NoteType:
     return NoteType(
         id=row["note_type_id"],
+        user_id=UserId(row["user_id"]) if row["user_id"] is not None else None,
         key=row["key"],
         name=row["name"],
         schema_version=row["schema_version"],
+        latex_header=row["latex_header"],
+        latex_footer=row["latex_footer"],
+        latex_svg=bool(row["latex_svg"]),
+        sort_field_ordinal=int(row["sort_field_ordinal"]),
         fields=tuple(
             NoteTypeField(
                 name=field["name"],
                 field_type=field["field_type"],
                 required=field["required"],
                 ordinal=field["ordinal"],
+                description=field["description"],
+                font_name=field["font_name"],
+                font_size=field["font_size"],
+                html_editor=bool(field["html_editor"]),
+                rtl=bool(field["rtl"]),
+                collapsed=bool(field["collapsed"]),
+                exclude_from_search=bool(field["exclude_from_search"]),
             )
             for field in fields
         ),

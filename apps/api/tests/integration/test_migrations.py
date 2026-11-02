@@ -55,9 +55,10 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_flags",
             "card_burials",
             "retention_options",
+            "note_type_user_prefs",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (13, "0.1.0")
+        assert row == (16, "0.1.0")
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }
@@ -78,7 +79,9 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
         }
         assert note_type_keys == {
             "basic",
+            "basic_optional_reversed",
             "basic_reversed",
+            "basic_type_in_answer",
             "cloze",
             "multiple_choice",
         }

@@ -40,12 +40,24 @@ Out of scope, permanently or until an explicit later decision:
 
 ## 3. Core concepts
 
-**Note** — a unit of authored content. It has a note type and field values. A note can
-generate one or more reviewable cards.
+**Note** — the authored content: one value per field defined by its note type, plus its
+deck and tags. Notes are divided by note types.
 
-**Card** — the FSRS scheduling unit. Each card has independent `state`, `stability`,
-`difficulty`, `due`, `reps`, and `lapses` owned by `fsrs-core`. A card links to exactly
-one note and one card template.
+**Note type** — the content schema: field definitions and one or more templates, plus
+per-type options. A note type presents a note's content through its templates.
+
+**Template** — a presentation recipe inside a note type: which fields appear on the
+question and answer, in what order and style, and the condition under which a card is
+generated. Each template creates one card type.
+
+**Card type** — the presentation shape a template creates (Forward, Reverse, Cloze,
+Multiple Choice…). A card type is a definition, not a reviewable instance.
+
+**Card** — one repetition unit produced from a note and a card type. It owns its
+repetition data: `state`, `stability`, `difficulty`, `due`, `reps`, and `lapses` (owned by
+`fsrs-core`), plus priority, retention override, flags, burial, and suspension. It renders
+its content from the note's current field values through the template; content is not
+copied into the card.
 
 **Deck** — a content taxonomy bucket. A deck selects a scheduling preset and may carry a
 retention override. Decks are not user folders in the filesystem sense; the library is
@@ -103,9 +115,40 @@ audited.
 | Type | Fields | Cards generated |
 |---|---|---|
 | Basic | front, back | 1 |
-| Basic + Reversed | front, back | 2 (forward, reverse) |
+| Basic (and reversed card) | front, back | 2 (forward, reverse) |
+| Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
+| Basic (type in the answer) | front, back | 1; the card carries a typed-answer flag (the Review input is a pending task) |
 | Cloze | text with `{{c1::…}}` deletions | 1 per cloze ordinal |
 | Multiple Choice | prompt, options[] | 1 |
+
+Note types are managed in-app (ADR 0030): a user can add one by cloning an existing
+type, rename it, delete it when no note uses it, and set its LaTeX header/footer and
+dvisvgm flag.
+
+Fields are editable (ADR 0032): add, delete, rename, and reorder them, and set each
+field's description, editing font and size, sort field, RTL, HTML-editor, collapse, and
+search-exclusion flags. Renames migrate note values and template references; deletions
+remove both. Editing a built-in type copies it into the profile and moves the profile's
+notes to the copy, so one user's changes never touch another's. Image occlusion is out
+of scope.
+
+The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
+card as stacked “Front of the Card” / “Back of the Card” panels with no front/back toggle.
+Plain-text insertions work; rich-text, media, math, and HTML actions are present but
+disabled until a rich-text decision.
+
+Changing a saved note's type is supported (ADR 0034): the Type control stays enabled
+while editing, fields map by name, and the note's cards are rebuilt from the target
+templates. A different field count between the two types raises a confirmation warning
+that lists the values at risk before anything changes. A target that would generate no
+card is refused without changing the note.
+Note types are also reachable from the activity bar's **Note types** item.
+
+Card templates are editable (ADR 0033): add a card type by copying the selected template,
+rename, remove (with confirmation; its cards are soft-deleted), reposition, edit the
+front/back template text with field tokens, choose the field that must have text for the
+card to exist, and mark a basic card type as typed-answer. Card styling stays theme-token
+based; per-note-type CSS is not stored.
 
 Multiple Choice rules:
 

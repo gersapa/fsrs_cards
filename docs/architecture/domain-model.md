@@ -6,13 +6,42 @@
   initialization report).
 - **Date:** 2026-11-01
 
+## Terminology
+
+These five words are the vocabulary for the rest of the project. Use them exactly;
+do not use "card type" as a synonym for "template".
+
+- **Note** — the authored content: one value per field defined by its note type, plus
+  its deck and tags. Notes are divided by note types.
+- **Note type** — the content schema: field definitions and one or more templates,
+  plus per-type options. A note type presents a note's content through its templates.
+- **Template** — a presentation recipe inside a note type: which fields appear on the
+  question and answer, in what order and style, and the condition under which a card is
+  generated. Each template creates one **card type**.
+- **Card type** — the presentation shape that a template creates (Forward, Reverse,
+  Cloze, Multiple Choice…). A card type is a definition, not a reviewable instance.
+- **Card** — one repetition unit produced from a note and a card type. It owns its
+  repetition data — FSRS memory state, review history, priority, retention override,
+  flags, burial, suspension — and renders its content from the note's current field
+  values through the template.
+
+Consequences of these definitions:
+
+- A note owns the field *values*; its note type owns the field *definitions*.
+- Content is rendered on demand, not copied into the card: editing a note changes what
+  every one of its cards displays and never touches repetition data.
+- Several cards from one note share content sources but have independent repetition
+  data.
+- A template decides whether a card exists (always, only while a field has text, or once
+  per cloze ordinal); a note type's name never decides card generation.
+
 ## Entity ownership
 
 | Area | Tables | Owner |
 |---|---|---|
 | Library | `library_meta` | app |
 | Identity | `users` | app (local profile and hosted email/password accounts) |
-| Content | `note_types`, `note_type_fields`, `card_templates`, `notes`, `note_options`, `card_definitions`, `decks`, `tags`, `note_tags` | content module |
+| Content | `note_types`, `note_type_fields`, `card_templates` (templates, soft-deletable), `notes`, `note_options`, `card_definitions` (card bindings), `decks`, `tags`, `note_tags` | content module |
 | Priority and retention | `card_priorities`, `priority_labels`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content/priority module |
 | Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-core contract; app persists |
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
@@ -24,15 +53,29 @@ future hosted webapp does not need a schema fork.
 
 ## Content
 
-**NoteType** — stable ID, name (`basic`, `basic_reversed`, `cloze`, `multiple_choice`), a
-field schema, and one or more card templates. Built-ins are code-defined in v1; the
-tables store them so custom types can be added later without a migration.
+**NoteType** — stable ID, name (`basic`, `basic_reversed`, `basic_optional_reversed`,
+`basic_type_in_answer`, `cloze`, `multiple_choice`), a field schema, one or more
+templates, and per-type options (LaTeX header/footer and dvisvgm). Built-in types are
+shared code-seeded rows; per-user renames and options live in `note_type_user_prefs`, and
+custom types are owned by one profile (ADR 0030). Editing a built-in's fields copies it
+into the profile and moves that profile's notes to the copy (ADR 0032).
 
-**NoteTypeField** — ordinal, name, type (`text`, `options`), required flag.
+**NoteTypeField** — ordinal, name, type (`text`, `options`), required flag, and the
+editable metadata: description, editing font name and size, HTML editor, RTL, collapse,
+and exclude from search. One field per note type is the browser sort field
+(`note_types.sort_field_ordinal`). Fields are edited through the Fields window; renaming
+or deleting one migrates note field values and template render strings (ADR 0032).
 
-**CardTemplate** — template ID, name, an ordinal, and a render specification. Basic has
-`basic_forward`; Basic+Reversed has `basic_forward` and `basic_reverse`; Cloze creates one
-card per cloze ordinal at authoring time; Multiple Choice has `mc_single`.
+**Template** (table `card_templates`) — template ID, name, an ordinal, and a render
+specification. Cloze templates name their rendered field in `render.field`. Templates are
+editable (ADR 0033): adding one creates its card type's cards for eligible notes, removing
+one soft-deletes those cards and the template row, and renaming or reordering moves no
+cards. Tokens must name real fields; the front template must not be empty. Each template creates one card type. The render spec is keyed by `kind`
+(`basic`, `cloze`, `multiple_choice`); an optional `requires_field` makes the card type
+conditional (the reverse card type of Basic (optional reversed card) requires
+`add_reverse`), and `answer_mode: "typed"` marks a typed-answer card type. Card
+generation reads the templates, not the note-type key, so cloned and custom types behave
+identically (ADR 0030).
 
 **Note** — `note_type_id`, `fields` JSON validated against the note type (carrying a
 `schema_version`), `deck_id`, soft-delete timestamp, timestamps. Notes never store FSRS
@@ -43,9 +86,18 @@ authoring `position`, `text`, `is_correct`, soft-delete timestamp. Options are n
 so presentations can reference stable IDs. Normal authoring is 2–5 options; the hard cap
 is 8.
 
-**CardDefinition** — the content-to-scheduling link: `note_id`, `template_id`,
-`fsrs_card_id` (unique per user), soft-delete timestamp. The FSRS card owns all memory
-state.
+**Card** — one repetition unit, stored as two linked rows:
+
+- `card_definitions` (this section's entity in the schema) binds `note_id`,
+  `template_id`, `ordinal`, and `fsrs_card_id`, with a soft-delete timestamp. This is the
+  content binding that makes the card an instance of a card type.
+- `cards` (see Scheduling) owns the repetition data: FSRS state, stability, difficulty,
+  due, reps, lapses, retention override, and version.
+- Priority, flags, burial, and suspension live in their own app-owned tables keyed by
+  the card ID.
+
+The card renders its content from the note's current fields through the template; the
+content is not stored on the card.
 
 **Deck** — hierarchical content taxonomy. A deck selects a preset and may carry a
 retention override. Decks are not scheduling buckets. `parent_id` links the hierarchy and
@@ -176,29 +228,30 @@ unusual/blackout flags, source, day type, seconds per review.
 ## Relationships and lifecycles
 
 ```text
-NoteType ─► Note ─► CardDefinition ─► FSRS Card ─► ReviewLog
-                     ▲
-                CardTemplate
+NoteType ─► Note ─────────────► Card (card_definitions) ─► FSRS Card ─► ReviewLog
+    │                              ▲
+    └──────► Template ─► Card type ┘
 
 Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, study_day)──► ReviewLog
 ```
 
 - Creating a note creates all cards its templates generate in one transaction.
-- Editing note fields never touches FSRS state.
+- Editing note fields never touches FSRS state. Changing the note type replaces the
+  card bindings (soft delete) and creates fresh cards from the target templates.
 - A review writes exactly one card update and one log in one UnitOfWork.
 - A plan version references cards by ID and day only; it never references a review log
   row or mutates scheduling state.
 
 ## Invariants
 
-1. A card belongs to exactly one note and one template; `fsrs_card_id` is unique per
-   user.
+1. A card belongs to exactly one note and one card type (created by one template);
+   `fsrs_card_id` is unique per user.
 2. No module stores stability, difficulty, due, reps, lapses, or FSRS version outside
    `cards`.
 3. Review logs are append-only; corrections are new rows.
 4. Notes and cards are separate; deleting a card never deletes its note.
 5. Deleting a note removes every card generated from it.
-6. v1 deletion is soft deletion for notes/card definitions; the card leaves queues,
+6. v1 deletion is soft deletion for notes and card bindings; the card leaves queues,
    reviews, and statistics. Physical purge is deferred.
 7. Every user-owned query filters by `user_id`.
 8. Flexible JSON carries a `schema_version` when it can evolve.
@@ -219,3 +272,7 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     or on a different original due day; the user decides whether to replan.
 20. Weighted-review weights are integer tenths; allocation never exceeds per-preset due
     allowances and redistributes only after deck/preset caps.
+21. Shared built-in note types never change per profile: the first field edit copies the
+    type into the profile, moves that profile's notes and card bindings to the copy, and
+    hides the shared row. Field renames and deletions always migrate note values and
+    template references in the same transaction.

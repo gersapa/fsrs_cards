@@ -28,6 +28,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M5 20V10h3v10H5Zm5 0V4h3v16h-3Zm5 0v-7h3v7h-3Z",
   },
   {
+    id: "noteTypes",
+    label: "Note types",
+    path: "M4 4h9v6H4V4Zm0 10h9v6H4v-6Zm13-10h3v16h-3V4Z",
+  },
+  {
     id: "planner",
     label: "Planner",
     path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",

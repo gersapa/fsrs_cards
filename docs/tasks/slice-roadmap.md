@@ -4,7 +4,10 @@
   safety (12: import-to-review polish and desktop backups/restore) complete. PostgreSQL,
   email/password accounts with expiring tokens, an unsigned Windows installer, automatic
   local backups, and the gated PostgreSQL suite are implemented.
-- **Post-slice refinements (2026-11-01):** planner window sync and strict blackout,
+- **Post-slice refinements (2026-11-01):** note-type management (ADR 0030), the canonical
+  note/note-type/template/card-type/card vocabulary (ADR 0031), editable fields (ADR
+  0032) and card templates (ADR 0033); planner window
+  sync and strict blackout,
   workbench header and secondary-sidebar controls, hierarchical Decks activity with
   organize-mode nest/out/between-sibling reorder, isolated local E2E, and CSV row
   validation. The dated sections below carry the evidence.
@@ -12,11 +15,13 @@
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
   2026-11-01 refinements are in this commit.
-- **Current verification (2026-11-01, deck browser + assistant):** 224 backend tests
-  collected, 217 passed and 7 PostgreSQL skipped; `ruff` and strict `mypy` pass. 15
-  api-client tests, 70 workbench tests, both typechecks, and the Vite build pass; 27/27
-  local Playwright tests pass on an isolated temporary library. The auth Playwright suite,
-  PostgreSQL suite, and desktop/Rust checks were not re-run.
+- **Current verification (2026-11-01, note types, editable fields/templates, conversion,
+  Note Types panel):** 256 backend tests collected, 249 passed and 7 PostgreSQL skipped;
+  `ruff` and strict `mypy` pass. 18 api-client tests, 72 workbench tests, both
+  typechecks, and the Vite build pass; 38/38 local Playwright tests pass on an isolated
+  temporary library. Migration round-trip (`upgrade → downgrade base → upgrade`, schema
+  16) passes. The auth Playwright suite, PostgreSQL suite, and desktop/Rust checks were
+  not re-run.
 - **Verification at this baseline (2026-10-31):** 201 backend tests passed and 7 PostgreSQL
   tests skipped without `TEST_POSTGRES_URL`; the gated PostgreSQL suite passes 7 tests.
   11 api-client tests, 31 workbench tests, 12 local-mode Playwright tests (including
@@ -28,6 +33,121 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Editor toolbar and stacked preview (ADR 0035)
+
+- **Status:** complete; no schema, API, or layout change.
+- **Delivered:** a three-row editor toolbar above the fields (Fields…/Cards…/Type
+  settings/Preview, style, paragraph, insert), larger icon targets, working plain-text
+  insertions (lists, indent/outdent, rule, ™, Cloze), and a stacked preview with “Front of
+  the Card” / “Back of the Card” blocks replacing the Front/Back toggle; the blocks split
+  30/70 by default with a draggable, profile-persisted divider. The Preview button opens a
+  window that reproduces the review card face (question, options, Show answer, answer)
+  with card tabs and Close.
+- **Traceability:** ADR 0035 → `panels/notes/NotesPanel.tsx`,
+  `panels/notes/NotesPanel.module.css` → tests `apps/workbench/e2e/notes-editor.spec.ts`.
+- **Following task:** the rich-text decision; the recommended path is a Markdown subset
+  with `react-markdown` rendering (no raw HTML), making bold/italic/strike/lists/links and
+  image-by-URL functional.
+
+## Note-type conversion and the Note Types panel (ADR 0034)
+
+- **Status:** complete; layout schema 6, no database change.
+- **Delivered:** the Type and Deck controls stay available in both modes; changing the
+  Type of a saved note converts the note (and warns first when the field counts differ,
+  listing the values that will be lost) (fields map by name; old card bindings are soft-deleted; new cards come from
+  the target templates; a target that generates no card is refused). A new activity-bar
+  item **Note types** opens the `note-types` panel with a filterable list (New/Rename/
+  Delete) and Fields/Templates/Options tabs, sharing the `src/noteTypes/` editors with
+  the Notes panel dialogs (the duplicated inline editors were removed).
+- **Traceability:** ADR 0034 → `modules/content/{service,api,schemas,models}` →
+  `apps/workbench/src/noteTypes/*`, `panels/noteTypes/*`,
+  `shell/{ActivityBar,activities,panelRegistry,layout/*}.ts(x)` → tests
+  `tests/integration/content/test_note_type_api.py` and
+  `apps/workbench/e2e/{zz-note-fields,zz-note-types-panel}.spec.ts`.
+- **Following task:** the typed-answer input in the Review panel; a field-mapping dialog
+  for conversions (name mapping is automatic today).
+
+## Card template editing (ADR 0033)
+
+- **Status:** complete; schema 16.
+- **Delivered:** the Cards window is editable with Anki's behaviour — Options ▾ (Add Card
+  Type… by copying, Rename Card Type…, Remove Card Type… with confirmation, Reposition
+  Card Type…), Front/Back template textareas with Insert field, an informational Styling
+  tab, a live preview, Generate-when (`requires_field`), and typed-answer
+  (`answer_mode`). Tokens must name real fields; the front must not be empty; cloze note
+  types keep one non-removable template. Adding a template creates its cards for every
+  eligible existing note; removing soft-deletes that card type's cards and the template
+  row; renaming/reordering move no cards. Built-ins materialize on first edit.
+- **Schema:** `0016_template_editing` adds `card_templates.deleted_at`; round-trip
+  verified.
+- **Traceability:** ADR 0033 → `modules/content/{service,api,schemas,models}`,
+  `infrastructure/content/{models,repositories,ports}`,
+  `migrations/versions/0016_template_editing.py` →
+  `apps/workbench/src/panels/notes/NotesPanel.tsx` → tests
+  `tests/integration/content/test_note_type_api.py` and
+  `apps/workbench/e2e/zz-note-fields.spec.ts`.
+- **Following task:** the typed-answer input in the Review panel, then Review
+  presentation for custom card types (the review UI still uses reveal-then-rate).
+
+## Field customization (ADR 0032)
+
+- **Status:** complete; schema 15.
+- **Delivered:** the Fields window is editable — Add, Delete (two-step), Rename,
+  Reposition (Move up/down), description, editing font/size, the browser sort field, RTL,
+  HTML editor, collapse, and search exclusion — with `PUT /v1/note-types/{id}/fields`
+  taking the complete list. Renames migrate note field keys and rewrite template tokens;
+  deletions strip note values and template tokens; additions seed empty values in
+  existing notes. Editing a shared built-in materializes a user-owned copy, moves the
+  profile's notes and card bindings to it, and hides the built-in. Cloze templates name
+  their rendered field (`render.field`), and deleting that field is rejected.
+- **Schema:** `0015_field_customization` adds the field metadata columns and
+  `note_types.sort_field_ordinal`; round-trip verified.
+- **Traceability:** ADR 0032 → `modules/content/{service,api,schemas,models}`,
+  `infrastructure/content/{models,repositories,mappers}`,
+  `migrations/versions/0015_field_customization.py` →
+  `apps/workbench/src/panels/notes/NotesPanel.tsx` → tests
+  `tests/integration/content/test_note_type_api.py` and
+  `apps/workbench/e2e/zz-note-fields.spec.ts` (runs last because it materializes Basic).
+- **Following task:** template editing in the Cards window (card-type add/rename/delete,
+  front/back template text, and styling), using the same materialize-on-first-edit rule.
+
+## Terminology alignment (ADR 0031)
+
+- **Status:** complete; documentation-only, no schema or behavior change.
+- **Delivered:** the canonical glossary (note, note type, template, card type, card) in
+  `docs/architecture/domain-model.md`; the same wording in the product brief, database and
+  workbench architecture, help pages, and CLAUDE.md. Each template creates one card type;
+  cards own their repetition data and render content from the note through the template.
+- **Traceability:** ADR 0031, ADR 0030, ADR 0004 → `docs/architecture/domain-model.md`,
+  `docs/product/PROJECT_BRIEF.md`, `docs/architecture/database.md`,
+  `docs/architecture/workbench.md`, `docs/help/*.md`, `CLAUDE.md`.
+
+## Note-type management (ADR 0030)
+
+- **Status:** implemented in the working tree; schema 14. Supersedes the read-only note
+  type stance of ADR 0004 for names, deletion, and options; field and template editing
+  remain deferred.
+- **Delivered:** six default note types (Basic, Basic and reversed card, Basic optional
+  reversed card, Basic type in the answer, Cloze, Multiple Choice); floating, resizable
+  Choose Note Type / Note Types / Options windows; Add by cloning, Rename, Delete (blocked
+  while any note references the type; built-ins hide per profile), and per-type LaTeX
+  options; template-driven card generation with `requires_field` and `answer_mode`; user
+  and LaTeX options in `note_type_user_prefs`; `?` help icons replacing every Help button
+  (status-bar hint on hover, online help on click); `status.hint` on the event bus.
+- **Schema:** `0014_note_type_management` adds `note_types.user_id`,
+  `note_types.latex_header/footer/svg`, `note_type_user_prefs`, and the two extra
+  built-ins. Round-trip verified.
+- **Traceability:** ADR 0030 → `apps/api/src/fsrs_cards_api/modules/content/{note_types,
+  service,api,schemas}.py`, `infrastructure/content/{models,repositories,mappers}.py`,
+  `migrations/versions/0014_note_type_management.py` →
+  `apps/workbench/src/panels/notes/{NoteTypeDialogs,NotesPanel}.tsx`,
+  `apps/workbench/src/shell/{HelpButton,StatusBar,events}.tsx` → tests
+  `tests/integration/content/test_note_type_api.py`,
+  `apps/workbench/e2e/notes-editor.spec.ts`.
+- **Following task:** render the typed-answer box for Basic (type in the answer) in the
+  Review panel (authoring and generation already ship `answer_mode: "typed"`), and make
+  templates editable (see the field-customization section).
 
 ## Planning window sync (REQ-PLAN-001, REQ-PLAN-002)
 
@@ -368,11 +488,14 @@
 - **Panes:** a draggable vertical separator resizes the preview (20–70%, persisted per
   browser profile; hidden when stacked below 860px). A pane-layout icon cycles split →
   preview only → editor only and remembers the mode.
-- **Toolbar and menus:** Fields… lists the note type's fields and focuses one; Cards… lists
-  the generated cards, their saved state, and delete-card actions; Cloze wraps the current
-  selection in `{{cN::…}}` with a 1–9 ordinal; Clear field and a character count complete
-  the plain-text toolbar. Rich-text formatting and note-type/template editing are excluded
-  by ADR 0004/the plain-text field model.
+- **Toolbar and dialogs:** Fields… opens an Anki-style Fields inspector (numbered field
+  list, disabled Add/Delete/Rename/Reposition, read-only Description/Editing Font/options,
+  Focus field); Cards… opens an Anki-style Card Types inspector (Card Type selector,
+  Options, Front/Back/Styling tabs, read-only templates, Front/Back preview with card
+  selector, saved-card delete actions). Cloze wraps the current selection in `{{cN::…}}`
+  with a 1–9 ordinal; Clear field and a character count complete the plain-text toolbar.
+  Rich-text formatting and note-type/template editing are excluded by ADR 0004/the
+  plain-text field model.
 - **Card options:** Retention and Priority chips open small popovers; the retention menu
   lists Inherit plus the user's configured choices (ADR 0028), the priority menu lists the
   labels highest first, and the chosen value is highlighted. Both apply to every card the

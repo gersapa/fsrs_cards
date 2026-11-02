@@ -53,9 +53,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `PANEL_REGISTRY` maps every panel type to a title, default config, and component.
 - `createPanelInstance` returns a typed instance with a stable ID; multiple instances of a
   type are first-class.
+- Activities: Home, Library, Decks, Note types, Review, Statistics, Planner. The Note
+  types activity opens the `note-types` panel: a filterable note-type list (New/Rename/
+  Delete) beside Fields/Templates/Options tabs, sharing `src/noteTypes/` editors with the
+  Notes panel dialogs.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Panels never import another panel, the registry, Dockview, or Tauri APIs. An
   architecture test enforces this.
+- Dialogs carry a `?` icon instead of a Help button: hovering or focusing it writes a
+  one-line hint to the status bar (`status.hint` on the event bus) and clicking opens the
+  matching page under `docs/help/` through `platform.openExternal`.
 - Panel config is JSON and versioned. It contains references and presentation state,
   never note or card content.
 - Cross-panel communication uses the typed event bus; payloads carry IDs, not objects.
@@ -63,11 +70,47 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Type, Deck, Retention, and Priority on uniformly sized controls; the left pane previews
   the generated card with a Front/Back toggle (card tabs only when several cards are
   generated); the right pane holds the fields,
-  multiple-choice options, tags, and actions. There is no deck filter. **Open note…** is a
-  searchable picker. A vertical separator resizes the preview (20–70%, remembered), and
-  the pane-layout icon cycles split → preview only → editor only. The text toolbar offers
-  Fields…, Cards…, Cloze (for Cloze notes), and Clear field; Fields/Cards are navigation and
-  card-management menus, not note-type editors (ADR 0004 leaves that for later). Fields are
+  multiple-choice options, tags, and actions. A three-row toolbar above the fields carries
+  Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; plain-text
+  insertions (lists, indent/outdent, rule, ™, Cloze) work and rich-text/media/math actions
+  are shown disabled (ADR 0035). The preview stacks “Front of the Card” and “Back of the
+  Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
+  adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
+  instead of placeholder text. The top bar orders Note type, Card type (a compact card
+  selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
+  three controls open Fields…, Card types…, and a New deck window.
+  The Preview button opens a window that reproduces the review card face (question,
+  options, Show answer, answer, and the four response buttons) with card tabs and Close.
+  Open note…, New note, Preview, Save, Cancel (and Delete note) are a right-aligned row
+  pinned to the bottom of the editor, with a ⋯ menu and read-only
+  `Retention: … · Priority: …` status text at its left in the blue focus color (the menu
+  sets both values); Open note… is a searchable window, and the old
+  Draft/Saved pill is gone. There is no deck filter. **Open note…** is a
+  searchable picker. The Type control is a button that opens the floating, resizable
+  **Choose Note Type** window (filter, list, Choose / Manage… / Cancel). Choosing a
+  different type while editing converts the note: fields map by name and the cards are
+  rebuilt (ADR 0034). **Manage…** opens the **Note Types** window (note counts, Add… by cloning an
+  existing type, Rename…, Delete, Options…, Close), and **Options…** edits the type's
+  LaTeX header/footer and dvisvgm flag. Built-in types are shared rows with per-user
+  name/option overrides; custom types belong to the profile (ADR 0030). A vertical
+  separator resizes the preview (20–70%, remembered), and the pane-layout icon toggles
+  the two-area view and editor-only. Field editors start one line tall and auto-grow with
+  their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
+  with the type-settings gear and
+  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field. Fields… opens the editable Fields window:
+  the numbered field list with working Add, Delete (two-step confirm), Rename, and
+  Reposition (Move up / Move down), plus the selected field's description, editing font
+  and size, sort-field radio, and the RTL, HTML-editor, collapse, and search-exclusion
+  options; Save persists the whole list. Renaming or deleting a field migrates note
+  values and template references, and editing a built-in type materializes a user-owned
+  copy (ADR 0032). Cards… opens the editable **Card types for {note type}** window: a
+  Template selector, an Options ▾ menu (Add Card Type…, Rename Card Type…, Remove Card
+  Type…, Reposition Card Type…), Front/Back template textareas with Insert field, an
+  informational Styling tab, a live Front/Back preview, the Generate-when field and typed
+  answer option, and saved-card delete actions. Save persists the complete template list;
+  adding a card type creates its cards for existing notes and removing one soft-deletes
+  them (ADR 0033). Neither edits
+  note-type fields or templates; ADR 0004 defers that. Fields are
   plain text, so rich-text formatting is not offered. Retention and Priority apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts

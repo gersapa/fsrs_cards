@@ -25,7 +25,6 @@ from fsrs_cards_api.infrastructure.content.mappers import (
     deck_from_row,
     group_from_row,
     note_from_row,
-    note_type_from_rows,
     option_from_row,
     weight_profile_from_row,
 )
@@ -46,6 +45,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     weight_profile_decks,
     weight_profiles,
 )
+from fsrs_cards_api.infrastructure.content.repositories import SqlNoteTypeRepository
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import (
     card_from_row,
     card_to_values,
@@ -324,12 +324,23 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
         "key": note_type.key,
         "name": note_type.name,
         "schema_version": note_type.schema_version,
+        "latex_header": note_type.latex_header,
+        "latex_footer": note_type.latex_footer,
+        "latex_svg": note_type.latex_svg,
+        "sort_field_ordinal": note_type.sort_field_ordinal,
         "fields": [
             {
                 "name": field.name,
                 "field_type": field.field_type,
                 "required": field.required,
                 "ordinal": field.ordinal,
+                "description": field.description,
+                "font_name": field.font_name,
+                "font_size": field.font_size,
+                "html_editor": field.html_editor,
+                "rtl": field.rtl,
+                "collapsed": field.collapsed,
+                "exclude_from_search": field.exclude_from_search,
             }
             for field in note_type.fields
         ],
@@ -344,6 +355,59 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
             for template in note_type.templates
         ],
     }
+
+
+def _insert_imported_note_type(
+    session: Session,
+    user_id: UserId,
+    data: Mapping[str, Any],
+) -> None:
+    """Recreate a custom note type carried by an export payload."""
+    note_type_id = _uuid(data["note_type_id"])
+    now = datetime.now(UTC)
+    session.execute(
+        insert(note_types).values(
+            note_type_id=note_type_id,
+            user_id=user_id,
+            key=data["key"],
+            name=data["name"],
+            schema_version=int(data.get("schema_version", 1)),
+            latex_header=data.get("latex_header"),
+            latex_footer=data.get("latex_footer"),
+            latex_svg=bool(data.get("latex_svg", False)),
+            sort_field_ordinal=int(data.get("sort_field_ordinal", 0)),
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    for field in data.get("fields", []):
+        session.execute(
+            insert(note_type_fields).values(
+                note_type_id=note_type_id,
+                ordinal=int(field["ordinal"]),
+                name=field["name"],
+                field_type=field["field_type"],
+                required=bool(field["required"]),
+                description=field.get("description"),
+                font_name=field.get("font_name"),
+                font_size=field.get("font_size"),
+                html_editor=bool(field.get("html_editor", False)),
+                rtl=bool(field.get("rtl", False)),
+                collapsed=bool(field.get("collapsed", False)),
+                exclude_from_search=bool(field.get("exclude_from_search", False)),
+            )
+        )
+    for template in data.get("templates", []):
+        session.execute(
+            insert(card_templates).values(
+                template_id=_uuid(template["template_id"]),
+                note_type_id=note_type_id,
+                key=template["key"],
+                name=template["name"],
+                ordinal=int(template["ordinal"]),
+                render=dict(template["render"]),
+            )
+        )
 
 
 def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
@@ -366,34 +430,9 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
     ).mappings().first()
     settings_value = settings_from_row(settings_row) if settings_row is not None else None
 
-    note_type_rows = session.execute(
-        select(note_types).order_by(note_types.c.key)
-    ).mappings().all()
-    field_rows = session.execute(
-        select(note_type_fields).order_by(
-            note_type_fields.c.note_type_id,
-            note_type_fields.c.ordinal,
-        )
-    ).mappings().all()
-    template_rows = session.execute(
-        select(card_templates).order_by(
-            card_templates.c.note_type_id,
-            card_templates.c.ordinal,
-        )
-    ).mappings().all()
-    fields_by_type: dict[UUID, list[dict[str, Any]]] = {}
-    for row in field_rows:
-        fields_by_type.setdefault(row["note_type_id"], []).append(dict(row))
-    templates_by_type: dict[UUID, list[dict[str, Any]]] = {}
-    for row in template_rows:
-        templates_by_type.setdefault(row["note_type_id"], []).append(dict(row))
     note_type_values = [
-        note_type_from_rows(
-            row,
-            fields_by_type.get(row["note_type_id"], []),
-            templates_by_type.get(row["note_type_id"], []),
-        )
-        for row in note_type_rows
+        note_type
+        for note_type in SqlNoteTypeRepository(session).list_for_user(user_id)
     ]
 
     deck_rows = session.execute(
@@ -701,6 +740,14 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
         for row in session.execute(select(note_types.c.key)).all()
     }
     counts: dict[str, int] = {}
+
+    # Built-in note types already exist; custom ones travel with the payload.
+    for data in payload.get("note_types", []):
+        key = data["key"]
+        if key in note_type_keys:
+            continue
+        _insert_imported_note_type(session, user_id, data)
+        note_type_keys.add(key)
 
     try:
         for data in payload.get("presets", []):

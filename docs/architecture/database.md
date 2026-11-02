@@ -115,14 +115,19 @@ version bump and migration.
 
 ## Slice 2 content tables
 
+The content vocabulary is fixed by ADR 0031: notes are divided by note types, each note
+type presents content through one or more templates, each template creates one card
+type, and each card is one repetition unit that owns its repetition data.
+
 Migration `0003_content` adds authored content and app-owned metadata. Built-in note
-types are seeded with stable IDs from `modules/content/note_types.py`; they are library
-rows, not per-user rows, so custom note types can be added later without a schema fork.
+types are seeded with stable IDs from `modules/content/note_types.py`. They are shared
+library rows; per-user renames and LaTeX options live in `note_type_user_prefs`, and
+custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Note types | `note_types`, `note_type_fields`, `card_templates` (render spec JSON). |
-| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides and hidden flag). |
+| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
@@ -134,14 +139,16 @@ rows, not per-user rows, so custom note types can be added later without a schem
 
 Rules enforced by the module:
 
-- Note creation generates every card its note type calls for (Basic 1, Basic+Reversed 2,
-  Cloze one per authored ordinal, Multiple Choice 1) and commits note, options, tags,
-  card definitions, FSRS cards, and default priorities in one transaction.
+- Note creation generates every card the note type's templates call for (template-driven
+  since ADR 0030: Basic 1, Basic (and reversed) 2, Basic (optional reversed) 1 or 2
+  depending on `add_reverse`, Cloze one per authored ordinal, Multiple Choice 1) and
+  commits note, options, tags, card definitions, FSRS cards, and default priorities in
+  one transaction.
 - Editing fields, options, or tags never changes FSRS memory state. A deck move updates
   each card's `preset_id` (scheduling configuration) but keeps due/stability/difficulty.
 - Editing cloze text reconciles cards by ordinal: retained ordinals keep their FSRS card,
   new ordinals get a new card, removed ordinals are soft-deleted.
-- Notes and card definitions use soft deletion (`deleted_at`). The FSRS card rows remain
+- Notes and their card bindings (`card_definitions`) use soft deletion (`deleted_at`). The FSRS card rows remain
   so review logs stay append-only; session composition filters through active card
   definitions in the session slice.
 - Retention resolution is card > nearest deck/subdeck override > preset
@@ -323,11 +330,16 @@ observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and 
 `0010_preset_options_and_suspensions` adds preset options and card suspensions and bumps to
 **10**. `0011_deck_priority_weight` adds the deck priority weight and bumps to **11**.
 `0012_card_actions` adds card flags and burials and bumps to **12**.
-`0013_retention_options` adds per-user retention choices and bumps to **13**. Each downgrade
+`0013_retention_options` adds per-user retention choices and bumps to **13**.
+`0014_note_type_management` adds note-type ownership, per-user overrides, the LaTeX
+options, and the two extra default note types, and bumps to **14**.
+`0015_field_customization` adds field metadata columns and the browser sort field, and
+bumps to **15**. `0016_template_editing` adds `card_templates.deleted_at` for removable
+card types and bumps to **16**. Each downgrade
 drops its tables/columns and restores the previous version. All revisions round-trip
 through `upgrade head → downgrade base → upgrade head` in tests and against the development
 library. The packaged desktop sidecar also migrates on startup and refuses a library newer
-than `EXPECTED_SCHEMA_VERSION` (currently 13); that constant must be bumped with each
+than `EXPECTED_SCHEMA_VERSION` (currently 16); that constant must be bumped with each
 schema version.
 
 ## PostgreSQL portability

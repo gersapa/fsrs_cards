@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 5 as const;
+export const LAYOUT_VERSION = 6 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 260;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
@@ -44,6 +44,7 @@ export const ACTIVITY_IDS = [
   "review",
   "statistics",
   "planner",
+  "noteTypes",
 ] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
 export type ActivityId = z.infer<typeof activitySchema>;
@@ -94,6 +95,10 @@ const transferPanelConfigSchema = z.strictObject({
 const deckSummaryPanelConfigSchema = z.strictObject({
   kind: z.literal("deck-summary").optional(),
   deckId: z.string().uuid().nullable().optional(),
+});
+
+const noteTypesPanelConfigSchema = z.strictObject({
+  kind: z.literal("note-types").optional(),
 });
 
 const deckOptionsPanelConfigSchema = z.strictObject({
@@ -166,6 +171,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("deck-options"),
     config: deckOptionsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("note-types"),
+    config: noteTypesPanelConfigSchema,
   }),
 ]);
 

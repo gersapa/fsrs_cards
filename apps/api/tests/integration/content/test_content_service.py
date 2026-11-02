@@ -71,9 +71,18 @@ def _basic(
     )
 
 
-def test_builtin_note_types_are_seeded(content: ContentService) -> None:
-    note_types = {note_type.key: note_type for note_type in content.list_note_types()}
-    assert set(note_types) == {"basic", "basic_reversed", "cloze", "multiple_choice"}
+def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) -> None:
+    note_types = {
+        note_type.key: note_type for note_type in content.list_note_types(user)
+    }
+    assert set(note_types) == {
+        "basic",
+        "basic_optional_reversed",
+        "basic_reversed",
+        "basic_type_in_answer",
+        "cloze",
+        "multiple_choice",
+    }
     assert len(note_types["basic"].templates) == 1
     assert len(note_types["basic_reversed"].templates) == 2
     assert len(note_types["cloze"].templates) == 1

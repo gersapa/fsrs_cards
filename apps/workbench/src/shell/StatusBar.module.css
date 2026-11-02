@@ -17,3 +17,11 @@
 .spacer {
   flex: 1;
 }
+
+.hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

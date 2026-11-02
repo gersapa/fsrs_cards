@@ -7,6 +7,7 @@ that represent them.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -43,16 +44,19 @@ from .errors import (
     DeckHasNotes,
     DeckNotFound,
     DuplicateName,
+    DuplicateNoteType,
     GroupNotFound,
     InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
+    InvalidNoteType,
     InvalidPriority,
     InvalidPriorityLabels,
     InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
+    NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
     WeightProfileNotFound,
@@ -75,6 +79,9 @@ from .models import (
     NoteOptionInput,
     NotePage,
     NoteType,
+    NoteTypeField,
+    NoteTypeFieldEdit,
+    NoteTypeTemplateEdit,
     NoteView,
     PresetOptimization,
     PresetOptimizationOutcome,
@@ -85,7 +92,11 @@ from .models import (
     UpdateNoteCommand,
     WeightProfile,
 )
-from .note_types import cloze_ordinals
+from .note_types import (
+    NOTE_TYPE_SCHEMA_VERSION,
+    cloze_ordinals,
+    custom_note_type_key,
+)
 from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
 from .rendering import build_card_content
 
@@ -175,9 +186,623 @@ class ContentService:
 
     # -- note types --------------------------------------------------------
 
-    def list_note_types(self) -> Sequence[NoteType]:
+    def list_note_types(self, user_id: UserId) -> Sequence[NoteType]:
         with self._uow() as uow:
-            return tuple(uow.note_types.list_all())
+            return tuple(uow.note_types.list_for_user(user_id))
+
+    def note_type_note_counts(self, user_id: UserId) -> Mapping[UUID, int]:
+        with self._uow() as uow:
+            return {
+                note_type.id: uow.note_types.count_notes(user_id, note_type.id)
+                for note_type in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+            }
+
+    def get_note_type(self, user_id: UserId, note_type_id: UUID) -> NoteType:
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            return note_type
+
+    def create_note_type(
+        self,
+        user_id: UserId,
+        name: str,
+        clone_from_key: str,
+    ) -> NoteType:
+        cleaned = self._clean_note_type_name(name)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            source = uow.note_types.get_by_key(user_id, clone_from_key)
+            if source is None:
+                raise NoteTypeNotFound(clone_from_key)
+            existing = {
+                note_type.name.casefold()
+                for note_type in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+            }
+            if cleaned.casefold() in existing:
+                raise DuplicateNoteType(cleaned)
+            clone = NoteType(
+                id=uuid4(),
+                user_id=user_id,
+                key=custom_note_type_key(cleaned, uuid4().hex[:8]),
+                name=cleaned,
+                schema_version=NOTE_TYPE_SCHEMA_VERSION,
+                fields=source.fields,
+                templates=tuple(
+                    CardTemplate(
+                        id=uuid4(),
+                        key=template.key,
+                        name=template.name,
+                        ordinal=template.ordinal,
+                        render=dict(template.render),
+                    )
+                    for template in source.templates
+                ),
+                latex_header=source.latex_header,
+                latex_footer=source.latex_footer,
+                latex_svg=source.latex_svg,
+            )
+            uow.note_types.add(clone, now=now)
+            uow.commit()
+            return clone
+
+    def rename_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        name: str,
+    ) -> NoteType:
+        cleaned = self._clean_note_type_name(name)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            existing = {
+                other.name.casefold()
+                for other in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+                if other.id != note_type_id
+            }
+            if cleaned.casefold() in existing:
+                raise DuplicateNoteType(cleaned)
+            renamed = replace(note_type, name=cleaned)
+            uow.note_types.save(user_id, renamed, now=now)
+            uow.commit()
+            return renamed
+
+    def update_note_type_options(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        latex_header: str | None,
+        latex_footer: str | None,
+        latex_svg: bool,
+    ) -> NoteType:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            updated = replace(
+                note_type,
+                latex_header=latex_header,
+                latex_footer=latex_footer,
+                latex_svg=latex_svg,
+            )
+            uow.note_types.save(user_id, updated, now=now)
+            uow.commit()
+            return updated
+
+    def delete_note_type(self, user_id: UserId, note_type_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            # Soft-deleted notes still reference the row, so deletion waits
+            # until every note of this type is gone (purge is deferred).
+            note_count = uow.note_types.count_notes(
+                user_id, note_type_id, include_deleted=True
+            )
+            if note_count:
+                raise NoteTypeInUse(note_type_id, note_count)
+            if note_type.is_builtin:
+                # Built-ins are shared rows; hiding removes them for this user
+                # so another profile cannot lose a default note type.
+                uow.note_types.hide(user_id, note_type_id, now=now)
+            else:
+                uow.note_types.delete(note_type_id)
+            uow.commit()
+
+    def update_note_type_fields(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        fields: Sequence[NoteTypeFieldEdit],
+        sort_field_index: int,
+    ) -> NoteType:
+        """Apply the Fields window's edits to one note type.
+
+        Built-in types are materialized as a user-owned copy on the first edit
+        (ADR 0032): the user's notes and card bindings move to the copy and the
+        shared built-in is hidden for this profile. Renames and deletions are
+        propagated to note field values and to template render documents.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            edits = self._validated_field_edits(note_type, fields)
+            if not 0 <= sort_field_index < len(edits):
+                raise InvalidNoteType("sort field index is out of range")
+
+            if note_type.is_builtin:
+                note_type = self._materialize_note_type(uow, user_id, note_type, now)
+
+            existing = {field.name: field for field in note_type.fields}
+            rename_map = {
+                edit.original_name: edit.name
+                for edit in edits
+                if edit.original_name is not None
+                and edit.original_name != edit.name
+            }
+            deleted = sorted(set(existing) - {edit.original_name for edit in edits})
+            added = [edit.name for edit in edits if edit.original_name is None]
+
+            new_fields = tuple(
+                NoteTypeField(
+                    name=edit.name,
+                    field_type=(
+                        existing[edit.original_name].field_type
+                        if edit.original_name is not None
+                        else "text"
+                    ),
+                    required=(
+                        existing[edit.original_name].required
+                        if edit.original_name is not None
+                        else False
+                    ),
+                    ordinal=index,
+                    description=(edit.description or None),
+                    font_name=(edit.font_name or None),
+                    font_size=edit.font_size,
+                    html_editor=edit.html_editor,
+                    rtl=edit.rtl,
+                    collapsed=edit.collapsed,
+                    exclude_from_search=edit.exclude_from_search,
+                )
+                for index, edit in enumerate(edits)
+            )
+
+            new_templates = tuple(
+                CardTemplate(
+                    id=template.id,
+                    key=template.key,
+                    name=template.name,
+                    ordinal=template.ordinal,
+                    render=self._rewrite_render(
+                        template.render,
+                        rename_map=rename_map,
+                        deleted=deleted,
+                    ),
+                )
+                for template in note_type.templates
+            )
+
+            self._migrate_note_fields(
+                uow, user_id, note_type.id, rename_map, deleted, added, now
+            )
+            updated = replace(
+                note_type,
+                fields=new_fields,
+                templates=new_templates,
+                sort_field_ordinal=sort_field_index,
+            )
+            uow.note_types.replace_fields(note_type.id, new_fields)
+            for template, original in zip(new_templates, note_type.templates, strict=True):
+                if dict(template.render) != dict(original.render):
+                    uow.note_types.update_template(template.id, render=template.render)
+            uow.note_types.save(user_id, updated, now=now)
+            uow.commit()
+            return updated
+
+    _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
+    _FIELD_NAME_STRIP = str.maketrans({"{": None, "}": None, ":": None, '"': None})
+
+    @classmethod
+    def _validated_field_edits(
+        cls,
+        note_type: NoteType,
+        fields: Sequence[NoteTypeFieldEdit],
+    ) -> tuple[NoteTypeFieldEdit, ...]:
+        if not fields:
+            raise InvalidNoteType("a note type needs at least one field")
+        if len(fields) > 100:
+            raise InvalidNoteType("a note type can have at most 100 fields")
+        existing = {field.name for field in note_type.fields}
+        seen_originals: set[str] = set()
+        seen_names: set[str] = set()
+        cleaned: list[NoteTypeFieldEdit] = []
+        for edit in fields:
+            name = (
+                edit.name.strip()
+                .lstrip("#/^")
+                .translate(cls._FIELD_NAME_STRIP)
+                .strip()
+            )
+            if not name:
+                raise InvalidNoteType("field name must not be empty")
+            if len(name) > 50:
+                raise InvalidNoteType("field name must be at most 50 characters")
+            key = name.casefold()
+            if key in seen_names:
+                raise InvalidNoteType(f"duplicate field name {name!r}")
+            seen_names.add(key)
+            if edit.original_name is not None:
+                if edit.original_name not in existing:
+                    raise InvalidNoteType(f"unknown field {edit.original_name!r}")
+                if edit.original_name in seen_originals:
+                    raise InvalidNoteType(
+                        f"field {edit.original_name!r} appears twice"
+                    )
+                seen_originals.add(edit.original_name)
+            cleaned.append(replace(edit, name=name))
+        # A field that is absent from the submitted list is deleted; the
+        # Fields window always sends the complete list.
+        return tuple(cleaned)
+
+    @classmethod
+    def _rewrite_render(
+        cls,
+        render: Mapping[str, Any],
+        *,
+        rename_map: Mapping[str, str],
+        deleted: Sequence[str],
+    ) -> Mapping[str, Any]:
+        removed = set(deleted)
+
+        def replace_token(match: re.Match[str]) -> str:
+            token = match.group(1)
+            if token in removed:
+                return ""
+            return "{{" + rename_map.get(token, token) + "}}"
+
+        rewritten: dict[str, Any] = dict(render)
+        for key in ("question", "answer"):
+            value = rewritten.get(key)
+            if isinstance(value, str):
+                rewritten[key] = cls._FIELD_TOKEN.sub(replace_token, value)
+        cloze_field = rewritten.get("field")
+        if isinstance(cloze_field, str):
+            if cloze_field in removed:
+                raise InvalidNoteType(
+                    f"the cloze field {cloze_field!r} cannot be deleted"
+                )
+            rewritten["field"] = rename_map.get(cloze_field, cloze_field)
+        elif rewritten.get("kind") == "cloze":
+            # Older rows predate the explicit cloze field.
+            if "text" in removed:
+                raise InvalidNoteType("the cloze field 'text' cannot be deleted")
+            rewritten["field"] = rename_map.get("text", "text")
+        required = rewritten.get("requires_field")
+        if isinstance(required, str):
+            if required in removed:
+                rewritten.pop("requires_field")
+            else:
+                rewritten["requires_field"] = rename_map.get(required, required)
+        return rewritten
+
+    def _migrate_note_fields(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type_id: UUID,
+        rename_map: Mapping[str, str],
+        deleted: Sequence[str],
+        added: Sequence[str],
+        now: datetime,
+    ) -> None:
+        if not rename_map and not deleted and not added:
+            return
+        removed = set(deleted)
+        for note in uow.notes.list_for_note_type(user_id, note_type_id):
+            values = dict(note.fields)
+            changed = False
+            for old_name, new_name in rename_map.items():
+                if old_name in values:
+                    values[new_name] = values.pop(old_name)
+                    changed = True
+            for name in removed:
+                if name in values:
+                    values.pop(name)
+                    changed = True
+            for name in added:
+                if name not in values:
+                    values[name] = ""
+                    changed = True
+            if changed:
+                uow.notes.save(
+                    user_id,
+                    replace(note, fields=values, updated_at=now),
+                )
+
+    def update_note_type_templates(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        templates: Sequence[NoteTypeTemplateEdit],
+    ) -> NoteType:
+        """Apply the Cards window's edits to one note type (Anki-style).
+
+        Adding a template creates a card for every existing note whose fields
+        satisfy it; removing one soft-deletes that card type's cards; renaming
+        and reordering touch no cards. Built-in types materialize first
+        (ADR 0032). Cloze note types keep their single template.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            edits = self._validated_template_edits(note_type, templates)
+
+            if note_type.is_builtin:
+                note_type = self._materialize_note_type(uow, user_id, note_type, now)
+
+            existing = {template.key: template for template in note_type.templates}
+            kept_keys = {edit.original_key for edit in edits if edit.original_key}
+
+            new_templates: list[CardTemplate] = []
+            added: list[CardTemplate] = []
+            for index, edit in enumerate(edits):
+                if edit.original_key is not None:
+                    source = existing[edit.original_key]
+                    new_templates.append(
+                        replace(
+                            source,
+                            name=edit.name,
+                            ordinal=index,
+                            render=self._template_render(
+                                edit, source.render, note_type.kind
+                            ),
+                        )
+                    )
+                else:
+                    template = CardTemplate(
+                        id=uuid4(),
+                        key=custom_note_type_key(edit.name, uuid4().hex[:8]),
+                        name=edit.name,
+                        ordinal=index,
+                        render=self._template_render(
+                            edit, {"kind": note_type.kind}, note_type.kind
+                        ),
+                    )
+                    new_templates.append(template)
+                    added.append(template)
+
+            for key, template in existing.items():
+                if key in kept_keys:
+                    continue
+                uow.card_definitions.soft_delete_for_template(
+                    user_id, template.id, now=now
+                )
+                uow.note_types.soft_delete_template(template.id, now=now)
+
+            for template, edit in zip(new_templates, edits, strict=True):
+                if edit.original_key is not None:
+                    uow.note_types.update_template(
+                        template.id,
+                        name=template.name,
+                        render=template.render,
+                    )
+                else:
+                    uow.note_types.add_template(
+                        note_type.id, template, ordinal=100_000 + template.ordinal
+                    )
+            uow.note_types.reorder_templates(
+                note_type.id, [template.id for template in new_templates]
+            )
+
+            self._generate_cards_for_new_templates(
+                uow, user_id, note_type, added, now
+            )
+
+            uow.commit()
+            return replace(note_type, templates=tuple(new_templates))
+
+    def _generate_cards_for_new_templates(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type: NoteType,
+        added: Sequence[CardTemplate],
+        now: datetime,
+    ) -> None:
+        if not added:
+            return
+        decks: dict[UUID, Any] = {}
+        for template in added:
+            if template.render.get("kind") == "cloze":
+                continue
+            requires = template.render.get("requires_field")
+            for note in uow.notes.list_for_note_type(user_id, note_type.id):
+                if note.deleted_at is not None:
+                    continue
+                if isinstance(requires, str) and not note.fields.get(
+                    requires, ""
+                ).strip():
+                    continue
+                deck = decks.get(note.deck_id)
+                if deck is None:
+                    deck = uow.decks.get(user_id, note.deck_id)
+                    if deck is None:
+                        continue
+                    decks[note.deck_id] = deck
+                active = uow.card_definitions.list_active_for_note(user_id, note.id)
+                if any(
+                    definition.template_id == template.id for definition in active
+                ):
+                    continue
+                self._create_generated_card(
+                    uow,
+                    user_id,
+                    note.id,
+                    template,
+                    0,
+                    deck.preset_id,
+                    now,
+                    3,
+                )
+
+    _TEMPLATE_NAME_STRIP = str.maketrans({'"': None})
+
+    @classmethod
+    def _validated_template_edits(
+        cls,
+        note_type: NoteType,
+        templates: Sequence[NoteTypeTemplateEdit],
+    ) -> tuple[NoteTypeTemplateEdit, ...]:
+        if not templates:
+            raise InvalidNoteType("a note type needs at least one card type")
+        if len(templates) > 50:
+            raise InvalidNoteType("a note type can have at most 50 card types")
+        existing = {template.key for template in note_type.templates}
+        field_names = {field.name for field in note_type.fields}
+        seen_originals: list[str] = []
+        seen_names: set[str] = set()
+        cleaned: list[NoteTypeTemplateEdit] = []
+        for edit in templates:
+            name = edit.name.replace('"', "").strip()
+            if not name:
+                raise InvalidNoteType("card type name must not be empty")
+            if len(name) > 100:
+                raise InvalidNoteType("card type name must be at most 100 characters")
+            key = name.casefold()
+            if key in seen_names:
+                raise InvalidNoteType(f"duplicate card type name {name!r}")
+            seen_names.add(key)
+            if edit.original_key is not None:
+                if edit.original_key not in existing:
+                    raise InvalidNoteType(
+                        f"unknown card type {edit.original_key!r}"
+                    )
+                seen_originals.append(edit.original_key)
+            requires = edit.requires_field
+            if requires is not None and requires not in field_names:
+                raise InvalidNoteType(f"unknown field {requires!r}")
+            answer_mode = edit.answer_mode
+            if answer_mode not in (None, "typed"):
+                raise InvalidNoteType("unsupported answer mode")
+            if note_type.kind != "cloze":
+                for source in (edit.question, edit.answer):
+                    if source is None:
+                        continue
+                    for token in cls._FIELD_TOKEN.findall(source):
+                        if token not in field_names:
+                            raise InvalidNoteType(
+                                f"template references unknown field {token!r}"
+                            )
+                if not (edit.question or "").strip():
+                    raise InvalidNoteType("the front template must not be empty")
+                if answer_mode == "typed" and note_type.kind != "basic":
+                    raise InvalidNoteType(
+                        "typed answers are only available for basic card types"
+                    )
+            cleaned.append(replace(edit, name=name))
+
+        if note_type.kind == "cloze":
+            if len(cleaned) != 1 or not seen_originals:
+                raise InvalidNoteType(
+                    "cloze note types have exactly one, non-removable card type"
+                )
+            return tuple(cleaned)
+        # A template absent from the submitted list is removed; the Cards
+        # window always sends the complete list.
+        return tuple(cleaned)
+
+    @classmethod
+    def _template_render(
+        cls,
+        edit: NoteTypeTemplateEdit,
+        base_render: Mapping[str, Any],
+        note_type_kind: str,
+    ) -> Mapping[str, Any]:
+        kind = str(base_render.get("kind", note_type_kind))
+        if kind == "cloze":
+            return dict(base_render)
+        render: dict[str, Any] = {"kind": kind}
+        if edit.question is not None:
+            render["question"] = edit.question
+        elif "question" in base_render:
+            render["question"] = base_render["question"]
+        if edit.answer is not None:
+            render["answer"] = edit.answer
+        elif "answer" in base_render:
+            render["answer"] = base_render["answer"]
+        elif kind == "multiple_choice":
+            render["answer"] = ""
+        if edit.requires_field:
+            render["requires_field"] = edit.requires_field
+        if kind == "basic" and edit.answer_mode:
+            render["answer_mode"] = edit.answer_mode
+        return render
+
+    def _materialize_note_type(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type: NoteType,
+        now: datetime,
+    ) -> NoteType:
+        """Copy a shared built-in into a user-owned note type (ADR 0032)."""
+        clone = NoteType(
+            id=uuid4(),
+            user_id=user_id,
+            key=custom_note_type_key(note_type.name, uuid4().hex[:8]),
+            name=note_type.name,
+            schema_version=note_type.schema_version,
+            fields=note_type.fields,
+            templates=tuple(
+                CardTemplate(
+                    id=uuid4(),
+                    key=template.key,
+                    name=template.name,
+                    ordinal=template.ordinal,
+                    render=dict(template.render),
+                )
+                for template in note_type.templates
+            ),
+            latex_header=note_type.latex_header,
+            latex_footer=note_type.latex_footer,
+            latex_svg=note_type.latex_svg,
+            sort_field_ordinal=note_type.sort_field_ordinal,
+        )
+        uow.note_types.add(clone, now=now)
+        uow.notes.reassign_note_type(user_id, note_type.id, clone.id)
+        for original, copied in zip(note_type.templates, clone.templates, strict=True):
+            uow.card_definitions.reassign_template(user_id, original.id, copied.id)
+        uow.note_types.hide(user_id, note_type.id, now=now)
+        return clone
+
+    @staticmethod
+    def _clean_note_type_name(name: str) -> str:
+        cleaned = name.strip()
+        if not cleaned:
+            raise InvalidNoteType("note type name must not be empty")
+        if len(cleaned) > 100:
+            raise InvalidNoteType("note type name must be at most 100 characters")
+        return cleaned
 
     # -- decks -------------------------------------------------------------
 
@@ -408,20 +1033,32 @@ class ContentService:
         note_type: NoteType,
         fields: Mapping[str, str],
     ) -> tuple[tuple[str, int], ...]:
-        if note_type.key == "basic":
-            return (("basic_forward", 0),)
-        if note_type.key == "basic_reversed":
-            return (("basic_forward", 0), ("basic_reverse", 0))
-        if note_type.key == "cloze":
-            ordinals = cloze_ordinals(fields.get("text", ""))
-            if not ordinals:
-                raise InvalidNote(
-                    "cloze text must contain at least one {{cN::...}} deletion"
-                )
-            return tuple(("cloze", ordinal) for ordinal in ordinals)
-        if note_type.key == "multiple_choice":
-            return (("mc_single", 0),)
-        raise InvalidNote(f"unsupported note type: {note_type.key}")
+        """One (template key, ordinal) per card the note type calls for.
+
+        Templates drive generation so cloned and custom note types behave like
+        the built-ins: a cloze template yields one card per ordinal, a template
+        with ``requires_field`` is skipped while that field is blank, and every
+        other template yields one card.
+        """
+        specs: list[tuple[str, int]] = []
+        for template in note_type.templates:
+            kind = str(template.render.get("kind", "basic"))
+            if kind == "cloze":
+                cloze_field = str(template.render.get("field", "text"))
+                ordinals = cloze_ordinals(fields.get(cloze_field, ""))
+                if not ordinals:
+                    raise InvalidNote(
+                        "cloze text must contain at least one {{cN::...}} deletion"
+                    )
+                specs.extend((template.key, ordinal) for ordinal in ordinals)
+                continue
+            requires = template.render.get("requires_field")
+            if isinstance(requires, str) and not fields.get(requires, "").strip():
+                continue
+            specs.append((template.key, 0))
+        if not specs:
+            raise InvalidNote("the note does not generate any card yet")
+        return tuple(specs)
 
     def _validated_options(
         self,
@@ -493,13 +1130,13 @@ class ContentService:
         _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
-            note_type = uow.note_types.get_by_key(command.note_type_key)
+            note_type = uow.note_types.get_by_key(user_id, command.note_type_key)
             if note_type is None:
                 raise NoteTypeNotFound(command.note_type_key)
             deck = self._require_deck(uow, user_id, command.deck_id)
             values = self._validate_fields(note_type, command.fields)
             options: tuple[NoteOptionInput, ...] = ()
-            if note_type.key == "multiple_choice":
+            if note_type.supports_options:
                 options = self._validated_options(command.options)
                 if any(option.option_id is not None for option in options):
                     raise InvalidNote("new options must not carry ids")
@@ -527,7 +1164,7 @@ class ContentService:
                 [tag_id for _name, tag_id in tag_pairs],
             )
 
-            if note_type.key == "multiple_choice":
+            if note_type.supports_options:
                 for position, option in enumerate(options):
                     uow.options.add(
                         user_id,
@@ -687,6 +1324,85 @@ class ContentService:
                     replace(definition, deleted_at=now, updated_at=now),
                 )
 
+    def _converted_fields(
+        self,
+        target: NoteType,
+        existing: Mapping[str, str],
+        provided: Mapping[str, str] | None,
+    ) -> dict[str, str]:
+        """Map a note's values onto another note type by field name.
+
+        Anki's Change Note Type dialog maps fields explicitly; v1 maps fields
+        with the same name and leaves the rest empty so the note opens ready to
+        edit. Unknown supplied fields are rejected.
+        """
+        if provided is not None:
+            unknown = sorted(set(provided) - set(target.field_names))
+            if unknown:
+                raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
+        values: dict[str, str] = {}
+        for name in target.field_names:
+            if provided is not None and name in provided:
+                values[name] = provided[name]
+            else:
+                values[name] = existing.get(name, "")
+        return values
+
+    def _convert_note_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        target: NoteType,
+        values: Mapping[str, str],
+        *,
+        preset_id: UUID,
+        now: datetime,
+        command: UpdateNoteCommand,
+    ) -> None:
+        """Replace a note's cards after a note-type change.
+
+        Old card bindings are soft-deleted so review history stays append-only;
+        new cards start fresh from the target templates (Anki's Change Note Type
+        also creates new cards).
+        """
+        definitions = list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        priority = command.priority
+        if priority is None:
+            first = definitions[0] if definitions else None
+            priority = (
+                uow.priorities.get(user_id, first.fsrs_card_id) if first else 3
+            )
+        retention = command.retention_override if command.change_retention else None
+        if not command.change_retention:
+            overrides = {
+                card.retention_override
+                for card in (
+                    uow.cards.get(user_id, definition.fsrs_card_id)
+                    for definition in definitions
+                )
+                if card is not None
+            }
+            if len(overrides) == 1:
+                retention = next(iter(overrides))
+        specs = self._generation_specs(target, values)
+        for definition in definitions:
+            uow.card_definitions.save(
+                user_id, replace(definition, deleted_at=now, updated_at=now)
+            )
+        for template_key, ordinal in specs:
+            self._create_generated_card(
+                uow,
+                user_id,
+                note.id,
+                target.template(template_key),
+                ordinal,
+                preset_id,
+                now,
+                priority,
+                retention,
+            )
+
     def update_note(
         self,
         user_id: UserId,
@@ -698,15 +1414,33 @@ class ContentService:
             note = uow.notes.get(user_id, note_id)
             if note is None:
                 raise NoteNotFound(note_id)
-            note_type = uow.note_types.get_by_key(note.note_type_key)
+            note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
             if note_type is None:
                 raise NoteTypeNotFound(note.note_type_key)
 
-            values = (
-                self._validate_fields(note_type, command.fields)
-                if command.fields is not None
-                else dict(note.fields)
-            )
+            target_type = note_type
+            if (
+                command.note_type_key is not None
+                and command.note_type_key != note.note_type_key
+            ):
+                candidate = uow.note_types.get_by_key(
+                    user_id, command.note_type_key
+                )
+                if candidate is None:
+                    raise NoteTypeNotFound(command.note_type_key)
+                target_type = candidate
+            type_changed = target_type.id != note_type.id
+
+            if type_changed:
+                values = self._converted_fields(
+                    target_type, note.fields, command.fields
+                )
+            else:
+                values = (
+                    self._validate_fields(note_type, command.fields)
+                    if command.fields is not None
+                    else dict(note.fields)
+                )
 
             new_preset_id: UUID | None = None
             deck_id = note.deck_id
@@ -720,7 +1454,7 @@ class ContentService:
             )
 
             if command.options is not None:
-                if note_type.key != "multiple_choice":
+                if not target_type.supports_options:
                     raise InvalidNote("only multiple-choice notes carry options")
                 self._replace_options(uow, user_id, note_id, command.options, now)
 
@@ -737,19 +1471,31 @@ class ContentService:
             if command.change_retention:
                 _validate_retention_override(command.retention_override)
 
-            specs = self._generation_specs(note_type, values)
-            self._sync_cards(
-                uow,
-                user_id,
-                note,
-                note_type,
-                specs,
-                preset_id=target_preset_id,
-                now=now,
-                priority=command.priority,
-                retention_override=command.retention_override,
-                apply_retention=command.change_retention,
-            )
+            if type_changed:
+                self._convert_note_cards(
+                    uow,
+                    user_id,
+                    note,
+                    target_type,
+                    values,
+                    preset_id=target_preset_id,
+                    now=now,
+                    command=command,
+                )
+            else:
+                specs = self._generation_specs(note_type, values)
+                self._sync_cards(
+                    uow,
+                    user_id,
+                    note,
+                    note_type,
+                    specs,
+                    preset_id=target_preset_id,
+                    now=now,
+                    priority=command.priority,
+                    retention_override=command.retention_override,
+                    apply_retention=command.change_retention,
+                )
 
             if command.priority is not None:
                 for definition in uow.card_definitions.list_active_for_note(
@@ -765,6 +1511,8 @@ class ContentService:
 
             updated = replace(
                 note,
+                note_type_id=target_type.id,
+                note_type_key=target_type.key,
                 deck_id=deck_id,
                 fields=values,
                 updated_at=now,
@@ -1163,7 +1911,10 @@ class ContentService:
             )
             if not definitions:
                 return {}
-            note_types = {note_type.id: note_type for note_type in uow.note_types.list_all()}
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(user_id)
+            }
             notes: dict[UUID, Note] = {}
             contents: dict[CardId, CardContent] = {}
             for definition in definitions:
@@ -1179,7 +1930,7 @@ class ContentService:
                 template = note_type.template(definition.template_key)
                 options = (
                     uow.options.list_for_note(user_id, note.id)
-                    if note_type.key == "multiple_choice"
+                    if note_type.supports_options
                     else ()
                 )
                 contents[definition.fsrs_card_id] = build_card_content(

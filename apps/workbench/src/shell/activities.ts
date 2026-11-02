@@ -8,6 +8,7 @@ export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
   review: "review",
   statistics: "statistics",
   planner: "planner",
+  noteTypes: "note-types",
 };
 
 /** Headings used by the contextual sidebar. */
@@ -18,4 +19,5 @@ export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   review: "Review",
   statistics: "Statistics",
   planner: "Planner",
+  noteTypes: "Note types",
 };

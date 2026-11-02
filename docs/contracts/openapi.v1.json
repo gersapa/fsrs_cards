@@ -1761,11 +1761,162 @@
         "title": "NoteTagsOut",
         "type": "object"
       },
+      "NoteTypeCreateSchema": {
+        "properties": {
+          "clone_from": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Clone From",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "clone_from"
+        ],
+        "title": "NoteTypeCreateSchema",
+        "type": "object"
+      },
+      "NoteTypeFieldEditSchema": {
+        "properties": {
+          "collapsed": {
+            "default": false,
+            "title": "Collapsed",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "exclude_from_search": {
+            "default": false,
+            "title": "Exclude From Search",
+            "type": "boolean"
+          },
+          "font_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Name"
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "maximum": 72.0,
+                "minimum": 6.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Size"
+          },
+          "html_editor": {
+            "default": false,
+            "title": "Html Editor",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "original_name": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
+          },
+          "rtl": {
+            "default": false,
+            "title": "Rtl",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NoteTypeFieldEditSchema",
+        "type": "object"
+      },
       "NoteTypeFieldOut": {
         "properties": {
+          "collapsed": {
+            "title": "Collapsed",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "exclude_from_search": {
+            "title": "Exclude From Search",
+            "type": "boolean"
+          },
           "field_type": {
             "title": "Field Type",
             "type": "string"
+          },
+          "font_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Name"
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Size"
+          },
+          "html_editor": {
+            "title": "Html Editor",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -1778,15 +1929,88 @@
           "required": {
             "title": "Required",
             "type": "boolean"
+          },
+          "rtl": {
+            "title": "Rtl",
+            "type": "boolean"
+          },
+          "sort_field": {
+            "title": "Sort Field",
+            "type": "boolean"
           }
         },
         "required": [
           "name",
           "field_type",
           "required",
-          "ordinal"
+          "ordinal",
+          "description",
+          "font_name",
+          "font_size",
+          "html_editor",
+          "rtl",
+          "collapsed",
+          "exclude_from_search",
+          "sort_field"
         ],
         "title": "NoteTypeFieldOut",
+        "type": "object"
+      },
+      "NoteTypeFieldsUpdateSchema": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeFieldEditSchema"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "sort_field_index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sort Field Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "NoteTypeFieldsUpdateSchema",
+        "type": "object"
+      },
+      "NoteTypeOptionsUpdateSchema": {
+        "properties": {
+          "latex_footer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Footer"
+          },
+          "latex_header": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Header"
+          },
+          "latex_svg": {
+            "default": false,
+            "title": "Latex Svg",
+            "type": "boolean"
+          }
+        },
+        "title": "NoteTypeOptionsUpdateSchema",
         "type": "object"
       },
       "NoteTypeOut": {
@@ -1798,13 +2022,51 @@
             "title": "Fields",
             "type": "array"
           },
+          "is_builtin": {
+            "title": "Is Builtin",
+            "type": "boolean"
+          },
           "key": {
             "title": "Key",
             "type": "string"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "latex_footer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Footer"
+          },
+          "latex_header": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Header"
+          },
+          "latex_svg": {
+            "title": "Latex Svg",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
           },
           "note_type_id": {
             "format": "uuid",
@@ -1823,10 +2085,124 @@
           "note_type_id",
           "key",
           "name",
+          "kind",
+          "is_builtin",
+          "note_count",
+          "latex_header",
+          "latex_footer",
+          "latex_svg",
           "fields",
           "templates"
         ],
         "title": "NoteTypeOut",
+        "type": "object"
+      },
+      "NoteTypeTemplateEditSchema": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "answer_mode": {
+            "anyOf": [
+              {
+                "const": "typed",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Mode"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "original_key": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Key"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "requires_field": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Field"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NoteTypeTemplateEditSchema",
+        "type": "object"
+      },
+      "NoteTypeTemplatesUpdateSchema": {
+        "properties": {
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeTemplateEditSchema"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates"
+        ],
+        "title": "NoteTypeTemplatesUpdateSchema",
+        "type": "object"
+      },
+      "NoteTypeUpdateSchema": {
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NoteTypeUpdateSchema",
         "type": "object"
       },
       "NoteUpdateSchema": {
@@ -1856,6 +2232,19 @@
               }
             ],
             "title": "Fields"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
           },
           "options": {
             "anyOf": [
@@ -4003,9 +4392,25 @@
             "title": "Answer",
             "type": "string"
           },
+          "answer_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Mode"
+          },
           "card_definition_id": {
             "format": "uuid",
             "title": "Card Definition Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "basic",
+            "title": "Kind",
             "type": "string"
           },
           "note_id": {
@@ -6782,7 +7187,327 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "summary": "List Note Types",
+        "tags": [
+          "content"
+        ]
+      },
+      "post": {
+        "operationId": "create_note_type_v1_note_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Note Type",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/note-types/{note_type_id}": {
+      "delete": {
+        "operationId": "delete_note_type_v1_note_types__note_type_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Note Type",
+        "tags": [
+          "content"
+        ]
+      },
+      "patch": {
+        "operationId": "rename_note_type_v1_note_types__note_type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Rename Note Type",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/note-types/{note_type_id}/fields": {
+      "put": {
+        "operationId": "update_note_type_fields_v1_note_types__note_type_id__fields_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeFieldsUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Note Type Fields",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/note-types/{note_type_id}/options": {
+      "put": {
+        "operationId": "update_note_type_options_v1_note_types__note_type_id__options_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeOptionsUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Note Type Options",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/note-types/{note_type_id}/templates": {
+      "put": {
+        "operationId": "update_note_type_templates_v1_note_types__note_type_id__templates_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeTemplatesUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Note Type Templates",
         "tags": [
           "content"
         ]

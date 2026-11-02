@@ -37,6 +37,7 @@ export function defaultLayout(): Layout {
  *   v2 → v3 adds the secondary sidebar state and width
  *   v3 → v4 adds the deck column visibility preference
  *   v4 → v5 adds the optional note target to a Notes panel
+ *   v5 → v6 adds the Note Types activity and panel type
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -93,6 +94,10 @@ export function migrateLayout(raw: unknown): Layout | null {
   }
 
   if (candidate.version === 4) {
+    candidate = { ...candidate, version: 5 };
+  }
+
+  if (candidate.version === 5) {
     candidate = { ...candidate, version: LAYOUT_VERSION };
   }
 

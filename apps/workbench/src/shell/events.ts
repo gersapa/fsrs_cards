@@ -16,6 +16,8 @@ export interface WorkbenchEventMap {
   "deck.optionsRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
   "review.requested": Record<string, never>;
+  // One-line contextual help shown in the status bar; null clears it.
+  "status.hint": { text: string | null };
 }
 
 type AnyHandler = (payload: unknown) => void;

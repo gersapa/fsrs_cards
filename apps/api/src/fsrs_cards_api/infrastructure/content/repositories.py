@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -27,6 +27,7 @@ from fsrs_cards_api.modules.content.errors import (
 )
 from fsrs_cards_api.modules.content.models import (
     CardDefinition,
+    CardTemplate,
     Deck,
     Group,
     Note,
@@ -69,6 +70,7 @@ from .models import (
     note_options,
     note_tags,
     note_type_fields,
+    note_type_prefs,
     note_types,
     notes,
     preset_optimizations,
@@ -88,24 +90,70 @@ def _raise_storage_error(exc: IntegrityError) -> None:
 
 
 class SqlNoteTypeRepository:
+    """Built-in (shared) and custom (user-owned) note types.
+
+    Built-in rows live once; each user's rename, LaTeX options, and hidden flag
+    come from ``note_type_user_prefs``. Custom rows belong to one user.
+    """
+
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def _assemble(self) -> Sequence[NoteType]:
-        base_rows = self._session.execute(
-            select(note_types).order_by(note_types.c.key)
-        ).mappings().all()
-        field_rows = self._session.execute(
-            select(note_type_fields).order_by(
-                note_type_fields.c.note_type_id,
-                note_type_fields.c.ordinal,
+    def _visible_rows(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> list[dict[str, Any]]:
+        pref = note_type_prefs.alias("pref")
+        query = (
+            select(
+                note_types.c.note_type_id,
+                note_types.c.user_id,
+                note_types.c.key,
+                func.coalesce(pref.c.name, note_types.c.name).label("name"),
+                note_types.c.schema_version,
+                func.coalesce(pref.c.latex_header, note_types.c.latex_header).label(
+                    "latex_header"
+                ),
+                func.coalesce(pref.c.latex_footer, note_types.c.latex_footer).label(
+                    "latex_footer"
+                ),
+                func.coalesce(pref.c.latex_svg, note_types.c.latex_svg).label(
+                    "latex_svg"
+                ),
+                note_types.c.sort_field_ordinal,
             )
+            .outerjoin(
+                pref,
+                and_(
+                    pref.c.note_type_id == note_types.c.note_type_id,
+                    pref.c.user_id == user_id,
+                ),
+            )
+            .where(or_(note_types.c.user_id.is_(None), note_types.c.user_id == user_id))
+            .order_by(note_types.c.name, note_types.c.key)
+        )
+        if not include_hidden:
+            query = query.where(or_(pref.c.hidden.is_(None), pref.c.hidden.is_(False)))
+        return [dict(row) for row in self._session.execute(query).mappings().all()]
+
+    def _assemble(self, rows: Sequence[Any]) -> tuple[NoteType, ...]:
+        if not rows:
+            return ()
+        ids = [row["note_type_id"] for row in rows]
+        field_rows = self._session.execute(
+            select(note_type_fields)
+            .where(note_type_fields.c.note_type_id.in_(ids))
+            .order_by(note_type_fields.c.note_type_id, note_type_fields.c.ordinal)
         ).mappings().all()
         template_rows = self._session.execute(
-            select(card_templates).order_by(
-                card_templates.c.note_type_id,
-                card_templates.c.ordinal,
+            select(card_templates)
+            .where(
+                card_templates.c.note_type_id.in_(ids),
+                card_templates.c.deleted_at.is_(None),
             )
+            .order_by(card_templates.c.note_type_id, card_templates.c.ordinal)
         ).mappings().all()
         fields_by_type: dict[UUID, list[dict[str, object]]] = {}
         for row in field_rows:
@@ -119,17 +167,286 @@ class SqlNoteTypeRepository:
                 fields_by_type.get(row["note_type_id"], []),
                 templates_by_type.get(row["note_type_id"], []),
             )
-            for row in base_rows
+            for row in rows
         )
 
-    def list_all(self) -> Sequence[NoteType]:
-        return self._assemble()
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> Sequence[NoteType]:
+        return self._assemble(
+            self._visible_rows(user_id, include_hidden=include_hidden)
+        )
 
-    def get_by_key(self, key: str) -> NoteType | None:
-        for note_type in self._assemble():
-            if note_type.key == key:
-                return note_type
-        return None
+    def get(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None:
+        rows = [
+            row
+            for row in self._visible_rows(user_id, include_hidden=include_hidden)
+            if row["note_type_id"] == note_type_id
+        ]
+        assembled = self._assemble(rows)
+        return assembled[0] if assembled else None
+
+    def get_by_key(
+        self,
+        user_id: UserId,
+        key: str,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None:
+        rows = [
+            row
+            for row in self._visible_rows(user_id, include_hidden=include_hidden)
+            if row["key"] == key
+        ]
+        assembled = self._assemble(rows)
+        return assembled[0] if assembled else None
+
+    def count_notes(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> int:
+        query = (
+            select(func.count())
+            .select_from(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == note_type_id,
+            )
+        )
+        if not include_deleted:
+            query = query.where(notes.c.deleted_at.is_(None))
+        return int(self._session.execute(query).scalar_one())
+
+    def add(self, note_type: NoteType, *, now: datetime) -> None:
+        self._session.execute(
+            insert(note_types).values(
+                note_type_id=note_type.id,
+                user_id=note_type.user_id,
+                key=note_type.key,
+                name=note_type.name,
+                schema_version=note_type.schema_version,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+                sort_field_ordinal=note_type.sort_field_ordinal,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        for field in note_type.fields:
+            self._session.execute(
+                insert(note_type_fields).values(
+                    note_type_id=note_type.id,
+                    ordinal=field.ordinal,
+                    name=field.name,
+                    field_type=field.field_type,
+                    required=field.required,
+                    description=field.description,
+                    font_name=field.font_name,
+                    font_size=field.font_size,
+                    html_editor=field.html_editor,
+                    rtl=field.rtl,
+                    collapsed=field.collapsed,
+                    exclude_from_search=field.exclude_from_search,
+                )
+            )
+        for template in note_type.templates:
+            self._session.execute(
+                insert(card_templates).values(
+                    template_id=template.id,
+                    note_type_id=note_type.id,
+                    key=template.key,
+                    name=template.name,
+                    ordinal=template.ordinal,
+                    render=dict(template.render),
+                )
+            )
+
+    def save(
+        self,
+        user_id: UserId,
+        note_type: NoteType,
+        *,
+        now: datetime,
+    ) -> None:
+        if note_type.user_id is None:
+            self._save_prefs(
+                user_id,
+                note_type.id,
+                now=now,
+                name=note_type.name,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+            )
+            return
+        self._session.execute(
+            update(note_types)
+            .where(note_types.c.note_type_id == note_type.id)
+            .values(
+                name=note_type.name,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+                sort_field_ordinal=note_type.sort_field_ordinal,
+                updated_at=now,
+            )
+        )
+
+    def _save_prefs(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        now: datetime,
+        **values: object,
+    ) -> None:
+        pref = note_type_prefs.alias("pref")
+        existing = self._session.execute(
+            select(pref).where(
+                pref.c.user_id == user_id,
+                pref.c.note_type_id == note_type_id,
+            )
+        ).mappings().first()
+        if existing is None:
+            initial = {"hidden": False, **values}
+            self._session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=note_type_id,
+                    updated_at=now,
+                    **initial,
+                )
+            )
+            return
+        self._session.execute(
+            update(note_type_prefs)
+            .where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == note_type_id,
+            )
+            .values(updated_at=now, **values)
+        )
+
+    def replace_fields(
+        self,
+        note_type_id: UUID,
+        fields: Sequence[Any],
+    ) -> None:
+        self._session.execute(
+            delete(note_type_fields).where(
+                note_type_fields.c.note_type_id == note_type_id
+            )
+        )
+        for field in fields:
+            self._session.execute(
+                insert(note_type_fields).values(
+                    note_type_id=note_type_id,
+                    ordinal=field.ordinal,
+                    name=field.name,
+                    field_type=field.field_type,
+                    required=field.required,
+                    description=field.description,
+                    font_name=field.font_name,
+                    font_size=field.font_size,
+                    html_editor=field.html_editor,
+                    rtl=field.rtl,
+                    collapsed=field.collapsed,
+                    exclude_from_search=field.exclude_from_search,
+                )
+            )
+
+    def update_template(
+        self,
+        template_id: UUID,
+        *,
+        name: str | None = None,
+        render: Mapping[str, Any] | None = None,
+    ) -> None:
+        values: dict[str, Any] = {}
+        if name is not None:
+            values["name"] = name
+        if render is not None:
+            values["render"] = dict(render)
+        if not values:
+            return
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.template_id == template_id)
+            .values(**values)
+        )
+
+    def add_template(
+        self,
+        note_type_id: UUID,
+        template: CardTemplate,
+        *,
+        ordinal: int,
+    ) -> None:
+        self._session.execute(
+            insert(card_templates).values(
+                template_id=template.id,
+                note_type_id=note_type_id,
+                key=template.key,
+                name=template.name,
+                ordinal=ordinal,
+                render=dict(template.render),
+            )
+        )
+
+    def soft_delete_template(self, template_id: UUID, *, now: datetime) -> None:
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.template_id == template_id)
+            .values(deleted_at=now)
+        )
+
+    def reorder_templates(
+        self,
+        note_type_id: UUID,
+        ordered_ids: Sequence[UUID],
+    ) -> None:
+        # Unique (note_type_id, ordinal): move every row out of the target range
+        # first, then assign the final positions.
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.note_type_id == note_type_id)
+            .values(ordinal=card_templates.c.ordinal + 10000)
+        )
+        for ordinal, template_id in enumerate(ordered_ids):
+            self._session.execute(
+                update(card_templates)
+                .where(card_templates.c.template_id == template_id)
+                .values(ordinal=ordinal)
+            )
+
+    def hide(self, user_id: UserId, note_type_id: UUID, *, now: datetime) -> None:
+        self._save_prefs(user_id, note_type_id, now=now, hidden=True)
+
+    def delete(self, note_type_id: UUID) -> None:
+        self._session.execute(
+            delete(note_type_fields).where(
+                note_type_fields.c.note_type_id == note_type_id
+            )
+        )
+        self._session.execute(
+            delete(card_templates).where(card_templates.c.note_type_id == note_type_id)
+        )
+        self._session.execute(
+            delete(note_types).where(note_types.c.note_type_id == note_type_id)
+        )
 
 
 class SqlDeckRepository:
@@ -296,6 +613,37 @@ class SqlNoteRepository:
             .values(**note_to_values(note))
         )
 
+    def list_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> Sequence[Note]:
+        rows = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == note_type_id,
+            )
+            .order_by(notes.c.note_id)
+        ).mappings()
+        return tuple(note_from_row(row, str(row["key"])) for row in rows)
+
+    def reassign_note_type(
+        self,
+        user_id: UserId,
+        old_note_type_id: UUID,
+        new_note_type_id: UUID,
+    ) -> None:
+        self._session.execute(
+            update(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == old_note_type_id,
+            )
+            .values(note_type_id=new_note_type_id)
+        )
+
 
 class SqlNoteOptionRepository:
     def __init__(self, session: Session) -> None:
@@ -458,6 +806,38 @@ class SqlTagRepository:
 class SqlCardDefinitionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def soft_delete_for_template(
+        self,
+        user_id: UserId,
+        template_id: UUID,
+        *,
+        now: datetime,
+    ) -> None:
+        self._session.execute(
+            update(card_definitions)
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.template_id == template_id,
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .values(deleted_at=now, updated_at=now)
+        )
+
+    def reassign_template(
+        self,
+        user_id: UserId,
+        old_template_id: UUID,
+        new_template_id: UUID,
+    ) -> None:
+        self._session.execute(
+            update(card_definitions)
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.template_id == old_template_id,
+            )
+            .values(template_id=new_template_id)
+        )
 
     def _select(self) -> Any:
         return (

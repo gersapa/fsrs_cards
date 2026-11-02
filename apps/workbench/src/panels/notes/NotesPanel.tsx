@@ -15,6 +15,15 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { FieldsEditor, type FieldSaveChanges } from "../../noteTypes/FieldsEditor";
+import {
+  clozeAnswer,
+  clozeFieldNameOf,
+  previewCards,
+  renderPreview,
+} from "../../noteTypes/preview";
+import { TemplatesEditor } from "../../noteTypes/TemplatesEditor";
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import {
@@ -22,6 +31,10 @@ import {
   deckPathLabel,
   parseDeckPath,
 } from "../../shell/deckPath";
+import {
+  ManageNoteTypesDialog,
+  NoteTypePickerDialog,
+} from "./NoteTypeDialogs";
 import styles from "./NotesPanel.module.css";
 
 type Mode = "new" | "edit";
@@ -31,20 +44,6 @@ interface OptionDraft {
   option_id?: string;
   text: string;
   is_correct: boolean;
-}
-
-interface PreviewCard {
-  key: string;
-  label: string;
-  templateKey: string;
-  ordinal: number;
-}
-
-interface PreviewContent {
-  question: string;
-  answer: string;
-  options: string[];
-  correct: string[];
 }
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
@@ -58,11 +57,38 @@ const DEFAULT_PRIORITY_LABELS: PriorityLabelOut[] = [
   { priority: 5, label: "Very high" },
 ];
 const DEFAULT_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
+
 const PREVIEW_WIDTH_KEY = "fsrs-cards.notes.preview-width.v1";
+const PREVIEW_SPLIT_KEY = "fsrs-cards.notes.preview-split.v1";
+const DEFAULT_PREVIEW_SPLIT = 30;
+const MIN_PREVIEW_SPLIT = 15;
+const MAX_PREVIEW_SPLIT = 80;
+
+function readPreviewSplit(): number {
+  try {
+    const raw = Number(localStorage.getItem(PREVIEW_SPLIT_KEY));
+    if (Number.isFinite(raw) && raw >= MIN_PREVIEW_SPLIT && raw <= MAX_PREVIEW_SPLIT) {
+      return raw;
+    }
+    return DEFAULT_PREVIEW_SPLIT;
+  } catch {
+    return DEFAULT_PREVIEW_SPLIT;
+  }
+}
+
+function persistPreviewSplit(value: number): void {
+  try {
+    localStorage.setItem(
+      PREVIEW_SPLIT_KEY,
+      String(Math.round(Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, value)))),
+    );
+  } catch {
+    // Blocked storage must not break the editor.
+  }
+}
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
 
-type PaneMode = "split" | "preview" | "editor";
-const PANE_MODE_ORDER: PaneMode[] = ["split", "preview", "editor"];
+type PaneMode = "split" | "editor";
 
 function readPreviewWidth(): number {
   try {
@@ -75,16 +101,11 @@ function readPreviewWidth(): number {
 
 function readPaneMode(): PaneMode {
   try {
-    const raw = localStorage.getItem(PANE_MODE_KEY);
-    return raw === "preview" || raw === "editor" ? raw : "split";
+    // Older profiles may hold "preview"; the two-state toggle treats it as split.
+    return localStorage.getItem(PANE_MODE_KEY) === "editor" ? "editor" : "split";
   } catch {
     return "split";
   }
-}
-
-function nextPaneMode(mode: PaneMode): PaneMode {
-  const index = PANE_MODE_ORDER.indexOf(mode);
-  return PANE_MODE_ORDER[(index + 1) % PANE_MODE_ORDER.length] ?? "split";
 }
 
 function persistPreviewWidth(width: number): void {
@@ -111,100 +132,14 @@ function defaultOptions(): OptionDraft[] {
 }
 
 function previewText(note: NoteOut): string {
-  if (note.note_type === "multiple_choice") {
-    return note.fields.prompt ?? "(no prompt)";
+  if (note.fields.prompt !== undefined) {
+    return note.fields.prompt || "(no prompt)";
   }
-  if (note.note_type === "cloze") {
-    return clozeAnswer(note.fields.text ?? "");
+  if (note.fields.front !== undefined) {
+    return note.fields.front || "(empty)";
   }
-  return note.fields.front ?? "(empty)";
-}
-
-function clozeOrdinals(text: string): number[] {
-  const ordinals = new Set<number>();
-  for (const match of text.matchAll(CLOZE_PATTERN)) {
-    ordinals.add(Number(match[1]));
-  }
-  return [...ordinals].sort((left, right) => left - right);
-}
-
-function clozeQuestion(text: string, ordinal: number): string {
-  return text.replace(CLOZE_PATTERN, (match, rawOrdinal, content) =>
-    Number(rawOrdinal) === ordinal ? "[...]" : content,
-  );
-}
-
-function clozeAnswer(text: string): string {
-  return text.replace(CLOZE_PATTERN, (_match, _ordinal, content) => content);
-}
-
-function renderFields(
-  template: Record<string, unknown>,
-  fields: Record<string, string>,
-): { question: string; answer: string } {
-  const render = (value: unknown) =>
-    String(value ?? "").replace(FIELD_TOKEN, (_match, name: string) => fields[name] ?? "");
-  return {
-    question: render(template.question),
-    answer: render(template.answer),
-  };
-}
-
-function previewCards(
-  noteType: NoteTypeOut | undefined,
-  fields: Record<string, string>,
-): PreviewCard[] {
-  if (!noteType) {
-    return [];
-  }
-  if (noteType.key === "cloze") {
-    return clozeOrdinals(fields.text ?? "").map((ordinal) => ({
-      key: `cloze-${ordinal}`,
-      label: `Cloze ${ordinal}`,
-      templateKey: "cloze",
-      ordinal,
-    }));
-  }
-  return noteType.templates.map((template) => ({
-    key: `${template.key}-${template.ordinal}`,
-    label: template.name,
-    templateKey: template.key,
-    ordinal: template.ordinal,
-  }));
-}
-
-function renderPreview(
-  noteType: NoteTypeOut | undefined,
-  card: PreviewCard | undefined,
-  fields: Record<string, string>,
-  options: OptionDraft[],
-): PreviewContent {
-  if (!noteType || !card) {
-    return { question: "", answer: "", options: [], correct: [] };
-  }
-  if (noteType.key === "cloze") {
-    const text = fields.text ?? "";
-    return {
-      question: clozeQuestion(text, card.ordinal),
-      answer: clozeAnswer(text),
-      options: [],
-      correct: [],
-    };
-  }
-  const template =
-    noteType.templates.find((entry) => entry.key === card.templateKey) ??
-    noteType.templates[0];
-  const rendered = template ? renderFields(template.render, fields) : { question: "", answer: "" };
-  const correct = options.filter((option) => option.is_correct).map((option) => option.text);
-  return {
-    question: rendered.question || fields.prompt || "",
-    answer: noteType.key === "multiple_choice" ? correct.join(" / ") || rendered.answer : rendered.answer,
-    options:
-      noteType.key === "multiple_choice"
-        ? options.map((option) => option.text).filter(Boolean)
-        : [],
-    correct: noteType.key === "multiple_choice" ? correct : [],
-  };
+  const first = Object.values(note.fields).find((value) => value.trim());
+  return first ? clozeAnswer(first) : "(empty)";
 }
 
 export function NotesPanel({ instance }: PanelProps) {
@@ -231,17 +166,30 @@ export function NotesPanel({ instance }: PanelProps) {
   const [retentionMixed, setRetentionMixed] = useState(false);
   const [retentionTouched, setRetentionTouched] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
-  const [previewSide, setPreviewSide] = useState<"front" | "back">("front");
   const [previewWidth, setPreviewWidth] = useState(readPreviewWidth);
   const [paneMode, setPaneMode] = useState<PaneMode>(readPaneMode);
   const [resizing, setResizing] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [clozeOrdinal, setClozeOrdinal] = useState(1);
+  const [fieldsDialog, setFieldsDialog] = useState(false);
+  const [cardsDialog, setCardsDialog] = useState(false);
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
+  const [collapsedFields, setCollapsedFields] = useState<Record<string, boolean>>({});
+  const [previewSplit, setPreviewSplit] = useState(readPreviewSplit);
+  const [splitting, setSplitting] = useState(false);
+  const previewStackRef = useRef<HTMLDivElement | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewRevealed, setPreviewRevealed] = useState(false);
+  const [previewSelected, setPreviewSelected] = useState<number | null>(null);
+  const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
+  const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickerNotes, setPickerNotes] = useState<NoteOut[]>([]);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [newDeckName, setNewDeckName] = useState("");
+  const [newDeckOpen, setNewDeckOpen] = useState(false);
+  const [newDeckError, setNewDeckError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -257,12 +205,19 @@ export function NotesPanel({ instance }: PanelProps) {
     () => noteTypes.find((noteType) => noteType.key === typeKey),
     [noteTypes, typeKey],
   );
+  const isClozeType = selectedType?.kind === "cloze";
+  const supportsOptions = selectedType?.kind === "multiple_choice";
   const cards = useMemo(() => previewCards(selectedType, fields), [fields, selectedType]);
   const activeCard = cards[Math.min(previewIndex, Math.max(0, cards.length - 1))];
   const preview = useMemo(
     () => renderPreview(selectedType, activeCard, fields, options),
     [activeCard, fields, options, selectedType],
   );
+  const focusedFieldDef = selectedType?.fields.find(
+    (field) => field.name === focusedField,
+  );
+  const selectedFont = focusedFieldDef?.font_name ?? "Segoe UI";
+  const selectedFontSize = focusedFieldDef?.font_size ?? 13;
   const priorityLabel =
     labels.find((label) => label.priority === priority)?.label ?? String(priority);
 
@@ -309,14 +264,13 @@ export function NotesPanel({ instance }: PanelProps) {
       setTypeKey(key);
       setDeckId(preferredDeck);
       setFields(empty);
-      setOptions(key === "multiple_choice" ? defaultOptions() : []);
+      setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
       setTagsText("");
       setPriority(3);
       setRetention(null);
       setRetentionMixed(false);
       setRetentionTouched(false);
       setPreviewIndex(0);
-      setPreviewSide("front");
       setFocusedField(null);
       setConfirmDelete(false);
       setError(null);
@@ -344,7 +298,6 @@ export function NotesPanel({ instance }: PanelProps) {
     setRetentionMixed(note.retention_mixed);
     setRetentionTouched(false);
     setPreviewIndex(0);
-    setPreviewSide("front");
     setFocusedField(null);
     setConfirmDelete(false);
     setError(null);
@@ -439,6 +392,13 @@ export function NotesPanel({ instance }: PanelProps) {
     };
   }, [openMenu]);
 
+  useEffect(() => {
+    // A note type can disappear while the manager is open (deleted or hidden).
+    if (ready && noteTypes.length > 0 && !selectedType) {
+      beginNew(noteTypes, decks, undefined, deckId);
+    }
+  }, [beginNew, deckId, decks, noteTypes, ready, selectedType]);
+
   function changeType(nextKey: string) {
     setTypeKey(nextKey);
     const type = noteTypes.find((candidate) => candidate.key === nextKey);
@@ -447,9 +407,8 @@ export function NotesPanel({ instance }: PanelProps) {
       empty[field.name] = "";
     }
     setFields(empty);
-    setOptions(nextKey === "multiple_choice" ? defaultOptions() : []);
+    setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
     setPreviewIndex(0);
-    setPreviewSide("front");
   }
 
   function updateOption(index: number, patch: Partial<OptionDraft>) {
@@ -482,7 +441,7 @@ export function NotesPanel({ instance }: PanelProps) {
           note_type: typeKey,
           deck_id: deckId,
           fields,
-          options: typeKey === "multiple_choice" ? payloadOptions : [],
+          options: supportsOptions ? payloadOptions : [],
           tags: cleanTags,
           priority,
           retention_override: retention,
@@ -496,7 +455,7 @@ export function NotesPanel({ instance }: PanelProps) {
       } else if (selectedNote) {
         const updated = await client.updateNote(selectedNote.note_id, {
           fields,
-          ...(typeKey === "multiple_choice" ? { options: payloadOptions } : {}),
+          ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
           priority,
           ...(retentionTouched ? { retention_override: retention } : {}),
@@ -564,12 +523,12 @@ export function NotesPanel({ instance }: PanelProps) {
     }
     if (parts === null) {
       if (newDeckName.trim() !== "") {
-        setError("Deck paths cannot contain empty segments. Use Name::Subdeck.");
+        setNewDeckError("Deck paths cannot contain empty segments. Use Name::Subdeck.");
       }
       return;
     }
     setBusy(true);
-    setError(null);
+    setNewDeckError(null);
     try {
       const { deckId: finalDeckId } = await createDeckPath(
         client,
@@ -580,9 +539,12 @@ export function NotesPanel({ instance }: PanelProps) {
       setNewDeckName("");
       await refreshReferenceData();
       setDeckId(finalDeckId);
+      setNewDeckOpen(false);
       events.emit("decks.changed", {});
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the deck.");
+      setNewDeckError(
+        caught instanceof Error ? caught.message : "Could not create the deck.",
+      );
     } finally {
       setBusy(false);
     }
@@ -604,6 +566,213 @@ export function NotesPanel({ instance }: PanelProps) {
     } finally {
       setPickerBusy(false);
     }
+  }
+
+  function openFieldsDialog() {
+    setOpenMenu(null);
+    setFieldsDialog(true);
+  }
+
+  async function handleNoteTypeSaved(updated: NoteTypeOut) {
+    setFieldsDialog(false);
+    setCardsDialog(false);
+    await refreshReferenceData();
+    setTypeKey(updated.key);
+    if (mode === "edit" && selectedNote) {
+      setSelectedNote(await client.getNote(selectedNote.note_id));
+    }
+  }
+
+  function requestTypeChange(nextKey: string) {
+    if (!selectedNote || nextKey === selectedNote.note_type) {
+      return;
+    }
+    const target = noteTypes.find((type) => type.key === nextKey);
+    if (!target) {
+      return;
+    }
+    const sourceCount = selectedType?.fields.length ?? 0;
+    if (target.fields.length !== sourceCount) {
+      setPendingTypeChange(nextKey);
+      return;
+    }
+    void convertNoteType(nextKey);
+  }
+
+  async function confirmTypeChange() {
+    const key = pendingTypeChange;
+    setPendingTypeChange(null);
+    if (key) {
+      await convertNoteType(key);
+    }
+  }
+
+  async function convertNoteType(nextKey: string) {
+    if (!selectedNote || busy) {
+      return;
+    }
+    if (nextKey === selectedNote.note_type) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await client.updateNote(selectedNote.note_id, {
+        note_type: nextKey,
+      });
+      await refreshReferenceData();
+      startEdit(updated);
+      events.emit("cards.changed", {});
+      events.emit("note.saved", { noteId: updated.note_id });
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not change the note type.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFieldsSaved(
+    updated: NoteTypeOut,
+    changes: FieldSaveChanges,
+  ) {
+    setFields((current) => {
+      const next: Record<string, string> = {};
+      for (const [key, value] of Object.entries(current)) {
+        if (changes.removed.includes(key)) {
+          continue;
+        }
+        next[changes.renamed[key] ?? key] = value;
+      }
+      for (const field of updated.fields) {
+        if (!(field.name in next)) {
+          next[field.name] = "";
+        }
+      }
+      return next;
+    });
+    await handleNoteTypeSaved(updated);
+  }
+
+  function openCardsDialog() {
+    setOpenMenu(null);
+    setCardsDialog(true);
+  }
+
+  function resizeTextarea(element: HTMLTextAreaElement | null) {
+    if (!element) {
+      return;
+    }
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  }
+
+  function toggleField(name: string) {
+    setCollapsedFields((current) => ({
+      ...current,
+      [name]: !current[name],
+    }));
+  }
+
+  function insertIntoFocused(text: string) {
+    const name = focusedField;
+    if (!name) {
+      return;
+    }
+    const element = fieldRefs.current[name];
+    const value = fields[name] ?? "";
+    const start = element?.selectionStart ?? value.length;
+    const end = element?.selectionEnd ?? value.length;
+    const next = `${value.slice(0, start)}${text}${value.slice(end)}`;
+    setFields((current) => ({ ...current, [name]: next }));
+    window.requestAnimationFrame(() => {
+      const target = fieldRefs.current[name];
+      if (!target) {
+        return;
+      }
+      target.focus();
+      const caret = start + text.length;
+      target.setSelectionRange(caret, caret);
+    });
+  }
+
+  function applyLineTransform(transform: (lines: string[]) => string[]) {
+    const name = focusedField;
+    if (!name) {
+      return;
+    }
+    const element = fieldRefs.current[name];
+    const value = fields[name] ?? "";
+    const start = element?.selectionStart ?? value.length;
+    const end = element?.selectionEnd ?? value.length;
+    const blockStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+    const blockEnd = value.indexOf("\n", end);
+    const stop = blockEnd === -1 ? value.length : blockEnd;
+    const block = value.slice(blockStart, stop);
+    const nextBlock = transform(block.split("\n")).join("\n");
+    const next = `${value.slice(0, blockStart)}${nextBlock}${value.slice(stop)}`;
+    setFields((current) => ({ ...current, [name]: next }));
+    window.requestAnimationFrame(() => {
+      fieldRefs.current[name]?.focus();
+    });
+  }
+
+  function prefixLines(makePrefix: (index: number) => string) {
+    applyLineTransform((lines) =>
+      lines.map((line, index) => `${makePrefix(index)}${line}`),
+    );
+  }
+
+  function indentLines(spaces: number) {
+    applyLineTransform((lines) =>
+      lines.map((line) =>
+        spaces > 0
+          ? `${"  ".repeat(spaces)}${line}`
+          : line.replace(/^ {0,2}/, ""),
+      ),
+    );
+  }
+
+  function insertTrademark() {
+    insertIntoFocused("™");
+  }
+
+  function startPreviewSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const stack = previewStackRef.current;
+    if (!stack) {
+      return;
+    }
+    const rect = stack.getBoundingClientRect();
+    let latest = previewSplit;
+    setSplitting(true);
+    const onMove = (moveEvent: PointerEvent) => {
+      const percent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+      latest = Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, percent));
+      setPreviewSplit(latest);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      persistPreviewSplit(latest);
+      setSplitting(false);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  function adjustPreviewSplit(delta: number) {
+    setPreviewSplit((current) => {
+      const next = Math.min(
+        MAX_PREVIEW_SPLIT,
+        Math.max(MIN_PREVIEW_SPLIT, current + delta),
+      );
+      persistPreviewSplit(next);
+      return next;
+    });
   }
 
   function focusField(name: string) {
@@ -644,14 +813,6 @@ export function NotesPanel({ instance }: PanelProps) {
     });
   }
 
-  function clearFocusedField() {
-    if (!focusedField) {
-      return;
-    }
-    setFields((current) => ({ ...current, [focusedField]: "" }));
-    fieldRefs.current[focusedField]?.focus();
-  }
-
   function startPreviewResize(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     const body = bodyRef.current;
@@ -682,13 +843,19 @@ export function NotesPanel({ instance }: PanelProps) {
     persistPreviewWidth(next);
   }
 
-  function cyclePaneMode() {
+  function togglePaneMode() {
     setPaneMode((current) => {
-      const next = nextPaneMode(current);
+      const next: PaneMode = current === "split" ? "editor" : "split";
       persistPaneMode(next);
       return next;
     });
   }
+
+  useEffect(() => {
+    for (const element of Object.values(fieldRefs.current)) {
+      resizeTextarea(element);
+    }
+  }, [fields, selectedType, collapsedFields]);
 
   const pickerResults = useMemo(() => {
     const query = pickerQuery.trim().toLowerCase();
@@ -701,13 +868,10 @@ export function NotesPanel({ instance }: PanelProps) {
     });
   }, [pickerNotes, pickerQuery]);
 
-  const savedCardByKey = useMemo(() => {
-    const map = new Map<string, NoteOut["cards"][number]>();
-    for (const card of selectedNote?.cards ?? []) {
-      map.set(`${card.template}-${card.ordinal}`, card);
-    }
-    return map;
-  }, [selectedNote]);
+  const clozeFieldName = useMemo(
+    () => clozeFieldNameOf(selectedType),
+    [selectedType],
+  );
 
   return (
     <section className={styles.panel} data-testid="notes-panel" aria-label={instance.title}>
@@ -715,219 +879,117 @@ export function NotesPanel({ instance }: PanelProps) {
         <p className={styles.loading}>Loading notes…</p>
       ) : (
         <>
-      <header className={styles.topbar}>
-        <label className={styles.topField}>
-          <span>Type</span>
-          <select
-            aria-label="Note type"
-            value={typeKey}
-            onChange={(event) => changeType(event.target.value)}
-            disabled={mode === "edit"}
-          >
-            {noteTypes.map((noteType) => (
-              <option key={noteType.key} value={noteType.key}>
-                {noteType.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.topField}>
-          <span>Deck</span>
-          <select
-            aria-label="Note deck"
-            value={deckId}
-            onChange={(event) => setDeckId(event.target.value)}
-          >
-            <option value="">Choose a deck…</option>
-            {decks.map((deck) => (
-              <option key={deck.deck_id} value={deck.deck_id}>
-                {deckPathLabel(deck, deckById)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className={`${styles.topField} ${styles.topOption}`}>
-          <span>Retention</span>
-          <div className={styles.chipWrap}>
-          <button
-            className={styles.chip}
-            type="button"
-            aria-label={`Retention: ${
-              retentionMixed
-                ? "Mixed"
-                : retention === null
-                  ? "Inherit"
-                  : `${Math.round(retention * 100)}%`
-            }`}
-            aria-haspopup="listbox"
-            aria-expanded={openMenu === "retention"}
-            onClick={() =>
-              setOpenMenu((current) => (current === "retention" ? null : "retention"))
-            }
-          >
-            <span className={styles.chipValue}>
-              {retentionMixed
-                ? "Mixed"
-                : retention === null
-                  ? "Inherit"
-                  : `${Math.round(retention * 100)}%`}
-            </span>
-            <span className={styles.chipCaret} aria-hidden="true">▾</span>
-          </button>
-          {openMenu === "retention" ? (
-            <div className={styles.popover} role="listbox" aria-label="Card retention">
-              <button
-                className={styles.menuItem}
-                type="button"
-                role="option"
-                aria-selected={retention === null && !retentionMixed}
-                onClick={() => {
-                  setRetention(null);
-                  setRetentionMixed(false);
-                  setRetentionTouched(true);
-                  setOpenMenu(null);
-                }}
-              >
-                <span>Inherit</span>
-              </button>
-              <div className={styles.divider} />
-              <div className={styles.retentionRow}>
-                {[...retentionOptions]
-                  .sort((left, right) => left - right)
-                  .map((value) => (
-                    <button
-                      key={value}
-                      className={styles.retentionBox}
-                      type="button"
-                      role="option"
-                      aria-selected={retention === value && !retentionMixed}
-                      onClick={() => {
-                        setRetention(value);
-                        setRetentionMixed(false);
-                        setRetentionTouched(true);
-                        setOpenMenu(null);
-                      }}
-                    >
-                      {Math.round(value * 100)}%
-                    </button>
-                  ))}
-              </div>
-            </div>
-          ) : null}
-          </div>
-        </div>
-
-        <div className={`${styles.topField} ${styles.topOption}`}>
-          <span>Priority</span>
-          <div className={styles.chipWrap}>
-          <button
-            className={styles.chip}
-            type="button"
-            aria-label={`Priority: ${priorityLabel} (${priority})`}
-            aria-haspopup="listbox"
-            aria-expanded={openMenu === "priority"}
-            onClick={() =>
-              setOpenMenu((current) => (current === "priority" ? null : "priority"))
-            }
-          >
-            <span className={styles.chipValue}>
-              {priorityLabel} ({priority})
-            </span>
-            <span className={styles.chipCaret} aria-hidden="true">▾</span>
-          </button>
-          {openMenu === "priority" ? (
-            <div className={styles.popover} role="listbox" aria-label="Card priority">
-              {[...labels]
-                .sort((left, right) => right.priority - left.priority)
-                .map((label) => (
-                  <button
-                    key={label.priority}
-                    className={styles.menuItem}
-                    type="button"
-                    role="option"
-                    aria-selected={priority === label.priority}
-                    onClick={() => {
-                      setPriority(label.priority);
-                      setOpenMenu(null);
-                    }}
-                  >
-                    <span>{label.label}</span>
-                    <span className={styles.menuHint}>{label.priority}</span>
-                  </button>
-                ))}
-            </div>
-          ) : null}
-          </div>
-        </div>
-
-        <div className={styles.topActions}>
-          <button
-            className={styles.primary}
-            type="button"
-            onClick={() => beginNew(noteTypes, decks)}
-          >
-            New note
-          </button>
-          <div className={styles.chipWrap}>
+      <header
+        className={styles.topbar}
+        style={
+          paneMode === "split"
+            ? { paddingLeft: `calc(${previewWidth}% + 26px)` }
+            : undefined
+        }
+      >
+        <div className={styles.topField}>
+          <span>Note type</span>
+          <div className={styles.controlRow}>
             <button
-              className={styles.ghost}
+              className={styles.typeButton}
               type="button"
+              aria-label="Note type"
               aria-haspopup="dialog"
-              aria-expanded={openMenu === "notes"}
-              onClick={() => void openNotePicker()}
+              aria-expanded={typePickerOpen}
+              disabled={busy}
+              title={
+                mode === "edit"
+                  ? "Change the note type; fields with the same name keep their values."
+                  : "Choose the note type"
+              }
+              onClick={() => setTypePickerOpen(true)}
             >
-              Open note…
+              <span className={styles.typeButtonValue}>
+                {selectedType?.name ?? "Choose…"}
+              </span>
+              <span className={styles.chipCaret} aria-hidden="true">▾</span>
             </button>
-            {openMenu === "notes" ? (
-              <div className={`${styles.popover} ${styles.notePicker}`} role="dialog" aria-label="Open note">
-                <input
-                  aria-label="Search notes"
-                  placeholder="Search notes…"
-                  value={pickerQuery}
-                  onChange={(event) => setPickerQuery(event.target.value)}
-                  autoFocus
-                />
-                {pickerBusy ? <p className={styles.hint}>Loading notes…</p> : null}
-                <ul className={styles.pickerList}>
-                  {pickerResults.map((note) => (
-                    <li key={note.note_id}>
-                      <button
-                        className={styles.pickerItem}
-                        type="button"
-                        onClick={() => {
-                          startEdit(note);
-                          setOpenMenu(null);
-                        }}
-                      >
-                        <span className={styles.notePreview}>{previewText(note)}</span>
-                        <span className={styles.noteMeta}>
-                          {note.note_type} · {note.cards.length} card
-                          {note.cards.length === 1 ? "" : "s"}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                  {!pickerBusy && pickerResults.length === 0 ? (
-                    <li className={styles.hint}>No matching notes.</li>
-                  ) : null}
-                </ul>
-              </div>
-            ) : null}
+            <button
+              className={styles.moreButton}
+              type="button"
+              aria-label="Field options"
+              title="Fields…"
+              onClick={openFieldsDialog}
+            >
+              ⋯
+            </button>
           </div>
+        </div>
+        <div className={styles.topField}>
+          <span>Card type</span>
+          <div className={styles.controlRow}>
+            <select
+              aria-label="Card type"
+              value={Math.min(previewIndex, Math.max(0, cards.length - 1))}
+              onChange={(event) => {
+                setPreviewIndex(Number(event.target.value));
+                setPreviewRevealed(false);
+                setPreviewSelected(null);
+              }}
+              disabled={cards.length === 0}
+            >
+              {cards.length === 0 ? (
+                <option value={0}>No cards yet</option>
+              ) : (
+                cards.map((card, index) => (
+                  <option key={card.key} value={index}>
+                    {card.label}
+                  </option>
+                ))
+              )}
+            </select>
+            <button
+              className={styles.moreButton}
+              type="button"
+              aria-label="Card type options"
+              title="Card types…"
+              onClick={openCardsDialog}
+            >
+              ⋯
+            </button>
+          </div>
+        </div>
+        <div className={styles.topField}>
+          <span>Deck</span>
+          <div className={styles.controlRow}>
+            <select
+              aria-label="Note deck"
+              value={deckId}
+              onChange={(event) => setDeckId(event.target.value)}
+            >
+              <option value="">Choose a deck…</option>
+              {decks.map((deck) => (
+                <option key={deck.deck_id} value={deck.deck_id}>
+                  {deckPathLabel(deck, deckById)}
+                </option>
+              ))}
+            </select>
+            <button
+              className={styles.moreButton}
+              type="button"
+              aria-label="Deck options"
+              title="New deck"
+              onClick={() => setNewDeckOpen(true)}
+            >
+              ⋯
+            </button>
+          </div>
+        </div>
+
+        <span className={styles.topDivider} aria-hidden="true" />
+        <div className={styles.topActions}>
           <button
             className={styles.ghost}
             type="button"
-            aria-label="Cycle pane layout"
-            title={
-              paneMode === "split"
-                ? "Panes: split → preview only"
-                : paneMode === "preview"
-                  ? "Panes: preview only → editor only"
-                  : "Panes: editor only → split"
-            }
+            aria-label="Toggle preview pane"
+            title={paneMode === "split" ? "Hide preview pane" : "Show preview pane"}
             data-pane-mode={paneMode}
-            onClick={cyclePaneMode}
+            onClick={togglePaneMode}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
               <rect
@@ -939,16 +1001,13 @@ export function NotesPanel({ instance }: PanelProps) {
                 fill="none"
                 stroke="currentColor"
               />
-              {paneMode === "preview" ? (
+              {paneMode === "editor" ? (
                 <rect x="2.5" y="3.5" width="11" height="9" fill="currentColor" opacity="0.35" />
-              ) : paneMode === "editor" ? (
-                <rect x="7" y="3.5" width="6.5" height="9" fill="currentColor" opacity="0.35" />
               ) : (
                 <line x1="6.5" y1="2.5" x2="6.5" y2="13.5" stroke="currentColor" />
               )}
             </svg>
           </button>
-          <span className={styles.modePill}>{mode === "edit" ? "Saved" : "Draft"}</span>
         </div>
       </header>
 
@@ -962,79 +1021,85 @@ export function NotesPanel({ instance }: PanelProps) {
         {paneMode !== "editor" ? (
           <>
         <aside
-          className={paneMode === "preview" ? styles.previewPaneFull : styles.previewPane}
+          className={styles.previewPane}
           aria-label="Note preview"
           style={paneMode === "split" ? { flexBasis: `${previewWidth}%` } : undefined}
         >
-          {cards.length > 1 ? (
-            <div className={styles.previewTabs}>
-              {cards.map((card, index) => (
-                <button
-                  key={card.key}
-                  className={index === previewIndex ? styles.previewTabActive : styles.previewTab}
-                  type="button"
-                  onClick={() => {
-                    setPreviewIndex(index);
-                    setPreviewSide("front");
-                  }}
-                >
-                  {selectedType?.key === "cloze" ? card.label : `Card ${index + 1}`}
-                </button>
-              ))}
-            </div>
-          ) : null}
           {activeCard ? (
             <article className={styles.previewCard}>
-              <p className={styles.previewKicker}>{selectedType?.name}</p>
-              {previewSide === "front" ? (
-                <>
-                  <p className={styles.previewQuestion}>
-                    {preview.question || <span className={styles.placeholder}>Empty front</span>}
-                  </p>
+              <div className={styles.previewStack} ref={previewStackRef}>
+                <section
+                  className={styles.previewFrontBlock}
+                  style={{
+                    flex: `0 0 ${previewSplit}%`,
+                    maxHeight: `calc(100% - 24px)`,
+                  }}
+                >
+                  <div className={styles.previewBlockHeader}>
+                    <h3 className={styles.previewBlockTitle}>Front of the Card</h3>
+                    {preview.question ? null : (
+                      <span className={styles.previewEmptyFlag}>Empty</span>
+                    )}
+                  </div>
+                  {preview.question ? (
+                    <p className={styles.previewQuestion}>{preview.question}</p>
+                  ) : null}
                   {preview.options.length ? (
                     <ul className={styles.previewOptions}>
                       {preview.options.map((option, index) => (
-                        <li key={`${option}-${index}`} className={styles.previewOption}>
+                        <li
+                          key={`${option}-${index}`}
+                          className={styles.previewOption}
+                        >
                           {option}
                         </li>
                       ))}
                     </ul>
                   ) : null}
-                </>
-              ) : (
-                <div className={styles.previewAnswer}>
-                  <span className={styles.previewAnswerLabel}>Back</span>
-                  <p>{preview.answer || <span className={styles.placeholder}>Empty back</span>}</p>
+                </section>
+                <div
+                  className={styles.previewSplitHandle}
+                  role="separator"
+                  aria-label="Resize front and back preview"
+                  aria-orientation="horizontal"
+                  aria-valuenow={Math.round(previewSplit)}
+                  aria-valuemin={MIN_PREVIEW_SPLIT}
+                  aria-valuemax={MAX_PREVIEW_SPLIT}
+                  tabIndex={0}
+                  data-active={splitting ? "true" : "false"}
+                  onPointerDown={startPreviewSplitDrag}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      adjustPreviewSplit(-2);
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      adjustPreviewSplit(2);
+                    }
+                  }}
+                />
+                <section className={styles.previewBackBlock}>
+                  <div className={styles.previewBlockHeader}>
+                    <h3 className={styles.previewBlockTitle}>Back of the Card</h3>
+                    {preview.answer ? null : (
+                      <span className={styles.previewEmptyFlag}>Empty</span>
+                    )}
+                  </div>
+                  {preview.answer ? (
+                    <p className={styles.previewAnswerText}>{preview.answer}</p>
+                  ) : null}
                   {preview.options.length ? (
                     <p className={styles.previewCorrect}>
                       Correct: {preview.correct.join(" / ") || "—"}
                     </p>
                   ) : null}
-                </div>
-              )}
-              <div className={styles.previewSideToggle}>
-                <button
-                  className={previewSide === "front" ? styles.sideActive : styles.sideButton}
-                  type="button"
-                  aria-pressed={previewSide === "front"}
-                  onClick={() => setPreviewSide("front")}
-                >
-                  Front
-                </button>
-                <button
-                  className={previewSide === "back" ? styles.sideActive : styles.sideButton}
-                  type="button"
-                  aria-pressed={previewSide === "back"}
-                  onClick={() => setPreviewSide("back")}
-                >
-                  Back
-                </button>
+                </section>
               </div>
             </article>
           ) : (
             <div className={styles.previewEmpty}>
               <p>No cards yet.</p>
-              {typeKey === "cloze" ? (
+              {isClozeType ? (
                 <p>Add a cloze deletion with the Cloze button to generate a card.</p>
               ) : null}
             </div>
@@ -1076,139 +1141,218 @@ export function NotesPanel({ instance }: PanelProps) {
           </>
         ) : null}
 
-        {paneMode !== "preview" ? (
         <div className={styles.editor}>
-          <div className={styles.editorToolbar} role="toolbar" aria-label="Text editing">
-            <div className={styles.chipWrap}>
+          <div className={styles.editorToolbar}>
+            <div className={styles.formatRow} role="toolbar" aria-label="Card editing">
               <button
-                className={styles.toolButton}
+                className={styles.iconButton}
                 type="button"
-                aria-haspopup="menu"
-                aria-expanded={openMenu === "fields"}
-                onClick={() =>
-                  setOpenMenu((current) => (current === "fields" ? null : "fields"))
-                }
+                aria-label="Type settings"
+                title="Manage note types"
+                onClick={() => setManageTypesOpen(true)}
               >
-                Fields…
+                ⚙
               </button>
-              {openMenu === "fields" ? (
-                <div className={styles.popover} role="menu" aria-label="Fields">
-                  {(selectedType?.fields ?? []).map((field) => (
-                    <button
-                      key={field.name}
-                      className={styles.menuItem}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => focusField(field.name)}
-                    >
-                      <span>{field.name}</span>
-                      <span className={styles.menuHint}>
-                        {field.required ? "required" : "optional"}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <div className={styles.chipWrap}>
-              <button
-                className={styles.toolButton}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={openMenu === "cards"}
-                onClick={() =>
-                  setOpenMenu((current) => (current === "cards" ? null : "cards"))
-                }
+              <span className={styles.toolDivider} aria-hidden="true" />
+              <select
+                className={styles.fontSelect}
+                aria-label="Editing font"
+                value={focusedField ? selectedFont : "Segoe UI"}
+                disabled
+                title="The editing font is configured per field in Fields…"
               >
-                Cards…
-              </button>
-              {openMenu === "cards" ? (
-                <div className={`${styles.popover} ${styles.cardsMenu}`} role="menu" aria-label="Cards">
-                  {cards.length ? (
-                    cards.map((card, index) => {
-                      const saved = savedCardByKey.get(`${card.templateKey}-${card.ordinal}`);
-                      return (
-                        <div key={card.key} className={styles.cardMenuItem}>
-                          <button
-                            className={styles.menuItem}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setPreviewIndex(index);
-                              setOpenMenu(null);
-                            }}
-                          >
-                            <span>{card.label}</span>
-                            {saved ? (
-                              <span className={styles.menuHint}>
-                                {STATE_LABELS[saved.state] ?? `State ${saved.state}`}
-                              </span>
-                            ) : (
-                              <span className={styles.menuHint}>New</span>
-                            )}
-                          </button>
-                          {saved ? (
-                            <button
-                              className={styles.cardDelete}
-                              type="button"
-                              onClick={() => void removeCard(saved.card_definition_id)}
-                              disabled={busy}
-                            >
-                              Delete card
-                            </button>
-                          ) : null}
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <p className={styles.hint}>No cards generated yet.</p>
-                  )}
-                </div>
-              ) : null}
-            </div>
-
-            {typeKey === "cloze" ? (
-              <>
-                <select
-                  className={styles.ordinal}
-                  aria-label="Cloze number"
-                  value={clozeOrdinal}
-                  onChange={(event) => setClozeOrdinal(Number(event.target.value))}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((ordinal) => (
-                    <option key={ordinal} value={ordinal}>
-                      c{ordinal}
+                {["Segoe UI", "Arial", "Consolas", "Times New Roman", "Georgia"].map(
+                  (font) => (
+                    <option key={font} value={font}>
+                      {font}
                     </option>
-                  ))}
-                </select>
+                  ),
+                )}
+              </select>
+              <input
+                className={styles.fontSize}
+                aria-label="Editing font size"
+                type="number"
+                value={focusedField ? selectedFontSize : 13}
+                disabled
+                title="The editing font size is configured per field in Fields…"
+              />
+              <span className={styles.toolDivider} aria-hidden="true" />
+              {(
+                [
+                  ["B", "Bold"],
+                  ["I", "Italic"],
+                  ["U", "Underline"],
+                  ["S", "Strikethrough"],
+                ] as const
+              ).map(([glyph, label]) => (
                 <button
-                  className={styles.toolButton}
+                  key={label}
+                  className={styles.iconButton}
                   type="button"
-                  onClick={wrapCloze}
-                  disabled={!focusedField}
+                  aria-label={label}
+                  title={`${label}: rich text is not enabled yet; fields are plain text.`}
+                  disabled
                 >
-                  Cloze
+                  {glyph}
                 </button>
-              </>
-            ) : null}
-
-            <button
-              className={styles.toolButton}
-              type="button"
-              onClick={clearFocusedField}
-              disabled={!focusedField}
-            >
-              Clear field
-            </button>
-            <span className={styles.toolHint}>
-              {focusedField
-                ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
-                : "Plain-text fields"}
-            </span>
+              ))}
+            </div>
+            <div className={styles.formatRow} role="toolbar" aria-label="Paragraph and insert">
+              {(
+                [
+                  ["⇤", "Align left"],
+                  ["↔", "Align center"],
+                  ["⇥", "Align right"],
+                  ["≡", "Justify"],
+                ] as const
+              ).map(([glyph, label]) => (
+                <button
+                  key={label}
+                  className={styles.iconButton}
+                  type="button"
+                  aria-label={label}
+                  title={`${label}: rich text is not enabled yet; fields are plain text.`}
+                  disabled
+                >
+                  {glyph}
+                </button>
+              ))}
+              <span className={styles.toolDivider} aria-hidden="true" />
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Insert image"
+                title="Insert image: media support is not available yet."
+                disabled
+              >
+                🖼
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Insert link"
+                title="Insert link: rich text is not enabled yet."
+                disabled
+              >
+                ↗
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Horizontal rule"
+                title="Insert a horizontal rule"
+                disabled={!focusedField}
+                onClick={() => insertIntoFocused("\n---\n")}
+              >
+                —
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Bulleted list"
+                title="Prefix the selected lines with bullets"
+                disabled={!focusedField}
+                onClick={() => prefixLines(() => "• ")}
+              >
+                •≡
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Numbered list"
+                title="Prefix the selected lines with numbers"
+                disabled={!focusedField}
+                onClick={() => prefixLines((index) => `${index + 1}. `)}
+              >
+                1≡
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Indent"
+                title="Indent the selected lines"
+                disabled={!focusedField}
+                onClick={() => indentLines(1)}
+              >
+                →
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Outdent"
+                title="Outdent the selected lines"
+                disabled={!focusedField}
+                onClick={() => indentLines(-1)}
+              >
+                ←
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Trademark"
+                title="Insert ™"
+                disabled={!focusedField}
+                onClick={insertTrademark}
+              >
+                ™
+              </button>
+              {(
+                [
+                  ["<abbr>", "Insert abbreviation"],
+                  ["{}", "Insert math"],
+                  ["<>", "HTML source"],
+                ] as const
+              ).map(([glyph, label]) => (
+                <button
+                  key={label}
+                  className={styles.iconButton}
+                  type="button"
+                  aria-label={label}
+                  title={`${label}: not available yet (plain-text fields).`}
+                  disabled
+                >
+                  {glyph}
+                </button>
+              ))}
+              {isClozeType ? (
+                <>
+                  <span className={styles.toolDivider} aria-hidden="true" />
+                  <button
+                    className={styles.toolButton}
+                    type="button"
+                    onClick={wrapCloze}
+                    disabled={!focusedField}
+                    title="Wrap the selection in {{cN::…}}"
+                  >
+                    Cloze
+                  </button>
+                  <select
+                    className={styles.ordinal}
+                    aria-label="Cloze number"
+                    value={clozeOrdinal}
+                    onChange={(event) => setClozeOrdinal(Number(event.target.value))}
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((ordinal) => (
+                      <option key={ordinal} value={ordinal}>
+                        c{ordinal}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+            </div>
+            <div className={styles.formatRow}>
+              <span className={styles.toolHint}>
+                {focusedField
+                  ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
+                  : "Plain-text fields · rich text and media are coming later"}
+              </span>
+            </div>
           </div>
 
           <form
+            id="note-editor-form"
             className={styles.form}
             onSubmit={(event) => {
               event.preventDefault();
@@ -1216,34 +1360,84 @@ export function NotesPanel({ instance }: PanelProps) {
             }}
           >
             {(selectedType?.fields ?? []).map((field) => (
-              <label className={styles.label} key={field.name}>
-                <span>
-                  {field.name}
-                  {field.required ? <span className={styles.required}> *</span> : null}
-                </span>
-                <textarea
-                  ref={(element) => {
-                    fieldRefs.current[field.name] = element;
-                  }}
-                  rows={field.name === "text" || field.name === "back" ? 4 : 2}
-                  value={fields[field.name] ?? ""}
-                  placeholder={
-                    field.name === "text" && typeKey === "cloze"
-                      ? "Cloze text with {{c1::deletions}}"
-                      : undefined
-                  }
-                  onFocus={() => setFocusedField(field.name)}
-                  onChange={(event) =>
-                    setFields((current) => ({
-                      ...current,
-                      [field.name]: event.target.value,
-                    }))
-                  }
-                />
-              </label>
+              <div className={styles.fieldBlock} key={field.name}>
+                <div className={styles.fieldHeader}>
+                  <button
+                    className={styles.fieldToggle}
+                    type="button"
+                    aria-expanded={!collapsedFields[field.name]}
+                    aria-label={`Toggle ${field.name} field`}
+                    onClick={() => toggleField(field.name)}
+                  >
+                    <span className={styles.fieldChevron} aria-hidden="true">
+                      {collapsedFields[field.name] ? "▸" : "▾"}
+                    </span>
+                    <span className={styles.fieldName}>
+                      {field.name}
+                      {field.required ? (
+                        <span className={styles.required}> *</span>
+                      ) : null}
+                    </span>
+                  </button>
+                  <div className={styles.fieldHeaderActions}>
+                    <span className={styles.fieldCount}>
+                      {(fields[field.name] ?? "").length}
+                    </span>
+                    <button
+                      className={styles.fieldClearButton}
+                      type="button"
+                      aria-label={`Clear ${field.name} field`}
+                      title="Clear this field"
+                      onClick={() =>
+                        setFields((current) => ({ ...current, [field.name]: "" }))
+                      }
+                    >
+                      ×
+                    </button>
+                    <button
+                      className={styles.fieldSourceButton}
+                      type="button"
+                      disabled
+                      title="HTML source view is not available yet; fields are plain text."
+                      aria-label={`${field.name} HTML source`}
+                    >
+                      &lt;&gt;
+                    </button>
+                  </div>
+                </div>
+                {!collapsedFields[field.name] ? (
+                  <textarea
+                    className={styles.fieldTextarea}
+                    aria-label={field.name}
+                    ref={(element) => {
+                      fieldRefs.current[field.name] = element;
+                      resizeTextarea(element);
+                    }}
+                    rows={1}
+                    value={fields[field.name] ?? ""}
+                    style={{
+                      direction: field.rtl ? "rtl" : undefined,
+                      fontFamily: field.font_name ?? undefined,
+                      fontSize: field.font_size ? `${field.font_size}px` : undefined,
+                    }}
+                    placeholder={
+                      field.name === clozeFieldName && isClozeType
+                        ? "Cloze text with {{c1::deletions}}"
+                        : undefined
+                    }
+                    onFocus={() => setFocusedField(field.name)}
+                    onChange={(event) => {
+                      setFields((current) => ({
+                        ...current,
+                        [field.name]: event.target.value,
+                      }));
+                      resizeTextarea(event.currentTarget);
+                    }}
+                  />
+                ) : null}
+              </div>
             ))}
-
-            {typeKey === "multiple_choice" ? (
+            {supportsOptions ? (
               <fieldset className={styles.options}>
                 <legend>Options</legend>
                 {options.map((option, index) => (
@@ -1294,41 +1488,152 @@ export function NotesPanel({ instance }: PanelProps) {
               </fieldset>
             ) : null}
 
-            <label className={styles.label}>
-              <span>Tags</span>
-              <input
-                value={tagsText}
-                placeholder="comma separated"
-                onChange={(event) => setTagsText(event.target.value)}
-              />
-            </label>
 
-            {mode === "new" ? (
-              <div className={styles.deckCreate}>
-                <input
-                  aria-label="New deck name"
-                  placeholder="Create deck: Parent::Child"
-                  value={newDeckName}
-                  onChange={(event) => setNewDeckName(event.target.value)}
-                />
+          </form>
+
+            <div className={styles.tagsBar}>
+            <span className={styles.tagsLabel}>Tags</span>
+            <input
+              className={styles.tagsInput}
+              aria-label="Tags"
+              value={tagsText}
+              placeholder="comma separated"
+              onChange={(event) => setTagsText(event.target.value)}
+            />
+          </div>
+
+          <div className={styles.actions}>
+              <span
+                className={styles.actionStatus}
+                data-testid="note-action-status"
+                aria-live="polite"
+              >
+                Retention:{" "}
+                {retentionMixed
+                  ? "Mixed"
+                  : retention === null
+                    ? "Inherit"
+                    : `${Math.round(retention * 100)}%`}
+                {" · "}Priority: {priorityLabel}
+              </span>
+              <div className={styles.chipWrap}>
+                <button
+                  className={styles.moreButton}
+                  type="button"
+                  aria-label="Retention and priority"
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu === "retention"}
+                  onClick={() =>
+                    setOpenMenu((current) =>
+                      current === "retention" ? null : "retention",
+                    )
+                  }
+                >
+                  ⋯
+                </button>
+                {openMenu === "retention" ? (
+                  <div
+                    className={`${styles.popover} ${styles.popoverUp}`}
+                    role="menu"
+                    aria-label="Retention and priority"
+                  >
+                    <p className={styles.menuHeading}>Retention</p>
+                    <button
+                      className={styles.menuItem}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={retention === null && !retentionMixed}
+                      onClick={() => {
+                        setRetention(null);
+                        setRetentionMixed(false);
+                        setRetentionTouched(true);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Inherit</span>
+                    </button>
+                    <div className={styles.retentionRow}>
+                      {[...retentionOptions]
+                        .sort((left, right) => left - right)
+                        .map((value) => (
+                          <button
+                            key={value}
+                            className={styles.retentionBox}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={retention === value && !retentionMixed}
+                            onClick={() => {
+                              setRetention(value);
+                              setRetentionMixed(false);
+                              setRetentionTouched(true);
+                              setOpenMenu(null);
+                            }}
+                          >
+                            {Math.round(value * 100)}%
+                          </button>
+                        ))}
+                    </div>
+                    <div className={styles.divider} />
+                    <p className={styles.menuHeading}>Priority</p>
+                    {[...labels]
+                      .sort((left, right) => right.priority - left.priority)
+                      .map((label) => (
+                        <button
+                          key={label.priority}
+                          className={styles.menuItem}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={priority === label.priority}
+                          onClick={() => {
+                            setPriority(label.priority);
+                            setOpenMenu(null);
+                          }}
+                        >
+                          <span>{label.label}</span>
+                          <span className={styles.menuHint}>{label.priority}</span>
+                        </button>
+                      ))}
+                  </div>
+                ) : null}
+              </div>
+              <span className={styles.actionsSpacer} aria-hidden="true" />
+              <div className={styles.chipWrap}>
                 <button
                   className={styles.ghost}
                   type="button"
-                  onClick={() => void createDeck()}
-                  disabled={busy || !newDeckName.trim() || decks.length === 0}
+                  aria-haspopup="dialog"
+                  aria-expanded={openMenu === "notes"}
+                  onClick={() => void openNotePicker()}
                 >
-                  Add deck
+                  Open note…
                 </button>
               </div>
-            ) : null}
-
-            <div className={styles.actions}>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => beginNew(noteTypes, decks, typeKey, deckId)}
+              >
+                New note
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setPreviewRevealed(false);
+                  setPreviewSelected(null);
+                  setPreviewOpen(true);
+                }}
+              >
+                Preview
+              </button>
               <button
                 className={styles.primary}
                 type="submit"
+                form="note-editor-form"
                 disabled={busy || !deckId}
               >
-                {busy ? "Saving…" : mode === "new" ? "Create note" : "Save changes"}
+                {busy ? "Saving…" : "Save"}
               </button>
               <button
                 className={styles.ghost}
@@ -1348,10 +1653,497 @@ export function NotesPanel({ instance }: PanelProps) {
                 </button>
               ) : null}
             </div>
+        </div>
+      </div>
+
+      {newDeckOpen ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setNewDeckOpen(false);
+            }
+          }}
+        >
+          <form
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="New deck"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createDeck();
+            }}
+          >
+            <header className={styles.dialogHeader}>
+              <h2>New deck</h2>
+              <div className={styles.dialogHeaderActions}>
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Close new deck"
+                  onClick={() => setNewDeckOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+            </header>
+            <label className={styles.label}>
+              <span>Deck name</span>
+              <input
+                autoFocus
+                aria-label="New deck name"
+                placeholder="Parent::Child"
+                value={newDeckName}
+                onChange={(event) => setNewDeckName(event.target.value)}
+              />
+            </label>
+            {newDeckError ? (
+              <p className={styles.error} role="alert">
+                {newDeckError}
+              </p>
+            ) : null}
+            <footer className={styles.dialogActions}>
+              <span className={styles.dialogSpacer} />
+              <button
+                className={styles.primary}
+                type="submit"
+                disabled={busy || !newDeckName.trim() || decks.length === 0}
+              >
+                Add deck
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => setNewDeckOpen(false)}
+              >
+                Cancel
+              </button>
+            </footer>
           </form>
         </div>
-        ) : null}
-      </div>
+      ) : null}
+
+      {openMenu === "notes" ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setOpenMenu(null);
+            }
+          }}
+        >
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Open note"
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Open note</h2>
+              <div className={styles.dialogHeaderActions}>
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Close open note"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  ×
+                </button>
+              </div>
+            </header>
+            <input
+              className={styles.pickerSearch}
+              aria-label="Search notes"
+              placeholder="Search notes…"
+              value={pickerQuery}
+              onChange={(event) => setPickerQuery(event.target.value)}
+              autoFocus
+            />
+            {pickerBusy ? <p className={styles.hint}>Loading notes…</p> : null}
+            <ul className={styles.pickerList}>
+              {pickerResults.map((note) => (
+                <li key={note.note_id}>
+                  <button
+                    className={styles.pickerItem}
+                    type="button"
+                    onClick={() => {
+                      startEdit(note);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <span className={styles.notePreview}>{previewText(note)}</span>
+                    <span className={styles.noteMeta}>
+                      {noteTypes.find((type) => type.key === note.note_type)?.name ??
+                        note.note_type}{" "}
+                      · {note.cards.length} card
+                      {note.cards.length === 1 ? "" : "s"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {!pickerBusy && pickerResults.length === 0 ? (
+                <li className={styles.hint}>No matching notes.</li>
+              ) : null}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+
+      {previewOpen && selectedType ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setPreviewOpen(false);
+            }
+          }}
+        >
+          <div
+            className={`${styles.dialog} ${styles.previewWindow}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Preview"
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Preview</h2>
+              <div className={styles.dialogHeaderActions}>
+                <HelpButton
+                  topic="note-editor"
+                  hint="Preview shows the card as it will be reviewed, before saving."
+                  subject="preview"
+                />
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={() => setPreviewOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+            </header>
+            {cards.length > 1 ? (
+              <div className={styles.previewTabs}>
+                {cards.map((card, index) => (
+                  <button
+                    key={card.key}
+                    className={
+                      index === previewIndex
+                        ? styles.previewTabActive
+                        : styles.previewTab
+                    }
+                    type="button"
+                    aria-pressed={index === previewIndex}
+                    onClick={() => {
+                      setPreviewIndex(index);
+                                    }}
+                  >
+                    {isClozeType ? card.label : `Card ${index + 1}`}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <div className={styles.previewWindowBody}>
+              <article className={styles.previewReviewCard}>
+                <p className={styles.previewReviewQuestion}>
+                  {preview.question || (
+                    <span className={styles.placeholder}>Empty front</span>
+                  )}
+                </p>
+
+                {supportsOptions && preview.options.length ? (
+                  <ul className={styles.previewReviewOptions}>
+                    {preview.options.map((option, index) => {
+                      const correct = preview.correct.includes(option);
+                      const selected = previewSelected === index;
+                      const className = !previewRevealed
+                        ? styles.previewReviewOption
+                        : correct
+                          ? styles.previewReviewOptionCorrect
+                          : selected
+                            ? styles.previewReviewOptionWrong
+                            : styles.previewReviewOptionMuted;
+                      return (
+                        <li key={`${option}-${index}`}>
+                          <button
+                            className={className}
+                            type="button"
+                            disabled={previewRevealed}
+                            onClick={() => {
+                              setPreviewSelected(index);
+                              setPreviewRevealed(true);
+                            }}
+                          >
+                            {option}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+
+                {previewRevealed ? (
+                  <p className={styles.previewReviewAnswer}>
+                    {preview.answer || (
+                      <span className={styles.placeholder}>Empty back</span>
+                    )}
+                  </p>
+                ) : supportsOptions ? null : (
+                  <button
+                    className={styles.previewReviewPrimary}
+                    type="button"
+                    onClick={() => setPreviewRevealed(true)}
+                  >
+                    Show answer
+                  </button>
+                )}
+
+                {previewRevealed ? (
+                  <div className={styles.previewReviewRatings}>
+                    {(["Again", "Hard", "Good", "Easy"] as const).map((label) => (
+                      <button
+                        key={label}
+                        className={styles.previewReviewRating}
+                        type="button"
+                        title="Preview only — nothing is recorded"
+                        onClick={() => {
+                          setPreviewRevealed(false);
+                          setPreviewSelected(null);
+                        }}
+                      >
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </article>
+            </div>
+            <footer className={styles.dialogActions}>
+              <span className={styles.dialogSpacer} />
+              <button
+                className={styles.primary}
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+              >
+                Close
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingTypeChange && selectedType ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setPendingTypeChange(null);
+            }
+          }}
+        >
+          <div
+            className={styles.dialog}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Change note type"
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Change note type?</h2>
+            </header>
+            {(() => {
+              const target = noteTypes.find(
+                (type) => type.key === pendingTypeChange,
+              );
+              if (!target) {
+                return null;
+              }
+              const lost = selectedType.fields
+                .filter(
+                  (field) =>
+                    !target.fields.some((entry) => entry.name === field.name),
+                )
+                .map((field) => field.name);
+              return (
+                <div className={styles.fieldDetails}>
+                  <p className={styles.dialogNote}>
+                    “{selectedType.name}” has {selectedType.fields.length} fields and
+                    “{target.name}” has {target.fields.length}. Values that do not
+                    map by name will be discarded, and the note&apos;s cards will be
+                    rebuilt.
+                  </p>
+                  {lost.length ? (
+                    <p className={styles.fieldWarning} role="alert">
+                      These values will be lost: {lost.join(", ")}.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })()}
+            <footer className={styles.dialogActions}>
+              <span className={styles.dialogSpacer} />
+              <button
+                className={styles.primary}
+                type="button"
+                onClick={() => void confirmTypeChange()}
+              >
+                Change note type
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => setPendingTypeChange(null)}
+              >
+                Cancel
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
+
+      {typePickerOpen ? (
+        <NoteTypePickerDialog
+          noteTypes={noteTypes}
+          selectedKey={typeKey}
+          onChoose={(key) => {
+            setTypePickerOpen(false);
+            if (mode === "edit" && selectedNote) {
+              requestTypeChange(key);
+            } else {
+              changeType(key);
+            }
+          }}
+          onManage={() => {
+            setTypePickerOpen(false);
+            setManageTypesOpen(true);
+          }}
+          onClose={() => setTypePickerOpen(false)}
+        />
+      ) : null}
+
+      {manageTypesOpen ? (
+        <ManageNoteTypesDialog
+          noteTypes={noteTypes}
+          onClose={() => {
+            setManageTypesOpen(false);
+            setTypePickerOpen(true);
+          }}
+          onChanged={async () => {
+            await refreshReferenceData();
+          }}
+        />
+      ) : null}
+
+      {fieldsDialog && selectedType ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setFieldsDialog(false);
+            }
+          }}
+        >
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Fields for ${selectedType.name}`}
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Fields for {selectedType.name}</h2>
+              <div className={styles.dialogHeaderActions}>
+                <HelpButton
+                  topic="note-types"
+                  hint="Fields are the note's content slots; saving a built-in type copies it into your profile first."
+                  subject="note-type fields"
+                />
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Close fields dialog"
+                  onClick={() => setFieldsDialog(false)}
+                >
+                  ×
+                </button>
+              </div>
+            </header>
+            <FieldsEditor
+              noteType={selectedType}
+              onSaved={handleFieldsSaved}
+              onFocusField={(name) => {
+                focusField(name);
+                setFieldsDialog(false);
+              }}
+              onClose={() => setFieldsDialog(false)}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {cardsDialog && selectedType ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setCardsDialog(false);
+            }
+          }}
+        >
+          <div
+            className={`${styles.dialog} ${styles.dialogWide}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Card types for ${selectedType.name}`}
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Card types for {selectedType.name}</h2>
+              <div className={styles.dialogHeaderActions}>
+                <HelpButton
+                  topic="card-types"
+                  hint="Each template creates one card type; saving updates every note of this type."
+                  subject="card types"
+                />
+                <button
+                  className={styles.dialogClose}
+                  type="button"
+                  aria-label="Close card types dialog"
+                  onClick={() => setCardsDialog(false)}
+                >
+                  ×
+                </button>
+              </div>
+            </header>
+            <TemplatesEditor
+              noteType={selectedType}
+              sampleFields={fields}
+              onSaved={handleNoteTypeSaved}
+              onClose={() => setCardsDialog(false)}
+            />
+            {selectedNote?.cards.length ? (
+              <section className={styles.savedCards}>
+                <h3>Saved cards</h3>
+                <ul>
+                  {selectedNote.cards.map((card) => (
+                    <li key={card.card_definition_id}>
+                      <span className={styles.cardTemplateName}>{card.template}</span>
+                      <span>{STATE_LABELS[card.state] ?? `State ${card.state}`}</span>
+                      <span>due {new Date(card.due).toLocaleDateString()}</span>
+                      <button
+                        className={styles.link}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void removeCard(card.card_definition_id)}
+                      >
+                        Delete card
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
         </>
       )}
     </section>
