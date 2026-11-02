@@ -198,28 +198,53 @@ def _seed_new_builtin_note_types() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     for note_type_id in NEW_NOTE_TYPE_IDS:
+        # A `text()` bind carries no type, so name it explicitly: SQLite stores
+        # the UUID as 32-character hex and PostgreSQL as `uuid`.
+        type_id = sa.bindparam("id", value=note_type_id, type_=sa.Uuid(as_uuid=True))
         # Downgrade is destructive: drop notes authored with the new defaults
         # and their card definitions before removing the note type itself.
         note_ids = [
             row[0]
             for row in bind.execute(
-                sa.text("SELECT note_id FROM notes WHERE note_type_id = :id").bindparams(
-                    id=note_type_id
-                )
+                sa.text("SELECT note_id FROM notes WHERE note_type_id = :id").bindparams(type_id)
             )
         ]
         for note_id in note_ids:
-            bind.execute(
-                sa.text(
-                    "DELETE FROM card_priorities WHERE card_id IN "
-                    "(SELECT fsrs_card_id FROM card_definitions WHERE note_id = :note_id)"
-                ).bindparams(note_id=note_id)
-            )
+            card_ids = [
+                row[0]
+                for row in bind.execute(
+                    sa.text(
+                        "SELECT fsrs_card_id FROM card_definitions WHERE note_id = :note_id"
+                    ).bindparams(note_id=note_id)
+                )
+            ]
             bind.execute(
                 sa.text("DELETE FROM card_definitions WHERE note_id = :note_id").bindparams(
                     note_id=note_id
                 )
             )
+            for card_id in card_ids:
+                # Deleting notes without their FSRS cards would leave orphan
+                # cards that survive a later upgrade, so remove the card and
+                # every app-owned row that points at it. The card definitions
+                # go first because they reference `cards`.
+                for table in (
+                    "review_logs",
+                    "card_suspensions",
+                    "card_flags",
+                    "card_burials",
+                    "card_priorities",
+                ):
+                    bind.execute(
+                        sa.text(f"DELETE FROM {table} WHERE card_id = :card_id").bindparams(
+                            card_id=card_id
+                        )
+                    )
+                bind.execute(
+                    sa.text("DELETE FROM cards WHERE card_id = :card_id").bindparams(
+                        card_id=card_id
+                    )
+                )
             bind.execute(
                 sa.text("DELETE FROM note_options WHERE note_id = :note_id").bindparams(
                     note_id=note_id
@@ -231,22 +256,20 @@ def downgrade() -> None:
                 )
             )
         bind.execute(
-            sa.text("DELETE FROM card_templates WHERE note_type_id = :id").bindparams(
-                id=note_type_id
-            )
+            sa.text("DELETE FROM card_templates WHERE note_type_id = :id").bindparams(type_id)
         )
         bind.execute(
-            sa.text("DELETE FROM note_type_fields WHERE note_type_id = :id").bindparams(
-                id=note_type_id
-            )
+            sa.text("DELETE FROM note_type_fields WHERE note_type_id = :id").bindparams(type_id)
         )
         bind.execute(
-            sa.text("DELETE FROM note_types WHERE note_type_id = :id").bindparams(
-                id=note_type_id
-            )
+            sa.text("DELETE FROM note_types WHERE note_type_id = :id").bindparams(type_id)
         )
 
     op.drop_table("note_type_user_prefs")
+    # A plain column drop needs no table rewrite on SQLite 3.35+ (or on
+    # PostgreSQL). Batch mode cannot be used here: `note_types` is referenced by
+    # `notes`, `card_templates`, and `note_type_fields`, so recreating it with
+    # foreign keys enforced fails as soon as any child row exists.
     op.drop_column("note_types", "latex_svg")
     op.drop_column("note_types", "latex_footer")
     op.drop_column("note_types", "latex_header")

@@ -52,7 +52,8 @@ test("changing to a type with a different field count warns first", async ({ pag
 
   const warning = notes.getByRole("alertdialog", { name: "Change note type" });
   await expect(warning).toBeVisible();
-  await expect(warning.getByText(/has 2 fields/)).toBeVisible();
+  await expect(warning.getByText(/\(2 fields\)/)).toBeVisible();
+  await expect(warning.getByText(/\(3 fields\)/)).toBeVisible();
   await warning.getByRole("button", { name: "Cancel" }).click();
   await expect(warning).toHaveCount(0);
   await expect(typeButton).toContainText("Basic");

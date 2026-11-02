@@ -30,19 +30,24 @@ entry point in the fixed activity bar.
   start with fresh FSRS state, the note's card priority (or the requested one), and the
   note's common retention override. A target that generates no card — for example Cloze
   without any `{{cN::…}}` deletion — is refused with a 422 and nothing changes.
+- Validates the converted values against the target type like any other save: a required
+  target field left empty is a 422 and nothing changes.
 - Keeps the deck, tags, and options rows. Switching to a multiple-choice type without
   options is allowed; the editor shows the options fieldset so the user can author them.
+  Leaving a multiple-choice type soft-deletes the note's option rows, so no card is left
+  behind that no longer presents them.
 - Rebuilds the note view; the Notes panel reloads the note and refreshes the preview.
 
 The Type and Deck controls stay available in both new and edit modes. Choosing a
 different type converts the note; choosing the same type is a no-op.
 
-**Field-count warning:** because v1 maps fields by name, a conversion can discard values.
-When the target note type has a different number of fields than the current one, the Notes
-panel shows a confirmation dialog first: it states both field counts, lists the values
-that will not map, and requires an explicit **Change note type**. Equal counts convert
-directly. The server always performs the conversion it is asked for; the warning is a
-client-side guard.
+**Mapping warning:** because v1 maps fields by name, a conversion can discard values. The
+Notes panel shows a confirmation dialog first when the target note type has a different
+number of fields **or** when any non-empty current value has no same-named target field —
+equal counts with disjoint names lose just as much data. The dialog states both field
+counts, lists the values that will not map, and requires an explicit **Change note type**.
+The server always performs the conversion it is asked for; the warning is a client-side
+guard.
 
 ### Note Types panel
 

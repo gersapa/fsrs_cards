@@ -73,7 +73,10 @@ test("the notes editor previews fields and edits card options", async ({ page })
   const fieldsDialog = notes.getByRole("dialog", { name: "Fields for Basic" });
   await expect(fieldsDialog).toBeVisible();
   await fieldsDialog.getByRole("button", { name: /front/ }).click();
-  await expect(fieldsDialog.getByLabel("Description")).toHaveValue(
+  // An unset description stays empty; the per-field hint is only a placeholder.
+  await expect(fieldsDialog.getByLabel("Description")).toHaveValue("");
+  await expect(fieldsDialog.getByLabel("Description")).toHaveAttribute(
+    "placeholder",
     /Question or prompt/,
   );
   await expect(fieldsDialog.getByRole("button", { name: "Add" })).toBeEnabled();

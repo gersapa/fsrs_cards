@@ -61,7 +61,9 @@ Icon hit targets are 32px with 14px glyphs (about 120% of the previous size).
   (question, multiple-choice options, Show answer, answer block, in the review styling),
   including the four response buttons (Again/Hard/Good/Easy) once the answer is shown —
   they only reset the preview and record nothing. Card tabs appear when the note
-  generates several cards; Close ends the preview.
+  generates several cards, and each tab starts unrevealed; Close ends the preview.
+  The preview lists exactly the cards the note will generate: a template whose
+  `requires_field` is blank shows no tab, matching the server's card generation.
 - **Top bar order:** Note type, Card type, Deck, a separator, then the pane-layout (swap)
   icon at the right. Each of the three controls is 100–250px wide and may shrink when
   space is tight. In split mode the controls start at the editor column's left edge,

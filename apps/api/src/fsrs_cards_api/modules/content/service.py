@@ -516,20 +516,17 @@ class ContentService:
             return
         removed = set(deleted)
         for note in uow.notes.list_for_note_type(user_id, note_type_id):
-            values = dict(note.fields)
-            changed = False
-            for old_name, new_name in rename_map.items():
-                if old_name in values:
-                    values[new_name] = values.pop(old_name)
-                    changed = True
-            for name in removed:
-                if name in values:
-                    values.pop(name)
-                    changed = True
+            # Rename in one pass over the original names: renaming field by
+            # field mutates the mapping being walked, so a swap (Front -> Back
+            # with Back -> Front in the same save) would overwrite a value.
+            values = {
+                rename_map.get(name, name): value
+                for name, value in note.fields.items()
+                if name not in removed
+            }
             for name in added:
-                if name not in values:
-                    values[name] = ""
-                    changed = True
+                values.setdefault(name, "")
+            changed = values != dict(note.fields)
             if changed:
                 uow.notes.save(
                     user_id,
@@ -654,6 +651,17 @@ class ContentService:
                     definition.template_id == template.id for definition in active
                 ):
                     continue
+                # The new card belongs to a note that already has cards; it
+                # must share their priority and note-level retention so the
+                # note does not start reporting mixed values.
+                priority = 3
+                retention: float | None = None
+                if active:
+                    sibling = active[0].fsrs_card_id
+                    priority = uow.priorities.get(user_id, sibling)
+                    card = uow.cards.get(user_id, sibling)
+                    if card is not None:
+                        retention = card.retention_override
                 self._create_generated_card(
                     uow,
                     user_id,
@@ -662,7 +670,8 @@ class ContentService:
                     0,
                     deck.preset_id,
                     now,
-                    3,
+                    priority,
+                    retention,
                 )
 
     _TEMPLATE_NAME_STRIP = str.maketrans({'"': None})
@@ -679,7 +688,7 @@ class ContentService:
             raise InvalidNoteType("a note type can have at most 50 card types")
         existing = {template.key for template in note_type.templates}
         field_names = {field.name for field in note_type.fields}
-        seen_originals: list[str] = []
+        seen_originals: set[str] = set()
         seen_names: set[str] = set()
         cleaned: list[NoteTypeTemplateEdit] = []
         for edit in templates:
@@ -697,7 +706,11 @@ class ContentService:
                     raise InvalidNoteType(
                         f"unknown card type {edit.original_key!r}"
                     )
-                seen_originals.append(edit.original_key)
+                if edit.original_key in seen_originals:
+                    raise InvalidNoteType(
+                        f"card type {edit.original_key!r} appears twice"
+                    )
+                seen_originals.add(edit.original_key)
             requires = edit.requires_field
             if requires is not None and requires not in field_names:
                 raise InvalidNoteType(f"unknown field {requires!r}")
@@ -1197,6 +1210,19 @@ class ContentService:
 
         return self.get_note(user_id, note_id)
 
+    def _clear_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        now: datetime,
+    ) -> None:
+        for option in uow.options.list_for_note(user_id, note_id):
+            uow.options.save(
+                user_id,
+                replace(option, deleted_at=now, updated_at=now),
+            )
+
     def _replace_options(
         self,
         uow: ContentUnitOfWork,
@@ -1432,8 +1458,11 @@ class ContentService:
             type_changed = target_type.id != note_type.id
 
             if type_changed:
-                values = self._converted_fields(
-                    target_type, note.fields, command.fields
+                values = self._validate_fields(
+                    target_type,
+                    self._converted_fields(
+                        target_type, note.fields, command.fields
+                    ),
                 )
             else:
                 values = (
@@ -1457,6 +1486,10 @@ class ContentService:
                 if not target_type.supports_options:
                     raise InvalidNote("only multiple-choice notes carry options")
                 self._replace_options(uow, user_id, note_id, command.options, now)
+            elif type_changed and not target_type.supports_options:
+                # Leaving a multiple-choice type must not leave the note's old
+                # option rows active behind a card that no longer presents them.
+                self._clear_options(uow, user_id, note_id, now)
 
             if command.tags is not None:
                 tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)

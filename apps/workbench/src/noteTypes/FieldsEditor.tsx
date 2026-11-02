@@ -21,7 +21,9 @@ function draftsFrom(noteType: NoteTypeOut): FieldDraft[] {
   return noteType.fields.map((field) => ({
     originalName: field.name,
     name: field.name,
-    description: field.description ?? fieldDescription(field.name),
+    // Keep an unset description empty; the button-by-button hint is only a
+    // placeholder, so saving an untouched field list stores no boilerplate.
+    description: field.description ?? "",
     fontName: field.font_name ?? "Segoe UI",
     fontSize: field.font_size ?? 13,
     htmlEditor: field.html_editor,
@@ -347,6 +349,7 @@ export function FieldsEditor({
               <span>Description</span>
               <input
                 value={selected.description}
+                placeholder={fieldDescription(selected.name)}
                 onChange={(event) =>
                   update(index, { description: event.target.value })
                 }

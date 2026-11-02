@@ -5,7 +5,9 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from tests.support import downgrade, sqlite_url, upgrade
+from alembic import command
+
+from tests.support import alembic_config, downgrade, sqlite_url, upgrade
 
 
 def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
@@ -109,3 +111,62 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "revision_planned_reviews",
         ):
             assert table not in tables
+
+
+def test_downgrade_past_0014_removes_the_new_types_and_their_cards(
+    tmp_path: Path,
+) -> None:
+    """A downgrade must not leave FSRS cards behind for deleted notes."""
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    upgrade(url)
+
+    card_id = "a" * 32
+    note_id = "b" * 32
+    definition_id = "c" * 32
+    user_id = "d" * 32
+    preset_id = "e" * 32
+    deck_id = "f" * 32
+    now = "2026-11-01 00:00:00.000000"
+    with sqlite3.connect(path) as connection:
+        note_type_id, template_id = connection.execute(
+            "select nt.note_type_id, ct.template_id from note_types nt "
+            "join card_templates ct on ct.note_type_id = nt.note_type_id "
+            "where nt.key = 'basic_optional_reversed'"
+        ).fetchone()
+        connection.execute(
+            "insert into cards (card_id, user_id, preset_id, state, due, "
+            "created_at, updated_at, reps, lapses, version) "
+            "values (?, ?, ?, 0, ?, ?, ?, 0, 0, 0)",
+            (card_id, user_id, preset_id, now, now, now),
+        )
+        connection.execute(
+            "insert into card_priorities (user_id, card_id, priority, "
+            "created_at, updated_at) values (?, ?, 3, ?, ?)",
+            (user_id, card_id, now, now),
+        )
+        connection.execute(
+            "insert into notes (note_id, user_id, note_type_id, deck_id, fields, "
+            "created_at, updated_at) values (?, ?, ?, ?, '{}', ?, ?)",
+            (note_id, user_id, note_type_id, deck_id, now, now),
+        )
+        connection.execute(
+            "insert into card_definitions (card_definition_id, user_id, note_id, "
+            "template_id, fsrs_card_id, ordinal, created_at, updated_at) "
+            "values (?, ?, ?, ?, ?, 1, ?, ?)",
+            (definition_id, user_id, note_id, template_id, card_id, now, now),
+        )
+
+    command.downgrade(alembic_config(url), "0013")
+    with sqlite3.connect(path) as connection:
+        for table in ("notes", "card_definitions", "card_priorities", "cards"):
+            assert connection.execute(f"select count(*) from {table}").fetchone()[0] == 0
+
+    # Re-upgrading seeds the defaults again and must not resurrect the old cards.
+    command.upgrade(alembic_config(url), "head")
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("select count(*) from cards").fetchone()[0] == 0
+        keys = {
+            row[0] for row in connection.execute("select key from note_types")
+        }
+        assert "basic_optional_reversed" in keys

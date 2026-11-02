@@ -9,6 +9,7 @@ import type {
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -144,6 +145,12 @@ function previewText(note: NoteOut): string {
 
 export function NotesPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
+  // Panels are typed and may be docked more than once, so the form id used by
+  // the Save button must be unique per instance.
+  const formId = useId();
+  // Ends an in-flight split/resize drag, so unmounting the panel mid-drag does
+  // not leave window listeners behind.
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const initialDeckId =
     instance.type === "notes" ? instance.config.deckId ?? "" : "";
   const initialNoteId =
@@ -375,7 +382,12 @@ export function NotesPanel({ instance }: PanelProps) {
     }
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest(`.${styles.chipWrap}`)) {
+      // The ⋯ menus own their own dismissal; a dialog opened from one (Open
+      // note…) must not be torn down by the click that lands inside it.
+      if (
+        !target?.closest(`.${styles.chipWrap}`) &&
+        !target?.closest(`.${styles.dialogBackdrop}`)
+      ) {
         setOpenMenu(null);
       }
     };
@@ -391,6 +403,13 @@ export function NotesPanel({ instance }: PanelProps) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [openMenu]);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     // A note type can disappear while the manager is open (deleted or hidden).
@@ -591,8 +610,15 @@ export function NotesPanel({ instance }: PanelProps) {
     if (!target) {
       return;
     }
-    const sourceCount = selectedType?.fields.length ?? 0;
-    if (target.fields.length !== sourceCount) {
+    // Fields map by name, so any non-empty value whose name the target lacks is
+    // dropped — whatever the field counts are.
+    const sourceFields = selectedType?.fields ?? [];
+    const targetNames = new Set(target.fields.map((field) => field.name));
+    const dropped = sourceFields.filter(
+      (field) =>
+        (fields[field.name] ?? "").trim() !== "" && !targetNames.has(field.name),
+    );
+    if (target.fields.length !== sourceFields.length || dropped.length > 0) {
       setPendingTypeChange(nextKey);
       return;
     }
@@ -740,6 +766,23 @@ export function NotesPanel({ instance }: PanelProps) {
     insertIntoFocused("™");
   }
 
+  function beginWindowDrag(
+    onMove: (event: PointerEvent) => void,
+    onEnd: () => void,
+  ) {
+    const end = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      dragCleanupRef.current = null;
+      onEnd();
+    };
+    dragCleanupRef.current = end;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
   function startPreviewSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
     event.preventDefault();
     const stack = previewStackRef.current;
@@ -749,19 +792,17 @@ export function NotesPanel({ instance }: PanelProps) {
     const rect = stack.getBoundingClientRect();
     let latest = previewSplit;
     setSplitting(true);
-    const onMove = (moveEvent: PointerEvent) => {
-      const percent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
-      latest = Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, percent));
-      setPreviewSplit(latest);
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      persistPreviewSplit(latest);
-      setSplitting(false);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    beginWindowDrag(
+      (moveEvent) => {
+        const percent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+        latest = Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, percent));
+        setPreviewSplit(latest);
+      },
+      () => {
+        persistPreviewSplit(latest);
+        setSplitting(false);
+      },
+    );
   }
 
   function adjustPreviewSplit(delta: number) {
@@ -822,19 +863,17 @@ export function NotesPanel({ instance }: PanelProps) {
     const rect = body.getBoundingClientRect();
     let latest = previewWidth;
     setResizing(true);
-    const onMove = (moveEvent: PointerEvent) => {
-      const percent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
-      latest = Math.min(70, Math.max(20, percent));
-      setPreviewWidth(latest);
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      persistPreviewWidth(latest);
-      setResizing(false);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    beginWindowDrag(
+      (moveEvent) => {
+        const percent = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+        latest = Math.min(70, Math.max(20, percent));
+        setPreviewWidth(latest);
+      },
+      () => {
+        persistPreviewWidth(latest);
+        setResizing(false);
+      },
+    );
   }
 
   function resizeWithKeyboard(delta: number) {
@@ -1352,7 +1391,7 @@ export function NotesPanel({ instance }: PanelProps) {
           </div>
 
           <form
-            id="note-editor-form"
+            id={formId}
             className={styles.form}
             onSubmit={(event) => {
               event.preventDefault();
@@ -1630,7 +1669,7 @@ export function NotesPanel({ instance }: PanelProps) {
               <button
                 className={styles.primary}
                 type="submit"
-                form="note-editor-form"
+                form={formId}
                 disabled={busy || !deckId}
               >
                 {busy ? "Saving…" : "Save"}
@@ -1837,7 +1876,11 @@ export function NotesPanel({ instance }: PanelProps) {
                     aria-pressed={index === previewIndex}
                     onClick={() => {
                       setPreviewIndex(index);
-                                    }}
+                      // Each card starts unrevealed: revealing one card must
+                      // not carry the answer onto the next.
+                      setPreviewRevealed(false);
+                      setPreviewSelected(null);
+                    }}
                   >
                     {isClozeType ? card.label : `Card ${index + 1}`}
                   </button>
@@ -1967,10 +2010,10 @@ export function NotesPanel({ instance }: PanelProps) {
               return (
                 <div className={styles.fieldDetails}>
                   <p className={styles.dialogNote}>
-                    “{selectedType.name}” has {selectedType.fields.length} fields and
-                    “{target.name}” has {target.fields.length}. Values that do not
-                    map by name will be discarded, and the note&apos;s cards will be
-                    rebuilt.
+                    “{selectedType.name}” ({selectedType.fields.length} fields) maps
+                    its values by name onto “{target.name}” ({target.fields.length}{" "}
+                    fields). Values in fields the new type does not have are
+                    discarded, and the note&apos;s cards are rebuilt.
                   </p>
                   {lost.length ? (
                     <p className={styles.fieldWarning} role="alert">

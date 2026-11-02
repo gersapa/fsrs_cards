@@ -583,3 +583,99 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
 
     unknown = client.patch(url, json={"note_type": "mystery_type"})
     assert unknown.status_code == 404
+
+
+def test_swapping_two_field_names_keeps_both_values(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+        },
+    ).json()
+    basic = _by_key(client)["basic"]
+
+    swapped = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/fields",
+        json={
+            "fields": [
+                _field("back", "front"),
+                _field("front", "back"),
+            ],
+            "sort_field_index": 0,
+        },
+    )
+    assert swapped.status_code == 200, swapped.text
+    assert [field["name"] for field in swapped.json()["fields"]] == [
+        "back",
+        "front",
+    ]
+    # A swap must not overwrite either value: each name keeps its own text.
+    assert client.get(f"/v1/notes/{note['note_id']}").json()["fields"] == {
+        "back": "hola",
+        "front": "hello",
+    }
+
+
+def test_long_note_type_names_still_produce_usable_keys(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/note-types",
+        json={"name": "x" * 60, "clone_from": "basic"},
+    )
+    assert created.status_code == 201, created.text
+    key = created.json()["key"]
+    assert len(key) <= 40
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": key,
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "a", "back": "b"},
+        },
+    )
+    assert note.status_code == 201, note.text
+
+
+def test_added_card_type_inherits_the_notes_priority_and_retention(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "hola", "back": "hello"},
+            "priority": 5,
+            "retention_override": 0.85,
+        },
+    ).json()
+    basic = _by_key(client)["basic"]
+
+    added = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/templates",
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": "basic_forward",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                },
+                {
+                    "name": "Reverse",
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                },
+            ]
+        },
+    )
+    assert added.status_code == 200, added.text
+
+    cards = client.get(f"/v1/notes/{note['note_id']}").json()["cards"]
+    assert len(cards) == 2
+    assert {card["priority"] for card in cards} == {5}
+    assert {card["retention_override"] for card in cards} == {0.85}

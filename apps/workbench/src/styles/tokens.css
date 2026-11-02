@@ -40,6 +40,7 @@
   --radius-md: 6px;
   --radius-lg: 10px;
   --shadow-overlay: 0 12px 40px rgb(0 0 0 / 45%);
+  --scrim: rgb(0 0 0 / 45%);
   --z-command-palette: 100;
 }
 

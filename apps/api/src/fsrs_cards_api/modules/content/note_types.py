@@ -231,8 +231,16 @@ def note_type_by_key(key: str) -> BuiltinNoteType | None:
 
 _SLUG = re.compile(r"[^a-z0-9]+")
 
+# `note_types.key` is String(40) and every payload that carries a key caps it
+# at 40 characters; the generated key must fit inside that budget.
+NOTE_TYPE_KEY_MAX_LENGTH = 40
+
 
 def custom_note_type_key(name: str, suffix: str) -> str:
     """Build a stable, user-unique key for a cloned note type."""
-    slug = _SLUG.sub("_", name.strip().lower()).strip("_")[:32] or "note_type"
-    return f"{slug}_{suffix}"
+    suffix = suffix.strip()
+    budget = NOTE_TYPE_KEY_MAX_LENGTH - len(suffix) - 1
+    if budget < 1:
+        return suffix[:NOTE_TYPE_KEY_MAX_LENGTH]
+    slug = _SLUG.sub("_", name.strip().lower()).strip("_")[:budget] or "note_type"
+    return f"{slug}_{suffix}"[:NOTE_TYPE_KEY_MAX_LENGTH]

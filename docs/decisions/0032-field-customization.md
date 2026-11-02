@@ -23,6 +23,9 @@ metadata: description, font name, font size, HTML editor, RTL, collapse, and exc
 from search. The submitted order is the new ordinal order. A field absent from the list
 is deleted. `sort_field_index` chooses the browser sort field.
 
+The description field is stored empty when the user leaves it alone: the per-field hint
+("Question or prompt…") appears only as an input placeholder, never as saved text.
+
 Validation mirrors Anki's `fix_name`: strip surrounding whitespace and leading `#/^`,
 remove `{`, `}`, `:`, and `"`; an empty name is rejected; names are unique
 case-insensitively and at most 50 characters. The service refuses an unknown
@@ -33,7 +36,8 @@ cloze template renders (its `render.field`) is rejected.
 
 - **Rename:** every note of that type has its `fields` JSON key moved from the old name
   to the new one, and each template's `question`/`answer` tokens, `requires_field`, and
-  cloze `field` are rewritten.
+  cloze `field` are rewritten. Renames are applied in one pass over the original keys, so
+  swapping two names in a single save keeps both values.
 - **Delete:** the key is removed from each note's `fields` JSON and the token is removed
   from template render strings. Deleting a card type's `requires_field` drops that
   condition so the template keeps producing cards.
@@ -52,6 +56,8 @@ textareas; collapse and search exclusion are stored for future browser/search wo
 Editing the fields of a shared built-in first materializes a user-owned copy:
 
 1. Copy the note type, its fields, and its templates with new IDs and a user-unique key.
+   The generated key is a slug plus a short suffix, trimmed to the 40-character key
+   width, so a long note-type name still yields a usable type.
 2. Move the user's notes to the copy (`notes.note_type_id`) and their card bindings to
    the copied templates (`card_definitions.template_id`).
 3. Hide the shared built-in for that profile (`note_type_user_prefs.hidden`).

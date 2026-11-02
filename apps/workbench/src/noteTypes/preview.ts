@@ -120,12 +120,21 @@ export function previewCards(
       }),
     );
   }
-  return noteType.templates.map((template) => ({
-    key: `${template.key}-${template.ordinal}`,
-    label: template.name,
-    templateKey: template.key,
-    ordinal: template.ordinal,
-  }));
+  // Mirror card generation: a template with `requires_field` yields no card
+  // while that field is blank, so the preview must not claim one either.
+  return noteType.templates
+    .filter((template) => {
+      const requires = template.render.requires_field;
+      return (
+        typeof requires !== "string" || (fields[requires] ?? "").trim() !== ""
+      );
+    })
+    .map((template) => ({
+      key: `${template.key}-${template.ordinal}`,
+      label: template.name,
+      templateKey: template.key,
+      ordinal: template.ordinal,
+    }));
 }
 
 export function renderPreview(
