@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import secrets
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -35,6 +35,9 @@ from .models import (
     SETTINGS_SCHEMA_VERSION,
     QueueCandidate,
     ReviewSession,
+    ReviewStream,
+    ReviewStreamCounts,
+    ReviewStreamItem,
     SessionItem,
     SessionQueueItem,
     SessionScope,
@@ -42,8 +45,8 @@ from .models import (
     SessionState,
     StartSessionCommand,
 )
-from .ports import SessionUnitOfWorkFactory
-from .queue import order_candidates
+from .ports import SessionUnitOfWork, SessionUnitOfWorkFactory
+from .queue import order_candidates, stream_seed
 from .weighted import (
     DeckInfo,
     WeightedBucket,
@@ -52,6 +55,28 @@ from .weighted import (
 )
 
 _QUEUE_FETCH_LIMIT = 10_000
+
+
+@dataclass(frozen=True, slots=True)
+class _PlanInputs:
+    card_ids: frozenset[CardId]
+    excluded_ids: frozenset[UUID]
+    branch_weights: Mapping[UUID, int]
+
+
+def _with_branch_weights(
+    candidates: Sequence[QueueCandidate],
+    branch_weights: Mapping[UUID, int],
+) -> list[QueueCandidate]:
+    return [
+        replace(
+            candidate,
+            weight=float(
+                candidate.priority * branch_weights.get(candidate.card.id, 50)
+            ),
+        )
+        for candidate in candidates
+    ]
 
 
 class SessionService:
@@ -67,17 +92,7 @@ class SessionService:
 
     # -- planning ----------------------------------------------------------
 
-    def _plan(
-        self,
-        user_id: UserId,
-        scope: SessionScope,
-        settings: SessionSettings,
-        *,
-        now: datetime,
-        seed: int,
-        ahead_horizon_days: int | None = None,
-        ahead_target_count: int | None = None,
-    ) -> tuple[list[QueueCandidate], list[QueueCandidate], StudyDay]:
+    def _plan_inputs(self, user_id: UserId, scope: SessionScope) -> _PlanInputs:
         scope_ids = set(
             self._content.scope_card_ids(user_id, scope.to_card_filter())
         )
@@ -97,94 +112,137 @@ class SessionService:
                 scope.deck_ids[0],
                 tuple(scope_ids),
             )
+        return _PlanInputs(
+            card_ids=frozenset(scope_ids),
+            excluded_ids=frozenset(excluded_ids),
+            branch_weights=branch_weights,
+        )
+
+    def _due_candidates(
+        self,
+        uow: SessionUnitOfWork,
+        user_id: UserId,
+        scope: SessionScope,
+        settings: SessionSettings,
+        *,
+        now: datetime,
+        day: StudyDay,
+        inputs: _PlanInputs,
+    ) -> list[QueueCandidate]:
+        candidates: list[QueueCandidate] = []
+        if not inputs.card_ids:
+            return candidates
+        scope_ids = inputs.card_ids
+        excluded_ids = inputs.excluded_ids
+        for preset in uow.presets.list_for_user(user_id):
+            new_used = uow.review_logs.count_new_introduced(
+                user_id,
+                preset_id=preset.id,
+                study_day=day,
+            )
+            review_used = uow.review_logs.count_reviews(
+                user_id,
+                preset_id=preset.id,
+                study_day=day,
+            )
+            new_cap = max(0, preset.limits.new_per_day - new_used)
+            review_cap = max(0, preset.limits.reviews_per_day - review_used)
+            if settings.new_limit is not None:
+                new_cap = min(new_cap, settings.new_limit)
+            if settings.review_limit is not None:
+                review_cap = min(review_cap, settings.review_limit)
+
+            learning = uow.cards.list_due_cards(
+                user_id,
+                now_utc=now,
+                states=(State.LEARNING, State.RELEARNING),
+                preset_id=preset.id,
+                limit=_QUEUE_FETCH_LIMIT,
+            )
+            candidates.extend(
+                QueueCandidate(
+                    card=card,
+                    category="learning",
+                    priority=uow.priorities.get(user_id, card.id),
+                )
+                for card in learning
+                if card.id in scope_ids and card.id not in excluded_ids
+            )
+
+            if review_cap > 0:
+                reviews = uow.cards.list_due_cards(
+                    user_id,
+                    now_utc=now,
+                    states=(State.REVIEW,),
+                    preset_id=preset.id,
+                    limit=_QUEUE_FETCH_LIMIT,
+                )
+                selected = [
+                    card
+                    for card in reviews
+                    if card.id in scope_ids
+                    and card.id not in excluded_ids
+                ][:review_cap]
+                candidates.extend(
+                    QueueCandidate(
+                        card=card,
+                        category="review",
+                        priority=uow.priorities.get(user_id, card.id),
+                    )
+                    for card in selected
+                )
+
+            if scope.include_new and new_cap > 0:
+                new_cards = uow.cards.list_new_cards(
+                    user_id,
+                    preset_id=preset.id,
+                    limit=_QUEUE_FETCH_LIMIT,
+                )
+                selected_new = [
+                    card
+                    for card in new_cards
+                    if card.id in scope_ids
+                    and card.id not in excluded_ids
+                ][:new_cap]
+                candidates.extend(
+                    QueueCandidate(
+                        card=card,
+                        category="new",
+                        priority=uow.priorities.get(user_id, card.id),
+                    )
+                    for card in selected_new
+                )
+        return _with_branch_weights(candidates, inputs.branch_weights)
+
+    def _plan(
+        self,
+        user_id: UserId,
+        scope: SessionScope,
+        settings: SessionSettings,
+        *,
+        now: datetime,
+        seed: int,
+        ahead_horizon_days: int | None = None,
+        ahead_target_count: int | None = None,
+    ) -> tuple[list[QueueCandidate], list[QueueCandidate], StudyDay]:
+        inputs = self._plan_inputs(user_id, scope)
         with self._uow() as uow:
             user_settings = uow.settings.get(user_id)
             if user_settings is None:
                 raise SessionNotActive("user settings are missing")
             calendar = user_settings.calendar
             day = calendar.study_day(now)
-            candidates: list[QueueCandidate] = []
-            if scope_ids:
-                for preset in uow.presets.list_for_user(user_id):
-                    new_used = uow.review_logs.count_new_introduced(
-                        user_id,
-                        preset_id=preset.id,
-                        study_day=day,
-                    )
-                    review_used = uow.review_logs.count_reviews(
-                        user_id,
-                        preset_id=preset.id,
-                        study_day=day,
-                    )
-                    new_cap = max(0, preset.limits.new_per_day - new_used)
-                    review_cap = max(0, preset.limits.reviews_per_day - review_used)
-                    if settings.new_limit is not None:
-                        new_cap = min(new_cap, settings.new_limit)
-                    if settings.review_limit is not None:
-                        review_cap = min(review_cap, settings.review_limit)
-
-                    learning = uow.cards.list_due_cards(
-                        user_id,
-                        now_utc=now,
-                        states=(State.LEARNING, State.RELEARNING),
-                        preset_id=preset.id,
-                        limit=_QUEUE_FETCH_LIMIT,
-                    )
-                    candidates.extend(
-                        QueueCandidate(
-                            card=card,
-                            category="learning",
-                            priority=uow.priorities.get(user_id, card.id),
-                        )
-                        for card in learning
-                        if card.id in scope_ids and card.id not in excluded_ids
-                    )
-
-                    if review_cap > 0:
-                        reviews = uow.cards.list_due_cards(
-                            user_id,
-                            now_utc=now,
-                            states=(State.REVIEW,),
-                            preset_id=preset.id,
-                            limit=_QUEUE_FETCH_LIMIT,
-                        )
-                        selected = [
-                            card
-                            for card in reviews
-                            if card.id in scope_ids
-                            and card.id not in excluded_ids
-                        ][:review_cap]
-                        candidates.extend(
-                            QueueCandidate(
-                                card=card,
-                                category="review",
-                                priority=uow.priorities.get(user_id, card.id),
-                            )
-                            for card in selected
-                        )
-
-                    if scope.include_new and new_cap > 0:
-                        new_cards = uow.cards.list_new_cards(
-                            user_id,
-                            preset_id=preset.id,
-                            limit=_QUEUE_FETCH_LIMIT,
-                        )
-                        selected_new = [
-                            card
-                            for card in new_cards
-                            if card.id in scope_ids
-                            and card.id not in excluded_ids
-                        ][:new_cap]
-                        candidates.extend(
-                            QueueCandidate(
-                                card=card,
-                                category="new",
-                                priority=uow.priorities.get(user_id, card.id),
-                            )
-                            for card in selected_new
-                        )
+            candidates = self._due_candidates(
+                uow,
+                user_id,
+                scope,
+                settings,
+                now=now,
+                day=day,
+                inputs=inputs,
+            )
             ahead_candidates: list[QueueCandidate] = []
-            if ahead_horizon_days is not None and scope_ids:
+            if ahead_horizon_days is not None and inputs.card_ids:
                 horizon_end = local_day_end(
                     now,
                     ahead_horizon_days,
@@ -193,13 +251,13 @@ class SessionService:
                 selected_ids = {candidate.card.id for candidate in candidates}
                 scope_cards = uow.session_cards.get_many(
                     user_id,
-                    tuple(scope_ids),
+                    tuple(inputs.card_ids),
                 )
                 eligible = [
                     card
                     for card in scope_cards
                     if card.id not in selected_ids
-                    and card.id not in excluded_ids
+                    and card.id not in inputs.excluded_ids
                     and ahead_eligible(card, now, horizon_end)
                 ]
                 ahead_candidates = order_ahead(
@@ -218,20 +276,88 @@ class SessionService:
                 )
                 if ahead_target_count is not None:
                     ahead_candidates = ahead_candidates[:ahead_target_count]
-            def weighted(candidate: QueueCandidate) -> QueueCandidate:
-                return replace(
-                    candidate,
-                    weight=float(
-                        candidate.priority
-                        * branch_weights.get(candidate.card.id, 50)
-                    ),
+                ahead_candidates = _with_branch_weights(
+                    ahead_candidates,
+                    inputs.branch_weights,
                 )
+            return candidates, ahead_candidates, day
 
-            return (
-                [weighted(candidate) for candidate in candidates],
-                [weighted(candidate) for candidate in ahead_candidates],
-                day,
+    def stream_candidates(
+        self,
+        user_id: UserId,
+        scope: SessionScope,
+        settings: SessionSettings,
+        *,
+        now: datetime,
+    ) -> tuple[list[QueueCandidate], StudyDay]:
+        """Compose the due candidates for the sessionless review stream."""
+        inputs = self._plan_inputs(user_id, scope)
+        with self._uow() as uow:
+            user_settings = uow.settings.get(user_id)
+            if user_settings is None:
+                raise SessionNotActive("user settings are missing")
+            day = user_settings.calendar.study_day(now)
+            candidates = self._due_candidates(
+                uow,
+                user_id,
+                scope,
+                settings,
+                now=now,
+                day=day,
+                inputs=inputs,
             )
+        return candidates, day
+
+    def stream_queue(
+        self,
+        user_id: UserId,
+        scope: SessionScope,
+        *,
+        now: datetime | None = None,
+    ) -> ReviewStream:
+        """Build the read-only review stream without creating a session."""
+        as_of = now or self._clock.now_utc()
+        settings = SessionSettings()
+        candidates, day = self.stream_candidates(
+            user_id,
+            scope,
+            settings,
+            now=as_of,
+        )
+        ordered = order_candidates(
+            candidates,
+            settings,
+            stream_seed(user_id, day),
+        )
+        contents = self._content.card_contents(
+            user_id,
+            tuple(candidate.card.id for candidate in ordered),
+        )
+        items: list[ReviewStreamItem] = []
+        for candidate in ordered:
+            content = contents.get(candidate.card.id)
+            if content is None:
+                continue
+            items.append(
+                ReviewStreamItem(
+                    card=candidate.card,
+                    content=content,
+                    priority=candidate.priority,
+                    category=candidate.category,
+                )
+            )
+        counts = ReviewStreamCounts(
+            learning=sum(1 for item in items if item.category == "learning"),
+            review=sum(1 for item in items if item.category == "review"),
+            new=sum(1 for item in items if item.category == "new"),
+            total=len(items),
+        )
+        return ReviewStream(
+            items=tuple(items),
+            counts=counts,
+            as_of=as_of,
+            study_day=day,
+        )
 
     # -- lifecycle ---------------------------------------------------------
 

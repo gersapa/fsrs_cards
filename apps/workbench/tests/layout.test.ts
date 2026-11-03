@@ -202,7 +202,7 @@ describe("layout persistence", () => {
     expect(migrateLayout(layout)).toBeNull();
   });
 
-  it("accepts a notes panel and the library activity", () => {
+  it("accepts a notes panel and a decks activity", () => {
     const layout = defaultLayout();
     const notes = {
       id: "notes-1",
@@ -213,9 +213,23 @@ describe("layout persistence", () => {
     const candidate = {
       ...layout,
       panels: [...layout.panels, notes],
-      shell: { ...layout.shell, activity: "library" as const },
+      shell: { ...layout.shell, activity: "decks" as const },
     };
     expect(migrateLayout(candidate)?.panels).toHaveLength(2);
+  });
+
+  it("moves a version 8 layout off the removed Library activity", () => {
+    const layout = defaultLayout();
+    const legacy = {
+      ...layout,
+      version: 8,
+      shell: { ...layout.shell, activity: "library" },
+    };
+
+    const migrated = migrateLayout(legacy);
+
+    expect(migrated?.version).toBe(LAYOUT_VERSION);
+    expect(migrated?.shell.activity).toBe("home");
   });
 
   it("migrates a version 6 layout to one tab-free panel", () => {

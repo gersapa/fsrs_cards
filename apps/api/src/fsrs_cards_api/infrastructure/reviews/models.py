@@ -96,6 +96,7 @@ card_presentation_options = Table(
     Column("display_position", Integer, nullable=False),
     Column("text", String(2000), nullable=False),
     Column("is_correct", Boolean, nullable=False),
+    Column("selected", Boolean, nullable=False, server_default="0"),
     UniqueConstraint(
         "presentation_id",
         "display_position",

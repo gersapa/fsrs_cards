@@ -8,7 +8,6 @@ import pytest
 
 from fsrs_cards_api.modules.content.models import (
     CreateNoteCommand,
-    NoteOptionInput,
     NoteView,
     UpdateNoteCommand,
 )
@@ -49,16 +48,19 @@ def _mc_note(
         ("6", False),
     ),
 ) -> NoteView:
+    fields = {"front": prompt, "correct": ""}
+    letters: list[str] = []
+    for index, (text, correct) in enumerate(options):
+        fields[f"choice_{index + 1}"] = text
+        if correct:
+            letters.append(chr(ord("a") + index))
+    fields["correct"] = ",".join(letters)
     return content.create_note(
         user,  # type: ignore[arg-type]
         CreateNoteCommand(
             note_type_key="multiple_choice",
             deck_id=_deck_id(content, user),
-            fields={"prompt": prompt},
-            options=tuple(
-                NoteOptionInput(text=text, is_correct=correct)
-                for text, correct in options
-            ),
+            fields=fields,
         ),
     )
 
@@ -104,7 +106,7 @@ def test_serve_hides_correctness_and_answer_reveals_it(
     answered = presentations.answer(
         user,  # type: ignore[arg-type]
         view.presentation_id,
-        selected_option_id=_correct_option_id(note),
+        selected_option_ids=[_correct_option_id(note)],
     )
     assert answered.is_correct is True
     assert answered.selected_option_id == _correct_option_id(note)
@@ -115,9 +117,9 @@ def test_serve_hides_correctness_and_answer_reveals_it(
     again = presentations.answer(
         user,  # type: ignore[arg-type]
         view.presentation_id,
-        selected_option_id=next(
-            option.option_id for option in view.options if option.text == "4"
-        ),
+        selected_option_ids=[
+            next(option.option_id for option in view.options if option.text == "4")
+        ],
     )
     assert again.selected_option_id == _correct_option_id(note)
     assert again.is_correct is True
@@ -141,7 +143,7 @@ def test_wrong_selection_is_recorded_false(
     answered = presentations.answer(
         user,  # type: ignore[arg-type]
         view.presentation_id,
-        selected_option_id=wrong,
+        selected_option_ids=[wrong],
     )
     assert answered.is_correct is False
     assert answered.selected_option_id == wrong
@@ -175,7 +177,7 @@ def test_serving_repeatedly_never_keeps_a_carried_option_in_place(
         presentations.answer(
             user,  # type: ignore[arg-type]
             view.presentation_id,
-            selected_option_id=correct,
+            selected_option_ids=[correct],
         )
 
 
@@ -196,7 +198,7 @@ def test_two_options_swap_between_presentations(
     presentations.answer(
         user,  # type: ignore[arg-type]
         first.presentation_id,
-        selected_option_id=correct,
+        selected_option_ids=[correct],
     )
     second = presentations.serve(user, card_id, state.session.id)  # type: ignore[arg-type]
     assert [option.option_id for option in second.options] == list(reversed(first_order))
@@ -216,30 +218,18 @@ def test_editing_options_invalidates_unanswered_presentations(
         state.next_item.card.id,
         state.session.id,
     )
-    existing = [
-        NoteOptionInput(text=option.text, is_correct=option.is_correct, option_id=option.id)
-        for option in note.options
-    ]
+    fields = dict(note.note.fields)
+    fields["choice_1"] = "2 (changed)"
     content.update_note(
         user,  # type: ignore[arg-type]
         note.note.id,
-        UpdateNoteCommand(
-            options=(
-                NoteOptionInput(
-                    text="2 (changed)",
-                    is_correct=True,
-                    option_id=existing[0].option_id,
-                ),
-                existing[1],
-                existing[2],
-            )
-        ),
+        UpdateNoteCommand(fields=fields),
     )
     with pytest.raises(PresentationStale):
         presentations.answer(
             user,  # type: ignore[arg-type]
             view.presentation_id,
-            selected_option_id=_correct_option_id(note),
+            selected_option_ids=[_correct_option_id(note)],
         )
 
 
@@ -260,20 +250,20 @@ def test_answered_presentation_keeps_a_text_snapshot(
     presentations.answer(
         user,  # type: ignore[arg-type]
         view.presentation_id,
-        selected_option_id=_correct_option_id(note),
+        selected_option_ids=[_correct_option_id(note)],
     )
-    updated_options = tuple(
-        NoteOptionInput(
-            text=f"{option.text}!",
-            is_correct=option.is_correct,
-            option_id=option.id,
+    fields = {
+        name: (
+            f"{value}!"
+            if name.startswith("choice_") and value
+            else value
         )
-        for option in note.options
-    )
+        for name, value in note.note.fields.items()
+    }
     content.update_note(
         user,  # type: ignore[arg-type]
         note.note.id,
-        UpdateNoteCommand(options=updated_options),
+        UpdateNoteCommand(fields=fields),
     )
     stored = presentations.get(user, view.presentation_id)  # type: ignore[arg-type]
     assert {option.text for option in stored.options} == {option.text for option in view.options}
@@ -297,7 +287,7 @@ def test_review_links_the_presentation_and_rating_is_independent(
     presentations.answer(
         user,  # type: ignore[arg-type]
         view.presentation_id,
-        selected_option_id=_correct_option_id(note),
+        selected_option_ids=[_correct_option_id(note)],
     )
     submission = reviews.submit(
         user,  # type: ignore[arg-type]
@@ -392,5 +382,93 @@ def test_invalid_selected_option_is_rejected(
         presentations.answer(
             user,  # type: ignore[arg-type]
             view.presentation_id,
-            selected_option_id=uuid4(),
+            selected_option_ids=[uuid4()],
+        )
+
+
+def _enable_multi_answer(content: ContentService, user: object) -> None:
+    note_type = next(
+        item
+        for item in content.list_note_types(user)  # type: ignore[arg-type]
+        if item.key == "multiple_choice"
+    )
+    content.update_note_type_options(
+        user,  # type: ignore[arg-type]
+        note_type.id,
+        latex_header=note_type.latex_header,
+        latex_footer=note_type.latex_footer,
+        latex_svg=note_type.latex_svg,
+        allows_multiple_correct=True,
+    )
+
+
+def test_multi_answer_requires_the_exact_correct_set(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    presentations: PresentationService,
+) -> None:
+    _enable_multi_answer(content, user)
+    _mc_note(
+        content,
+        user,
+        options=(("2", True), ("4", True), ("6", False)),
+    )
+    state = _start(sessions, user)
+    assert state.next_item is not None
+    first = presentations.serve(
+        user,  # type: ignore[arg-type]
+        state.next_item.card.id,
+        state.session.id,
+    )
+    correct_ids = [
+        option.option_id for option in first.options if option.text in {"2", "4"}
+    ]
+    answered = presentations.answer(
+        user,  # type: ignore[arg-type]
+        first.presentation_id,
+        selected_option_ids=correct_ids,
+    )
+    assert answered.is_correct is True
+    assert set(answered.selected_option_ids) == set(correct_ids)
+    assert all(
+        option.selected == (option.option_id in correct_ids)
+        for option in answered.options
+    )
+
+    second = presentations.serve(
+        user,  # type: ignore[arg-type]
+        state.next_item.card.id,
+        state.session.id,
+    )
+    partial = presentations.answer(
+        user,  # type: ignore[arg-type]
+        second.presentation_id,
+        selected_option_ids=[correct_ids[0]],
+    )
+    assert partial.is_correct is False
+
+
+def test_single_answer_type_rejects_a_multi_selection(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+    presentations: PresentationService,
+) -> None:
+    _mc_note(content, user)
+    state = _start(sessions, user)
+    assert state.next_item is not None
+    view = presentations.serve(
+        user,  # type: ignore[arg-type]
+        state.next_item.card.id,
+        state.session.id,
+    )
+    with pytest.raises(InvalidPresentationOption):
+        presentations.answer(
+            user,  # type: ignore[arg-type]
+            view.presentation_id,
+            selected_option_ids=[
+                view.options[0].option_id,
+                view.options[1].option_id,
+            ],
         )

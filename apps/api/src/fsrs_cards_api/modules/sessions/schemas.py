@@ -8,7 +8,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from .models import ReviewSession, SessionState
+from fsrs_cards_api.modules.content.models import CardContent
+
+from .models import ReviewSession, ReviewStream, SessionState
 
 
 class ScopeSchema(BaseModel):
@@ -82,16 +84,21 @@ class SessionCountsOut(BaseModel):
 class SessionOptionOut(BaseModel):
     option_id: UUID
     text: str
-    is_correct: bool
+    # Correctness is revealed only after the presentation is answered; the
+    # session payload must not leak it while the card is being served.
+    is_correct: bool | None = None
 
 
 class SessionCardContentOut(BaseModel):
     card_definition_id: UUID
     note_id: UUID
     note_type: str
+    note_type_name: str
     template: str
+    template_name: str
     kind: str = "basic"
     answer_mode: str | None = None
+    allows_multiple_correct: bool = False
     question: str
     answer: str
     options: list[SessionOptionOut]
@@ -121,6 +128,60 @@ class SessionStateOut(BaseModel):
     counts: SessionCountsOut
     items: list[SessionItemOut]
     next_item_id: UUID | None
+
+
+class ReviewStreamCountsOut(BaseModel):
+    learning: int
+    review: int
+    new: int
+    total: int
+
+
+class ReviewStreamItemOut(BaseModel):
+    card_id: UUID
+    preset_id: UUID
+    category: Literal["learning", "review", "new"]
+    priority: int
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    content: SessionCardContentOut
+
+
+class ReviewStreamOut(BaseModel):
+    as_of: datetime
+    counts: ReviewStreamCountsOut
+    items: list[ReviewStreamItemOut]
+
+
+def card_content_out(content: CardContent) -> SessionCardContentOut:
+    return SessionCardContentOut(
+        card_definition_id=content.card_definition_id,
+        note_id=content.note_id,
+        note_type=content.note_type,
+        note_type_name=content.note_type_name,
+        template=content.template,
+        template_name=content.template_name,
+        kind=content.kind,
+        answer_mode=content.answer_mode,
+        allows_multiple_correct=content.allows_multiple_correct,
+        question=content.question,
+        # The joined correct-option text would otherwise reveal the answer for
+        # multiple-choice cards before the presentation is answered.
+        answer="" if content.kind == "multiple_choice" else content.answer,
+        options=[
+            SessionOptionOut(
+                option_id=option.option_id,
+                text=option.text,
+                is_correct=None,
+            )
+            for option in content.options
+        ],
+        css=content.css,
+    )
 
 
 def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
@@ -171,27 +232,37 @@ def session_state_out(state: SessionState) -> SessionStateOut:
                 stability=item.card.stability,
                 difficulty=item.card.difficulty,
                 original_due=item.item.original_due,
-                content=SessionCardContentOut(
-                    card_definition_id=item.content.card_definition_id,
-                    note_id=item.content.note_id,
-                    note_type=item.content.note_type,
-                    template=item.content.template,
-                    kind=item.content.kind,
-                    answer_mode=item.content.answer_mode,
-                    question=item.content.question,
-                    answer=item.content.answer,
-                    css=item.content.css,
-                    options=[
-                        SessionOptionOut(
-                            option_id=option.option_id,
-                            text=option.text,
-                            is_correct=option.is_correct,
-                        )
-                        for option in item.content.options
-                    ],
-                ),
+                content=card_content_out(item.content),
             )
             for item in state.items
         ],
         next_item_id=state.next_item.item.id if state.next_item is not None else None,
+    )
+
+
+def review_stream_out(stream: ReviewStream) -> ReviewStreamOut:
+    return ReviewStreamOut(
+        as_of=stream.as_of,
+        counts=ReviewStreamCountsOut(
+            learning=stream.counts.learning,
+            review=stream.counts.review,
+            new=stream.counts.new,
+            total=stream.counts.total,
+        ),
+        items=[
+            ReviewStreamItemOut(
+                card_id=item.card.id,
+                preset_id=item.card.preset_id,
+                category=item.category,
+                priority=item.priority,
+                state=int(item.card.state),
+                due=item.card.due,
+                reps=item.card.reps,
+                lapses=item.card.lapses,
+                stability=item.card.stability,
+                difficulty=item.card.difficulty,
+                content=card_content_out(item.content),
+            )
+            for item in stream.items
+        ],
     )

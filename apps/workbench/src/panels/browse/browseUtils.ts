@@ -29,13 +29,12 @@ export const FLAG_LABELS = [
   "Orange",
   "Green",
   "Blue",
-  "Pink",
-  "Turquoise",
-  "Purple",
+  "Yellow",
+  "White",
 ] as const;
 
 export function flagColor(flag: number): string | undefined {
-  if (flag < 1 || flag > 7) {
+  if (flag < 1 || flag > 6) {
     return undefined;
   }
   return `var(--flag-${flag})`;

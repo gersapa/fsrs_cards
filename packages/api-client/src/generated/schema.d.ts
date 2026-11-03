@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/browser/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browse Counts */
+        get: operations["browse_counts_v1_browser_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/card-definitions/{card_definition_id}": {
         parameters: {
             query?: never;
@@ -1012,6 +1029,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/review/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Queue */
+        get: operations["review_queue_v1_review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews": {
         parameters: {
             query?: never;
@@ -1201,6 +1235,40 @@ export interface paths {
         patch: operations["update_settings_v1_settings_patch"];
         trace?: never;
     };
+    "/v1/stats/graphics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graphics Stats */
+        get: operations["graphics_stats_v1_stats_graphics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview Stats */
+        get: operations["overview_stats_v1_stats_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/summary": {
         parameters: {
             query?: never;
@@ -1285,13 +1353,55 @@ export interface components {
             /** Target Count */
             target_count?: number | null;
         };
+        /** AddedBucketOut */
+        AddedBucketOut: {
+            /** Count */
+            count: number;
+            /** Label */
+            label: string;
+            /**
+             * Start Day
+             * Format: date
+             */
+            start_day: string;
+        };
+        /** AddedOut */
+        AddedOut: {
+            /** Buckets */
+            buckets: components["schemas"]["AddedBucketOut"][];
+            /** Total */
+            total: number;
+        };
+        /** AnswerButtonCategoryOut */
+        AnswerButtonCategoryOut: {
+            /** Again */
+            again: number;
+            /** Easy */
+            easy: number;
+            /** Good */
+            good: number;
+            /** Hard */
+            hard: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Total */
+            total: number;
+        };
+        /** AnswerButtonsOut */
+        AnswerButtonsOut: {
+            /** Categories */
+            categories: components["schemas"]["AnswerButtonCategoryOut"][];
+            /** Total */
+            total: number;
+        };
         /** AnswerPresentationSchema */
         AnswerPresentationSchema: {
-            /**
-             * Selected Option Id
-             * Format: uuid
-             */
-            selected_option_id: string;
+            /** Selected Option Id */
+            selected_option_id?: string | null;
+            /** Selected Option Ids */
+            selected_option_ids?: string[];
         };
         /** AuthConfigOut */
         AuthConfigOut: {
@@ -1352,6 +1462,29 @@ export interface components {
             schema_version: number | null;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** BrowserCountsOut */
+        BrowserCountsOut: {
+            /** Decks */
+            decks: {
+                [key: string]: number;
+            };
+            /** Flags */
+            flags: {
+                [key: string]: number;
+            };
+            /** Note Types */
+            note_types: {
+                [key: string]: number;
+            };
+            /** States */
+            states: {
+                [key: string]: number;
+            };
+            /** Today */
+            today: {
+                [key: string]: number;
+            };
         };
         /** BrowserPageOut */
         BrowserPageOut: {
@@ -1450,6 +1583,25 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CalendarDayOut */
+        CalendarDayOut: {
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** CalendarOut */
+        CalendarOut: {
+            /** Days */
+            days: components["schemas"]["CalendarDayOut"][];
+            /** Max Count */
+            max_count: number;
+            /** Years */
+            years: number[];
+        };
         /** CapacityOut */
         CapacityOut: {
             /** Censored Days */
@@ -1480,6 +1632,32 @@ export interface components {
             card_id: string;
             /** Until Day */
             until_day: string | null;
+        };
+        /** CardCountSliceOut */
+        CardCountSliceOut: {
+            /** Count */
+            count: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Percentage */
+            percentage: number;
+        };
+        /** CardCountsOut */
+        CardCountsOut: {
+            /** Buried */
+            buried: number;
+            /** Cards */
+            cards: number;
+            /** Slices */
+            slices: components["schemas"]["CardCountSliceOut"][];
+            /** Suspended */
+            suspended: number;
+            /** Total */
+            total: number;
+            /** Young Threshold Days */
+            young_threshold_days: number;
         };
         /** CardDueDateSchema */
         CardDueDateSchema: {
@@ -1598,6 +1776,19 @@ export interface components {
              * Format: uuid
              */
             template_id: string;
+        };
+        /** CategoryCountOut */
+        CategoryCountOut: {
+            /** Count */
+            count: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Percentage */
+            percentage: number;
+            /** Time Ms */
+            time_ms: number;
         };
         /** CreateBackupSchema */
         CreateBackupSchema: {
@@ -1808,6 +1999,15 @@ export interface components {
             /** Retention Override */
             retention_override?: number | null;
         };
+        /** DifficultyDistributionOut */
+        DifficultyDistributionOut: {
+            /** Bins */
+            bins: components["schemas"]["HistogramBinOut"][];
+            /** Median */
+            median: number;
+            /** Total */
+            total: number;
+        };
         /** EndSessionSchema */
         EndSessionSchema: {
             /**
@@ -1846,6 +2046,68 @@ export interface components {
             share_at_or_above_target: number;
             /** Weighted */
             weighted: boolean;
+        };
+        /** FutureDueDayOut */
+        FutureDueDayOut: {
+            /** Count */
+            count: number;
+            /** Cumulative */
+            cumulative: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** FutureDueOut */
+        FutureDueOut: {
+            /** Average */
+            average: number;
+            /** Backlog */
+            backlog: number;
+            /** Daily Load */
+            daily_load: number;
+            /** Days */
+            days: components["schemas"]["FutureDueDayOut"][];
+            /** Due Tomorrow */
+            due_tomorrow: number;
+            /** Total */
+            total: number;
+            /**
+             * Window End
+             * Format: date
+             */
+            window_end: string;
+        };
+        /** GraphicsStatsOut */
+        GraphicsStatsOut: {
+            added: components["schemas"]["AddedOut"];
+            answer_buttons: components["schemas"]["AnswerButtonsOut"];
+            calendar: components["schemas"]["CalendarOut"];
+            card_counts: components["schemas"]["CardCountsOut"];
+            card_difficulty: components["schemas"]["DifficultyDistributionOut"];
+            card_retrievability: components["schemas"]["RetrievabilityDistributionOut"];
+            card_stability: components["schemas"]["IntervalDistributionOut"];
+            /** Deck Id */
+            deck_id: string | null;
+            future_due: components["schemas"]["FutureDueOut"];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            hourly_breakdown: components["schemas"]["HourlyBreakdownOut"];
+            retention: components["schemas"]["fsrs_cards_api__modules__statistics__schemas__RetentionOut"];
+            review_intervals: components["schemas"]["IntervalDistributionOut"];
+            reviews: components["schemas"]["ReviewsOut"];
+            /** Search */
+            search: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            today_stats: components["schemas"]["TodayStatsOut"];
         };
         /** GroupCreateSchema */
         GroupCreateSchema: {
@@ -1916,6 +2178,37 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistogramBinOut */
+        HistogramBinOut: {
+            /** Count */
+            count: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+        };
+        /** HourlyBreakdownOut */
+        HourlyBreakdownOut: {
+            /** Passed */
+            passed: number;
+            /** Points */
+            points: components["schemas"]["HourlyPointOut"][];
+            /** Success Rate */
+            success_rate: number | null;
+            /** Total */
+            total: number;
+        };
+        /** HourlyPointOut */
+        HourlyPointOut: {
+            /** Hour */
+            hour: number;
+            /** Passed */
+            passed: number;
+            /** Reviews */
+            reviews: number;
+            /** Success Rate */
+            success_rate: number | null;
+        };
         /** ImportJsonSchema */
         ImportJsonSchema: {
             /** Payload */
@@ -1938,6 +2231,26 @@ export interface components {
             high: number;
             /** Low */
             low: number;
+        };
+        /** IntervalDistributionOut */
+        IntervalDistributionOut: {
+            /** Bins */
+            bins: components["schemas"]["HistogramBinOut"][];
+            /** Maximum */
+            maximum: number;
+            /** Median */
+            median: number;
+            /** P50 */
+            p50: number;
+            /** P95 */
+            p95: number;
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "1m" | "50" | "95" | "all";
+            /** Total */
+            total: number;
         };
         /** IntervalsOut */
         IntervalsOut: {
@@ -2144,6 +2457,8 @@ export interface components {
         };
         /** NoteTypeOptionsUpdateSchema */
         NoteTypeOptionsUpdateSchema: {
+            /** Allows Multiple Correct */
+            allows_multiple_correct?: boolean | null;
             /** Latex Footer */
             latex_footer?: string | null;
             /** Latex Header */
@@ -2156,6 +2471,11 @@ export interface components {
         };
         /** NoteTypeOut */
         NoteTypeOut: {
+            /**
+             * Allows Multiple Correct
+             * @default false
+             */
+            allows_multiple_correct: boolean;
             /** Fields */
             fields: components["schemas"]["NoteTypeFieldOut"][];
             /** Is Builtin */
@@ -2239,6 +2559,95 @@ export interface components {
             option_id?: string | null;
             /** Text */
             text: string;
+        };
+        /**
+         * OverviewCountsOut
+         * @description Collection-level card counts, matching Anki's main-window counters.
+         */
+        OverviewCountsOut: {
+            /** Cards */
+            cards: number;
+            /** Due */
+            due: number;
+            /** Learn */
+            learn: number;
+            /** Mature */
+            mature: number;
+            /** New */
+            new: number;
+            /** Review */
+            review: number;
+            /** Total */
+            total: number;
+            /** Young */
+            young: number;
+        };
+        /** OverviewHeatmapDayOut */
+        OverviewHeatmapDayOut: {
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
+        /** OverviewHeatmapOut */
+        OverviewHeatmapOut: {
+            /** Active Days */
+            active_days: number;
+            /** Current Streak */
+            current_streak: number;
+            /** Daily Average */
+            daily_average: number;
+            /** Days */
+            days: components["schemas"]["OverviewHeatmapDayOut"][];
+            /** Days Learned Percent */
+            days_learned_percent: number;
+            /** Longest Streak */
+            longest_streak: number;
+            /** Max Count */
+            max_count: number;
+        };
+        /**
+         * OverviewStatsOut
+         * @description The collection or deck overview shown by the Overview panel widgets.
+         */
+        OverviewStatsOut: {
+            /** Cards Per Minute */
+            cards_per_minute: number;
+            counts: components["schemas"]["OverviewCountsOut"];
+            /** Deck Id */
+            deck_id: string | null;
+            /** Done In Days */
+            done_in_days: number | null;
+            /** Done On */
+            done_on: string | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            heatmap: components["schemas"]["OverviewHeatmapOut"];
+            /** Minutes Remaining */
+            minutes_remaining: number;
+            /** Past Week Time Ms */
+            past_week_time_ms: number;
+            /** Seconds Per Card */
+            seconds_per_card: number;
+            /** Studied Cards */
+            studied_cards: number;
+            /** Studied Time Ms */
+            studied_time_ms: number;
+            /** Title */
+            title: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Total Time Ms */
+            total_time_ms: number;
         };
         /** PlanDayOut */
         PlanDayOut: {
@@ -2455,6 +2864,11 @@ export interface components {
              * Format: uuid
              */
             option_id: string;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
             /** Text */
             text: string;
         };
@@ -2487,6 +2901,8 @@ export interface components {
             review_log_id: string | null;
             /** Selected Option Id */
             selected_option_id: string | null;
+            /** Selected Option Ids */
+            selected_option_ids?: string[];
             /**
              * Served At
              * Format: date-time
@@ -2835,32 +3251,37 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** RetentionOut */
-        RetentionOut: {
-            /** Again */
-            again: number;
-            /** Easy */
-            easy: number;
-            /**
-             * From Day
-             * Format: date
-             */
-            from_day: string;
-            /** Good */
-            good: number;
-            /** Hard */
-            hard: number;
-            /** Include Learning */
-            include_learning: boolean;
-            /** Retention */
-            retention: number | null;
-            /**
-             * To Day
-             * Format: date
-             */
-            to_day: string;
+        /** RetentionRowOut */
+        RetentionRowOut: {
+            /** Count */
+            count: number;
+            /** Mature */
+            mature: number | null;
+            /** Mature Count */
+            mature_count: number;
+            /** Period */
+            period: string;
             /** Total */
-            total: number;
+            total: number | null;
+            /** Young */
+            young: number | null;
+            /** Young Count */
+            young_count: number;
+        };
+        /** RetrievabilityDistributionOut */
+        RetrievabilityDistributionOut: {
+            /** Average */
+            average: number;
+            /** Bins */
+            bins: components["schemas"]["HistogramBinOut"][];
+            /** Cards */
+            cards: number;
+            /** Estimated Knowledge */
+            estimated_knowledge: number;
+            /** Median */
+            median: number;
+            /** Notes */
+            notes: number;
         };
         /** ReviewCardOut */
         ReviewCardOut: {
@@ -2939,6 +3360,92 @@ export interface components {
              */
             study_day: string;
         };
+        /** ReviewStreamCountsOut */
+        ReviewStreamCountsOut: {
+            /** Learning */
+            learning: number;
+            /** New */
+            new: number;
+            /** Review */
+            review: number;
+            /** Total */
+            total: number;
+        };
+        /** ReviewStreamItemOut */
+        ReviewStreamItemOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "learning" | "review" | "new";
+            content: components["schemas"]["SessionCardContentOut"];
+            /** Difficulty */
+            difficulty: number | null;
+            /**
+             * Due
+             * Format: date-time
+             */
+            due: string;
+            /** Lapses */
+            lapses: number;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+            /** Priority */
+            priority: number;
+            /** Reps */
+            reps: number;
+            /** Stability */
+            stability: number | null;
+            /** State */
+            state: number;
+        };
+        /** ReviewStreamOut */
+        ReviewStreamOut: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            counts: components["schemas"]["ReviewStreamCountsOut"];
+            /** Items */
+            items: components["schemas"]["ReviewStreamItemOut"][];
+        };
+        /** ReviewsBucketOut */
+        ReviewsBucketOut: {
+            /** Label */
+            label: string;
+            /** Reviews */
+            reviews: number;
+            /**
+             * Start Day
+             * Format: date
+             */
+            start_day: string;
+            /** Time Ms */
+            time_ms: number;
+        };
+        /** ReviewsOut */
+        ReviewsOut: {
+            /** Buckets */
+            buckets: components["schemas"]["ReviewsBucketOut"][];
+            /**
+             * Measure
+             * @enum {string}
+             */
+            measure: "count" | "time";
+            /** Total Reviews */
+            total_reviews: number;
+            /** Total Time Ms */
+            total_time_ms: number;
+        };
         /** ScopeSchema */
         ScopeSchema: {
             /** Card Ids */
@@ -2967,14 +3474,16 @@ export interface components {
              * Format: uuid
              */
             card_id: string;
-            /**
-             * Session Id
-             * Format: uuid
-             */
-            session_id: string;
+            /** Session Id */
+            session_id?: string | null;
         };
         /** SessionCardContentOut */
         SessionCardContentOut: {
+            /**
+             * Allows Multiple Correct
+             * @default false
+             */
+            allows_multiple_correct: boolean;
             /** Answer */
             answer: string;
             /** Answer Mode */
@@ -3001,12 +3510,16 @@ export interface components {
             note_id: string;
             /** Note Type */
             note_type: string;
+            /** Note Type Name */
+            note_type_name: string;
             /** Options */
             options: components["schemas"]["SessionOptionOut"][];
             /** Question */
             question: string;
             /** Template */
             template: string;
+            /** Template Name */
+            template_name: string;
         };
         /** SessionCountsOut */
         SessionCountsOut: {
@@ -3069,7 +3582,7 @@ export interface components {
         /** SessionOptionOut */
         SessionOptionOut: {
             /** Is Correct */
-            is_correct: boolean;
+            is_correct?: boolean | null;
             /**
              * Option Id
              * Format: uuid
@@ -3172,6 +3685,10 @@ export interface components {
             day_start_hour: number;
             /** Default Preset Id */
             default_preset_id: string | null;
+            /** Rating Keys */
+            rating_keys: {
+                [key: string]: string;
+            };
             /** Retention Options */
             retention_options: number[];
             /** Timezone */
@@ -3185,6 +3702,10 @@ export interface components {
             day_start_hour?: number | null;
             /** Default Preset Id */
             default_preset_id?: string | null;
+            /** Rating Keys */
+            rating_keys?: {
+                [key: string]: string;
+            } | null;
             /** Retention Options */
             retention_options?: number[] | null;
             /** Timezone */
@@ -3251,7 +3772,7 @@ export interface components {
                 [key: string]: number;
             };
             lapses: components["schemas"]["LapsesOut"];
-            retention: components["schemas"]["RetentionOut"];
+            retention: components["schemas"]["fsrs_cards_api__modules__reviews__schemas__RetentionOut"];
             workload: components["schemas"]["WorkloadOut"];
         };
         /** SubmitReviewOut */
@@ -3277,11 +3798,8 @@ export interface components {
             rating: number;
             /** Review Log Id */
             review_log_id?: string | null;
-            /**
-             * Session Id
-             * Format: uuid
-             */
-            session_id: string;
+            /** Session Id */
+            session_id?: string | null;
         };
         /** TagOut */
         TagOut: {
@@ -3289,6 +3807,15 @@ export interface components {
             name: string;
             /** Note Count */
             note_count: number;
+        };
+        /** TodayStatsOut */
+        TodayStatsOut: {
+            /** Categories */
+            categories: components["schemas"]["CategoryCountOut"][];
+            /** Time Ms */
+            time_ms: number;
+            /** Total */
+            total: number;
         };
         /** UserOut */
         UserOut: {
@@ -3377,6 +3904,40 @@ export interface components {
             days: components["schemas"]["WorkloadDayOut"][];
             /** Forecast */
             forecast: components["schemas"]["ForecastDayOut"][];
+        };
+        /** RetentionOut */
+        fsrs_cards_api__modules__reviews__schemas__RetentionOut: {
+            /** Again */
+            again: number;
+            /** Easy */
+            easy: number;
+            /**
+             * From Day
+             * Format: date
+             */
+            from_day: string;
+            /** Good */
+            good: number;
+            /** Hard */
+            hard: number;
+            /** Include Learning */
+            include_learning: boolean;
+            /** Retention */
+            retention: number | null;
+            /**
+             * To Day
+             * Format: date
+             */
+            to_day: string;
+            /** Total */
+            total: number;
+        };
+        /** RetentionOut */
+        fsrs_cards_api__modules__statistics__schemas__RetentionOut: {
+            /** Rows */
+            rows: components["schemas"]["RetentionRowOut"][];
+            /** Threshold Days */
+            threshold_days: number;
         };
     };
     responses: never;
@@ -3564,6 +4125,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browse_counts_v1_browser_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserCountsOut"];
                 };
             };
         };
@@ -5759,6 +6340,38 @@ export interface operations {
             };
         };
     };
+    review_queue_v1_review_queue_get: {
+        parameters: {
+            query?: {
+                deck_id?: string | null;
+                include_new?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewStreamOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     submit_review_v1_reviews_post: {
         parameters: {
             query?: never;
@@ -6141,6 +6754,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graphics_stats_v1_stats_graphics_get: {
+        parameters: {
+            query?: {
+                deck_id?: string | null;
+                search?: string;
+                history?: "12m" | "all";
+                future_window?: "1m" | "3m" | "1y" | "all";
+                include_backlog?: boolean;
+                reviews_window?: "1m" | "3m" | "1y" | "all";
+                reviews_measure?: "count" | "time";
+                intervals_range?: "1m" | "50" | "95" | "all";
+                stability_range?: "1m" | "50" | "95" | "all";
+                hourly_window?: "1m" | "3m" | "1y";
+                buttons_window?: "1m" | "3m" | "1y";
+                added_window?: "1m" | "3m" | "1y" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphicsStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_stats_v1_stats_overview_get: {
+        parameters: {
+            query?: {
+                deck_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewStatsOut"];
                 };
             };
             /** @description Validation Error */

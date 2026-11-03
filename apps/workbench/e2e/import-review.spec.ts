@@ -16,7 +16,7 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   expect(created.ok()).toBeTruthy();
 
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
 
@@ -38,12 +38,9 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await transfer.getByTestId("review-imported").click();
   await expect(page.getByTestId("review-panel")).toBeVisible();
 
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Library" })
-    .click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(notes).toBeVisible();
-  await notes.getByRole("button", { name: "Open note…" }).click();
+  await notes.getByRole("button", { name: "Open…", exact: true }).click();
   await notes.getByLabel("Search notes").fill("capital of France");
   await expect(
     notes.getByRole("button", { name: /What is the capital of France\?/ }),
@@ -51,7 +48,10 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await page.keyboard.press("Escape");
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Start a session" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Start a session" })
+    .click();
   const browser = page.getByTestId("browser-panel");
   await browser.getByLabel("Scope deck").selectOption({ label: name });
   await browser.getByLabel("Randomization mode").selectOption("off");
@@ -65,5 +65,7 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
     await review.getByRole("button", { name: "Show answer" }).click();
     await review.getByRole("button", { name: /Good/ }).click();
   }
-  await expect(page.getByText(/ended with/)).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "End session" }),
+  ).toHaveCount(0);
 });

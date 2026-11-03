@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-03 — the Multiple Choice default fields, single/multi-answer flag, and typed-answer review are updated by ADRs 0046 and 0049.
 - **Vocabulary:** note, note type, template, card type, and card follow ADR 0031.
 
 ## Context

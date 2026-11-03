@@ -1,6 +1,8 @@
 # 0037 — Assistant chat layout and local conversation history
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR 0042 (2026-11-02) to allow opt-in, read-only
+  library tools. Keys and chat text still stay in the browser profile, and the assistant
+  still cannot modify the library.
 - **Date:** 2026-11-01
 - **Vocabulary:** follows ADR 0031. Extends the assistant introduced with the workbench
   header and secondary-sidebar refinements.

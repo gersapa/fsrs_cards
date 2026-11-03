@@ -2,8 +2,8 @@ import type { NoteTypeOut } from "@fsrs-cards/api-client";
 
 /** Preview helpers shared by the Notes editor and the Note Types panel. */
 
-export const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)\}\}/g;
-export const FIELD_TOKEN = /\{\{(\w+)\}\}/g;
+export const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)(?:::([\s\S]+?))?\}\}/g;
+export const FIELD_TOKEN = /\{\{([^{}]+?)\}\}/g;
 
 export interface TemplateDraft {
   originalKey: string | null;
@@ -22,6 +22,78 @@ export interface PreviewCard {
   label: string;
   templateKey: string;
   ordinal: number;
+}
+
+export interface ChoiceFieldSpec {
+  fields: string[];
+  correctField: string;
+}
+
+/** The field-based Multiple Choice marker declared by a template render. */
+export function choiceSpecOf(
+  noteType: NoteTypeOut | undefined,
+): ChoiceFieldSpec | null {
+  if (!noteType || noteType.kind !== "multiple_choice") {
+    return null;
+  }
+  const defined = new Set(noteType.fields.map((field) => field.name));
+  for (const template of noteType.templates) {
+    const render = template.render;
+    if (render.kind !== "multiple_choice") {
+      continue;
+    }
+    const fields = render.choice_fields;
+    const correct = render.correct_field;
+    if (
+      Array.isArray(fields) &&
+      fields.length > 0 &&
+      typeof correct === "string" &&
+      correct
+    ) {
+      const names = fields.map((name) => String(name));
+      if (names.every((name) => defined.has(name)) && defined.has(correct)) {
+        return { fields: names, correctField: correct };
+      }
+    }
+  }
+  return null;
+}
+
+export function choiceLetters(value: string): string[] {
+  const letters = value.toLowerCase().match(/[a-h]/g) ?? [];
+  return [...new Set(letters)].sort();
+}
+
+export function choiceLetterAt(slot: number): string {
+  return String.fromCharCode(97 + slot);
+}
+
+/** Strip an optional `a.`/`b)` authoring prefix from a choice value. */
+export function stripChoicePrefix(value: string, slot: number): string {
+  const match = /^\s*([a-hA-H])\s*[.)]\s*([\s\S]*)$/.exec(value);
+  const letter = match?.[1];
+  if (!letter || letter.toLowerCase() !== choiceLetterAt(slot)) {
+    return value.trim();
+  }
+  return (match?.[2] ?? "").trim();
+}
+
+export function choiceOptionsFromFields(
+  noteType: NoteTypeOut | undefined,
+  fields: Record<string, string>,
+): Array<{ text: string; is_correct: boolean }> {
+  const spec = choiceSpecOf(noteType);
+  if (!spec) {
+    return [];
+  }
+  const letters = choiceLetters(fields[spec.correctField] ?? "");
+  return spec.fields.flatMap((name, slot) => {
+    const text = stripChoicePrefix(fields[name] ?? "", slot);
+    if (!text) {
+      return [];
+    }
+    return [{ text, is_correct: letters.includes(choiceLetterAt(slot)) }];
+  });
 }
 
 export interface PreviewContent {
@@ -62,8 +134,14 @@ export function clozeOrdinals(text: string): number[] {
 }
 
 export function clozeQuestion(text: string, ordinal: number): string {
-  return text.replace(CLOZE_PATTERN, (match, rawOrdinal, content) =>
-    Number(rawOrdinal) === ordinal ? "[...]" : content,
+  return text.replace(
+    CLOZE_PATTERN,
+    (_match, rawOrdinal, content, hint) =>
+      Number(rawOrdinal) === ordinal
+        ? hint
+          ? `[${hint}]`
+          : "[...]"
+        : content,
   );
 }
 
@@ -76,7 +154,10 @@ function renderFields(
   fields: Record<string, string>,
 ): { question: string; answer: string } {
   const render = (value: unknown) =>
-    String(value ?? "").replace(FIELD_TOKEN, (_match, name: string) => fields[name] ?? "");
+    String(value ?? "").replace(
+      FIELD_TOKEN,
+      (_match, name: string) => fields[name.trim()] ?? "",
+    );
   return {
     question: render(template.question),
     answer: render(template.answer),
@@ -163,18 +244,20 @@ export function renderPreview(
   const rendered = template
     ? renderFields(template.render, fields)
     : { question: "", answer: "" };
-  const correct = options
+  const fieldBased = choiceSpecOf(noteType) !== null;
+  const choiceOptions = fieldBased ? choiceOptionsFromFields(noteType, fields) : options;
+  const correct = choiceOptions
     .filter((option) => option.is_correct)
     .map((option) => option.text);
   return {
-    question: rendered.question || fields.prompt || "",
+    question: rendered.question || fields.front || fields.prompt || "",
     answer:
       noteType.kind === "multiple_choice"
         ? correct.join(" / ") || rendered.answer
         : rendered.answer,
     options:
       noteType.kind === "multiple_choice"
-        ? options.map((option) => option.text).filter(Boolean)
+        ? choiceOptions.map((option) => option.text).filter(Boolean)
         : [],
     correct: noteType.kind === "multiple_choice" ? correct : [],
   };

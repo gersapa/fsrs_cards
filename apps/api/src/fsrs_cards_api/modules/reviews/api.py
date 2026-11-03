@@ -78,11 +78,14 @@ def answer_presentation(
     user: LocalUserDep,
     service: PresentationServiceDep,
 ) -> PresentationOut:
+    selected = payload.selected_option_ids
+    if not selected and payload.selected_option_id is not None:
+        selected = [payload.selected_option_id]
     return presentation_out(
         service.answer(
             user,
             presentation_id,
-            selected_option_id=payload.selected_option_id,
+            selected_option_ids=selected,
         )
     )
 

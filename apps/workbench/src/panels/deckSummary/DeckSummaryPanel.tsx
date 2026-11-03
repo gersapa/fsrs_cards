@@ -6,7 +6,7 @@ import {
   rollUpDeckCounts,
   type DeckCount,
 } from "../../shell/deckTreeBuilder";
-import { deckPathLabel } from "../../shell/deckPath";
+import { deckDisplayPath } from "../../shell/deckPath";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./DeckSummaryPanel.module.css";
@@ -140,35 +140,18 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      const state = await client.startSession({
-        mode: "normal",
-        include_new: false,
-        allow_ahead: false,
-        start_ahead: false,
-        ahead_horizon_days: 1,
-        ahead_target_count: null,
-        scope: {
-          deck_ids: [deck.deck_id],
-          include_subdecks: true,
-          tag: null,
-          group_id: null,
-          card_ids: [],
-          include_new: true,
-        },
-        settings: {
-          category_order: "learning_review_new",
-          within_category_order: "priority_first",
-          randomization_mode: "within_band",
-          exploration_percent: 10,
-          new_limit: null,
-          review_limit: null,
-        },
+      const active = await client.getActiveSession();
+      if (active) {
+        setError("End or pause the active session to study this deck.");
+        return;
+      }
+      events.emit("review.scopeRequested", {
+        deckId: deck.deck_id,
+        label: deckDisplayPath(deck, deckById),
       });
-      events.emit("session.started", { sessionId: state.session.session_id });
-      events.emit("review.requested", {});
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not start the session.",
+        caught instanceof Error ? caught.message : "Could not open the deck review.",
       );
     } finally {
       setBusy(false);
@@ -236,7 +219,7 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
 
   return (
     <section className={styles.panel} data-testid="deck-summary-panel">
-      <h1 className={styles.title}>{deckPathLabel(deck, deckById)}</h1>
+      <h1 className={styles.title}>{deckDisplayPath(deck, deckById)}</h1>
       {error ? (
         <p className={styles.error} role="alert">
           {error}

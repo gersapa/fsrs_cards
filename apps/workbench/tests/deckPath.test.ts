@@ -1,7 +1,12 @@
 import type { DeckOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
-import { deckPathLabel, parseDeckPath } from "../src/shell/deckPath";
+import {
+  deckDisplayPath,
+  deckPathLabel,
+  displayDeckPath,
+  parseDeckPath,
+} from "../src/shell/deckPath";
 
 function deck(
   deck_id: string,
@@ -63,5 +68,34 @@ describe("deckPathLabel", () => {
     expect(deckPathLabel(orphan, new Map([[orphan.deck_id, orphan]]))).toBe(
       "Cardiology",
     );
+  });
+});
+
+describe("displayDeckPath", () => {
+  it("uses breadcrumb separators for short paths", () => {
+    expect(displayDeckPath("USMLE")).toBe("USMLE");
+    expect(displayDeckPath("USMLE::Step1")).toBe("USMLE > Step1");
+    expect(displayDeckPath("USMLE::Step1::Cardiology")).toBe(
+      "USMLE > Step1 > Cardiology",
+    );
+  });
+
+  it("keeps the first three levels and the leaf for deep paths", () => {
+    expect(displayDeckPath("A::B::C::D")).toBe("A > B > C > D");
+    expect(
+      displayDeckPath("Country::Estate::County::City::Ward"),
+    ).toBe("Country > Estate > County > … > Ward");
+  });
+
+  it("renders a deck from its parent links", () => {
+    const root = deck("root", "USMLE");
+    const step1 = deck("step1", "Step1", "root");
+    const cardio = deck("cardio", "Cardiology", "step1");
+    const byId = new Map([
+      [root.deck_id, root],
+      [step1.deck_id, step1],
+      [cardio.deck_id, cardio],
+    ]);
+    expect(deckDisplayPath(cardio, byId)).toBe("USMLE > Step1 > Cardiology");
   });
 });

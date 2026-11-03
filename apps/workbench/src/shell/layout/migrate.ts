@@ -43,6 +43,8 @@ export function defaultLayout(): Layout {
  *          panel survives and the Dockview tree is rebuilt without tabs
  *   v7 → v8 raises the primary sidebar's minimum width to 350px so the deck
  *          table stays legible
+ *   v8 → v9 removes the Library activity; a layout saved on it falls back to
+ *          the Home activity (the Note Editor shortcut still opens Notes)
  * Malformed values and unknown versions/fields fall back to the default layout at the
  * call site.
  */
@@ -138,13 +140,29 @@ export function migrateLayout(raw: unknown): Layout | null {
     const width = (shell as { sidebarWidth?: unknown }).sidebarWidth;
     candidate = {
       ...candidate,
-      version: LAYOUT_VERSION,
+      version: 8,
       shell: {
         ...(shell as Record<string, unknown>),
         sidebarWidth:
           typeof width === "number" && Number.isFinite(width)
             ? Math.max(MIN_SIDEBAR_WIDTH, Math.round(width))
             : DEFAULT_SIDEBAR_WIDTH,
+      },
+    };
+  }
+
+  if (candidate.version === 8) {
+    const shell = candidate.shell;
+    if (typeof shell !== "object" || shell === null) {
+      return null;
+    }
+    const activity = (shell as { activity?: unknown }).activity;
+    candidate = {
+      ...candidate,
+      version: LAYOUT_VERSION,
+      shell: {
+        ...(shell as Record<string, unknown>),
+        activity: activity === "library" ? "home" : activity,
       },
     };
   }

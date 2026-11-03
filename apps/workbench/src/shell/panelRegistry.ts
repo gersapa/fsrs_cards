@@ -5,9 +5,11 @@ import { DeckSummaryPanel } from "../panels/deckSummary/DeckSummaryPanel";
 import { HistoryPanel } from "../panels/history/HistoryPanel";
 import { NoteTypesPanel } from "../panels/noteTypes/NoteTypesPanel";
 import { NotesPanel } from "../panels/notes/NotesPanel";
+import { OverviewPanel } from "../panels/overview/OverviewPanel";
 import { PlannerPanel } from "../panels/planner/PlannerPanel";
 import { ReviewPanel } from "../panels/review/ReviewPanel";
 import { SettingsPanel } from "../panels/settings/SettingsPanel";
+import { GraphicsStatisticsPanel } from "../panels/graphicsStatistics/GraphicsStatisticsPanel";
 import { StatisticsPanel } from "../panels/statistics/StatisticsPanel";
 import { TransferPanel } from "../panels/transfer/TransferPanel";
 import { WeightedPanel } from "../panels/weighted/WeightedPanel";
@@ -62,6 +64,12 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     defaultConfig: { kind: "statistics" },
     component: StatisticsPanel,
   },
+  "graphics-statistics": {
+    type: "graphics-statistics",
+    title: "Graphics Statistics",
+    defaultConfig: { kind: "graphics-statistics" },
+    component: GraphicsStatisticsPanel,
+  },
   settings: {
     type: "settings",
     title: "Settings",
@@ -103,6 +111,12 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     title: "Deck Options",
     defaultConfig: { kind: "deck-options" },
     component: DeckOptionsPanel,
+  },
+  overview: {
+    type: "overview",
+    title: "Overview",
+    defaultConfig: { kind: "overview" },
+    component: OverviewPanel,
   },
 };
 

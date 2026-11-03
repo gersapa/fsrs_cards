@@ -54,6 +54,12 @@ class CardDefinitionNotFound(ContentError, LookupError):
         self.card_definition_id = card_definition_id
 
 
+class CardSuspended(ContentError, ValueError):
+    def __init__(self, card_id: object) -> None:
+        super().__init__(f"Card is suspended: {card_id}")
+        self.card_id = card_id
+
+
 class GroupNotFound(ContentError, LookupError):
     def __init__(self, group_id: object) -> None:
         super().__init__(f"Group not found: {group_id}")

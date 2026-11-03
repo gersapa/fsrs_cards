@@ -8,8 +8,10 @@ owns its own repetition data.
 ## Pick a note type
 
 Click the **Type** control above the editor. The Choose Note Type window filters the
-list by name or field, and Choose applies the selection. A note keeps its type after it
-is saved, so choose before you create it.
+list by name or field, and Choose applies the selection. A new note may switch freely. A
+saved note changes type on Save: fields map positionally, the editor keeps a per-type draft
+so switching away and back restores values, and refused targets (Multiple Choice to another
+family, or multi- to single-answer MC) are disabled with a reason.
 
 ## The Note types activity
 
@@ -26,8 +28,10 @@ selected type. It is the same editing surface as the dialogs in the Notes panel.
 - **Rename…** changes the display name. Saved notes keep their content.
 - **Delete** removes the type. It is refused while any note still uses it, because
   deleted notes are kept for review history.
-- **Options…** stores this note type's LaTeX header and footer and the dvisvgm switch.
-  Cards do not render math yet; the values are kept for later.
+- **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch, and
+  (for Multiple Choice) **Accepts multiple correct answers**. Cards do not render math yet;
+  the LaTeX values are kept for later. The same multi-answer setting appears below the
+  field-option list in the Fields window.
 
 ## Edit fields
 
@@ -54,7 +58,7 @@ token into a template to use it.
 | Basic (and reversed card) | front, back | forward and reverse |
 | Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
 | Basic (type in the answer) | front, back | one card with a typed-answer box |
-| Cloze | text | one card per `{{cN::…}}` deletion |
-| Multiple Choice | prompt plus options | one card |
+| Cloze | text | one card per `{{cN::…}}` deletion (hints allowed) |
+| Multiple Choice | front, choice_1…choice_8, correct | one card; choices 1 and 2 required |
 
 Renaming a built-in note type and deleting it affect only your profile.

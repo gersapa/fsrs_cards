@@ -35,6 +35,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
+    CardSuspended,
     ContentError,
     DeckHasChildren,
     DeckHasNotes,
@@ -164,6 +165,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (DeckNotFound, 404, "not_found"),
         (NoteNotFound, 404, "not_found"),
         (CardDefinitionNotFound, 404, "not_found"),
+        (CardSuspended, 409, "card_suspended"),
         (GroupNotFound, 404, "not_found"),
         (WeightProfileNotFound, 404, "not_found"),
         (ConcurrencyConflict, 409, "conflict"),

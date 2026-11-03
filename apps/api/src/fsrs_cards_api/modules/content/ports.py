@@ -441,6 +441,14 @@ class RetentionOptionRepository(Protocol):
     def replace_for_user(self, user_id: UserId, values: Sequence[float]) -> None: ...
 
 
+class ReviewRatingKeyRepository(Protocol):
+    def list_for_user(self, user_id: UserId) -> dict[int, str]:
+        """Rating-to-key bindings, empty when the user has not customized them."""
+        ...
+
+    def replace_for_user(self, user_id: UserId, bindings: Mapping[int, str]) -> None: ...
+
+
 class ContentUnitOfWork(Protocol):
     note_types: NoteTypeRepository
     decks: DeckRepository
@@ -457,6 +465,7 @@ class ContentUnitOfWork(Protocol):
     flags: CardFlagRepository
     burials: CardBurialRepository
     retention_options: RetentionOptionRepository
+    rating_keys: ReviewRatingKeyRepository
     browser: BrowserRepository
 
     cards: CardRepository

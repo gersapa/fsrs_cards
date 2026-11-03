@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-03 — name-based mapping and immediate conversion are superseded by positional mapping with Save-time conversion (ADR 0047).
 - **Vocabulary:** follows ADR 0031.
 
 ## Context

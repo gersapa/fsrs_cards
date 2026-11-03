@@ -1,0 +1,1 @@
+"""Graphics statistics integration tests."""

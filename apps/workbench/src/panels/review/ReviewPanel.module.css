@@ -247,6 +247,7 @@
 }
 
 .option,
+.optionSelected,
 .optionCorrect,
 .optionWrong,
 .optionMuted {
@@ -264,6 +265,37 @@
 
 .option:hover {
   border-color: var(--focus);
+}
+
+.optionSelected {
+  background: var(--surface-3);
+  border-color: var(--focus);
+}
+
+.typedInput {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.typedInput:focus {
+  outline: 1px solid var(--focus);
+  border-color: var(--focus);
+}
+
+.typedResult {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.optionLetter {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .optionCorrect {
@@ -285,6 +317,7 @@
 }
 
 .option:disabled,
+.optionSelected:disabled,
 .optionCorrect:disabled,
 .optionWrong:disabled,
 .optionMuted:disabled {
@@ -464,4 +497,25 @@
     border-top: 1px solid var(--border);
     border-left: none;
   }
+}
+
+.scopeChip {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.linkButton {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  background: none;
+  border: none;
 }

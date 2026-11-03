@@ -25,17 +25,138 @@
         "title": "AddAheadSchema",
         "type": "object"
       },
-      "AnswerPresentationSchema": {
+      "AddedBucketOut": {
         "properties": {
-          "selected_option_id": {
-            "format": "uuid",
-            "title": "Selected Option Id",
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "start_day": {
+            "format": "date",
+            "title": "Start Day",
             "type": "string"
           }
         },
         "required": [
-          "selected_option_id"
+          "label",
+          "start_day",
+          "count"
         ],
+        "title": "AddedBucketOut",
+        "type": "object"
+      },
+      "AddedOut": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/AddedBucketOut"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "buckets",
+          "total"
+        ],
+        "title": "AddedOut",
+        "type": "object"
+      },
+      "AnswerButtonCategoryOut": {
+        "properties": {
+          "again": {
+            "title": "Again",
+            "type": "integer"
+          },
+          "easy": {
+            "title": "Easy",
+            "type": "integer"
+          },
+          "good": {
+            "title": "Good",
+            "type": "integer"
+          },
+          "hard": {
+            "title": "Hard",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "again",
+          "hard",
+          "good",
+          "easy",
+          "total"
+        ],
+        "title": "AnswerButtonCategoryOut",
+        "type": "object"
+      },
+      "AnswerButtonsOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerButtonCategoryOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "categories",
+          "total"
+        ],
+        "title": "AnswerButtonsOut",
+        "type": "object"
+      },
+      "AnswerPresentationSchema": {
+        "properties": {
+          "selected_option_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Option Id"
+          },
+          "selected_option_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Selected Option Ids",
+            "type": "array"
+          }
+        },
         "title": "AnswerPresentationSchema",
         "type": "object"
       },
@@ -191,6 +312,54 @@
           "schema_version"
         ],
         "title": "BackupOut",
+        "type": "object"
+      },
+      "BrowserCountsOut": {
+        "properties": {
+          "decks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Decks",
+            "type": "object"
+          },
+          "flags": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Flags",
+            "type": "object"
+          },
+          "note_types": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Note Types",
+            "type": "object"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "States",
+            "type": "object"
+          },
+          "today": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Today",
+            "type": "object"
+          }
+        },
+        "required": [
+          "flags",
+          "states",
+          "today",
+          "decks",
+          "note_types"
+        ],
+        "title": "BrowserCountsOut",
         "type": "object"
       },
       "BrowserPageOut": {
@@ -420,6 +589,54 @@
         "title": "BrowserRowOut",
         "type": "object"
       },
+      "CalendarDayOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "CalendarDayOut",
+        "type": "object"
+      },
+      "CalendarOut": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "max_count": {
+            "title": "Max Count",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "years",
+          "days",
+          "max_count"
+        ],
+        "title": "CalendarOut",
+        "type": "object"
+      },
       "CapacityOut": {
         "properties": {
           "censored_days": {
@@ -511,6 +728,75 @@
           "until_day"
         ],
         "title": "CardBurialOut",
+        "type": "object"
+      },
+      "CardCountSliceOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percentage": {
+            "title": "Percentage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count",
+          "percentage"
+        ],
+        "title": "CardCountSliceOut",
+        "type": "object"
+      },
+      "CardCountsOut": {
+        "properties": {
+          "buried": {
+            "title": "Buried",
+            "type": "integer"
+          },
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "slices": {
+            "items": {
+              "$ref": "#/components/schemas/CardCountSliceOut"
+            },
+            "title": "Slices",
+            "type": "array"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "young_threshold_days": {
+            "title": "Young Threshold Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slices",
+          "suspended",
+          "buried",
+          "total",
+          "cards",
+          "young_threshold_days"
+        ],
+        "title": "CardCountsOut",
         "type": "object"
       },
       "CardDueDateSchema": {
@@ -797,6 +1083,39 @@
           "render"
         ],
         "title": "CardTemplateOut",
+        "type": "object"
+      },
+      "CategoryCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percentage": {
+            "title": "Percentage",
+            "type": "number"
+          },
+          "time_ms": {
+            "title": "Time Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count",
+          "time_ms",
+          "percentage"
+        ],
+        "title": "CategoryCountOut",
         "type": "object"
       },
       "CreateBackupSchema": {
@@ -1351,6 +1670,32 @@
         "title": "DeckUpdateSchema",
         "type": "object"
       },
+      "DifficultyDistributionOut": {
+        "properties": {
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/HistogramBinOut"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bins",
+          "median",
+          "total"
+        ],
+        "title": "DifficultyDistributionOut",
+        "type": "object"
+      },
       "EndSessionSchema": {
         "properties": {
           "reason": {
@@ -1434,6 +1779,167 @@
           "weighted"
         ],
         "title": "ForecastOut",
+        "type": "object"
+      },
+      "FutureDueDayOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "cumulative": {
+            "title": "Cumulative",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count",
+          "cumulative"
+        ],
+        "title": "FutureDueDayOut",
+        "type": "object"
+      },
+      "FutureDueOut": {
+        "properties": {
+          "average": {
+            "title": "Average",
+            "type": "number"
+          },
+          "backlog": {
+            "title": "Backlog",
+            "type": "integer"
+          },
+          "daily_load": {
+            "title": "Daily Load",
+            "type": "number"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/FutureDueDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "due_tomorrow": {
+            "title": "Due Tomorrow",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "window_end": {
+            "format": "date",
+            "title": "Window End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backlog",
+          "days",
+          "total",
+          "due_tomorrow",
+          "average",
+          "daily_load",
+          "window_end"
+        ],
+        "title": "FutureDueOut",
+        "type": "object"
+      },
+      "GraphicsStatsOut": {
+        "properties": {
+          "added": {
+            "$ref": "#/components/schemas/AddedOut"
+          },
+          "answer_buttons": {
+            "$ref": "#/components/schemas/AnswerButtonsOut"
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/CalendarOut"
+          },
+          "card_counts": {
+            "$ref": "#/components/schemas/CardCountsOut"
+          },
+          "card_difficulty": {
+            "$ref": "#/components/schemas/DifficultyDistributionOut"
+          },
+          "card_retrievability": {
+            "$ref": "#/components/schemas/RetrievabilityDistributionOut"
+          },
+          "card_stability": {
+            "$ref": "#/components/schemas/IntervalDistributionOut"
+          },
+          "deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
+          "future_due": {
+            "$ref": "#/components/schemas/FutureDueOut"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "hourly_breakdown": {
+            "$ref": "#/components/schemas/HourlyBreakdownOut"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/fsrs_cards_api__modules__statistics__schemas__RetentionOut"
+          },
+          "review_intervals": {
+            "$ref": "#/components/schemas/IntervalDistributionOut"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/ReviewsOut"
+          },
+          "search": {
+            "title": "Search",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "today_stats": {
+            "$ref": "#/components/schemas/TodayStatsOut"
+          }
+        },
+        "required": [
+          "generated_at",
+          "today",
+          "deck_id",
+          "search",
+          "today_stats",
+          "future_due",
+          "calendar",
+          "reviews",
+          "card_counts",
+          "review_intervals",
+          "card_stability",
+          "card_difficulty",
+          "card_retrievability",
+          "retention",
+          "hourly_breakdown",
+          "answer_buttons",
+          "added"
+        ],
+        "title": "GraphicsStatsOut",
         "type": "object"
       },
       "GroupCreateSchema": {
@@ -1620,6 +2126,102 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HistogramBinOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high",
+          "count"
+        ],
+        "title": "HistogramBinOut",
+        "type": "object"
+      },
+      "HourlyBreakdownOut": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "points",
+          "total",
+          "passed",
+          "success_rate"
+        ],
+        "title": "HourlyBreakdownOut",
+        "type": "object"
+      },
+      "HourlyPointOut": {
+        "properties": {
+          "hour": {
+            "title": "Hour",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success Rate"
+          }
+        },
+        "required": [
+          "hour",
+          "reviews",
+          "passed",
+          "success_rate"
+        ],
+        "title": "HourlyPointOut",
+        "type": "object"
+      },
       "ImportJsonSchema": {
         "properties": {
           "payload": {
@@ -1671,6 +2273,58 @@
           "count"
         ],
         "title": "IntervalBinOut",
+        "type": "object"
+      },
+      "IntervalDistributionOut": {
+        "properties": {
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/HistogramBinOut"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "maximum": {
+            "title": "Maximum",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "number"
+          },
+          "range": {
+            "enum": [
+              "1m",
+              "50",
+              "95",
+              "all"
+            ],
+            "title": "Range",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bins",
+          "median",
+          "p50",
+          "p95",
+          "maximum",
+          "total",
+          "range"
+        ],
+        "title": "IntervalDistributionOut",
         "type": "object"
       },
       "IntervalsOut": {
@@ -2209,6 +2863,17 @@
       },
       "NoteTypeOptionsUpdateSchema": {
         "properties": {
+          "allows_multiple_correct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allows Multiple Correct"
+          },
           "latex_footer": {
             "anyOf": [
               {
@@ -2242,6 +2907,11 @@
       },
       "NoteTypeOut": {
         "properties": {
+          "allows_multiple_correct": {
+            "default": false,
+            "title": "Allows Multiple Correct",
+            "type": "boolean"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/NoteTypeFieldOut"
@@ -2573,6 +3243,227 @@
           "text"
         ],
         "title": "OptionInputSchema",
+        "type": "object"
+      },
+      "OverviewCountsOut": {
+        "description": "Collection-level card counts, matching Anki's main-window counters.",
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "due": {
+            "title": "Due",
+            "type": "integer"
+          },
+          "learn": {
+            "title": "Learn",
+            "type": "integer"
+          },
+          "mature": {
+            "title": "Mature",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "young": {
+            "title": "Young",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "new",
+          "learn",
+          "review",
+          "due",
+          "total",
+          "cards",
+          "mature",
+          "young"
+        ],
+        "title": "OverviewCountsOut",
+        "type": "object"
+      },
+      "OverviewHeatmapDayOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "OverviewHeatmapDayOut",
+        "type": "object"
+      },
+      "OverviewHeatmapOut": {
+        "properties": {
+          "active_days": {
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "current_streak": {
+            "title": "Current Streak",
+            "type": "integer"
+          },
+          "daily_average": {
+            "title": "Daily Average",
+            "type": "integer"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewHeatmapDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "days_learned_percent": {
+            "title": "Days Learned Percent",
+            "type": "integer"
+          },
+          "longest_streak": {
+            "title": "Longest Streak",
+            "type": "integer"
+          },
+          "max_count": {
+            "title": "Max Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "max_count",
+          "active_days",
+          "daily_average",
+          "days_learned_percent",
+          "longest_streak",
+          "current_streak"
+        ],
+        "title": "OverviewHeatmapOut",
+        "type": "object"
+      },
+      "OverviewStatsOut": {
+        "description": "The collection or deck overview shown by the Overview panel widgets.",
+        "properties": {
+          "cards_per_minute": {
+            "title": "Cards Per Minute",
+            "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/OverviewCountsOut"
+          },
+          "deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
+          "done_in_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done In Days"
+          },
+          "done_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done On"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "heatmap": {
+            "$ref": "#/components/schemas/OverviewHeatmapOut"
+          },
+          "minutes_remaining": {
+            "title": "Minutes Remaining",
+            "type": "integer"
+          },
+          "past_week_time_ms": {
+            "title": "Past Week Time Ms",
+            "type": "integer"
+          },
+          "seconds_per_card": {
+            "title": "Seconds Per Card",
+            "type": "number"
+          },
+          "studied_cards": {
+            "title": "Studied Cards",
+            "type": "integer"
+          },
+          "studied_time_ms": {
+            "title": "Studied Time Ms",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "total_time_ms": {
+            "title": "Total Time Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generated_at",
+          "today",
+          "deck_id",
+          "title",
+          "studied_cards",
+          "studied_time_ms",
+          "seconds_per_card",
+          "cards_per_minute",
+          "minutes_remaining",
+          "counts",
+          "done_in_days",
+          "done_on",
+          "total_time_ms",
+          "past_week_time_ms",
+          "heatmap"
+        ],
+        "title": "OverviewStatsOut",
         "type": "object"
       },
       "PlanDayOut": {
@@ -3141,6 +4032,11 @@
             "title": "Option Id",
             "type": "string"
           },
+          "selected": {
+            "default": false,
+            "title": "Selected",
+            "type": "boolean"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -3229,6 +4125,14 @@
               }
             ],
             "title": "Selected Option Id"
+          },
+          "selected_option_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Selected Option Ids",
+            "type": "array"
           },
           "served_at": {
             "format": "date-time",
@@ -4305,34 +5209,13 @@
         "title": "RegisterSchema",
         "type": "object"
       },
-      "RetentionOut": {
+      "RetentionRowOut": {
         "properties": {
-          "again": {
-            "title": "Again",
+          "count": {
+            "title": "Count",
             "type": "integer"
           },
-          "easy": {
-            "title": "Easy",
-            "type": "integer"
-          },
-          "from_day": {
-            "format": "date",
-            "title": "From Day",
-            "type": "string"
-          },
-          "good": {
-            "title": "Good",
-            "type": "integer"
-          },
-          "hard": {
-            "title": "Hard",
-            "type": "integer"
-          },
-          "include_learning": {
-            "title": "Include Learning",
-            "type": "boolean"
-          },
-          "retention": {
+          "mature": {
             "anyOf": [
               {
                 "type": "number"
@@ -4341,30 +5224,94 @@
                 "type": "null"
               }
             ],
-            "title": "Retention"
+            "title": "Mature"
           },
-          "to_day": {
-            "format": "date",
-            "title": "To Day",
+          "mature_count": {
+            "title": "Mature Count",
+            "type": "integer"
+          },
+          "period": {
+            "title": "Period",
             "type": "string"
           },
           "total": {
-            "title": "Total",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "young": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Young"
+          },
+          "young_count": {
+            "title": "Young Count",
             "type": "integer"
           }
         },
         "required": [
-          "from_day",
-          "to_day",
-          "include_learning",
-          "again",
-          "hard",
-          "good",
-          "easy",
+          "period",
+          "young",
+          "mature",
           "total",
-          "retention"
+          "young_count",
+          "mature_count",
+          "count"
         ],
-        "title": "RetentionOut",
+        "title": "RetentionRowOut",
+        "type": "object"
+      },
+      "RetrievabilityDistributionOut": {
+        "properties": {
+          "average": {
+            "title": "Average",
+            "type": "number"
+          },
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/HistogramBinOut"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "estimated_knowledge": {
+            "title": "Estimated Knowledge",
+            "type": "integer"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bins",
+          "average",
+          "median",
+          "estimated_knowledge",
+          "cards",
+          "notes"
+        ],
+        "title": "RetrievabilityDistributionOut",
         "type": "object"
       },
       "ReviewCardOut": {
@@ -4550,6 +5497,208 @@
         "title": "ReviewLogOut",
         "type": "object"
       },
+      "ReviewStreamCountsOut": {
+        "properties": {
+          "learning": {
+            "title": "Learning",
+            "type": "integer"
+          },
+          "new": {
+            "title": "New",
+            "type": "integer"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "learning",
+          "review",
+          "new",
+          "total"
+        ],
+        "title": "ReviewStreamCountsOut",
+        "type": "object"
+      },
+      "ReviewStreamItemOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "learning",
+              "review",
+              "new"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/SessionCardContentOut"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "due": {
+            "format": "date-time",
+            "title": "Due",
+            "type": "string"
+          },
+          "lapses": {
+            "title": "Lapses",
+            "type": "integer"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "reps": {
+            "title": "Reps",
+            "type": "integer"
+          },
+          "stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stability"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "preset_id",
+          "category",
+          "priority",
+          "state",
+          "due",
+          "reps",
+          "lapses",
+          "stability",
+          "difficulty",
+          "content"
+        ],
+        "title": "ReviewStreamItemOut",
+        "type": "object"
+      },
+      "ReviewStreamOut": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReviewStreamCountsOut"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewStreamItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of",
+          "counts",
+          "items"
+        ],
+        "title": "ReviewStreamOut",
+        "type": "object"
+      },
+      "ReviewsBucketOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "start_day": {
+            "format": "date",
+            "title": "Start Day",
+            "type": "string"
+          },
+          "time_ms": {
+            "title": "Time Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "start_day",
+          "reviews",
+          "time_ms"
+        ],
+        "title": "ReviewsBucketOut",
+        "type": "object"
+      },
+      "ReviewsOut": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewsBucketOut"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "measure": {
+            "enum": [
+              "count",
+              "time"
+            ],
+            "title": "Measure",
+            "type": "string"
+          },
+          "total_reviews": {
+            "title": "Total Reviews",
+            "type": "integer"
+          },
+          "total_time_ms": {
+            "title": "Total Time Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "buckets",
+          "total_reviews",
+          "total_time_ms",
+          "measure"
+        ],
+        "title": "ReviewsOut",
+        "type": "object"
+      },
       "ScopeSchema": {
         "properties": {
           "card_ids": {
@@ -4613,20 +5762,31 @@
             "type": "string"
           },
           "session_id": {
-            "format": "uuid",
-            "title": "Session Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           }
         },
         "required": [
-          "card_id",
-          "session_id"
+          "card_id"
         ],
         "title": "ServePresentationSchema",
         "type": "object"
       },
       "SessionCardContentOut": {
         "properties": {
+          "allows_multiple_correct": {
+            "default": false,
+            "title": "Allows Multiple Correct",
+            "type": "boolean"
+          },
           "answer": {
             "title": "Answer",
             "type": "string"
@@ -4666,6 +5826,10 @@
             "title": "Note Type",
             "type": "string"
           },
+          "note_type_name": {
+            "title": "Note Type Name",
+            "type": "string"
+          },
           "options": {
             "items": {
               "$ref": "#/components/schemas/SessionOptionOut"
@@ -4680,13 +5844,19 @@
           "template": {
             "title": "Template",
             "type": "string"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
           }
         },
         "required": [
           "card_definition_id",
           "note_id",
           "note_type",
+          "note_type_name",
           "template",
+          "template_name",
           "question",
           "answer",
           "options"
@@ -4826,8 +5996,15 @@
       "SessionOptionOut": {
         "properties": {
           "is_correct": {
-            "title": "Is Correct",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Correct"
           },
           "option_id": {
             "format": "uuid",
@@ -4841,8 +6018,7 @@
         },
         "required": [
           "option_id",
-          "text",
-          "is_correct"
+          "text"
         ],
         "title": "SessionOptionOut",
         "type": "object"
@@ -5074,6 +6250,13 @@
             ],
             "title": "Default Preset Id"
           },
+          "rating_keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Rating Keys",
+            "type": "object"
+          },
           "retention_options": {
             "items": {
               "type": "number"
@@ -5095,6 +6278,7 @@
           "day_start_hour",
           "default_preset_id",
           "retention_options",
+          "rating_keys",
           "version"
         ],
         "title": "SettingsOut",
@@ -5126,6 +6310,20 @@
               }
             ],
             "title": "Default Preset Id"
+          },
+          "rating_keys": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Keys"
           },
           "retention_options": {
             "anyOf": [
@@ -5306,7 +6504,7 @@
             "$ref": "#/components/schemas/LapsesOut"
           },
           "retention": {
-            "$ref": "#/components/schemas/RetentionOut"
+            "$ref": "#/components/schemas/fsrs_cards_api__modules__reviews__schemas__RetentionOut"
           },
           "workload": {
             "$ref": "#/components/schemas/WorkloadOut"
@@ -5411,13 +6609,19 @@
             "title": "Review Log Id"
           },
           "session_id": {
-            "format": "uuid",
-            "title": "Session Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           }
         },
         "required": [
-          "session_id",
           "card_id",
           "rating"
         ],
@@ -5440,6 +6644,32 @@
           "note_count"
         ],
         "title": "TagOut",
+        "type": "object"
+      },
+      "TodayStatsOut": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCountOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "time_ms": {
+            "title": "Time Ms",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "time_ms",
+          "categories"
+        ],
+        "title": "TodayStatsOut",
         "type": "object"
       },
       "UserOut": {
@@ -5668,6 +6898,89 @@
           "forecast"
         ],
         "title": "WorkloadOut",
+        "type": "object"
+      },
+      "fsrs_cards_api__modules__reviews__schemas__RetentionOut": {
+        "properties": {
+          "again": {
+            "title": "Again",
+            "type": "integer"
+          },
+          "easy": {
+            "title": "Easy",
+            "type": "integer"
+          },
+          "from_day": {
+            "format": "date",
+            "title": "From Day",
+            "type": "string"
+          },
+          "good": {
+            "title": "Good",
+            "type": "integer"
+          },
+          "hard": {
+            "title": "Hard",
+            "type": "integer"
+          },
+          "include_learning": {
+            "title": "Include Learning",
+            "type": "boolean"
+          },
+          "retention": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention"
+          },
+          "to_day": {
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_day",
+          "to_day",
+          "include_learning",
+          "again",
+          "hard",
+          "good",
+          "easy",
+          "total",
+          "retention"
+        ],
+        "title": "RetentionOut",
+        "type": "object"
+      },
+      "fsrs_cards_api__modules__statistics__schemas__RetentionOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetentionRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "threshold_days": {
+            "title": "Threshold Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "threshold_days"
+        ],
+        "title": "RetentionOut",
         "type": "object"
       }
     },
@@ -5948,6 +7261,32 @@
           }
         ],
         "summary": "Browse Cards",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/browser/counts": {
+      "get": {
+        "operationId": "browse_counts_v1_browser_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Browse Counts",
         "tags": [
           "content"
         ]
@@ -9294,6 +10633,71 @@
         ]
       }
     },
+    "/v1/review/queue": {
+      "get": {
+        "operationId": "review_queue_v1_review_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deck_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_new",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include New",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewStreamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Review Queue",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
     "/v1/reviews": {
       "post": {
         "operationId": "submit_review_v1_reviews_post",
@@ -9895,6 +11299,274 @@
         "summary": "Update Settings",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/stats/graphics": {
+      "get": {
+        "operationId": "graphics_stats_v1_stats_graphics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deck_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "history",
+            "required": false,
+            "schema": {
+              "default": "12m",
+              "enum": [
+                "12m",
+                "all"
+              ],
+              "title": "History",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "future_window",
+            "required": false,
+            "schema": {
+              "default": "1m",
+              "enum": [
+                "1m",
+                "3m",
+                "1y",
+                "all"
+              ],
+              "title": "Future Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_backlog",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Backlog",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reviews_window",
+            "required": false,
+            "schema": {
+              "default": "1m",
+              "enum": [
+                "1m",
+                "3m",
+                "1y",
+                "all"
+              ],
+              "title": "Reviews Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reviews_measure",
+            "required": false,
+            "schema": {
+              "default": "count",
+              "enum": [
+                "count",
+                "time"
+              ],
+              "title": "Reviews Measure",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "intervals_range",
+            "required": false,
+            "schema": {
+              "default": "95",
+              "enum": [
+                "1m",
+                "50",
+                "95",
+                "all"
+              ],
+              "title": "Intervals Range",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stability_range",
+            "required": false,
+            "schema": {
+              "default": "95",
+              "enum": [
+                "1m",
+                "50",
+                "95",
+                "all"
+              ],
+              "title": "Stability Range",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hourly_window",
+            "required": false,
+            "schema": {
+              "default": "3m",
+              "enum": [
+                "1m",
+                "3m",
+                "1y"
+              ],
+              "title": "Hourly Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "buttons_window",
+            "required": false,
+            "schema": {
+              "default": "3m",
+              "enum": [
+                "1m",
+                "3m",
+                "1y"
+              ],
+              "title": "Buttons Window",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "added_window",
+            "required": false,
+            "schema": {
+              "default": "1m",
+              "enum": [
+                "1m",
+                "3m",
+                "1y",
+                "all"
+              ],
+              "title": "Added Window",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphicsStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Graphics Stats",
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/v1/stats/overview": {
+      "get": {
+        "operationId": "overview_stats_v1_stats_overview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "deck_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Overview Stats",
+        "tags": [
+          "statistics"
         ]
       }
     },

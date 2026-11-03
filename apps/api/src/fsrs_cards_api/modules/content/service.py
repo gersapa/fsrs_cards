@@ -64,6 +64,7 @@ from .errors import (
     WeightProfileNotFound,
 )
 from .models import (
+    BrowserCounts,
     BrowserPage,
     BrowserRecord,
     BrowserRow,
@@ -97,6 +98,12 @@ from .models import (
     UpdateNoteCommand,
     WeightProfile,
 )
+from .multiple_choice import (
+    DerivedOption,
+    choice_spec,
+    derive_options,
+    normalize_fields,
+)
 from .note_types import (
     NOTE_TYPE_SCHEMA_VERSION,
     cloze_ordinals,
@@ -117,6 +124,8 @@ DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
 DEFAULT_RETENTION_OPTIONS: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95, 0.97)
 MIN_RETENTION = 0.80
 MAX_RETENTION = 0.97
+# Anki's convention: 1 = Again, 2 = Hard, 3 = Good, 4 = Easy.
+DEFAULT_RATING_KEYS: dict[int, str] = {1: "1", 2: "2", 3: "3", 4: "4"}
 
 _MAX_OPTION_POSITIONS = 8
 
@@ -399,6 +408,7 @@ class ContentService:
                 latex_header=source.latex_header,
                 latex_footer=source.latex_footer,
                 latex_svg=source.latex_svg,
+                allows_multiple_correct=source.allows_multiple_correct,
             )
             uow.note_types.add(clone, now=now)
             uow.commit()
@@ -438,17 +448,31 @@ class ContentService:
         latex_header: str | None,
         latex_footer: str | None,
         latex_svg: bool,
+        allows_multiple_correct: bool | None = None,
     ) -> NoteType:
         now = self._clock.now_utc()
         with self._uow() as uow:
             note_type = uow.note_types.get(user_id, note_type_id)
             if note_type is None:
                 raise NoteTypeNotFound(str(note_type_id))
+            if (
+                allows_multiple_correct is not None
+                and allows_multiple_correct
+                and note_type.kind != "multiple_choice"
+            ):
+                raise InvalidNoteType(
+                    "only multiple-choice note types accept multiple correct answers"
+                )
             updated = replace(
                 note_type,
                 latex_header=latex_header,
                 latex_footer=latex_footer,
                 latex_svg=latex_svg,
+                allows_multiple_correct=(
+                    note_type.allows_multiple_correct
+                    if allows_multiple_correct is None
+                    else allows_multiple_correct
+                ),
             )
             uow.note_types.save(user_id, updated, now=now)
             uow.commit()
@@ -547,6 +571,7 @@ class ContentService:
                         template.render,
                         rename_map=rename_map,
                         deleted=deleted,
+                        added=added,
                     ),
                 )
                 for template in note_type.templates
@@ -621,6 +646,7 @@ class ContentService:
         *,
         rename_map: Mapping[str, str],
         deleted: Sequence[str],
+        added: Sequence[str] = (),
     ) -> Mapping[str, Any]:
         removed = set(deleted)
 
@@ -653,6 +679,39 @@ class ContentService:
                 rewritten.pop("requires_field")
             else:
                 rewritten["requires_field"] = rename_map.get(required, required)
+        choice_fields = rewritten.get("choice_fields")
+        if isinstance(choice_fields, list):
+            choices = [
+                rename_map.get(name, name)
+                for name in choice_fields
+                if isinstance(name, str) and name not in removed
+            ]
+            for name in added:
+                if name in choices:
+                    continue
+                if re.fullmatch(r"choice_[1-8]", name):
+                    choices.append(name)
+            choices.sort(
+                key=lambda name: (
+                    int(name.rsplit("_", 1)[1])
+                    if re.fullmatch(r"choice_[1-8]", name)
+                    else 99
+                )
+            )
+            if len(choices) < 2:
+                raise InvalidNoteType(
+                    "a field-based multiple-choice type needs at least two choice fields"
+                )
+            rewritten["choice_fields"] = choices
+        correct_field = rewritten.get("correct_field")
+        if isinstance(correct_field, str):
+            if correct_field in removed:
+                raise InvalidNoteType(
+                    f"the correct-answer field {correct_field!r} cannot be deleted"
+                )
+            rewritten["correct_field"] = rename_map.get(
+                correct_field, correct_field
+            )
         return rewritten
 
     def _migrate_note_fields(
@@ -929,6 +988,15 @@ class ContentService:
             render["css"] = edit.css
         elif "css" in base_render:
             render["css"] = base_render["css"]
+        if kind == "multiple_choice":
+            # The choice-slot marker is structural, not part of the front/back
+            # text the Cards window edits, so it must survive a template save.
+            choice_fields = base_render.get("choice_fields")
+            if isinstance(choice_fields, list):
+                render["choice_fields"] = list(choice_fields)
+            correct_field = base_render.get("correct_field")
+            if isinstance(correct_field, str):
+                render["correct_field"] = correct_field
         return render
 
     def _materialize_note_type(
@@ -960,6 +1028,7 @@ class ContentService:
             latex_footer=note_type.latex_footer,
             latex_svg=note_type.latex_svg,
             sort_field_ordinal=note_type.sort_field_ordinal,
+            allows_multiple_correct=note_type.allows_multiple_correct,
         )
         uow.note_types.add(clone, now=now)
         uow.notes.reassign_note_type(user_id, note_type.id, clone.id)
@@ -1308,8 +1377,23 @@ class ContentService:
                 raise NoteTypeNotFound(command.note_type_key)
             deck = self._require_deck(uow, user_id, command.deck_id)
             values = self._validate_fields(note_type, command.fields)
+            spec = choice_spec(note_type)
+            derived: tuple[DerivedOption, ...] = ()
             options: tuple[NoteOptionInput, ...] = ()
-            if note_type.supports_options:
+            if spec is not None:
+                if command.options:
+                    raise InvalidNote(
+                        "field-based multiple-choice notes author their choices in fields"
+                    )
+                if command.strict_choices:
+                    derived = derive_options(
+                        note_type, values, spec, strict=True
+                    )
+                    values = normalize_fields(note_type, values)
+                else:
+                    values = normalize_fields(note_type, values)
+                    derived = derive_options(note_type, values, spec)
+            elif note_type.supports_options:
                 options = self._validated_options(command.options)
                 if any(option.option_id is not None for option in options):
                     raise InvalidNote("new options must not carry ids")
@@ -1337,7 +1421,9 @@ class ContentService:
                 [tag_id for _name, tag_id in tag_pairs],
             )
 
-            if note_type.supports_options:
+            if spec is not None:
+                self._sync_field_options(uow, user_id, note_id, derived, now)
+            elif note_type.supports_options:
                 for position, option in enumerate(options):
                     uow.options.add(
                         user_id,
@@ -1382,6 +1468,72 @@ class ContentService:
                 user_id,
                 replace(option, deleted_at=now, updated_at=now),
             )
+
+    def _sync_field_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        options: Sequence[DerivedOption],
+        now: datetime,
+    ) -> None:
+        """Mirror field-based choices onto one ``note_options`` row per slot.
+
+        Positions are the choice-slot indexes (never compacted), so an option
+        keeps its identity while the note lives and a refilled slot revives its
+        old row. Rows are written only when text/correctness/deletion changes,
+        so a no-op save does not invalidate unserved presentations.
+        """
+        existing = {
+            option.position: option
+            for option in uow.options.list_for_note(
+                user_id,
+                note_id,
+                include_deleted=True,
+            )
+        }
+        desired = {
+            option.slot: (option.text, option.is_correct) for option in options
+        }
+        for slot, (text, is_correct) in desired.items():
+            row = existing.get(slot)
+            if row is None:
+                uow.options.add(
+                    user_id,
+                    NoteOption(
+                        id=uuid4(),
+                        user_id=user_id,
+                        note_id=note_id,
+                        position=slot,
+                        text=text,
+                        is_correct=is_correct,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                )
+                continue
+            if (
+                row.deleted_at is None
+                and row.text == text
+                and row.is_correct == is_correct
+            ):
+                continue
+            uow.options.save(
+                user_id,
+                replace(
+                    row,
+                    text=text,
+                    is_correct=is_correct,
+                    deleted_at=None,
+                    updated_at=now,
+                ),
+            )
+        for slot, row in existing.items():
+            if slot not in desired and row.deleted_at is None:
+                uow.options.save(
+                    user_id,
+                    replace(row, deleted_at=now, updated_at=now),
+                )
 
     def _replace_options(
         self,
@@ -1510,28 +1662,60 @@ class ContentService:
                     replace(definition, deleted_at=now, updated_at=now),
                 )
 
+    def _validate_type_change(self, source: NoteType, target: NoteType) -> None:
+        """Apply the directional note-type rules for a saved note.
+
+        New notes may start on any type, but a saved Multiple Choice note may
+        not leave the Multiple Choice family: a positional mapping would turn
+        ordinary content into choice slots. Non-Multiple-Choice notes may still
+        convert *to* Multiple Choice; the client warns because the positional
+        mapping can move values into ``front``/``choice_1``.
+        """
+        if source.kind == "multiple_choice" and target.kind != "multiple_choice":
+            raise InvalidNote(
+                "Multiple Choice notes can only change between Multiple Choice variants"
+            )
+        if (
+            source.kind == "multiple_choice"
+            and target.kind == "multiple_choice"
+            and source.allows_multiple_correct
+            and not target.allows_multiple_correct
+        ):
+            raise InvalidNote(
+                "A multi-answer Multiple Choice note cannot change to a "
+                "single-answer type"
+            )
+
     def _converted_fields(
         self,
+        source: NoteType,
         target: NoteType,
         existing: Mapping[str, str],
         provided: Mapping[str, str] | None,
     ) -> dict[str, str]:
-        """Map a note's values onto another note type by field name.
+        """Map a note's values onto another note type by field ordinal.
 
-        Anki's Change Note Type dialog maps fields explicitly; v1 maps fields
-        with the same name and leaves the rest empty so the note opens ready to
-        edit. Unknown supplied fields are rejected.
+        The rule is positional, not name-based: target field *i* takes the
+        source field *i* (in each type's declared field order). Extra target
+        fields become empty and extra source values are dropped. When the
+        caller supplies target fields explicitly (the editor does this on
+        Save), those values win and omitted target fields are empty; unknown
+        names are rejected.
         """
         if provided is not None:
             unknown = sorted(set(provided) - set(target.field_names))
             if unknown:
                 raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
+            return {name: provided.get(name, "") for name in target.field_names}
+
+        source_names = source.field_names
         values: dict[str, str] = {}
-        for name in target.field_names:
-            if provided is not None and name in provided:
-                values[name] = provided[name]
-            else:
-                values[name] = existing.get(name, "")
+        for index, name in enumerate(target.field_names):
+            values[name] = (
+                existing.get(source_names[index], "")
+                if index < len(source_names)
+                else ""
+            )
         return values
 
     def _convert_note_cards(
@@ -1618,10 +1802,11 @@ class ContentService:
             type_changed = target_type.id != note_type.id
 
             if type_changed:
+                self._validate_type_change(note_type, target_type)
                 values = self._validate_fields(
                     target_type,
                     self._converted_fields(
-                        target_type, note.fields, command.fields
+                        note_type, target_type, note.fields, command.fields
                     ),
                 )
             else:
@@ -1630,6 +1815,17 @@ class ContentService:
                     if command.fields is not None
                     else dict(note.fields)
                 )
+
+            spec = choice_spec(target_type)
+            derived: tuple[DerivedOption, ...] | None = None
+            if spec is not None:
+                if command.options:
+                    raise InvalidNote(
+                        "field-based multiple-choice notes author their choices in fields"
+                    )
+                if type_changed or command.fields is not None:
+                    values = normalize_fields(target_type, values)
+                    derived = derive_options(target_type, values, spec)
 
             new_preset_id: UUID | None = None
             deck_id = note.deck_id
@@ -1642,7 +1838,9 @@ class ContentService:
                 new_preset_id if new_preset_id is not None else target_deck.preset_id
             )
 
-            if command.options is not None:
+            if derived is not None:
+                self._sync_field_options(uow, user_id, note_id, derived, now)
+            elif command.options is not None:
                 if not target_type.supports_options:
                     raise InvalidNote("only multiple-choice notes carry options")
                 self._replace_options(uow, user_id, note_id, command.options, now)
@@ -1800,6 +1998,25 @@ class ContentService:
         expression = parse_search(query)
         limit = max(1, min(limit, BROWSER_MAX_LIMIT))
         offset = max(0, offset)
+        rows, now, today = self._browser_rows(user_id)
+        matching = [
+            row for row in rows if expression.matches(row, now=now, today=today)
+        ]
+        matching.sort(
+            key=lambda row: _browser_sort_key(row, sort),
+            reverse=direction == "desc",
+        )
+        return BrowserPage(
+            total=len(matching),
+            offset=offset,
+            limit=limit,
+            items=tuple(matching[offset : offset + limit]),
+        )
+
+    def _browser_rows(
+        self,
+        user_id: UserId,
+    ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
         now = self._clock.now_utc()
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -1821,18 +2038,104 @@ class ContentService:
                 _browser_row(record, note_types, deck_paths, today, calendar)
                 for record in uow.browser.list_for_user(user_id)
             ]
-        matching = [
-            row for row in rows if expression.matches(row, now=now, today=today)
-        ]
-        matching.sort(
-            key=lambda row: _browser_sort_key(row, sort),
-            reverse=direction == "desc",
+        return tuple(rows), now, today
+
+    def browse_counts(self, user_id: UserId) -> BrowserCounts:
+        """Count cards the way each sidebar filter would select them.
+
+        Deck totals roll up their descendants, like the ``deck:`` query. The
+        Today buckets mirror ``is:due`` and ``added:/edited:/rated:1``.
+        """
+        rows, now, today = self._browser_rows(user_id)
+        flags = {value: 0 for value in range(0, 7)}
+        states = {
+            "new": 0,
+            "learn": 0,
+            "review": 0,
+            "suspended": 0,
+            "buried": 0,
+        }
+        today_counts = {
+            "due": 0,
+            "added": 0,
+            "edited": 0,
+            "studied": 0,
+            "overdue": 0,
+        }
+        decks: dict[str, int] = {}
+        note_types: dict[str, int] = {}
+        yesterday = today - timedelta(days=1)
+        for row in rows:
+            if row.flag in flags:
+                flags[row.flag] += 1
+            if row.state == State.NEW.value:
+                states["new"] += 1
+            elif row.state in (State.LEARNING.value, State.RELEARNING.value):
+                states["learn"] += 1
+            elif row.state == State.REVIEW.value:
+                states["review"] += 1
+            if row.suspended:
+                states["suspended"] += 1
+            if row.buried:
+                states["buried"] += 1
+            if (
+                row.state != State.NEW.value
+                and row.due <= now
+                and not row.suspended
+                and not row.buried
+            ):
+                today_counts["due"] += 1
+            if row.created_day >= yesterday:
+                today_counts["added"] += 1
+            if row.updated_day >= yesterday:
+                today_counts["edited"] += 1
+            if row.last_review_day is not None and row.last_review_day >= yesterday:
+                today_counts["studied"] += 1
+            if row.due_day < today:
+                today_counts["overdue"] += 1
+            prefix = ""
+            for index, segment in enumerate(row.deck_path.split("::")):
+                prefix = segment if index == 0 else f"{prefix}::{segment}"
+                decks[prefix] = decks.get(prefix, 0) + 1
+            note_types[row.note_type_name] = (
+                note_types.get(row.note_type_name, 0) + 1
+            )
+        return BrowserCounts(
+            flags=flags,
+            states=states,
+            today=today_counts,
+            decks=decks,
+            note_types=note_types,
         )
-        return BrowserPage(
-            total=len(matching),
-            offset=offset,
-            limit=limit,
-            items=tuple(matching[offset : offset + limit]),
+
+    def statistics_cards(
+        self,
+        user_id: UserId,
+        *,
+        deck_id: UUID | None = None,
+        search: str = "",
+    ) -> tuple[BrowserRow, ...]:
+        """Return active card rows within a deck subtree and browser search.
+
+        The graphics statistics window reuses the browser's search grammar and
+        its denormalized rows so both views agree on which cards exist.
+        """
+        expression = parse_search(search)
+        rows, now, today = self._browser_rows(user_id)
+        if deck_id is None:
+            deck_selector: set[UUID] | None = None
+        else:
+            with self._uow() as uow:
+                deck_selector = self._descendant_deck_ids(
+                    uow.decks.list_for_user(user_id),
+                    [deck_id],
+                    include_subdecks=True,
+                )
+        return tuple(
+            row
+            for row in rows
+            if (deck_selector is None or row.deck_id in deck_selector)
+            and expression.matches(row, now=now, today=today)
         )
 
     def delete_note(self, user_id: UserId, note_id: UUID) -> None:
@@ -2886,6 +3189,34 @@ class ContentService:
             values = uow.retention_options.list_for_user(user_id)
         return values or DEFAULT_RETENTION_OPTIONS
 
+    def get_rating_keys(self, user_id: UserId) -> dict[int, str]:
+        with self._uow() as uow:
+            bindings = uow.rating_keys.list_for_user(user_id)
+        return bindings or dict(DEFAULT_RATING_KEYS)
+
+    def _save_rating_keys(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        bindings: Mapping[int, str],
+    ) -> None:
+        if set(bindings) != set(DEFAULT_RATING_KEYS):
+            raise InvalidSettings("Bind a key for each of the four ratings.")
+        keys = list(bindings.values())
+        for key in keys:
+            if not isinstance(key, str) or len(key) != 1:
+                raise InvalidSettings("Each rating key must be a single character.")
+            if key.isspace():
+                raise InvalidSettings("Rating keys cannot be spaces.")
+            if not key.isprintable():
+                raise InvalidSettings("Rating keys must be printable characters.")
+        if len({key.lower() for key in keys}) != len(keys):
+            raise InvalidSettings("Each rating needs a different key.")
+        uow.rating_keys.replace_for_user(
+            user_id,
+            {rating: key.lower() for rating, key in bindings.items()},
+        )
+
     def _save_retention_options(
         self,
         uow: ContentUnitOfWork,
@@ -2919,6 +3250,7 @@ class ContentService:
         default_preset_id: UUID | None = None,
         change_default_preset: bool = False,
         retention_options: Sequence[float] | None = None,
+        rating_keys: Mapping[int, str] | None = None,
     ) -> UserSettings:
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -2930,6 +3262,8 @@ class ContentService:
                 self._require_preset(uow, user_id, default_preset_id)
             if retention_options is not None:
                 self._save_retention_options(uow, user_id, retention_options)
+            if rating_keys is not None:
+                self._save_rating_keys(uow, user_id, rating_keys)
             updated = replace(
                 settings,
                 timezone=timezone if timezone is not None else settings.timezone,

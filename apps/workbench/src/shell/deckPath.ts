@@ -30,6 +30,32 @@ export function deckPathLabel(
 }
 
 /**
+ * Render a full path for titles and summaries as a breadcrumb.
+ *
+ * Short paths use ` > `. Paths deeper than four levels keep the first three
+ * levels for context, then an ellipsis and the current deck:
+ * `Country/Estate/County/City/Ward` becomes
+ * `Country > Estate > County > … > Ward`.
+ */
+export function displayDeckPath(path: string): string {
+  const parts = path.split("::").filter((part) => part.length > 0);
+  if (parts.length <= 4) {
+    return parts.join(" > ");
+  }
+  const prefix = parts.slice(0, 3).join(" > ");
+  const leaf = parts[parts.length - 1] ?? "";
+  return `${prefix} > … > ${leaf}`;
+}
+
+/** Display form of a deck's full path; see ``displayDeckPath``. */
+export function deckDisplayPath(
+  deck: DeckOut,
+  byId: Map<string, DeckOut>,
+): string {
+  return displayDeckPath(deckPathLabel(deck, byId));
+}
+
+/**
  * Create each missing segment of a `Parent::Child` path and return the leaf.
  * Existing decks with the same parent and name are reused.
  */

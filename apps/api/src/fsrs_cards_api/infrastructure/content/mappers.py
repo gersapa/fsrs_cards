@@ -225,6 +225,7 @@ def note_type_from_rows(
         latex_footer=row["latex_footer"],
         latex_svg=bool(row["latex_svg"]),
         sort_field_ordinal=int(row["sort_field_ordinal"]),
+        allows_multiple_correct=bool(row["allows_multiple_correct"]),
         fields=tuple(
             NoteTypeField(
                 name=field["name"],

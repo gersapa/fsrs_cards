@@ -28,6 +28,7 @@ from fsrs_cards_api.modules.content.models import (
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.schemas import (
+    BrowserCountsOut,
     BrowserPageOut,
     BrowserRowOut,
     CardBurialOut,
@@ -106,6 +107,7 @@ def _note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
         latex_header=note_type.latex_header,
         latex_footer=note_type.latex_footer,
         latex_svg=note_type.latex_svg,
+        allows_multiple_correct=note_type.allows_multiple_correct,
         fields=[
             NoteTypeFieldOut(
                 name=field.name,
@@ -409,6 +411,7 @@ def update_note_type_options(
         latex_header=payload.latex_header,
         latex_footer=payload.latex_footer,
         latex_svg=payload.latex_svg,
+        allows_multiple_correct=payload.allows_multiple_correct,
     )
     counts = service.note_type_note_counts(user)
     return _note_type_out(note_type, counts.get(note_type.id, 0))
@@ -587,6 +590,18 @@ def list_notes(
     return NotePageOut(
         items=[_note_out(item) for item in page.items],
         next_cursor=page.next_cursor,
+    )
+
+
+@router.get("/browser/counts", response_model=BrowserCountsOut)
+def browse_counts(user: UserDep, service: ServiceDep) -> BrowserCountsOut:
+    counts = service.browse_counts(user)
+    return BrowserCountsOut(
+        flags=dict(counts.flags),
+        states=dict(counts.states),
+        today=dict(counts.today),
+        decks=dict(counts.decks),
+        note_types=dict(counts.note_types),
     )
 
 
@@ -874,6 +889,7 @@ def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
         retention_options=list(service.get_retention_options(user)),
+        rating_keys=service.get_rating_keys(user),
         version=settings.version,
     )
 
@@ -892,12 +908,14 @@ def update_settings(
         default_preset_id=payload.default_preset_id,
         change_default_preset="default_preset_id" in payload.model_fields_set,
         retention_options=payload.retention_options,
+        rating_keys=payload.rating_keys,
     )
     return SettingsOut(
         timezone=settings.timezone,
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
         retention_options=list(service.get_retention_options(user)),
+        rating_keys=service.get_rating_keys(user),
         version=settings.version,
     )
 

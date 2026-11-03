@@ -37,6 +37,7 @@ from fsrs_cards_api.modules.content.ports import (
     PresetOptionsRepository,
     PriorityRepository,
     RetentionOptionRepository,
+    ReviewRatingKeyRepository,
     TagRepository,
     WeightProfileRepository,
 )
@@ -56,6 +57,7 @@ from .repositories import (
     SqlPresetOptionsRepository,
     SqlPriorityRepository,
     SqlRetentionOptionRepository,
+    SqlReviewRatingKeyRepository,
     SqlTagRepository,
     SqlWeightProfileRepository,
 )
@@ -93,6 +95,9 @@ class SqlContentUnitOfWork:
         self.browser: BrowserRepository = SqlBrowserRepository(self._session)
         self.retention_options: RetentionOptionRepository = (
             SqlRetentionOptionRepository(self._session)
+        )
+        self.rating_keys: ReviewRatingKeyRepository = SqlReviewRatingKeyRepository(
+            self._session
         )
 
         self.cards: CardRepository = SqlCardRepository(self._session)

@@ -77,12 +77,14 @@ function Frame({
 export function NoteTypePickerDialog({
   noteTypes,
   selectedKey,
+  disabledReasons = {},
   onChoose,
   onManage,
   onClose,
 }: {
   noteTypes: NoteTypeOut[];
   selectedKey: string;
+  disabledReasons?: Record<string, string>;
   onChoose: (key: string) => void;
   onManage: () => void;
   onClose: () => void;
@@ -134,7 +136,11 @@ export function NoteTypePickerDialog({
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setHighlight((current) => Math.max(0, current - 1));
-            } else if (event.key === "Enter" && active) {
+            } else if (
+              event.key === "Enter" &&
+              active &&
+              !disabledReasons[active.key]
+            ) {
               event.preventDefault();
               onChoose(active.key);
             }
@@ -142,23 +148,34 @@ export function NoteTypePickerDialog({
         />
       </label>
       <ul className={styles.list} role="listbox" aria-label="Note types">
-        {results.map((type, index) => (
-          <li key={type.note_type_id}>
-            <button
-              className={index === highlight ? styles.rowActive : styles.row}
-              type="button"
-              role="option"
-              aria-selected={index === highlight}
-              onClick={() => setHighlight(index)}
-              onDoubleClick={() => onChoose(type.key)}
-            >
-              <span>{type.name}</span>
-              <span className={styles.rowMeta}>
-                {type.note_count} note{type.note_count === 1 ? "" : "s"}
-              </span>
-            </button>
-          </li>
-        ))}
+        {results.map((type, index) => {
+          const reason = disabledReasons[type.key];
+          return (
+            <li key={type.note_type_id}>
+              <button
+                className={index === highlight ? styles.rowActive : styles.row}
+                type="button"
+                role="option"
+                aria-selected={index === highlight}
+                aria-disabled={reason ? true : undefined}
+                disabled={Boolean(reason)}
+                title={reason}
+                onClick={() => setHighlight(index)}
+                onDoubleClick={() => {
+                  if (!reason) {
+                    onChoose(type.key);
+                  }
+                }}
+              >
+                <span>{type.name}</span>
+                <span className={styles.rowMeta}>
+                  {reason ??
+                    `${type.note_count} note${type.note_count === 1 ? "" : "s"}`}
+                </span>
+              </button>
+            </li>
+          );
+        })}
         {results.length === 0 ? (
           <li className={styles.empty}>No note type matches this filter.</li>
         ) : null}
@@ -167,8 +184,8 @@ export function NoteTypePickerDialog({
         <button
           className={styles.primary}
           type="button"
-          disabled={!active}
-          onClick={() => active && onChoose(active.key)}
+          disabled={!active || Boolean(disabledReasons[active.key])}
+          onClick={() => active && !disabledReasons[active.key] && onChoose(active.key)}
         >
           Choose
         </button>

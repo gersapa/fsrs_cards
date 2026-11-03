@@ -337,6 +337,30 @@
   padding: 0 2px;
 }
 
+.receipts {
+  font-size: var(--chat-caption);
+  color: var(--text-muted);
+}
+
+.receiptsSummary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.receiptsSummary::before {
+  content: "▸ ";
+}
+
+.receipts[open] .receiptsSummary::before {
+  content: "▾ ";
+}
+
+.receiptsList {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+
 .markdown {
   font-size: var(--chat-text);
   line-height: 1.55;
@@ -522,6 +546,49 @@
 }
 
 /* Composer */
+
+.modelRow {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.modelLabel {
+  font-size: var(--chat-caption);
+  color: var(--text-muted);
+}
+
+.modelSelect {
+  max-width: 100%;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: var(--chat-caption);
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.modelSelect:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.modelSelect:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.modelHint {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  margin: 0;
+  font-size: var(--chat-caption);
+  line-height: 1.4;
+  color: var(--warning);
+}
 
 .composer {
   display: flex;
@@ -1030,6 +1097,71 @@
   font-size: var(--chat-caption);
   line-height: 1.4;
   color: var(--text-muted);
+}
+
+.permissionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.permissionStatus {
+  font-size: var(--chat-small);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.consentBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.consentText {
+  margin: 0;
+  font-size: var(--chat-small);
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.consentActions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.secondaryButton,
+.primaryButton {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: var(--chat-small);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.secondaryButton {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+
+.secondaryButton:hover {
+  background: var(--surface-3);
+}
+
+.primaryButton {
+  color: var(--status-text);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.primaryButton:hover {
+  background: var(--focus);
 }
 
 .dialogRow {

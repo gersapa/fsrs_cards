@@ -20,6 +20,9 @@ export function OptionsForm({
   const [header, setHeader] = useState(noteType.latex_header ?? "");
   const [footer, setFooter] = useState(noteType.latex_footer ?? "");
   const [svg, setSvg] = useState(noteType.latex_svg);
+  const [multipleCorrect, setMultipleCorrect] = useState(
+    noteType.allows_multiple_correct,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,6 +30,7 @@ export function OptionsForm({
     setHeader(noteType.latex_header ?? "");
     setFooter(noteType.latex_footer ?? "");
     setSvg(noteType.latex_svg);
+    setMultipleCorrect(noteType.allows_multiple_correct);
     setError(null);
   }, [noteType]);
 
@@ -38,6 +42,7 @@ export function OptionsForm({
         latex_header: header,
         latex_footer: footer,
         latex_svg: svg,
+        allows_multiple_correct: multipleCorrect,
       });
       await onSaved(updated);
     } catch (caught) {
@@ -82,6 +87,16 @@ export function OptionsForm({
         <p className={styles.note}>
           Cards do not render math yet; these values are stored for later.
         </p>
+        {noteType.kind === "multiple_choice" ? (
+          <label className={styles.optionLine}>
+            <input
+              type="checkbox"
+              checked={multipleCorrect}
+              onChange={(event) => setMultipleCorrect(event.target.checked)}
+            />
+            Accepts multiple correct answers (Multiple Choice only)
+          </label>
+        ) : null}
         {error ? (
           <p className={styles.error} role="alert">
             {error}

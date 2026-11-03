@@ -18,8 +18,16 @@ import {
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
+import {
+  droppedPositionalValues,
+  mapFieldsPositionally,
+} from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import {
+  choiceLetterAt,
+  choiceLetters,
+  choiceSpecOf,
+  stripChoicePrefix,
   clozeAnswer,
   clozeFieldNameOf,
   previewCards,
@@ -138,11 +146,11 @@ function defaultOptions(): OptionDraft[] {
 }
 
 function previewText(note: NoteOut): string {
-  if (note.fields.prompt !== undefined) {
-    return note.fields.prompt || "(no prompt)";
-  }
   if (note.fields.front !== undefined) {
     return note.fields.front || "(empty)";
+  }
+  if (note.fields.prompt !== undefined) {
+    return note.fields.prompt || "(no prompt)";
   }
   const first = Object.values(note.fields).find((value) => value.trim());
   return first ? clozeAnswer(first) : "(empty)";
@@ -166,11 +174,11 @@ export interface NoteEditorProps {
   hidePaneToggle?: boolean;
   /** Browser host controls rendered in the editor's top action bar. */
   browserControls?: {
-    open: boolean;
     dock: "bottom" | "right";
-    onToggleOpen: () => void;
     onToggleDock: () => void;
     onHide: () => void;
+    /** Opens the same editor as a floating window over the browser. */
+    onFloat: () => void;
   };
 }
 
@@ -262,6 +270,13 @@ export function NoteEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  // Per-note-type drafts keep both the field values and the legacy option rows
+  // when the user switches type and switches back. A type change is local until
+  // Save, so a value the target cannot hold is not discarded before the user
+  // confirms the save.
+  const typeDraftsRef = useRef<
+    Record<string, { fields: Record<string, string>; options: OptionDraft[] }>
+  >({});
 
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
@@ -272,13 +287,42 @@ export function NoteEditor({
     [noteTypes, typeKey],
   );
   const isClozeType = selectedType?.kind === "cloze";
-  const supportsOptions = selectedType?.kind === "multiple_choice";
+  const choiceSpec = useMemo(() => choiceSpecOf(selectedType), [selectedType]);
+  const supportsOptions =
+    selectedType?.kind === "multiple_choice" && choiceSpec === null;
   const cards = useMemo(() => previewCards(selectedType, fields), [fields, selectedType]);
   const activeCard = cards[Math.min(previewIndex, Math.max(0, cards.length - 1))];
   const preview = useMemo(
     () => renderPreview(selectedType, activeCard, fields, options),
     [activeCard, fields, options, selectedType],
   );
+  const choiceError = useMemo(() => {
+    if (!choiceSpec || !selectedType) {
+      return null;
+    }
+    const missing = selectedType.fields.filter(
+      (field) => field.required && !(fields[field.name] ?? "").trim(),
+    );
+    if (missing.length > 0) {
+      return `${missing.map((field) => field.name).join(", ")} required.`;
+    }
+    const letters = choiceLetters(fields[choiceSpec.correctField] ?? "");
+    if (letters.length === 0) {
+      return "Mark the correct answer with a radio button.";
+    }
+    if (!selectedType.allows_multiple_correct && letters.length !== 1) {
+      return "This note type accepts one correct answer.";
+    }
+    const texts = choiceSpec.fields
+      .map((name, slot) =>
+        stripChoicePrefix(fields[name] ?? "", slot).trim().toLowerCase(),
+      )
+      .filter(Boolean);
+    if (new Set(texts).size !== texts.length) {
+      return "Choice text must be unique.";
+    }
+    return null;
+  }, [choiceSpec, fields, selectedType]);
   const focusedFieldDef = selectedType?.fields.find(
     (field) => field.name === focusedField,
   );
@@ -325,6 +369,7 @@ export function NoteEditor({
         nextDeckId && deckList.some((deck) => deck.deck_id === nextDeckId)
           ? nextDeckId
           : "";
+      typeDraftsRef.current = {};
       setMode("new");
       setSelectedNote(null);
       setTypeKey(key);
@@ -346,6 +391,7 @@ export function NoteEditor({
   );
 
   const startEdit = useCallback((note: NoteOut) => {
+    typeDraftsRef.current = {};
     setMode("edit");
     setSelectedNote(note);
     setTypeKey(note.note_type);
@@ -477,16 +523,106 @@ export function NoteEditor({
     }
   }, [beginNew, deckId, decks, noteTypes, ready, selectedType]);
 
-  function changeType(nextKey: string) {
-    setTypeKey(nextKey);
-    const type = noteTypes.find((candidate) => candidate.key === nextKey);
-    const empty: Record<string, string> = {};
-    for (const field of type?.fields ?? []) {
-      empty[field.name] = "";
+  function snapshotTypeDraft(): void {
+    typeDraftsRef.current[typeKey] = {
+      fields: { ...fields },
+      options: options.map((option) => ({ ...option })),
+    };
+  }
+
+  function typeChangeBlocked(target: NoteTypeOut): string | null {
+    if (mode !== "edit" || !selectedNote || !selectedType) {
+      return null;
     }
-    setFields(empty);
-    setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
+    if (
+      selectedType.kind === "multiple_choice" &&
+      target.kind !== "multiple_choice"
+    ) {
+      return "Multiple Choice notes can only change between Multiple Choice variants.";
+    }
+    if (
+      selectedType.kind === "multiple_choice" &&
+      selectedType.allows_multiple_correct &&
+      !target.allows_multiple_correct
+    ) {
+      return "A multi-answer Multiple Choice note cannot change to a single-answer type.";
+    }
+    return null;
+  }
+
+  function sanitizeCorrectForType(
+    target: NoteTypeOut,
+    values: Record<string, string>,
+  ): Record<string, string> {
+    // A single-answer target keeps at most one mark. The multi-answer source's
+    // full set stays in its own per-type draft, so switching back restores it.
+    const spec = choiceSpecOf(target);
+    if (!spec || target.allows_multiple_correct) {
+      return values;
+    }
+    const letters = choiceLetters(values[spec.correctField] ?? "");
+    return {
+      ...values,
+      [spec.correctField]: letters[0] ?? "",
+    };
+  }
+
+  function applyTypeChange(nextKey: string): void {
+    const target = noteTypes.find((candidate) => candidate.key === nextKey);
+    if (!target) {
+      return;
+    }
+    snapshotTypeDraft();
+    const saved = typeDraftsRef.current[nextKey];
+    const mapped = saved
+      ? { ...saved.fields }
+      : mapFieldsPositionally(selectedType, target, fields);
+    const nextFields = sanitizeCorrectForType(target, mapped);
+    const nextOptions = saved
+      ? saved.options.map((option) => ({ ...option }))
+      : target.kind === "multiple_choice"
+        ? defaultOptions()
+        : [];
+    setTypeKey(nextKey);
+    setFields(nextFields);
+    setOptions(nextOptions);
     setPreviewIndex(0);
+    setFocusedField(null);
+    setError(null);
+  }
+
+  function requestTypeChange(nextKey: string): void {
+    if (nextKey === typeKey) {
+      return;
+    }
+    const target = noteTypes.find((candidate) => candidate.key === nextKey);
+    if (!target) {
+      return;
+    }
+    const blocked = typeChangeBlocked(target);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
+    // A new note can switch freely; the per-type drafts keep the values. A
+    // saved note needs the positional warning before the change is staged.
+    if (mode !== "edit" || !selectedNote) {
+      applyTypeChange(nextKey);
+      return;
+    }
+    const dropped = droppedPositionalValues(selectedType, target, fields);
+    const crossToMc =
+      selectedType?.kind !== "multiple_choice" &&
+      target.kind === "multiple_choice";
+    if (
+      target.fields.length !== (selectedType?.fields.length ?? 0) ||
+      dropped.length > 0 ||
+      crossToMc
+    ) {
+      setPendingTypeChange(nextKey);
+      return;
+    }
+    applyTypeChange(nextKey);
   }
 
   function updateOption(index: number, patch: Partial<OptionDraft>) {
@@ -495,6 +631,40 @@ export function NoteEditor({
         position === index ? { ...option, ...patch } : option,
       ),
     );
+  }
+
+  function correctLettersOfCurrent(): string[] {
+    if (!choiceSpec) {
+      return [];
+    }
+    return choiceLetters(fields[choiceSpec.correctField] ?? "");
+  }
+
+  function writeCorrectLetters(letters: string[]): void {
+    if (!choiceSpec) {
+      return;
+    }
+    const canonical = [...new Set(letters)].sort().join(",");
+    setFields((current) => ({
+      ...current,
+      [choiceSpec.correctField]: canonical,
+    }));
+  }
+
+  function selectCorrectLetter(letter: string): void {
+    if (!choiceSpec) {
+      return;
+    }
+    if (selectedType?.allows_multiple_correct) {
+      const current = correctLettersOfCurrent();
+      writeCorrectLetters(
+        current.includes(letter)
+          ? current.filter((value) => value !== letter)
+          : [...current, letter],
+      );
+      return;
+    }
+    writeCorrectLetters([letter]);
   }
 
   async function save() {
@@ -524,24 +694,35 @@ export function NoteEditor({
           priority,
           retention_override: retention,
         });
+        typeDraftsRef.current = {};
         setSelectedNote(created);
         setMode("edit");
+        setTypeKey(created.note_type);
+        setFields({ ...created.fields });
         setRetention(created.retention_override);
         setRetentionMixed(created.retention_mixed);
         setRetentionTouched(false);
         events.emit("note.saved", { noteId: created.note_id });
       } else if (selectedNote) {
+        const typeChanged = typeKey !== selectedNote.note_type;
         const updated = await client.updateNote(selectedNote.note_id, {
+          ...(typeChanged ? { note_type: typeKey } : {}),
           fields,
           ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
           priority,
           ...(retentionTouched ? { retention_override: retention } : {}),
         });
+        typeDraftsRef.current = {};
         setSelectedNote(updated);
+        setTypeKey(updated.note_type);
+        setFields({ ...updated.fields });
         setRetention(updated.retention_override);
         setRetentionMixed(updated.retention_mixed);
         setRetentionTouched(false);
+        if (typeChanged) {
+          events.emit("cards.changed", {});
+        }
         events.emit("note.saved", { noteId: updated.note_id });
       }
       await refreshReferenceData();
@@ -662,62 +843,11 @@ export function NoteEditor({
     }
   }
 
-  function requestTypeChange(nextKey: string) {
-    if (!selectedNote || nextKey === selectedNote.note_type) {
-      return;
-    }
-    const target = noteTypes.find((type) => type.key === nextKey);
-    if (!target) {
-      return;
-    }
-    // Fields map by name, so any non-empty value whose name the target lacks is
-    // dropped — whatever the field counts are.
-    const sourceFields = selectedType?.fields ?? [];
-    const targetNames = new Set(target.fields.map((field) => field.name));
-    const dropped = sourceFields.filter(
-      (field) =>
-        (fields[field.name] ?? "").trim() !== "" && !targetNames.has(field.name),
-    );
-    if (target.fields.length !== sourceFields.length || dropped.length > 0) {
-      setPendingTypeChange(nextKey);
-      return;
-    }
-    void convertNoteType(nextKey);
-  }
-
-  async function confirmTypeChange() {
+  function confirmTypeChange(): void {
     const key = pendingTypeChange;
     setPendingTypeChange(null);
     if (key) {
-      await convertNoteType(key);
-    }
-  }
-
-  async function convertNoteType(nextKey: string) {
-    if (!selectedNote || busy) {
-      return;
-    }
-    if (nextKey === selectedNote.note_type) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await client.updateNote(selectedNote.note_id, {
-        note_type: nextKey,
-      });
-      await refreshReferenceData();
-      startEdit(updated);
-      events.emit("cards.changed", {});
-      events.emit("note.saved", { noteId: updated.note_id });
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not change the note type.",
-      );
-    } finally {
-      setBusy(false);
+      applyTypeChange(key);
     }
   }
 
@@ -725,6 +855,9 @@ export function NoteEditor({
     updated: NoteTypeOut,
     changes: FieldSaveChanges,
   ) {
+    // The field list changed, so any per-type snapshot may name a field that no
+    // longer exists. Start the drafts fresh after the server migration.
+    typeDraftsRef.current = {};
     setFields((current) => {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(current)) {
@@ -1403,17 +1536,18 @@ export function NoteEditor({
               <button
                 className={styles.ghost}
                 type="button"
-                aria-pressed={browserControls.open}
-                onClick={browserControls.onToggleOpen}
+                onClick={browserControls.onToggleDock}
               >
-                Editor
+                {browserControls.dock === "bottom" ? "Dock right" : "Dock bottom"}
               </button>
               <button
                 className={styles.ghost}
                 type="button"
-                onClick={browserControls.onToggleDock}
+                aria-label="Open editor in a window"
+                title="Open this editor as a floating window"
+                onClick={browserControls.onFloat}
               >
-                {browserControls.dock === "bottom" ? "Dock right" : "Dock bottom"}
+                Window
               </button>
               <button
                 className={styles.ghost}
@@ -1804,7 +1938,16 @@ export function NoteEditor({
               void save();
             }}
           >
-            {(selectedType?.fields ?? []).map((field) => (
+            {(selectedType?.fields ?? [])
+              .filter(
+                (field) =>
+                  !(
+                    choiceSpec !== null &&
+                    (choiceSpec.fields.includes(field.name) ||
+                      field.name === choiceSpec.correctField)
+                  ),
+              )
+              .map((field) => (
               <div className={styles.fieldBlock} key={field.name}>
                 <div className={styles.fieldHeader}>
                   <button
@@ -1880,6 +2023,71 @@ export function NoteEditor({
                 ) : null}
               </div>
             ))}
+            {choiceSpec ? (
+              <fieldset className={styles.options}>
+                <legend>Choices</legend>
+                {choiceSpec.fields.map((name, slot) => {
+                  const letter = choiceLetterAt(slot);
+                  const correct = correctLettersOfCurrent().includes(letter);
+                  const empty = !(fields[name] ?? "").trim();
+                  const multi = Boolean(selectedType?.allows_multiple_correct);
+                  return (
+                    <div className={styles.optionRow} key={name}>
+                      <span className={styles.choiceLetter}>
+                        {String.fromCharCode(65 + slot)}.
+                      </span>
+                      <input
+                        aria-label={`Choice ${String.fromCharCode(65 + slot)}`}
+                        value={fields[name] ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setFields((current) => {
+                            const next = { ...current, [name]: value };
+                            if (!value.trim()) {
+                              const remaining = choiceLetters(
+                                next[choiceSpec.correctField] ?? "",
+                              ).filter((value) => value !== letter);
+                              next[choiceSpec.correctField] =
+                                remaining.join(",");
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                      <label className={styles.checkbox}>
+                        <input
+                          type="radio"
+                          aria-label={`Mark choice ${String.fromCharCode(65 + slot)} correct`}
+                          name={
+                            multi
+                              ? `mc-correct-${formId}-${slot}`
+                              : `mc-correct-${formId}`
+                          }
+                          checked={correct}
+                          disabled={empty}
+                          onChange={() => {
+                            if (!multi) {
+                              selectCorrectLetter(letter);
+                            }
+                          }}
+                          onClick={(event) => {
+                            if (multi) {
+                              event.preventDefault();
+                              selectCorrectLetter(letter);
+                            }
+                          }}
+                        />
+                        Correct
+                      </label>
+                    </div>
+                  );
+                })}
+                <p className={styles.hint}>
+                  Choices 1 and 2 are required; 3–8 are optional. Mark the
+                  correct answer with the radio button.
+                </p>
+              </fieldset>
+            ) : null}
             {supportsOptions ? (
               <fieldset className={styles.options}>
                 <legend>Options</legend>
@@ -1943,6 +2151,18 @@ export function NoteEditor({
               placeholder="comma separated"
               onChange={(event) => setTagsText(event.target.value)}
             />
+            <button
+              className={styles.ghost}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setPreviewRevealed(false);
+                setPreviewSelected(null);
+                setPreviewOpen(true);
+              }}
+            >
+              Preview
+            </button>
           </div>
 
           <div className={styles.actions}>
@@ -1959,6 +2179,11 @@ export function NoteEditor({
                     : `${Math.round(retention * 100)}%`}
                 {" · "}Priority: {priorityLabel}
               </span>
+              {choiceError ? (
+                <span className={styles.choiceError} role="alert">
+                  {choiceError}
+                </span>
+              ) : null}
               <div className={styles.chipWrap}>
                 <button
                   className={styles.moreButton}
@@ -2048,7 +2273,7 @@ export function NoteEditor({
                   aria-expanded={openMenu === "notes"}
                   onClick={() => void openNotePicker()}
                 >
-                  {embedded ? "Open" : "Open note…"}
+                  Open…
                 </button>
               </div>
               <button
@@ -2056,25 +2281,13 @@ export function NoteEditor({
                 type="button"
                 onClick={() => beginNew(noteTypes, decks, typeKey, deckId)}
               >
-                {embedded ? "New" : "New note"}
-              </button>
-              <button
-                className={styles.ghost}
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setPreviewRevealed(false);
-                  setPreviewSelected(null);
-                  setPreviewOpen(true);
-                }}
-              >
-                Preview
+                New
               </button>
               <button
                 className={styles.primary}
                 type="submit"
                 form={formId}
-                disabled={busy || !deckId}
+                disabled={busy || !deckId || Boolean(choiceError)}
               >
                 {busy ? "Saving…" : "Save"}
               </button>
@@ -2405,23 +2618,29 @@ export function NoteEditor({
               if (!target) {
                 return null;
               }
-              const lost = selectedType.fields
-                .filter(
-                  (field) =>
-                    !target.fields.some((entry) => entry.name === field.name),
-                )
-                .map((field) => field.name);
+              const lost = droppedPositionalValues(selectedType, target, fields);
+              const crossToMc =
+                selectedType.kind !== "multiple_choice" &&
+                target.kind === "multiple_choice";
               return (
                 <div className={styles.fieldDetails}>
                   <p className={styles.dialogNote}>
                     “{selectedType.name}” ({selectedType.fields.length} fields) maps
-                    its values by name onto “{target.name}” ({target.fields.length}{" "}
-                    fields). Values in fields the new type does not have are
-                    discarded, and the note&apos;s cards are rebuilt.
+                    its values by position onto “{target.name}” (
+                    {target.fields.length} fields): field 1 to field 1, field 2 to
+                    field 2, and so on. The change is applied when you save.
                   </p>
+                  {crossToMc ? (
+                    <p className={styles.fieldWarning} role="alert">
+                      Moving to Multiple Choice can put the old second field into
+                      choice 1; review the choices, the correct answer, and any
+                      empty slots before saving.
+                    </p>
+                  ) : null}
                   {lost.length ? (
                     <p className={styles.fieldWarning} role="alert">
-                      These values will be lost: {lost.join(", ")}.
+                      Values with no matching position will be dropped on save:{" "}
+                      {lost.join(", ")}.
                     </p>
                   ) : null}
                 </div>
@@ -2432,7 +2651,7 @@ export function NoteEditor({
               <button
                 className={styles.primary}
                 type="button"
-                onClick={() => void confirmTypeChange()}
+                onClick={confirmTypeChange}
               >
                 Change note type
               </button>
@@ -2452,13 +2671,18 @@ export function NoteEditor({
         <NoteTypePickerDialog
           noteTypes={noteTypes}
           selectedKey={typeKey}
+          disabledReasons={
+            mode === "edit" && selectedNote
+              ? Object.fromEntries(
+                  noteTypes
+                    .map((type) => [type.key, typeChangeBlocked(type)] as const)
+                    .filter((entry): entry is [string, string] => Boolean(entry[1])),
+                )
+              : {}
+          }
           onChoose={(key) => {
             setTypePickerOpen(false);
-            if (mode === "edit" && selectedNote) {
-              requestTypeChange(key);
-            } else {
-              changeType(key);
-            }
+            requestTypeChange(key);
           }}
           onManage={() => {
             setTypePickerOpen(false);

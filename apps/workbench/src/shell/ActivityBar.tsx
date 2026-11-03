@@ -8,11 +8,6 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9.5Z",
   },
   {
-    id: "library",
-    label: "Library",
-    path: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm3 3v2h6V7H8Zm0 4v2h6v-2H8Z",
-  },
-  {
     id: "browse",
     label: "Browse",
     path: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm5.4 10.2 4.6 4.6-1.4 1.4-4.6-4.6 1.4-1.4Z",
@@ -33,6 +28,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M5 20V10h3v10H5Zm5 0V4h3v16h-3Zm5 0v-7h3v7h-3Z",
   },
   {
+    id: "graphics",
+    label: "Graphics statistics",
+    path: "M4 20V4m0 16h16M7 16l4-6 3 3 5-8",
+  },
+  {
     id: "noteTypes",
     label: "Note types",
     path: "M4 4h9v6H4V4Zm0 10h9v6H4v-6Zm13-10h3v16h-3V4Z",
@@ -47,12 +47,14 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
 export function ActivityBar({
   active,
   sidebarOpen,
+  notesActive,
   onSelect,
   onOpenNotes,
   onResetLayout,
 }: {
   active: ActivityId;
   sidebarOpen: boolean;
+  notesActive: boolean;
   onSelect: (activity: ActivityId) => void;
   onOpenNotes: () => void;
   onResetLayout: () => void;
@@ -92,8 +94,9 @@ export function ActivityBar({
       <button
         type="button"
         className={styles.item}
-        aria-label="Notes"
-        title="Open the Notes pane"
+        aria-label="Note Editor"
+        title="Note Editor"
+        aria-current={notesActive ? "page" : undefined}
         data-testid="notes-shortcut"
         onClick={onOpenNotes}
       >

@@ -111,6 +111,7 @@ class NoteType:
     latex_footer: str | None = None
     latex_svg: bool = False
     sort_field_ordinal: int = 0
+    allows_multiple_correct: bool = False
 
     @property
     def is_builtin(self) -> bool:
@@ -508,13 +509,16 @@ class CardContent:
     card_definition_id: UUID
     note_id: UUID
     note_type: str
+    note_type_name: str
     template: str
+    template_name: str
     ordinal: int
     question: str
     answer: str
     options: tuple[CardOptionContent, ...] = ()
     kind: str = "basic"
     answer_mode: str | None = None
+    allows_multiple_correct: bool = False
     css: str = ""
 
 
@@ -534,6 +538,9 @@ class CreateNoteCommand:
     tags: tuple[str, ...] = ()
     priority: int = 3
     retention_override: float | None = None
+    # CSV imports require the a./b. choice prefix and the (c) correct format;
+    # the editor sends already-normalized fields.
+    strict_choices: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -624,3 +631,14 @@ class BrowserPage:
     offset: int
     limit: int
     items: tuple[BrowserRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserCounts:
+    """Card totals for the browser's filter sidebar, matching its queries."""
+
+    flags: Mapping[int, int]
+    states: Mapping[str, int]
+    today: Mapping[str, int]
+    decks: Mapping[str, int]
+    note_types: Mapping[str, int]

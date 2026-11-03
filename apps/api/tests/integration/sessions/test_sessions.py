@@ -16,7 +16,6 @@ from fsrs_cards_api.infrastructure.sessions.models import review_sessions
 from fsrs_cards_api.modules.content.models import (
     CardFilter,
     CreateNoteCommand,
-    NoteOptionInput,
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
@@ -462,11 +461,12 @@ def test_rendering_for_each_note_type(
         CreateNoteCommand(
             note_type_key="multiple_choice",
             deck_id=_deck_id(content, user),  # type: ignore[arg-type]
-            fields={"prompt": "Which is prime?"},
-            options=(
-                NoteOptionInput("2", True),
-                NoteOptionInput("4", False),
-            ),
+            fields={
+                "front": "Which is prime?",
+                "choice_1": "2",
+                "choice_2": "4",
+                "correct": "a",
+            },
         ),
     )
     content_view = content.card_contents(

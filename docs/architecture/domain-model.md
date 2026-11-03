@@ -1,10 +1,11 @@
 # Domain Model
 
-- **Status:** Slices 1–12 implemented: scheduling, content, session, session-item,
-  presentation, planning, auth/identity, and backup metadata tables exist. Group/session
-  retention precedence and plan-aware session shaping remain pending (see §7 of the
-  initialization report).
-- **Date:** 2026-11-01
+- **Status:** Slices 1–13 implemented: scheduling, content, session, session-item,
+  presentation, planning, auth/identity, and backup metadata tables exist, plus the
+  sessionless review stream (ADR 0045; no new tables). Composable sets and session
+  reconciliation (Slice 15), group/session retention precedence, and plan-aware session
+  shaping remain pending (see §7 of the initialization report).
+- **Date:** 2026-11-03
 
 ## Terminology
 
@@ -55,10 +56,13 @@ future hosted webapp does not need a schema fork.
 
 **NoteType** — stable ID, name (`basic`, `basic_reversed`, `basic_optional_reversed`,
 `basic_type_in_answer`, `cloze`, `multiple_choice`), a field schema, one or more
-templates, and per-type options (LaTeX header/footer and dvisvgm). Built-in types are
-shared code-seeded rows; per-user renames and options live in `note_type_user_prefs`, and
-custom types are owned by one profile (ADR 0030). Editing a built-in's fields copies it
-into the profile and moves that profile's notes to the copy (ADR 0032).
+templates, and per-type options (LaTeX header/footer, dvisvgm, and the Multiple Choice
+`allows_multiple_correct` flag). Built-in types are shared code-seeded rows; per-user
+renames, options, hidden flag, and the multi-answer override live in
+`note_type_user_prefs`, and custom types are owned by one profile (ADR 0030). Editing a
+built-in's fields copies it into the profile and moves that profile's notes to the copy
+(ADR 0032). Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
+optional), and `correct` (ADR 0046).
 
 **NoteTypeField** — ordinal, name, type (`text`, `options`), required flag, and the
 editable metadata: description, editing font name and size, HTML editor, RTL, collapse,
@@ -73,9 +77,11 @@ one soft-deletes those cards and the template row, and renaming or reordering mo
 cards. Tokens must name real fields; the front template must not be empty. Each template creates one card type. The render spec is keyed by `kind`
 (`basic`, `cloze`, `multiple_choice`); an optional `requires_field` makes the card type
 conditional (the reverse card type of Basic (optional reversed card) requires
-`add_reverse`), and `answer_mode: "typed"` marks a typed-answer card type. Card
-generation reads the templates, not the note-type key, so cloned and custom types behave
-identically (ADR 0030).
+`add_reverse`), and `answer_mode: "typed"` marks a typed-answer card type. A field-based
+Multiple Choice template names its choice slots and correct field in
+`render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
+keeps the legacy `note_options` authoring path. Card generation reads the templates, not the
+note-type key, so cloned and custom types behave identically (ADR 0030).
 
 **Note** — `note_type_id`, `fields` JSON validated against the note type (carrying a
 `schema_version`), `deck_id`, soft-delete timestamp, timestamps. Notes never store FSRS
@@ -83,8 +89,11 @@ state.
 
 **NoteOption** — a multiple-choice option: `option_id`, `user_id`, `note_id`, immutable
 authoring `position`, `text`, `is_correct`, soft-delete timestamp. Options are normalized
-so presentations can reference stable IDs. Normal authoring is 2–5 options; the hard cap
-is 8.
+so presentations can reference stable IDs. For field-based Multiple Choice (ADR 0046) this
+table is a synchronized mirror with one row per choice slot (`position = slot - 1`); a
+refilled slot revives its row and unchanged rows are not rewritten, so historical
+presentations stay valid. Legacy custom Multiple Choice types still author 2–8 options
+directly.
 
 **Card** — one repetition unit, stored as two linked rows:
 
@@ -192,14 +201,18 @@ source, before/after state, intervals, duration, sequence.
 
 **CardPresentation** — one serving of a card: `presentation_id`, `user_id`, `card_id`,
 optional `review_log_id` (pre-generated for idempotency), `created_at`, `served_at`,
-`answered_at`, `selected_option_id`, `is_correct`.
+`answered_at`, legacy `selected_option_id`, `is_correct`. The chosen set is stored on the
+snapshot rows and exposed as `selected_option_ids`.
 
-**CardPresentationOption** — `presentation_id`, `option_id`, `display_position`; unique
-`(presentation_id, option_id)` and `(presentation_id, display_position)`; check
-`display_position BETWEEN 0 AND 7`.
+**CardPresentationOption** — `presentation_id`, `option_id`, `display_position`, `text`,
+`is_correct`, `selected`; unique `(presentation_id, option_id)` and
+`(presentation_id, display_position)`; check `display_position BETWEEN 0 AND 7`.
 
 The presentation model is review metadata, not scheduling state. It lets the server
-guarantee the reshuffle rule against the previous completed presentation.
+guarantee the reshuffle rule against the previous completed presentation. Correct options
+are assigned random display positions first; the client labels positions `a`, `b`, `c`, …
+in display order. A single-answer presentation stores one selected option; a multi-answer
+clone stores the exact set and is correct only on an exact match (ADR 0046).
 
 ## Planning
 
@@ -236,8 +249,10 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 ```
 
 - Creating a note creates all cards its templates generate in one transaction.
-- Editing note fields never touches FSRS state. Changing the note type replaces the
-  card bindings (soft delete) and creates fresh cards from the target templates.
+- Editing note fields never touches FSRS state. Changing the note type maps fields
+  positionally, replaces the card bindings (soft delete), and creates fresh cards from the
+  target templates. The editor stages the change locally and applies it on Save (ADR 0047);
+  saved MC notes may only move within the MC family and never from multi- to single-answer.
 - A review writes exactly one card update and one log in one UnitOfWork.
 - A plan version references cards by ID and day only; it never references a review log
   row or mutates scheduling state.
@@ -257,12 +272,17 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 8. Flexible JSON carries a `schema_version` when it can evolve.
 9. Presentation rows never influence FSRS state.
 10. Plans never write cards or review logs.
-11. Multiple-choice authoring order is immutable; only presentation order changes.
-12. Absolute option cap is 8; normal authoring is 2–5.
+11. Field-based Multiple Choice authors choices as note fields; the `note_options` mirror
+    keeps one row per slot, and only presentation order changes.
+12. Multiple Choice requires `choice_1` and `choice_2`; choices 3–8 are optional, with an
+    absolute cap of 8. The default type accepts one correct answer; a clone may accept
+    several and then requires an exact set match in review.
 13. Card priority never changes FSRS state, due dates, or retention.
 14. Desired retention is the only retention field; no forgetting-index column exists.
 15. Card-level desired retention always wins; the app resolves the full chain to one
-    scalar before calling `ReviewService`.
+    scalar before calling `ReviewService`. Only the card and nearest subdeck/deck
+    overrides are applied today; session and group overrides are stored but pending
+    (initialization report G-002).
 16. One active review session per user. Session items carry item-level source kind and
     status; a pending item without a log is harmless.
 17. Ahead/filtered logs are excluded from normal daily allowances at the claim level, but

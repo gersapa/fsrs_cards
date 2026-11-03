@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 8 as const;
+export const LAYOUT_VERSION = 9 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 350;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
@@ -46,11 +46,11 @@ export const secondarySidebarWidthSchema = z
 
 export const ACTIVITY_IDS = [
   "home",
-  "library",
   "browse",
   "decks",
   "review",
   "statistics",
+  "graphics",
   "planner",
   "noteTypes",
 ] as const;
@@ -87,6 +87,10 @@ const statisticsPanelConfigSchema = z.strictObject({
   kind: z.literal("statistics").optional(),
 });
 
+const graphicsStatisticsPanelConfigSchema = z.strictObject({
+  kind: z.literal("graphics-statistics").optional(),
+});
+
 const settingsPanelConfigSchema = z.strictObject({
   kind: z.literal("settings").optional(),
 });
@@ -116,6 +120,10 @@ const noteTypesPanelConfigSchema = z.strictObject({
 const deckOptionsPanelConfigSchema = z.strictObject({
   kind: z.literal("deck-options").optional(),
   deckId: z.string().uuid().nullable().optional(),
+});
+
+const overviewPanelConfigSchema = z.strictObject({
+  kind: z.literal("overview").optional(),
 });
 
 const panelBase = {
@@ -161,6 +169,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...panelBase,
+    type: z.literal("graphics-statistics"),
+    config: graphicsStatisticsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
     type: z.literal("settings"),
     config: settingsPanelConfigSchema,
   }),
@@ -193,6 +206,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("note-types"),
     config: noteTypesPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("overview"),
+    config: overviewPanelConfigSchema,
   }),
 ]);
 

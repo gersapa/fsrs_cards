@@ -89,6 +89,7 @@ class SettingsUpdateSchema(BaseModel):
     day_start_hour: int | None = Field(default=None, ge=0, le=23)
     default_preset_id: UUID | None = None
     retention_options: list[float] | None = None
+    rating_keys: dict[int, str] | None = None
 
 
 class PriorityLabelSchema(BaseModel):
@@ -198,6 +199,7 @@ class NoteTypeOut(BaseModel):
     latex_header: str | None
     latex_footer: str | None
     latex_svg: bool
+    allows_multiple_correct: bool = False
     fields: list[NoteTypeFieldOut]
     templates: list[CardTemplateOut]
 
@@ -215,6 +217,7 @@ class NoteTypeOptionsUpdateSchema(BaseModel):
     latex_header: str | None = None
     latex_footer: str | None = None
     latex_svg: bool = False
+    allows_multiple_correct: bool | None = None
 
 
 class DeckOut(BaseModel):
@@ -318,6 +321,14 @@ class BrowserPageOut(BaseModel):
     offset: int
     limit: int
     items: list[BrowserRowOut]
+
+
+class BrowserCountsOut(BaseModel):
+    flags: dict[int, int]
+    states: dict[str, int]
+    today: dict[str, int]
+    decks: dict[str, int]
+    note_types: dict[str, int]
 
 
 class CardPriorityOut(BaseModel):
@@ -536,6 +547,7 @@ class SettingsOut(BaseModel):
     day_start_hour: int
     default_preset_id: UUID | None
     retention_options: list[float]
+    rating_keys: dict[int, str]
     version: int
 
 

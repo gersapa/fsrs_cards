@@ -8,6 +8,9 @@
 - **Revision:** 2026-11-01 — the built-in study assistant is admitted to scope as the
   single AI feature (ADR 0037); standalone AI agents, knowledge graphs, and gap finders
   remain out of scope.
+- **Revision:** 2026-11-02 — the assistant gains an opt-in, read-only view of the
+  learner's notes and cards (REQ-ASSIST-002, ADR 0042). Assistant writes, assistant code
+  changes, and AI-generated cards remain out of scope until an explicit later revision.
 
 ## 1. Product
 
@@ -17,8 +20,8 @@ between authored notes and scheduled cards, uses `fsrs-core` as the authoritativ
 scheduler, and uses `exam_revision` to plan reviews toward a fixed date such as an exam.
 
 The desktop application is a VS Code-like workbench: activity bar, contextual sidebar,
-tabs, dockable panels, and a command palette. The same React workbench must be able to
-ship as a webapp later.
+a single-pane dock with splits and detached panes, and a command palette. The same React
+workbench must be able to ship as a webapp later.
 
 ## 2. Scope
 
@@ -32,22 +35,42 @@ In scope:
 - One portable SQLite library file per collection.
 - **REQ-ASSIST-001 — Built-in study assistant** (ADR 0037). An optional chat in the
   secondary sidebar helps the learner reason about FSRS scheduling, study plans, and app
-  use. The user supplies their own provider key (Anthropic, OpenAI, or DeepSeek); the
-  workbench calls the provider directly from the webview, keys and conversations stay in
-  that browser profile, and the assistant cannot read or modify the library. Acceptance:
-  chat, conversation history (create, pin, rename, delete), settings (per-provider key and
-  a panel-only text size), and the app's own zoom remain independent; nothing requires a
-  backend call; no note, card, review, or plan data is transmitted; and the capability
-  adds nothing to the API contract.
+  use, and — only when the learner explicitly enables the library-read scope — look up
+  the learner's own notes and cards. The user supplies their own provider key (Anthropic,
+  OpenAI, or DeepSeek); the workbench calls the provider directly from the webview, and
+  keys and conversations stay in that browser profile. The assistant never modifies the
+  library. It may use the selected provider's server-side web search when the model
+  decides a search is needed; the browser sends that request directly to the provider and
+  the app stores no search index. Acceptance: chat, conversation history (create, pin, rename, delete), settings
+  (per-provider key, default model, and a panel-only text size), and the app's own zoom
+  remain independent; with the library-read scope off, nothing requires a backend call,
+  no note, card, review, or plan data is transmitted, and the capability adds nothing to
+  the API contract; with the scope on, read tools use the existing authenticated API under
+  the learner's own identity, library content sent to the provider is disclosed and
+  consented to, and no API, schema, or migration change is introduced.
+
+- **REQ-ASSIST-002 — Assistant library read tools** (ADR 0042). When the learner enables
+  the library-read scope for a provider, the assistant may call read-only tools over the
+  existing API: search cards, get one note, list decks, list note types, and list tags.
+  The scope is off by default, stored per provider, revocable at any time, and disclosed
+  in a consent dialog naming the provider and the data that will be sent. Tool results are
+  untrusted input, bounded per call, and can neither change permissions nor write.
+  Acceptance: with the scope off no tools are advertised and no library data is
+  transmitted; with it on the assistant can answer questions about the learner's notes and
+  cards and the chat shows which lookup produced the answer; disabling the scope takes
+  effect on the next message; and no write endpoint is ever called. Assistant creation or
+  editing of notes and cards is a later, explicitly scoped slice.
 
 Out of scope, permanently or until an explicit later decision:
 
 - Incremental reading, articles, extracts, and reading schedules. This is a card-only
   product; the SuperMemo distinction that matters here is that an article is not a note.
-- Knowledge graphs, gap finders, autonomous study agents, AI-generated cards or
-  schedules, and any AI feature that reads or modifies the library. The built-in study
+- Knowledge graphs, gap finders, autonomous study agents, AI-generated cards or schedules,
+  and any AI feature that modifies the library or the application code. The built-in study
   assistant in scope above is the only AI capability; it is a browser-local chat using a
-  user-supplied key.
+  user-supplied key. Assistant library access is limited to the read tools of
+  REQ-ASSIST-002; assistant writes, app-code edits, and filesystem access remain out of
+  scope until a later revision.
 - Mobile applications.
 - Anki `.apkg`/`.colpkg` import/export in v1.
 - Server sync. Hosted multi-user accounts were added after v1 (slice 11); the desktop
@@ -120,10 +143,15 @@ stored or exposed; “forgetting index” is a legacy term. Precedence is card >
 session > persistent group > nearest subdeck > deck > preset, and a card-level value always
 wins.
 
-**Session** — a scope (deck/subdeck, tag, saved filter, explicit selection) plus a mode
-(`normal`, `weighted`, `filtered`), settings, an optional ahead mode, and a seed. Sessions
-are persisted with item-level kinds and statuses so they survive restarts and can be
-audited.
+**Review stream** — the sessionless ordinary-review queue. It is recomputed from current
+scheduler state each time it is opened and persists nothing; it is the Anki-style “review
+what is due now” path.
+
+**Session** — an explicit bounded block of repetitions over a scope (deck/subdeck, tag,
+saved filter, explicit selection), with settings, an optional ahead mode, and a seed. Modes
+are `normal` (a scoped block retained until Slice 15’s sets), `weighted`, and `filtered`.
+Sessions are persisted with item-level kinds and statuses so they survive restarts and can
+be audited. Ordinary review does not create one.
 
 ## 4. Note types (v1)
 
@@ -132,9 +160,9 @@ audited.
 | Basic | front, back | 1 |
 | Basic (and reversed card) | front, back | 2 (forward, reverse) |
 | Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
-| Basic (type in the answer) | front, back | 1; the card carries a typed-answer flag (the Review input is a pending task) |
-| Cloze | text with `{{c1::…}}` deletions | 1 per cloze ordinal |
-| Multiple Choice | prompt, options[] | 1 |
+| Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
+| Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints | 1 per cloze ordinal |
+| Multiple Choice | front, choice_1…choice_8, correct | 1; choices 1 and 2 are required, 3–8 optional |
 
 Note types are managed in-app (ADR 0030): a user can add one by cloning an existing
 type, rename it, delete it when no note uses it, and set its LaTeX header/footer and
@@ -152,39 +180,66 @@ card as stacked “Front of the Card” / “Back of the Card” panels with no 
 Plain-text insertions work; rich-text, media, math, and HTML actions are present but
 disabled until a rich-text decision.
 
-Changing a saved note's type is supported (ADR 0034): the Type control stays enabled
-while editing, fields map by name, and the note's cards are rebuilt from the target
-templates. A different field count between the two types raises a confirmation warning
-that lists the values at risk before anything changes. A target that would generate no
-card is refused without changing the note.
-Note types are also reachable from the activity bar's **Note types** item.
+Changing a note's type is supported (ADR 0047): fields map **positionally** (target field
+*i* takes source field *i*), the editor keeps a per-type draft so switching away and back
+restores typed values, and the conversion is applied on Save. A new note may switch between
+every type. A saved note may change from any default type to Multiple Choice (with a warning
+about the positional map), but not from Multiple Choice to a non-Multiple-Choice type; a
+single-answer MC note may change to a multi-answer clone, but not the reverse. Refused
+directions return 422 and are disabled in the type picker. A target that generates no card,
+or leaves a required/MC field invalid, is refused without changing the note. Note types are
+also reachable from the activity bar's **Note types** item.
 
 Card templates are editable (ADR 0033): add a card type by copying the selected template,
 rename, remove (with confirmation; its cards are soft-deleted), reposition, edit the
 front/back template text with field tokens, choose the field that must have text for the
-card to exist, and mark a basic card type as typed-answer. Card styling stays theme-token
-based; per-note-type CSS is not stored.
+card to exist, and mark a basic card type as typed-answer. Each template stores its own
+CSS (ADR 0040), so one card type can be styled without changing the others; the workbench
+theme tokens remain the default.
 
-Multiple Choice rules:
+Multiple Choice rules (ADR 0046):
 
-- Each option has a stable ID, text, and correctness flag.
-- A note may have 2–5 options in the normal editor; the absolute hard cap is 8.
-- Option positions are reshuffled on every repetition. No option that appeared in the
-  previous presentation may stay in the same position.
-- The learner selects an option, sees correctness, then self-rates
-  AGAIN/HARD/GOOD/EASY. Correctness never picks a rating automatically.
-- Authoring order is metadata only and is never mutated by reviews.
-- The `card_presentations` model records what was shown, so the reshuffle constraint
-  survives restarts and can be audited.
+- Choices are note fields: `front`, `choice_1` … `choice_8`, and `correct`.
+  `choice_1` and `choice_2` are required; 3–8 are optional and empty slots are ignored.
+  Choice text is unique case-insensitively; an `a.`/`b)` prefix is stripped and must match
+  the slot.
+- The built-in type accepts exactly one correct answer. A clone whose **Accepts multiple
+  correct answers (Multiple Choice only)** setting is enabled accepts several; the setting is
+  saved through the note-type options endpoint.
+- `note_options` is a synchronized mirror with one row per choice slot, so the presentation
+  foreign keys and historical audit remain intact.
+- Review labels positions `a.`, `b.`, `c.`, … in display order. Correct options are assigned
+  random display positions first and the distractors fill the rest; no option carried from
+  the previous presentation keeps its old position.
+- Single-answer review uses one radio group; the multi-answer clone uses independent radio
+  toggles. The learner selects one answer for a single-answer card, or all correct answers
+  for a multi-answer card, then presses Submit if needed. Multi-answer correctness is an
+  exact set match. The learner then self-rates AGAIN/HARD/GOOD/EASY; correctness never picks
+  a rating.
+- The Cards window preserves the template's choice/correct marker; choice/correct fields are
+  structural and cannot be renamed out of the list or deleted.
+- CSV uses one column per choice and a separate correct column (`(c)` or `(b)(c)`); export
+  re-adds the prefixes and parentheses (ADR 0048).
 
 ## 5. Reviews and sessions
 
+- **Review stream (REQ-SESS-010, REQ-SESS-011).** Opening Review with no active session
+  shows the cards due now. The queue is recomputed on every load and nothing is persisted.
+  A stream review is submitted with no session id, writes no session item, and claims the
+  normal daily slot; statistics report it as `normal`. Multiple-choice presentations work
+  without a session. `Study Now` from a deck scopes the stream to that deck’s subtree
+  instead of creating a session.
+- Typed-answer cards (`answer_mode: "typed"`) show a **Type the answer** input; Enter or
+  Show answer reveals the back, compares case-insensitively and whitespace-insensitively,
+  and still requires a manual rating. Cloze hints (`{{c1::text::hint}}`) show `[hint]` on the
+  question and the text on the answer (ADR 0049).
 - A session is built by the app’s session queue from an arbitrary scope, not by
   `QueueService` alone. The actual review still flows through `ReviewService`.
 - Ordering defaults to learning/relearning → review → new, with priority inside review and
   new; the category order and priority-first/due-first choice are configurable.
-- Session modes:
-  - **Normal** — due cards in the scope, ordered by the session policy.
+- Session modes (explicit blocks; ordinary all-decks review uses the stream):
+  - **Normal** — due cards in an explicit scope, ordered by the session policy. Retained
+    as the scoped/ahead block until Slice 15 replaces it with composable sets.
   - **Weighted review** — the learner sets a target count and relative deck weights; the
     session allocates slots by weights, filling due cards then optional ahead cards.
   - **Filtered review** — a new session over a filter result, full coverage, optional new
@@ -242,7 +297,9 @@ Requirements:
 ## 7. Import and export
 
 - CSV/TSV import with field mapping to a chosen note type; CSV/TSV export of selected
-  notes and cards.
+  notes and cards. Multiple Choice maps one column per choice; the cells begin `a.`/`b.`/
+  and the correct column uses `(c)` or `(b)(c)`; export writes the same readable form
+  (ADR 0048).
 - Native JSON export/import with full fidelity: note types, notes, card definitions,
   deck/preset assignment, scheduling state, card priorities, groups, weight profiles, and
   retention overrides.
@@ -252,8 +309,8 @@ Requirements:
 
 ## 8. Workbench
 
-- Activity bar, contextual sidebar, tabbed dock, splittable and dockable panels,
-  status bar, and `Ctrl/Cmd+K` command palette.
+- Activity bar, contextual sidebar, a single-pane dock with explicit splits and detached
+  panes, status bar, and `Ctrl/Cmd+K` command palette.
 - **REQ-SHELL-001 — Activity bar toggles the primary sidebar.** Clicking an activity icon
   opens the contextual sidebar for that area or switches to it; clicking the already-active
   icon while the sidebar is open closes it. The active icon is highlighted only while the
@@ -277,8 +334,9 @@ Requirements:
   right-side auxiliary region, resizable from 200–600px (default 280px), with its open
   state and width persisted in the layout. Acceptance: both toggles work and reflect state;
   the secondary sidebar drags and restores after reload; v2 layouts migrate to v3.
-- Multiple instances of a panel type; panel config contains references, never note or
-  card content.
+- Typed panel instances addressable by id; opening a panel whose type is already active
+  focuses the existing instance rather than duplicating it. Panel config contains
+  references, never note or card content.
 - Layout survives reload and is versioned and validated.
 - Desktop and web share the same React workbench; desktop-only APIs stay behind platform
   adapters.

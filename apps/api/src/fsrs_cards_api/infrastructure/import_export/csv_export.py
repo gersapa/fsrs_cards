@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Mapping
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -153,6 +154,39 @@ def export_csv(
         ).all()
     }
 
+    choice_specs: dict[UUID, tuple[list[str], str]] = {}
+    for template_row in session.execute(
+        select(card_templates.c.note_type_id, card_templates.c.render).where(
+            card_templates.c.note_type_id.in_(note_type_ids),
+            card_templates.c.deleted_at.is_(None),
+        )
+    ).mappings():
+        render = template_row["render"] or {}
+        raw_choices = render.get("choice_fields")
+        correct_field = render.get("correct_field")
+        if (
+            render.get("kind") == "multiple_choice"
+            and isinstance(raw_choices, list)
+            and isinstance(correct_field, str)
+        ):
+            choice_specs[template_row["note_type_id"]] = (
+                [str(name) for name in raw_choices],
+                correct_field,
+            )
+
+    def field_value(note_type_id: UUID, name: str, fields: Mapping[str, str]) -> str:
+        value = fields.get(name, "")
+        spec = choice_specs.get(note_type_id)
+        if spec is None or not value:
+            return value
+        choices, correct_field = spec
+        if name in choices:
+            return f"{chr(ord('a') + choices.index(name))}. {value}"
+        if name == correct_field:
+            letters = [part.strip() for part in value.split(",") if part.strip()]
+            return "".join(f"({letter})" for letter in letters)
+        return value
+
     output = io.StringIO()
     writer = csv.writer(output, delimiter=delimiter, lineterminator="\n")
     writer.writerow([*BASE_COLUMNS, *field_names, *CARD_COLUMNS])
@@ -171,7 +205,10 @@ def export_csv(
                     deck.name if deck is not None else "",
                     ";".join(tags_map.get(note.id, [])),
                     priorities.get(export_card.id, 3),
-                    *(note.fields.get(name, "") for name in field_names),
+                    *(
+                        field_value(row["note_type_id"], name, note.fields)
+                        for name in field_names
+                    ),
                     str(export_card.id),
                     int(export_card.state),
                     export_card.due.isoformat(),

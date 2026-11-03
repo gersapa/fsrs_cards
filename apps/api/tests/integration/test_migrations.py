@@ -57,10 +57,11 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_flags",
             "card_burials",
             "retention_options",
+            "review_rating_keys",
             "note_type_user_prefs",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (16, "0.1.0")
+        assert row == (18, "0.1.0")
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }
@@ -87,6 +88,39 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "cloze",
             "multiple_choice",
         }
+        mc_fields = {
+            row[0]
+            for row in connection.execute(
+                "select f.name from note_type_fields f "
+                "join note_types t on t.note_type_id = f.note_type_id "
+                "where t.key = 'multiple_choice'"
+            )
+        }
+        assert {
+            "front",
+            "choice_1",
+            "choice_2",
+            "choice_8",
+            "correct",
+        } <= mc_fields
+        note_type_columns = {
+            row[1] for row in connection.execute("pragma table_info(note_types)")
+        }
+        assert "allows_multiple_correct" in note_type_columns
+        pref_columns = {
+            row[1]
+            for row in connection.execute(
+                "pragma table_info(note_type_user_prefs)"
+            )
+        }
+        assert "allows_multiple_correct" in pref_columns
+        presentation_option_columns = {
+            row[1]
+            for row in connection.execute(
+                "pragma table_info(card_presentation_options)"
+            )
+        }
+        assert "selected" in presentation_option_columns
 
     downgrade(url)
     with sqlite3.connect(path) as connection:

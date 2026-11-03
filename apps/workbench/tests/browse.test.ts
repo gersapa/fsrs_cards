@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   BROWSE_COLUMNS,
   DEFAULT_VISIBLE_COLUMNS,
+  FLAG_LABELS,
   cardLabel,
   cellText,
   deckSearch,
@@ -28,6 +29,12 @@ import {
   saveEditorPane,
 } from "../src/panels/browse/editorPane";
 import {
+  LIVE_SEARCH_DELAY_MS,
+  loadLiveSearch,
+  normalizeLiveSearch,
+  saveLiveSearch,
+} from "../src/panels/browse/liveSearch";
+import {
   addSavedSearch,
   loadSavedSearches,
   loadVisibleColumns,
@@ -37,6 +44,14 @@ import {
   saveSavedSearches,
   saveVisibleColumns,
 } from "../src/panels/browse/savedSearches";
+import {
+  DEFAULT_SECTION_ORDER,
+  loadSectionOrder,
+  moveSection,
+  normalizeSectionOrder,
+  saveSectionOrder,
+  shiftSection,
+} from "../src/panels/browse/sidebarSections";
 
 function row(overrides: Partial<BrowserRowOut> = {}): BrowserRowOut {
   return {
@@ -92,6 +107,36 @@ function memoryStorage(): Storage {
   };
 }
 
+describe("browse live search preference", () => {
+  it("is off by default and accepts only an explicit true", () => {
+    expect(loadLiveSearch(memoryStorage())).toBe(false);
+    expect(loadLiveSearch(null as unknown as Storage)).toBe(false);
+    expect(normalizeLiveSearch(true)).toBe(true);
+    expect(normalizeLiveSearch(false)).toBe(false);
+    expect(normalizeLiveSearch("true")).toBe(false);
+    expect(normalizeLiveSearch(1)).toBe(false);
+    expect(normalizeLiveSearch(null)).toBe(false);
+    expect(LIVE_SEARCH_DELAY_MS).toBe(200);
+  });
+
+  it("round-trips through the browser profile key", () => {
+    const storage = memoryStorage();
+    saveLiveSearch(true, storage);
+    expect(storage.getItem("fsrs-cards.browse.live-search.v1")).toBe("true");
+    expect(loadLiveSearch(storage)).toBe(true);
+
+    saveLiveSearch(false, storage);
+    expect(storage.getItem("fsrs-cards.browse.live-search.v1")).toBe("false");
+    expect(loadLiveSearch(storage)).toBe(false);
+  });
+
+  it("falls back to off for malformed data", () => {
+    const storage = memoryStorage();
+    storage.setItem("fsrs-cards.browse.live-search.v1", "{not json");
+    expect(loadLiveSearch(storage)).toBe(false);
+  });
+});
+
 describe("browse search helpers", () => {
   it("quotes values only when the search syntax needs it", () => {
     expect(quoteValue("Default")).toBe("Default");
@@ -115,7 +160,19 @@ describe("browse search helpers", () => {
     expect(stateLabel(3)).toBe("Relearning");
     expect(flagColor(0)).toBeUndefined();
     expect(flagColor(3)).toBe("var(--flag-3)");
+    expect(flagColor(5)).toBe("var(--flag-5)");
+    expect(flagColor(6)).toBe("var(--flag-6)");
+    expect(flagColor(7)).toBeUndefined();
     expect(flagColor(9)).toBeUndefined();
+    expect(FLAG_LABELS).toEqual([
+      "No flag",
+      "Red",
+      "Orange",
+      "Green",
+      "Blue",
+      "Yellow",
+      "White",
+    ]);
   });
 
   it("renders Anki-style due values", () => {
@@ -241,6 +298,73 @@ describe("browse editor pane geometry", () => {
 
     storage.setItem("fsrs-cards.browse.editor-pane.v1", "{not json");
     expect(loadEditorPane(storage)).toEqual(DEFAULT_EDITOR_PANE);
+  });
+});
+
+describe("browse sidebar section order", () => {
+  it("starts with the five content sections in their original order", () => {
+    expect(DEFAULT_SECTION_ORDER).toEqual([
+      "flags",
+      "state",
+      "decks",
+      "noteTypes",
+      "tags",
+    ]);
+    expect(normalizeSectionOrder("nope")).toEqual(DEFAULT_SECTION_ORDER);
+  });
+
+  it("keeps a stored order and repairs partial or invalid data", () => {
+    expect(
+      normalizeSectionOrder(["tags", "bogus", "decks", "tags", "flags"]),
+    ).toEqual(["tags", "decks", "flags", "state", "noteTypes"]);
+  });
+
+  it("moves a section before or after a drop target", () => {
+    const order = [...DEFAULT_SECTION_ORDER];
+    expect(moveSection(order, "tags", "flags", "before")).toEqual([
+      "tags",
+      "flags",
+      "state",
+      "decks",
+      "noteTypes",
+    ]);
+    expect(moveSection(order, "flags", "state", "after")).toEqual([
+      "state",
+      "flags",
+      "decks",
+      "noteTypes",
+      "tags",
+    ]);
+    expect(moveSection(order, "flags", "flags", "before")).toBe(order);
+    expect(moveSection(order, "flags", "nope" as never, "before")).toBe(order);
+  });
+
+  it("shifts a section by keyboard without leaving the list", () => {
+    const order = [...DEFAULT_SECTION_ORDER];
+    expect(shiftSection(order, "state", -1)).toEqual([
+      "state",
+      "flags",
+      "decks",
+      "noteTypes",
+      "tags",
+    ]);
+    expect(shiftSection(order, "tags", 1)).toBe(order);
+    expect(shiftSection(order, "flags", -1)).toBe(order);
+  });
+
+  it("round-trips through storage and survives invalid data", () => {
+    const storage = memoryStorage();
+    saveSectionOrder(["decks", "flags", "state", "noteTypes", "tags"], storage);
+    expect(loadSectionOrder(storage)).toEqual([
+      "decks",
+      "flags",
+      "state",
+      "noteTypes",
+      "tags",
+    ]);
+
+    storage.setItem("fsrs-cards.browse.section-order.v1", "{not json");
+    expect(loadSectionOrder(storage)).toEqual(DEFAULT_SECTION_ORDER);
   });
 });
 

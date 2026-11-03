@@ -11,6 +11,7 @@ import {
 
 import { AssistantMarkdown } from "./AssistantMarkdown";
 import styles from "./AssistantChat.module.css";
+import { useServices } from "./PanelServicesContext";
 
 import {
   ArchiveIcon,
@@ -53,17 +54,23 @@ import {
   createConversation,
   deriveConversationTitle,
   filterConversations,
+  isAssistantModel,
   loadActiveConversationId,
   loadAssistantApiKey,
   loadAssistantFontSize,
+  loadAssistantLibraryRead,
   loadAssistantMode,
+  loadAssistantModel,
   loadAssistantProvider,
   loadConversations,
   maskApiKey,
+  providerModels,
   saveActiveConversationId,
   saveAssistantApiKey,
   saveAssistantFontSize,
+  saveAssistantLibraryRead,
   saveAssistantMode,
+  saveAssistantModel,
   saveAssistantProvider,
   saveConversations,
   sortConversations,
@@ -96,6 +103,7 @@ function isTextFile(file: File): boolean {
 }
 
 export function AssistantChat() {
+  const { client } = useServices();
   const [initial] = useState(() => {
     const stored = loadConversations();
     const storedActiveId = loadActiveConversationId();
@@ -120,6 +128,9 @@ export function AssistantChat() {
   const [provider, setProvider] = useState<AssistantProvider>(() =>
     loadAssistantProvider(),
   );
+  const [defaultModel, setDefaultModel] = useState<string>(() =>
+    loadAssistantModel(loadAssistantProvider()),
+  );
   const [apiKey, setApiKey] = useState<string | null>(() =>
     loadAssistantApiKey(loadAssistantProvider()),
   );
@@ -127,7 +138,12 @@ export function AssistantChat() {
   const [dialogProvider, setDialogProvider] = useState<AssistantProvider>(() =>
     loadAssistantProvider(),
   );
+  const [dialogModel, setDialogModel] = useState<string>(() =>
+    loadAssistantModel(loadAssistantProvider()),
+  );
   const [dialogSavedKey, setDialogSavedKey] = useState<string | null>(null);
+  const [dialogLibraryRead, setDialogLibraryRead] = useState(false);
+  const [consentPending, setConsentPending] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -244,6 +260,11 @@ export function AssistantChat() {
   }, [drawerOpen]);
 
   const providerLabel = assistantProviderLabel(provider);
+  const chatModel =
+    active?.model && isAssistantModel(provider, active.model)
+      ? active.model
+      : defaultModel;
+  const chatModels = providerModels(provider);
   const uploadedFiles =
     active?.messages.flatMap((turn) => turn.attachments ?? []) ?? [];
 
@@ -266,19 +287,33 @@ export function AssistantChat() {
     setDrawerOpen(false);
     setKeyDraft("");
     setDialogProvider(provider);
+    setDialogModel(loadAssistantModel(provider));
     setDialogSavedKey(loadAssistantApiKey(provider));
+    setDialogLibraryRead(loadAssistantLibraryRead(provider));
+    setConsentPending(false);
     setSettingsOpen(true);
   }
 
   function closeSettings() {
     setSettingsOpen(false);
     setKeyDraft("");
+    setConsentPending(false);
   }
 
   function changeDialogProvider(next: AssistantProvider) {
     setDialogProvider(next);
+    setDialogModel(loadAssistantModel(next));
     setDialogSavedKey(loadAssistantApiKey(next));
+    setDialogLibraryRead(loadAssistantLibraryRead(next));
+    setConsentPending(false);
     setKeyDraft("");
+  }
+
+  /** Consent is applied immediately so a revoke never depends on Save. */
+  function applyLibraryRead(next: boolean) {
+    setDialogLibraryRead(next);
+    setConsentPending(false);
+    saveAssistantLibraryRead(dialogProvider, next);
   }
 
   function saveKey(event: FormEvent<HTMLFormElement>) {
@@ -288,9 +323,23 @@ export function AssistantChat() {
       saveAssistantApiKey(dialogProvider, trimmed);
     }
     saveAssistantProvider(dialogProvider);
+    saveAssistantModel(dialogProvider, dialogModel);
+    saveAssistantLibraryRead(dialogProvider, dialogLibraryRead);
     setProvider(dialogProvider);
+    setDefaultModel(loadAssistantModel(dialogProvider));
     setApiKey(trimmed !== "" ? trimmed : loadAssistantApiKey(dialogProvider));
     closeSettings();
+  }
+
+  /** Model changes apply to this chat only; the settings dialog owns defaults. */
+  function changeChatModel(next: string) {
+    if (!active) {
+      return;
+    }
+    updateConversation(active.id, (conversation) => ({
+      ...conversation,
+      model: next,
+    }));
   }
 
   function removeKey() {
@@ -521,13 +570,35 @@ export function AssistantChat() {
     setMessagesEndKey((key) => key + 1);
 
     try {
-      const reply = await askAssistant(provider, apiKey, apiTurns);
+      const library = loadAssistantLibraryRead(provider)
+        ? {
+            searchCards: (query: string, limit: number) =>
+              client.searchBrowserCards({ query, limit }),
+            getNote: (noteId: string) => client.getNote(noteId),
+            listDecks: () => client.listDecks(),
+            listNoteTypes: () => client.listNoteTypes(),
+            listTags: () => client.listTags(),
+          }
+        : undefined;
+      const reply = await askAssistant(
+        provider,
+        apiKey,
+        apiTurns,
+        chatModel,
+        library,
+      );
       updateConversation(conversation.id, (current) => ({
         ...current,
         updatedAt: new Date().toISOString(),
         messages: [
           ...current.messages,
-          { role: "assistant", content: reply || "(No response.)" },
+          {
+            role: "assistant",
+            content: reply.text || "(No response.)",
+            ...(reply.receipts.length > 0
+              ? { receipts: reply.receipts }
+              : {}),
+          },
         ],
       }));
     } catch (caught) {
@@ -904,6 +975,20 @@ export function AssistantChat() {
                   </div>
                 ) : (
                   <div key={`${index}-assistant`} className={styles.assistantTurn}>
+                    {turn.receipts && turn.receipts.length > 0 ? (
+                      <details className={styles.receipts}>
+                        <summary className={styles.receiptsSummary}>
+                          Library lookups ({turn.receipts.length})
+                        </summary>
+                        <ul className={styles.receiptsList}>
+                          {turn.receipts.map((receipt, receiptIndex) => (
+                            <li key={`${receipt.tool}-${receiptIndex}`}>
+                              {receipt.summary}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                     <div className={styles.markdown}>
                       <AssistantMarkdown content={turn.content} />
                     </div>
@@ -984,6 +1069,31 @@ export function AssistantChat() {
                 </span>
               ))}
             </div>
+          ) : null}
+          <div className={styles.modelRow}>
+            <label className={styles.modelLabel} htmlFor="assistant-chat-model">
+              Model
+            </label>
+            <select
+              id="assistant-chat-model"
+              className={styles.modelSelect}
+              title="Model for this chat"
+              value={chatModel}
+              disabled={sending}
+              onChange={(event) => changeChatModel(event.target.value)}
+            >
+              {chatModels.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {provider === "deepseek" && chatModel === "deepseek-flash" ? (
+            <p className={styles.modelHint} role="note">
+              V4.1 Flash ignores web search. Choose V4 Pro to let the assistant
+              search the web.
+            </p>
           ) : null}
           <div className={styles.composer}>
             <div className={styles.attachWrap} ref={attachWrapRef}>
@@ -1272,6 +1382,21 @@ export function AssistantChat() {
                 </option>
               ))}
             </select>
+            <label className={styles.dialogLabel} htmlFor="assistant-model">
+              Default model
+            </label>
+            <select
+              id="assistant-model"
+              className={styles.providerSelect}
+              value={dialogModel}
+              onChange={(event) => setDialogModel(event.target.value)}
+            >
+              {providerModels(dialogProvider).map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.label}
+                </option>
+              ))}
+            </select>
             <p className={styles.savedKey}>
               {dialogSavedKey ? (
                 <>
@@ -1301,6 +1426,61 @@ export function AssistantChat() {
               Keys stay in this browser profile, one per provider, and are sent
               only to the selected provider.
             </p>
+            <div className={styles.permissionBlock}>
+              <div className={styles.dialogRow}>
+                <span className={styles.dialogLabel}>Library access</span>
+                <span className={styles.permissionStatus}>
+                  {dialogLibraryRead ? "Allowed" : "Off"}
+                </span>
+              </div>
+              <p className={styles.dialogNote}>
+                While allowed, the assistant may look up your notes and cards.
+                Note and card content is sent to{" "}
+                {assistantProviderLabel(dialogProvider)} only when it looks
+                something up. You can revoke this at any time.
+              </p>
+              {consentPending ? (
+                <div className={styles.consentBox}>
+                  <p className={styles.consentText}>
+                    Allow the assistant to send your note and card content to{" "}
+                    {assistantProviderLabel(dialogProvider)} when it looks
+                    something up?
+                  </p>
+                  <div className={styles.consentActions}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => setConsentPending(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => applyLibraryRead(true)}
+                    >
+                      Allow
+                    </button>
+                  </div>
+                </div>
+              ) : dialogLibraryRead ? (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => applyLibraryRead(false)}
+                >
+                  Revoke access
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setConsentPending(true)}
+                >
+                  Allow access…
+                </button>
+              )}
+            </div>
             <div className={styles.dialogRow}>
               <span className={styles.dialogLabel}>Text size</span>
               <div className={styles.fontControls}>

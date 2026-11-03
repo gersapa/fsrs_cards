@@ -13,7 +13,7 @@ async function chooseNoteType(notes: Locator, name: string) {
 test("the notes editor previews fields and edits card options", async ({ page }) => {
   const front = `Editor question ${Date.now()}`;
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await expect(notes).toBeVisible();
@@ -104,7 +104,7 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await expect(cardsDialog.getByRole("button", { name: "Delete card" })).toBeVisible();
   await cardsDialog.getByRole("button", { name: "Close card types dialog" }).click();
 
-  await notes.getByRole("button", { name: "Open note…" }).click();
+  await notes.getByRole("button", { name: "Open…", exact: true }).click();
   await notes.getByLabel("Search notes").fill(front);
   await notes.getByRole("button", { name: new RegExp(front) }).click();
   await expect(notes.getByRole("textbox", { name: /front/i })).toHaveValue(front);
@@ -114,12 +114,12 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await expect(notes).toBeVisible();
 
-  await notes.getByRole("button", { name: "New note" }).click();
+  await notes.getByRole("button", { name: "New", exact: true }).click();
   await chooseNoteType(notes, "Cloze");
   const text = notes.getByRole("textbox", { name: /text/i });
   await text.fill("The powerhouse of the cell is the .");
@@ -152,7 +152,7 @@ test("the note type manager adds, renames, and configures a note type", async ({
 }) => {
   const suffix = Date.now();
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
 
   await notes.getByRole("button", { name: "Note type" }).click();
@@ -205,7 +205,7 @@ test("the editor toolbar previews, collapses fields, and inserts plain text", as
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const front = notes.getByRole("textbox", { name: /front/i });
   const back = notes.getByRole("textbox", { name: /back/i });
@@ -244,7 +244,7 @@ test("the pane toggle keeps the right corner and the control level", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const toggle = notes.getByRole("button", { name: "Toggle preview pane" });
   const typeButton = notes.getByRole("button", { name: "Note type" });
@@ -290,7 +290,7 @@ test("the front and back preview split is draggable and remembered", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await notes.getByRole("textbox", { name: /front/i }).fill("split front");
@@ -319,7 +319,7 @@ test("the front and back preview split is draggable and remembered", async ({
 
 test("fields grow with content and tags stay above the actions", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const front = notes.getByRole("textbox", { name: /front/i });
   const back = notes.getByRole("textbox", { name: /back/i });

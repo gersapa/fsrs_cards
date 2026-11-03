@@ -1,4 +1,5 @@
 import type {
+  BrowserCounts,
   BrowserPageOut,
   BrowserRowOut,
   BrowserSort,
@@ -11,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -39,6 +41,7 @@ import {
   type BrowseColumnId,
 } from "./browseUtils";
 import { BrowserEditCard } from "./BrowserEditCard";
+import { EditorWindow } from "./EditorWindow";
 import {
   MAX_EDITOR_SIZE,
   MIN_EDITOR_SIZE,
@@ -48,6 +51,11 @@ import {
   type EditorPanePrefs,
 } from "./editorPane";
 import {
+  LIVE_SEARCH_DELAY_MS,
+  loadLiveSearch,
+  saveLiveSearch,
+} from "./liveSearch";
+import {
   addSavedSearch,
   loadSavedSearches,
   loadVisibleColumns,
@@ -56,25 +64,52 @@ import {
   saveVisibleColumns,
   type SavedSearch,
 } from "./savedSearches";
+import {
+  loadSectionOrder,
+  moveSection,
+  saveSectionOrder,
+  shiftSection,
+  type SidebarSectionId,
+} from "./sidebarSections";
 import styles from "./BrowsePanel.module.css";
 
 const PAGE_SIZE = 100;
 
-const TODAY_SEARCHES: Array<{ label: string; query: string }> = [
-  { label: "Due", query: "is:due" },
-  { label: "Added", query: "added:1" },
-  { label: "Edited", query: "edited:1" },
-  { label: "Studied", query: "rated:1" },
-  { label: "Overdue", query: "prop:due<0" },
+const TODAY_SEARCHES: Array<{ label: string; query: string; countKey: string }> = [
+  { label: "Due", query: "is:due", countKey: "due" },
+  { label: "Added", query: "added:1", countKey: "added" },
+  { label: "Edited", query: "edited:1", countKey: "edited" },
+  { label: "Studied", query: "rated:1", countKey: "studied" },
+  { label: "Overdue", query: "prop:due<0", countKey: "overdue" },
 ];
 
-const CARD_STATES: Array<{ label: string; query: string; dot?: string }> = [
-  { label: "New", query: "is:new", dot: "var(--success)" },
-  { label: "Learning", query: "is:learn", dot: "var(--warning)" },
-  { label: "Review", query: "is:review", dot: "var(--accent)" },
-  { label: "Suspended", query: "is:suspended", dot: "var(--text-muted)" },
-  { label: "Buried", query: "is:buried", dot: "var(--border-strong)" },
+const CARD_STATES: Array<{
+  label: string;
+  query: string;
+  countKey: string;
+  dot?: string;
+}> = [
+  { label: "New", query: "is:new", countKey: "new", dot: "var(--success)" },
+  { label: "Learning", query: "is:learn", countKey: "learn", dot: "var(--warning)" },
+  { label: "Review", query: "is:review", countKey: "review", dot: "var(--accent)" },
+  {
+    label: "Suspended",
+    query: "is:suspended",
+    countKey: "suspended",
+    dot: "var(--text-muted)",
+  },
+  {
+    label: "Buried",
+    query: "is:buried",
+    countKey: "buried",
+    dot: "var(--border-strong)",
+  },
 ];
+
+/** ` (12)` when a count is known, nothing while the counts request is in flight. */
+function countSuffix(count: number | undefined): string {
+  return count === undefined ? "" : ` (${count})`;
+}
 
 const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
   { label: "No flag", query: "flag:0" },
@@ -82,18 +117,31 @@ const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
   { label: "Orange", query: "flag:2" },
   { label: "Green", query: "flag:3" },
   { label: "Blue", query: "flag:4" },
-  { label: "Pink", query: "flag:5" },
-  { label: "Turquoise", query: "flag:6" },
-  { label: "Purple", query: "flag:7" },
+  { label: "Yellow", query: "flag:5" },
+  { label: "White", query: "flag:6" },
 ];
+
+/** Titles for the reorderable sidebar sections; Saved Searches and Today are pinned. */
+const SECTION_META: Record<
+  SidebarSectionId,
+  { title: string; defaultOpen: boolean }
+> = {
+  flags: { title: "Flags", defaultOpen: true },
+  state: { title: "Card State", defaultOpen: true },
+  decks: { title: "Decks", defaultOpen: true },
+  noteTypes: { title: "Note Types", defaultOpen: true },
+  tags: { title: "Tags", defaultOpen: false },
+};
 
 export function BrowsePanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [tags, setTags] = useState<TagOut[]>([]);
+  const [counts, setCounts] = useState<BrowserCounts | null>(null);
   const [query, setQuery] = useState("");
   const [queryInput, setQueryInput] = useState("");
+  const [liveSearch, setLiveSearch] = useState(() => loadLiveSearch());
   const [sort, setSort] = useState<BrowserSort>("sort_field");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [offset, setOffset] = useState(0);
@@ -103,6 +151,8 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const anchorRef = useRef<string | null>(null);
+  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestGenerationRef = useRef(0);
   const [columns, setColumns] = useState<BrowseColumnId[]>(() =>
     loadVisibleColumns(),
   );
@@ -115,13 +165,31 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
+  /** Needle committed with Enter: opens matching sections and tree ancestors. */
+  const [sidebarReveal, setSidebarReveal] = useState("");
+  /** Bumped on every Enter so re-pressing it re-centers the match. */
+  const [revealTick, setRevealTick] = useState(0);
+  const filtersRef = useRef<HTMLElement | null>(null);
   const [collapsedTags, setCollapsedTags] = useState<Set<string>>(new Set());
   const [collapsedDecks, setCollapsedDecks] = useState<Set<string>>(new Set());
+  const [sectionOrder, setSectionOrder] = useState<SidebarSectionId[]>(() =>
+    loadSectionOrder(),
+  );
+  const [draggingSection, setDraggingSection] =
+    useState<SidebarSectionId | null>(null);
+  const [sectionDrop, setSectionDrop] = useState<{
+    id: SidebarSectionId;
+    position: "before" | "after";
+  } | null>(null);
   const [editorPane, setEditorPane] = useState<EditorPanePrefs>(() =>
     loadEditorPane(),
   );
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
   const [editingNew, setEditingNew] = useState(false);
+  const [editorWindowOpen, setEditorWindowOpen] = useState(false);
+  // The embedded pane hides while the floating editor is open; close restores
+  // it only if it had been visible before.
+  const editorPaneWasOpenRef = useRef(false);
   // The pager owns the embedded editor's split/preview toggle.
   const [editorPaneMode, setEditorPaneMode] = useState<"split" | "editor">(
     "split",
@@ -147,14 +215,20 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([client.listDecks(), client.listNoteTypes(), client.listTags()])
-      .then(([deckList, typeList, tagList]) => {
+    Promise.all([
+      client.listDecks(),
+      client.listNoteTypes(),
+      client.listTags(),
+      client.getBrowserCounts(),
+    ])
+      .then(([deckList, typeList, tagList, countResult]) => {
         if (!mounted) {
           return;
         }
         setDecks(deckList);
         setNoteTypes(typeList);
         setTags(tagList);
+        setCounts(countResult);
       })
       .catch((caught: unknown) => {
         if (mounted) {
@@ -170,6 +244,7 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   useEffect(() => {
     let mounted = true;
+    const generation = ++requestGenerationRef.current;
     setLoading(true);
     client
       .searchBrowserCards({
@@ -180,14 +255,14 @@ export function BrowsePanel({ instance }: PanelProps) {
         offset,
       })
       .then((result) => {
-        if (!mounted) {
+        if (!mounted || generation !== requestGenerationRef.current) {
           return;
         }
         setPage(result);
         setError(null);
       })
       .catch((caught: unknown) => {
-        if (mounted) {
+        if (mounted && generation === requestGenerationRef.current) {
           setPage(null);
           setError(
             caught instanceof Error ? caught.message : "Search failed.",
@@ -195,7 +270,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         }
       })
       .finally(() => {
-        if (mounted) {
+        if (mounted && generation === requestGenerationRef.current) {
           setLoading(false);
         }
       });
@@ -224,6 +299,25 @@ export function BrowsePanel({ instance }: PanelProps) {
     };
   }, [events]);
 
+  /** Center the first revealed match once the opened sections have rendered. */
+  useEffect(() => {
+    if (sidebarReveal === "") {
+      return;
+    }
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        filtersRef.current
+          ?.querySelector<HTMLElement>("[data-sidebar-match='true']")
+          ?.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [sidebarReveal, revealTick]);
+
   useEffect(() => {
     if (!columnsOpen) {
       return;
@@ -237,11 +331,56 @@ export function BrowsePanel({ instance }: PanelProps) {
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [columnsOpen]);
 
+  useEffect(() => {
+    return () => {
+      clearLiveTimer();
+      requestGenerationRef.current += 1;
+    };
+  }, []);
+
   function reload() {
     setRefreshToken((value) => value + 1);
   }
 
+  function clearLiveTimer() {
+    if (liveTimerRef.current !== null) {
+      clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
+    }
+  }
+
+  function scheduleLiveSearch(next: string) {
+    clearLiveTimer();
+    liveTimerRef.current = setTimeout(() => {
+      liveTimerRef.current = null;
+      if (next !== query) {
+        applySearch(next);
+      }
+    }, LIVE_SEARCH_DELAY_MS);
+  }
+
+  function updateQueryInput(next: string) {
+    setQueryInput(next);
+    if (liveSearch) {
+      scheduleLiveSearch(next);
+    }
+  }
+
+  function toggleLiveSearch() {
+    const next = !liveSearch;
+    setLiveSearch(next);
+    saveLiveSearch(next);
+    if (!next) {
+      clearLiveTimer();
+      return;
+    }
+    if (queryInput !== query) {
+      scheduleLiveSearch(queryInput);
+    }
+  }
+
   function applySearch(next: string) {
+    clearLiveTimer();
     setQuery(next);
     setQueryInput(next);
     setOffset(0);
@@ -275,6 +414,30 @@ export function BrowsePanel({ instance }: PanelProps) {
     matchesSidebar(noteType.name),
   );
   const visibleTags = tags.filter((tag) => matchesSidebar(tag.name));
+  const revealing = sidebarReveal !== "";
+  /**
+   * Ancestors of a match, which must open for the match to be visible. The
+   * matched rows themselves keep whatever collapse state the user chose, so
+   * revealing only reaches the level where the term is.
+   */
+  const revealOpenPaths = useMemo(() => {
+    if (!revealing) {
+      return new Set<string>();
+    }
+    const paths = new Set<string>();
+    const addAncestors = (path: string) => {
+      if (!path.toLowerCase().includes(sidebarReveal)) {
+        return;
+      }
+      const parts = path.split("::");
+      for (let index = 0; index < parts.length - 1; index += 1) {
+        paths.add(parts.slice(0, index + 1).join("::"));
+      }
+    };
+    visibleDecks.forEach((deck) => addAncestors(deck.path));
+    visibleTags.forEach((tag) => addAncestors(tag.name));
+    return paths;
+  }, [revealing, sidebarReveal, visibleDecks, visibleTags]);
   const tagTree = useMemo(
     () => buildTagTree(visibleTags.slice(0, 300)),
     [visibleTags],
@@ -300,11 +463,15 @@ export function BrowsePanel({ instance }: PanelProps) {
   function renderDeckNodes(nodes: DeckTreeNode[], depth: number): ReactNode {
     return nodes.map((node) => {
       const hasChildren = node.children.length > 0;
-      const collapsed = collapsedDecks.has(node.path);
+      const collapsed =
+        collapsedDecks.has(node.path) && !revealOpenPaths.has(node.path);
       const term = deckSearch(node.path);
       return (
         <div key={node.path}>
-          <div className={styles.tagNode}>
+          <div
+            className={styles.tagNode}
+            style={depth === 0 ? undefined : { paddingLeft: depth * 12 }}
+          >
             {hasChildren ? (
               <button
                 type="button"
@@ -319,10 +486,13 @@ export function BrowsePanel({ instance }: PanelProps) {
               <span className={styles.tagToggleSpacer} aria-hidden="true" />
             )}
             <FilterButton
-              label={node.segment}
+              label={`${node.segment}${countSuffix(counts?.decks[node.path])}`}
               query={term}
               active={query === term}
-              indent={depth * 12}
+              highlight={
+                revealing && node.path.toLowerCase().includes(sidebarReveal)
+              }
+              nearToggle
               onClick={(event) => applyFilter(term, event)}
             />
           </div>
@@ -350,11 +520,15 @@ export function BrowsePanel({ instance }: PanelProps) {
   function renderTagNodes(nodes: TagTreeNode[], depth: number): ReactNode {
     return nodes.map((node) => {
       const hasChildren = node.children.length > 0;
-      const collapsed = collapsedTags.has(node.path);
+      const collapsed =
+        collapsedTags.has(node.path) && !revealOpenPaths.has(node.path);
       const term = tagSearch(node.path);
       return (
         <div key={node.path}>
-          <div className={styles.tagNode}>
+          <div
+            className={styles.tagNode}
+            style={depth === 0 ? undefined : { paddingLeft: depth * 12 }}
+          >
             {hasChildren ? (
               <button
                 type="button"
@@ -372,7 +546,10 @@ export function BrowsePanel({ instance }: PanelProps) {
               label={`${node.segment} (${node.total})`}
               query={term}
               active={query === term}
-              indent={depth * 12}
+              highlight={
+                revealing && node.path.toLowerCase().includes(sidebarReveal)
+              }
+              nearToggle
               onClick={(event) => applyFilter(term, event)}
             />
           </div>
@@ -382,6 +559,156 @@ export function BrowsePanel({ instance }: PanelProps) {
         </div>
       );
     });
+  }
+
+  function applySectionOrder(next: SidebarSectionId[]) {
+    setSectionOrder(next);
+    saveSectionOrder(next);
+  }
+
+  function startSectionDrag(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLButtonElement>,
+  ) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", id);
+    setDraggingSection(id);
+  }
+
+  function dragOverSection(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLElement>,
+  ) {
+    if (!draggingSection) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const position = sectionDropPosition(event.currentTarget, event.clientY);
+    setSectionDrop((current) =>
+      current?.id === id && current.position === position
+        ? current
+        : { id, position },
+    );
+  }
+
+  function leaveSection(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLElement>,
+  ) {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) {
+      return;
+    }
+    setSectionDrop((current) => (current?.id === id ? null : current));
+  }
+
+  function dropSection(id: SidebarSectionId, event: ReactDragEvent<HTMLElement>) {
+    event.preventDefault();
+    const dragged = draggingSection;
+    if (!dragged) {
+      return;
+    }
+    const position =
+      sectionDrop?.id === id
+        ? sectionDrop.position
+        : sectionDropPosition(event.currentTarget, event.clientY);
+    setDraggingSection(null);
+    setSectionDrop(null);
+    applySectionOrder(moveSection(sectionOrder, dragged, id, position));
+  }
+
+  function endSectionDrag() {
+    setDraggingSection(null);
+    setSectionDrop(null);
+  }
+
+  function moveSectionBy(id: SidebarSectionId, delta: -1 | 1) {
+    applySectionOrder(shiftSection(sectionOrder, id, delta));
+  }
+
+  /**
+   * Only the five content sections are reorderable; Saved Searches and Today
+   * stay pinned above them. Their inner rows never take part in this drag.
+   */
+  function renderSectionBody(id: SidebarSectionId): ReactNode {
+    switch (id) {
+      case "flags":
+        return visibleFlags.map((entry) => (
+          <FilterButton
+            key={entry.query}
+            label={`${entry.label}${countSuffix(
+              counts?.flags[entry.query.slice(5)],
+            )}`}
+            query={entry.query}
+            active={query === entry.query}
+            highlight={revealing}
+            dot={
+              entry.query === "flag:0"
+                ? undefined
+                : flagColor(Number(entry.query.slice(5)))
+            }
+            onClick={(event) => applyFilter(entry.query, event)}
+          />
+        ));
+      case "state":
+        return visibleStates.map((entry) => (
+          <FilterButton
+            key={entry.query}
+            label={`${entry.label}${countSuffix(counts?.states[entry.countKey])}`}
+            query={entry.query}
+            active={query === entry.query}
+            highlight={revealing}
+            dot={entry.dot}
+            onClick={(event) => applyFilter(entry.query, event)}
+          />
+        ));
+      case "decks":
+        return renderDeckNodes(deckTree, 0);
+      case "noteTypes":
+        return visibleNoteTypes.map((noteType) => (
+          <FilterButton
+            key={noteType.key}
+            label={`${noteType.name}${countSuffix(
+              counts?.note_types[noteType.name],
+            )}`}
+            query={noteTypeSearch(noteType.name)}
+            active={query === noteTypeSearch(noteType.name)}
+            highlight={revealing}
+            onClick={(event) =>
+              applyFilter(noteTypeSearch(noteType.name), event)
+            }
+          />
+        ));
+      case "tags":
+        return (
+          <>
+            {renderTagNodes(tagTree, 0)}
+            {tags.length === 0 ? (
+              <p className={styles.filterEmpty}>No tags yet.</p>
+            ) : null}
+          </>
+        );
+    }
+  }
+
+  /** True when a committed sidebar search has a match in this section. */
+  function sectionHasReveal(id: SidebarSectionId): boolean {
+    if (!revealing) {
+      return false;
+    }
+    switch (id) {
+      case "flags":
+        return visibleFlags.length > 0;
+      case "state":
+        return visibleStates.length > 0;
+      case "decks":
+        return visibleDecks.length > 0;
+      case "noteTypes":
+        return visibleNoteTypes.length > 0;
+      case "tags":
+        return visibleTags.length > 0;
+    }
   }
 
   function toggleSort(column: BrowseColumn) {
@@ -574,6 +901,22 @@ export function BrowsePanel({ instance }: PanelProps) {
     });
   }
 
+  function openEditorWindow() {
+    editorPaneWasOpenRef.current = editorPane.open;
+    setEditorWindowOpen(true);
+    if (editorPane.open) {
+      updateEditorPane({ open: false });
+    }
+  }
+
+  function closeEditorWindow() {
+    setEditorWindowOpen(false);
+    if (editorPaneWasOpenRef.current) {
+      updateEditorPane({ open: true });
+    }
+    editorPaneWasOpenRef.current = false;
+  }
+
   function revealEditor(row: BrowserRowOut | null = activeRow) {
     if (row) {
       setEditorNoteId(row.note_id);
@@ -686,14 +1029,13 @@ export function BrowsePanel({ instance }: PanelProps) {
             }
             hidePaneToggle
             browserControls={{
-              open: editorPane.open,
               dock: editorPane.dock,
-              onToggleOpen: () => updateEditorPane({ open: !editorPane.open }),
               onToggleDock: () =>
                 updateEditorPane({
                   dock: editorPane.dock === "bottom" ? "right" : "bottom",
                 }),
               onHide: () => updateEditorPane({ open: false }),
+              onFloat: openEditorWindow,
             }}
           />
         </div>
@@ -724,10 +1066,24 @@ export function BrowsePanel({ instance }: PanelProps) {
             aria-label="Search cards"
             placeholder='Search cards — try deck:Default, tag:geo, is:due'
             value={queryInput}
-            onChange={(event) => setQueryInput(event.target.value)}
+            onChange={(event) => updateQueryInput(event.target.value)}
           />
           <button className={styles.searchButton} type="submit">
             Search
+          </button>
+          <button
+            type="button"
+            className={styles.textButton}
+            aria-pressed={liveSearch}
+            aria-label="Live search"
+            title={
+              liveSearch
+                ? "Live search on: results update as you type"
+                : "Live search off: press Enter to search"
+            }
+            onClick={toggleLiveSearch}
+          >
+            Live
           </button>
           <button
             type="button"
@@ -751,6 +1107,55 @@ export function BrowsePanel({ instance }: PanelProps) {
               : "0 cards"
             : `${page.total} card${page.total === 1 ? "" : "s"}`}
         </span>
+        <button
+          type="button"
+          className={styles.editorToggle}
+          aria-pressed={editorPane.open}
+          aria-label={
+            editorPane.open ? "Hide card editor pane" : "Show card editor pane"
+          }
+          title={
+            editorPane.open
+              ? "Hide the card editor pane"
+              : "Show the card editor pane"
+          }
+          data-testid="browse-editor-toggle"
+          onClick={() => {
+            if (editorPane.open) {
+              updateEditorPane({ open: false });
+            } else {
+              revealEditor();
+            }
+          }}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 5h16v14H4V5Zm2 2v10h12V7H6Zm2 8h8v2H8v-2Zm0-4h8v2H8V9Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={styles.floatButton}
+          aria-label="Open the card editor in a window"
+          title="Open the card editor as a floating window"
+          data-testid="browse-editor-window"
+          onClick={openEditorWindow}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 4h11v8H4V4Zm2 2v4h7V6H6Zm3 5h11v9H9v-9Zm2 2v5h7v-5h-7Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
         <div className={styles.columnsWrap} ref={columnsRef}>
           <button
             type="button"
@@ -794,22 +1199,50 @@ export function BrowsePanel({ instance }: PanelProps) {
       {message ? <p className={styles.message}>{message}</p> : null}
 
       <div className={styles.body}>
-        <aside className={styles.filters} aria-label="Browse filters">
+        <aside
+          className={styles.filters}
+          aria-label="Browse filters"
+          ref={filtersRef}
+        >
           <input
             className={styles.sidebarSearch}
             type="search"
             aria-label="Filter sidebar"
             placeholder="Filter…"
             value={sidebarSearch}
-            onChange={(event) => setSidebarSearch(event.target.value)}
+            onChange={(event) => {
+              setSidebarSearch(event.target.value);
+              setSidebarReveal("");
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                setSidebarReveal(sidebarNeedle);
+                setRevealTick((value) => value + 1);
+              }
+            }}
           />
-          <FilterSection title="Saved Searches" defaultOpen>
+          <FilterSection
+            title="Saved Searches"
+            defaultOpen
+            forceOpen={revealing && visibleSavedSearches.length > 0}
+          >
             {visibleSavedSearches.length === 0 ? (
-              <p className={styles.filterEmpty}>
-                {savedSearches.length === 0
-                  ? "No saved searches yet."
-                  : "No matches."}
-              </p>
+              <div className={styles.savedRow}>
+                <span className={styles.filterEmpty}>
+                  {savedSearches.length === 0
+                    ? "No saved searches yet."
+                    : "No matches."}
+                </span>
+                <button
+                  type="button"
+                  className={styles.saveSearchInline}
+                  title="Save the current search with a name"
+                  onClick={() => setSaveOpen(true)}
+                >
+                  Save current search
+                </button>
+              </div>
             ) : (
               visibleSavedSearches.map((search) => (
                 <div key={search.name} className={styles.savedRow}>
@@ -817,6 +1250,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                     label={search.name}
                     query={search.query}
                     active={query === search.query}
+                    highlight={revealing}
                     onClick={(event) => applyFilter(search.query, event)}
                   />
                   <button
@@ -831,74 +1265,56 @@ export function BrowsePanel({ instance }: PanelProps) {
                 </div>
               ))
             )}
+            {savedSearches.length > 0 ? (
+              <button
+                type="button"
+                className={styles.saveSearchRow}
+                title="Save the current search with a name"
+                onClick={() => setSaveOpen(true)}
+              >
+                <span aria-hidden="true">＋</span> Save current search…
+              </button>
+            ) : null}
           </FilterSection>
 
-          <FilterSection title="Today" defaultOpen>
+          <FilterSection
+            title="Today"
+            defaultOpen
+            forceOpen={revealing && visibleToday.length > 0}
+          >
             {visibleToday.map((entry) => (
               <FilterButton
                 key={entry.query}
-                label={entry.label}
+                label={`${entry.label}${countSuffix(counts?.today[entry.countKey])}`}
                 query={entry.query}
                 active={query === entry.query}
+                highlight={revealing}
                 onClick={(event) => applyFilter(entry.query, event)}
               />
             ))}
           </FilterSection>
 
-          <FilterSection title="Flags" defaultOpen>
-            {visibleFlags.map((entry) => (
-              <FilterButton
-                key={entry.query}
-                label={entry.label}
-                query={entry.query}
-                active={query === entry.query}
-                dot={
-                  entry.query === "flag:0"
-                    ? undefined
-                    : flagColor(Number(entry.query.slice(5)))
-                }
-                onClick={(event) => applyFilter(entry.query, event)}
-              />
-            ))}
-          </FilterSection>
-
-          <FilterSection title="Card State" defaultOpen>
-            {visibleStates.map((entry) => (
-              <FilterButton
-                key={entry.query}
-                label={entry.label}
-                query={entry.query}
-                active={query === entry.query}
-                dot={entry.dot}
-                onClick={(event) => applyFilter(entry.query, event)}
-              />
-            ))}
-          </FilterSection>
-
-          <FilterSection title="Decks" defaultOpen>
-            {renderDeckNodes(deckTree, 0)}
-          </FilterSection>
-
-          <FilterSection title="Note Types" defaultOpen>
-            {visibleNoteTypes.map((noteType) => (
-              <FilterButton
-                key={noteType.key}
-                label={noteType.name}
-                query={noteTypeSearch(noteType.name)}
-                active={query === noteTypeSearch(noteType.name)}
-                onClick={(event) =>
-                  applyFilter(noteTypeSearch(noteType.name), event)
-                }
-              />
-            ))}
-          </FilterSection>
-
-          <FilterSection title="Tags">
-            {renderTagNodes(tagTree, 0)}
-            {tags.length === 0 ? (
-              <p className={styles.filterEmpty}>No tags yet.</p>
-            ) : null}
-          </FilterSection>
+          {sectionOrder.map((id) => (
+            <FilterSection
+              key={id}
+              title={SECTION_META[id].title}
+              defaultOpen={SECTION_META[id].defaultOpen}
+              forceOpen={sectionHasReveal(id)}
+              drag={{
+                dragging: draggingSection === id,
+                dropPosition:
+                  sectionDrop?.id === id ? sectionDrop.position : null,
+                onDragStart: (event) => startSectionDrag(id, event),
+                onDragOver: (event) => dragOverSection(id, event),
+                onDragLeave: (event) => leaveSection(id, event),
+                onDrop: (event) => dropSection(id, event),
+                onDragEnd: endSectionDrag,
+                onMove: (delta) => moveSectionBy(id, delta),
+              }}
+            >
+              {renderSectionBody(id)}
+            </FilterSection>
+          ))}
         </aside>
 
         <div className={styles.main}>
@@ -1119,6 +1535,13 @@ export function BrowsePanel({ instance }: PanelProps) {
         </div>
       </div>
 
+      {editorWindowOpen ? (
+        <EditorWindow
+          noteId={editingNew ? null : editorNoteId}
+          onClose={closeEditorWindow}
+        />
+      ) : null}
+
       {saveOpen ? (
         <div
           className={styles.modalBackdrop}
@@ -1247,26 +1670,99 @@ function buildTagTree(tags: TagOut[]): TagTreeNode[] {
   return roots;
 }
 
+interface SectionDrag {
+  dragging: boolean;
+  dropPosition: "before" | "after" | null;
+  onDragStart: (event: ReactDragEvent<HTMLButtonElement>) => void;
+  onDragOver: (event: ReactDragEvent<HTMLElement>) => void;
+  onDragLeave: (event: ReactDragEvent<HTMLElement>) => void;
+  onDrop: (event: ReactDragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+  onMove: (delta: -1 | 1) => void;
+}
+
+/** The pointer's half of a section's title bar decides before/after. */
+function sectionDropPosition(
+  section: HTMLElement,
+  clientY: number,
+): "before" | "after" {
+  const header = section.querySelector<HTMLElement>(":scope > button");
+  const rect = (header ?? section).getBoundingClientRect();
+  return clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
 function FilterSection({
   title,
   defaultOpen = false,
+  forceOpen = false,
+  drag,
   children,
 }: {
   title: string;
   defaultOpen?: boolean;
+  /** Open the section when a committed sidebar search has a match inside. */
+  forceOpen?: boolean;
+  drag?: SectionDrag;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+
+  useEffect(() => {
+    if (forceOpen) {
+      setOpen(true);
+    }
+  }, [forceOpen]);
+
+  const className = [
+    styles.filterSection,
+    drag?.dragging ? styles.sectionDragging : "",
+    drag?.dropPosition === "before" ? styles.sectionDropBefore : "",
+    drag?.dropPosition === "after" ? styles.sectionDropAfter : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <section className={styles.filterSection}>
+    <section
+      className={className}
+      onDragOver={drag ? (event) => drag.onDragOver(event) : undefined}
+      onDragLeave={drag ? (event) => drag.onDragLeave(event) : undefined}
+      onDrop={drag ? (event) => drag.onDrop(event) : undefined}
+    >
       <button
         type="button"
         className={styles.filterHeader}
         aria-expanded={open}
+        draggable={drag ? true : undefined}
+        title={
+          drag
+            ? "Drag to reorder this section; Alt+↑/↓ moves it"
+            : undefined
+        }
         onClick={() => setOpen((value) => !value)}
+        onDragStart={
+          drag ? (event) => drag.onDragStart(event) : undefined
+        }
+        onDragEnd={drag?.onDragEnd}
+        onKeyDown={(event) => {
+          if (!drag || !event.altKey) {
+            return;
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            drag.onMove(-1);
+          } else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            drag.onMove(1);
+          }
+        }}
       >
         <span className={styles.chevron}>{open ? "▾" : "▸"}</span>
         {title}
+        {drag ? (
+          <span className={styles.sectionGrip} aria-hidden="true">
+            ⠿
+          </span>
+        ) : null}
       </button>
       {open ? <div className={styles.filterItems}>{children}</div> : null}
     </section>
@@ -1277,24 +1773,34 @@ function FilterButton({
   label,
   query,
   active,
+  highlight = false,
   dot,
-  indent = 0,
+  nearToggle = false,
   onClick,
 }: {
   label: string;
   query: string;
   active: boolean;
+  /** Match of a committed sidebar search: deck-selection background. */
+  highlight?: boolean;
   dot?: string;
-  indent?: number;
+  /** Sits right after a tree toggle, so it needs only a small lead-in. */
+  nearToggle?: boolean;
   onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
       type="button"
-      className={active ? styles.filterButtonActive : styles.filterButton}
+      className={[
+        active ? styles.filterButtonActive : styles.filterButton,
+        highlight && !active ? styles.filterButtonHighlight : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       aria-pressed={active}
+      data-sidebar-match={highlight ? "true" : undefined}
       title={query}
-      style={indent === 0 ? undefined : { paddingLeft: 8 + indent }}
+      style={nearToggle ? { paddingLeft: 4 } : undefined}
       onClick={onClick}
     >
       {dot ? (

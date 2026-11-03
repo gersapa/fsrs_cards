@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-03 — Multiple Choice template markers are preserved and typed-answer review is now rendered (ADRs 0046, 0049).
 - **Vocabulary:** follows ADR 0031. A template creates one card type (ADR 0031); the
   Cards window edits the templates of a note type. Field editing is ADR 0032.
 

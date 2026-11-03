@@ -10,7 +10,9 @@ export type HelpTopic =
   | "browse"
   | "note-types"
   | "note-editor"
-  | "card-types";
+  | "card-types"
+  | "graphics-statistics"
+  | "transfer";
 
 export function helpUrl(topic: HelpTopic): string {
   return `${HELP_BASE_URL}/${topic}.md`;

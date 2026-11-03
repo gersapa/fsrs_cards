@@ -4,10 +4,11 @@ import type { PanelType } from "./types";
 /** Activities that also open/focus a dockview panel when selected. */
 export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
   home: "welcome",
-  library: "notes",
   browse: "browse",
+  decks: "overview",
   review: "review",
   statistics: "statistics",
+  graphics: "graphics-statistics",
   planner: "planner",
   noteTypes: "note-types",
 };
@@ -15,11 +16,11 @@ export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
 /** Headings used by the contextual sidebar. */
 export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   home: "Workspace",
-  library: "Library",
   browse: "Browse",
   decks: "Decks",
   review: "Review",
   statistics: "Statistics",
+  graphics: "Graphics statistics",
   planner: "Planner",
   noteTypes: "Note types",
 };

@@ -33,6 +33,9 @@ from fsrs_cards_api.infrastructure.sessions.unit_of_work import (
     SqlSessionReviewFactory,
     SqlSessionUnitOfWorkFactory,
 )
+from fsrs_cards_api.infrastructure.statistics.repository import (
+    SqlStatisticsRepository,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.service import TransferService
@@ -40,6 +43,7 @@ from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.modules.sessions.service import SessionService
+from fsrs_cards_api.modules.statistics.service import GraphicsStatisticsService
 
 DEFAULT_LIBRARY_PATH = "data/library.sqlite"
 DEFAULT_DATABASE_URL = "sqlite+pysqlite:///data/library.sqlite"
@@ -77,6 +81,7 @@ class AppContext:
     session_service: SessionService
     review_service: ReviewSubmissionService
     presentation_service: PresentationService
+    statistics_service: GraphicsStatisticsService
     planning_service: PlanningService
     transfer_service: TransferService
     identity_settings: IdentitySettings
@@ -192,6 +197,11 @@ def create_app_context(
         content_service,
         app_clock,
     )
+    statistics_service = GraphicsStatisticsService(
+        content_service,
+        SqlStatisticsRepository(session_factory),
+        app_clock,
+    )
     review_service = ReviewSubmissionService(
         fsrs_unit_of_work=fsrs_uow_factory,
         session_unit_of_work=session_uow_factory,
@@ -215,6 +225,7 @@ def create_app_context(
         session_service=session_service,
         review_service=review_service,
         presentation_service=presentation_service,
+        statistics_service=statistics_service,
         planning_service=planning_service,
         transfer_service=transfer_service,
         identity_settings=settings,

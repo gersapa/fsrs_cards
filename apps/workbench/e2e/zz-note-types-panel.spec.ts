@@ -24,7 +24,7 @@ test("the note types activity edits fields, templates, and options", async ({ pa
   await expect(panel.getByRole("combobox", { name: "Template" })).toBeVisible();
   await expect(
     panel.getByRole("textbox", { name: "Front template" }),
-  ).toHaveValue("{{prompt}}");
+  ).toHaveValue("{{front}}");
 
   await panel.getByRole("button", { name: "Note type menu" }).click();
   await panel.getByRole("menuitem", { name: "New…" }).click();

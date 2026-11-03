@@ -16,7 +16,7 @@ from fsrs_cards_api.modules.sessions.models import SessionState
 
 @dataclass(frozen=True, slots=True)
 class SubmitReviewCommand:
-    session_id: UUID
+    session_id: UUID | None
     card_id: UUID
     rating: int
     expected_version: int | None = None
@@ -32,6 +32,7 @@ class PresentationOptionRecord:
     display_position: int
     text: str
     is_correct: bool
+    selected: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +55,7 @@ class PresentationOptionView:
     text: str
     display_position: int
     is_correct: bool | None
+    selected: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +66,7 @@ class PresentationView:
     question: str
     options: tuple[PresentationOptionView, ...]
     selected_option_id: UUID | None
+    selected_option_ids: tuple[UUID, ...]
     is_correct: bool | None
     served_at: datetime
     answered_at: datetime | None

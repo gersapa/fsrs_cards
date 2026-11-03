@@ -585,6 +585,115 @@ def test_changing_a_note_type_maps_fields_and_rebuilds_cards(client: TestClient)
     assert unknown.status_code == 404
 
 
+def test_changing_note_type_maps_fields_by_position_not_name(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    left = client.post(
+        "/v1/note-types",
+        json={"name": "Left", "clone_from": "basic"},
+    ).json()
+    renamed = client.put(
+        f"/v1/note-types/{left['note_type_id']}/fields",
+        json={
+            "fields": [_field("alpha", "front"), _field("beta", "back")],
+            "sort_field_index": 0,
+        },
+    )
+    assert renamed.status_code == 200, renamed.text
+    left_key = renamed.json()["key"]
+    right = client.post(
+        "/v1/note-types",
+        json={"name": "Right", "clone_from": "basic"},
+    ).json()
+
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": left_key,
+            "deck_id": deck["deck_id"],
+            "fields": {"alpha": "First", "beta": "Second"},
+        },
+    )
+    assert note.status_code == 201, note.text
+
+    changed = client.patch(
+        f"/v1/notes/{note.json()['note_id']}",
+        json={"note_type": right["key"]},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["fields"] == {"front": "First", "back": "Second"}
+
+
+def test_multiple_answer_flag_is_limited_to_multiple_choice(client: TestClient) -> None:
+    mc = _by_key(client)["multiple_choice"]
+    enabled = client.put(
+        f"/v1/note-types/{mc['note_type_id']}/options",
+        json={"allows_multiple_correct": True},
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert enabled.json()["allows_multiple_correct"] is True
+
+    basic = client.post(
+        "/v1/note-types",
+        json={"name": "Single answer", "clone_from": "basic"},
+    ).json()
+    refused = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/options",
+        json={"allows_multiple_correct": True},
+    )
+    assert refused.status_code == 422
+
+
+def test_multiple_choice_notes_cannot_leave_the_multiple_choice_family(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    mc = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "multiple_choice",
+            "deck_id": deck["deck_id"],
+            "fields": {
+                "front": "Pick one",
+                "choice_1": "A",
+                "choice_2": "B",
+                "correct": "a",
+            },
+        },
+    ).json()
+    refused = client.patch(
+        f"/v1/notes/{mc['note_id']}",
+        json={"note_type": "basic"},
+    )
+    assert refused.status_code == 422
+    assert "Multiple Choice" in refused.json()["error"]["message"]
+
+    basic = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Question", "back": "Answer"},
+        },
+    ).json()
+    changed = client.patch(
+        f"/v1/notes/{basic['note_id']}",
+        json={
+            "note_type": "multiple_choice",
+            "fields": {
+                "front": "Question",
+                "choice_1": "A",
+                "choice_2": "B",
+                "correct": "a",
+            },
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["fields"]["front"] == "Question"
+    assert [option["text"] for option in changed.json()["options"]] == ["A", "B"]
+
+
 def test_swapping_two_field_names_keeps_both_values(client: TestClient) -> None:
     deck = client.get("/v1/decks").json()[0]
     note = client.post(

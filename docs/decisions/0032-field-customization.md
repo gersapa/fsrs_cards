@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-03 — Multiple Choice choice and correct fields are structural and protected (ADR 0046).
 - **Vocabulary:** follows ADR 0031.
 
 ## Context

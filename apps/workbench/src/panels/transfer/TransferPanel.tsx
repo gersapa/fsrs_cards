@@ -6,11 +6,26 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 
+import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import { parseCsvHeaders } from "./csvHeaders";
 import SAMPLE_CSV from "./sample-cards.csv?raw";
 import styles from "./TransferPanel.module.css";
+
+function fieldLabel(name: string): string {
+  if (name === "front") {
+    return "Front (question)";
+  }
+  if (name === "correct") {
+    return "Correct answer — e.g. (c) or (b)(c)";
+  }
+  const choice = /^choice_([1-8])$/.exec(name);
+  if (choice) {
+    return `Choice ${String.fromCharCode(64 + Number(choice[1]))} (${name})`;
+  }
+  return name;
+}
 
 export function TransferPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
@@ -294,7 +309,14 @@ export function TransferPanel({ instance }: PanelProps) {
       </section>
 
       <section className={styles.block}>
-        <h2>CSV / TSV</h2>
+        <h2>
+          CSV / TSV{" "}
+          <HelpButton
+            topic="transfer"
+            hint="One column per choice; choices start a./b.; the correct column uses (c) or (b)(c)."
+            subject="CSV import"
+          />
+        </h2>
         <div className={styles.actions}>
           <button className={styles.ghost} type="button" onClick={loadSampleCsv} disabled={busy}>
             Load sample CSV
@@ -378,7 +400,7 @@ export function TransferPanel({ instance }: PanelProps) {
 
         {(selectedType?.fields ?? []).map((field) => (
           <label key={field.name}>
-            Field “{field.name}” from header
+            {fieldLabel(field.name)} from header
             <input
               list={headerListId}
               value={fieldMapping[field.name] ?? ""}
@@ -409,8 +431,10 @@ export function TransferPanel({ instance }: PanelProps) {
         />
         <p className={styles.hint}>
           CSV export writes one row per card. Imported cards are NEW and are introduced under
-          your preset&apos;s daily new-card limit. Multiple-choice option columns are available
-          through the HTTP API; the editor imports single-field content types for now.
+          your preset&apos;s daily new-card limit. For Multiple Choice, map one column per
+          choice (cells begin <code>a.</code>, <code>b.</code>, …) and map the correct column to
+          <code>correct</code> using <code>(c)</code> or <code>(b)(c)</code>. Choices 1 and 2
+          are required; 3–8 may be empty. The <strong>?</strong> icon above explains the format.
         </p>
       </section>
     </section>

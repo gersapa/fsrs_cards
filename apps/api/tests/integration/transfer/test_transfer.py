@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
-from fsrs_cards_api.modules.import_export.csv import CsvImportCommand, CsvOptionColumn
+from fsrs_cards_api.modules.import_export.csv import CsvImportCommand
 from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
@@ -173,6 +173,50 @@ def test_json_round_trip_into_a_fresh_library(
         target.dispose()
 
 
+def test_json_import_reconciles_a_legacy_multiple_choice_payload(
+    tmp_path: Path,
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = content.list_decks(user)[0]  # type: ignore[arg-type]
+    content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="multiple_choice",
+            deck_id=deck.id,
+            fields={
+                "front": "Pick one",
+                "choice_1": "A",
+                "choice_2": "B",
+                "correct": "a",
+            },
+        ),
+    )
+    payload = transfer.export_json(user)  # type: ignore[arg-type]
+    for item in payload["notes"]:
+        if item["note_type"] == "multiple_choice":
+            item["fields"] = {"prompt": "Pick one"}
+
+    target = _fresh_context(tmp_path, "legacy-mc.sqlite")
+    try:
+        target_user = target.local_profile_id()
+        target.content_service.ensure_defaults(target_user)
+        target.transfer_service.import_json(target_user, payload)
+        imported = next(
+            note
+            for note in target.content_service.list_notes(target_user).items
+            if note.note.note_type_key == "multiple_choice"
+        )
+        assert imported.note.fields["front"] == "Pick one"
+        assert imported.note.fields["choice_1"] == "A"
+        assert imported.note.fields["choice_2"] == "B"
+        assert imported.note.fields["correct"] == "a"
+        assert [option.text for option in imported.options] == ["A", "B"]
+    finally:
+        target.dispose()
+
+
 def test_json_import_rejections(
     tmp_path: Path,
     content: ContentService,
@@ -308,17 +352,59 @@ def test_csv_export_and_import(
     mc_report = transfer.import_csv(
         user,  # type: ignore[arg-type]
         CsvImportCommand(
-            content="Prompt,A,B\nPick one,yes,no\n",
+            content="Front,Choice1,Choice2,Correct\nPick one,a. yes,b. no,(a)\n",
             note_type="multiple_choice",
             deck_id=deck.id,
-            field_mapping={"prompt": "Prompt"},
-            option_columns=(
-                CsvOptionColumn(header="A", is_correct=True),
-                CsvOptionColumn(header="B", is_correct=False),
-            ),
+            field_mapping={
+                "front": "Front",
+                "choice_1": "Choice1",
+                "choice_2": "Choice2",
+                "correct": "Correct",
+            },
         ),
     )
     assert mc_report.imported == 1
+    mc_export = transfer.export_csv(user, deck_id=deck.id)  # type: ignore[arg-type]
+    mc_row = next(
+        line for line in mc_export.splitlines() if "Pick one" in line
+    )
+    assert "a. yes" in mc_row
+    assert "b. no" in mc_row
+    assert "(a)" in mc_row
+
+    bad_prefix = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        CsvImportCommand(
+            content="Front,Choice1,Choice2,Correct\nPick one,c. yes,b. no,(a)\n",
+            note_type="multiple_choice",
+            deck_id=deck.id,
+            field_mapping={
+                "front": "Front",
+                "choice_1": "Choice1",
+                "choice_2": "Choice2",
+                "correct": "Correct",
+            },
+        ),
+    )
+    assert bad_prefix.imported == 0
+    assert "letter 'a'" in bad_prefix.errors[0].message
+
+    two_correct = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        CsvImportCommand(
+            content="Front,Choice1,Choice2,Correct\nPick one,a. yes,b. no,(a)(b)\n",
+            note_type="multiple_choice",
+            deck_id=deck.id,
+            field_mapping={
+                "front": "Front",
+                "choice_1": "Choice1",
+                "choice_2": "Choice2",
+                "correct": "Correct",
+            },
+        ),
+    )
+    assert two_correct.imported == 0
+    assert "exactly one" in two_correct.errors[0].message
 
 
 def test_transfer_api_export_and_csv_import(

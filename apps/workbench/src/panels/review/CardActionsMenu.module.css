@@ -33,7 +33,7 @@
   bottom: calc(100% + 6px);
   display: flex;
   flex-direction: column;
-  width: 232px;
+  width: 272px;
   /* The menu opens upward from the card's bottom bar, so it must stay inside
      the card on a 720px-tall window; the rest of the list scrolls. */
   max-height: min(70vh, 420px);
@@ -118,13 +118,39 @@
   background: var(--border);
 }
 
-.flagGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.flagRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.flagSwatches {
+  display: flex;
+  align-items: center;
   gap: 2px;
-  padding: 2px 4px 6px 12px;
-  border-left: 1px solid var(--border);
-  margin-left: 8px;
+}
+
+.flagSwatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+}
+
+.flagSwatch:hover,
+.flagSwatch:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
 }
 
 .optionGrid {
@@ -166,8 +192,8 @@
 }
 
 .flagDot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   flex: 0 0 auto;
 }
@@ -178,7 +204,6 @@
 .flag4 { background: var(--flag-4); }
 .flag5 { background: var(--flag-5); }
 .flag6 { background: var(--flag-6); }
-.flag7 { background: var(--flag-7); }
 
 .flagCurrent {
   box-shadow: 0 0 0 2px var(--focus);

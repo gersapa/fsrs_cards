@@ -1,0 +1,115 @@
+"""Read-only review-log access for the graphics statistics report."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Sequence
+from uuid import UUID
+
+from fsrs_core.kernel.ids import UserId
+from sqlalchemy import and_, select
+from sqlalchemy.engine import RowMapping
+from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.infrastructure.content.models import card_definitions, notes
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.modules.statistics.models import ReviewLogRecord
+
+_CHUNK_SIZE = 500
+
+
+class SqlStatisticsRepository:
+    """Load the review-log slice the report needs.
+
+    The caller passes the active card ids selected by deck and search so logs for
+    deleted cards never enter the report. When the scope is the whole collection,
+    a join keeps the same guarantee without a large ``IN`` list.
+    """
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def list_review_logs(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID] | None = None,
+    ) -> Sequence[ReviewLogRecord]:
+        if card_ids is not None and not card_ids:
+            return ()
+        statement = select(
+            review_logs.c.card_id,
+            review_logs.c.rating,
+            review_logs.c.review_time,
+            review_logs.c.study_day,
+            review_logs.c.utc_offset_minutes,
+            review_logs.c.state_before,
+            review_logs.c.elapsed_study_days,
+            review_logs.c.duration_ms,
+        ).where(review_logs.c.user_id == user_id)
+        if card_ids is None:
+            statement = (
+                statement.select_from(
+                    review_logs.join(
+                        cards,
+                        and_(
+                            cards.c.user_id == review_logs.c.user_id,
+                            cards.c.card_id == review_logs.c.card_id,
+                        ),
+                    )
+                    .join(
+                        card_definitions,
+                        and_(
+                            card_definitions.c.user_id == cards.c.user_id,
+                            card_definitions.c.fsrs_card_id == cards.c.card_id,
+                        ),
+                    )
+                    .join(
+                        notes,
+                        and_(
+                            notes.c.user_id == card_definitions.c.user_id,
+                            notes.c.note_id == card_definitions.c.note_id,
+                        ),
+                    )
+                )
+                .where(
+                    card_definitions.c.deleted_at.is_(None),
+                    notes.c.deleted_at.is_(None),
+                )
+                .order_by(review_logs.c.review_time, review_logs.c.log_id)
+            )
+            with self._session_factory() as session:
+                return tuple(
+                    _record(row)
+                    for row in session.execute(statement).mappings()
+                )
+
+        records: list[ReviewLogRecord] = []
+        identifiers = tuple(card_ids)
+        with self._session_factory() as session:
+            for offset in range(0, len(identifiers), _CHUNK_SIZE):
+                chunk = identifiers[offset : offset + _CHUNK_SIZE]
+                rows = session.execute(
+                    statement.where(review_logs.c.card_id.in_(chunk)).order_by(
+                        review_logs.c.review_time,
+                        review_logs.c.log_id,
+                    )
+                ).mappings()
+                records.extend(_record(row) for row in rows)
+        records.sort(key=lambda record: (record.review_time, record.card_id))
+        return tuple(records)
+
+
+def _record(row: RowMapping) -> ReviewLogRecord:
+    duration = row["duration_ms"]
+    return ReviewLogRecord(
+        card_id=row["card_id"],
+        rating=int(row["rating"]),
+        review_time=row["review_time"],
+        study_day=row["study_day"],
+        utc_offset_minutes=int(row["utc_offset_minutes"]),
+        state_before=int(row["state_before"]),
+        elapsed_study_days=int(row["elapsed_study_days"]),
+        duration_ms=None if duration is None else int(duration),
+    )
+
+
+__all__ = ["SqlStatisticsRepository"]

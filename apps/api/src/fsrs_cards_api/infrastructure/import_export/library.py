@@ -16,7 +16,7 @@ from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.ids import CardId, PresetId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,7 @@ from fsrs_cards_api.infrastructure.content.models import (
     note_options,
     note_tags,
     note_type_fields,
+    note_type_prefs,
     note_types,
     notes,
     priority_labels,
@@ -328,6 +329,7 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
         "latex_footer": note_type.latex_footer,
         "latex_svg": note_type.latex_svg,
         "sort_field_ordinal": note_type.sort_field_ordinal,
+        "allows_multiple_correct": note_type.allows_multiple_correct,
         "fields": [
             {
                 "name": field.name,
@@ -376,6 +378,9 @@ def _insert_imported_note_type(
             latex_footer=data.get("latex_footer"),
             latex_svg=bool(data.get("latex_svg", False)),
             sort_field_ordinal=int(data.get("sort_field_ordinal", 0)),
+            allows_multiple_correct=bool(
+                data.get("allows_multiple_correct", False)
+            ),
             created_at=now,
             updated_at=now,
         )
@@ -749,6 +754,48 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
         _insert_imported_note_type(session, user_id, data)
         note_type_keys.add(key)
 
+    # A built-in's multi-answer choice is a per-user preference; carry it over
+    # from the payload when the exported profile had enabled it.
+    prefs_now = datetime.now(UTC)
+    for data in payload.get("note_types", []):
+        if not data.get("allows_multiple_correct"):
+            continue
+        row = session.execute(
+            select(note_types.c.note_type_id, note_types.c.user_id).where(
+                note_types.c.key == data["key"]
+            )
+        ).first()
+        if row is None or row[1] is not None:
+            continue
+        existing_pref = session.execute(
+            select(note_type_prefs.c.user_id).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == row[0],
+            )
+        ).first()
+        if existing_pref is None:
+            session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=row[0],
+                    allows_multiple_correct=True,
+                    hidden=False,
+                    updated_at=prefs_now,
+                )
+            )
+        else:
+            session.execute(
+                update(note_type_prefs)
+                .where(
+                    note_type_prefs.c.user_id == user_id,
+                    note_type_prefs.c.note_type_id == row[0],
+                )
+                .values(
+                    allows_multiple_correct=True,
+                    updated_at=prefs_now,
+                )
+            )
+
     try:
         for data in payload.get("presets", []):
             preset = _preset_from_dict(data)
@@ -797,6 +844,10 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                 )
             )
 
+        options_by_note: dict[UUID, list[Mapping[str, Any]]] = {}
+        for option in payload.get("note_options", []):
+            options_by_note.setdefault(_uuid(option["note_id"]), []).append(option)
+
         for data in payload.get("notes", []):
             if data["note_type"] not in note_type_keys:
                 raise ImportValidationError(
@@ -807,6 +858,28 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     note_types.c.key == data["note_type"]
                 )
             ).scalar_one()
+            fields = dict(data.get("fields", {}))
+            if (
+                data["note_type"] == "multiple_choice"
+                and "prompt" in fields
+                and "front" not in fields
+            ):
+                # Reconcile an export written before choices became fields.
+                fields["front"] = fields.pop("prompt")
+                letters: list[str] = []
+                for option in sorted(
+                    options_by_note.get(_uuid(data["note_id"]), []),
+                    key=lambda item: int(item["position"]),
+                ):
+                    position = int(option["position"])
+                    if not 0 <= position <= 7:
+                        continue
+                    fields.setdefault(
+                        f"choice_{position + 1}", str(option["text"])
+                    )
+                    if option.get("is_correct"):
+                        letters.append(chr(ord("a") + position))
+                fields.setdefault("correct", ",".join(sorted(set(letters))))
             session.execute(
                 insert(notes).values(
                     note_id=_uuid(data["note_id"]),
@@ -815,7 +888,7 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     deck_id=_uuid(data["deck_id"]),
                     fields={
                         "schema_version": 1,
-                        "values": dict(data.get("fields", {})),
+                        "values": fields,
                     },
                     deleted_at=_parse_instant(data.get("deleted_at")),
                     created_at=_parse_instant(data["created_at"]),

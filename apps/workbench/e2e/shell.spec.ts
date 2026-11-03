@@ -10,25 +10,17 @@ test("the workbench shell loads and reaches the API", async ({ page }) => {
   await expect(page.getByText("API connected")).toBeVisible();
 });
 
-test("the empty review pane centres Start a session on its bottom bar", async ({
+test("the review stream opens without a Start a session button", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
   const review = page.getByTestId("review-panel");
-  const start = review.getByRole("button", { name: "Start a session" });
-  await expect(start).toBeVisible();
-
-  const panelBox = await review.boundingBox();
-  const buttonBox = await start.boundingBox();
-  expect(panelBox).not.toBeNull();
-  expect(buttonBox).not.toBeNull();
-  const panelCenter = panelBox!.x + panelBox!.width / 2;
-  const buttonCenter = buttonBox!.x + buttonBox!.width / 2;
-  expect(Math.abs(panelCenter - buttonCenter)).toBeLessThan(2);
-  const gapToBottom =
-    panelBox!.y + panelBox!.height - (buttonBox!.y + buttonBox!.height);
-  expect(gapToBottom).toBeLessThan(60);
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-scope")).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Start a session" }),
+  ).toHaveCount(0);
 });
 
 test("the assistant renders markdown replies", async ({ page }) => {  await page.route("https://api.anthropic.com/**", async (route) => {
@@ -301,6 +293,184 @@ test("assistant text size scales only the chat and persists", async ({
   expect(parseFloat(persisted)).toBeCloseTo(15.6, 1);
 });
 
+test("the assistant searches the web through DeepSeek V4 Pro", async ({
+  page,
+}) => {
+  const bodies: Array<{
+    model?: string;
+    tools?: Array<{ type?: string }>;
+  }> = [];
+  await page.route("https://api.deepseek.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    bodies.push(
+      JSON.parse(route.request().postData() ?? "{}") as (typeof bodies)[number],
+    );
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          { type: "web_search_call", status: "completed" },
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: "I searched the web and found the FSRS paper.",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.addInitScript(() => {
+    localStorage.setItem("fsrs-cards.assistant.provider.v1", "deepseek");
+    localStorage.setItem(
+      "fsrs-cards.assistant.api-key.deepseek.v1",
+      "sk-deepseek-test",
+    );
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  const model = secondary.getByLabel("Model");
+  await expect(model).toHaveValue("deepseek-v4-pro");
+
+  await model.selectOption("deepseek-flash");
+  await expect(
+    secondary.getByText("V4.1 Flash ignores web search.", { exact: false }),
+  ).toBeVisible();
+  await model.selectOption("deepseek-v4-pro");
+
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill("Find the FSRS paper on the web");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  await expect(
+    secondary.getByLabel("Assistant conversation"),
+  ).toContainText("I searched the web and found the FSRS paper.");
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]?.model).toBe("deepseek-v4-pro");
+  expect(bodies[0]?.tools).toContainEqual({ type: "web_search" });
+});
+
+test("the assistant reads the library through a tool call", async ({ page }) => {
+  let calls = 0;
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+    };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: cors });
+      return;
+    }
+    calls += 1;
+    const content =
+      calls === 1
+        ? [
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "search_cards",
+              input: { query: "mitosis" },
+            },
+          ]
+        : [{ type: "text", text: "You have no mitosis cards." }];
+    await route.fulfill({
+      status: 200,
+      headers: { ...cors, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: `msg_test_${calls}`,
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content,
+        stop_reason: calls === 1 ? "tool_use" : "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary.getByRole("button", { name: "Add API key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assistant settings" });
+  await dialog.getByRole("button", { name: "Allow access…" }).click();
+  await dialog.getByRole("button", { name: "Allow", exact: true }).click();
+  await dialog.getByLabel("API key").fill("sk-ant-test-1234");
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await secondary
+    .getByRole("textbox", { name: "Message the assistant" })
+    .fill("Do I have mitosis cards?");
+  await secondary.getByRole("button", { name: "Send message" }).click();
+
+  const conversation = secondary.getByLabel("Assistant conversation");
+  await expect(
+    conversation.getByText("You have no mitosis cards."),
+  ).toBeVisible();
+  const receipts = conversation.getByText("Library lookups (1)");
+  await expect(receipts).toBeVisible();
+  await receipts.click();
+  await expect(conversation.getByText(/Searched cards for/)).toBeVisible();
+  expect(calls).toBe(2);
+});
+
+test("assistant library access is consented per provider and persists", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle secondary sidebar" }).click();
+  const secondary = page.getByTestId("secondary-sidebar");
+  await secondary.getByRole("button", { name: "Add API key" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assistant settings" });
+
+  await expect(
+    dialog.getByRole("button", { name: "Allow access…" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Allow access…" }).click();
+  await expect(
+    dialog.getByText(/Allow the assistant to send your note and card content/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Revoke access" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await secondary.getByRole("button", { name: "Add API key" }).click();
+  const reopened = page.getByRole("dialog", { name: "Assistant settings" });
+  await expect(
+    reopened.getByRole("button", { name: "Revoke access" }),
+  ).toBeVisible();
+  await reopened.getByLabel("Provider").selectOption("openai");
+  await expect(
+    reopened.getByRole("button", { name: "Allow access…" }),
+  ).toBeVisible();
+  await reopened.getByLabel("Provider").selectOption("anthropic");
+  await expect(
+    reopened.getByRole("button", { name: "Revoke access" }),
+  ).toBeVisible();
+  await reopened.getByRole("button", { name: "Cancel" }).click();
+});
+
 test("panes replace each other, split, and reset without tabs", async ({
   page,
 }) => {
@@ -308,10 +478,7 @@ test("panes replace each other, split, and reset without tabs", async ({
   await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
 
   // Opening a panel replaces the central pane; no tab strip appears.
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Library" })
-    .click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toHaveCount(1);
   await expect(page.getByTestId("welcome-panel")).toHaveCount(0);
   await expect(page.locator(".dv-tab:visible")).toHaveCount(0);
@@ -340,7 +507,7 @@ test("panes replace each other, split, and reset without tabs", async ({
 
   await page
     .getByTestId("activity-bar")
-    .getByRole("button", { name: "Statistics" })
+    .getByRole("button", { name: "Statistics", exact: true })
     .click();
   await expect(page.getByTestId("statistics-panel")).toHaveCount(1);
   await expect(page.getByTestId("notes-panel")).toHaveCount(2);
@@ -367,7 +534,7 @@ test("a pane detaches into its own window", async ({ page }) => {
   await page.goto("/");
   await page
     .getByTestId("activity-bar")
-    .getByRole("button", { name: "Statistics" })
+    .getByRole("button", { name: "Statistics", exact: true })
     .click();
   await expect(page.getByTestId("statistics-panel")).toBeVisible();
 
@@ -388,9 +555,13 @@ test("the activity bar opens, switches, and closes the primary sidebar", async (
   const sidebar = page.getByTestId("contextual-sidebar");
 
   await expect(sidebar).toBeVisible();
-  await activityBar.getByRole("button", { name: "Library" }).click();
+  await activityBar
+    .getByRole("button", { name: "Statistics", exact: true })
+    .click();
   await expect(sidebar).toBeVisible();
-  await expect(sidebar.getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(
+    sidebar.getByRole("heading", { name: "Statistics", exact: true }),
+  ).toBeVisible();
   await expect(activityBar.locator('[aria-current="page"]')).toHaveCount(1);
 
   await activityBar.getByRole("button", { name: "Planner" }).click();
@@ -413,6 +584,23 @@ test("the activity bar opens, switches, and closes the primary sidebar", async (
   await expect(
     activityBar.getByRole("button", { name: "Planner" }),
   ).toHaveAttribute("aria-current", "page");
+
+  // The Note Editor shortcut is current while the Notes pane is the active one.
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+  await expect(page.getByTestId("notes-shortcut")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  await activityBar
+    .getByRole("button", { name: "Statistics", exact: true })
+    .click();
+  await expect(page.getByTestId("statistics-panel")).toBeVisible();
+  await expect(page.getByTestId("notes-shortcut")).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("the primary sidebar can be resized and remembers the width", async ({
@@ -574,13 +762,80 @@ test("hovering a deck row marks its first-level deck too", async ({
   expect(await background(childRow)).toBe(resting);
 });
 
+test("deck expansion survives activity changes and reloads", async ({
+  page,
+  request,
+}) => {
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = decks[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+  const suffix = Date.now();
+  const parentName = `Expansion parent ${suffix}`;
+  const childName = `Expansion child ${suffix}`;
+  const parent = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: parentName, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string };
+  await request.post(`${API}/v1/decks`, {
+    data: { name: childName, preset_id: presetId, parent_id: parent.deck_id },
+  });
+
+  await page.goto("/");
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const decksButton = page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" });
+  const openDecks = async () => {
+    await decksButton.click();
+    if (!(await sidebar.isVisible())) {
+      await decksButton.click();
+    }
+    await expect(sidebar).toBeVisible();
+  };
+
+  await openDecks();
+  await sidebar
+    .getByRole("button", { name: `Expand ${parentName}` })
+    .click();
+  await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+
+  // Switching activity and back keeps the subdeck open.
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Browse" }).click();
+  await openDecks();
+  await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+
+  // Collapsing is remembered too.
+  await sidebar
+    .getByRole("button", { name: `Collapse ${parentName}` })
+    .click();
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Browse" }).click();
+  await openDecks();
+  await expect(sidebar.getByText(childName, { exact: true })).toHaveCount(0);
+
+  // The open state also survives a full reload.
+  await sidebar
+    .getByRole("button", { name: `Expand ${parentName}` })
+    .click();
+  await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+  await page.reload();
+  await openDecks();
+  await expect(
+    page
+      .getByTestId("contextual-sidebar")
+      .getByText(childName, { exact: true }),
+  ).toBeVisible();
+});
+
 test("the new deck input creates a subdeck path", async ({ page }) => {
   const suffix = Date.now();
   const root = `Path ${suffix}`;
   const fullPath = `${root}::Step1::Cardiology`;
 
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
   await notes.getByRole("button", { name: "New deck" }).click();
@@ -656,6 +911,213 @@ test("decks can be dragged into and out of another deck", async ({
     sidebar.getByRole("button", { name: parentName, exact: true }),
   ).toBeVisible();
   await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
+});
+
+test("shift-click selects a deck range and drag moves the block", async ({
+  page,
+  request,
+}) => {
+  const deckListResponse = await request.get(`${API}/v1/decks`);
+  expect(deckListResponse.ok()).toBeTruthy();
+  const deckList = (await deckListResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const parent = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: `Block parent ${suffix}`, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string; name: string };
+  const names = [
+    `Block A ${suffix}`,
+    `Block B ${suffix}`,
+    `Block C ${suffix}`,
+  ];
+  const created: Array<{ deck_id: string; name: string }> = [];
+  for (const name of names) {
+    created.push(
+      (await (
+        await request.post(`${API}/v1/decks`, {
+          data: { name, preset_id: presetId },
+        })
+      ).json()) as { deck_id: string; name: string },
+    );
+  }
+  const [a, b, c] = created as [
+    { deck_id: string; name: string },
+    { deck_id: string; name: string },
+    { deck_id: string; name: string },
+  ];
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+
+  await sidebar.getByRole("button", { name: a.name, exact: true }).click();
+  await sidebar
+    .getByRole("button", { name: c.name, exact: true })
+    .click({ modifiers: ["Shift"] });
+
+  for (const deck of created) {
+    await expect(
+      sidebar.locator(`[data-deck-row="${deck.deck_id}"]`),
+    ).toHaveAttribute("data-selected", "true");
+  }
+
+  await sidebar
+    .locator(`[data-deck-row="${a.deck_id}"]`)
+    .dragTo(sidebar.locator(`[data-deck-row="${parent.deck_id}"]`));
+
+  await expect
+    .poll(async () => {
+      const list = (await (
+        await request.get(`${API}/v1/decks`)
+      ).json()) as Array<{ deck_id: string; parent_id: string | null }>;
+      const byId = new Map(list.map((deck) => [deck.deck_id, deck]));
+      return created.map((deck) => byId.get(deck.deck_id)?.parent_id);
+    })
+    .toEqual([parent.deck_id, parent.deck_id, parent.deck_id]);
+
+  // The moved block is expanded under the target deck and stays visible.
+  const childRows = sidebar.locator(
+    `[data-deck-row="${a.deck_id}"], [data-deck-row="${b.deck_id}"], [data-deck-row="${c.deck_id}"]`,
+  );
+  await expect(childRows).toHaveCount(3);
+  await expect
+    .poll(async () =>
+      childRows.evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("data-deck-depth")),
+      ),
+    )
+    .toEqual(["1", "1", "1"]);
+});
+
+test("modifier clicks only multi-select inside organize mode", async ({
+  page,
+  request,
+}) => {
+  const deckList = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+  const suffix = Date.now();
+  const first = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: `Select A ${suffix}`, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string; name: string };
+  const second = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: `Select B ${suffix}`, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string; name: string };
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const firstRow = sidebar.locator(`[data-deck-row="${first.deck_id}"]`);
+  const secondRow = sidebar.locator(`[data-deck-row="${second.deck_id}"]`);
+
+  // OFF: modifier clicks scope the Overview and never build a selection.
+  await expect(firstRow).not.toHaveAttribute("draggable", "true");
+  await sidebar
+    .getByRole("button", { name: first.name, exact: true })
+    .click({ modifiers: ["Shift"] });
+  await sidebar
+    .getByRole("button", { name: second.name, exact: true })
+    .click({ modifiers: ["Shift"] });
+  await expect(firstRow).not.toHaveAttribute("data-selected", "true");
+  await expect(secondRow).toHaveAttribute("data-selected", "true");
+  const overviewHeading = page
+    .getByTestId("overview-summary")
+    .getByRole("heading", { name: second.name });
+  await expect(overviewHeading).toBeVisible();
+
+  // Entering organize clears the prior highlight but keeps the Overview scope.
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+  await expect(secondRow).not.toHaveAttribute("data-selected", "true");
+  await expect(overviewHeading).toBeVisible();
+  await expect(firstRow).toHaveAttribute("draggable", "true");
+
+  // Shift builds a range and Ctrl toggles one row without changing Overview.
+  await sidebar
+    .getByRole("button", { name: first.name, exact: true })
+    .click({ modifiers: ["Shift"] });
+  await expect(firstRow).toHaveAttribute("data-selected", "true");
+  await expect(secondRow).not.toHaveAttribute("data-selected", "true");
+  await sidebar
+    .getByRole("button", { name: second.name, exact: true })
+    .click({ modifiers: ["Shift"] });
+  await expect(firstRow).toHaveAttribute("data-selected", "true");
+  await expect(secondRow).toHaveAttribute("data-selected", "true");
+  await sidebar
+    .getByRole("button", { name: first.name, exact: true })
+    .click({ modifiers: ["Control"] });
+  await expect(firstRow).not.toHaveAttribute("data-selected", "true");
+  await expect(secondRow).toHaveAttribute("data-selected", "true");
+  await expect(overviewHeading).toBeVisible();
+});
+
+test("organize mode drag and undo restore a deck", async ({
+  page,
+  request,
+}) => {
+  const deckList = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+  const suffix = Date.now();
+  const parentName = `Grab parent ${suffix}`;
+  const childName = `Grab child ${suffix}`;
+  const parent = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: parentName, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string };
+  const child = (await (
+    await request.post(`${API}/v1/decks`, {
+      data: { name: childName, preset_id: presetId },
+    })
+  ).json()) as { deck_id: string };
+
+  await page.goto("/");
+  await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await page.getByRole("button", { name: "Deck options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+  await expect(page.getByTestId("deck-root-drop")).toBeVisible();
+  await expect(sidebar.getByTestId("deck-undo")).toBeDisabled();
+  await sidebar.getByRole("button", { name: childName, exact: true }).click();
+  await expect(
+    sidebar.locator(`[data-deck-row="${child.deck_id}"]`),
+  ).toHaveAttribute("data-selected", "true");
+
+  await sidebar
+    .locator(`[data-deck-row="${child.deck_id}"]`)
+    .dragTo(sidebar.locator(`[data-deck-row="${parent.deck_id}"]`));
+
+  const parentOf = async () => {
+    const list = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+      deck_id: string;
+      parent_id: string | null;
+    }>;
+    return list.find((deck) => deck.deck_id === child.deck_id)?.parent_id;
+  };
+  await expect.poll(parentOf).toBe(parent.deck_id);
+
+  const undo = sidebar.getByTestId("deck-undo");
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect.poll(parentOf).toBeNull();
+  await expect(undo).toBeDisabled();
 });
 
 test("decks can be reordered between siblings in organize mode", async ({
@@ -782,11 +1244,11 @@ test("the header toggles both sidebars and the secondary sidebar resizes", async
 test("a basic note can be authored and deleted from the library", async ({ page }) => {
   const front = `Playwright question ${Date.now()}`;
   await page.goto("/");
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
 
-  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByRole("button", { name: "New", exact: true }).first().click();
   await notesPanel.getByLabel("Note deck").selectOption({ label: "Default" });
   await notesPanel.getByRole("textbox", { name: /front/i }).fill(front);
   await notesPanel.getByRole("textbox", { name: /back/i }).fill("Playwright answer");
@@ -804,11 +1266,11 @@ test("a basic note can be authored and deleted from the library", async ({ page 
 test("creating a note requires an explicit deck", async ({ page }) => {
   const front = `Explicit deck note ${Date.now()}`;
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
 
-  await notes.getByRole("button", { name: "New note" }).first().click();
+  await notes.getByRole("button", { name: "New", exact: true }).first().click();
   const create = notes.getByRole("button", { name: "Save" });
   await expect(notes.getByLabel("Note deck")).toHaveValue("");
   await expect(create).toBeDisabled();
@@ -957,7 +1419,7 @@ test("the decks header menu creates a deck path", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("double-clicking a deck opens its summary and Study Now reviews it", async ({
+test("clicking a deck scopes the overview and Study Now reviews it", async ({
   page,
   request,
 }) => {
@@ -989,14 +1451,15 @@ test("double-clicking a deck opens its summary and Study Now reviews it", async 
   await page.goto("/");
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
-  await sidebar.getByRole("button", { name: deckName, exact: true }).dblclick();
+  await sidebar.getByRole("button", { name: deckName, exact: true }).click();
 
-  const summary = page.getByTestId("deck-summary-panel");
-  await expect(summary).toBeVisible();
+  const panel = page.getByTestId("overview-panel");
+  await expect(panel).toBeVisible();
+  const summary = page.getByTestId("overview-summary");
   await expect(summary.getByRole("heading", { name: deckName })).toBeVisible();
   await expect(summary.getByText("Total:", { exact: true })).toBeVisible();
   await expect(summary.getByText("Unseen:", { exact: true })).toBeVisible();
-  const studyNow = summary.getByRole("button", { name: "Study Now" });
+  const studyNow = panel.getByRole("button", { name: "Study Now" });
   await expect(studyNow).toBeEnabled();
   await studyNow.click();
 
@@ -1017,7 +1480,7 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   const question = `E2E question ${suffix}`;
 
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
 
@@ -1027,7 +1490,7 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   await notesNewDeck.getByRole("button", { name: "Add deck" }).click();
   await expect(notesPanel.getByLabel("Note deck")).toContainText(deckName);
 
-  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByRole("button", { name: "New", exact: true }).first().click();
   await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
   await notesPanel.getByRole("textbox", { name: /front/i }).fill(question);
   await notesPanel.getByRole("textbox", { name: /back/i }).fill("Session answer");
@@ -1038,7 +1501,10 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
   await expect(page.getByTestId("review-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Start a session" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Start a session" })
+    .click();
   await expect(page.getByTestId("browser-panel")).toBeVisible();
 
   const browserPanel = page.getByTestId("browser-panel");
@@ -1064,7 +1530,10 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(page.getByText("Session answer")).toBeVisible();
   await page.getByRole("button", { name: /Good/ }).click();
-  await expect(page.getByText(/ended with/)).toBeVisible();
+  await expect(
+    reviewPanel.getByRole("button", { name: "End session" }),
+  ).toHaveCount(0);
+  await expect(page.getByText(question)).toHaveCount(0);
 });
 
 test("a multiple-choice card is shuffled, answered, and rated", async ({ page }) => {
@@ -1073,7 +1542,7 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   const prompt = `MC prompt ${suffix}`;
 
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   const notesPanel = page.getByTestId("notes-panel");
 
@@ -1083,22 +1552,26 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   await notesNewDeck.getByRole("button", { name: "Add deck" }).click();
   await expect(notesPanel.getByLabel("Note deck")).toContainText(deckName);
 
-  await notesPanel.getByRole("button", { name: "New note" }).first().click();
+  await notesPanel.getByRole("button", { name: "New", exact: true }).first().click();
   await notesPanel.getByRole("button", { name: "Note type" }).click();
   const typePicker = notesPanel.getByRole("dialog", { name: "Choose Note Type" });
   await typePicker.getByRole("option", { name: /^Multiple Choice/ }).click();
   await typePicker.getByRole("button", { name: "Choose", exact: true }).click();
   await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
-  await notesPanel.getByRole("textbox", { name: /prompt/i }).fill(prompt);
-  await notesPanel.getByLabel("Option 1").fill("Correct answer");
-  await notesPanel.getByLabel("Option 2").fill("Wrong answer");
+  await notesPanel.getByRole("textbox", { name: "front" }).fill(prompt);
+  await notesPanel.getByRole("textbox", { name: "Choice A" }).fill("Correct answer");
+  await notesPanel.getByRole("textbox", { name: "Choice B" }).fill("Wrong answer");
+  await notesPanel.getByLabel("Mark choice A correct").check();
   await notesPanel.getByRole("button", { name: "Save" }).click();
   await expect(
     notesPanel.getByRole("complementary", { name: "Note preview" }).getByText(prompt),
   ).toBeVisible();
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Start a session" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Start a session" })
+    .click();
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
@@ -1107,10 +1580,13 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   const reviewPanel = page.getByTestId("review-panel");
   await expect(reviewPanel).toBeVisible();
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
-  await reviewPanel.getByRole("button", { name: "Correct answer" }).click();
+  await reviewPanel.getByRole("button", { name: /Correct answer/ }).click();
   await expect(reviewPanel.getByText("Correct", { exact: true })).toBeVisible();
   await reviewPanel.getByRole("button", { name: /Good/ }).click();
-  await expect(reviewPanel.getByText(/ended with/)).toBeVisible();
+  await expect(
+    reviewPanel.getByRole("button", { name: "End session" }),
+  ).toHaveCount(0);
+  await expect(reviewPanel.getByText(prompt)).toHaveCount(0);
 });
 
 test("the settings panel edits real settings", async ({ page }) => {
@@ -1174,7 +1650,10 @@ test("a filtered session includes new cards and can be reviewed", async ({
 
   await page.goto("/");
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
-  await page.getByRole("button", { name: "Start a session" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Start a session" })
+    .click();
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Session mode").selectOption("filtered");
   await browserPanel.getByLabel("Include new cards").check();
@@ -1187,7 +1666,10 @@ test("a filtered session includes new cards and can be reviewed", async ({
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(reviewPanel.getByText("Filtered answer")).toBeVisible();
   await reviewPanel.getByRole("button", { name: /Good/ }).click();
-  await expect(reviewPanel.getByText(/ended with/)).toBeVisible();
+  await expect(
+    reviewPanel.getByRole("button", { name: "End session" }),
+  ).toHaveCount(0);
+  await expect(reviewPanel.getByText(prompt)).toHaveCount(0);
 });
 
 test("an exam plan is created, replanned, and resolved when stale", async ({

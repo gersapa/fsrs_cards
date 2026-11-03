@@ -1,0 +1,429 @@
+import type { OverviewStatsOut } from "@fsrs-cards/api-client";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
+
+import {
+  getOverviewDeck,
+  setOverviewDeck,
+  subscribeOverviewDeck,
+} from "../../shell/overviewScope";
+import { displayDeckPath } from "../../shell/deckPath";
+import { useServices } from "../../shell/PanelServicesContext";
+import type { PanelProps } from "../../shell/types";
+import { buildHeatmapWeeks } from "./heatmap";
+import styles from "./OverviewPanel.module.css";
+
+const COUNT_ITEMS = [
+  { key: "new", label: "New", className: styles.newValue },
+  { key: "learn", label: "Learn", className: styles.learnValue },
+  { key: "review", label: "Reviews", className: styles.reviewValue },
+  { key: "due", label: "Due", className: styles.dueValue },
+  { key: "total", label: "Total", className: styles.totalValue },
+] as const;
+
+function formatStudySeconds(totalSeconds: number): string {
+  if (totalSeconds < 60) {
+    return `${Math.round(totalSeconds)} seconds`;
+  }
+  return `${(totalSeconds / 60).toFixed(1)} minutes`;
+}
+
+function formatDuration(ms: number): string {
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  return `${(ms / 3600000).toFixed(2)} hrs`;
+}
+
+function plural(value: number, singular: string): string {
+  return `${value} ${value === 1 ? singular : `${singular}s`}`;
+}
+
+function percent(value: number, total: number): string {
+  if (total <= 0) {
+    return "0%";
+  }
+  return `${Math.round((value / total) * 100)}%`;
+}
+
+export function OverviewPanel({ instance }: PanelProps) {
+  const { client, events } = useServices();
+  const [report, setReport] = useState<OverviewStatsOut | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deckScope, setDeckScope] = useState<string | null>(() =>
+    getOverviewDeck(),
+  );
+
+  useEffect(() => {
+    return subscribeOverviewDeck(() => {
+      setDeckScope(getOverviewDeck());
+      setStatus("loading");
+    });
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      setReport(await client.getOverviewStats(deckScope));
+      setStatus("ready");
+      setError(null);
+    } catch (caught) {
+      setStatus("error");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not load the overview.",
+      );
+    }
+  }, [client, deckScope]);
+
+  useEffect(() => {
+    void load();
+    const offs = [
+      events.on("review.submitted", () => void load()),
+      events.on("session.ended", () => void load()),
+      events.on("cards.changed", () => void load()),
+      events.on("library.changed", () => void load()),
+      events.on("decks.changed", () => void load()),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [events, load]);
+
+  async function studyNow() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const active = await client.getActiveSession();
+      if (active) {
+        setActionError("End or pause the active session to study this deck.");
+        return;
+      }
+      events.emit("review.scopeRequested", {
+        deckId: deckScope,
+        label: deckScope && report ? displayDeckPath(report.title) : "All decks",
+      });
+    } catch (caught) {
+      setActionError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not open the deck review.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const weeks = useMemo(() => {
+    if (!report) {
+      return [];
+    }
+    return buildHeatmapWeeks(
+      report.heatmap.days,
+      report.today,
+      report.heatmap.max_count,
+    );
+  }, [report]);
+
+  if (status === "loading") {
+    return <p className={styles.hint}>Loading overview…</p>;
+  }
+  if (status === "error" || report === null) {
+    return (
+      <section className={styles.panel} data-testid="overview-panel">
+        <p className={styles.error}>{error ?? "Overview unavailable."}</p>
+        {deckScope ? (
+          <button
+            type="button"
+            className={styles.scopeButton}
+            onClick={() => setOverviewDeck(null)}
+          >
+            ← All Decks
+          </button>
+        ) : null}
+      </section>
+    );
+  }
+
+  const heatmap = report.heatmap;
+  const counts = report.counts;
+  const summarySections = [
+    {
+      key: "workload",
+      rows: [
+        { key: "new", label: "New", value: counts.new, className: styles.newValue },
+        {
+          key: "learning",
+          label: "Learning",
+          value: counts.learn,
+          className: styles.learnValue,
+        },
+        {
+          key: "review",
+          label: "Review",
+          value: counts.review,
+          className: styles.reviewValue,
+        },
+      ],
+    },
+    {
+      key: "maturity",
+      rows: [
+        {
+          key: "mature",
+          label: "Mature",
+          value: counts.mature,
+          className: styles.newValue,
+        },
+        {
+          key: "young",
+          label: "Young",
+          value: counts.young,
+          className: styles.newValue,
+        },
+      ],
+    },
+    {
+      key: "history",
+      rows: [
+        {
+          key: "learned",
+          label: "Learned",
+          value: counts.cards - counts.new,
+          className: styles.reviewValue,
+        },
+        {
+          key: "unseen",
+          label: "Unseen",
+          value: counts.new,
+          className: styles.learnValue,
+        },
+      ],
+    },
+  ];
+  const monthLabels = weeks
+    .map((week, index) => ({ index, label: week.monthLabel }))
+    .filter(
+      (entry): entry is { index: number; label: string } =>
+        entry.label !== null,
+    );
+  // 53 week columns of 11px plus 2px gaps, then the cards' padding and border.
+  const calendarWidth = weeks.length * 13 - 2;
+  const panelStyle = {
+    "--overview-width": `${calendarWidth + 38}px`,
+  } as CSSProperties;
+
+  return (
+    <section
+      className={styles.panel}
+      style={panelStyle}
+      data-testid="overview-panel"
+    >
+      <div className={styles.panelHeader}>
+        <div className={styles.headerLeft}>
+          <p className={styles.eyebrow}>{instance.title}</p>
+          {report.deck_id ? (
+            <button
+              type="button"
+              className={styles.scopeButton}
+              onClick={() => setOverviewDeck(null)}
+            >
+              ← All Decks
+            </button>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className={styles.studyButton}
+          onClick={() => void studyNow()}
+          disabled={busy || counts.total === 0}
+        >
+          {busy ? "Starting…" : "Study Now"}
+        </button>
+      </div>
+
+      <section
+        className={styles.summaryCard}
+        aria-label="Full deck summary"
+        data-testid="overview-summary"
+      >
+        <div className={styles.summaryBody}>
+          <h1 className={styles.summaryTitle}>
+            {displayDeckPath(report.title)}
+          </h1>
+          {summarySections.map((section) => (
+            <div key={section.key} className={styles.summarySection}>
+              {section.rows.map((row) => (
+                <div key={row.key} className={styles.summaryRow}>
+                  <span className={styles.summaryLabel}>{row.label}:</span>
+                  <strong className={`${styles.summaryValue} ${row.className}`}>
+                    {row.value}
+                  </strong>
+                  <span className={styles.summaryPercent}>
+                    {percent(row.value, counts.cards)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+          <div className={`${styles.summarySection} ${styles.summaryTotalSection}`}>
+            <div className={`${styles.summaryRow} ${styles.summaryTotalRow}`}>
+              <span className={styles.summaryLabel}>Total:</span>
+              <strong className={styles.summaryValue}>{counts.cards}</strong>
+              <span className={styles.summaryPercent}>
+                {percent(counts.cards, counts.cards)}
+              </span>
+            </div>
+          </div>
+          <div className={styles.summarySection}>
+            <div className={styles.summaryTiming}>
+              <span className={styles.summaryLabel}>Done in:</span>
+              <span className={styles.summaryValue}>
+                {report.done_in_days === null
+                  ? "—"
+                  : report.done_in_days === 0
+                    ? "Now"
+                    : plural(report.done_in_days, "day")}
+              </span>
+              <span className={styles.summaryLabel}>on:</span>
+              <span className={styles.summaryValue}>
+                {report.done_on ?? "—"}
+              </span>
+            </div>
+          </div>
+          {actionError ? (
+            <p className={styles.error} role="alert">
+              {actionError}
+            </p>
+          ) : null}
+        </div>
+      </section>
+
+      <section
+        className={styles.studyCard}
+        aria-label="Study statistics"
+        data-testid="overview-study-stats"
+      >
+        <p className={styles.studiedLine}>
+          Studied <strong>{report.studied_cards}</strong>{" "}
+          {report.studied_cards === 1 ? "card" : "cards"} in{" "}
+          <strong>{formatStudySeconds(report.studied_time_ms / 1000)}</strong>{" "}
+          today ({Math.round(report.seconds_per_card)}s/card)
+        </p>
+        <div className={styles.average}>
+          <span>Average:</span>
+          <strong>{report.cards_per_minute.toFixed(1)} cards/minute</strong>
+        </div>
+        <p className={styles.minutesMore}>
+          {plural(report.minutes_remaining, "minute")} more
+        </p>
+
+        <div className={styles.countsRow}>
+          {COUNT_ITEMS.map((item) => (
+            <span key={item.key} className={styles.countItem}>
+              <span className={styles.countLabel}>{item.label}:</span>{" "}
+              <strong className={item.className}>
+                {report.counts[item.key]}
+              </strong>
+            </span>
+          ))}
+        </div>
+
+        <div className={styles.timeRow}>
+          <div className={styles.timeItem}>
+            <span className={styles.timeLabel}>Total</span>
+            <strong className={styles.timeValue}>
+              {formatDuration(report.total_time_ms)}
+            </strong>
+          </div>
+          <div className={styles.timeItem}>
+            <span className={styles.timeLabel}>Past Week</span>
+            <strong className={styles.timeValue}>
+              {formatDuration(report.past_week_time_ms)}
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      <section
+        className={styles.heatmapCard}
+        aria-label="Review heatmap"
+        data-testid="overview-heatmap"
+      >
+        <div className={styles.heatmapHeader}>
+          <h2 className={styles.heatmapTitle}>Past 12 months</h2>
+          <span className={styles.heatmapTotal}>
+            {plural(heatmap.active_days, "active day")}
+          </span>
+        </div>
+        <div className={styles.heatmapScroll}>
+          <div
+            className={styles.monthRow}
+            style={{ width: weeks.length * 13 - 2 }}
+            aria-hidden="true"
+          >
+            {monthLabels.map((entry) => (
+              <span
+                key={entry.index}
+                className={styles.monthLabel}
+                style={{ left: entry.index * 13 }}
+              >
+                {entry.label}
+              </span>
+            ))}
+          </div>
+          <div className={styles.weeks}>
+            {weeks.map((week) => (
+              <div key={week.key} className={styles.week}>
+                {week.cells.map((cell, index) =>
+                  cell ? (
+                    <span
+                      key={cell.day}
+                      className={`${styles.cell} ${
+                        styles[`level${cell.level}`]
+                      }`}
+                      title={`${cell.day}: ${plural(cell.count, "review")}`}
+                      data-level={cell.level}
+                      data-day={cell.day}
+                    />
+                  ) : (
+                    <span key={`blank-${index}`} className={styles.blank} />
+                  ),
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <dl className={styles.heatmapSummary}>
+          <div className={styles.summaryItem}>
+            <dt>Daily average:</dt>
+            <dd>
+              {plural(heatmap.daily_average, "card")}
+            </dd>
+          </div>
+          <div className={styles.summaryItem}>
+            <dt>Days learned:</dt>
+            <dd>{heatmap.days_learned_percent}%</dd>
+          </div>
+          <div className={styles.summaryItem}>
+            <dt>Longest streak:</dt>
+            <dd>{plural(heatmap.longest_streak, "day")}</dd>
+          </div>
+          <div className={styles.summaryItem}>
+            <dt>Current streak:</dt>
+            <dd>{plural(heatmap.current_streak, "day")}</dd>
+          </div>
+        </dl>
+      </section>
+    </section>
+  );
+}

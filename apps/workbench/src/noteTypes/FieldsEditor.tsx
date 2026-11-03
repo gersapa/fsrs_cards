@@ -77,6 +77,9 @@ export function FieldsEditor({
   const [drafts, setDrafts] = useState<FieldDraft[]>(() => draftsFrom(noteType));
   const [index, setIndex] = useState(0);
   const [sortIndex, setSortIndex] = useState(() => sortIndexFrom(noteType));
+  const [multipleCorrect, setMultipleCorrect] = useState(
+    noteType.allows_multiple_correct,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<{
@@ -99,6 +102,7 @@ export function FieldsEditor({
   useEffect(() => {
     setDrafts(draftsFrom(noteType));
     setSortIndex(sortIndexFrom(noteType));
+    setMultipleCorrect(noteType.allows_multiple_correct);
     setIndex(0);
     setPrompt(null);
     setConfirmDelete(false);
@@ -268,23 +272,55 @@ export function FieldsEditor({
     const removed = noteType.fields
       .map((field) => field.name)
       .filter((name) => !kept.has(name));
+    const fieldsChanged =
+      drafts.length !== noteType.fields.length ||
+      sortIndex !== sortIndexFrom(noteType) ||
+      drafts.some((draft, position) => {
+        const original = noteType.fields[position];
+        if (!original) {
+          return true;
+        }
+        return (
+          draft.name.trim() !== original.name ||
+          (draft.description || "") !== (original.description ?? "") ||
+          (draft.fontName || "Segoe UI") !==
+            (original.font_name ?? "Segoe UI") ||
+          draft.fontSize !== (original.font_size ?? 13) ||
+          draft.htmlEditor !== original.html_editor ||
+          draft.rtl !== original.rtl ||
+          draft.collapsed !== original.collapsed ||
+          draft.excludeFromSearch !== original.exclude_from_search
+        );
+      });
+    const flagChanged = multipleCorrect !== noteType.allows_multiple_correct;
     setBusy(true);
     setError(null);
     try {
-      const updated = await client.updateNoteTypeFields(noteType.note_type_id, {
-        fields: drafts.map((draft) => ({
-          name: draft.name.trim(),
-          original_name: draft.originalName,
-          description: draft.description || null,
-          font_name: draft.fontName || null,
-          font_size: draft.fontSize,
-          html_editor: draft.htmlEditor,
-          rtl: draft.rtl,
-          collapsed: draft.collapsed,
-          exclude_from_search: draft.excludeFromSearch,
-        })),
-        sort_field_index: sortIndex,
-      });
+      let updated = noteType;
+      if (fieldsChanged) {
+        updated = await client.updateNoteTypeFields(noteType.note_type_id, {
+          fields: drafts.map((draft) => ({
+            name: draft.name.trim(),
+            original_name: draft.originalName,
+            description: draft.description || null,
+            font_name: draft.fontName || null,
+            font_size: draft.fontSize,
+            html_editor: draft.htmlEditor,
+            rtl: draft.rtl,
+            collapsed: draft.collapsed,
+            exclude_from_search: draft.excludeFromSearch,
+          })),
+          sort_field_index: sortIndex,
+        });
+      }
+      if (flagChanged) {
+        updated = await client.updateNoteTypeOptions(updated.note_type_id, {
+          latex_header: updated.latex_header,
+          latex_footer: updated.latex_footer,
+          latex_svg: updated.latex_svg,
+          allows_multiple_correct: multipleCorrect,
+        });
+      }
       setDrafts(draftsFrom(updated));
       setSortIndex(sortIndexFrom(updated));
       await onSaved(updated, { renamed, removed });
@@ -542,6 +578,28 @@ export function FieldsEditor({
                     <span>Exclude from unqualified searches (slower)</span>
                   </label>
                 </fieldset>
+                {noteType.kind === "multiple_choice" ? (
+                  <fieldset className={styles.optionSet}>
+                    <legend>Note type options</legend>
+                    <label className={styles.optionLine}>
+                      <input
+                        type="checkbox"
+                        checked={multipleCorrect}
+                        onChange={(event) =>
+                          setMultipleCorrect(event.target.checked)
+                        }
+                      />
+                      <span>
+                        Accepts multiple correct answers (Multiple Choice only)
+                      </span>
+                    </label>
+                    <p className={styles.note}>
+                      The single-answer default uses one radio group. A clone
+                      with this option enabled uses independent radio toggles so
+                      several choices can be marked.
+                    </p>
+                  </fieldset>
+                ) : null}
               </>
             ) : null}
           </div>

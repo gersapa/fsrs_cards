@@ -129,6 +129,7 @@ def import_csv(
                     options=options,
                     tags=tags,
                     priority=priority,
+                    strict_choices=True,
                 ),
             )
             imported += 1

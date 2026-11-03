@@ -143,12 +143,13 @@ def test_multiple_choice_api_flow(client: TestClient) -> None:
         json={
             "note_type": "multiple_choice",
             "deck_id": deck["deck_id"],
-            "fields": {"prompt": "Which is prime?"},
-            "options": [
-                {"text": "2", "is_correct": True},
-                {"text": "4", "is_correct": False},
-                {"text": "6", "is_correct": False},
-            ],
+            "fields": {
+                "front": "Which is prime?",
+                "choice_1": "2",
+                "choice_2": "4",
+                "choice_3": "6",
+                "correct": "a",
+            },
         },
     )
     assert created.status_code == 201, created.text
@@ -176,8 +177,7 @@ def test_validation_errors_use_the_envelope(client: TestClient) -> None:
         json={
             "note_type": "multiple_choice",
             "deck_id": deck["deck_id"],
-            "fields": {"prompt": "Only one?"},
-            "options": [{"text": "A", "is_correct": True}],
+            "fields": {"front": "Only one?", "choice_1": "A", "correct": "a"},
         },
     )
     assert bad_options.status_code == 422
@@ -372,6 +372,30 @@ def test_settings_carry_retention_choices(client: TestClient) -> None:
         json={
             "version": updated.json()["version"],
             "retention_options": [0.80, 0.80],
+        },
+    )
+    assert repeated.status_code == 422
+
+
+def test_settings_carry_review_rating_keys(client: TestClient) -> None:
+    settings = client.get("/v1/settings").json()
+    assert settings["rating_keys"] == {"1": "1", "2": "2", "3": "3", "4": "4"}
+
+    updated = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "rating_keys": {"1": "a", "2": "s", "3": "d", "4": "f"},
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["rating_keys"] == {"1": "a", "2": "s", "3": "d", "4": "f"}
+
+    repeated = client.patch(
+        "/v1/settings",
+        json={
+            "version": updated.json()["version"],
+            "rating_keys": {"1": "a", "2": "a", "3": "d", "4": "f"},
         },
     )
     assert repeated.status_code == 422

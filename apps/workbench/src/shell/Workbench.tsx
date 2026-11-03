@@ -36,6 +36,8 @@ import {
 } from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
+import { setOverviewDeck } from "./overviewScope";
+import { resetReviewScope, setReviewScope } from "./reviewScope";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
@@ -94,6 +96,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   review: PanelHost,
   history: PanelHost,
   statistics: PanelHost,
+  "graphics-statistics": PanelHost,
   settings: PanelHost,
   weighted: PanelHost,
   planner: PanelHost,
@@ -101,6 +104,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "deck-summary": PanelHost,
   "deck-options": PanelHost,
   "note-types": PanelHost,
+  overview: PanelHost,
 };
 
 export function Workbench({
@@ -396,6 +400,16 @@ export function Workbench({
         scheduleSave();
         return;
       }
+      if (action.activity === "decks") {
+        setOverviewDeck(null);
+      }
+      if (action.activity === "review") {
+        resetReviewScope();
+        services.events.emit("review.scopeRequested", {
+          deckId: null,
+          label: "All decks",
+        });
+      }
       setActivity(action.activity);
       setSidebarOpen(true);
       scheduleSave();
@@ -411,7 +425,14 @@ export function Workbench({
         }
       }
     },
-    [addPanel, focusPanel, scheduleSave, setActivity, setSidebarOpen],
+    [
+      addPanel,
+      focusPanel,
+      scheduleSave,
+      services.events,
+      setActivity,
+      setSidebarOpen,
+    ],
   );
 
   const beginSidebarResize = useCallback(
@@ -549,9 +570,31 @@ export function Workbench({
     }
   }, [addPanel, focusPanel]);
 
+  const requestReviewScope = useCallback(
+    ({ deckId, label }: { deckId: string | null; label: string }) => {
+      setReviewScope({ deckId, label });
+      requestReview();
+    },
+    [requestReview],
+  );
+
   useEffect(() => {
-    return services.events.on("review.requested", requestReview);
+    return services.events.on("review.requested", () => {
+      resetReviewScope();
+      services.events.emit("review.scopeRequested", {
+        deckId: null,
+        label: "All decks",
+      });
+      requestReview();
+    });
   }, [requestReview, services.events]);
+
+  useEffect(() => {
+    return services.events.on(
+      "review.scopeRequested",
+      requestReviewScope,
+    );
+  }, [requestReviewScope, services.events]);
 
   // Starting a session focuses Review: the central area shows one pane, so the
   // queue must replace the launcher rather than wait behind a tab.
@@ -645,27 +688,24 @@ export function Workbench({
     return services.events.on("editor.detachRequested", detachEditor);
   }, [detachEditor, services.events]);
 
-  const requestDeckSummary = useCallback(    (payload: { deckId: string }) => {
+  const requestDeckOverview = useCallback(
+    (payload: { deckId: string }) => {
+      setOverviewDeck(payload.deckId);
       const existing = panelsRef.current.find(
-        (panel) =>
-          panel.type === "deck-summary" &&
-          panel.config.deckId === payload.deckId,
+        (panel) => panel.type === "overview",
       );
       if (existing) {
         focusPanel(existing.id);
       } else {
-        addPanel("deck-summary", {
-          kind: "deck-summary",
-          deckId: payload.deckId,
-        });
+        addPanel("overview");
       }
     },
     [addPanel, focusPanel],
   );
 
   useEffect(() => {
-    return services.events.on("deck.summaryRequested", requestDeckSummary);
-  }, [requestDeckSummary, services.events]);
+    return services.events.on("overview.deckRequested", requestDeckOverview);
+  }, [requestDeckOverview, services.events]);
 
   const requestDeckOptions = useCallback(
     (payload: { deckId: string }) => {
@@ -842,6 +882,18 @@ export function Workbench({
         run: () => addPanel("statistics"),
       },
       {
+        id: "panel.add.graphics-statistics",
+        label: "Add Graphics Statistics panel",
+        group: "Panels",
+        run: () => addPanel("graphics-statistics"),
+      },
+      {
+        id: "panel.add.overview",
+        label: "Add Overview panel",
+        group: "Panels",
+        run: () => addPanel("overview"),
+      },
+      {
         id: "panel.add.settings",
         label: "Add Settings panel",
         group: "Panels",
@@ -946,7 +998,8 @@ export function Workbench({
     ],
   );
 
-  const activeTitle = panels.find((panel) => panel.id === activePanelId)?.title ?? "Welcome";
+  const activePanel = panels.find((panel) => panel.id === activePanelId);
+  const activeTitle = activePanel?.title ?? "Welcome";
 
   return (
     <div className={styles.shell}>
@@ -1015,6 +1068,7 @@ export function Workbench({
         <ActivityBar
           active={activity}
           sidebarOpen={sidebarOpen}
+          notesActive={activePanel?.type === "notes"}
           onSelect={selectActivity}
           onOpenNotes={openNotes}
           onResetLayout={resetLayout}

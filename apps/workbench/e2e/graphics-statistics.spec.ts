@@ -1,0 +1,180 @@
+import { expect, test } from "@playwright/test";
+
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+const TABS = [
+  { id: "calendar", title: "Calendar", graphs: ["calendar"] },
+  { id: "workload", title: "Workload", graphs: ["today", "added", "future-due"] },
+  { id: "collection", title: "Collection", graphs: ["card-counts", "reviews"] },
+  { id: "retention", title: "Retention", graphs: ["retention", "review-intervals"] },
+  {
+    id: "memory",
+    title: "Card Memory",
+    graphs: ["card-stability", "card-difficulty", "card-retrievability"],
+  },
+  {
+    id: "habits",
+    title: "Review Habits",
+    graphs: ["hourly-breakdown", "answer-buttons"],
+  },
+] as const;
+
+async function seedReviewedCard(request: import("@playwright/test").APIRequestContext) {
+  const decks = await (await request.get(`${API}/v1/decks`)).json();
+  const deck = decks[0];
+  const created = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deck.deck_id,
+      fields: { front: "Statistics seed question", back: "Seed answer" },
+      tags: ["stats-seed"],
+      priority: 3,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const note = await created.json();
+  const started = await request.post(`${API}/v1/sessions`, {
+    data: { settings: { randomization_mode: "off" }, seed: 11 },
+  });
+  expect(started.ok()).toBeTruthy();
+  const session = await started.json();
+  const reviewed = await request.post(`${API}/v1/reviews`, {
+    data: {
+      session_id: session.session.session_id,
+      card_id: note.cards[0].card_id,
+      rating: 3,
+    },
+  });
+  expect(reviewed.ok()).toBeTruthy();
+}
+
+test("graphics statistics groups graphs into six tabs and remembers order", async ({
+  page,
+  request,
+}) => {
+  await seedReviewedCard(request);
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Graphics statistics" })
+    .click();
+
+  const panel = page.getByTestId("graphics-statistics-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("tab")).toHaveCount(TABS.length);
+  await expect(panel.getByTestId("statistics-tab-calendar")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  for (const tab of TABS) {
+    await panel.getByTestId(`statistics-tab-${tab.id}`).click();
+    await expect(panel.getByTestId(`statistics-tab-${tab.id}`)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(panel.getByTestId(`statistics-tabpanel-${tab.id}`)).toBeVisible();
+    for (const graphId of tab.graphs) {
+      await expect(panel.getByTestId(`graph-${graphId}`)).toBeVisible();
+    }
+  }
+
+  // The file-level controls stay shared across tabs.
+  await panel.getByTestId("statistics-tab-workload").click();
+  await expect(panel.getByTestId("graph-future-due")).toBeVisible();
+  await panel.getByRole("radio", { name: "all history" }).check();
+  await panel
+    .getByTestId("graph-future-due")
+    .getByRole("radio", { name: "1 year" })
+    .check();
+
+  // Each graph is movable inside its tab; Alt+Right and Alt+Left reorder it.
+  const todayGrip = panel.getByRole("button", { name: "Move Today" });
+  await todayGrip.focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "2");
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "1");
+
+  // The same reorder works by dragging the grip onto another graph.
+  await panel
+    .getByRole("button", { name: "Move Today" })
+    .dragTo(panel.getByTestId("graph-added"));
+  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "0");
+
+  await page.screenshot({
+    path: test.info().outputPath("graphics-statistics-tabs.png"),
+  });
+
+  // Settings controls the graph list; empty tabs say so instead of breaking.
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  const settings = page.getByTestId("settings-panel");
+  await settings.getByRole("checkbox", { name: "Calendar" }).uncheck();
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Graphics statistics" })
+    .click();
+  await panel.getByTestId("statistics-tab-calendar").click();
+  await expect(panel.getByTestId("graph-calendar")).toHaveCount(0);
+  await expect(panel.getByText("No graphs are visible on this tab")).toBeVisible();
+
+  // The active tab, visibility, and per-tab order all survive a reload.
+  await page.reload();
+  const reloaded = page.getByTestId("graphics-statistics-panel");
+  await expect(reloaded.getByTestId("statistics-tab-calendar")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(reloaded.getByTestId("graph-calendar")).toHaveCount(0);
+  await reloaded.getByTestId("statistics-tab-workload").click();
+  await expect(reloaded.getByTestId("graph-slot-today")).toHaveCSS("order", "0");
+
+  // Restore every graph so the suite leaves no surprising preference behind.
+  await page
+    .getByRole("button", { name: "Toggle primary sidebar" })
+    .click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  await page
+    .getByTestId("settings-panel")
+    .getByRole("button", { name: "Show all graphs" })
+    .click();
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Graphics statistics" })
+    .click();
+  await reloaded.getByTestId("statistics-tab-calendar").click();
+  await expect(reloaded.getByTestId("graph-calendar")).toBeVisible();
+});
+
+test("statistics search narrows the report and clears cleanly", async ({
+  page,
+  request,
+}) => {
+  await seedReviewedCard(request);
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Graphics statistics" })
+    .click();
+  const panel = page.getByTestId("graphics-statistics-panel");
+  await panel.getByTestId("statistics-tab-collection").click();
+  await expect(panel.getByTestId("graph-card-counts")).toBeVisible();
+
+  await panel
+    .getByRole("textbox", { name: "Search cards in statistics" })
+    .fill("no such card");
+  await panel.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(panel.getByText("Searching for")).toBeVisible();
+  await panel.getByTestId("statistics-tab-workload").click();
+  await expect(panel.getByTestId("graph-added")).toContainText("NO DATA");
+
+  await panel.getByRole("button", { name: "Clear" }).click();
+  await expect(panel.getByRole("button", { name: "Clear" })).toHaveCount(0);
+});

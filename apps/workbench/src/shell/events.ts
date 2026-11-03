@@ -8,16 +8,18 @@ export interface WorkbenchEventMap {
   // The browser's embedded editor asks the shell for its own split pane.
   "editor.detachRequested": { noteId: string };
   "settings.changed": Record<string, never>;
+  "statistics.visibilityChanged": Record<string, never>;
   "session.started": { sessionId: string };
   "session.ended": { sessionId: string; status: string };
   "review.submitted": { cardId: string; rating: number };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
-  "deck.selected": { deckId: string };
-  "deck.summaryRequested": { deckId: string };
+  "deck.selected": { deckId: string | null };
+  "overview.deckRequested": { deckId: string };
   "deck.optionsRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
   "review.requested": Record<string, never>;
+  "review.scopeRequested": { deckId: string | null; label: string };
   // One-line contextual help shown in the status bar; null clears it.
   "status.hint": { text: string | null };
 }

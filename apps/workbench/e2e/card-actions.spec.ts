@@ -58,9 +58,16 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await expect(review.getByText("Card", { exact: true })).toBeVisible();
     await expect(review.getByText("Note", { exact: true })).toBeVisible();
-    await review.getByRole("menuitem", { name: "Flag card", exact: true }).click();
-    await review.getByRole("menuitem", { name: "Green", exact: true }).click();
+    await review.getByRole("button", { name: "Flag Green", exact: true }).click();
     await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
+
+    // White is a flag color; clicking the active flag again clears it.
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await review.getByRole("button", { name: "Flag White", exact: true }).click();
+    await expect(review.locator('[title="Flagged: White"]')).toBeVisible();
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await review.getByRole("button", { name: "Flag White", exact: true }).click();
+    await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await review.getByRole("menuitem", { name: "Priority", exact: false }).click();
@@ -97,7 +104,10 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await expect(review.getByRole("menuitem", { name: /^Delete card/ })).toBeVisible();
     await review.getByRole("menuitem", { name: /^Delete card/ }).click();
     await review.getByRole("menuitem", { name: /^Confirm delete card/ }).click();
-    await expect(review.getByText(/0 planned cards/)).toBeVisible();
+    await expect(review.getByText("Second action card?")).toHaveCount(0);
+    await expect(
+      review.getByRole("button", { name: "End session" }),
+    ).toHaveCount(0);
     // The deleted card was its note's only card, so the note went with it; the
     // note behind the buried card is untouched.
     expect((await request.get(`${API}/v1/notes/${noteIds[1]}`)).status()).toBe(404);

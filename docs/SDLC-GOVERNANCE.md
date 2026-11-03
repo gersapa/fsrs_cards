@@ -30,7 +30,7 @@ Authority is layered, not duplicated:
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0040` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0043` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update whenever a contract or invariant changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update at the end of every slice |
 | Process | this document | Owner approval |
@@ -67,11 +67,12 @@ All decisions support these objectives:
 
 - This is a **card-only** spaced-repetition product. Incremental reading, articles,
   extracts, reading schedules, knowledge graphs, gap finders, autonomous study agents, and
-  AI features that read or modify the library are permanently out of scope unless the
-  product brief is explicitly revised and an ADR is accepted. The single in-scope AI
-  feature is the optional built-in study assistant (REQ-ASSIST-001, ADR 0037): a
-  browser-local chat that uses a user-supplied provider key, keeps conversations in the
-  browser profile, and cannot read or modify the library.
+  AI features that modify the library are permanently out of scope unless the product
+  brief is explicitly revised and an ADR is accepted. The single in-scope AI feature is
+  the optional built-in study assistant (REQ-ASSIST-001, ADR 0037): a browser-local chat
+  that uses a user-supplied provider key, keeps conversations in the browser profile, and
+  cannot modify the library. Its opt-in, per-provider, read-only library tools
+  (REQ-ASSIST-002, ADR 0042) are the only permitted AI access to library content.
 - The desktop is **Windows-first, local-first**. A hosted webapp is the planned second
   environment. Mobile applications are out of scope.
 - Hosted multi-user PostgreSQL is **not** server sync. Cloud synchronization is out of
@@ -149,9 +150,11 @@ ordering and risk-based prioritization.
 
 The shared React workbench is the only UI implementation (browser and Tauri).
 
-- Information architecture: activity bar, contextual sidebar, tabbed Dockview workspace,
-  status bar, and `Ctrl/Cmd+K` command palette.
-- Panels are registered in `PANEL_REGISTRY`; multiple instances of one type are supported.
+- Information architecture: activity bar, contextual sidebar, single-pane Dockview
+  workspace with explicit splits and detached panes, status bar, and `Ctrl/Cmd+K` command
+  palette.
+- Panels are registered in `PANEL_REGISTRY`; opening a panel whose type is already active
+  focuses the existing instance rather than duplicating it.
 - Panels receive `{instance}` and use `useServices()`/`usePlatform()`. They never import
   another panel, the registry, Dockview, or Tauri APIs.
 - Cross-panel communication uses the typed event bus with IDs, not whole objects.
@@ -415,8 +418,10 @@ implemented, tested, integrated, release-ready, and released are distinct.
   before scaling.
 - Desktop backups contain the entire library and are unencrypted; protect the backups
   folder and document that copies are sensitive.
-- Control transmission of content to third parties. There is no AI provider today; adding
-  one requires an ADR, explicit consent, and a privacy review.
+- Control transmission of content to third parties. The built-in assistant sends chat text
+  to the selected provider, and — only after per-provider consent — note and card content
+  read through its tools. Adding a provider, a data scope, or any library write requires an
+  ADR, explicit consent, and a privacy review.
 - No telemetry or diagnostics without user consent.
 - Track dependency vulnerabilities; add scanning in M1. Treat sibling repositories as
   dependencies too.
@@ -578,7 +583,7 @@ reviews. A release review is mandatory before publishing any artifact.
 | A — Audit | **Complete.** `docs/PROJECT-INITIALIZATION-REPORT.md` records the 2026-11-01 baseline. |
 | B — Structure | **Started.** This document defines the process and document map; the report maps current assets. |
 | C — Specify | **Open.** Requirement IDs/NFRs, design docs, and formal release criteria are gap items (G-003–G-005). |
-| D — Plan | **Seeded.** Milestones M0–M5 and Slice 13/Slice 14 are recommended; the owner prioritizes. |
+| D — Plan | **Seeded.** Milestones M0–M5 and Slice 13/Slice 15 are recommended; the owner prioritizes. |
 | E — Validate | **Partially proven.** The architecture is validated by slices 0–12; CI is the next end-to-end proof. |
 | F — Execute | **Ready.** Begin one bounded slice at a time after owner approval; preserve working behavior. |
 
@@ -638,7 +643,9 @@ record owner, status, and review date for every item.
 - The source brief describes incremental reading, AI assistance, and iPad support.
   Incremental reading and iPad support are **out of scope** here. The only in-scope AI
   capability is the built-in study assistant (REQ-ASSIST-001, ADR 0037), a browser-local
-  chat that cannot read or modify the library; all other AI assistance is out of scope.
+  chat that cannot modify the library and may read it only through its opt-in,
+  per-provider read tools (REQ-ASSIST-002, ADR 0042); all other AI assistance is out of
+  scope.
   The card-only scope in `PROJECT_BRIEF.md` governs.
 - The source brief’s document tree is a template, not a mandate. This repository maps it onto
   its existing `docs/product`, `docs/architecture`, `docs/decisions`, and `docs/tasks`

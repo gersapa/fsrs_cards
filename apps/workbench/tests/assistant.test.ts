@@ -1,16 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  askAssistant,
+  assistantModelLabel,
+  AssistantProviderError,
+  buildAnthropicTools,
+  buildResponsesTools,
   buildTurnContent,
   clampAssistantFontSize,
   createConversation,
   deriveConversationTitle,
+  executeReadTool,
+  extractResponsesOutputText,
   filterConversations,
   isAssistantMode,
+  loadAssistantLibraryRead,
   maskApiKey,
+  MAX_TOOL_RESULT_CHARS,
   normalizeConversations,
+  normalizeReadToolInput,
+  providerDefaultModel,
+  resolveAssistantModel,
+  saveAssistantLibraryRead,
   sortConversations,
   type AssistantConversation,
+  type AssistantLibraryReader,
 } from "../src/shell/assistant";
 
 describe("maskApiKey", () => {
@@ -124,6 +138,28 @@ describe("normalizeConversations", () => {
     ]);
   });
 
+  it("normalizes read receipts and drops malformed ones", () => {
+    const [conversation] = normalizeConversations([
+      {
+        id: "a",
+        messages: [
+          {
+            role: "assistant",
+            content: "Answer",
+            receipts: [
+              { tool: "search_cards", summary: "Searched cards" },
+              { tool: "", summary: "dropped" },
+              { tool: "get_note" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(conversation!.messages[0]!.receipts).toEqual([
+      { tool: "search_cards", summary: "Searched cards" },
+    ]);
+  });
+
   it("returns an empty list for non-array payloads", () => {
     expect(normalizeConversations({ id: "a" })).toEqual([]);
     expect(normalizeConversations("nope")).toEqual([]);
@@ -183,6 +219,610 @@ describe("filterConversations", () => {
 
   it("returns everything for an empty query", () => {
     expect(filterConversations(conversations, "  ")).toHaveLength(2);
+  });
+});
+
+describe("assistant model selection", () => {
+  it("uses the provider default when nothing valid was chosen", () => {
+    expect(providerDefaultModel("deepseek")).toBe("deepseek-v4-pro");
+    expect(resolveAssistantModel("deepseek", undefined)).toBe("deepseek-v4-pro");
+    expect(resolveAssistantModel("deepseek", "claude-opus-5-5")).toBe(
+      "deepseek-v4-pro",
+    );
+  });
+
+  it("keeps a model that belongs to the provider", () => {
+    expect(resolveAssistantModel("deepseek", "deepseek-v4-pro")).toBe(
+      "deepseek-v4-pro",
+    );
+    expect(resolveAssistantModel("anthropic", "claude-sonnet-5-5")).toBe(
+      "claude-sonnet-5-5",
+    );
+  });
+
+  it("labels known models and falls back to the id", () => {
+    expect(assistantModelLabel("deepseek", "deepseek-flash")).toBe(
+      "V4.1 Flash (no search)",
+    );
+    expect(assistantModelLabel("deepseek", "custom-model")).toBe("custom-model");
+  });
+
+  it("preserves a conversation's model through normalization", () => {
+    const [kept, dropped] = normalizeConversations([
+      { id: "a", model: "deepseek-v4-pro", messages: [] },
+      { id: "b", model: "  ", messages: [] },
+    ]);
+    expect(kept!.model).toBe("deepseek-v4-pro");
+    expect(dropped!.model).toBeUndefined();
+  });
+});
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function createLibrary(overrides: Partial<AssistantLibraryReader> = {}) {
+  return {
+    searchCards: vi.fn().mockResolvedValue({ rows: [] }),
+    getNote: vi.fn().mockResolvedValue({ id: "note-1" }),
+    listDecks: vi.fn().mockResolvedValue([]),
+    listNoteTypes: vi.fn().mockResolvedValue([]),
+    listTags: vi.fn().mockResolvedValue([]),
+    ...overrides,
+  } satisfies AssistantLibraryReader;
+}
+
+describe("assistant read tools", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("builds provider-specific tool schemas", () => {
+    const names = [
+      "search_cards",
+      "get_note",
+      "list_decks",
+      "list_note_types",
+      "list_tags",
+    ];
+    const anthropic = buildAnthropicTools() as Array<{
+      name: string;
+      type?: string;
+      input_schema?: unknown;
+    }>;
+    expect(anthropic[0]).toEqual({
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: 5,
+    });
+    expect(anthropic.slice(1).map((tool) => tool.name)).toEqual(names);
+    expect(anthropic[1]!.input_schema).toBeDefined();
+    expect(buildAnthropicTools(false)).toHaveLength(1);
+
+    const withLibrary = buildResponsesTools(true) as Array<{
+      type: string;
+      name?: string;
+      parameters?: unknown;
+    }>;
+    expect(withLibrary[0]).toEqual({ type: "web_search" });
+    expect(withLibrary.slice(1).map((tool) => tool.name)).toEqual(names);
+    expect(withLibrary[1]!.parameters).toBeDefined();
+    expect(buildResponsesTools(false)).toEqual([{ type: "web_search" }]);
+  });
+
+  it("validates and clamps tool arguments", () => {
+    expect(
+      normalizeReadToolInput("search_cards", { query: "  mitosis ", limit: 999 }),
+    ).toEqual({ query: "mitosis", limit: 50 });
+    expect(normalizeReadToolInput("search_cards", {})).toEqual({
+      error: "search_cards needs a non-empty query.",
+    });
+    expect(normalizeReadToolInput("get_note", { note_id: " n1 " })).toEqual({
+      noteId: "n1",
+    });
+    expect(normalizeReadToolInput("get_note", {})).toEqual({
+      error: "get_note needs a note_id.",
+    });
+    expect(normalizeReadToolInput("list_decks", { ignored: true })).toEqual({});
+  });
+
+  it("runs a read tool and truncates oversized results", async () => {
+    const searchCards = vi
+      .fn()
+      .mockResolvedValue("x".repeat(MAX_TOOL_RESULT_CHARS * 2));
+    const library = createLibrary({ searchCards });
+
+    const outcome = await executeReadTool(library, "search_cards", {
+      query: "mitosis",
+      limit: 500,
+    });
+
+    expect(outcome.isError).toBe(false);
+    expect(searchCards).toHaveBeenCalledWith("mitosis", 50);
+    expect(outcome.receipt.summary).toContain("mitosis");
+    expect(outcome.content).toContain('"truncated":true');
+    expect(outcome.content.length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 300);
+  });
+
+  it("truncates long note field values", async () => {
+    const getNote = vi.fn().mockResolvedValue({
+      id: "n1",
+      fields: { front: "x".repeat(5_000) },
+    });
+    const outcome = await executeReadTool(createLibrary({ getNote }), "get_note", {
+      note_id: "n1",
+    });
+
+    const parsed = JSON.parse(outcome.content) as {
+      fields: { front: string };
+    };
+    expect(parsed.fields.front).toContain("truncated");
+    expect(parsed.fields.front.length).toBeLessThan(4_100);
+  });
+
+  it("strips scheduling state and card options from reads", async () => {
+    const searchCards = vi.fn().mockResolvedValue({
+      total: 1,
+      limit: 20,
+      offset: 0,
+      items: [
+        {
+          card_id: "c1",
+          note_id: "n1",
+          deck_path: "Biology",
+          fields: { front: "Question" },
+          due: "2026-01-01T00:00:00Z",
+          state: 2,
+          priority: 4,
+          flag: 1,
+          stability: 3.5,
+          suspended: false,
+        },
+      ],
+    });
+    const getNote = vi.fn().mockResolvedValue({
+      note_id: "n1",
+      fields: { front: "Question" },
+      cards: [
+        {
+          card_id: "c1",
+          due: "2026-01-01T00:00:00Z",
+          state: 2,
+          priority: 4,
+          template: "Card 1",
+        },
+      ],
+    });
+    const library = createLibrary({ searchCards, getNote });
+
+    const search = JSON.parse(
+      (await executeReadTool(library, "search_cards", { query: "x" })).content,
+    ) as {
+      items: Array<Record<string, unknown> & { fields: { front: string } }>;
+    };
+    expect(search.items[0]!.due).toBeUndefined();
+    expect(search.items[0]!.priority).toBeUndefined();
+    expect(search.items[0]!.state).toBeUndefined();
+    expect(search.items[0]!.fields.front).toBe("Question");
+
+    const note = JSON.parse(
+      (await executeReadTool(library, "get_note", { note_id: "n1" })).content,
+    ) as { cards: Array<Record<string, unknown>> };
+    expect(note.cards[0]!.due).toBeUndefined();
+    expect(note.cards[0]!.priority).toBeUndefined();
+    expect(note.cards[0]!.template).toBe("Card 1");
+  });
+
+  it("bounds deck and note-type metadata", async () => {
+    const listDecks = vi.fn().mockResolvedValue([
+      {
+        deck_id: "d1",
+        name: "Biology",
+        parent_id: null,
+        position: 1,
+        preset_id: "p1",
+      },
+    ]);
+    const listNoteTypes = vi.fn().mockResolvedValue([
+      {
+        note_type_id: "t1",
+        key: "basic",
+        name: "Basic",
+        kind: "basic",
+        note_count: 2,
+        fields: [{ name: "front" }, { name: "back" }],
+        templates: [{ answer: "secret" }],
+      },
+    ]);
+    const library = createLibrary({ listDecks, listNoteTypes });
+
+    const decks = await executeReadTool(library, "list_decks", {});
+    expect(JSON.parse(decks.content)).toEqual([
+      { deck_id: "d1", name: "Biology", parent_id: null, position: 1 },
+    ]);
+
+    const types = await executeReadTool(library, "list_note_types", {});
+    const parsed = JSON.parse(types.content) as Array<{
+      fields: unknown[];
+      templates?: unknown;
+    }>;
+    expect(parsed[0]!.fields).toEqual(["front", "back"]);
+    expect(parsed[0]!.templates).toBeUndefined();
+  });
+
+  it("returns tool failures as data, not exceptions", async () => {
+    const library = createLibrary({
+      getNote: vi.fn().mockRejectedValue(new Error("boom")),
+    });
+
+    const outcome = await executeReadTool(library, "get_note", {
+      note_id: "n1",
+    });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.content).toContain("boom");
+
+    const unknown = await executeReadTool(library, "delete_everything", {});
+    expect(unknown.isError).toBe(true);
+  });
+
+  it("stores library consent per provider", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    });
+
+    expect(loadAssistantLibraryRead("deepseek")).toBe(false);
+    saveAssistantLibraryRead("deepseek", true);
+    expect(loadAssistantLibraryRead("deepseek")).toBe(true);
+    expect(loadAssistantLibraryRead("openai")).toBe(false);
+    saveAssistantLibraryRead("deepseek", false);
+    expect(loadAssistantLibraryRead("deepseek")).toBe(false);
+  });
+
+  it("advertises only web search when the library scope is off", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "output_text", text: "Hi." }],
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await askAssistant("openai", "sk-test", [
+      { role: "user", content: "Hello" },
+    ]);
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as { tools?: unknown };
+    expect(body.tools).toEqual([{ type: "web_search" }]);
+  });
+
+  it("runs the DeepSeek function-call loop and records receipts", async () => {
+    const searchCards = vi.fn().mockResolvedValue({ rows: [{ id: "c1" }] });
+    const library = createLibrary({ searchCards });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          output: [
+            {
+              type: "function_call",
+              call_id: "call_1",
+              name: "search_cards",
+              arguments: JSON.stringify({ query: "mitosis", limit: 5 }),
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "Found one card." }],
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const reply = await askAssistant(
+      "deepseek",
+      "sk-test",
+      [{ role: "user", content: "Find mitosis cards" }],
+      undefined,
+      library,
+    );
+
+    expect(reply.text).toBe("Found one card.");
+    expect(reply.receipts).toHaveLength(1);
+    expect(reply.receipts[0]!.summary).toContain("mitosis");
+    expect(searchCards).toHaveBeenCalledWith("mitosis", 5);
+
+    const firstBody = JSON.parse(
+      String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
+    ) as { tools: Array<{ type: string }> };
+    expect(firstBody.tools[0]).toEqual({ type: "web_search" });
+    expect(
+      firstBody.tools.some(
+        (tool) =>
+          tool.type === "function" &&
+          (tool as { name?: string }).name === "search_cards",
+      ),
+    ).toBe(true);
+
+    const secondBody = JSON.parse(
+      String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body),
+    ) as { input: unknown[] };
+    expect(secondBody.input).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "function_call_output",
+          call_id: "call_1",
+        }),
+      ]),
+    );
+  });
+
+  it("runs the OpenAI Responses tool loop with web search", async () => {
+    const getNote = vi.fn().mockResolvedValue({ id: "n1", front: "Hi" });
+    const library = createLibrary({ getNote });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          output: [
+            { type: "web_search_call", status: "completed" },
+            {
+              type: "function_call",
+              call_id: "call_1",
+              name: "get_note",
+              arguments: JSON.stringify({ note_id: "n1" }),
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "It says Hi." }],
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const reply = await askAssistant(
+      "openai",
+      "sk-test",
+      [{ role: "user", content: "Read note n1" }],
+      "gpt-4o-mini",
+      library,
+    );
+
+    expect(reply.text).toBe("It says Hi.");
+    expect(reply.receipts).toHaveLength(1);
+    expect(getNote).toHaveBeenCalledWith("n1");
+
+    const [url, firstInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    const firstBody = JSON.parse(String(firstInit.body)) as {
+      model: string;
+      tools: Array<{ type: string; name?: string }>;
+      reasoning?: unknown;
+    };
+    expect(firstBody.model).toBe("gpt-4o-mini");
+    expect(firstBody.tools[0]).toEqual({ type: "web_search" });
+    expect(
+      firstBody.tools.some(
+        (tool) => tool.type === "function" && tool.name === "get_note",
+      ),
+    ).toBe(true);
+    expect(firstBody.reasoning).toBeUndefined();
+
+    const secondBody = JSON.parse(
+      String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body),
+    ) as { input: unknown[] };
+    expect(secondBody.input).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "function_call_output",
+          call_id: "call_1",
+        }),
+      ]),
+    );
+  });
+});
+
+describe("Anthropic web search", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("declares the server-side web_search tool on every request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "claude-opus-5-5",
+        content: [
+          {
+            type: "server_tool_use",
+            id: "srvtoolu_1",
+            name: "web_search",
+            input: { query: "FSRS paper" },
+          },
+          {
+            type: "web_search_tool_result",
+            tool_use_id: "srvtoolu_1",
+            content: [],
+          },
+          { type: "text", text: "Here is a link.", citations: [] },
+        ],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 10 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const reply = await askAssistant("anthropic", "sk-ant-test", [
+      { role: "user", content: "Find the FSRS paper" },
+    ]);
+
+    expect(reply.text).toBe("Here is a link.");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      tools: Array<{ type: string; name?: string; max_uses?: number }>;
+    };
+    expect(body.model).toBe("claude-opus-5-5");
+    expect(body.tools[0]).toEqual({
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: 5,
+    });
+  });
+});
+
+describe("DeepSeek Responses API", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("extracts message text and skips reasoning and search items", () => {
+    expect(
+      extractResponsesOutputText({
+        output: [
+          { type: "reasoning", content: [{ type: "reasoning_text", text: "hmm" }] },
+          { type: "web_search_call", status: "completed" },
+          {
+            type: "message",
+            content: [
+              { type: "output_text", text: "First" },
+              { type: "output_text", text: "Second" },
+            ],
+          },
+        ],
+      }),
+    ).toBe("First\nSecond");
+    expect(extractResponsesOutputText({ output: [] })).toBe("");
+    expect(extractResponsesOutputText(null)).toBe("");
+  });
+
+  it("calls the Responses API with the web_search tool", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "completed",
+          output: [
+            { type: "web_search_call", status: "completed" },
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "Answer with a link." }],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const reply = await askAssistant("deepseek", "sk-test", [
+      { role: "user", content: "Find the FSRS paper." },
+    ]);
+
+    expect(reply.text).toBe("Answer with a link.");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.deepseek.com/responses");
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      "Bearer sk-test",
+    );
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      tools: unknown;
+      input: unknown;
+      reasoning: unknown;
+    };
+    expect(body.model).toBe("deepseek-v4-pro");
+    expect(body.tools).toEqual([{ type: "web_search" }]);
+    expect(body.input).toEqual([
+      { role: "user", content: "Find the FSRS paper." },
+    ]);
+    expect(body.reasoning).toEqual({ effort: "none" });
+  });
+
+  it("sends the model chosen for the chat", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "Done." }],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await askAssistant(
+      "deepseek",
+      "sk-test",
+      [{ role: "user", content: "Hi" }],
+      "deepseek-v4-pro",
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((JSON.parse(String(init.body)) as { model: string }).model).toBe(
+      "deepseek-v4-pro",
+    );
+  });
+
+  it("reports a failed response as a provider error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: "failed",
+            error: { message: "Search unavailable" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    await expect(
+      askAssistant("deepseek", "sk-test", [{ role: "user", content: "Hi" }]),
+    ).rejects.toBeInstanceOf(AssistantProviderError);
   });
 });
 

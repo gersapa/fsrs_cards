@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
@@ -27,10 +28,17 @@ class PresentationRepository(Protocol):
         user_id: UserId,
         presentation_id: UUID,
         *,
-        selected_option_id: UUID,
+        selected_option_id: UUID | None,
         is_correct: bool,
         answered_at: datetime,
     ) -> bool: ...
+
+    def mark_selected(
+        self,
+        presentation_id: UUID,
+        *,
+        selected_option_ids: Sequence[UUID],
+    ) -> None: ...
 
     def link_review_log(
         self,

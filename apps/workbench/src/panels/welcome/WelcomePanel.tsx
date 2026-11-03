@@ -59,8 +59,8 @@ export function WelcomePanel({ instance }: PanelProps) {
             questions). Imported cards are NEW and due immediately.
           </li>
           <li>
-            Open <strong>Review</strong> and choose <strong>Start a session</strong> to rate
-            them with FSRS.
+            Open <strong>Review</strong> and rate the cards that are due with FSRS. The
+            stream recalculates whenever you open it.
           </li>
           <li>
             Use <strong>Settings → Data &amp; backups</strong> to snapshot or restore the

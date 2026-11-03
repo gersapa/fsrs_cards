@@ -126,8 +126,8 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides and hidden flag). |
-| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, and the multi-answer override). |
+| Authoring | `notes` (versioned `fields` JSON; Multiple Choice uses `front`, `choice_1..8`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per choice slot with an immutable position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
@@ -153,9 +153,11 @@ Rules enforced by the module:
   definitions in the session slice.
 - Retention resolution is card > nearest deck/subdeck override > preset
   (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
-- Multiple-choice authoring allows 2–5 options normally and a hard cap of 8; option
-  positions are immutable, removed options keep their position, and new options take the
-  next free position.
+- Field-based Multiple Choice authors `front`, `choice_1…choice_8`, and `correct`; choices 1
+  and 2 are required, 3–8 optional. `note_options` is a mirror with one row per slot
+  (`position = slot - 1`); refilled slots revive their row rather than taking a new free
+  position, so presentation IDs and history stay stable. Legacy custom MC types still allow
+  2–8 options with the old free-position allocator.
 - The default preset, deck, settings row, and priority labels are created lazily by
   `ContentService.ensure_defaults` on the first content request.
 
@@ -208,7 +210,7 @@ Migration `0005_presentations` adds:
 | Table | Notes |
 |---|---|
 | `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
-| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. |
+| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`, `selected`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. `selected` records the learner's set for multi-answer Multiple Choice. |
 
 Rules:
 
@@ -295,6 +297,13 @@ rows, the API returns the defaults 80, 85, 90, 95, 97. The list is edited in Set
 drives the review card menu's Retention choices; the settings API exposes it as
 `retention_options`.
 
+`review_rating_keys` (added by `0017_review_rating_keys`) stores one single-character key
+per user and rating (`user_id`, `rating` 1–4, `key`, at most 8 characters in the column but
+validated to one). When a user has no rows, the API returns Anki's default mapping
+`1 → "1"`, `2 → "2"`, `3 → "3"`, `4 → "4"`. The settings API exposes it as `rating_keys`
+(a rating-to-key object); the Review pane uses it for the rating shortcuts, and Settings
+edits it. Enter and Space are not stored — they always submit Good.
+
 ## Import and export
 
 - **Native JSON** (`format_version: 1`) exports the interoperability contract: note
@@ -306,10 +315,13 @@ drives the review card menu's Retention choices; the settings API exposes it as
   cards/logs are validated against fsrs-core domain invariants. The whole import is one
   transaction; any invalid row rolls everything back. Import never fabricates reviews.
 - **CSV/TSV** import maps headers to a chosen note type and deck, with optional tags and
-  priority columns and optional multiple-choice option columns. It is additive, reports
-  per-row errors, and creates no scheduling history beyond the cards generated by content
-  authoring. CSV export writes one row per card with note fields, tags, priority, and a
-  scheduling summary.
+  priority columns. Multiple Choice maps one column per choice and a separate correct column;
+  cells begin `a.`/`b.` and the correct column uses `(c)`/`(b)(c)`, with the letters removed
+  from the stored choice text. The legacy `option_columns` path remains for pre-0046 custom
+  Multiple Choice types. It is additive, reports per-row errors, and creates no scheduling
+  history beyond the cards generated by content authoring. CSV export writes one row per card
+  with note fields, tags, priority, and a scheduling summary; MC choices are re-prefixed and
+  the correct column is parenthesized so the file round-trips.
 - Plans are not part of JSON import/export in v1; the planning history remains in the
   originating library. The schema itself stays directly readable by other applications.
 
@@ -335,12 +347,15 @@ observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and 
 options, and the two extra default note types, and bumps to **14**.
 `0015_field_customization` adds field metadata columns and the browser sort field, and
 bumps to **15**. `0016_template_editing` adds `card_templates.deleted_at` for removable
-card types and bumps to **16**. Each downgrade
-drops its tables/columns and restores the previous version. All revisions round-trip
-through `upgrade head → downgrade base → upgrade head` in tests and against the development
-library. The packaged desktop sidecar also migrates on startup and refuses a library newer
-than `EXPECTED_SCHEMA_VERSION` (currently 16); that constant must be bumped with each
-schema version.
+card types and bumps to **16**. `0017_review_rating_keys` adds the per-user rating-key
+bindings and bumps to **17**. `0018_field_multiple_choice` adds the field-based Multiple
+Choice shape (converting the built-in type and its notes), `allows_multiple_correct` on note
+types and per-user preferences, and `card_presentation_options.selected`, and bumps to
+**18**. Each downgrade drops its tables/columns and restores the previous version. All
+revisions round-trip through `upgrade head → downgrade base → upgrade head` in tests and
+against the development library. The packaged desktop sidecar also migrates on startup and
+refuses a library newer than `EXPECTED_SCHEMA_VERSION` (currently 18); that constant must be
+bumped with each schema version.
 
 ## PostgreSQL portability
 

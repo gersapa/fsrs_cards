@@ -16,9 +16,11 @@ from fsrs_cards_api.modules.sessions.models import (
 from fsrs_cards_api.modules.sessions.schemas import (
     AddAheadSchema,
     EndSessionSchema,
+    ReviewStreamOut,
     SessionStateOut,
     SessionSummaryOut,
     StartSessionSchema,
+    review_stream_out,
     session_state_out,
     session_to_summary,
 )
@@ -33,6 +35,20 @@ def _service(context: ContextDep) -> SessionService:
 
 
 ServiceDep = Annotated[SessionService, Depends(_service)]
+
+
+@router.get("/review/queue", response_model=ReviewStreamOut)
+def review_queue(
+    user: LocalUserDep,
+    service: ServiceDep,
+    deck_id: UUID | None = None,
+    include_new: bool = True,
+) -> ReviewStreamOut:
+    scope = SessionScope(
+        deck_ids=(deck_id,) if deck_id is not None else (),
+        include_new=include_new,
+    )
+    return review_stream_out(service.stream_queue(user, scope))
 
 
 @router.post(

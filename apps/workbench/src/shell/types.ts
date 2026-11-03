@@ -12,6 +12,7 @@ export const PANEL_TYPES = [
   "review",
   "history",
   "statistics",
+  "graphics-statistics",
   "settings",
   "weighted",
   "planner",
@@ -19,6 +20,7 @@ export const PANEL_TYPES = [
   "deck-summary",
   "deck-options",
   "note-types",
+  "overview",
 ] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
@@ -52,6 +54,10 @@ export interface StatisticsPanelConfig {
   readonly kind?: "statistics";
 }
 
+export interface GraphicsStatisticsPanelConfig {
+  readonly kind?: "graphics-statistics";
+}
+
 export interface SettingsPanelConfig {
   readonly kind?: "settings";
 }
@@ -78,6 +84,10 @@ export interface NoteTypesPanelConfig {
   readonly kind?: "note-types";
 }
 
+export interface OverviewPanelConfig {
+  readonly kind?: "overview";
+}
+
 export interface DeckOptionsPanelConfig {
   readonly kind?: "deck-options";
   readonly deckId?: string | null;
@@ -94,6 +104,7 @@ export type PanelInstance = {
   | { type: "review"; config: ReviewPanelConfig }
   | { type: "history"; config: HistoryPanelConfig }
   | { type: "statistics"; config: StatisticsPanelConfig }
+  | { type: "graphics-statistics"; config: GraphicsStatisticsPanelConfig }
   | { type: "settings"; config: SettingsPanelConfig }
   | { type: "weighted"; config: WeightedPanelConfig }
   | { type: "planner"; config: PlannerPanelConfig }
@@ -101,6 +112,7 @@ export type PanelInstance = {
   | { type: "deck-summary"; config: DeckSummaryPanelConfig }
   | { type: "deck-options"; config: DeckOptionsPanelConfig }
   | { type: "note-types"; config: NoteTypesPanelConfig }
+  | { type: "overview"; config: OverviewPanelConfig }
 );
 
 export interface PanelServices {

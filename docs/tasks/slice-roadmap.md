@@ -11,9 +11,11 @@
   workbench header and secondary-sidebar controls, hierarchical Decks activity with
   organize-mode nest/out/between-sibling reorder, isolated local E2E, CSV row
   validation, the Anki-style card browser (ADR 0036), the ChatGPT-style assistant panel
-  with persisted local conversation history (ADR 0037), the tab-free single-pane workspace
-  with splits and detached windows (ADR 0038), and the browser's embedded card editor
-  (ADR 0039). The dated sections below carry the evidence.
+  with persisted local conversation history (ADR 0037), provider-side web search on all
+  three providers (ADR 0044), the tab-free single-pane workspace with splits and detached
+  windows (ADR 0038), the browser's embedded card editor (ADR 0039), and an optional
+  type-ahead **Live** search mode in the card browser. The dated sections below carry the
+  evidence.
 - **Post-slice refinements (2026-11-02, UX pass):** the Fields window redesigned as a
   floating, corner-resizable, detachable two-pane editor with a draggable splitter,
   ☰ Organize-fields drag reordering, note-type-wide font/size, a three-line Description
@@ -24,6 +26,75 @@
   settings distributed as a responsive card grid; the Browse sidebar's Decks and Tags
   filters rendered as collapsible `::` trees with hairline section separators; and deck
   rename accepts full `Parent::Child` paths. No schema change (schema 16).
+- **Post-slice refinements (2026-11-02, review shortcuts and editor actions):** rating
+  keys bind Again/Hard/Good/Easy to one distinct single character each, defaulting to
+  Anki's 1/2/3/4, edited in Settings under **Review shortcuts**, and stored per profile in
+  the new `review_rating_keys` table (migration `0017_review_rating_keys`, schema 17);
+  Space and Enter also submit Good on the answer side. The Notes editor's bottom row reads
+  Open…/New with Preview moved to the end of the Tags row, and its vertical split handle is
+  3px.
+- **Post-slice refinements (2026-11-02, sidebar section order):** the Browse filter
+  sidebar keeps Saved Searches and Today pinned at the top while the Flags, Card State,
+  Decks, Note Types, and Tags titles become drag-reorderable (drop above/below a title
+  bar's midpoint inserts before/after; Alt+↑/↓ moves the focused section). Only the five
+  top-level sections move — clicks, modifiers, and the deck/tag trees inside them are
+  unchanged. The order is stored in this browser profile under
+  `fsrs-cards.browse.section-order.v1`; no schema or API change.
+- **Post-slice refinements (2026-11-02, graphics statistics):** a new **Graphics
+  statistics** activity and `graphics-statistics` panel show Anki-style graphs from
+  `GET /v1/stats/graphics`; its thirteen graphs are grouped into six tabs (Calendar,
+  Workload, Collection, Retention, Card Memory, Review Habits) and can be reordered inside
+  each tab. Settings → Statistics chooses which graphs are visible (stored per browser
+  profile). The old textual Statistics panel is unchanged.
+- **Post-slice refinements (2026-11-02, deck overview widgets):** the Decks activity now
+  opens the primary sidebar and an **Overview** panel together. The panel is a centered
+  column sized just past the review calendar's natural width, not the full pane. Its header
+  row aligns with the summary border (OVERVIEW left, Study Now right); the **All Decks**
+  summary card spans the column while its content keeps the Deck Summary's 420px layout
+  (New/Learning/Review, Mature/Young, Learned/Unseen, Total with percentages, Done in/on);
+  below it, the study widget and the Review Heatmap-style one-year grid share the same
+  column width. The study widget shows today's studied cards and time, cards per minute,
+  estimated minutes remaining, New/Learn/Reviews/Due/Total, total and past-week study
+  time; the heatmap shows daily average, days learned, and longest/current streaks. The
+  figures come from the read-only `GET /v1/stats/overview`. Clicking a deck
+  re-scopes the same Overview window to that deck: its title becomes a ` > ` breadcrumb
+  (deep paths use `Country > Estate > County > … > Ward`), and the counts, study widget,
+  heatmap, done estimate, and Study Now queue all follow the deck subtree. **← All Decks**
+  returns to the collection. No schema change (schema 17).
+- **Post-slice refinements (2026-11-02, activity bar):** the Library activity icon is
+  removed from the fixed activity bar because it opened the same Notes pane as the
+  divider-separated Note Editor shortcut. That shortcut's tooltip reads **Note Editor**,
+  and while the Notes pane is the active one it shows the same accent left border as an
+  active activity. The command palette remains the other way to open the Notes pane. The
+  workbench layout schema moves to version 9;
+  a saved layout whose activity was Library migrates to Home. No backend or database
+  change.
+- **Decision accepted (2026-11-02, ADR 0045) and Slice 13 delivered (2026-11-03):**
+  ordinary review is now the sessionless **review stream**; bounded blocks remain sessions
+  over a scope, eventually composable sets (scope × weights × ahead × target). Slice 13
+  ships the stream, the optional `session_id`, sessionless presentations, the `normal`
+  statistics residual, and deck-scoped Study Now; Slice 15 (sets, pause-instead-of-abandon,
+  multiple paused sessions, reconciliation) remains. No schema migration (schema 17).
+- **Verification (2026-11-02, deck overview widgets):** backend 290 passed / 7 PostgreSQL
+  skipped including new scoped/unknown-deck overview tests, `ruff`/strict `mypy` clean,
+  client typecheck and 19 tests, workbench typecheck and 153 Vitest tests, the Vite build,
+  `cargo check`, and the full local Playwright suite 63/63 on an isolated temporary library,
+  including the single-click scoped Overview, breadcrumb titles, organize-only Shift/Ctrl
+  selection, menu-only organize entry with selection clearing, block drag, undo, expansion
+  persistence across activity switches/reloads, All Decks reset, and deck-scoped Study Now
+  flows. The Tauri config guard test asserts
+  `dragDropEnabled: false`; real WebView2 drag requires a desktop restart after the config
+  change.
+- **Verification (2026-11-02, sidebar section order):** workbench typecheck clean and
+  Vitest 129/129; `e2e/browse.spec.ts` 3/3 on an isolated temporary library, including a
+  new drag-reorder + reload-persistence test; the Vite build passes. Backend, PostgreSQL,
+  auth E2E, and desktop/Rust checks were not affected or re-run.
+- **Verification (2026-11-02, review shortcuts):** `ruff` and strict `mypy` clean; backend
+  283 passed and 7 PostgreSQL skipped, including migration round-trip and the new settings
+  tests; client typecheck with 19 tests; workbench typecheck with 112 tests; the Vite build
+  passes; the full local Playwright suite passes 51/51 on an isolated temporary library,
+  including the new `review-shortcuts.spec.ts`. The auth Playwright suite, PostgreSQL
+  suite, and desktop/Rust checks were not re-run.
 - **Baseline:** commits `6530202` (v1), `6af75f3` (desktop packaging), `ecb673c` (hosted
   identity), `dcfff77` (import-review flow and desktop backups), and `aa154bc`
   (count-based blackout and date-or-number start); the governance/CI documentation and the
@@ -63,6 +134,220 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Review stream, sets, and sessions (ADR 0045)
+
+- **Status:** Slice 13 implemented in the working tree (2026-11-03); Slice 15 (sets and
+  reconciled sessions) not started. No database migration; schema remains 17.
+- **Decision:** ADR 0045 separates ordinary review from bounded blocks. The **stream** is
+  sessionless and recomputed on every load. A **set** is a reusable selection — scope ×
+  weights × ahead × target — and holds no progress. A **session** is one run over a set: a
+  bounded block of repetitions with a target, a membership snapshot, and reconciliation
+  against current card state. Sets may span decks; a card cannot be moved into a deck to
+  represent one.
+- **Why:** the current session object serves both jobs and forces a Start/End ritual, a
+  frozen queue (`queue_as_of`), an empty-session refusal, destructive filtering, and a
+  required session on every review submission. Weighted, filtered, ahead, and plan-shaped
+  review genuinely are bounded blocks; ordinary review is not.
+
+### Slice 13 — Review stream
+
+- **Objective:** ordinary review works without creating or ending anything.
+- **Requirement IDs / ADRs:** `REQ-SESS-010`, `REQ-SESS-011`; ADR 0045 (supersedes the
+  review lifecycle of ADR 0014).
+- **Dependencies:** none; can land before Slice 15.
+- **Affected modules/interfaces:** `modules/sessions` (read-only queue composition —
+  factor the candidate builder out of `_plan`), `modules/reviews` (`session_id` optional
+  on `SubmitReviewCommand`), `modules/sessions/api.py` or a new read-only router,
+  `packages/api-client`, `panels/review/ReviewPanel.tsx`.
+- **In scope:** `GET /v1/review/queue` returning learning/review/new candidates under the
+  per-preset limits and the existing ordering; nullable `session_id` on submit; no session
+  item and no tag for stream reviews; the Review panel shows the stream by default with a
+  "nothing due" empty state; ordinary Review and Study Now stop creating `mode = normal`
+  sessions. The Start Session launcher keeps normal/filtered/weighted/ahead modes as the
+  explicit block entry until Slice 15; that carve-out is deliberate.
+- **Out of scope:** sets, pause/resume changes, reconciliation, plan-day sessions.
+- **Acceptance criteria:** at the same instant, the stream queue contains exactly the
+  normal-session candidate set; a review submitted without a session succeeds, claims its
+  daily slot, and leaves no session item; a session review still requires a planned item;
+  the stream refreshes on load and does not persist a queue; an empty library shows "nothing
+  due" rather than a failed start.
+- **Tests:** unit — stream candidate selection equals the normal `_plan` candidates;
+  integration — submit with and without `session_id`, daily-slot claim, no item written;
+  OpenAPI snapshot and generated client; Vitest for the panel's empty/loading/error states;
+  Playwright — review a due card with no session, reload, and confirm the queue recomputes.
+- **Verification commands:** `pnpm ci:backend`, `pnpm openapi:export`,
+  `pnpm client:generate`, `pnpm client:typecheck`, `pnpm client:test`,
+  `pnpm workbench:typecheck`, `pnpm workbench:test`, `pnpm workbench:build`,
+  `pnpm workbench:e2e`.
+- **Documentation/migration updates:** `docs/architecture/scheduling.md`,
+  `docs/architecture/workbench.md`, `CLAUDE.md` (session/stream invariant), OpenAPI
+  snapshot. No schema migration.
+- **Delivered:** `SessionService._plan` was split into `_plan_inputs` and `_due_candidates`
+  without behavior change; `stream_candidates` and `stream_queue` add the read-only queue,
+  ordered by `stream_seed(user, study_day)` (BLAKE2b, 62-bit). `GET /v1/review/queue`
+  accepts `deck_id` and `include_new` and returns items with rendered content plus
+  learning/review/new counts. `SubmitReviewCommand.session_id` is nullable; the stream
+  branch validates active content and suspension, links a presentation atomically through
+  the existing commit hook, is idempotent by `review_log_id`, skips items/staleness, keeps
+  the leech action, and returns `session: null`. Presentation serving accepts a null
+  session. Untagged log activity is added to the statistics `normal` kind. The workbench
+  Review panel renders the stream, counts, a deck scope chip, paused-session Resume actions,
+  a "Nothing is due" empty state, and a stable per-card `review_log_id`; Study Now emits
+  `review.scopeRequested` instead of starting a session. `reviewScope.ts` stores the scope
+  in memory so a panel created by the event still sees it. The OpenAPI snapshot and
+  generated client were regenerated; `getReviewQueue` was added.
+- **Evidence (2026-11-03):** `pnpm ci:backend` passed 309 tests with 7 PostgreSQL skipped
+  (ruff and strict mypy clean), including the refreshed OpenAPI snapshot, the new stream
+  queue/review/API tests, and the unchanged session/weighted/ahead/transfer tests; the
+  migration round-trip passed on a temporary library (no migration change, schema 17);
+  `pnpm client:typecheck` and 21 client tests; `pnpm workbench:typecheck`, 160 Vitest
+  tests, and the Vite build; the full local Playwright suite 68/68 on an isolated temporary
+  library, including the new
+  `review-stream.spec.ts` (stream review and reload, deck scoping, sessionless multiple
+  choice, paused-session resume, and card-action queue refetch). The PostgreSQL, auth E2E,
+  and desktop/Rust checks were not re-run because no schema or desktop contract changed.
+  PostgreSQL remains gated by `TEST_POSTGRES_URL`.
+- **Status:** complete (Slice 13).
+
+### Slice 15 — Sets and reconciled sessions (renumbered from 14 on 2026-11-03)
+
+- **Objective:** a bounded block has a beginning and an end, can be paused and resumed
+  without losing its progress, and survives reviews performed outside it.
+- **Requirement IDs / ADRs:** `REQ-SESS-012`, `REQ-SESS-013`, `REQ-SESS-014`; ADR 0045
+  (amends ADR 0015; supersedes ADR 0016's filtered-abandons rule).
+- **Dependencies:** Slice 13 (the stream must exist before sessions stop being the default).
+- **Affected modules/interfaces:** `modules/sessions/{models,service,api,schemas,weighted}`,
+  `infrastructure/sessions`, `modules/reviews/service.py`, `panels/review`,
+  `panels/browser` (save-filter-as-set entry point).
+- **In scope:** composable set configuration (scope × weights × ahead × target) replacing
+  the `mode` enum; filtered + weighted combination resolved over the filtered universe's
+  first-level deck branches; pause instead of abandon when another session starts; several
+  paused sessions with one running; reconciliation on open/resume (deleted/suspended/buried,
+  `ahead` by `last_review > queue_as_of`, others by current due state); completion when no
+  unresolved item remains; progress shown as remaining.
+- **Out of scope:** a dedicated named-set table (deferred), plan-day sessions, set history
+  UI, and rebalancing a weighted set after outside reviews.
+- **Acceptance criteria:** a paused set's member reviewed in the stream is dropped when the
+  set is resumed, without a second review; a member that is due again (for example a
+  same-day learning repetition) stays pending; an ahead member is resolved by `last_review`;
+  starting a second session leaves the first paused rather than abandoned; a filtered +
+  weighted set allocates across the filtered universe's deck branches and reports
+  shortfalls; a session with no pending items completes and never shows a stale "in-session
+  reviewed" count as completion.
+- **Tests:** unit — composition of scope × weights × ahead, weight inheritance inside a
+  filtered universe, reconciliation rules and their boundaries; integration — multiple
+  paused sessions with one running, pause on start, resume reconciliation, completion,
+  daily-allowance exclusion for ahead/filtered; Playwright — pause one set, review a member
+  in the stream, resume and see it removed; compose a filtered + weighted set.
+- **Verification commands:** the Slice 13 list plus `pnpm workbench:e2e:auth` if auth
+  storage changes.
+- **Documentation/migration updates:** `docs/architecture/scheduling.md`, `CLAUDE.md`,
+  `docs/tasks/slice-roadmap.md`. Migration only if implementation chooses persisted named
+  sets; the plan of record needs none.
+- **Evidence:** not collected.
+- **Status:** planned.
+
+## Deck overview widgets (2026-11-02)
+
+- **Status:** implemented in the working tree. Selecting the Decks activity opens the
+  primary sidebar and the `overview` panel together; the sidebar's **Overview** link
+  reopens the panel after it has been replaced. Deck names keep their single-click select
+  and a deck click now scoping the Overview rather than opening Deck Summary.
+- **Deck scope:** clicking any deck row emits `overview.deckRequested`; the shell
+  focuses or opens the single Overview panel and sets the shared scope. The title becomes
+  a ` > ` breadcrumb of the deck path, and every figure is limited to that deck and its
+  descendants: summary counts, learned/unseen, done estimate, today's study cards/time,
+  cards/minute, minutes remaining, total and past-week time, and the heatmap streaks. The
+  scoped Study Now starts a normal session with `deck_ids: [deck]`; the All Decks Study Now
+  keeps `deck_ids: []`. **← All Decks** (or reselecting the Decks activity) clears the
+  scope. `GET /v1/stats/overview` accepts an optional `deck_id` and returns `deck_id` plus
+  a `title`; an unknown deck is a 404.
+- **Multi-selection and block drag:** inside organize mode, Shift+click extends the
+  selection across the visible deck rows and Ctrl/Cmd+click toggles one row; outside it,
+  clicks only scope the Overview. While organizing, the main window keeps the deck or All
+  Decks summary that was active before the mode was entered. Dragging any selected row
+  moves the whole block (topmost
+  selected decks, in visible order) onto another deck, onto an insertion line between
+  siblings, or onto Top level. Organize mode is entered from the ⋯ → Organize deck menu,
+  which clears the previous highlight(s) without changing the Overview; an Undo icon beside
+  Top level reverses the last move while organize mode is active. Self/descendant moves remain rejected, and the block keeps its relative order.
+- **Full summary:** the top of the panel mirrors Deck Summary at collection scope
+  (`All Decks`). The summary card's border spans the same centered column as the two
+  widgets, while its content keeps the Deck Summary's 420px layout: New/Learning/Review,
+  Mature/Young, Learned/Unseen, Total and percentages, Done in/on, and Study Now, which
+  starts a normal session over every deck. The header row (OVERVIEW left, Study Now right)
+  shares the cards' centered column, so both edges align with the summary border. The
+  widget column is sized just past the review calendar's natural width rather than filling
+  the pane. The done estimate sums the daily limits of
+  the presets in use (each preset counted once) and combines the new and review completion
+  days. Counts exclude suspended and buried cards; only review cards whose due instant has
+  passed count as Review.
+- **Widget 1 (study stats):** adapted from the Progress Bar / More Overview Stats add-ons.
+  It shows today's studied cards and time with seconds per card, cards per minute, the
+  estimated minutes left (`ceil(total / max(1, cards-per-minute))`), the
+  New/Learn/Reviews/Due/Total counters (`Due = Learn + Reviews`, `Total = New + Due`), and
+  total and past-week study time.
+- **Widget 2 (review heatmap):** adapted from Glutanimate's Review Heatmap. A Sunday-first
+  53-week grid covers the last 365 study days at five levels scaled by the year's maximum
+  count. Daily average is reviews over active days; Days learned is active days / 365;
+  longest and current streaks follow consecutive review days, and a current streak
+  survives through a day without activity only until the next day begins.
+- **API:** `GET /v1/stats/overview` is read-only and user-scoped. It returns the counts
+  (including mature, young, and total cards), the done-in/on estimate, today's and lifetime
+  study durations, and the heatmap day list plus computed summaries. The OpenAPI snapshot
+  and generated client include `OverviewStatsOut`.
+- **Verification:** backend overview tests (populated and empty libraries), workbench
+  heatmap unit tests, client/workbench typechecks, the Vite build, and
+  `e2e/overview.spec.ts` on an isolated temporary library. The layout was measured in the
+  browser: all three cards use the same calendar-width column, the header edges align with
+  the summary border, and the summary content stays 420px.
+
+## Graphics statistics window
+
+- **Status:** implemented in the working tree. New read-only module `statistics` with
+  `GET /v1/stats/graphics`; no database schema or migration change. The OpenAPI snapshot
+  and generated client were regenerated.
+- **Delivered:** a **Graphics statistics** icon in the fixed activity bar opens a
+  `graphics-statistics` panel titled **Statistics**. The toolbar sets deck scope
+  (collection or one deck subtree), the browser search grammar, and last-12-months/all-
+  history; the ⋯ menu offers Refresh, Reset graph options, and Reset graph order. The
+  graphs are split into six tabs: **Calendar**; **Workload** (Today, Added, Future Due);
+  **Collection** (Card Counts, Reviews); **Retention** (Retention, Review Intervals);
+  **Card Memory** (Card Stability, Card Difficulty, Card Retrievability); and **Review
+  Habits** (Hourly Breakdown, Answer Buttons). Every graph keeps its own controls
+  (backlog/cumulative line, year arrows, Time, suspended/buried, 1m/3m/1y/all,
+  1 month/50%/95%/all, Young/Mature/All, answer-range and added-range) and its NO DATA
+  message. Each graph has a **⠿** drag grip and Alt+Left/Right keyboard movement, movable
+  only within its tab; the active tab and each tab's order persist under
+  `fsrs-cards.statistics.active-tab.v1` and `fsrs-cards.statistics.graph-order.v1`. A tab
+  whose graphs are all hidden shows an instruction. Settings gained a **Statistics**
+  checkbox list grouped under the same tab titles, with **Show all graphs**; the selection
+  lives in this browser profile under `fsrs-cards.statistics.visible-graphs.v1` and updates
+  an open window via the `statistics.visibilityChanged` event. Backend scoping reuses the browser search
+  grammar and a deck's descendants; the report includes suspended/buried counts, current
+  intervals, card stability/difficulty, preset-based retrievability, retention by
+  Young/Mature and period, local-hour success, answer-button mixes, and card additions.
+- **Traceability:** `apps/api/src/fsrs_cards_api/modules/statistics/`,
+  `infrastructure/statistics/repository.py`, `ContentService.statistics_cards` →
+  `apps/workbench/src/panels/graphicsStatistics/`,
+  `src/shell/statisticsPreferences.ts` (graph ids, tabs, visibility, active tab, order),
+  `src/shell/{activities,ActivityBar,panelRegistry,types}.ts`,
+  `src/shell/layout/schema.ts`, Settings panel → `tests/statisticsPreferences.test.ts`,
+  `e2e/graphics-statistics.spec.ts`, and `apps/api/tests/integration/statistics/`; docs
+  `docs/help/graphics-statistics.md`, `docs/architecture/{workbench,overview,scheduling}.md`,
+  and `CLAUDE.md`.
+- **Evidence (2026-11-02):** backend `ruff`/strict `mypy` clean and 287 passed / 7
+  PostgreSQL skipped, including the three new graphics API tests; client typecheck;
+  workbench typecheck and 145 Vitest tests; Vite build; the new Playwright spec passes 2/2
+  on an isolated temporary library, covering the six tabs and their counts, every graph in
+  its tab, a range change, Alt+Left/Right reordering, drag-and-drop reordering, active-tab
+  and per-tab order persistence after reload, the Settings checkbox and empty-tab state,
+  search scoping, and Clear. The full local Playwright suite passes 59/59 on an isolated
+  temporary library. Visual passes at 1280px were inspected for all six tabs. The auth
+  suite, PostgreSQL suite, and desktop/Rust checks were not re-run.
+- **Following task:** decide whether the top history toggle should also cap every
+  time-series graph, and whether the graphics report needs its own saved search.
 
 ## Card types window redesign
 
@@ -175,6 +460,105 @@
   in-chat find, read-aloud, and voice become real features, and whether local
   conversations need export or backup.
 
+## Assistant library read tools (ADR 0042)
+
+- **Status:** complete (2026-11-02). Brief revision 2026-11-02 admits consented,
+  read-only library access; no backend, schema, API, migration, or contract change.
+- **Delivered:** a bounded webview tool loop (8 provider round trips) with five read-only
+  tools — `search_cards` (1–50 results, 20 default), `get_note`, `list_decks`,
+  `list_note_types`, `list_tags` — executed through the shared API client under the
+  user's own token. A per-provider **Library access** consent in Assistant settings
+  (`fsrs-cards.assistant.library-read.<provider>.v1`, default off, revoke applies
+  immediately) gates advertising the tools; enabling shows an explicit consent box naming
+  the provider. Results are capped at 16 KB (4,000 characters per note field); card rows
+  and a note's cards are reduced to content and identity, with scheduling state, priority,
+  flags, and suspension withheld. Results are treated as untrusted, and tool failures
+  return to the model instead of aborting the turn. The reply
+  shows a collapsible **Library lookups** receipt, persisted with the conversation. No
+  review, statistics, plan, settings, preset, or write endpoint is exposed.
+- **Decided scope:** reads are limited to notes and cards (plus the decks, note types,
+  and tags needed to interpret them). Writes are explicitly deferred; when built they
+  cover creating and editing notes, including creating a set of notes in one action, and
+  must use proposal-then-approve. Assistant code edits, filesystem access, settings
+  changes, and scheduling changes remain out of scope.
+- **Traceability:** ADR 0042 → `apps/workbench/src/shell/assistant.ts` (permission
+  storage, tool schemas per provider, argument bounds, the three provider loops, receipt
+  types) and `AssistantChat.tsx`/`AssistantChat.module.css` (Model picker, consent box,
+  receipts, reader wiring through `useServices`) → `apps/workbench/tests/assistant.test.ts`
+  (schema builders, argument validation, truncation, tool errors, per-provider consent,
+  OpenAI and DeepSeek tool loops with mocked transports, receipt normalization); docs
+  `docs/architecture/workbench.md`, `CLAUDE.md`, and
+  `docs/product/PROJECT_BRIEF.md` (REQ-ASSIST-001/002).
+- **Evidence (2026-11-02):** `pnpm workbench:typecheck` clean, `pnpm workbench:test`
+  passes 124/124, and `pnpm workbench:build` succeeds. `e2e/shell.spec.ts` passes 34/34 on
+  alternate ports against an isolated temporary library, including the per-provider
+  library-access consent test and an end-to-end tool call (mocked Anthropic tool_use →
+  real `/v1/browser/cards` lookup → lookup receipt → final answer). The rest of the Playwright suite, backend, client,
+  PostgreSQL, and desktop suites were not re-run because no backend, API, schema, or
+  contract changed. The Anthropic loop is type-checked but, like the other two loops, not
+  exercised against a live provider (that needs a user key).
+- **Acceptance:** with the scope off, requests are unchanged and no library data is sent;
+  with it on, the assistant answers from the learner's notes/cards, the chat shows which
+  lookup produced each answer, and no write endpoint is called; turning the scope off
+  takes effect on the next message.
+- **Following task:** decide the write slice (create/edit notes and note sets,
+  proposal-then-approve) in a separate ADR.
+
+## Assistant web search across providers (ADR 0044)
+
+- **Status:** complete (2026-11-02). No backend, schema, API, migration, CSP, or layout
+  change.
+- **Delivered:** web search is available from every provider. Anthropic requests declare
+  the server-side `web_search_20250305` tool (`max_uses` 5) on every message, alongside
+  the read-only library functions while consented; the Anthropic client pins its base URL
+  so an ambient `ANTHROPIC_BASE_URL` cannot redirect the key. OpenAI moves from chat
+  completions to the Responses API (`/v1/responses`) and declares
+  `{"type":"web_search"}`. DeepSeek keeps its Responses API and now defaults to
+  `deepseek-v4-pro`, the model that honours the tool; `deepseek-flash` remains selectable,
+  is labelled “V4.1 Flash (no search)”, and shows an in-chat hint while selected. OpenAI
+  and DeepSeek share one Responses transport; only `message`/`output_text` items are
+  rendered and a provider-side search adds no library receipt.
+- **Traceability:** ADR 0044 → `apps/workbench/src/shell/assistant.ts` (provider model
+  lists, Anthropic and Responses tool builders, shared Responses transport, Anthropic base
+  URL) and `AssistantChat.tsx`/`AssistantChat.module.css` (no-search hint) →
+  `apps/workbench/tests/assistant.test.ts` (tool schemas, Anthropic search tool, OpenAI
+  Responses loop, default model) and `apps/workbench/e2e/shell.spec.ts` (DeepSeek search
+  request and Flash hint); docs `docs/architecture/workbench.md`, `CLAUDE.md`, and
+  `docs/product/PROJECT_BRIEF.md`.
+- **Evidence (2026-11-02):** `pnpm workbench:typecheck` passes, `pnpm workbench:test`
+  passes 130/130, and the Vite build succeeds. The seven assistant Playwright specs pass
+  on alternate ports against an isolated temporary library, including a mocked DeepSeek
+  Responses request that asserts model `deepseek-v4-pro` and the `web_search` tool, and
+  the Flash no-search hint. No live provider call was made (that needs a user key). The
+  rest of the Playwright, backend, client, PostgreSQL, and desktop suites were not re-run
+  because no backend or API contract changed.
+- **Following task:** optionally expose a per-message “search first” control that sets the
+  provider's tool choice, and decide whether provider search citations should be rendered
+  as a separate source list.
+
+## Deferred: assistant note writes (design notes, no work scheduled)
+
+- **Status:** recorded for further development (2026-11-02). Not in scope; no ADR, code,
+  or schedule yet. The read slice above is complete.
+- **Decided scope when built:** creating and editing notes, including creating a set of
+  notes in one action. Cards follow from notes. No settings, scheduling, code, or
+  filesystem writes.
+- **Blocking design issue — field-name homogenization.** Note types are user-editable
+  (ADR 0032): field names and order are arbitrary per type, and renames migrate note
+  values. The model has no default knowledge of a type's fields, so a write tool cannot
+  hardcode `front`/`back`. ADR 0043 must choose the contract: real-field schema discovery
+  (authoritative, schema passed every turn), role homogenization (front/back/cloze/
+  prompt/options mapped to real fields by template `render.kind`), or normalizing writes
+  onto canonical note types (constrains the learner's schema). A hybrid is likely:
+  schema discovery as the contract, a role map as a convenience for built-in types, and a
+  fallback to raw field names.
+- **Other open questions for the same ADR:** required-field and cloze/option validation;
+  explicit deck and note-type selection (never inferred); whether the proposal opens the
+  Notes editor prefilled or writes through a new approval sheet; batch size cap and
+  per-note atomicity for a set of notes; duplicate detection; audit record; undo.
+- **Rejected up front:** a single "allow writes" switch, direct model-initiated writes,
+  and destructive operations (delete, bulk field/template rewrites) as tools.
+
 ## Single-pane workspace and browser card editor (ADRs 0038 and 0039)
 
 - **Status:** complete; layout schema 8, no database change.
@@ -205,6 +589,54 @@
   suite.
 - **Following task:** moving panels between existing groups without replacing them, and
   an unsaved-changes guard for the browser editor when a selection changes.
+
+## Optional live browse search (2026-11-02)
+
+- **Status:** complete; no API, OpenAPI, schema, migration, CSP, or layout change.
+- **Delivered:** a **Live** toggle on the Browse search form, off by default and persisted
+  under `fsrs-cards.browse.live-search.v1`. When on, the draft query is committed 200 ms
+  after typing stops through the same `applySearch` path as Enter, so pagination,
+  selection, and message state reset identically. Enter/Search commit immediately; turning
+  Live off cancels a pending commit and restores Enter-only behavior. Responses are
+  generation-guarded so only the newest query may update the table or loading state.
+- **Traceability:** `apps/workbench/src/panels/browse/{liveSearch.ts,BrowsePanel.tsx}` →
+  `apps/workbench/tests/browse.test.ts` (preference helpers) and
+  `apps/workbench/e2e/browse.spec.ts` (default-off, type-ahead, and toggle-off flows);
+  docs `docs/help/browse.md`, `docs/architecture/workbench.md`, and `CLAUDE.md`.
+- **Evidence (2026-11-02):** `pnpm workbench:typecheck`, `pnpm workbench:test` (133 tests,
+  14 files), and the Vite build pass; `e2e/browse.spec.ts` passes 4/4 on alternate ports
+  against an isolated temporary library. Backend, PostgreSQL, auth E2E, and desktop checks
+  were not re-run because no API or schema changed.
+- **Why no index yet:** `/v1/browser/cards` still loads and filters all of the user's rows
+  per request (ADR 0036 defers an index-backed query). That is fast for normal local
+  libraries and keeps one search-grammar implementation.
+- **Proposed future scaling options (documented, not scheduled, and not to be built until
+  required):** these are recorded so the Live toggle and endpoint can stay unchanged. Do
+  not start any of them without a measured latency problem and an accepted ADR.
+  1. **Full-text index (the preferred future option if an index is ever required)** —
+     SQLite FTS5 over note field text and tags plus PostgreSQL `tsvector`/GIN behind a port
+     with two adapters. Maintained transactionally on note save/delete/import (no periodic
+     refresh); rebuild only for a backfill migration. Bare terms route to the index while
+     structured operators stay SQL filters. Needs a new ADR, reversible migrations, and
+     identical-semantics tests; it is the only option whose per-query cost stays near-flat
+     as the collection grows.
+  2. **Client snapshot cache** — load a minimal snapshot once per session and filter in
+     TypeScript per keystroke, refreshing on content-change events. Fastest typing, but it
+     duplicates the grammar and can drift; only worth it if type-ahead latency becomes the
+     bottleneck.
+  3. **Server-side row cache** — cache the joined rows in-process, invalidated on content
+     changes. Cuts per-query I/O but still scans every row; per-worker caches complicate
+     invalidation.
+  4. **Hybrid instant feedback** — filter the loaded page while the debounced server query
+     runs. Feels instant, but partial results can mislead when matches are on another page.
+  5. **External search service** (Meilisearch/Tantivy sidecar) — rejected for now: a second
+     process and data copy conflict with the local-first single-library design.
+- **Trigger for revisiting:** measure type-ahead latency at the real collection size
+  (10k / 50k / 100k cards). If the post-debounce p95 stays under roughly 100–150 ms, keep
+  the current scan. If it does not, take the full-text index first and write its ADR before
+  any code or migration.
+- **Following task:** none scheduled. The index is a documented proposal only; the UI,
+  endpoint, schema, and ADR 0036 deferral remain as they are.
 
 ## Card browser (ADR 0036)
 
@@ -831,6 +1263,8 @@ slice 6 ahead/filtered review; slice 7 exam planning; slice 8 import/export.
 | 10 | Desktop sidecar and Windows installer | Complete |
 | 11 | Hosted email/password identity and login UI | Complete |
 | 12 | Import-to-review polish and desktop backups/restore | Complete |
+| 13 | Review stream (sessionless ordinary review, ADR 0045) | Complete |
+| 14 | Sets and reconciled sessions (ADR 0045) | Planned |
 
 ### Slice 10 (summary)
 
@@ -964,8 +1398,9 @@ Known limits at handoff:
   remain operator-run `pg_dump`/`pg_restore`; no hosted backup automation is included.
 - Import remains additive and non-idempotent (re-importing duplicates notes); malformed
   rows whose parsed column count differs from the header are reported and skipped;
-  multiple-choice option columns are HTTP-only; JSON import is content transfer, requires
-  an empty library, and is not a full backup. Duplicate detection/import idempotency and
+  field-based Multiple Choice imports through choice/correct columns (legacy custom MC
+  option columns remain HTTP-only); JSON import is content transfer, requires an empty
+  library, and is not a full backup. Duplicate detection/import idempotency and
   import/export of planning history remain future.
 - Visual/DevTools inspection inside WebView2 remains a manual check; Playwright cannot drive
   it, though the packaged restore drill used the WebView2 debugging protocol.
@@ -1011,13 +1446,47 @@ The desktop packaging verification (2026-10-31):
 - Test counts: 201 backend passed / 7 PostgreSQL skipped, 11 api-client, 31 workbench,
   12 local Playwright, 7 PostgreSQL, and 5 Rust unit tests.
 
+### Slice 14 — Note-type integrity and field-based Multiple Choice (2026-11-03)
+
+- **Delivered:** positional note-type conversion with per-type field/correct-mark drafts
+  and Save-time application; directional MC conversion rules (new notes free; saved
+  non-MC → MC allowed with a warning; MC → non-MC and multi- → single-answer MC refused);
+  field-based Multiple Choice (`front`, `choice_1…choice_8`, `correct`, with choices 1 and 2
+  required); the single/multi-answer flag with a per-user override and the Fields/Options
+  control; the synchronized `note_options` mirror and slot-preserving option IDs; correct-
+  first shuffle with positional `a.`/`b.` display letters; radio-only correct controls and
+  the per-type mark buffer; multi-select exact-match review using
+  `card_presentation_options.selected` and `selected_option_ids`; hidden session correctness
+  and MC answer; the MC CSV convention (one column per choice, prefixed cells, `(c)`/
+  `(b)(c)` correct column, prefixed export, help topic); typed-answer review with a tolerant
+  comparison; and cloze `{{c1::text::hint}}` hints.
+- **Docs:** ADRs 0046–0049; amendments to 0007, 0011, 0030, 0032, 0033, and 0034; brief,
+  architecture, CLAUDE.md, and help updates. `source` was considered and explicitly
+  withdrawn from scope (Anki's defaults do not include it).
+- **Schema:** migration `0018_field_multiple_choice`; schema and `EXPECTED_SCHEMA_VERSION`
+  are 18. The migration converts the built-in MC type and its notes, preserves option rows
+  and IDs, enables the per-user multi-answer flag for existing multi-correct notes, and
+  backfills the presentation `selected` flags. Legacy custom MC types stay on the old path.
+- **Verified:** full backend suite with `ruff`/`mypy`; 21 api-client tests; 24 Vitest files
+  with 173 workbench tests; 69 local Playwright tests (including the updated MC, note-type
+  panel, and typed-answer flows); OpenAPI/client regenerated; migration round-trip and the
+  legacy-conversion unit tests; `pnpm workbench:build`.
+- **Known limits:** Cloze Back Extra is deferred; rich text, media, math, and HTML source
+  remain disabled; legacy custom MC clones keep the old `prompt` + `note_options` editor;
+  images in typed content are not preserved because media is still out of scope.
+- **Sequencing:** this work takes the slice-14 number. The separate slice-14 plan in the
+  other session should be renumbered to 15 (or the then-current free number) after this
+  lands.
+
 ## Deferred to later slices
 
 - Hosted webapp static serving (nginx/compose web service) and a strict hosted CSP.
 - Hosted PostgreSQL backup automation, backup encryption/offsite copies, and scheduled
   snapshots while the desktop app is running.
-- Multiple-choice option-column UI for CSV import, duplicate/idempotent CSV import, and
-  JSON import into non-empty libraries.
+- Duplicate/idempotent CSV import and JSON import into non-empty libraries. Field-based
+  Multiple Choice now imports through ordinary choice/correct columns; the legacy
+  `option_columns` API remains for pre-0046 custom MC types.
+- Cloze Back Extra (the optional second cloze field) and a fuzzy typed-answer policy.
 - OAuth, email verification and email-based reset, refresh-token rotation, and
   account-deactivation UI.
 - Per-user browser layout scoping (accounts on one browser currently share the layout key).
@@ -1026,6 +1495,10 @@ The desktop packaging verification (2026-10-31):
 
 ## Open decisions
 
+- **Index-backed browser search** — a documented future proposal (SQLite FTS5 plus
+  PostgreSQL tsvector/GIN behind one port), not scheduled and not to be built until
+  measured type-ahead latency requires it. The current endpoint still scans all rows
+  (ADR 0036); see “Optional live browse search” for the options and trigger.
 - **Priority-weighted random curve** — pin the final curve shape; ADR 0025 settles the
   effective-weight model and ADR 0017's off/within-band/exploration modes remain.
 - **Display-order queue application** — ADR 0026 accepts the five preset defaults; the queue

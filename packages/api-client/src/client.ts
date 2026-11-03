@@ -3,6 +3,7 @@ import type { components, paths } from "./generated/schema";
 export type ApiPaths = paths;
 type Schemas = components["schemas"];
 
+export type BrowserCounts = Schemas["BrowserCountsOut"];
 export type BrowserPageOut = Schemas["BrowserPageOut"];
 export type BrowserRowOut = Schemas["BrowserRowOut"];
 export type BrowserSort =
@@ -79,11 +80,17 @@ export type EndSession = Schemas["EndSessionSchema"];
 export type SessionSummaryOut = Schemas["SessionSummaryOut"];
 export type SessionStateOut = Schemas["SessionStateOut"];
 export type SessionItemOut = Schemas["SessionItemOut"];
+export type SessionCardContentOut = Schemas["SessionCardContentOut"];
+export type ReviewStreamOut = Schemas["ReviewStreamOut"];
+export type ReviewStreamItemOut = Schemas["ReviewStreamItemOut"];
+export type ReviewStreamCountsOut = Schemas["ReviewStreamCountsOut"];
 export type SubmitReview = Schemas["SubmitReviewSchema"];
 export type SubmitReviewOut = Schemas["SubmitReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
+export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
+export type OverviewStatsOut = Schemas["OverviewStatsOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -157,6 +164,21 @@ export interface StatsRangeOptions {
   toDay?: string;
 }
 
+export interface GraphicsStatsOptions {
+  deckId?: string | null;
+  search?: string;
+  history?: "12m" | "all";
+  futureWindow?: "1m" | "3m" | "1y" | "all";
+  includeBacklog?: boolean;
+  reviewsWindow?: "1m" | "3m" | "1y" | "all";
+  reviewsMeasure?: "count" | "time";
+  intervalsRange?: "1m" | "50" | "95" | "all";
+  stabilityRange?: "1m" | "50" | "95" | "all";
+  hourlyWindow?: "1m" | "3m" | "1y";
+  buttonsWindow?: "1m" | "3m" | "1y";
+  addedWindow?: "1m" | "3m" | "1y" | "all";
+}
+
 export interface FsrsCardsClient {
   getHealth(): Promise<HealthResponse>;
 
@@ -195,6 +217,7 @@ export interface FsrsCardsClient {
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
   searchBrowserCards(options?: BrowserSearchOptions): Promise<BrowserPageOut>;
+  getBrowserCounts(): Promise<BrowserCounts>;
   createNote(body: NoteCreate): Promise<NoteOut>;
   getNote(noteId: string): Promise<NoteOut>;
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
@@ -270,10 +293,16 @@ export interface FsrsCardsClient {
   skipSessionItem(itemId: string): Promise<SessionStateOut>;
   addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
 
+  getReviewQueue(options?: {
+    deckId?: string | null;
+    includeNew?: boolean;
+  }): Promise<ReviewStreamOut>;
   submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
+  getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
+  getOverviewStats(deckId?: string | null): Promise<OverviewStatsOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -412,6 +441,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     deleteNoteType: (noteTypeId) =>
       call<void>(`/v1/note-types/${noteTypeId}`, { method: "DELETE" }),
 
+    getBrowserCounts: () => call<BrowserCounts>("/v1/browser/counts"),
     listDecks: () => call<DeckOut[]>("/v1/decks"),
     getDeckCounts: () => call<DeckCounts[]>("/v1/decks/counts"),
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
@@ -588,6 +618,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", body),
       ),
 
+    getReviewQueue: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.includeNew === false) {
+        params.set("include_new", "false");
+      }
+      const query = params.toString();
+      return call<ReviewStreamOut>(`/v1/review/queue${query ? `?${query}` : ""}`);
+    },
     submitReview: (body) =>
       call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
     previewReview: (cardId) =>
@@ -604,6 +645,58 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       }
       const query = params.toString();
       return call<StatsSummaryOut>(`/v1/stats/summary${query ? `?${query}` : ""}`);
+    },
+    getGraphicsStats: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.search) {
+        params.set("search", options.search);
+      }
+      if (options.history) {
+        params.set("history", options.history);
+      }
+      if (options.futureWindow) {
+        params.set("future_window", options.futureWindow);
+      }
+      if (options.includeBacklog !== undefined) {
+        params.set("include_backlog", String(options.includeBacklog));
+      }
+      if (options.reviewsWindow) {
+        params.set("reviews_window", options.reviewsWindow);
+      }
+      if (options.reviewsMeasure) {
+        params.set("reviews_measure", options.reviewsMeasure);
+      }
+      if (options.intervalsRange) {
+        params.set("intervals_range", options.intervalsRange);
+      }
+      if (options.stabilityRange) {
+        params.set("stability_range", options.stabilityRange);
+      }
+      if (options.hourlyWindow) {
+        params.set("hourly_window", options.hourlyWindow);
+      }
+      if (options.buttonsWindow) {
+        params.set("buttons_window", options.buttonsWindow);
+      }
+      if (options.addedWindow) {
+        params.set("added_window", options.addedWindow);
+      }
+      return call<GraphicsStatsOut>(
+        `/v1/stats/graphics${params.toString() ? `?${params.toString()}` : ""}`,
+      );
+    },
+    getOverviewStats: (deckId) => {
+      const params = new URLSearchParams();
+      if (deckId) {
+        params.set("deck_id", deckId);
+      }
+      const query = params.toString();
+      return call<OverviewStatsOut>(
+        `/v1/stats/overview${query ? `?${query}` : ""}`,
+      );
     },
 
     servePresentation: (body) =>

@@ -23,11 +23,10 @@ export function BrowserEditCard({
   onPaneModeToggle?: () => void;
   hidePaneToggle?: boolean;
   browserControls?: {
-    open: boolean;
     dock: "bottom" | "right";
-    onToggleOpen: () => void;
     onToggleDock: () => void;
     onHide: () => void;
+    onFloat: () => void;
   };
 }) {
   return (

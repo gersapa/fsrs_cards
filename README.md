@@ -2,7 +2,10 @@
 
 A local-first, card-only spaced-repetition application. It keeps Anki's note/card
 separation and adds exam-date-driven planning from the `exam_revision` library, plus
-multiple-choice cards whose option positions are reshuffled on every repetition.
+field-based Multiple Choice: `front`, up to eight choice fields, and a correct-answer
+marker, with single-answer cards and a multi-answer clone whose positions are reshuffled
+on every repetition. A typed-answer note type compares what you type, and cloze hints are
+supported.
 
 The desktop UI is a VS Code-like workbench: an activity bar with a hierarchical Decks
 tree, resizable primary and optional secondary sidebars, a contextual sidebar, and a
@@ -13,11 +16,31 @@ second monitor (ADR 0038). The **Browse** activity is an Anki-style card browser
 search grammar, filter sidebar, sortable columns, and batch card actions; it embeds the
 same card editor as the Notes window in a right or bottom pane at 60% of the workspace,
 border-resizable and collapsible (ADR 0039). The secondary sidebar hosts an optional,
-browser-only study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek API
+in-app study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek API
 key, conversations and its panel-only text size stay in the browser profile, and the
-assistant never reads or modifies the library (ADR 0037). The same React workbench is
-intended to ship as a webapp later; the backend is a FastAPI modular monolith with a
-portable SQLite library file.
+assistant never modifies the library; it reads notes and cards only after you enable the
+per-provider library-access consent (ADR 0042). It can also search the web through the
+selected provider, on request or when the model judges a search is needed (ADR 0044).
+Statistics has two independent views. The original **Statistics** panel shows retention,
+workload, forecast, interval distribution, and a session-kind breakdown as tables and
+tiles; it is unchanged. The newer **Graphics statistics** activity adds an Anki-style grid
+of thirteen graphs (Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals,
+Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer
+Buttons, and Added), with deck/collection and search scoping. The graphs are grouped into
+six tabs — Calendar, Workload, Collection, Retention, Card Memory, and Review Habits —
+and each graph can be reordered inside its tab by dragging its grip. Settings → Statistics
+chooses which graphs are visible per browser profile. Selecting the Decks activity opens the deck
+sidebar and an **Overview** pane laid out as a centered column sized to the review calendar:
+its header row (OVERVIEW left, Study Now right) aligns with the summary card's border, the
+summary card spans the column while its content keeps the Deck Summary's 420px layout, and
+the study-speed/heatmap widgets share that width. The summary shows
+New/Learning/Review, Mature/Young, Learned/Unseen, Total
+with Done in/on; the widgets show today's study speed, the New/Learn/Reviews/Due/Total
+counters, total and past-week study time, and a Review Heatmap-style year grid with streak
+summaries. The
+same React workbench is intended to ship
+as a webapp later; the backend is a FastAPI modular monolith with a portable SQLite library
+file.
 
 ## Dependencies
 
@@ -46,14 +69,18 @@ pnpm workbench:dev
 
 Open <http://127.0.0.1:5173>. The workbench proxies `/api` to the backend on port 8000.
 
+If a newly added API route returns `Not Found`, the backend was started before that route
+existed. Stop and restart `uvicorn` (the Vite server can stay up), then reload the page.
+
 ## Import questions and review
 
 1. Open **Import / export** from the contextual sidebar (or `Ctrl/Cmd+K`).
 2. Under **CSV / TSV**, choose a deck and note type, then choose a CSV/TSV file or click
    **Load sample CSV**. The header row drives the field and tags/priority pickers. Imported
    notes are created immediately; their cards are NEW and due right away.
-3. Click **Review these cards** (or open **Review → Start a session**, or **Start Session**
-   for a scoped session) and rate them with FSRS.
+3. Click **Review these cards** (or open **Review**) and rate the due cards with FSRS. The
+   Review stream recalculates whenever it is opened; it does not require starting a session.
+   Use **Start Session** for an explicit filtered, weighted, ahead, or scoped block.
 4. New cards are introduced under the preset's daily new-card limit (default 20). Raise the
    preset limit in Settings or use Start Session's **New cards** allowance override to
    introduce more today.

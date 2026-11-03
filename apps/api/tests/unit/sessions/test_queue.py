@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -11,6 +11,7 @@ import pytest
 from fsrs_core.domain.card import Card
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.sessions.models import (
     QueueCandidate,
@@ -19,6 +20,7 @@ from fsrs_cards_api.modules.sessions.models import (
 from fsrs_cards_api.modules.sessions.queue import (
     _exploration_split,
     order_candidates,
+    stream_seed,
 )
 
 NOW = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
@@ -186,3 +188,19 @@ def test_randomization_never_changes_the_selected_set(
         candidate.card.id for candidate in candidates
     }
     assert len(ordered) == len(candidates)
+
+
+def test_stream_seed_is_stable_per_user_and_day() -> None:
+    day = StudyDay(date(2026, 10, 30))
+    assert stream_seed(USER, day) == stream_seed(USER, day)
+
+
+def test_stream_seed_varies_by_user_and_day_and_fits_62_bits() -> None:
+    day = StudyDay(date(2026, 10, 30))
+    seeds = {
+        stream_seed(USER, day),
+        stream_seed(UserId(UUID(int=99)), day),
+        stream_seed(USER, day.add_days(1)),
+    }
+    assert len(seeds) == 3
+    assert all(0 <= seed < (1 << 62) for seed in seeds)

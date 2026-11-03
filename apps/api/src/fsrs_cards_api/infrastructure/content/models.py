@@ -47,6 +47,7 @@ note_types = Table(
     Column("latex_footer", Text, nullable=True),
     Column("latex_svg", Boolean, nullable=False, server_default="0"),
     Column("sort_field_ordinal", Integer, nullable=False, server_default="0"),
+    Column("allows_multiple_correct", Boolean, nullable=False, server_default="0"),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     CheckConstraint("schema_version >= 1", name="ck_note_types_schema_version"),
@@ -73,6 +74,7 @@ note_type_prefs = Table(
     Column("latex_header", Text, nullable=True),
     Column("latex_footer", Text, nullable=True),
     Column("latex_svg", Boolean, nullable=True),
+    Column("allows_multiple_correct", Boolean, nullable=True),
     Column("hidden", Boolean, nullable=False, server_default="0"),
     Column("updated_at", UtcDateTime(), nullable=False),
 )
@@ -680,5 +682,22 @@ retention_options = Table(
     CheckConstraint(
         "position >= 1 AND position <= 5",
         name="ck_retention_options_position",
+    ),
+)
+
+review_rating_keys = Table(
+    "review_rating_keys",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("rating", Integer, primary_key=True),
+    Column("key", String(8), nullable=False),
+    CheckConstraint(
+        "rating >= 1 AND rating <= 4",
+        name="ck_review_rating_keys_rating",
     ),
 )

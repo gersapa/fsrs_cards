@@ -1,10 +1,11 @@
 # Scheduling and Planning
 
-- **Status:** Normal, weighted, ahead, and filtered sessions, review submission, previews,
-  history, combined statistics, and exam planning/staleness are implemented (slices 3–7,
-  extended through slice 12). Group/session retention precedence and plan-aware daily
-  session shaping remain pending (see below).
-- **Date:** 2026-11-01
+- **Status:** The sessionless review stream (Slice 13), normal/weighted/ahead/filtered
+  sessions, review submission, previews, history, combined statistics, and exam
+  planning/staleness are implemented (slices 3–7 and 13, extended through slice 12).
+  Composable sets with reconciled sessions (Slice 15), group/session retention precedence,
+  and plan-aware daily session shaping remain pending.
+- **Date:** 2026-11-03
 
 ## Three separate responsibilities
 
@@ -87,8 +88,28 @@ Implemented in slice 7:
 
 ## Sessions and the queue
 
-A **session** is a scope plus a mode (`normal`, `weighted`, `filtered`), settings, an
-optional ahead mode, and a seed. It is not a deck.
+A **session** is an explicit bounded block: a scope plus a mode (`normal`, `weighted`,
+`filtered`), settings, an optional ahead mode, and a seed. It is not a deck. Ordinary review
+does not create one; it uses the review stream.
+
+### Review stream (Slice 13, ADR 0045)
+
+Ordinary review is sessionless:
+
+- `GET /v1/review/queue` accepts an optional `deck_id` (subtree) and `include_new`. It
+  composes the due candidates with the same inputs as `_plan` (`_plan_inputs` and
+  `_due_candidates`) and orders them with `order_candidates` under the default
+  `SessionSettings`, seeded by `stream_seed(user_id, study_day)` so reloads are stable
+  within a study day. It loads rendered content once and writes nothing.
+- `POST /v1/reviews` accepts `session_id: null`. The card must be active content and not
+  suspended; the review goes through `ReviewService` with normal daily-slot claims, writes
+  no `review_session_items` row, and returns `session: null`. Statistics report the log as
+  `normal` (untagged logs are added to the `normal` count).
+- `POST /v1/presentations` accepts `session_id: null`; the presentation links to the review
+  log atomically through the same commit hook used by sessions.
+- Sessions remain for filtered, weighted, ahead, and explicit scoped blocks (the Start
+  Session launcher). Study Now scopes the stream to a deck and does not create a session.
+- A paused session is not the default Review screen; the stream shows a Resume action.
 
 Implemented in slice 3 (normal mode):
 
@@ -142,6 +163,15 @@ Still pending: group/session retention precedence and plan-aware daily session s
   tagged logs in SQL, so allowances are unaffected at the claim level. Items are tagged
   `ahead`/`filtered`; idempotent retries re-link a planned item if a log pre-existed.
 - Statistics break down reviewed items by session kind.
+- `GET /v1/stats/overview?deck_id=…` is a read-only collection or deck-subtree summary;
+  `GET /v1/stats/graphics` is a read-only view over the same logs and current card
+  memory state. It answers deck/subtree and browser-search scope, resolves each card's
+  preset decay for today's retrievability, and never writes cards, logs, or plans.
+- `GET /v1/stats/overview` is the collection-scoped read-only companion for the Overview
+  widgets: today's studied count/time, speed, remaining-time estimate, the
+  New/Learn/Reviews/Due/Total counters plus mature/young/all-card totals, the done-in/on
+  estimate, lifetime and past-week durations, and the one-year heatmap day list with
+  daily-average, days-learned, and streak summaries.
 
 - The app’s `SessionQueueService` builds the working set from
   `CardRepository.list_due_cards`/`list_new_cards` and `ReviewLogRepository.list_for_user`.

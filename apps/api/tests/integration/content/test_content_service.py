@@ -194,66 +194,96 @@ def test_multiple_choice_authoring_and_option_edits(
         CreateNoteCommand(
             note_type_key="multiple_choice",
             deck_id=deck_id,
-            fields={"prompt": "Pick one"},
-            options=(
-                NoteOptionInput("A", True),
-                NoteOptionInput("B", False),
-                NoteOptionInput("C", False),
-            ),
+            fields={
+                "front": "Pick one",
+                "choice_1": "A",
+                "choice_2": "B",
+                "choice_3": "C",
+                "correct": "a",
+            },
         ),
     )
     assert len(note.cards) == 1
     assert [option.position for option in note.options] == [0, 1, 2]
     assert [option.text for option in note.options] == ["A", "B", "C"]
+    assert [option.is_correct for option in note.options] == [True, False, False]
 
-    option_a = next(option for option in note.options if option.text == "A")
     updated = content.update_note(
         user,
         note.note.id,
         UpdateNoteCommand(
-            options=(
-                NoteOptionInput("A2", True, option_id=option_a.id),
-                NoteOptionInput("C", False, option_id=note.options[2].id),
-                NoteOptionInput("D", False),
-            )
+            fields={
+                "front": "Pick one",
+                "choice_1": "A2",
+                "choice_2": "B2",
+                "choice_3": "C",
+                "choice_4": "D",
+                "correct": "a",
+            }
         ),
     )
-    texts = {option.text for option in updated.options}
-    assert texts == {"A2", "C", "D"}
-    assert len(updated.options) == 3
-    # Positions are immutable; the removed B keeps position 1 unavailable and D
-    # takes the next free position.
-    d_option = next(option for option in updated.options if option.text == "D")
-    assert d_option.position == 3
-
-    with pytest.raises(InvalidNote):
-        content.update_note(
-            user,
-            note.note.id,
-            UpdateNoteCommand(
-                options=(
-                    NoteOptionInput("A2", False, option_id=option_a.id),
-                    NoteOptionInput("C", False, option_id=note.options[2].id),
-                    NoteOptionInput("D", False, option_id=d_option.id),
-                )
-            ),
-        )
+    assert [option.position for option in updated.options] == [0, 1, 2, 3]
+    assert [option.text for option in updated.options] == ["A2", "B2", "C", "D"]
+    assert [option.is_correct for option in updated.options] == [
+        True,
+        False,
+        False,
+        False,
+    ]
+    # The field text loses an authoring prefix.
+    prefixed = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            fields={
+                "front": "Pick one",
+                "choice_1": "a. A2",
+                "choice_2": "b. B2",
+                "choice_3": "c. C",
+                "correct": "(c)",
+            }
+        ),
+    )
+    assert [option.text for option in prefixed.options] == ["A2", "B2", "C"]
+    assert [option.is_correct for option in prefixed.options] == [
+        False,
+        False,
+        True,
+    ]
+    assert prefixed.note.fields["correct"] == "c"
 
 
 @pytest.mark.parametrize(
-    "options",
+    "fields",
     [
-        (NoteOptionInput("Only", True),),
-        tuple(NoteOptionInput(f"Option {index}", index == 0) for index in range(9)),
-        (NoteOptionInput("A", False), NoteOptionInput("B", False)),
-        (NoteOptionInput("A", True), NoteOptionInput("a", False)),
-        (NoteOptionInput(" ", True), NoteOptionInput("B", False)),
+        {"front": "Pick one", "choice_1": "Only", "correct": "a"},
+        {"front": "Pick one", "choice_1": " ", "choice_2": "B", "correct": "b"},
+        {"front": "Pick one", "choice_1": "A", "choice_2": "B", "correct": ""},
+        {"front": "Pick one", "choice_1": "A", "choice_2": "B", "correct": "c"},
+        {
+            "front": "Pick one",
+            "choice_1": "A",
+            "choice_2": "B",
+            "correct": "a,b",
+        },
+        {
+            "front": "Pick one",
+            "choice_1": "A",
+            "choice_2": "A",
+            "correct": "a",
+        },
+        {
+            "front": "Pick one",
+            "choice_1": "a. A",
+            "choice_2": "c. B",
+            "correct": "a",
+        },
     ],
 )
 def test_multiple_choice_validation(
     content: ContentService,
     user: UserId,
-    options: tuple[NoteOptionInput, ...],
+    fields: dict[str, str],
 ) -> None:
     with pytest.raises(InvalidNote):
         content.create_note(
@@ -261,8 +291,28 @@ def test_multiple_choice_validation(
             CreateNoteCommand(
                 note_type_key="multiple_choice",
                 deck_id=_deck_id(content, user),
-                fields={"prompt": "Pick one"},
-                options=options,
+                fields=fields,
+            ),
+        )
+
+
+def test_multiple_choice_rejects_the_legacy_options_payload(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    with pytest.raises(InvalidNote):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="multiple_choice",
+                deck_id=_deck_id(content, user),
+                fields={
+                    "front": "Pick one",
+                    "choice_1": "A",
+                    "choice_2": "B",
+                    "correct": "a",
+                },
+                options=(NoteOptionInput("A", True), NoteOptionInput("B", False)),
             ),
         )
 
@@ -669,6 +719,45 @@ def test_settings_update_and_validation(content: ContentService, user: UserId) -
             default_preset_id=uuid4(),
             change_default_preset=True,
         )
+
+
+def test_rating_keys_default_and_update(content: ContentService, user: UserId) -> None:
+    assert content.get_rating_keys(user) == {1: "1", 2: "2", 3: "3", 4: "4"}
+
+    settings = content.get_settings(user)
+    content.update_settings(
+        user,
+        expected_version=settings.version,
+        rating_keys={1: "A", 2: "s", 3: "d", 4: "f"},
+    )
+    assert content.get_rating_keys(user) == {1: "a", 2: "s", 3: "d", 4: "f"}
+
+    settings = content.get_settings(user)
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=settings.version,
+            rating_keys={1: "a", 2: "a", 3: "d", 4: "f"},
+        )
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=settings.version,
+            rating_keys={1: "a", 2: "s", 3: "d", 4: " "},
+        )
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=settings.version,
+            rating_keys={1: "ab", 2: "s", 3: "d", 4: "f"},
+        )
+    with pytest.raises(InvalidSettings):
+        content.update_settings(
+            user,
+            expected_version=settings.version,
+            rating_keys={1: "a", 2: "s", 3: "d"},
+        )
+    assert content.get_rating_keys(user) == {1: "a", 2: "s", 3: "d", 4: "f"}
 
 
 def test_groups_dynamic_and_snapshot(content: ContentService, user: UserId) -> None:

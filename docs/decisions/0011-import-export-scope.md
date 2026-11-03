@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-31
+- **Amended:** 2026-11-03 — the Multiple Choice CSV convention is defined by ADR 0048.
 
 ## Context
 

@@ -22,17 +22,21 @@ from .models import (
 )
 from .note_types import CLOZE_PATTERN
 
-_FIELD_TOKEN = re.compile(r"\{\{(\w+)\}\}")
+_FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
 
 
 def render_template(template: str, fields: Mapping[str, str]) -> str:
-    return _FIELD_TOKEN.sub(lambda match: fields.get(match.group(1), ""), template)
+    return _FIELD_TOKEN.sub(
+        lambda match: fields.get(match.group(1).strip(), ""),
+        template,
+    )
 
 
 def cloze_question(text: str, ordinal: int) -> str:
     def replace(match: re.Match[str]) -> str:
         if int(match.group(1)) == ordinal:
-            return "[...]"
+            hint = match.group(3)
+            return f"[{hint}]" if hint else "[...]"
         return match.group(2)
 
     return CLOZE_PATTERN.sub(replace, text)
@@ -62,11 +66,14 @@ def build_card_content(
             card_definition_id=definition.id,
             note_id=note.id,
             note_type=note_type.key,
+            note_type_name=note_type.name,
             template=definition.template_key,
+            template_name=template.name,
             ordinal=definition.ordinal,
             question=question,
             answer=answer,
             kind="cloze",
+            allows_multiple_correct=note_type.allows_multiple_correct,
             css=str(template.render.get("css", "")),
         )
 
@@ -95,12 +102,15 @@ def build_card_content(
         card_definition_id=definition.id,
         note_id=note.id,
         note_type=note_type.key,
+        note_type_name=note_type.name,
         template=definition.template_key,
+        template_name=template.name,
         ordinal=definition.ordinal,
         question=question or fields.get("prompt", ""),
         answer=answer,
         options=option_content,
         kind=kind,
         answer_mode=str(answer_mode) if answer_mode else None,
+        allows_multiple_correct=note_type.allows_multiple_correct,
         css=str(template.render.get("css", "")),
     )

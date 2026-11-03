@@ -146,6 +146,13 @@ export function ContextualSidebar({
       {activity === "decks" ? (
         <section className={styles.section} aria-label="Decks">
           <div className={styles.sectionHeader}>
+            <button
+              type="button"
+              className={styles.overviewLink}
+              onClick={() => onAddPanel("overview")}
+            >
+              Overview
+            </button>
             <div className={styles.menuWrap} ref={deckMenuRef}>
               <button
                 type="button"
@@ -226,7 +233,13 @@ export function ContextualSidebar({
             type="button"
             onClick={() => onAddPanel(panelType)}
           >
-            Open {panelType === "notes" ? "Notes" : panelType} panel
+            Open{" "}
+            {panelType === "notes"
+              ? "Notes"
+              : panelType === "graphics-statistics"
+                ? "graphics statistics"
+                : panelType}{" "}
+            panel
           </button>
           <button className={styles.action} type="button" onClick={() => onAddPanel("browser")}>
 Start a session

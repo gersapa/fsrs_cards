@@ -4,6 +4,9 @@
   what was found, not what must always be true. Superseded by a later audit when the state
   changes.
 - **Date:** 2026-11-01
+- **Renumbering note (2026-11-03):** this audit's references to a future “Slice 14 —
+  Requirement Completion” (G-001/G-002 and the plan-aware session work) now track as
+  **Slice 15**. Slice 14 is the note-type integrity and field-based Multiple Choice work.
 - **Baseline:** branch `master`, commit `dcfff77fe9f825342b424faa42b0f54a039fc527`, clean
   working tree at audit start, no git remote configured.
 - **Method:** static inspection of the repository, the two sibling libraries, and the

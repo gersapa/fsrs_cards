@@ -29,9 +29,31 @@
   --flag-2: #d19a66;
   --flag-3: #98c379;
   --flag-4: #61afef;
-  --flag-5: #e06cb4;
-  --flag-6: #56b6c2;
+  --flag-5: #e5c07b;
+  --flag-6: #d9d9d9;
+  /* Marked-note accent; not a selectable flag color. */
   --flag-7: #c678dd;
+
+  /* Statistics charts. */
+  --chart-blue: #6cb6f5;
+  --chart-blue-soft: #3f7ea6;
+  --chart-green: #7bc96f;
+  --chart-green-soft: #3f7d47;
+  --chart-yellow: #f2cc60;
+  --chart-orange: #f0a35e;
+  --chart-red: #e06c75;
+  --chart-red-soft: #a8444a;
+  --chart-teal: #4ec9b0;
+  --chart-purple: #c678dd;
+  --chart-muted: #6b6b6b;
+  --chart-empty: #2d2d30;
+  --chart-grid: #3c3c3c;
+  --chart-overlay: #d7d7d7;
+  --heat-0: #2a2a2c;
+  --heat-1: #274e63;
+  --heat-2: #1f6f8b;
+  --heat-3: #2f9e9e;
+  --heat-4: #57c7a3;
 
   --font-ui: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
   --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
@@ -74,4 +96,24 @@
   --success: #107c10;
   --warning: #9a6700;
   --danger: #c42b1c;
+
+  --chart-blue: #2f7fc1;
+  --chart-blue-soft: #7bb3dd;
+  --chart-green: #4c9a3f;
+  --chart-green-soft: #91c987;
+  --chart-yellow: #c9a227;
+  --chart-orange: #cf7d2f;
+  --chart-red: #c4474f;
+  --chart-red-soft: #e39a9e;
+  --chart-teal: #2b8f7d;
+  --chart-purple: #8f47ad;
+  --chart-muted: #8c8c8c;
+  --chart-empty: #e2e2e2;
+  --chart-grid: #d4d4d4;
+  --chart-overlay: #333333;
+  --heat-0: #ececec;
+  --heat-1: #c5dfee;
+  --heat-2: #8ec1db;
+  --heat-3: #55a3c4;
+  --heat-4: #237fa9;
 }

@@ -6,11 +6,13 @@ allowances are computed before this module runs.
 
 from __future__ import annotations
 
+import hashlib
 import random
 from collections.abc import Sequence
 from datetime import datetime
 
-from fsrs_core.kernel.ids import CardId
+from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 
 from .models import QueueCandidate, SessionSettings
 
@@ -92,6 +94,13 @@ def randomize_group(
     if settings.randomization_mode in ("within_band", "exploration"):
         return _exploration_split(banded, settings.exploration_percent, rng)
     return banded
+
+
+def stream_seed(user_id: UserId, day: StudyDay) -> int:
+    """Stable per-user, per-study-day seed for the sessionless review stream."""
+    payload = f"review-stream:v1:{user_id}:{day.value}".encode()
+    digest = hashlib.blake2b(payload, digest_size=8).digest()
+    return int.from_bytes(digest, "big") & ((1 << 62) - 1)
 
 
 def order_candidates(

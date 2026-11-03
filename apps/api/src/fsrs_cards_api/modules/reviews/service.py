@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from fsrs_core.application.review_service import ReviewService as CoreReviewService
 from fsrs_core.application.stats_service import StatsService
-from fsrs_core.domain.dto import ReviewPreview
+from fsrs_core.domain.dto import ReviewPreview, ReviewResult
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.enums import Rating, State
@@ -18,6 +18,10 @@ from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
 from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 
+from fsrs_cards_api.modules.content.errors import (
+    CardDefinitionNotFound,
+    CardSuspended,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
@@ -70,12 +74,13 @@ class ReviewSubmissionService:
     def _preflight(
         self,
         user_id: UserId,
+        session_id: UUID,
         command: SubmitReviewCommand,
     ) -> tuple[bool, ReviewLogId, str, datetime]:
         with self._session_uow() as uow:
-            session = uow.sessions.get(user_id, command.session_id)
+            session = uow.sessions.get(user_id, session_id)
             if session is None:
-                raise SessionNotFound(command.session_id)
+                raise SessionNotFound(session_id)
             item = uow.session_items.find_for_card(
                 user_id,
                 session.id,
@@ -101,29 +106,54 @@ class ReviewSubmissionService:
             original_due = item.original_due
         return retry, supplied_log or ReviewLogId(uuid4()), source_kind, original_due
 
+    def _validate_presentation(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        log_id: ReviewLogId,
+    ) -> None:
+        if command.presentation_id is None:
+            return
+        presentation = self._presentations.get(
+            user_id,
+            command.presentation_id,
+        )
+        if presentation.card_id != command.card_id:
+            raise PresentationConflict("presentation belongs to another card")
+        if presentation.answered_at is None:
+            raise PresentationNotAnswered()
+        if (
+            presentation.review_log_id is not None
+            and presentation.review_log_id != log_id
+        ):
+            raise PresentationConflict("presentation is linked to another review")
+
     def submit(
         self,
         user_id: UserId,
         command: SubmitReviewCommand,
     ) -> ReviewSubmission:
-        _retry, log_id, source_kind, original_due = self._preflight(
+        if command.session_id is None:
+            return self._submit_stream(user_id, command)
+        return self._submit_in_session(
             user_id,
             command,
+            session_id=command.session_id,
         )
-        if command.presentation_id is not None:
-            presentation = self._presentations.get(
-                user_id,
-                command.presentation_id,
-            )
-            if presentation.card_id != command.card_id:
-                raise PresentationConflict("presentation belongs to another card")
-            if presentation.answered_at is None:
-                raise PresentationNotAnswered()
-            if (
-                presentation.review_log_id is not None
-                and presentation.review_log_id != log_id
-            ):
-                raise PresentationConflict("presentation is linked to another review")
+
+    def _submit_in_session(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        *,
+        session_id: UUID,
+    ) -> ReviewSubmission:
+        _retry, log_id, source_kind, original_due = self._preflight(
+            user_id,
+            session_id,
+            command,
+        )
+        self._validate_presentation(user_id, command, log_id)
         review_at = command.at or self._clock.now_utc()
         deck_override = self._content.deck_retention_override(
             user_id,
@@ -133,7 +163,7 @@ class ReviewSubmissionService:
         def hook(uow: SessionUnitOfWork) -> None:
             item = uow.session_items.find_for_card(
                 user_id,
-                command.session_id,
+                session_id,
                 CardId(command.card_id),
             )
             if item is None:
@@ -154,9 +184,9 @@ class ReviewSubmissionService:
                 )
             ):
                 raise PresentationConflict("presentation could not be linked")
-            session = uow.sessions.get(user_id, command.session_id)
+            session = uow.sessions.get(user_id, session_id)
             if session is not None and session.status == "active":
-                counts = uow.session_items.counts(user_id, command.session_id)
+                counts = uow.session_items.counts(user_id, session_id)
                 if counts.planned == 0:
                     uow.sessions.save(
                         user_id,
@@ -173,21 +203,19 @@ class ReviewSubmissionService:
             hook,
             bypass_claims=source_kind in ("ahead", "filtered"),
         )
-        service = CoreReviewService(factory, self._engine, self._clock)
-        result = service.submit(
+        result = self._submit_with_factory(
             user_id,
-            CardId(command.card_id),
-            Rating(command.rating),
-            expected_version=command.expected_version,
-            at=review_at,
-            duration_ms=command.duration_ms,
-            review_log_id=log_id,
-            deck_retention_override=deck_override,
+            command,
+            factory=factory,
+            log_id=log_id,
+            review_at=review_at,
+            deck_override=deck_override,
         )
         if source_kind in ("ahead", "filtered") and not _retry:
             self._ensure_item_linked(
                 user_id,
                 command,
+                session_id=session_id,
                 log_id=log_id,
                 review_at=review_at,
             )
@@ -202,6 +230,103 @@ class ReviewSubmissionService:
                 )
             except Exception:  # noqa: BLE001 - never fail a committed review
                 logger.exception("Plan staleness check failed after review")
+        self._apply_leech(user_id, command, result)
+        state = self._sessions.get_session_state(user_id, session_id)
+        return ReviewSubmission(result=result, state=state)
+
+    def _submit_stream(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+    ) -> ReviewSubmission:
+        """Submit a review with no session membership or source-kind tag."""
+        log_id = (
+            ReviewLogId(command.review_log_id)
+            if command.review_log_id is not None
+            else ReviewLogId(uuid4())
+        )
+        retry = False
+        if command.review_log_id is not None:
+            with self._fsrs_uow() as uow:
+                retry = uow.review_logs.get(user_id, log_id) is not None
+        if not retry:
+            content = self._content.card_contents(
+                user_id,
+                (CardId(command.card_id),),
+            ).get(CardId(command.card_id))
+            if content is None:
+                raise CardDefinitionNotFound(command.card_id)
+            if self._content.is_card_suspended(user_id, command.card_id):
+                raise CardSuspended(command.card_id)
+        self._validate_presentation(user_id, command, log_id)
+        review_at = command.at or self._clock.now_utc()
+        deck_override = self._content.deck_retention_override(
+            user_id,
+            command.card_id,
+        )
+
+        def hook(uow: SessionUnitOfWork) -> None:
+            if command.presentation_id is not None and not (
+                uow.presentation_links.link_review_log(
+                    user_id,
+                    command.presentation_id,
+                    log_id=log_id,
+                    linked_at=review_at,
+                )
+            ):
+                raise PresentationConflict("presentation could not be linked")
+
+        factory = self._session_review_factory.with_hook(hook)
+        result = self._submit_with_factory(
+            user_id,
+            command,
+            factory=factory,
+            log_id=log_id,
+            review_at=review_at,
+            deck_override=deck_override,
+        )
+        if command.presentation_id is not None and retry:
+            self._ensure_presentation_linked(
+                user_id,
+                command,
+                log_id=log_id,
+                review_at=review_at,
+            )
+        self._apply_leech(user_id, command, result)
+        return ReviewSubmission(result=result, state=None)
+
+    def _submit_with_factory(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        *,
+        factory: UnitOfWorkFactory,
+        log_id: ReviewLogId,
+        review_at: datetime,
+        deck_override: float | None,
+    ) -> ReviewResult:
+        service = CoreReviewService(
+            factory,
+            self._engine,
+            self._clock,
+        )
+        return service.submit(
+            user_id,
+            CardId(command.card_id),
+            Rating(command.rating),
+            expected_version=command.expected_version,
+            at=review_at,
+            duration_ms=command.duration_ms,
+            review_log_id=log_id,
+            deck_retention_override=deck_override,
+        )
+
+    def _apply_leech(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        result: ReviewResult,
+    ) -> None:
         if result.log.rating is Rating.AGAIN and result.log.state_before is State.REVIEW:
             try:
                 self._content.apply_leech_action(
@@ -211,10 +336,8 @@ class ReviewSubmissionService:
                 )
             except Exception:  # noqa: BLE001 - never fail a committed review
                 logger.exception("Leech action failed after review")
-        state = self._sessions.get_session_state(user_id, command.session_id)
-        return ReviewSubmission(result=result, state=state)
 
-    def _ensure_item_linked(
+    def _ensure_presentation_linked(
         self,
         user_id: UserId,
         command: SubmitReviewCommand,
@@ -222,11 +345,31 @@ class ReviewSubmissionService:
         log_id: ReviewLogId,
         review_at: datetime,
     ) -> None:
+        if command.presentation_id is None:
+            return
+        with self._session_uow() as uow:
+            if uow.presentation_links.link_review_log(
+                user_id,
+                command.presentation_id,
+                log_id=log_id,
+                linked_at=review_at,
+            ):
+                uow.commit()
+
+    def _ensure_item_linked(
+        self,
+        user_id: UserId,
+        command: SubmitReviewCommand,
+        *,
+        session_id: UUID,
+        log_id: ReviewLogId,
+        review_at: datetime,
+    ) -> None:
         """Recover the item link if an idempotent log pre-existed the commit."""
         with self._session_uow() as uow:
             item = uow.session_items.find_for_card(
                 user_id,
-                command.session_id,
+                session_id,
                 CardId(command.card_id),
             )
             if item is None or item.status != "planned":
@@ -245,9 +388,9 @@ class ReviewSubmissionService:
                     log_id=log_id,
                     linked_at=review_at,
                 )
-            session = uow.sessions.get(user_id, command.session_id)
+            session = uow.sessions.get(user_id, session_id)
             if session is not None and session.status == "active":
-                counts = uow.session_items.counts(user_id, command.session_id)
+                counts = uow.session_items.counts(user_id, session_id)
                 if counts.planned == 0:
                     uow.sessions.save(
                         user_id,
@@ -317,4 +460,8 @@ class ReviewSubmissionService:
                     to_day=summary.retention.to_day,
                 )
             )
+        total_reviews = sum(day.reviews for day in summary.workload.days)
+        untagged = total_reviews - sum(breakdown.values())
+        if untagged > 0:
+            breakdown["normal"] = breakdown.get("normal", 0) + untagged
         return StatsReport(summary=summary, kind_breakdown=breakdown)

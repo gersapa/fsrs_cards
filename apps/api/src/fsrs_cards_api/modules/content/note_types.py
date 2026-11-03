@@ -1,9 +1,10 @@
 """Built-in note types.
 
-Every library user owns a copy of these definitions: built-in note types are
-seeded per profile (like Anki copies its default note types into each
-collection), so renaming, deleting, and option changes never leak between
-users. This module is the canonical source for those rows.
+Built-ins are shared rows (``note_types.user_id`` is NULL); each user's rename,
+LaTeX options, hidden flag, and (for Multiple Choice) multi-answer preference
+live in ``note_type_user_prefs``. Editing a built-in's fields or templates
+materializes a user-owned copy and moves that user's notes to it. This module is
+the canonical source for the seeded rows.
 """
 
 from __future__ import annotations
@@ -36,7 +37,10 @@ BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID = UUID(
 )
 BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
 
-CLOZE_PATTERN = re.compile(r"\{\{c(\d+)::(.+?)\}\}", re.DOTALL)
+CLOZE_PATTERN = re.compile(
+    r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
+    re.DOTALL,
+)
 
 DEFAULT_LATEX_HEADER = (
     "\\documentclass[12pt]{article}\n"
@@ -80,6 +84,7 @@ class BuiltinNoteType:
     latex_header: str = DEFAULT_LATEX_HEADER
     latex_footer: str = DEFAULT_LATEX_FOOTER
     latex_svg: bool = False
+    allows_multiple_correct: bool = False
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -199,14 +204,39 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=MULTIPLE_CHOICE_NOTE_TYPE_ID,
         key="multiple_choice",
         name="Multiple Choice",
-        fields=(BuiltinField("prompt", "text", True),),
+        fields=(
+            BuiltinField("front", "text", True),
+            BuiltinField("choice_1", "text", True),
+            BuiltinField("choice_2", "text", True),
+            BuiltinField("choice_3", "text", False),
+            BuiltinField("choice_4", "text", False),
+            BuiltinField("choice_5", "text", False),
+            BuiltinField("choice_6", "text", False),
+            BuiltinField("choice_7", "text", False),
+            BuiltinField("choice_8", "text", False),
+            BuiltinField("correct", "text", False),
+        ),
         templates=(
             BuiltinTemplate(
                 id=MULTIPLE_CHOICE_TEMPLATE_ID,
                 key="mc_single",
                 name="Multiple Choice",
                 ordinal=0,
-                render={"kind": "multiple_choice", "question": "{{prompt}}"},
+                render={
+                    "kind": "multiple_choice",
+                    "question": "{{front}}",
+                    "choice_fields": [
+                        "choice_1",
+                        "choice_2",
+                        "choice_3",
+                        "choice_4",
+                        "choice_5",
+                        "choice_6",
+                        "choice_7",
+                        "choice_8",
+                    ],
+                    "correct_field": "correct",
+                },
             ),
         ),
     ),

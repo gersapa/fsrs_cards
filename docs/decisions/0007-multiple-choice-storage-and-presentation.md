@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-31
+- **Amended:** 2026-11-03 — field storage/authoring and the single-selection model are superseded by ADR 0046; the two-phase review, no-fixed-point shuffle, and manual rating remain.
 
 ## Context
 

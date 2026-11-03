@@ -7,11 +7,13 @@ The Notes panel is a create/edit window, not a library list.
   preview and the editor, and the swap icon toggles the preview without hiding it. Each of
   the first three controls has a ⋯ menu that opens Fields…, Card types…, or the New deck
   window.
-  Choosing a different type while editing an existing note converts it: fields with the
-  same name keep their values and the note's cards are rebuilt from the new templates.
-  If the two note types have a different number of fields, a warning names the values
-  that will be lost and asks you to confirm first. Type and Deck are available in both
-  new and edit modes.
+  Changing type keeps a separate draft for each type: fields map positionally (field 2 to
+  field 2, and so on), typed values survive switching away and back, and the change is
+  applied when you save. A new note may switch between every type. A saved note may change
+  from any type to Multiple Choice (with a warning about the positional map), but a
+  Multiple Choice note cannot change to another family; a single-answer MC note may move to
+  a multi-answer clone, not the reverse. Warning text lists values with no matching
+  position before you confirm. Type and Deck are available in both new and edit modes.
 - **Preview (left):** the selected generated card, stacked as **Front of the Card** and
   **Back of the Card** (the back takes the remaining space; a small band separates them).
   An empty side shows a small **Empty** flag at the right of its title row. The split
@@ -22,14 +24,17 @@ The Notes panel is a create/edit window, not a library list.
   a window that looks exactly like the card during review: question, options, Show answer,
   the answer block, and the four response buttons (They only reset the preview; nothing is
   recorded). Card tabs and Close are included.
-- **Bottom actions:** Open note…, New note, Preview, Save, Cancel (plus Delete note when
+- **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. On its left, read-only blue
   status text shows the current retention (Inherit, a percentage, or Mixed) and priority
-  label; the ⋯ button beside it sets both. Open note… opens a searchable window and Preview opens the review-style card
-  window.
+  label; the ⋯ button beside it sets both. Open… opens a searchable window. Preview sits
+  at the end of the tags row and opens the review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its
-  text; hover a field to reveal its small × clear button), multiple-choice options, and a
-  fixed Tags bar above the bottom actions.
+  text; hover a field to reveal its small × clear button), the Multiple Choice choice grid
+  (rows A–H; choices 1 and 2 required, 3–8 optional; radio-only correct controls, one group
+  for the single-answer type and independent toggles for a multi-answer clone), and a fixed
+  Tags bar above the bottom actions. Typed-answer cards show their input in Review; cloze
+  `{{c1::text::hint}}` shows `[hint]` on the question.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. Plain-text insertions (lists, indent/outdent,

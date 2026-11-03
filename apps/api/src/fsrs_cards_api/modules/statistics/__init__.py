@@ -1,0 +1,1 @@
+"""Graphics statistics module."""

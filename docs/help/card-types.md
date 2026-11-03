@@ -41,7 +41,13 @@ preview only, and template only when space is tight.
 
 **Generate** makes the card conditional: choose a field and the card type exists only
 while that field has text (this is how Basic (optional reversed card) works). **Type the
-answer** marks a basic card type so the answer is typed before it is revealed.
+answer** marks a basic card type so Review shows a Type the answer input; the comparison
+ignores case and repeated whitespace, then you still rate the card yourself.
+
+A field-based Multiple Choice template carries a hidden `choice_fields`/`correct_field`
+marker. Editing its front/back text preserves the marker; the Fields window updates it when
+a choice or the correct field is renamed, and refuses to delete the correct field or reduce
+the list below two choices.
 
 Editing a built-in note type copies it into your profile the first time, and your notes
 move with the copy.

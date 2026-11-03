@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from "react";
 
 import styles from "./CardActionsMenu.module.css";
 
-const FLAG_NAMES = [
-  "Red",
-  "Orange",
-  "Green",
-  "Blue",
-  "Pink",
-  "Turquoise",
-  "Purple",
+const FLAG_OPTIONS = [
+  { value: 1, name: "Red" },
+  { value: 2, name: "Orange" },
+  { value: 3, name: "Green" },
+  { value: 4, name: "Blue" },
+  { value: 5, name: "Yellow" },
+  { value: 6, name: "White" },
 ] as const;
 
 const FALLBACK_PRIORITY_LABELS = [
@@ -50,7 +49,7 @@ export interface CardActionsMenuProps {
   onRetention: (retention: number | null) => void;
 }
 
-type View = "menu" | "flag" | "due" | "priority" | "retention";
+type View = "menu" | "due" | "priority" | "retention";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -138,15 +137,43 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
             <>
               <div className={styles.section}>
                 <p className={styles.sectionTitle}>Card</p>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => setView("flag")}
+                <div
+                  className={styles.flagRow}
+                  role="group"
+                  aria-label="Flag card"
                 >
-                  <span>{props.flag ? `Flag: ${FLAG_NAMES[props.flag - 1]}` : "Flag card"}</span>
-                  <span className={styles.itemArrow} aria-hidden="true">›</span>
-                </button>
+                  <span>Flag card</span>
+                  <span className={styles.flagSwatches}>
+                    {FLAG_OPTIONS.map((option) => {
+                      const current = props.flag === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          className={styles.flagSwatch}
+                          type="button"
+                          aria-label={`Flag ${option.name}`}
+                          aria-pressed={current}
+                          title={
+                            current
+                              ? `${option.name} flag (click to clear)`
+                              : `${option.name} flag`
+                          }
+                          onClick={() =>
+                            run(() =>
+                              props.onFlag(current ? 0 : option.value),
+                            )
+                          }
+                        >
+                          <span
+                            className={`${styles.flagDot} ${
+                              styles[`flag${option.value}`]
+                            } ${current ? styles.flagCurrent : ""}`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </span>
+                </div>
                 <button
                   className={styles.item}
                   type="button"
@@ -349,52 +376,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 </button>
               </div>
             </>
-          ) : null}
-
-          {view === "flag" ? (
-            <div className={styles.section}>
-              <p className={styles.sectionTitle}>Flag card</p>
-              {props.flag ? (
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(() => props.onFlag(0))}
-                >
-                  <span>Clear flag</span>
-                </button>
-              ) : null}
-              <div className={styles.flagGrid}>
-                {FLAG_NAMES.map((name, index) => {
-                  const value = index + 1;
-                  return (
-                    <button
-                      key={name}
-                      className={styles.flagItem}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => run(() => props.onFlag(value))}
-                    >
-                      <span
-                        className={`${styles.flagDot} ${styles[`flag${value}`]} ${
-                          props.flag === value ? styles.flagCurrent : ""
-                        }`}
-                      />
-                      <span>{name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                className={styles.item}
-                type="button"
-                role="menuitem"
-                onClick={() => setView("menu")}
-              >
-                <span className={styles.itemArrow} aria-hidden="true">‹</span>
-                <span>Back</span>
-              </button>
-            </div>
           ) : null}
 
           {view === "priority" ? (

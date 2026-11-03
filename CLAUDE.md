@@ -13,15 +13,18 @@ over a portable SQLite library file.
 This is a fresh repository. Do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only.
 
-Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), and library
-safety (12) complete**. The local-first application and its hosted mode exist:
-SQLite/PostgreSQL storage, migrations `0001`–`0016`, fsrs-core adapter, content authoring,
-every session mode with daily accounting, reviews/statistics, multiple-choice presentations,
+Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), library
+safety (12), and note-type integrity and field-based Multiple Choice (14) complete**. The
+separate plan previously called slice 14 is renumbered to 15. The local-first application
+and its hosted mode exist:
+SQLite/PostgreSQL storage, migrations `0001`–`0018`, fsrs-core adapter, content authoring,
+every session mode with daily accounting, the original textual statistics and the
+separate read-only Graphics Statistics window, multiple-choice presentations,
 Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/export with a
 sample and post-import review flow, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0040 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
+backend. ADRs 0001–0049 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
 handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -32,10 +35,23 @@ with a resizable persisted secondary sidebar; local E2E runs against a temporary
 CSV import reports column-count errors. The Decks sidebar is an Anki-style table with no
 section title, headed Decks | New | Learn | Due (descendant roll-up and persisted column
 toggles); clicking
-a deck highlights it only (Notes opens from the fixed Notes shortcut), a new note requires
-an explicit deck, and the Create Deck dialog suggests the selected deck's path.
-Double-clicking a deck opens a Deck Summary panel with per-deck New/Learning/Review,
-Mature/Young, Learned/Unseen, total, and an estimated done day, plus Study Now. A deck's
+a deck scopes the Overview panel to that deck (Notes opens from the fixed Note Editor shortcut),
+a new note requires an explicit deck, and the Create Deck dialog suggests the selected
+deck's path. Each deck's open/collapsed state is remembered in this browser profile under
+`fsrs-cards.deck-tree.expanded.v1`, so switching activities or reloading keeps the tree as
+it was; missing deck ids are pruned when the deck list reloads. Clicking a deck makes it the
+selected row and scopes the Overview panel to it:
+its title becomes a ` > ` breadcrumb of the deck path, every summary count, study widget,
+and heatmap is limited to the deck's subtree, and Study Now starts that deck's queue. The
+Overview's **← All Decks** action and the Decks activity return it to the whole collection.
+In organize mode, Shift+click extends the selection across the visible rows and
+Ctrl/Cmd+click toggles one row; outside organize mode clicks simply scope the Overview.
+While organizing, the main window keeps the deck or All Decks summary that was active
+before the mode was entered. The ⋯ → **Organize deck** menu is the only way to enter the
+mode; entering it clears the previous highlight(s) without changing the Overview. An
+**Undo** icon appears beside the Top level drop zone while organize mode is active and
+reverses the last move. A separate Deck Summary panel type remains registered but is not bound to a deck
+click. A deck's
 cog Options opens a Deck Options panel: a shared-preset selector with used-by counts,
 Save, Add/Clone/Rename/Remove preset, Save to all subdecks, and a single-plane page with
 daily limits, learning/relearning steps, desired retention plus a this-deck override,
@@ -49,7 +65,7 @@ card priority only. Rename uses an in-app dialog like Create Deck. Optimization 
 explicit (never automatic), uses the Rust `fsrs-rs-python` optimizer through the fsrs
 adapter, requires 400 reviews (1,000 recommended), is due after a 30-day/count-doubling
 interval, records each run in `preset_optimizations`, and never reschedules cards. The
-schema is version 16. The Notes editor has a three-row toolbar above the fields (Fields…/Cards…/Type
+schema is version 18. The Notes editor has a three-row toolbar above the fields (Fields…/Cards…/Type
 settings/Preview, style and paragraph groups, and insert actions); plain-text actions
 work (lists, indent/outdent, horizontal rule, ™, Cloze) while rich text, media, math, and
 HTML source are disabled pending a rich-text decision. The preview pane stacks **Front of
@@ -84,8 +100,12 @@ hint on hover/focus and opens `docs/help/<topic>.md` on click. The Review Stats 
 defaults closed and remembers the choice in
 this browser profile. The Review card pins its answer controls to the card's bottom edge —
 Show answer (label-sized, centered; Space or Enter does the same) closes the front, the
-four ratings close the back — and the three-dot actions menu shares that bottom bar. The menu has two sections: card actions (flag, bury, reset, set
-due date for non-new cards, suspend, card info, previous card info, delete card) with
+four ratings close the back — and the three-dot actions menu shares that bottom bar.
+Rating shortcuts default to Anki's 1/2/3/4 for Again/Hard/Good/Easy, are configurable in
+Settings as one distinct single character per rating (`review_rating_keys`, kept with the
+profile), and Space or Enter also submit Good on the answer side. The menu has two sections: card actions (flag — five inline
+swatches, red/orange/green/blue/yellow/white; clicking the active one clears, no submenu, ADR 0043 — bury,
+reset, set due date for non-new cards, suspend, card info, previous card info, delete card) with
 Priority (1–5, highest first) and Retention (configured 80–97% choices
 or inherit; defaults 80, 85, 90, 95, 97) below a divider, and note actions (edit, mark, bury,
 suspend, create copy, delete note). Planned entries stay laid out but disabled with a
@@ -99,8 +119,19 @@ options on top, a live card preview on the left, fields and multiple-choice auth
 right, Fields…/Cards… read-only inspectors modeled on Anki's dialogs, a plain-text
 toolbar with Cloze insertion, a draggable
 preview/editor split, and a three-state pane toggle (split/preview/editor). There is no
-library list or deck filter; Open note… is a searchable picker, and note-level retention is
-written as each card's `retention_override`. The
+library list or deck filter; Open… is a searchable picker, and note-level retention is
+written as each card's `retention_override`. Multiple Choice authors `front`, `choice_1`…`choice_8`,
+and a `correct` field (choice 1 and 2 required, 3–8 optional); the editor shows A–H rows with
+radio-only correct controls, one group for the single-answer default and independent
+click-to-clear toggles for a clone whose **Accepts multiple correct answers** setting is on.
+The server mirrors the choice slots into `note_options` and review labels positions
+`a.`, `b.`, `c.` in display order, placing correct options first into random positions; a
+multi-answer card requires an exact set match. Changing a note's type maps fields
+positionally, keeps a per-type draft (fields and correct marks) so switching back restores
+values, and applies the conversion on Save; new notes may switch freely, saved notes may go
+non-MC → MC (with a warning) and single → multi MC, while MC → non-MC and multi → single are
+refused. Typed-answer cards show a Type the answer input and compare case/whitespace-
+insensitively before the manual rating; cloze hints render `[hint]` on the question. The
 secondary sidebar hosts the ChatGPT-style assistant panel (ADR 0037): a toolbar with a
 **Chat history** button, a centered **Chat | Skills** segmented control (Skills is a
 placeholder pane), and **New chat** / **Conversation options**; a history drawer with
@@ -113,11 +144,23 @@ user bubbles; unbubbled Markdown replies with Copy
 Files, and Plugins (only Files is active, reading text files into the prompt).
 Conversations persist in this browser profile (at most 60), as does one API key per
 provider (Anthropic, OpenAI, DeepSeek), showing only the last four characters. Calls go
-directly from the webview (Anthropic via `@anthropic-ai/sdk`; OpenAI/DeepSeek via their
-OpenAI-compatible chat-completions endpoints); keys and chat content never reach the
-backend. Assistant replies render GFM Markdown as React elements (`react-markdown`, no raw
-HTML injection). The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
-`api.deepseek.com`. The workbench layout schema is version 8: the primary sidebar has a
+directly from the webview. Every provider declares its server-side web search tool, so the
+model searches the web when the user asks or when it judges it necessary: Anthropic via
+`@anthropic-ai/sdk` with `web_search_20250305`, and OpenAI and DeepSeek through the
+Responses API with `{"type":"web_search"}` (ADR 0044). Keys and chat text never reach the
+backend. Each provider offers a model list with a default chosen in Assistant settings,
+and a compact Model picker above the composer overrides it per conversation.
+`deepseek-v4-pro` is the DeepSeek default because `deepseek-flash` ignores web search;
+Flash is labelled no-search and shows a hint when selected.
+Assistant library access (ADR 0042) is an off-by-default per-provider consent: while on,
+a webview tool loop (8 rounds max) exposes five read-only tools (`search_cards`,
+`get_note`, `list_decks`, `list_note_types`, `list_tags`) that execute through the shared
+API client under the user's own token; results are capped at 16 KB, reduced to content and
+identity (no scheduling state, priority, flags, or card options), and treated as
+untrusted. The reply shows a collapsible lookup receipt. No write, settings, plan,
+statistics, or filesystem endpoint is exposed. Assistant replies render GFM Markdown as
+React elements (`react-markdown`, no raw HTML injection). The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
+`api.deepseek.com`. The workbench layout schema is version 9: the primary sidebar has a
 350px minimum so the deck table stays legible, Reset layout is an icon pinned to the bottom
 of the fixed activity bar, and the central workspace shows
 one panel per group with no tabs, every newly opened panel replaces the active one, and a
@@ -126,25 +169,80 @@ into a same-origin popout window (`public/popout.html`), or closes it (ADR 0038)
 activity bar has a **Browse** item (magnifier) opening the Anki-style card browser (ADR
 0036): a card table with server-side search (`/v1/browser/cards`; bare terms, `deck:`,
 `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`/`edited:`/`rated:`/`due:`, `prop:`
-comparisons, negation, `or`, parentheses, wildcards), a filter sidebar with Anki's click
-modifiers (Ctrl=AND, Shift=OR, Alt=not) and its own name filter, sortable/paged columns,
+comparisons, negation, `or`, parentheses, wildcards). A **Live** toggle on the search form
+(off by default, remembered in this browser profile under
+`fsrs-cards.browse.live-search.v1`) commits the draft after a 200 ms typing pause so the
+table updates as you type; Enter/Search always commit immediately, and turning Live off
+restores Enter-only search. The browser has a filter sidebar with Anki's click
+modifiers (Ctrl=AND, Shift=OR, Alt=not) and its own name filter (Enter opens only the
+sections and collapsed tag/deck parents hiding a match, shades matched rows like the
+selected deck, and centers the first match; other rows keep their collapse state; every
+filter row shows its card total from `/v1/browser/counts`, deck totals rolled up),
+sortable/paged columns,
 flag/suspended/marked row accents, and multi-select card actions. Deck and tag filters are
 collapsible `::` trees (parent rows include descendants; tag rows show subtree counts)
-separated by hairlines. The selected card loads into an embedded **card editor** pane
+separated by hairlines. Saved Searches and Today stay pinned at the top of the sidebar;
+the Flags, Card State, Decks, Note Types, and Tags titles drag-reorder (Alt+↑/↓ also
+moves the focused section), and that order persists in the browser profile. The selected
+card loads into an embedded **card editor** pane
 (ADR 0039) — the shared `src/noteEditor/NoteEditor` rendered by
 `panels/browse/BrowserEditCard.tsx`, open at 60% and docked bottom (full table width) or
 right (fields above a stacked Front/Back preview with a horizontal divider), border-
 resizable. The pane has no separate header: the editor's top bar is one compact line
 (`Note | Card | Deck | New`, labels shortened here), its formatting tools collapse to a
-grab bar above the first field, and **Editor / Dock right–bottom / Hide / swap** sit at
-the bar's right. The pager row appears only past the 100-row page. New/Open labels are
+grab bar above the first field, and **Dock right–bottom / Window / Hide / swap** sit at
+the bar's right (there is no separate Editor toggle; the browser's top search row owns
+that). An always-visible pane toggle there restores the editor after it is hidden, even
+with no selection. The blue window icon in that row, or **Window** in the editor bar,
+opens the same editor as a floating, movable, resizable in-app window; opening it hides
+the embedded pane, and ×/Escape closes it and restores the pane only if it had been open. The pager row appears only past the
+100-row page. New/Open labels are
 shortened in this embedded editor, and the full Notes pane remains reachable through the
 selection bar's Edit action. The
 former "Browse & Start" launcher is titled **Start Session** (panel type `browser`
-unchanged). The Review pane fills its dock area; with no active session it shows an empty
-card whose centered bottom-bar button **Start a session** sits where **Show answer** does
-during a card, and its Preview/card-history pane folds
-in and out from a Stats toggle next to Skip.
+unchanged). The Review pane fills its dock area. With no active session it shows the
+**review stream** (ADR 0045): a sessionless queue recomputed on every load, with stream
+counts, a scope chip (`All decks` or the deck chosen by Study Now, plus **Show all**), and
+one **Resume** action per paused session; an empty queue reads "Nothing is due today" (or
+"Nothing is due in <deck>"). Starting a filtered/weighted/ahead/scoped block stays on the
+Start Session launcher. Its Preview/card-history pane folds in and out from a Stats toggle
+next to Skip. A **Graphics statistics** icon in the fixed
+activity bar opens the separate `graphics-statistics` panel (title **Statistics**): a
+deck/collection and browser-search scope bar, last-12-months/all-history calendar range,
+and an Anki-style grid of Today, Future Due (backlog and cumulative line), Calendar,
+Reviews (count/time), Card Counts (with a suspended/buried split), Review Intervals, Card
+Stability, Card Difficulty, Card Retrievability (average and estimated total knowledge),
+Retention (Young/Mature/All), Hourly Breakdown (counts plus success rate), Answer Buttons,
+and Added. Every graph keeps the image's range/checkbox controls and its NO DATA state.
+The report comes from the read-only `GET /v1/stats/graphics`, scoped by deck subtree and
+the browser search grammar. Settings → Statistics is a checkbox list of the thirteen
+graphs with **Show all graphs**; the choice persists in this browser profile under
+`fsrs-cards.statistics.visible-graphs.v1`, applies through
+`statistics.visibilityChanged`, and never removes data. The graphs are split into six
+tabs — Calendar; Workload (Today, Added, Future Due); Collection (Card Counts, Reviews);
+Retention (Retention, Review Intervals); Card Memory (Card Stability, Card Difficulty,
+Card Retrievability); and Review Habits (Hourly Breakdown, Answer Buttons) — and each
+graph can be reordered inside its tab by dragging its ⠿ grip or with Alt+Left/Right. The
+active tab and each tab's order persist under
+`fsrs-cards.statistics.active-tab.v1` and `fsrs-cards.statistics.graph-order.v1`; the
+Settings checkboxes are grouped under the same tab titles. The existing textual Statistics
+panel is unchanged. The Decks activity opens the primary sidebar and the `overview` panel
+together. The panel is a centered column sized just past the review calendar's natural
+width rather than the full pane: the header row (OVERVIEW at the left, **Study Now** at
+the right) spans the same centered column as the cards, so it stays aligned with the
+summary border; the summary card's border spans the column while its content keeps the
+Deck Summary's 420px layout (New/Learning/Review, Mature/Young, Learned/Unseen, Total with
+percentages, Done in/on), and the study widget and Review Heatmap-style one-year grid share
+that column width. The study widget shows
+today's studied cards and time, cards per minute, estimated minutes remaining,
+New/Learn/Reviews/Due/Total, and total and past-week study time; the grid shows the year
+with daily average, days learned, and longest/current streaks. Clicking a deck name
+re-scopes this same window to that deck (title, counts, study widget, heatmap, done estimate,
+and Study Now); **← All Decks** returns to the collection. Summary titles render the path as
+a breadcrumb with ` > `, shortening paths deeper than four levels to
+`Country > Estate > County > … > Ward`. The read-only
+`GET /v1/stats/overview` accepts an optional `deck_id` and supplies the scoped summary
+counts and both widgets.
 
 ## Governance and document authority
 
@@ -156,7 +254,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0040` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0049` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -284,10 +382,12 @@ apps/api/          FastAPI backend
     desktop.py         frozen desktop entry: migrate, bind, announce, watch stdin
     composition.py     AppContext, SQLite URL, environment
     shared/            dependencies, error envelope, HTTPBearer principal
-    infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
+    infrastructure/    database; fsrs_adapter; content, session, review, statistics, planning,
+                       import_export;
                        identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
-    modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0016)
+    modules/           health, identity, maintenance, content, sessions, reviews, statistics,
+                     planning, import_export
+  migrations/          Alembic (0001–0018)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
@@ -319,7 +419,10 @@ UI implementation, no background worker until a feature needs it.
 The desktop shell is thin: Tauri starts and supervises the bundled PyInstaller backend,
 owns its lifecycle, and exposes the loopback URL plus a per-launch token to the workbench.
 All application logic stays in the FastAPI backend; no scheduling or content logic moves
-into Rust.
+into Rust. The main Tauri window sets `dragDropEnabled: false`: otherwise Tauri replaces
+WebView2's drop handler and HTML5 drag/drop (deck organize, graph reorder, field reorder)
+does not work on Windows. Changing `tauri.conf.json` requires restarting `pnpm desktop:dev`
+or rebuilding the packaged app.
 
 Backend modules communicate through typed interfaces and application services, never by
 reading another module's tables. A module may use
@@ -349,12 +452,17 @@ SQL/ORM exceptions.
 - Card generation is template-driven: each template's `render.kind` (`basic`, `cloze`,
   `multiple_choice`), optional `requires_field` (for the optional reverse card), and
   optional `answer_mode: "typed"` decide the cards. Never branch on the note-type key.
-  A cloze template names its rendered field in `render.field`.
-- Changing a saved note's type uses `PATCH /v1/notes/{id}` with `note_type` (ADR 0034):
-  fields map by name (unmatched target fields empty, unmatched source fields dropped),
-  the old card bindings are soft-deleted, and new cards are generated from the target
-  templates with fresh FSRS state. A target that generates no card is a 422 and changes
-  nothing.
+  A cloze template names its rendered field in `render.field`; a field-based Multiple Choice
+  template names its slots and correct field in `render.choice_fields`/`render.correct_field`;
+  typed-answer review renders the input (ADR 0049).
+- Changing a note's type uses `PATCH /v1/notes/{id}` with `note_type` (ADR 0047, superseding
+  ADR 0034's mapping rule): fields map positionally (target field *i* takes source field
+  *i*; extra target fields empty, extra source values dropped), the editor stages the change
+  locally on Save with per-type drafts, the old card bindings are soft-deleted, and new cards
+  are generated from the target templates with fresh FSRS state. New notes switch freely;
+  saved non-MC notes may change to MC (warning), but MC notes may not leave the MC family and
+  a multi-answer MC note may not become single-answer. A refused/invalid target is a 422 and
+  changes nothing.
 - The activity bar has a **Note types** item (`noteTypes`, panel `note-types`) that opens
   the Note Types panel: filterable type list with New/Rename/Delete and Fields/Templates/
   Options tabs. It shares `src/noteTypes/` editors with the Notes panel dialogs.
@@ -378,10 +486,15 @@ SQL/ORM exceptions.
 - Deleting a card never deletes its note. Deleting a note deletes all cards generated from
   it. v1 uses soft deletion so review logs stay append-only; deleted cards leave queues,
   reviews, and statistics.
-- Multiple choice: 2–5 options normally, hard cap 8. Option positions are reshuffled on
-  every repetition and no carried option may stay in its previous position. Reviews are
-  reveal-then-self-rate; correctness never auto-selects a rating. See ADR 0007 for the
-  presentation tables and algorithm.
+- Multiple Choice is field-based (ADR 0046): `front`, `choice_1`/`choice_2` required,
+  `choice_3..choice_8` optional, and a `correct` field. The template marker
+  (`choice_fields`/`correct_field`) drives validation; `note_options` is a synchronized
+  one-row-per-slot mirror so presentation FKs and option IDs stay stable. The built-in type
+  accepts one correct answer; a clone may accept several via
+  `allows_multiple_correct`. Review places correct options first into random positions, labels
+  positions `a.`, `b.`, `c.` in display order, keeps the no-fixed-point rule, and requires an
+  exact set match for a multi-answer card; correctness never auto-selects a rating. See ADRs
+  0046 and 0048 (CSV).
 - Decks are content taxonomy, not scheduling buckets. A deck may select a preset and a
   retention override. Deck hierarchy is `parent_id` plus a single-segment `name`; the
   new-deck input and the rename dialog accept `Parent::Child` paths and create missing
@@ -398,10 +511,16 @@ SQL/ORM exceptions.
 - Desired retention is the only retention term; there is no forgetting-index column. A
   card-level value always wins. Precedence is card > temporary session > persistent group
   > nearest subdeck > deck > preset; the app resolves it into one scalar before calling
-  `ReviewService`.
-- A session is a scope plus a mode (`normal`/`weighted`/`filtered`), settings, an optional
-  ahead mode, and a seed. It is not a deck. Sessions persist item-level source kind and
-  status; one active session per user.
+  `ReviewService`. **Implementation status:** the card and nearest subdeck/deck overrides
+  are applied today; temporary-session and persistent-group overrides are stored but not
+  yet applied (initialization report G-002; `docs/architecture/scheduling.md`).
+- Ordinary review is the **sessionless review stream** (ADR 0045): `GET /v1/review/queue`
+  recomputes due learning/review/new candidates with the normal queue policy and persists
+  nothing; reviews submit with `session_id: null`, write no session item, claim the normal
+  daily slot, and report as `normal` in statistics. A **session** is an explicit bounded
+  block: a scope plus a mode (`normal`/`weighted`/`filtered`), settings, an optional ahead
+  mode, and a seed. It is not a deck. Sessions persist item-level source kind and status;
+  one active session per user. Several may be paused; the stream offers Resume.
 - Every user-owned row and query is `user_id`-scoped. v1 has one local profile, but the
   schema is multi-user-shaped.
 
@@ -414,8 +533,10 @@ Memory scheduling (`fsrs-core`):
   SQLite-specific concurrency and round-trip tests.
 - Submit reviews only through `fsrs_core.application.ReviewService`; use `StatsService`
   for combined statistics and `QueueService` only where its unfiltered log-count
-  semantics are correct. Session queues use the app’s `SessionQueueService`. Never
-  reimplement FSRS math or call py-fsrs outside the adapter.
+  semantics are correct. Session queues and the review stream use the app’s
+  `SessionQueueService` candidate/ordering functions (`_plan_inputs`, `_due_candidates`,
+  `order_candidates`); the stream adds `stream_seed(user, study_day)` and writes nothing.
+  Never reimplement FSRS math or call py-fsrs outside the adapter.
 - Store UTC instants plus the already-computed `study_day`. Never re-derive timezone or
   day-start rules in SQL or the frontend.
 - Review logs are append-only. `Card.version`, `Preset.version`, and `UserSettings.version`
@@ -495,11 +616,13 @@ card-only product.
 - Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
   because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 16).
+  schema version (currently 18).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
   `review_session_items`, `card_flags`, `card_burials`, `retention_options`,
-  `note_type_user_prefs` (per-user note-type name/LaTeX overrides and hidden flag), and
+  `review_rating_keys` (per-user rating-to-key bindings for review shortcuts),
+  `note_type_user_prefs` (per-user note-type name/LaTeX overrides, hidden flag, and the
+  Multiple Choice multi-answer preference), and
   `api_tokens`. Session items are the join point for daily-limit
   exclusion, resume, plan staleness, and statistics breakdowns; a pending item without a
   log is harmless.
@@ -527,11 +650,12 @@ card-only product.
 - The committed OpenAPI snapshot is the API contract; the generated TypeScript schema is
   committed and never hand-edited.
 - Every major feature is a panel registered in `PANEL_REGISTRY`. Panel instances are typed
-  values; multiple instances of one type are required.
+  values with stable IDs; the workspace focuses an existing instance of the same type
+  rather than opening a duplicate.
 - Panels receive `{instance}` and use `useServices()` / `usePlatform()`. Panels never
   import another panel, the registry, Dockview, or Tauri APIs.
 - Cross-panel communication uses the typed event bus with IDs, not whole objects.
-- Layouts are strict Zod schemas with a version and pure migrations (version 8). They
+- Layouts are strict Zod schemas with a version and pure migrations (version 9). They
   contain no note or card content; malformed/future layouts fall back to the default.
 - The central workspace has no tab strip: one panel per group, and opening a panel replaces
   the active one. Splits, closing, and detaching a group into its own popout window are
@@ -552,10 +676,15 @@ card-only product.
   store only the raw token in localStorage; the desktop uses its launch token and never
   shows login. A session 401 clears the token and returns to login.
 - The typed event bus includes `library.changed` (after imports, for panel refresh),
-  `decks.changed` (deck tree refresh), `review.requested` (shell focuses/adds Review),
+  `decks.changed` (deck tree refresh), `review.requested` (shell focuses/adds Review and
+  resets the stream to all decks), `review.scopeRequested` (Study Now scopes the stream to
+  a deck and focuses Review),
   `editor.detachRequested` (the browser's embedded card editor asks the shell for its own
-  Notes split pane), and `status.hint` (one-line contextual help for the status bar; null
-  clears it). Panels never open other panels directly.
+  Notes split pane), `statistics.visibilityChanged` (Settings changed the visible graph
+  set), `overview.deckRequested` (a deck row was clicked; the shell scopes and focuses
+  the Overview panel), and `status.hint` (one-line contextual help for the status
+  bar; null clears it).
+  Panels never open other panels directly.
 - Dialogs must not carry Help buttons. Use the shared `HelpButton` (`?`): it emits
   `status.hint` on hover/focus and opens the matching online topic with
   `platform.openExternal`. Help topics live in `docs/help/` and are resolved by
@@ -578,8 +707,13 @@ card-only product.
   and Rust restore name/path/rollback helpers. CSV import remains additive and
   non-idempotent; re-importing duplicates notes and there is no duplicate check by
   design. The packaged restore drill uses WebView2 debugging.
+- Graphics statistics tests: the report's API contract for every section and scope,
+  deck/search filtering, all range parameters, Settings visibility storage, the six tab
+  definitions and counts, every graph in its tab, range changes, Alt+Left/Right and
+  drag-and-drop reordering, active-tab and per-tab order persistence, empty tabs, reload
+  persistence, search narrowing, and Clear.
 - Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
-  session storage, CSV headers, and client token/backup plumbing; Playwright for local-mode
+  session storage, CSV headers, statistics visibility, and client token/backup plumbing; Playwright for local-mode
   flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
   `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
   `pnpm desktop:bundle` builds the installer. Playwright is pinned to one worker because
@@ -599,7 +733,7 @@ card-only product.
 - Follow `docs/SDLC-GOVERNANCE.md` for process, quality gates, releases, risk, and change
   control. It is the authority for how work is managed.
 - `docs/product/PROJECT_BRIEF.md` is canonical for requirements. Accepted ADRs in
-  `docs/decisions/` (0001–0040) are not re-litigated; a correction is a new ADR. Update
+  `docs/decisions/` (0001–0049) are not re-litigated; a correction is a new ADR. Update
   architecture docs when a contract changes; update the slice roadmap every slice.
 - Keep operational guidance in this file and current work in the slice roadmap. Do not
   duplicate the governance or product brief here.

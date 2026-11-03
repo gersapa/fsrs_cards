@@ -212,6 +212,30 @@ class SessionState:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewStreamItem:
+    card: Card
+    content: CardContent
+    priority: int
+    category: Literal["learning", "review", "new"]
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewStreamCounts:
+    learning: int
+    review: int
+    new: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewStream:
+    items: tuple[ReviewStreamItem, ...]
+    counts: ReviewStreamCounts
+    as_of: datetime
+    study_day: StudyDay
+
+
+@dataclass(frozen=True, slots=True)
 class StartSessionCommand:
     scope: SessionScope = field(default_factory=SessionScope)
     settings: SessionSettings = field(default_factory=SessionSettings)

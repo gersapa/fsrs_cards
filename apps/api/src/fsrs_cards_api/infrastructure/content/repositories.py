@@ -79,6 +79,7 @@ from .models import (
     preset_options,
     priority_labels,
     retention_options,
+    review_rating_keys,
     tags,
     weight_profile_decks,
     weight_profiles,
@@ -124,6 +125,10 @@ class SqlNoteTypeRepository:
                 func.coalesce(pref.c.latex_svg, note_types.c.latex_svg).label(
                     "latex_svg"
                 ),
+                func.coalesce(
+                    pref.c.allows_multiple_correct,
+                    note_types.c.allows_multiple_correct,
+                ).label("allows_multiple_correct"),
                 note_types.c.sort_field_ordinal,
             )
             .outerjoin(
@@ -243,6 +248,7 @@ class SqlNoteTypeRepository:
                 latex_footer=note_type.latex_footer,
                 latex_svg=note_type.latex_svg,
                 sort_field_ordinal=note_type.sort_field_ordinal,
+                allows_multiple_correct=note_type.allows_multiple_correct,
                 created_at=now,
                 updated_at=now,
             )
@@ -292,6 +298,7 @@ class SqlNoteTypeRepository:
                 latex_header=note_type.latex_header,
                 latex_footer=note_type.latex_footer,
                 latex_svg=note_type.latex_svg,
+                allows_multiple_correct=note_type.allows_multiple_correct,
             )
             return
         self._session.execute(
@@ -303,6 +310,7 @@ class SqlNoteTypeRepository:
                 latex_footer=note_type.latex_footer,
                 latex_svg=note_type.latex_svg,
                 sort_field_ordinal=note_type.sort_field_ordinal,
+                allows_multiple_correct=note_type.allows_multiple_correct,
                 updated_at=now,
             )
         )
@@ -1901,5 +1909,33 @@ class SqlRetentionOptionRepository:
                     user_id=user_id,
                     position=position,
                     retention=value,
+                )
+            )
+
+
+class SqlReviewRatingKeyRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(self, user_id: UserId) -> dict[int, str]:
+        rows = self._session.execute(
+            select(review_rating_keys.c.rating, review_rating_keys.c.key).where(
+                review_rating_keys.c.user_id == user_id
+            )
+        )
+        return {int(rating): str(key) for rating, key in rows}
+
+    def replace_for_user(self, user_id: UserId, bindings: Mapping[int, str]) -> None:
+        self._session.execute(
+            delete(review_rating_keys).where(
+                review_rating_keys.c.user_id == user_id,
+            )
+        )
+        for rating, key in sorted(bindings.items()):
+            self._session.execute(
+                insert(review_rating_keys).values(
+                    user_id=user_id,
+                    rating=rating,
+                    key=key,
                 )
             )

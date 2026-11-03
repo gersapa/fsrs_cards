@@ -352,6 +352,72 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("requests the review stream with deck scope", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          as_of: "2026-11-02T09:00:00Z",
+          counts: { learning: 0, review: 0, new: 0, total: 0 },
+          items: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getReviewQueue({ deckId: "deck-1", includeNew: false });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/review/queue?deck_id=deck-1&include_new=false",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+
+    await client.getReviewQueue();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/v1/review/queue",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+  });
+
+  it("submits a review and serves a presentation without a session", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.submitReview({
+      session_id: null,
+      card_id: "card-1",
+      rating: 3,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/reviews",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          session_id: null,
+          card_id: "card-1",
+          rating: 3,
+        }),
+      }),
+    );
+
+    await client.servePresentation({ card_id: "card-1", session_id: null });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/v1/presentations",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_id: "card-1", session_id: null }),
+      }),
+    );
+  });
+
   it("exports CSV text and imports JSON payloads", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

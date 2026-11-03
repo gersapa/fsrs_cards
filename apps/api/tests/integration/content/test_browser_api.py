@@ -129,6 +129,27 @@ def test_sort_and_pagination(client: TestClient) -> None:
     assert len(by_due) == 3
 
 
+def test_browser_counts_match_the_sidebar_filters(client: TestClient) -> None:
+    seeded = _seed(client)
+    card_id = seeded["basic"]["cards"][0]["card_id"]  # type: ignore[index]
+    assert client.put(f"/v1/cards/{card_id}/flag", json={"flag": 2}).status_code == 200
+    assert client.post(f"/v1/cards/{card_id}/bury").status_code == 204
+
+    response = client.get("/v1/browser/counts")
+    assert response.status_code == 200, response.text
+    counts = response.json()
+
+    for flag in range(0, 7):
+        assert counts["flags"][str(flag)] == len(_rows(client, f"flag:{flag}"))
+    assert counts["flags"]["2"] == 1
+    assert counts["states"]["new"] == 3
+    assert counts["states"]["buried"] == 1
+    assert counts["decks"]["Default"] == 3
+    assert counts["note_types"] == {"Basic": 1, "Cloze": 2}
+    assert counts["today"]["added"] == 3
+    assert counts["today"]["overdue"] == 0
+
+
 def test_invalid_query_uses_the_error_envelope(client: TestClient) -> None:
     _seed(client)
     response = client.get("/v1/browser/cards", params={"query": "is:unknown"})

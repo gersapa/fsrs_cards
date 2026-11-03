@@ -1,0 +1,193 @@
+"""HTTP contract for the Overview panel widget figures."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+
+def _create_basic(client: TestClient, front: str) -> dict:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": front, "back": "Answer"},
+            "priority": 3,
+        },
+    )
+    assert created.status_code == 201, created.text
+    return created.json()
+
+
+def _review(
+    client: TestClient,
+    card_id: str,
+    *,
+    rating: int = 3,
+    duration_ms: int,
+) -> None:
+    started = client.post(
+        "/v1/sessions",
+        json={"settings": {"randomization_mode": "off"}, "seed": 7},
+    )
+    assert started.status_code == 201, started.text
+    reviewed = client.post(
+        "/v1/reviews",
+        json={
+            "session_id": started.json()["session"]["session_id"],
+            "card_id": card_id,
+            "rating": rating,
+            "review_log_id": str(uuid4()),
+            "duration_ms": duration_ms,
+        },
+    )
+    assert reviewed.status_code == 200, reviewed.text
+
+
+def test_overview_reports_today_study_time_and_counts(
+    client: TestClient,
+) -> None:
+    first = _create_basic(client, "Alpha question")
+    _create_basic(client, "Beta question")
+    _review(
+        client,
+        first["cards"][0]["card_id"],
+        duration_ms=6000,
+    )
+
+    response = client.get("/v1/stats/overview")
+    assert response.status_code == 200, response.text
+    report = response.json()
+
+    assert report["today"]
+    assert report["studied_cards"] == 1
+    assert report["studied_time_ms"] == 6000
+    assert report["seconds_per_card"] == 6.0
+    assert report["cards_per_minute"] == 10.0
+    assert report["minutes_remaining"] == 1
+    assert report["total_time_ms"] == 6000
+    assert report["past_week_time_ms"] == 6000
+
+    counts = report["counts"]
+    assert counts["total"] == 2
+    assert counts["new"] == 1
+    assert counts["due"] == counts["learn"] + counts["review"]
+    assert counts["mature"] == 0
+    assert counts["young"] == 0
+    assert counts["cards"] == 2
+
+    assert report["done_in_days"] == 1
+    assert date.fromisoformat(report["done_on"]) == (
+        date.fromisoformat(report["today"]) + timedelta(days=1)
+    )
+
+    heatmap = report["heatmap"]
+    assert heatmap["active_days"] == 1
+    assert heatmap["max_count"] == 1
+    assert heatmap["daily_average"] == 1
+    assert heatmap["days_learned_percent"] == 0
+    assert heatmap["longest_streak"] == 1
+    assert heatmap["current_streak"] == 1
+    assert heatmap["days"] == [{"day": report["today"], "count": 1}]
+
+
+def test_overview_handles_an_empty_library(client: TestClient) -> None:
+    report = client.get("/v1/stats/overview").json()
+
+    assert report["studied_cards"] == 0
+    assert report["studied_time_ms"] == 0
+    assert report["seconds_per_card"] == 0.0
+    assert report["cards_per_minute"] == 0.0
+    assert report["minutes_remaining"] == 0
+    assert report["total_time_ms"] == 0
+    assert report["past_week_time_ms"] == 0
+    assert report["counts"]["total"] == 0
+    assert report["done_in_days"] == 0
+    assert report["done_on"] == report["today"]
+    assert report["heatmap"]["days"] == []
+    assert report["heatmap"]["max_count"] == 0
+    assert report["heatmap"]["days_learned_percent"] == 0
+    assert report["heatmap"]["longest_streak"] == 0
+    assert report["heatmap"]["current_streak"] == 0
+
+
+def test_overview_scopes_to_a_deck_and_reports_its_title(
+    client: TestClient,
+) -> None:
+    default_deck = client.get("/v1/decks").json()[0]
+    presets = client.get("/v1/presets").json()
+    created_deck = client.post(
+        "/v1/decks",
+        json={"name": "Scoped overview", "preset_id": presets[0]["preset_id"]},
+    )
+    assert created_deck.status_code == 201, created_deck.text
+    deck = created_deck.json()
+
+    default_note = _create_basic(client, "Default question")
+    scoped_note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Scoped question", "back": "Answer"},
+            "priority": 3,
+        },
+    )
+    assert scoped_note.status_code == 201, scoped_note.text
+    scoped = scoped_note.json()
+    _review(client, default_note["cards"][0]["card_id"], duration_ms=1000)
+    _review(client, scoped["cards"][0]["card_id"], duration_ms=5000)
+
+    collection = client.get("/v1/stats/overview").json()
+    assert collection["deck_id"] is None
+    assert collection["title"] == "All Decks"
+    assert collection["counts"]["cards"] == 2
+
+    response = client.get(
+        "/v1/stats/overview",
+        params={"deck_id": deck["deck_id"]},
+    )
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["deck_id"] == deck["deck_id"]
+    assert report["title"] == "Scoped overview"
+    assert report["counts"]["cards"] == 1
+    assert report["studied_cards"] == 1
+    assert report["studied_time_ms"] == 5000
+    assert report["total_time_ms"] == 5000
+    assert report["heatmap"]["active_days"] == 1
+    assert report["heatmap"]["days"] == [
+        {"day": report["today"], "count": 1}
+    ]
+    assert report["done_in_days"] is not None
+
+    # A child deck and its parent deck share the parent's review history scope.
+    child = client.post(
+        "/v1/decks",
+        json={
+            "name": "Child",
+            "parent_id": deck["deck_id"],
+            "preset_id": presets[0]["preset_id"],
+        },
+    )
+    assert child.status_code == 201, child.text
+    parent_report = client.get(
+        "/v1/stats/overview",
+        params={"deck_id": deck["deck_id"]},
+    ).json()
+    assert parent_report["title"] == "Scoped overview"
+    assert parent_report["counts"]["cards"] == 1
+
+    missing = client.get(
+        "/v1/stats/overview",
+        params={"deck_id": str(uuid4())},
+    )
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"
+
+    # Keep the default deck referenced so the test documents both scopes.
+    assert default_deck["deck_id"] != deck["deck_id"]

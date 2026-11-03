@@ -11,7 +11,7 @@ test("changing the note type on a saved note maps fields and rebuilds cards", as
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
@@ -36,7 +36,7 @@ test("changing the note type on a saved note maps fields and rebuilds cards", as
 
 test("changing to a type with a different field count warns first", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill("warn front");
@@ -68,7 +68,7 @@ test("changing to a type with a different field count warns first", async ({ pag
 
 test("the card types window adds, edits, and removes a card type", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
@@ -125,7 +125,7 @@ test("the card types window splits, swaps panes, and previews options", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await notes.getByRole("button", { name: "Card type options" }).click();
   const dialog = page.getByRole("dialog", { name: "Card types for Basic" });
@@ -269,7 +269,7 @@ test("the card types window splits, swaps panes, and previews options", async ({
 test("the fields window renames, adds, and saves note-type fields", async ({ page }) => {
   const front = `Field front ${Date.now()}`;
   await page.goto("/");
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
