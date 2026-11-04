@@ -59,6 +59,6 @@ token into a template to use it.
 | Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
 | Basic (type in the answer) | front, back | one card with a typed-answer box |
 | Cloze | text | one card per `{{cN::…}}` deletion (hints allowed) |
-| Multiple Choice | front, choice_1…choice_8, correct | one card; choices 1 and 2 required; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
+| Multiple Choice | front, choice_1…choice_8, correct, explanation | one card; choices 1 and 2 required; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
 
 Renaming a built-in note type and deleting it affect only your profile.

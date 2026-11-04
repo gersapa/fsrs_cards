@@ -1,15 +1,16 @@
 .segments {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: block;
   min-width: 0;
+  /* Text runs and `correct_answers` share a line, so `Correct answer(s): c)`
+     stays together; the template's newlines remain visible. */
+  white-space: pre-wrap;
 }
 
 .text {
   font-size: inherit;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  white-space: inherit;
 }
 
 .choices {
@@ -98,11 +99,11 @@ label.choice {
 }
 
 .correctAnswers {
-  font-size: 13px;
+  font-size: inherit;
   line-height: 1.5;
   color: var(--text-primary);
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  white-space: inherit;
 }
 
 .pending {

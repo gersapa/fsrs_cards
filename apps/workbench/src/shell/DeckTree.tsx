@@ -19,6 +19,20 @@ import {
 import { useServices } from "./PanelServicesContext";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
 import {
+  columnHiddenByWidth,
+  effectiveDeckColumns,
+} from "./deckColumns";
+import {
+  cyclePinnedSection,
+  loadDeckPins,
+  PINNED_COMPACT_LIMIT,
+  reconcileDeckPins,
+  saveDeckPins,
+  toggleDeckPin,
+  visiblePinnedDeckIds,
+  type DeckPins,
+} from "./deckPins";
+import {
   buildDeckTree,
   canMoveDeck,
   canPlaceDeck,
@@ -49,11 +63,16 @@ const ZERO_COUNTS: DeckCount = {
 
 interface DeckTreeContextValue {
   organize: boolean;
+  /** The columns the user switched on in the ⋯ menu. */
   columns: DeckColumns;
+  /** Those columns that also fit the current sidebar width. */
+  effectiveColumns: DeckColumns;
   onColumnsChange: (next: DeckColumns) => void;
   counts: Map<string, DeckCount>;
   expanded: Set<string>;
   toggle: (deckId: string) => void;
+  pinnedIds: Set<string>;
+  togglePin: (deckId: string) => void;
   selectedDeckIds: Set<string>;
   selectedDeckId: string | null;
   firstLevelAncestorId: string | null;
@@ -98,10 +117,12 @@ function useDeckTree(): DeckTreeContextValue {
 export function DeckTree({
   organize,
   columns,
+  width,
   onColumnsChange,
 }: {
   organize: boolean;
   columns: DeckColumns;
+  width: number;
   onColumnsChange: (next: DeckColumns) => void;
 }) {
   const { client, events } = useServices();
@@ -112,6 +133,7 @@ export function DeckTree({
   const [expanded, setExpanded] = useState<Set<string>>(() =>
     loadExpandedDecks(),
   );
+  const [pins, setPins] = useState<DeckPins>(() => loadDeckPins());
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -194,6 +216,20 @@ export function DeckTree({
       const next = reconcileExpandedDecks(current, known);
       if (next !== current) {
         saveExpandedDecks(next);
+      }
+      return next;
+    });
+  }, [decks, status]);
+
+  useEffect(() => {
+    if (status !== "ready") {
+      return;
+    }
+    const known = new Set(decks.map((deck) => deck.deck_id));
+    setPins((current) => {
+      const next = reconcileDeckPins(current, known);
+      if (next !== current) {
+        saveDeckPins(next);
       }
       return next;
     });
@@ -303,6 +339,11 @@ export function DeckTree({
     () => rollUpDeckCounts(roots, ownCounts),
     [roots, ownCounts],
   );
+  const effectiveColumns = useMemo(
+    () => effectiveDeckColumns(columns, width),
+    [columns, width],
+  );
+  const pinnedIds = useMemo(() => new Set(pins.deckIds), [pins.deckIds]);
   const firstLevelAncestorId = useMemo(() => {
     if (selectedDeckId === null || selectedDeckIds.size !== 1) {
       return null;
@@ -339,6 +380,19 @@ export function DeckTree({
       saveExpandedDecks(next);
       return next;
     });
+  }
+
+  function updatePins(next: DeckPins) {
+    setPins(next);
+    saveDeckPins(next);
+  }
+
+  function togglePin(deckId: string) {
+    updatePins(toggleDeckPin(pins, deckId));
+  }
+
+  function cyclePins() {
+    updatePins({ ...pins, section: cyclePinnedSection(pins.section) });
   }
 
   function selectSingleDeck(deckId: string) {
@@ -768,27 +822,11 @@ export function DeckTree({
   }
 
   function exportDeck(deck: DeckOut) {
-    void client
-      .exportCsv({ deckId: deck.deck_id })
-      .then((csv) => {
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        const safeName =
-          deckPathLabel(deck, deckById).replace(/[\\/:*?"<>|]+/g, "-") ||
-          "deck";
-        link.href = url;
-        link.download = `${safeName}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-      })
-      .catch((caught: unknown) =>
-        setActionError(
-          caught instanceof Error ? caught.message : "Could not export the deck.",
-        ),
-      );
+    events.emit("transfer.exportRequested", {
+      format: "json",
+      scopeKind: "deck",
+      deckId: deck.deck_id,
+    });
   }
 
   function importDeck(deck: DeckOut) {
@@ -833,18 +871,21 @@ export function DeckTree({
 
   const gridTemplate = [
     "minmax(0, 1fr)",
-    ...(columns.new ? ["40px"] : []),
-    ...(columns.learn ? ["40px"] : []),
-    ...(columns.due ? ["40px"] : []),
+    ...(effectiveColumns.new ? ["40px"] : []),
+    ...(effectiveColumns.learn ? ["40px"] : []),
+    ...(effectiveColumns.due ? ["40px"] : []),
     "20px",
   ].join(" ");
   const contextValue: DeckTreeContextValue = {
     organize,
     columns,
+    effectiveColumns,
     onColumnsChange,
     counts,
     expanded,
     toggle,
+    pinnedIds,
+    togglePin,
     selectedDeckIds,
     selectedDeckId,
     firstLevelAncestorId,
@@ -873,6 +914,18 @@ export function DeckTree({
       ),
     dropOnInsert,
   };
+
+  // A pinned deck can be missing for one render before the reconcile effect
+  // prunes it, so rows resolve through the current deck map.
+  const pinnedRows = visiblePinnedDeckIds(pins)
+    .map((deckId) => deckById.get(deckId))
+    .filter((deck): deck is DeckOut => deck !== undefined);
+  const pinnedSectionLabel =
+    pins.section === "collapsed"
+      ? "Show pinned decks"
+      : pins.section === "compact"
+        ? "Show all pinned decks"
+        : "Collapse pinned decks";
 
   return (
     <DeckTreeContext.Provider value={contextValue}>
@@ -917,6 +970,124 @@ export function DeckTree({
             {moveError}
           </p>
         ) : null}
+        {organize ? null : (
+          <section
+            className={styles.pinnedSection}
+            aria-label="Pinned decks"
+            data-testid="pinned-decks"
+          >
+            <button
+              type="button"
+              className={styles.pinnedTitle}
+              aria-expanded={pins.section !== "collapsed"}
+              title={pinnedSectionLabel}
+              data-testid="pinned-decks-toggle"
+              onClick={cyclePins}
+            >
+              <span className={styles.pinnedCaret} aria-hidden="true">
+                {pins.section === "collapsed" ? "▸" : "▾"}
+              </span>
+              Pinned Decks
+            </button>
+            {pins.deckIds.length === 0 ? (
+              <p className={styles.pinnedHint}>
+                Pin a deck from its ⋯ menu to keep it here.
+              </p>
+            ) : (
+              <>
+                {pinnedRows.length > 0 ? (
+                  <ul className={styles.pinnedList}>
+                    {pinnedRows.map((deck) => {
+                      const count = counts.get(deck.deck_id) ?? ZERO_COUNTS;
+                      const path = deckPathLabel(deck, deckById);
+                      return (
+                        <li key={deck.deck_id}>
+                          <div
+                            className={`${styles.deckRow} ${
+                              selectedDeckIds.has(deck.deck_id)
+                                ? styles.selectedRow
+                                : ""
+                            }`}
+                            style={{ gridTemplateColumns: gridTemplate }}
+                            data-pinned-deck={deck.deck_id}
+                            onClick={(event) => {
+                              if ((event.target as Element).closest("button")) {
+                                return;
+                              }
+                              activateDeck(deck.deck_id, event);
+                            }}
+                          >
+                            <div className={styles.deckCell}>
+                              <span className={styles.disclosureSpacer} />
+                              <button
+                                type="button"
+                                className={styles.name}
+                                title={path}
+                                onClick={(event) =>
+                                  activateDeck(deck.deck_id, event)
+                                }
+                              >
+                                {deck.name}
+                              </button>
+                            </div>
+                            {effectiveColumns.new ? (
+                              <span
+                                className={`${styles.count} ${styles.countNew}`}
+                                data-zero={count.new === 0 ? "true" : undefined}
+                              >
+                                {count.new}
+                              </span>
+                            ) : null}
+                            {effectiveColumns.learn ? (
+                              <span
+                                className={`${styles.count} ${styles.countLearn}`}
+                                data-zero={
+                                  count.learn === 0 ? "true" : undefined
+                                }
+                              >
+                                {count.learn}
+                              </span>
+                            ) : null}
+                            {effectiveColumns.due ? (
+                              <span
+                                className={`${styles.count} ${styles.countDue}`}
+                                data-zero={count.due === 0 ? "true" : undefined}
+                              >
+                                {count.due}
+                              </span>
+                            ) : null}
+                            <div className={styles.gearCell}>
+                              <button
+                                type="button"
+                                className={styles.pinButton}
+                                aria-label={`Unpin ${path}`}
+                                title={`Unpin ${path}`}
+                                onClick={() => togglePin(deck.deck_id)}
+                              >
+                                <PinIcon />
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+                {pins.section === "compact" &&
+                pins.deckIds.length > PINNED_COMPACT_LIMIT ? (
+                  <button
+                    type="button"
+                    className={styles.morePins}
+                    data-testid="pinned-decks-more"
+                    onClick={() => updatePins({ ...pins, section: "full" })}
+                  >
+                    more…
+                  </button>
+                ) : null}
+              </>
+            )}
+          </section>
+        )}
         <div
           className={styles.tableHeader}
           style={{ gridTemplateColumns: gridTemplate }}
@@ -936,13 +1107,15 @@ export function DeckTree({
           >
             Decks
           </button>
-          {columns.new ? (
+          {effectiveColumns.new ? (
             <span className={styles.headerCount}>New</span>
           ) : null}
-          {columns.learn ? (
+          {effectiveColumns.learn ? (
             <span className={styles.headerCount}>Learn</span>
           ) : null}
-          {columns.due ? <span className={styles.headerCount}>Due</span> : null}
+          {effectiveColumns.due ? (
+            <span className={styles.headerCount}>Due</span>
+          ) : null}
           <span />
         </div>
         <ul className={styles.tree} aria-label="Decks">
@@ -1043,7 +1216,7 @@ function InsertZone({
 function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
   const {
     organize,
-    columns,
+    effectiveColumns,
     counts,
     expanded,
     toggle,
@@ -1101,9 +1274,9 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
     .join(" ");
   const gridTemplate = [
     "minmax(0, 1fr)",
-    ...(columns.new ? ["40px"] : []),
-    ...(columns.learn ? ["40px"] : []),
-    ...(columns.due ? ["40px"] : []),
+    ...(effectiveColumns.new ? ["40px"] : []),
+    ...(effectiveColumns.learn ? ["40px"] : []),
+    ...(effectiveColumns.due ? ["40px"] : []),
     "20px",
   ].join(" ");
   const popoverOpen = popover?.deckId === node.deck.deck_id;
@@ -1178,7 +1351,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
             </button>
           ) : null}
         </div>
-        {columns.new ? (
+        {effectiveColumns.new ? (
           <span
             className={`${styles.count} ${styles.countNew}`}
             data-zero={count.new === 0 ? "true" : undefined}
@@ -1186,7 +1359,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
             {count.new}
           </span>
         ) : null}
-        {columns.learn ? (
+        {effectiveColumns.learn ? (
           <span
             className={`${styles.count} ${styles.countLearn}`}
             data-zero={count.learn === 0 ? "true" : undefined}
@@ -1194,7 +1367,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
             {count.learn}
           </span>
         ) : null}
-        {columns.due ? (
+        {effectiveColumns.due ? (
           <span
             className={`${styles.count} ${styles.countDue}`}
             data-zero={count.due === 0 ? "true" : undefined}
@@ -1262,13 +1435,27 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
   const { events } = useServices();
   const {
     setPopover,
+    pinnedIds,
+    togglePin,
     renameDeck,
     exportDeck,
     importDeck,
     deleteDeck,
   } = useDeckTree();
+  const pinned = pinnedIds.has(deck.deck_id);
   return (
     <div className={styles.popover} role="menu" aria-label={`Actions for ${deck.name}`}>
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.menuItem}
+        onClick={() => {
+          setPopover(null);
+          togglePin(deck.deck_id);
+        }}
+      >
+        {pinned ? "Unpin deck" : "Pin deck"}
+      </button>
       <button
         type="button"
         role="menuitem"
@@ -1338,7 +1525,11 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
 }
 
 function DeckOptions({ deck }: { deck: DeckOut }) {
-  const { columns, onColumnsChange, setPopover } = useDeckTree();
+  const { columns, effectiveColumns, onColumnsChange, setPopover } =
+    useDeckTree();
+  const suppressed = (["new", "learn", "due"] as const).some((key) =>
+    columnHiddenByWidth(columns, effectiveColumns, key),
+  );
   return (
     <div
       className={styles.popover}
@@ -1357,8 +1548,16 @@ function DeckOptions({ deck }: { deck: DeckOut }) {
             }
           />
           {key === "new" ? "New" : key === "learn" ? "Learn" : "Due"}
+          {columnHiddenByWidth(columns, effectiveColumns, key) ? (
+            <span className={styles.columnNote}>(hidden)</span>
+          ) : null}
         </label>
       ))}
+      {suppressed ? (
+        <p className={styles.columnHint}>
+          Hidden while the sidebar is narrow. Columns reappear as it widens.
+        </p>
+      ) : null}
       <button
         type="button"
         className={styles.menuItem}
@@ -1395,6 +1594,25 @@ function GearIcon() {
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5Z" />
+      <path d="M12 14v6" />
     </svg>
   );
 }

@@ -121,7 +121,9 @@ test("removing choices from the front produces a free-recall answer key", async 
             name: "Multiple Choice",
             original_key: clone.templates[0]!.key,
             question: "{{front}}",
-            answer: "{{front}}\n{{choices}}\n{{correct_answers}}",
+            answer:
+              "{{front}}\n{{choices}}\n" +
+              "Correct answer(s): {{correct_answers}}",
           },
         ],
       },
@@ -193,7 +195,17 @@ test("the Cards window offers the generated tokens and a factory reset", async (
     .click();
   await expect(
     panel.getByRole("textbox", { name: "Back template" }),
-  ).toHaveValue("{{front}}\n{{choices}}\n{{correct_answers}}");
+  ).toHaveValue(
+    "{{front}}\n{{choices}}\n" +
+      "Correct answer(s): {{correct_answers}}\n{{explanation}}",
+  );
+  const generated = panel.getByTestId("generated-tokens");
+  await expect(
+    generated.getByRole("button", { name: "{{choices}}" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    generated.getByRole("button", { name: "{{correct_answers}}" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     panel.getByRole("combobox", { name: "Insert field" }),
   ).toContainText("correct_answers (generated)");
@@ -222,7 +234,9 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
             name: "Multiple Choice",
             original_key: clone.templates[0]!.key,
             question: "{{front}}\n{{choices}}",
-            answer: "{{front}}\n{{choices}}\n{{correct_answers}}",
+            answer:
+              "{{front}}\n{{choices}}\n" +
+              "Correct answer(s): {{correct_answers}}",
           },
         ],
       },
@@ -270,7 +284,7 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
     nodes.map((node) => node.getAttribute("data-choice-letter")),
   );
   await expect(review.getByTestId("correct-answers")).toHaveText(
-    `${letters[0]} and ${letters[1]}`,
+    `${letters[0]}, ${letters[1]}`,
   );
 
   await review.getByRole("button", { name: /Good/ }).click();

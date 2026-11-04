@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ACTIVITY_PANEL, ACTIVITY_TITLE } from "./activities";
+import { columnHiddenByWidth, effectiveDeckColumns } from "./deckColumns";
 import { DeckTree } from "./DeckTree";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
 import type { ActivityId, DeckColumns } from "./layout/schema";
@@ -36,6 +37,8 @@ export function ContextualSidebar({
   const [creatingDeck, setCreatingDeck] = useState(false);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const deckMenuRef = useRef<HTMLDivElement | null>(null);
+  // Wide-count columns drop as the sidebar narrows; the preferences stay as set.
+  const effectiveColumns = effectiveDeckColumns(deckColumns, width);
 
   useEffect(() => {
     return events.on("deck.selected", ({ deckId }) =>
@@ -196,6 +199,15 @@ export function ContextualSidebar({
                       role="menuitemcheckbox"
                       aria-checked={deckColumns[column]}
                       className={styles.menuItem}
+                      title={
+                        columnHiddenByWidth(
+                          deckColumns,
+                          effectiveColumns,
+                          column,
+                        )
+                          ? "Hidden while the sidebar is narrow; it returns as it widens."
+                          : undefined
+                      }
                       onClick={() =>
                         onDeckColumnsChange({
                           ...deckColumns,
@@ -211,7 +223,11 @@ export function ContextualSidebar({
                             : "Due column"}
                       </span>
                       <span className={styles.menuState}>
-                        {deckColumns[column] ? "On" : "Off"}
+                        {deckColumns[column]
+                          ? effectiveColumns[column]
+                            ? "On"
+                            : "On · hidden"
+                          : "Off"}
                       </span>
                     </button>
                   ))}
@@ -222,6 +238,7 @@ export function ContextualSidebar({
           <DeckTree
             organize={organizeDecks}
             columns={deckColumns}
+            width={width}
             onColumnsChange={onDeckColumnsChange}
           />
         </section>

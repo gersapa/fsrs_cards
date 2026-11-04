@@ -4,7 +4,12 @@ export const LAYOUT_VERSION = 9 as const;
 
 export const DEFAULT_SIDEBAR_WIDTH = 350;
 export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
-export const MIN_SIDEBAR_WIDTH = 350;
+
+/**
+ * Narrow enough that only the deck-name column fits; the table's count columns
+ * drop one at a time as the sidebar narrows (see `shell/deckColumns.ts`).
+ */
+export const MIN_SIDEBAR_WIDTH = 220;
 export const MIN_SECONDARY_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 600;
 

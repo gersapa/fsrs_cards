@@ -209,9 +209,14 @@ Multiple Choice rules (ADRs 0046 and 0050):
 - `note_options` is a synchronized mirror with one row per choice slot, so the presentation
   foreign keys and historical audit remain intact.
 - Field-based templates are template-driven: `{{choices}}` renders the choice list and
-  `{{correct_answers}}` the correct display letters (`a)`, `b) and e)`). They are virtual,
-  computed at render time, and never stored. The built-in template shows `{{front}}` and
-  `{{choices}}` on the front and adds `{{correct_answers}}` on the back.
+  `{{correct_answers}}` the correct display letters (`a)`, `b), d)`). They are virtual,
+  computed at render time, and never stored. The label before the letters is ordinary
+  template text, so it can be translated or removed; the built-in back reads
+  `Correct answer(s): {{correct_answers}}` and then renders the optional `explanation`
+  field below. The built-in template shows `{{front}}` and `{{choices}}` on the front and
+  `{{front}}`, `{{choices}}`, the labelled answer, and `{{explanation}}` on the back. The
+  built-in type has one optional `text` field named `explanation` after the eight choice
+  slots.
 - Review labels positions `a)`, `b)`, `c)`, … in display order. Correct options are assigned
   random display positions first and the distractors fill the rest; no option carried from
   the previous presentation keeps its old position.
@@ -221,11 +226,13 @@ Multiple Choice rules (ADRs 0046 and 0050):
   the correct letters. Multi-answer correctness is an exact set match. The learner then
   self-rates AGAIN/HARD/GOOD/EASY; correctness never picks a rating.
 - A front template without `{{choices}}` is a self-graded free-recall card: the front shows
-  only the question, Show answer reveals a generated `Correct answer(s):` key whose letters
-  are assigned on the spot in authored order, and rating records no correctness.
+  only the question, Show answer reveals the template's label followed by the generated key
+  rows (`a) text`), whose letters are assigned on the spot in authored order, and rating
+  records no correctness.
 - Previews use authored choice order; review uses the shuffled presentation order.
 - The Cards window preserves the template's choice/correct marker, offers the generated
-  tokens in its insert menu, and can restore the factory Multiple Choice template text.
+  tokens in its insert menu and a **Generated** chip row that inserts/removes them, and can
+  restore the factory Multiple Choice template text.
   Choice/correct fields are structural and cannot be renamed out of the list or deleted.
 - CSV uses one column per choice and a separate correct column (`(c)` or `(b)(c)`); export
   writes choice cells as `a) text` and import accepts `a)` or the legacy `a.` (ADR 0048,
@@ -326,13 +333,20 @@ Requirements:
   cells begin `a)`/`b)` and the correct column uses `(c)` or `(b)(c)`; import also accepts the
   legacy `a.` prefix (ADRs 0048 and 0050). CSV/TSV **export** writes one row per note with
   `note_guid`, `revision`, `content_hash`, note type, deck path, tags, priority, retention, and the
-  selected note type's fields, so a type/deck export re-imports under Update (ADR 0054).
+  selected note type's fields, so a typed export re-imports under Update (choose the destination
+  deck in Import) (ADR 0054). A **Simple** CSV variant writes only field columns with raw
+  values, for another SRS system.
+- Export is scoped (ADR 0055): a single note (GUID or note ID), a filtered set from a Browser
+  search, the current Browser selection, a saved search, or an explicit GUID list, an exact deck,
+  a deck plus its subdecks, or the whole collection. JSON carries the selected notes with cards
+  and review history; CSV is a flat note-record set and does not offer deck levels. A scoped
+  Library JSON still restores into an empty library or merges content.
 - Notes JSON (`fsrs-cards-notes` v1) with the same note-level content as CSV, and Library JSON
   (`fsrs-cards` v2) with full fidelity: note types and prefs, decks by path, notes with stable
   GUIDs, card definitions, scheduling state, priorities, groups, weight profiles, and retention
   overrides. Library JSON supports restoring an empty library (preserving scheduling and review
   history) or merging content into a non-empty library, and the library export writes the same v2
-  document. The old JSON v1 format is discarded (ADRs 0051 and 0053).
+  document. The old JSON v1 format is discarded (ADRs 0052 and 0053).
 - Every note has a permanent GUID (UUID v7 for new notes), a master revision, and a canonical
   SHA-256 content hash over its fields, note type, and tags. Import matches a supplied GUID first
   and otherwise the normalized first field, so re-importing changed content updates the note
@@ -352,12 +366,14 @@ Requirements:
   sidebar is open. Acceptance: closed → open; open A → click A closes; open A → click B
   switches; selecting an activity still focuses or opens its dockview panel.
 - **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
-  separator or with Arrow/Home/End keys, clamped to 350–600px (default 350px). The 350px
-  minimum keeps the Decks table's hierarchy readable without truncating deck names. The
-  width persists in the versioned layout and is restored on reload; v1 layouts migrate to
-  v2 with the default width, and v7 layouts migrate to v8 by raising a narrower stored
-  width to the current minimum. Acceptance: drag changes the width; reload preserves it;
-  out-of-range widths are rejected or clamped.
+  separator or with Arrow/Home/End keys, clamped to 220–600px (default 350px). At the
+  220px minimum only the deck-name column fits; the table's count columns hide as the
+  sidebar narrows — Learn first, then New, and finally Due — so deck names stay readable
+  without truncating the hierarchy. The width persists in the versioned layout and is
+  restored on reload; v1 layouts migrate to v2 with the default width, and v7 layouts
+  migrate to v8 by raising a narrower stored width to the then-current minimum.
+  Acceptance: drag changes the width; reload preserves it; out-of-range widths are
+  rejected or clamped.
 - **REQ-SHELL-003 — Decks activity and nested deck tree.** The activity bar includes a
   Decks entry; its primary-sidebar area lists decks and subdecks as a nested tree. Parent
   rows expand/collapse on click (Acrobat-bookmark style); leaves show without a disclosure
@@ -369,6 +385,16 @@ Requirements:
   right-side auxiliary region, resizable from 200–600px (default 280px), with its open
   state and width persisted in the layout. Acceptance: both toggles work and reflect state;
   the secondary sidebar drags and restores after reload; v2 layouts migrate to v3.
+- **REQ-SHELL-005 — Pinned decks.** The Decks sidebar shows a PINNED DECKS section above
+  the deck table. Decks are pinned and unpinned explicitly from a deck row's ⋯ menu and
+  are listed in pin order; the section is collapsed by default, and clicking its title
+  cycles collapsed → a compact list of three pins plus a `more…` row → the fully expanded
+  list → collapsed. The state and pins persist in the browser profile, and pins for
+  deleted decks are removed. Pinned rows show the deck name with its full path as a
+  tooltip and keep the table's counts and Overview scoping.
+  Acceptance: pinning a deck shows it in the section; `more…` expands lists longer than
+  three; reload restores the pins and section state; unpinning or deleting a deck removes
+  its row.
 - Typed panel instances addressable by id; opening a panel whose type is already active
   focuses the existing instance rather than duplicating it. Panel config contains
   references, never note or card content.

@@ -35,6 +35,8 @@ import {
 } from "../noteTypes/preview";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
+import { downloadText } from "../platform/download";
+import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { HelpButton } from "../shell/HelpButton";
 import {
   PanelServicesProvider,
@@ -102,6 +104,12 @@ function persistPreviewSplit(value: number): void {
   }
 }
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
+
+function exportFileBase(note: NoteOut): string {
+  const first = Object.values(note.fields)[0]?.trim() ?? "";
+  const base = first.replace(/[\\/:*?"<>|]+/g, "-").trim().slice(0, 60);
+  return base || note.guid;
+}
 
 type PaneMode = "split" | "editor";
 
@@ -371,6 +379,14 @@ export function NoteEditor({
       >
         {confirmDelete ? "Confirm delete note" : "Delete note"}
       </button>
+    ) : null;
+  const exportNoteMenu =
+    mode === "edit" && selectedNote ? (
+      <ExportMenu
+        label="Export"
+        disabled={busy}
+        onExport={(format) => void exportNote(format)}
+      />
     ) : null;
   const choiceError = useMemo(() => {
     if (!choiceSpec || !selectedType) {
@@ -932,6 +948,44 @@ export function NoteEditor({
       events.emit("cards.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not delete the card.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportNote(format: ExportFormat) {
+    if (!selectedNote) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const scope = {
+        kind: "notes" as const,
+        note_guids: [selectedNote.guid],
+      };
+      if (format === "json") {
+        const payload = await client.exportJson({ scope });
+        downloadText(
+          `${exportFileBase(selectedNote)}.json`,
+          JSON.stringify(payload, null, 2),
+          "application/json",
+        );
+      } else {
+        const simple = format === "csv_simple";
+        const csv = await client.exportCsv({
+          scope,
+          noteType: selectedNote.note_type,
+          format: simple ? "simple" : "full",
+        });
+        downloadText(
+          `${exportFileBase(selectedNote)}${simple ? "-simple" : ""}.csv`,
+          csv,
+          "text/csv",
+        );
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not export the note.");
     } finally {
       setBusy(false);
     }
@@ -1706,10 +1760,12 @@ export function NoteEditor({
               >
                 Hide
               </button>
+              {exportNoteMenu}
               {deleteNoteButton}
             </>
           ) : (
             <>
+              {exportNoteMenu}
               {deleteNoteButton}
               {hidePaneToggle ? null : (
                 <button

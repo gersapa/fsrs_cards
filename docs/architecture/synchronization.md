@@ -112,7 +112,9 @@ Rules:
 | Library JSON carries `revision`/`content_hash` | Implemented |
 | Soft-delete tombstones | Implemented (existing `deleted_at`) |
 | Library JSON v2 and note-per-row CSV export | Implemented (ADR 0054) |
-| Single-record export for AI editing | Planned (record-scoped export) |
+| Scoped note/search/deck/subtree/collection export | Implemented (ADR 0055) |
+| Single-record export for AI editing | Implemented (note scope; ADR 0055) |
+| Scoped, authenticated record token for an external editor | Future |
 | Persistent global change log and sync checkpoint | Future |
 | Sync endpoint/protocol, retry/idempotency | Future |
 | Master/student accounts and per-record access enforcement | Future |
@@ -125,7 +127,8 @@ Rules:
 The immediate use case is a curated edit of a few records without exposing the collection:
 
 1. Export one record (or a small selection) with its `guid`, `revision`, `content_hash`, note type,
-   fields, and tags. The export must not include unrelated records.
+   fields, and tags. The export must not include unrelated records. Use the note scope (one or
+   more GUIDs or note IDs), a Browser search/selection, or a deck scope (ADR 0055).
 2. An AI or person edits the fields and returns the record in the same format, ideally keeping the
    original `revision` as the base.
 3. The application matches by `guid`, recomputes the canonical hash, and:
@@ -135,9 +138,11 @@ The immediate use case is a curated edit of a few records without exposing the c
    - no matching GUID → a new record (revision 1).
 4. Student-owned state (scheduling, review history, priority, retention) is never touched.
 
-The identifier and hash foundation is implemented. A single-record export endpoint and a scoped,
-authenticated way to hand a record to an external editor remain future export/security work; until
-then the CSV/JSON exports can be filtered by the user.
+The identifier and hash foundation and the scoped export are implemented (ADR 0055): a user can
+export a single note, a filtered set, a deck/subtree, or the collection through the same v2/CSV
+paths. A scoped, authenticated way to hand one record to an external editor — a short-lived,
+record-scoped token that cannot read the rest of the library — remains future security work; until
+then the user exports the exact scope themselves.
 
 Security notes for that workflow: give the editor only the selected record, not a full-library
 token; prefer a read-only export followed by a separate import; treat returned content as untrusted

@@ -15,6 +15,8 @@ from fsrs_cards_api.modules.import_export.csv import (
 from fsrs_cards_api.modules.import_export.notes import ImportIssue, ImportReport
 from fsrs_cards_api.modules.import_export.schemas import (
     CsvImportSchema,
+    ExportCsvRequest,
+    ExportJsonRequest,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
@@ -78,6 +80,15 @@ def export_json(user: LocalUserDep, service: ServiceDep) -> dict[str, Any]:
     return service.export_json(user)
 
 
+@router.post("/export/json")
+def export_json_scoped(
+    payload: ExportJsonRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> dict[str, Any]:
+    return service.export_json(user, scope=payload.scope)
+
+
 @router.get("/export/csv", response_class=PlainTextResponse)
 def export_csv(
     user: LocalUserDep,
@@ -93,6 +104,27 @@ def export_csv(
         delimiter=delimiter,
     )
     media = "text/tab-separated-values" if delimiter == "\t" else "text/csv"
+    return PlainTextResponse(content=content, media_type=media)
+
+
+@router.post("/export/csv", response_class=PlainTextResponse)
+def export_csv_scoped(
+    payload: ExportCsvRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PlainTextResponse:
+    content = service.export_csv(
+        user,
+        scope=payload.scope,
+        note_type=payload.note_type,
+        delimiter=payload.delimiter,
+        include_metadata=payload.format == "full",
+    )
+    media = (
+        "text/tab-separated-values"
+        if payload.delimiter == "\t"
+        else "text/csv"
+    )
     return PlainTextResponse(content=content, media_type=media)
 
 

@@ -61,7 +61,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "note_type_user_prefs",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (21, "0.1.0")
+        assert row == (22, "0.1.0")
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }
@@ -102,6 +102,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "choice_2",
             "choice_8",
             "correct",
+            "explanation",
         } <= mc_fields
         note_type_columns = {
             row[1] for row in connection.execute("pragma table_info(note_types)")

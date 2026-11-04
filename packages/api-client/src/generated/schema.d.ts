@@ -429,7 +429,8 @@ export interface paths {
         /** Export Csv */
         get: operations["export_csv_v1_export_csv_get"];
         put?: never;
-        post?: never;
+        /** Export Csv Scoped */
+        post: operations["export_csv_scoped_v1_export_csv_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -446,7 +447,8 @@ export interface paths {
         /** Export Json */
         get: operations["export_json_v1_export_json_get"];
         put?: never;
-        post?: never;
+        /** Export Json Scoped */
+        post: operations["export_json_scoped_v1_export_json_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1824,6 +1826,14 @@ export interface components {
             /** Time Ms */
             time_ms: number;
         };
+        /** CollectionScope */
+        CollectionScope: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "collection";
+        };
         /** CreateBackupSchema */
         CreateBackupSchema: {
             /**
@@ -2054,6 +2064,24 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DeckScope */
+        DeckScope: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /**
+             * Include Subdecks
+             * @default false
+             */
+            include_subdecks: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "deck";
+        };
         /** DeckUpdateSchema */
         DeckUpdateSchema: {
             /** Name */
@@ -2085,6 +2113,29 @@ export interface components {
              * @default manual
              */
             reason: string;
+        };
+        /** ExportCsvRequest */
+        ExportCsvRequest: {
+            /**
+             * Delimiter
+             * @default ,
+             */
+            delimiter: string;
+            /**
+             * Format
+             * @default full
+             * @enum {string}
+             */
+            format: "full" | "simple";
+            /** Note Type */
+            note_type?: string | null;
+            /** Scope */
+            scope: components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+        };
+        /** ExportJsonRequest */
+        ExportJsonRequest: {
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["SearchScope"] | components["schemas"]["NotesScope"];
         };
         /** ForecastDayOut */
         ForecastDayOut: {
@@ -2832,6 +2883,18 @@ export interface components {
             notes_preview: components["schemas"]["InspectNotePreviewOut"][];
             /** Warnings */
             warnings?: string[];
+        };
+        /** NotesScope */
+        NotesScope: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "notes";
+            /** Note Guids */
+            note_guids?: string[];
+            /** Note Ids */
+            note_ids?: string[];
         };
         /** OptionInputSchema */
         OptionInputSchema: {
@@ -3751,6 +3814,19 @@ export interface components {
             include_subdecks: boolean;
             /** Tag */
             tag?: string | null;
+        };
+        /** SearchScope */
+        SearchScope: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "search";
+            /**
+             * Query
+             * @default
+             */
+            query: string;
         };
         /** ServePresentationSchema */
         ServePresentationSchema: {
@@ -5198,6 +5274,39 @@ export interface operations {
             };
         };
     };
+    export_csv_scoped_v1_export_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportCsvRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_json_v1_export_json_get: {
         parameters: {
             query?: never;
@@ -5216,6 +5325,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    export_json_scoped_v1_export_json_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportJsonRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

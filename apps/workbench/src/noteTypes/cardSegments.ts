@@ -33,6 +33,7 @@ export function renderTemplateSegments(
   template: string,
   fields: Record<string, string>,
   virtualTokens: ReadonlySet<string>,
+  virtualText: Readonly<Record<string, string>> = {},
 ): CardSegment[] {
   const segments: CardSegment[] = [];
   let buffer = "";
@@ -40,7 +41,9 @@ export function renderTemplateSegments(
   for (const match of template.matchAll(TOKEN)) {
     buffer += template.slice(position, match.index);
     const token = (match[1] ?? "").trim();
-    if (virtualTokens.has(token)) {
+    if (token in virtualText) {
+      buffer += virtualText[token] ?? "";
+    } else if (virtualTokens.has(token)) {
       if (buffer) {
         segments.push({ kind: "text", text: buffer });
         buffer = "";
@@ -76,14 +79,7 @@ export function hasChoicesSegment(segments: CardSegment[]): boolean {
 }
 
 export function formatCorrectAnswers(letters: string[]): string {
-  const labelled = letters.map((letter) => `${letter})`);
-  if (labelled.length === 0) {
-    return "";
-  }
-  if (labelled.length === 1) {
-    return labelled[0]!;
-  }
-  return `${labelled.slice(0, -1).join(", ")} and ${labelled[labelled.length - 1]}`;
+  return letters.map((letter) => `${letter})`).join(", ");
 }
 
 export function correctAnswerLetters(rows: ChoiceRow[]): string[] {
@@ -95,11 +91,22 @@ export function correctAnswerLetters(rows: ChoiceRow[]): string[] {
 /** The free-recall answer key: correct rows only, in authored order. */
 export function formatAnswerKey(rows: ChoiceRow[]): string {
   const correct = rows.filter((row) => row.isCorrect);
-  if (correct.length === 0) {
-    return "";
+  return correct
+    .map((row, index) => `${String.fromCharCode(97 + index)}) ${row.text}`)
+    .join("\n");
+}
+
+/** Keep key rows below an inline label, mirroring the server renderer. */
+export function answerKeySeparator(
+  template: string,
+  token = CORRECT_ANSWERS_TOKEN,
+): string {
+  for (const match of template.matchAll(TOKEN)) {
+    if ((match[1] ?? "").trim() !== token) {
+      continue;
+    }
+    const prefix = template.slice(0, match.index);
+    return !prefix || prefix.endsWith("\n") ? "" : "\n";
   }
-  const lines = correct.map(
-    (row, index) => `${String.fromCharCode(97 + index)}) ${row.text}`,
-  );
-  return `Correct answer(s):\n${lines.join("\n")}`;
+  return "";
 }

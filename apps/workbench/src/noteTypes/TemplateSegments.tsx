@@ -74,21 +74,21 @@ export function TemplateSegments({
       {segments.map((segment, index) => {
         if (segment.kind === "text") {
           return (
-            <div key={index} className={styles.text} data-segment-kind="text">
+            <span key={index} className={styles.text} data-segment-kind="text">
               {segment.text}
-            </div>
+            </span>
           );
         }
         if (segment.kind === "correct_answers") {
           const text = segment.text || correctAnswers;
           return (
-            <div
+            <span
               key={index}
               className={styles.correctAnswers}
               data-testid="correct-answers"
             >
               {text}
-            </div>
+            </span>
           );
         }
         if (pending) {

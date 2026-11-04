@@ -4,6 +4,7 @@ import {
   CHOICES_TOKEN,
   CORRECT_ANSWERS_TOKEN,
   VIRTUAL_TOKENS,
+  answerKeySeparator,
   correctAnswerLetters,
   formatAnswerKey,
   formatCorrectAnswers,
@@ -37,8 +38,8 @@ describe("card segments", () => {
 
   it("formats correct-answer letters", () => {
     expect(formatCorrectAnswers(["a"])).toBe("a)");
-    expect(formatCorrectAnswers(["b", "e"])).toBe("b) and e)");
-    expect(formatCorrectAnswers(["a", "b", "e"])).toBe("a), b) and e)");
+    expect(formatCorrectAnswers(["b", "e"])).toBe("b), e)");
+    expect(formatCorrectAnswers(["a", "b", "e"])).toBe("a), b), e)");
   });
 
   it("derives letters from rows and builds a free-recall key", () => {
@@ -48,9 +49,7 @@ describe("card segments", () => {
       { key: "choice_3", text: "other", letter: "c)", isCorrect: true },
     ];
     expect(correctAnswerLetters(rows)).toEqual(["a", "c"]);
-    expect(formatAnswerKey(rows)).toBe(
-      "Correct answer(s):\na) one\nb) other",
-    );
+    expect(formatAnswerKey(rows)).toBe("a) one\nb) other");
   });
 
   it("drops correct_answers when it is not an allowed virtual token", () => {
@@ -60,5 +59,27 @@ describe("card segments", () => {
       new Set([CHOICES_TOKEN]),
     );
     expect(segments).toEqual([{ kind: "text", text: "Q" }]);
+  });
+
+  it("substitutes virtual text without creating a marker", () => {
+    const segments = renderTemplateSegments(
+      "Correct answer(s): {{correct_answers}}\n{{explanation}}",
+      { explanation: "" },
+      VIRTUAL_TOKENS,
+      { [CORRECT_ANSWERS_TOKEN]: "\na) Paris" },
+    );
+    expect(segments).toEqual([
+      { kind: "text", text: "Correct answer(s): \na) Paris\n" },
+    ]);
+  });
+
+  it("keeps a key below an inline label", () => {
+    expect(
+      answerKeySeparator("{{front}}\nCorrect answer(s): {{correct_answers}}"),
+    ).toBe("\n");
+    expect(
+      answerKeySeparator("{{front}}\nCorrect answer(s):\n{{correct_answers}}"),
+    ).toBe("");
+    expect(answerKeySeparator("{{front}}")).toBe("");
   });
 });

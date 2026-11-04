@@ -2362,6 +2362,20 @@ class ContentService:
             and expression.matches(row, now=now, today=today)
         )
 
+    def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
+        """Resolve a browser search to the active notes that own matching cards.
+
+        This is the unbounded counterpart to ``browse_cards`` for scoped
+        exports; it reuses the same search grammar and denormalized rows.
+        """
+        expression = parse_search(query)
+        rows, now, today = self._browser_rows(user_id)
+        return {
+            row.note_id
+            for row in rows
+            if expression.matches(row, now=now, today=today)
+        }
+
     def delete_note(self, user_id: UserId, note_id: UUID) -> None:
         now = self._clock.now_utc()
         with self._uow() as uow:

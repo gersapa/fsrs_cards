@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-03
 - **Amends:** ADR 0011 (export scope) and ADR 0052 (export was left unchanged in the import slice).
-- **Related:** ADR 0053 and `docs/architecture/synchronization.md`.
+- **Related:** ADR 0053, ADR 0055, and `docs/architecture/synchronization.md`.
 
 ## Context
 
@@ -52,6 +52,8 @@ record workflow without a stable identifier or version in the exported row.
 
 ## Consequences
 
+- ADR 0055 later adds scoped exports (single note, filtered sets, deck/subtree, collection) and a
+  content-only simple CSV; this ADR's full CSV remains the round-trip format.
 - A Library JSON export restores into an empty library with notes, cards, review history, groups,
   weights, sessions, settings, and note types.
 - An exported CSV with a selected note type and deck re-imports with the same type and deck under

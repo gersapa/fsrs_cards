@@ -50,11 +50,15 @@ A field-based Multiple Choice template carries a hidden `choice_fields`/`correct
 marker. Editing its front/back text preserves the marker; the Fields window updates it when
 a choice or the correct field is renamed, and refuses to delete the correct field or reduce
 the list below two choices. Such templates can also use two generated tokens: `{{choices}}`
-renders the choice list and `{{correct_answers}}` the correct letters. The insert (+) menu
-offers both; `{{correct_answers}}` is back-only. A front without `{{choices}}` makes a
-self-graded free-recall card with a generated answer key on the back. **Restore Factory
-Template** in the ⋯ menu restores the built-in Multiple Choice front/back text without
-touching your CSS.
+renders the choice list and `{{correct_answers}}` the correct letters (`c)`, `c), d)`).
+The insert (+) menu offers both, and a **Generated** chip row beneath the editor inserts or
+removes them and marks the ones in use; `{{correct_answers}}` is back-only. The word that
+introduces the letters is ordinary template text — the built-in back reads
+`Correct answer(s): {{correct_answers}}` — so you can translate or delete it. The built-in
+type also has an optional `explanation` field rendered below that line. A front without
+`{{choices}}` makes a self-graded free-recall card; the label stays and the generated
+`a) text` key rows follow on the next line. **Restore Factory Template** in the ⋯ menu
+restores the built-in Multiple Choice front/back text without touching your CSS.
 
 Editing a built-in note type copies it into your profile the first time, and your notes
 move with the copy.

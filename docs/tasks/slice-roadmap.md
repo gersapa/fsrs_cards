@@ -1,9 +1,11 @@
 # Slice Roadmap and Handoff
 
-- **Status:** All v1 slices (0–9), desktop packaging (10), hosted identity (11), library
-  safety (12), review stream (13), and sets/reconciled sessions (15) complete. PostgreSQL,
-  email/password accounts with expiring tokens, an unsigned Windows installer, automatic
-  local backups, and the gated PostgreSQL suite are implemented.
+- **Status:** All planned slices (0–19) are complete: v1 slices (0–9), desktop packaging
+  (10), hosted identity (11), library safety (12), review stream (13), note-type integrity
+  and field-based Multiple Choice (14), sets/reconciled sessions (15), the Anki-style
+  importer (16), note identity/versioning (17), the export layer (18), and scoped export
+  levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
+  installer, automatic local backups, and the gated PostgreSQL suite are implemented.
 - **Post-slice refinements (2026-11-03, MC editor field layout):** Multiple Choice choice
   slots render as ordinary stacked fields like every other note type, and the editor hides
   the derived `correct` field. Each field header now starts with a correct-answer radio
@@ -38,6 +40,22 @@
   and family, and can be restyled through the template CSS (`ul`/`label`). The default
   question text is 14pt, and the Preview window's Show answer reveals the back without
   requiring a selection.
+- **Post-slice refinement (2026-11-04, labelled MC answer and explanation):** the phrase
+  introducing the correct letters is now ordinary template text, not generated output. The
+  built-in back is `{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}`;
+  `{{correct_answers}}` emits letters only, comma-separated with no connecting word
+  (`c)`, `c), d)`, `a), b), e)`), so the label can be translated or deleted. Text and the
+  answer segment render inline under a `pre-wrap` block, keeping
+  `Correct answer(s): c)` on one line. Free-recall mode keeps the template label and
+  places the generated key rows on the following lines when the label is inline. The
+  built-in type gains one optional `explanation` text field after the eight choice slots,
+  rendered below the answer line and exported like any other field. The Cards window shows
+  a **Generated** chip row (`{{choices}}`; `{{correct_answers}}` on the back) that inserts
+  or removes each token and marks the ones in use. Migration `0022_mc_explanation` updates
+  the shared built-in only (idempotent; clones and customized templates untouched) and
+  bumps the schema to 22; notes are not backfilled, so content hashes stay valid. Covered
+  by migration/rendering/content/CSV backend tests, segment/preview Vitest cases, and the
+  updated `aa-multiple-choice-template` Playwright spec.
 - **Post-slice refinements (2026-11-01):** note-type management (ADR 0030), the canonical
   note/note-type/template/card-type/card vocabulary (ADR 0031), editable fields (ADR
   0032) and card templates (ADR 0033); planner window
@@ -50,6 +68,19 @@
   windows (ADR 0038), the browser's embedded card editor (ADR 0039), and an optional
   type-ahead **Live** search mode in the card browser. The dated sections below carry the
   evidence.
+- **Post-slice refinements (2026-11-04, pinned decks and narrow sidebar):** the Decks
+  sidebar gains a **PINNED DECKS** section above the table. Decks are pinned explicitly
+  from a row's ⋯ menu (**Pin deck** / **Unpin deck**) and stored in pin order in this
+  browser profile under `fsrs-cards.deck-pins.v1`; deleted decks are pruned. The section
+  starts collapsed and cycles collapsed → compact (first three pins plus `more…`) → fully
+  expanded when its title is clicked, restoring the last state on reload. With no pins the
+  title stays and shows a hint. Pinned rows use the leaf name with the full `::` path as
+  the tooltip, keep the rolled-up counts and Overview/selection behavior, and unpin from
+  their pin icon. The primary sidebar's minimum width drops from 350px to 220px; the table
+  hides count columns by width in a fixed order — Learn below 320px, New below 275px, Due
+  below 230px — so only deck names survive at the minimum. A column the user switched on
+  but that does not fit reads `On · hidden` in the ⋯ menu and `(hidden)` in the cog's
+  Column options. Frontend only; no schema or API change.
 - **Post-slice refinements (2026-11-03, deck table header):** the Decks sidebar's
   **Decks** table header is now a button. It clears any selected deck row (the tree's
   open/collapsed state is untouched) and returns the Overview panel to the
@@ -1357,6 +1388,7 @@ slice 6 ahead/filtered review; slice 7 exam planning; slice 8 import/export.
 | 16 | Anki-style importer: positional CSV, Notes JSON, Library JSON, note GUIDs (ADR 0052) | Complete |
 | 17 | Note identity, revisions, and canonical content hashing (ADR 0053) | Complete |
 | 18 | Library JSON v2 and positional CSV export (ADR 0054) | Complete |
+| 19 | Scoped export levels and simple CSV (ADR 0055) | Complete |
 
 ### Slice 10 (summary)
 
@@ -1627,10 +1659,47 @@ The desktop packaging verification (2026-10-31):
   library/deck scoped, not a single-record scoped export; the AI record workflow uses the
   exported GUID/revision/hash.
 
+### Slice 19 — Scoped export levels and simple CSV (2026-11-04)
+
+- **Delivered:** `POST /v1/export/json` and `POST /v1/export/csv` accept a collection, deck
+  (exact or subtree), Browser search, or note GUID/ID scope; CSV is limited to search/note scopes
+  and gains a `format` of `full` or `simple`. Scoped Library JSON filters the flat read to the
+  selected active notes and their dependency closure (used note types/prefs, decks and ancestors,
+  referenced presets/settings, cards, logs, options, priorities; groups/profiles/sessions only
+  when fully in scope) and carries a `scope` object; whole-collection output is unchanged. The
+  simple CSV writes only field columns with raw values. The Transfer panel has JSON scope and CSV
+  source/format selectors (Browser selection, saved search, GUID list, deck/subtree); the Notes
+  editor and Browser selection bar have JSON/full-CSV/simple-CSV export menus; the deck menu opens
+  the panel on the deck JSON scope. Browser selection and saved searches are shared shell modules;
+  export intent is transient and not persisted in the layout.
+- **Docs:** ADR 0055; ADR 0054 amendment; database/workbench/help/synchronization, product brief,
+  roadmap and CLAUDE.md.
+- **Verified:** scoped JSON by note GUID, note IDs, search, exact deck, and subtree (including an
+  empty subdeck) with closure and scope metadata; unknown/deleted GUIDs and empty scopes are 422;
+  scoped JSON restore and merge; scoped full/simple CSV (single note, search, note type,
+  delimiter, raw MC values); collection output unchanged; OpenAPI/client regeneration; workbench
+  typecheck/tests/build; Playwright import/export plus search/simple and deck-scope flows.
+- **Known limits:** scoped JSON is a filtered full-library read; scoped exports include active
+  notes only; groups/sessions with out-of-scope cards are omitted; a simple CSV is content
+  interchange, not a full record (raw MC values are not fsrs_cards MC import syntax). A
+  record-scoped access token for external editors remains future work.
+- **Combined verification (2026-11-04):** `pnpm ci:backend` passed 387 tests with 7
+  PostgreSQL tests skipped (ruff and strict mypy clean), including the OpenAPI snapshot,
+  migration `0022`, stream/session-set, importer, identity, and transfer suites; the
+  migration round-trip (`upgrade → downgrade base → upgrade`) reached
+  `0022_mc_explanation` on a temporary library; `pnpm client:typecheck` and 21 client tests
+  passed; `pnpm workbench:typecheck`, 203 Vitest tests, and the Vite build passed; the local
+  Playwright suite passed 83/83 on isolated ports (8010/5180), including `review-stream`,
+  `session-sets`, `shell`, export/import, card-action, and note-type flows. The Review panel
+  now ignores card-option reads started by an earlier card action, so a stale refresh cannot
+  restore a flag that a newer action cleared. PostgreSQL (`TEST_POSTGRES_URL`), the hosted
+  auth E2E, and the desktop/Rust/packaging checks were not re-run because no authentication,
+  schema, or desktop contract changed.
+
 ## Deferred to later slices
 
-- Master/student synchronization and record-scoped export for external editing (design:
-  `docs/architecture/synchronization.md`; identity foundation delivered in slice 17).
+- Master/student synchronization and a record-scoped access token for external editing (design:
+  `docs/architecture/synchronization.md`; scoped user-requested export is delivered in slice 19).
 - Hosted webapp static serving (nginx/compose web service) and a strict hosted CSP.
 - Hosted PostgreSQL backup automation, backup encryption/offsite copies, and scheduled
   snapshots while the desktop app is running.

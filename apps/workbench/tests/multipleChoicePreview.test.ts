@@ -31,6 +31,7 @@ function mcNoteType(): NoteTypeOut {
       "choice_7",
       "choice_8",
       "correct",
+      "explanation",
     ].map((name, ordinal) => ({
       name,
       field_type: "text",
@@ -54,7 +55,9 @@ function mcNoteType(): NoteTypeOut {
         render: {
           kind: "multiple_choice",
           question: "{{front}}\n{{choices}}",
-          answer: "{{front}}\n{{choices}}\n{{correct_answers}}",
+          answer:
+            "{{front}}\n{{choices}}\n" +
+            "Correct answer(s): {{correct_answers}}\n{{explanation}}",
           choice_fields: [
             "choice_1",
             "choice_2",
@@ -118,7 +121,7 @@ describe("field-based multiple choice preview", () => {
     expect(content.question).toBe("Capital of France?");
     expect(content.options).toEqual(["Paris", "London"]);
     expect(content.correct).toEqual(["Paris"]);
-    expect(content.answer).toBe("Capital of France?");
+    expect(content.answer).toBe("Capital of France?\n\nCorrect answer(s):");
     expect(content.freeRecall).toBe(false);
     expect(content.correctAnswersText).toBe("a)");
     expect(content.front.map((segment) => segment.kind)).toEqual([
@@ -130,6 +133,7 @@ describe("field-based multiple choice preview", () => {
       "choices",
       "text",
       "correct_answers",
+      "text",
     ]);
   });
 
@@ -181,10 +185,11 @@ describe("field-based multiple choice preview", () => {
     );
     expect(content.freeRecall).toBe(true);
     expect(content.front.map((segment) => segment.kind)).toEqual(["text"]);
-    expect(content.back).toHaveLength(2);
-    expect(content.back[1]).toEqual({
-      kind: "text",
-      text: "\nCorrect answer(s):\na) Paris",
-    });
+    expect(content.back).toEqual([
+      {
+        kind: "text",
+        text: "Capital of France?\n\nCorrect answer(s): \na) Paris\n",
+      },
+    ]);
   });
 });

@@ -187,6 +187,16 @@ export interface GraphicsStatsOptions {
   addedWindow?: "1m" | "3m" | "1y" | "all";
 }
 
+export type ExportScope =
+  | { kind: "collection" }
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
+
+export type CsvExportScope =
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
+
 export interface FsrsCardsClient {
   getHealth(): Promise<HealthResponse>;
 
@@ -327,11 +337,15 @@ export interface FsrsCardsClient {
   replanPlan(planId: string): Promise<PlanOut>;
   resolveStale(planId: string, body: StaleResolution): Promise<PlanOut>;
 
-  exportJson(): Promise<Record<string, unknown>>;
+  exportJson(options?: {
+    scope?: ExportScope;
+  }): Promise<Record<string, unknown>>;
   exportCsv(options?: {
+    scope?: CsvExportScope;
     deckId?: string;
     noteType?: string;
     delimiter?: string;
+    format?: "full" | "simple";
   }): Promise<string>;
   inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
   importCsv(body: CsvImport): Promise<ImportReport>;
@@ -373,11 +387,13 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     return (await response.json()) as T;
   }
 
-  async function callText(path: string): Promise<string> {
+  async function callText(path: string, init?: RequestInit): Promise<string> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
+      ...init,
       headers: {
         Accept: "text/csv, text/tab-separated-values",
         ...authorization,
+        ...(init?.headers ?? {}),
       },
     });
     if (!response.ok) {
@@ -737,8 +753,25 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", body),
       ),
 
-    exportJson: () => call<Record<string, unknown>>("/v1/export/json"),
+    exportJson: (options = {}) =>
+      options.scope
+        ? call<Record<string, unknown>>(
+            "/v1/export/json",
+            jsonBody("POST", { scope: options.scope }),
+          )
+        : call<Record<string, unknown>>("/v1/export/json"),
     exportCsv: (options = {}) => {
+      if (options.scope) {
+        return callText(
+          "/v1/export/csv",
+          jsonBody("POST", {
+            scope: options.scope,
+            note_type: options.noteType ?? null,
+            delimiter: options.delimiter ?? ",",
+            format: options.format ?? "full",
+          }),
+        );
+      }
       const params = new URLSearchParams();
       if (options.deckId) {
         params.set("deck_id", options.deckId);

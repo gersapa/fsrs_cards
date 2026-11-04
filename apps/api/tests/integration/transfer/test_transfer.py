@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -10,10 +12,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fsrs_cards_api.composition import create_app_context
+from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.import_export.csv import CsvImportCommand
 from fsrs_cards_api.modules.import_export.errors import (
+    ExportScopeError,
     InvalidCsvRequest,
     LegacyJsonFormat,
     LibraryNotEmpty,
@@ -21,8 +25,11 @@ from fsrs_cards_api.modules.import_export.errors import (
 )
 from fsrs_cards_api.modules.import_export.schemas import (
     CsvInspectOut,
+    DeckScope,
     LibraryJsonInspectOut,
     NotesJsonInspectOut,
+    NotesScope,
+    SearchScope,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
@@ -291,7 +298,7 @@ def test_csv_multiple_choice_strict_prefixes(
             "front,choice_1,choice_2,correct\nCapital?,a. Paris,b. Rome,(a)\n",
             deck.id,
             note_type="multiple_choice",
-            field_columns=(0, 1, 2, None, None, None, None, None, None, 3),
+            field_columns=(0, 1, 2, None, None, None, None, None, None, 3, None),
         ),
     )
     assert (ok.added, ok.errors) == (1, ())
@@ -301,7 +308,7 @@ def test_csv_multiple_choice_strict_prefixes(
             "front,choice_1,choice_2,correct\nCapital?,c. Paris,b. Rome,(a)\n",
             deck.id,
             note_type="multiple_choice",
-            field_columns=(0, 1, 2, None, None, None, None, None, None, 3),
+            field_columns=(0, 1, 2, None, None, None, None, None, None, 3, None),
         ),
     )
     assert bad.added == 0
@@ -745,7 +752,7 @@ def test_library_json_rejections(
             tag_updated=(),
         )
     newer = json.loads(json.dumps(payload))
-    newer["schema_version"] = 22
+    newer["schema_version"] = 23
     with pytest.raises(UnsupportedLibrarySchema):
         transfer.import_library_json(
             user,  # type: ignore[arg-type]
@@ -808,7 +815,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 21
+    assert payload["schema_version"] == 22
     exported = payload["notes"][0]
     assert exported["guid"] == note.note.guid
     assert exported["revision"] == note.note.revision
@@ -1017,3 +1024,310 @@ def test_transfer_api_exports_and_imports(
     )
     assert legacy.status_code == 422
     assert legacy.json()["error"]["code"] == "legacy_json_format"
+
+
+def _create_basic(
+    content: ContentService,
+    user: object,
+    deck_id: object,
+    front: str,
+    back: str,
+    *,
+    tags: tuple[str, ...] = (),
+) -> object:
+    return content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=deck_id,  # type: ignore[arg-type]
+            fields={"front": front, "back": back},
+            tags=tags,
+        ),
+    )
+
+
+def test_scoped_json_exports_note_search_deck_and_subtree(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    parent = _deck(content, user, "Scoped Parent")
+    child = content.create_deck(
+        user,  # type: ignore[arg-type]
+        name="Child",
+        preset_id=parent.preset_id,
+        parent_id=parent.id,
+    )
+    content.create_deck(
+        user,  # type: ignore[arg-type]
+        name="Empty",
+        preset_id=parent.preset_id,
+        parent_id=parent.id,
+    )
+    alpha = _create_basic(content, user, parent.id, "Alpha Q", "Alpha A", tags=("alpha",))
+    beta = _create_basic(content, user, child.id, "Beta Q", "Beta A", tags=("beta",))
+
+    collection = transfer.export_json(user)  # type: ignore[arg-type]
+    assert "scope" not in collection
+
+    single = transfer.export_json(
+        user,  # type: ignore[arg-type]
+        scope=NotesScope(kind="notes", note_guids=[alpha.note.guid]),  # type: ignore[attr-defined]
+    )
+    assert single["scope"]["kind"] == "notes"
+    assert single["scope"]["note_count"] == 1
+    assert single["scope"]["note_guids"] == [alpha.note.guid]  # type: ignore[attr-defined]
+    assert [note["guid"] for note in single["notes"]] == [alpha.note.guid]  # type: ignore[attr-defined]
+    assert single["notes"][0]["cards"]
+    assert "Scoped Parent" in {deck["path"] for deck in single["decks"]}
+    assert {note_type["key"] for note_type in single["note_types"]} == {"basic"}
+
+    searched = transfer.export_json(
+        user,  # type: ignore[arg-type]
+        scope=SearchScope(kind="search", query="tag:alpha"),
+    )
+    assert [note["guid"] for note in searched["notes"]] == [alpha.note.guid]  # type: ignore[attr-defined]
+    assert searched["scope"]["kind"] == "search"
+    assert searched["scope"]["query"] == "tag:alpha"
+
+    exact = transfer.export_json(
+        user,  # type: ignore[arg-type]
+        scope=DeckScope(kind="deck", deck_id=parent.id),
+    )
+    assert {note["guid"] for note in exact["notes"]} == {alpha.note.guid}  # type: ignore[attr-defined]
+
+    subtree = transfer.export_json(
+        user,  # type: ignore[arg-type]
+        scope=DeckScope(
+            kind="deck",
+            deck_id=parent.id,
+            include_subdecks=True,
+        ),
+    )
+    assert {note["guid"] for note in subtree["notes"]} == {  # type: ignore[attr-defined]
+        alpha.note.guid,  # type: ignore[attr-defined]
+        beta.note.guid,  # type: ignore[attr-defined]
+    }
+    paths = {deck["path"] for deck in subtree["decks"]}
+    assert "Scoped Parent::Child" in paths
+    assert "Scoped Parent::Empty" in paths
+    assert subtree["scope"]["include_subdecks"] is True
+
+    with pytest.raises(ExportScopeError):
+        transfer.export_json(
+            user,  # type: ignore[arg-type]
+            scope=NotesScope(kind="notes", note_guids=["missing-guid"]),
+        )
+    with pytest.raises(ExportScopeError):
+        transfer.export_json(
+            user,  # type: ignore[arg-type]
+            scope=NotesScope(kind="notes"),
+        )
+    with pytest.raises(DeckNotFound):
+        transfer.export_json(
+            user,  # type: ignore[arg-type]
+            scope=DeckScope(kind="deck", deck_id=uuid4()),
+        )
+
+
+def test_scoped_csv_search_notes_and_simple_format(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "Scoped CSV")
+    alpha = _create_basic(content, user, deck.id, "CSV Alpha", "CSV A", tags=("alpha",))
+    _create_basic(content, user, deck.id, "CSV Beta", "CSV B", tags=("beta",))
+
+    full = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        scope=SearchScope(kind="search", query="tag:alpha"),
+    )
+    assert full.splitlines()[0].startswith("note_guid,")
+    assert "CSV Alpha" in full
+    assert "CSV Beta" not in full
+
+    selected = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        scope=NotesScope(kind="notes", note_ids=[alpha.note.id]),  # type: ignore[attr-defined]
+    )
+    assert "CSV Alpha" in selected
+    assert "CSV Beta" not in selected
+
+    simple = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        scope=NotesScope(kind="notes", note_ids=[alpha.note.id]),  # type: ignore[attr-defined]
+        note_type="basic",
+        include_metadata=False,
+    )
+    rows = list(csv.reader(io.StringIO(simple)))
+    assert rows[0] == ["front", "back"]
+    assert rows[1] == ["CSV Alpha", "CSV A"]
+    assert "note_guid" not in simple
+
+    choice = content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key="multiple_choice",
+            deck_id=deck.id,
+            fields={
+                "front": "Simple MC",
+                "choice_1": "First",
+                "choice_2": "Second",
+                "correct": "a",
+                "explanation": "Because it is first.",
+            },
+        ),
+    )
+    mc_simple = transfer.export_csv(
+        user,  # type: ignore[arg-type]
+        scope=NotesScope(kind="notes", note_ids=[choice.note.id]),  # type: ignore[attr-defined]
+        note_type="multiple_choice",
+        include_metadata=False,
+    )
+    mc_rows = list(csv.reader(io.StringIO(mc_simple)))
+    values = dict(zip(mc_rows[0], mc_rows[1], strict=True))
+    assert values["choice_1"] == "First"
+    assert values["correct"] == "a"
+    assert values["explanation"] == "Because it is first."
+    assert "a) First" not in mc_simple
+
+    with pytest.raises(ExportScopeError):
+        transfer.export_csv(
+            user,  # type: ignore[arg-type]
+            scope=NotesScope(kind="notes"),
+        )
+
+
+def test_scoped_json_restores_and_merges(
+    tmp_path: Path,
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    parent = _deck(content, user, "Scoped Restore")
+    child = content.create_deck(
+        user,  # type: ignore[arg-type]
+        name="Child",
+        preset_id=parent.preset_id,
+        parent_id=parent.id,
+    )
+    alpha = _create_basic(content, user, parent.id, "Restore Alpha", "A")
+    _create_basic(content, user, child.id, "Restore Beta", "B")
+    payload = transfer.export_json(
+        user,  # type: ignore[arg-type]
+        scope=NotesScope(kind="notes", note_guids=[alpha.note.guid]),  # type: ignore[attr-defined]
+    )
+
+    restore_path = tmp_path / "scoped-restore.sqlite"
+    restore_url = sqlite_url(restore_path)
+    upgrade(restore_url)
+    target = create_app_context(database_url=restore_url, environment="test")
+    try:
+        target_user = target.local_profile_id()
+        target.content_service.ensure_defaults(target_user)
+        mode, _report, counts = target.transfer_service.import_library_json(
+            target_user,
+            content=json.dumps(payload),
+            mode="restore",
+            existing_notes="update",
+            match_scope="notetype",
+            tag_all=(),
+            tag_updated=(),
+        )
+        assert mode == "restore"
+        assert counts["notes"] == 1
+        restored = target.content_service.list_notes(target_user).items
+        assert [entry.note.guid for entry in restored] == [alpha.note.guid]  # type: ignore[attr-defined]
+    finally:
+        target.dispose()
+
+    merge_path = tmp_path / "scoped-merge.sqlite"
+    merge_url = sqlite_url(merge_path)
+    upgrade(merge_url)
+    target = create_app_context(database_url=merge_url, environment="test")
+    try:
+        target_user = target.local_profile_id()
+        target.content_service.ensure_defaults(target_user)
+        existing_deck = target.content_service.list_decks(target_user)[0]
+        target.content_service.create_note(
+            target_user,
+            CreateNoteCommand(
+                note_type_key="basic",
+                deck_id=existing_deck.id,
+                fields={"front": "Existing", "back": "Note"},
+            ),
+        )
+        mode, report, _counts = target.transfer_service.import_library_json(
+            target_user,
+            content=json.dumps(payload),
+            mode="merge",
+            existing_notes="update",
+            match_scope="notetype",
+            tag_all=(),
+            tag_updated=(),
+        )
+        assert mode == "merge"
+        assert report.added == 1
+        guids = {
+            entry.note.guid
+            for entry in target.content_service.list_notes(
+                target_user, limit=200
+            ).items
+        }
+        assert alpha.note.guid in guids  # type: ignore[attr-defined]
+    finally:
+        target.dispose()
+
+
+def test_transfer_api_scoped_exports(
+    client: TestClient,
+    content: ContentService,
+    user: object,
+) -> None:
+    deck = _deck(content, user, "Scoped API")
+    note = _create_basic(content, user, deck.id, "API Scoped", "A", tags=("alpha",))
+
+    scoped = client.post(
+        "/v1/export/json",
+        json={
+            "scope": {
+                "kind": "notes",
+                "note_guids": [note.note.guid],  # type: ignore[attr-defined]
+            }
+        },
+    )
+    assert scoped.status_code == 200, scoped.text
+    assert scoped.json()["scope"]["note_count"] == 1
+    assert scoped.json()["notes"][0]["guid"] == note.note.guid  # type: ignore[attr-defined]
+
+    simple = client.post(
+        "/v1/export/csv",
+        json={
+            "scope": {"kind": "search", "query": "tag:alpha"},
+            "format": "simple",
+        },
+    )
+    assert simple.status_code == 200, simple.text
+    assert simple.text.splitlines()[0] == "front,back"
+    assert "note_guid" not in simple.text
+
+    unknown = client.post(
+        "/v1/export/json",
+        json={"scope": {"kind": "notes", "note_guids": ["missing"]}},
+    )
+    assert unknown.status_code == 422
+    assert unknown.json()["error"]["code"] == "invalid_export_scope"
+
+    csv_deck = client.post(
+        "/v1/export/csv",
+        json={"scope": {"kind": "deck", "deck_id": str(deck.id)}},
+    )
+    assert csv_deck.status_code == 422
+
+    collection = client.post(
+        "/v1/export/json",
+        json={"scope": {"kind": "collection"}},
+    )
+    assert collection.status_code == 200
+    assert "scope" not in collection.json()

@@ -755,6 +755,44 @@
   background: var(--surface-3);
 }
 
+.generatedChips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.generatedLabel {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.generatedChip,
+.generatedChipActive {
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.generatedChip:hover {
+  background: var(--surface-3);
+}
+
+.generatedChipActive {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .swapButton {
   display: grid;
   flex: 0 0 auto;

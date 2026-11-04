@@ -153,12 +153,14 @@ Rules enforced by the module:
   definitions in the session slice.
 - Retention resolution is card > nearest deck/subdeck override > preset
   (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
-- Field-based Multiple Choice authors `front`, `choice_1…choice_8`, and `correct`; choices 1
-  and 2 are required, 3–8 optional. `note_options` is a mirror with one row per slot
+- Field-based Multiple Choice authors `front`, `choice_1…choice_8`, `correct`, and an
+  optional `explanation`; choices 1 and 2 are required, 3–8 optional. `note_options` is a
+  mirror with one row per slot
   (`position = slot - 1`); refilled slots revive their row rather than taking a new free
   position, so presentation IDs and history stay stable. The template may use the virtual
   `{{choices}}`/`{{correct_answers}}` tokens, which are computed on every render and never
-  stored (ADR 0050). Legacy custom MC types still allow 2–8 options with the old
+  stored (ADR 0050); the label before the letters is template text, and `explanation` is an
+  ordinary field. Legacy custom MC types still allow 2–8 options with the old
   free-position allocator.
 - The default preset, deck, settings row, and priority labels are created lazily by
   `ContentService.ensure_defaults` on the first content request.
@@ -308,7 +310,9 @@ edits it. Enter and Space are not stored — they always submit Good.
 
 ## Import and export
 
-ADR 0052 defines the import formats and ADR 0054 defines the export formats.
+ADR 0052 defines the import formats, ADR 0054 defines the export formats, and ADR 0055 defines
+the export scopes (single note, search/selection/saved search/GUID list, deck or deck + subdecks,
+whole collection) and the content-only simple CSV.
 
 - **CSV/TSV** import is positional: `field_columns` holds 0-based source-column indices aligned
   with the chosen note type's fields, and header text is a label only. One note type and one
@@ -349,12 +353,20 @@ ADR 0052 defines the import formats and ADR 0054 defines the export formats.
   revision, content hash, fields/tags/options, nested cards and review logs, groups, weight
   profiles, sessions, settings, and presets. It restores with the v2 importer; field-based
   Multiple Choice does not export the `note_options` mirror, so restore regenerates it from the
-  note fields.
-- **CSV export** writes one row per note: `note_guid, revision, content_hash, note_type,
-  deck_path, tags, priority, retention`, then the selected note type's fields in ordinal order
-  (or the union when no type is selected). Priority comes from the first active card; retention is
-  written only when all active cards share one override. Scheduling state is a Library JSON
-  concern.
+  note fields. `POST /v1/export/json` accepts a collection, deck (exact or subtree), search, or
+  note GUID/ID scope; it keeps the selected active notes plus their dependency closure (used note
+  types/prefs, decks and ancestors, referenced presets and the settings default, cards, logs,
+  options, priorities). Groups, weight profiles, and sessions are kept only when every member
+  card/deck is in scope. A non-collection payload carries a `scope` object; the collection GET is
+  unchanged.
+- **CSV export** writes one row per note. The full format is `note_guid, revision, content_hash,
+  note_type, deck_path, tags, priority, retention`, then the selected note type's fields in
+  ordinal order (or the union when no type is selected); it round-trips through Import. The
+  simple format writes only field columns (header = field names, raw stored values, no metadata)
+  for another SRS system. `POST /v1/export/csv` accepts search or note scopes (not deck/collection)
+  and a `format` of `full` or `simple`; the legacy GET keeps the exact-deck/note-type filters.
+  Priority comes from the first active card; retention is written only when all active cards share
+  one override. Scheduling state is a Library JSON concern.
 - Plans are not part of Library JSON; the planning history remains in the originating library.
   The schema itself stays directly readable by other applications.
 
@@ -389,11 +401,14 @@ virtual-token front/back (and untouched user copies) and bumps to **19**.
 `0020_note_guid` adds the non-null `notes.guid` column, backfills every existing note with a
 `uuid4().hex` value, creates the unique `(user_id, guid)` index, and bumps to **20**.
 `0021_note_content_hash` adds `content_hash` and `revision`, backfills every note with its canonical
-hash at revision 1, and bumps to **21**. Each downgrade reverses its changes and restores the
-previous version. All revisions round-trip through `upgrade head → downgrade base → upgrade head`
+hash at revision 1, and bumps to **21**. `0022_mc_explanation` inserts the built-in Multiple
+Choice `explanation` field and updates only the shared built-in template answer to the
+labelled form (idempotent; clones untouched), and bumps to **22**. Each downgrade reverses
+its changes and restores the previous version. All revisions round-trip through
+`upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 21); that
-constant must be bumped with each schema version.
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 22);
+that constant must be bumped with each schema version.
 
 ## PostgreSQL portability
 

@@ -42,19 +42,24 @@ def render_template_segments(
     fields: Mapping[str, str],
     *,
     virtual_tokens: frozenset[str] = frozenset(),
+    virtual_text: Mapping[str, str] | None = None,
 ) -> tuple[TemplateSegment, ...]:
     """Render a template into text runs and virtual-token markers.
 
     Field values are appended verbatim and never scanned again, so a note field
-    containing ``{{choices}}`` cannot inject a marker.
+    containing ``{{choices}}`` cannot inject a marker. ``virtual_text`` replaces
+    a token with literal text instead of a marker (used by free-recall).
     """
+    substitutions = virtual_text or {}
     segments: list[TemplateSegment] = []
     buffer: list[str] = []
     position = 0
     for match in _FIELD_TOKEN.finditer(template):
         buffer.append(template[position : match.start()])
         token = match.group(1).strip()
-        if token in virtual_tokens:
+        if token in substitutions:
+            buffer.append(substitutions[token])
+        elif token in virtual_tokens:
             if buffer:
                 segments.append(TemplateSegment("text", "".join(buffer)))
                 buffer = []
@@ -81,11 +86,7 @@ def segments_text(segments: Sequence[TemplateSegment]) -> str:
 
 def format_correct_answers(letters: Sequence[str]) -> str:
     labelled = [f"{letter})" for letter in letters]
-    if not labelled:
-        return ""
-    if len(labelled) == 1:
-        return labelled[0]
-    return f"{', '.join(labelled[:-1])} and {labelled[-1]}"
+    return ", ".join(labelled)
 
 
 def format_answer_key(options: Sequence[NoteOption]) -> str:
@@ -93,6 +94,7 @@ def format_answer_key(options: Sequence[NoteOption]) -> str:
 
     Letters are assigned on the spot among the correct answers; they are not
     the presentation display letters or the stored ``correct`` field letters.
+    The caller supplies any label text from the template.
     """
     correct = [
         option.text
@@ -103,11 +105,22 @@ def format_answer_key(options: Sequence[NoteOption]) -> str:
     ]
     if not correct:
         return ""
-    lines = [
+    return "\n".join(
         f"{chr(ord('a') + index)}) {text}"
         for index, text in enumerate(correct)
-    ]
-    return "Correct answer(s):\n" + "\n".join(lines)
+    )
+
+
+def _answer_key_separator(template: str, token: str) -> str:
+    """Keep the key rows on their own line when the label is inline."""
+    for match in _FIELD_TOKEN.finditer(template):
+        if match.group(1).strip() != token:
+            continue
+        prefix = template[: match.start()]
+        if not prefix or prefix.endswith("\n"):
+            return ""
+        return "\n"
+    return ""
 
 
 def _field_based_multiple_choice(template: CardTemplate) -> bool:
@@ -198,25 +211,25 @@ def build_card_content(
                 virtual_tokens=VIRTUAL_TOKENS,
             )
         else:
-            # Free-recall mode: the front has no choice list, so the back is
-            # the template text with all virtual markers dropped, followed by
-            # an answer key generated on the spot.
-            text_segments = list(
-                render_template_segments(
-                    answer_template,
-                    fields,
-                    virtual_tokens=frozenset(),
-                )
-            )
+            # Free-recall mode: the front has no choice list. The answer
+            # template carries the label text; the key rows are generated on
+            # the spot and placed on their own line when the label is inline.
             key = format_answer_key(options)
             if key:
-                text_segments.append(
-                    TemplateSegment(
-                        "text",
-                        f"\n{key}" if text_segments else key,
+                key = (
+                    _answer_key_separator(
+                        answer_template, CORRECT_ANSWERS_TOKEN
                     )
+                    + key
                 )
-            answer_segments = tuple(text_segments)
+            answer_segments = render_template_segments(
+                answer_template,
+                fields,
+                virtual_text={
+                    CHOICES_TOKEN: "",
+                    CORRECT_ANSWERS_TOKEN: key,
+                },
+            )
         question = segments_text(front_segments).strip()
         answer = segments_text(answer_segments).strip()
     else:

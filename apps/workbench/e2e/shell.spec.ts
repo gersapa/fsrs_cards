@@ -796,6 +796,122 @@ test("the decks activity shows a collapsible deck tree", async ({
   await expect(sidebar.getByText(childName)).toHaveCount(0);
 });
 
+test("pinned decks live in a collapsed section that cycles states", async ({
+  page,
+  request,
+}) => {
+  const deckListResponse = await request.get(`${API}/v1/decks`);
+  expect(deckListResponse.ok()).toBeTruthy();
+  const deckList = (await deckListResponse.json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  expect(presetId).toBeTruthy();
+
+  const suffix = Date.now();
+  const names = [0, 1, 2, 3].map((index) => `Pinned ${suffix} ${index}`);
+  for (const name of names) {
+    const response = await request.post(`${API}/v1/decks`, {
+      data: { name, preset_id: presetId },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const pinned = sidebar.getByTestId("pinned-decks");
+  const toggle = pinned.getByTestId("pinned-decks-toggle");
+  await expect(pinned).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(pinned).toContainText("Pin a deck from its ⋯ menu");
+
+  for (const name of names) {
+    await sidebar
+      .getByRole("button", { name: `Deck actions for ${name}` })
+      .click();
+    await sidebar.getByRole("menuitem", { name: "Pin deck" }).click();
+  }
+
+  // The section stays collapsed until the title is clicked.
+  await expect(pinned.locator("[data-pinned-deck]")).toHaveCount(0);
+
+  // Collapsed → compact shows the first three pins and a more… row.
+  await toggle.click();
+  await expect(pinned.locator("[data-pinned-deck]")).toHaveCount(3);
+  await expect(pinned.getByTestId("pinned-decks-more")).toBeVisible();
+  await expect(
+    pinned.locator(`[data-pinned-deck]`).first(),
+  ).toContainText(names[0]!);
+
+  // more… expands to every pin.
+  await pinned.getByTestId("pinned-decks-more").click();
+  await expect(pinned.locator("[data-pinned-deck]")).toHaveCount(4);
+  await expect(pinned.getByTestId("pinned-decks-more")).toHaveCount(0);
+
+  // The full state is the last saved state and survives a reload; the Decks
+  // activity is restored with it, so the sidebar is already open.
+  await page.reload();
+  const reloaded = page.getByTestId("pinned-decks");
+  await expect(reloaded.locator("[data-pinned-deck]")).toHaveCount(4);
+
+  // Clicking the title again collapses it.
+  await reloaded.getByTestId("pinned-decks-toggle").click();
+  await expect(reloaded.locator("[data-pinned-deck]")).toHaveCount(0);
+
+  // Unpinning from the pinned row leaves the rest in place.
+  await reloaded.getByTestId("pinned-decks-toggle").click();
+  await reloaded.getByRole("button", { name: `Unpin ${names[0]}` }).click();
+  await expect(reloaded.locator("[data-pinned-deck]")).toHaveCount(3);
+
+  // The deck name's tooltip carries the full path.
+  await expect(
+    reloaded.getByRole("button", { name: names[1], exact: true }),
+  ).toHaveAttribute("title", names[1]!);
+});
+
+test("the deck table drops count columns as the sidebar narrows", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const header = sidebar.getByTestId("deck-table-header");
+  await expect(header.getByText("New", { exact: true })).toBeVisible();
+  await expect(header.getByText("Learn", { exact: true })).toBeVisible();
+  await expect(header.getByText("Due", { exact: true })).toBeVisible();
+
+  // Home jumps to the lowered minimum, where only deck names remain.
+  await page.getByTestId("sidebar-resizer").focus();
+  await page.keyboard.press("Home");
+  await expect(header.getByText("New", { exact: true })).toHaveCount(0);
+  await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
+  await expect(header.getByText("Due", { exact: true })).toHaveCount(0);
+  const minimum = await sidebar.boundingBox();
+  expect(minimum!.width).toBeGreaterThanOrEqual(210);
+  expect(minimum!.width).toBeLessThan(260);
+
+  // 284px: Due and New fit, Learn does not.
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(header.getByText("Due", { exact: true })).toBeVisible();
+  await expect(header.getByText("New", { exact: true })).toBeVisible();
+  await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
+
+  // Wide enough again: Learn returns.
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(header.getByText("Learn", { exact: true })).toBeVisible();
+});
+
 test("the command box is centred in the header", async ({ page }) => {
   await page.goto("/");
   const header = page.locator("header").first();
@@ -1989,7 +2105,7 @@ test("import/export exports JSON and CSV and imports rows", async ({ page }) => 
   await expect(panel).toBeVisible();
 
   await panel.getByTestId("export-tab").click();
-  await panel.getByRole("button", { name: "Export library" }).click();
+  await panel.getByRole("button", { name: "Export JSON" }).click();
   await expect(panel.getByLabel("JSON payload")).toHaveValue(/format_version/);
 
   await panel.getByRole("button", { name: "Export CSV" }).click();
@@ -2006,4 +2122,52 @@ test("import/export exports JSON and CSV and imports rows", async ({ page }) => 
   await expect(importButton).toBeEnabled();
   await importButton.click();
   await expect(panel.getByTestId("import-report")).toContainText("1 added");
+
+  await panel.getByTestId("export-tab").click();
+  await panel.getByTestId("export-json-scope").selectOption("search");
+  await panel
+    .getByTestId("export-json-search")
+    .fill("Transfer import question");
+  await panel.getByRole("button", { name: "Export JSON" }).click();
+  await expect(panel.getByLabel("JSON payload")).toHaveValue(
+    /Transfer import question/,
+  );
+
+  await panel.getByTestId("export-csv-format").selectOption("simple");
+  await panel.getByRole("button", { name: "Export CSV" }).click();
+  await expect(panel.getByLabel("CSV payload")).toHaveValue(/^front,back/);
+  await expect(panel.getByLabel("CSV payload")).not.toHaveValue(/note_guid/);
+});
+
+test("deck export opens the Transfer panel at the deck JSON scope", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks", exact: true })
+    .click();
+  const tree = page.getByRole("region", { name: "Decks" });
+  await expect(tree).toBeVisible();
+  await tree
+    .getByRole("button", { name: /Deck actions for / })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId("export-tab")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(panel.getByTestId("export-json-scope")).toHaveValue("deck");
+  await panel.getByRole("button", { name: "Export JSON" }).click();
+  await expect(panel.getByLabel("JSON payload")).toHaveValue(/"kind": "deck"/);
+
+  await panel.getByTestId("export-json-scope").selectOption("deck_subtrees");
+  await panel.getByRole("button", { name: "Export JSON" }).click();
+  await expect(panel.getByLabel("JSON payload")).toHaveValue(
+    /"include_subdecks": true/,
+  );
 });

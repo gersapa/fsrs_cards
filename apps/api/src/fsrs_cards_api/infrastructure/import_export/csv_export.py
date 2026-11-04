@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -118,6 +118,8 @@ def export_csv(
     deck_id: UUID | None,
     note_type: str | None,
     delimiter: str,
+    note_ids: Collection[UUID] | None = None,
+    include_metadata: bool = True,
 ) -> str:
     if len(delimiter) != 1:
         raise ValueError("delimiter must be a single character")
@@ -140,6 +142,9 @@ def export_csv(
         .where(*conditions)
         .order_by(notes.c.created_at)
     ).mappings().all()
+    if note_ids is not None:
+        wanted = set(note_ids)
+        note_rows = [row for row in note_rows if row["note_id"] in wanted]
     note_type_ids = {row["note_type_id"] for row in note_rows}
     if selected_note_type_id is not None:
         note_type_ids.add(selected_note_type_id)
@@ -250,9 +255,15 @@ def export_csv(
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=delimiter, lineterminator="\n")
-    writer.writerow([*BASE_COLUMNS, *field_names])
+    if include_metadata:
+        writer.writerow([*BASE_COLUMNS, *field_names])
+    else:
+        writer.writerow(field_names)
     for row in note_rows:
         note = note_from_row(row, str(row["key"]))
+        if not include_metadata:
+            writer.writerow([note.fields.get(name, "") for name in field_names])
+            continue
         note_cards = [
             fsrs_cards[definition.fsrs_card_id]
             for definition in definitions.get(note.id, [])

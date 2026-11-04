@@ -215,6 +215,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
             BuiltinField("choice_7", "text", False),
             BuiltinField("choice_8", "text", False),
             BuiltinField("correct", "text", False),
+            BuiltinField("explanation", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -225,7 +226,10 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 render={
                     "kind": "multiple_choice",
                     "question": "{{front}}\n{{choices}}",
-                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
+                    "answer": (
+                        "{{front}}\n{{choices}}\n"
+                        "Correct answer(s): {{correct_answers}}\n{{explanation}}"
+                    ),
                     "choice_fields": [
                         "choice_1",
                         "choice_2",

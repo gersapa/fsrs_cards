@@ -897,7 +897,11 @@ def test_free_recall_multiple_choice_renders_an_answer_key(
                 {
                     **base,
                     "question": "{{front}}",
-                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
+                    "answer": (
+                        "{{front}}\n{{choices}}\n"
+                        "Correct answer(s): {{correct_answers}}\n"
+                        "{{explanation}}"
+                    ),
                 }
             ]
         },
@@ -916,6 +920,7 @@ def test_free_recall_multiple_choice_renders_an_answer_key(
                 "choice_2": "4",
                 "choice_3": "6",
                 "correct": "a",
+                "explanation": "Two is the only even prime.",
             },
         },
     )
@@ -929,13 +934,11 @@ def test_free_recall_multiple_choice_renders_an_answer_key(
     )
     content = item["content"]
     assert [segment["kind"] for segment in content["front_segments"]] == ["text"]
-    assert [segment["kind"] for segment in content["answer_segments"]] == [
-        "text",
-        "text",
-    ]
-    key_text = content["answer_segments"][-1]["text"]
-    assert "Correct answer(s):" in key_text
-    assert "a) 2" in key_text
+    assert [segment["kind"] for segment in content["answer_segments"]] == ["text"]
+    key_text = content["answer_segments"][0]["text"]
+    assert key_text.startswith("Which is prime?")
+    assert "Correct answer(s): \na) 2" in key_text
+    assert key_text.endswith("Two is the only even prime.")
     assert all(
         option["is_correct"] is None for option in content["options"]
     )

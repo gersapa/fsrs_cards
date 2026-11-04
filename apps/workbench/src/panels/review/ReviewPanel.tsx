@@ -850,6 +850,11 @@ export function ReviewPanel({ instance }: PanelProps) {
   }
 
   async function refreshCardOptions(targetCardId: string) {
+    // A later card action increments the version. Without this guard, the
+    // reads started by an earlier action can resolve after the newer action
+    // and restore the value it just changed (for example a flag cleared with
+    // a second click on the same swatch).
+    const actionVersion = cardActionVersionRef.current;
     try {
       const [flagResult, burialResult, suspensionResult, priorityResult, retentionResult] =
         await Promise.all([
@@ -859,7 +864,10 @@ export function ReviewPanel({ instance }: PanelProps) {
           client.getCardPriority(targetCardId),
           client.getCardRetention(targetCardId),
         ]);
-      if (activeCardIdRef.current !== targetCardId) {
+      if (
+        activeCardIdRef.current !== targetCardId ||
+        cardActionVersionRef.current !== actionVersion
+      ) {
         return;
       }
       setFlag(flagResult.flag);

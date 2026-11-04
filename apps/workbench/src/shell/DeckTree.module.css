@@ -15,6 +15,116 @@
   gap: 4px;
 }
 
+.pinnedSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pinnedTitle {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.pinnedTitle:hover,
+.pinnedTitle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.pinnedCaret {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.pinnedHint {
+  padding: 0 4px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pinnedList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.morePins {
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin-left: 20px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.morePins:hover,
+.morePins:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.pinButton {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  opacity: 0.55;
+}
+
+.pinButton:hover,
+.pinButton:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  opacity: 1;
+  outline: none;
+}
+
+.columnNote {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.columnHint {
+  padding: 0 8px;
+  margin: 2px 0 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 .tableHeader {
   display: grid;
   gap: 2px;

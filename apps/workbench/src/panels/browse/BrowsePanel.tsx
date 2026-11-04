@@ -20,9 +20,12 @@ import {
 } from "react";
 
 import { deckPathLabel } from "../../shell/deckPath";
+import { ExportMenu, type ExportFormat } from "../../shell/ExportMenu";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
+import { setBrowseSelection } from "../../shell/browseSelection";
 import type { PanelProps } from "../../shell/types";
+import { downloadText } from "../../platform/download";
 import {
   BROWSE_COLUMNS,
   DEFAULT_VISIBLE_COLUMNS,
@@ -798,8 +801,17 @@ export function BrowsePanel({ instance }: PanelProps) {
     () => (page?.items ?? []).filter((row) => selected.includes(row.card_id)),
     [page, selected],
   );
+  const selectedNoteIds = useMemo(
+    () => [...new Set(selectedRows.map((row) => row.note_id))],
+    [selectedRows],
+  );
   const activeRow = selectedRows[0] ?? null;
   const allSelected = (page?.items.length ?? 0) > 0 && selected.length === page?.items.length;
+
+  useEffect(() => {
+    setBrowseSelection(selectedNoteIds);
+    events.emit("browse.selectionChanged", { noteIds: selectedNoteIds });
+  }, [events, selectedNoteIds]);
 
   async function runCardAction(
     action: "suspend" | "unsuspend" | "bury" | "unbury",
@@ -853,6 +865,49 @@ export function BrowsePanel({ instance }: PanelProps) {
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Could not set the flag.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportSelection(format: ExportFormat) {
+    if (selectedNoteIds.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      if (format === "json") {
+        const payload = await client.exportJson({
+          scope: { kind: "notes", note_ids: selectedNoteIds },
+        });
+        downloadText(
+          "fsrs-cards-selection.json",
+          JSON.stringify(payload, null, 2),
+          "application/json",
+        );
+      } else {
+        const simple = format === "csv_simple";
+        const csv = await client.exportCsv({
+          scope: { kind: "notes", note_ids: selectedNoteIds },
+          format: simple ? "simple" : "full",
+        });
+        downloadText(
+          simple
+            ? "fsrs-cards-selection-simple.csv"
+            : "fsrs-cards-selection.csv",
+          csv,
+          "text/csv",
+        );
+      }
+      setMessage(
+        `Exported ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}.`,
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not export the notes.",
       );
     } finally {
       setBusy(false);
@@ -1449,6 +1504,12 @@ export function BrowsePanel({ instance }: PanelProps) {
             >
               Edit
             </button>
+            <ExportMenu
+              label="Export"
+              direction="up"
+              disabled={selectedRows.length === 0 || busy}
+              onExport={(format) => void exportSelection(format)}
+            />
             <button
               type="button"
               className={styles.action}

@@ -57,6 +57,7 @@ from fsrs_cards_api.modules.content.errors import (
     WeightProfileNotFound,
 )
 from fsrs_cards_api.modules.import_export.errors import (
+    ExportScopeError,
     ImportValidationError,
     InvalidCsvRequest,
     InvalidImportRequest,
@@ -225,6 +226,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (ImportValidationError, 422, "import_validation_error"),
         (InvalidCsvRequest, 422, "validation_error"),
         (InvalidImportRequest, 422, "validation_error"),
+        (ExportScopeError, 422, "invalid_export_scope"),
         (TransferError, 422, "transfer_error"),
         (BackupError, 500, "backup_failed"),
     ]

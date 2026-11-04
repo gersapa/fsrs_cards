@@ -6,6 +6,7 @@ import {
   type CardSegment,
   type ChoiceRow,
   VIRTUAL_TOKENS,
+  answerKeySeparator,
   correctAnswerLetters,
   formatAnswerKey,
   formatCorrectAnswers,
@@ -327,14 +328,19 @@ export function renderPreview(
       const freeRecall = !hasChoicesSegment(front);
       let back: CardSegment[];
       if (freeRecall) {
-        back = renderTemplateSegments(renderedAnswer, fields, new Set());
-        const key = formatAnswerKey(rows);
+        let key = formatAnswerKey(rows);
         if (key) {
-          back.push({
-            kind: "text",
-            text: `${back.length ? "\n" : ""}${key}`,
-          });
+          key = answerKeySeparator(renderedAnswer) + key;
         }
+        back = renderTemplateSegments(
+          renderedAnswer,
+          fields,
+          VIRTUAL_TOKENS,
+          {
+            [CHOICES_TOKEN]: "",
+            [CORRECT_ANSWERS_TOKEN]: key,
+          },
+        );
       } else {
         back = renderTemplateSegments(
           renderedAnswer,

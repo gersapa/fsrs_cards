@@ -17,6 +17,7 @@
 │ A │ contextual    │  Dockview: one pane per group; split     │
 │ c │ sidebar       │  and popout groups, no tab strip         │
 │ t │ 350px         │                                          │
+│ i │ (220px min)   │                                          │
 │ i │               │                                          │
 │ v │               │                                          │
 │ i │               │                                          │
@@ -47,7 +48,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Settings | study days, presets, daily limits, priority labels, randomization defaults | implemented |
-| Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; Library JSON v2 and one-row-per-note CSV export with download | implemented |
+| Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -150,8 +151,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   longer, so a long question cannot push the Back block out of the pane. For field-based
   Multiple Choice the blocks render the template segments, so `{{choices}}` and
   `{{correct_answers}}` appear where the template places them (ADR 0050); previews use
-  authored choice order and the Cards window offers the generated tokens in its insert menu
-  plus a factory-template restore. The top bar orders Note type, Card type (a compact card
+  authored choice order. The Cards window offers the generated tokens in its insert menu,
+  shows a **Generated** chip row under the template editor (`{{choices}}`; also
+  `{{correct_answers}}` on the back) that inserts or removes each token and marks the ones
+  in use, and offers a factory-template restore. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.
   The Preview button opens a window that is an exact replica of the review card at
@@ -250,14 +253,15 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   list is labeled `a)`, `b)`, `c)`, … in display order. Selecting a choice only marks it
   (radio for a single answer, checkboxes for a clone that accepts several); **Show answer**
   submits the selected IDs and reveals the template back, with correct rows green,
-  selected-wrong rows red, the `{{correct_answers}}` letters, and the Correct/Incorrect
-  verdict. Correctness is an exact set match (ADRs 0046, 0050). Choice rows keep the
-  radio/checkbox, letter, and text on one line on the card background, inherit the card's
-  font size/family, and can be restyled through the template CSS (`ul`/`label`); long text
-  wraps under itself, and a paragraph gap separates the stem from the list. The Preview
-  window reveals the back without requiring a selection. A front template without
-  `{{choices}}` is a self-graded free-recall card: no presentation, Show answer reveals an
-  on-the-fly `Correct answer(s):` key in authored order, and rating records no correctness.
+  selected-wrong rows red, the template's `Correct answer(s): c), d)` line, and the
+  Correct/Incorrect verdict. Correctness is an exact set match (ADRs 0046, 0050). Choice
+  rows keep the radio/checkbox, letter, and text on one line on the card background,
+  inherit the card's font size/family, and can be restyled through the template CSS
+  (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
+  the list. The Preview window reveals the back without requiring a selection. A front
+  template without `{{choices}}` is a self-graded free-recall card: no presentation, Show
+  answer reveals the template's label followed by the generated `a) text` key rows in
+  authored order, and rating records no correctness.
   Typed-answer cards show a **Type the answer** input and compare after trimming,
   case-folding, and collapsing whitespace. Both reveal correctness before the manual rating.
   Other note types keep the reveal-then-rate flow (ADRs 0046, 0049, 0050).
@@ -461,7 +465,20 @@ land. Event payloads carry IDs; panels fetch through their services.
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
 - Decks activity: the sidebar renders an Anki-style table (Decks | New | Learn | Due; no
-  section heading, the `⋯` menu sits at the top right) over
+  section heading, the `⋯` menu sits at the top right) under a **PINNED DECKS** section. The
+  pins are explicit (the row cog's **Pin deck** / **Unpin deck**) and stored in pin order in
+  this browser profile under `fsrs-cards.deck-pins.v1`; deleted decks are pruned on reload.
+  The section starts collapsed and shows nothing but its title; with no pins it shows a hint
+  pointing at the ⋯ menu. Clicking the title cycles collapsed → compact (the first three
+  pins plus a `more…` row) → fully expanded → collapsed, and the last state is restored on
+  reload. Pinned rows show the leaf name with the full `::` path as their tooltip, share the
+  table's rolled-up counts and selection/Overview behavior, and unpin from their pin icon.
+  The section is hidden while organize mode is active. Because the table's four columns do
+  not fit a narrow sidebar, count columns are hidden by width in a fixed order — Learn
+  below 320px, New below 275px, and Due below 230px — so only deck names survive at the
+  220px minimum. A column switched on in the ⋯ menu but suppressed by width reads
+  `On · hidden` there and is marked `(hidden)` in the cog's Column options.
+  The table sits over
   the deck hierarchy from `listDecks` plus per-deck own counts from `GET /v1/decks/counts`.
   The **Decks** header is a button: it clears any selected row without changing the tree's
   open/collapsed state and scopes the Overview to the whole collection (it looks active
@@ -483,8 +500,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   marks the hovered row and its first-level deck with the same dark row treatment, so a
   deck without subdecks darkens on its own when hovered. The selected
   row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
-  deck; Options opens or focuses the deck's Deck Options panel. Rename uses an in-app
-  dialog like Create Deck. The header ⋯ menu carries the New/Learn/Due column toggles
+  deck; Export opens the Transfer panel on the deck's JSON scope (exact or with subdecks),
+  Import preselects the deck, and Options opens or focuses the deck's Deck Options panel. Rename
+  uses an in-app dialog like Create Deck. The header ⋯ menu carries the New/Learn/Due column toggles
   (`deckColumns` in the layout) after New deck and Organize deck.
   Clicking scopes the Overview panel to that deck (counts rolled up through the subtree,
   maturity from review stability, and a Study Now action that scopes the sessionless
@@ -518,13 +536,14 @@ land. Event payloads carry IDs; panels fetch through their services.
   optimization date, and whether optimization is due. Optimization is explicit (never
   automatic), requires at least 400 reviews for the preset, and recommends 1,000; it
   replaces the preset parameters for future reviews and never reschedules cards.
-- Contextual sidebar: resizable from 350px to 600px (default 350px; the secondary sidebar
+- Contextual sidebar: resizable from 220px to 600px (default 350px; the secondary sidebar
   keeps a 200px minimum), content follows the
   activity, mounted while hidden so its state survives a toggle; Reset layout is an icon
   pinned to the bottom of the fixed activity bar (the command palette also offers it). Drag
   the separator on the right edge, or focus it and use Arrow/Home/End. The
   width is persisted in the layout and restored on reload. The active activity icon is
-  highlighted only while the sidebar is open.
+  highlighted only while the sidebar is open. The deck table's count columns hide as the
+  width drops (see the Decks activity above).
 - Header controls: Commands is on the left; the right-side icon group has two disabled
   placeholders (notifications/help), **Previous pane** and **Next pane** arrows, the
   primary-sidebar toggle, and the secondary-sidebar toggle. Both sidebar toggles expose
@@ -640,10 +659,16 @@ client clears the token and returns to login; local/Tauri clients do not show lo
 
 ## Import and backups in the UI
 
-The Transfer panel has an **Import | Export** segmented control. The Export tab writes Library
-JSON v2 ("Export library") and a one-row-per-note CSV with a Note type selector, a deck selector,
-a delimiter, and Download JSON/Download CSV actions; the JSON is restorable and the CSV
-round-trips through Import with the same note type and deck under Update. The Import tab reads
+The Transfer panel has an **Import | Export** segmented control. The Export tab's JSON block
+selects a scope — whole collection, exact deck, deck + subdecks, Browser search, Browser
+selection, saved search, or a pasted note GUID list — and writes the scoped Library JSON v2.
+The CSV block selects a source (search, Browser selection, saved search, note list), a note type,
+a delimiter, and a **Full** or **Simple** format: Full is the note-per-row format with GUID,
+revision, hash, type, deck, tags, priority, retention, and fields (it round-trips through Import
+under Update); Simple is field columns with raw values only, for another SRS. The Notes editor's
+top bar and the Browser selection bar each offer a JSON / CSV (full) / CSV (simple) export menu
+for the current note or selection. A deck row's **Export** opens this panel on the JSON deck scope.
+The Import tab reads
 CSV/TSV, Notes JSON, or Library JSON
 and shows the file preview, Import options (note type, deck, Existing notes Update/Ignore/
 Duplicate, Match scope, tag-all/tag-updated, default priority/retention), and, for CSV, a

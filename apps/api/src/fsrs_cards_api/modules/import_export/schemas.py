@@ -9,6 +9,45 @@ from pydantic import BaseModel, Field
 
 ExistingNotes = Literal["update", "ignore", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
+CsvExportFormat = Literal["full", "simple"]
+
+
+class CollectionScope(BaseModel):
+    kind: Literal["collection"]
+
+
+class DeckScope(BaseModel):
+    kind: Literal["deck"]
+    deck_id: UUID
+    include_subdecks: bool = False
+
+
+class SearchScope(BaseModel):
+    kind: Literal["search"]
+    query: str = ""
+
+
+class NotesScope(BaseModel):
+    kind: Literal["notes"]
+    note_guids: list[str] = Field(default_factory=list)
+    note_ids: list[UUID] = Field(default_factory=list)
+
+
+ExportScopeType = CollectionScope | DeckScope | SearchScope | NotesScope
+CsvExportScopeType = NotesScope | SearchScope
+ExportScope = Annotated[ExportScopeType, Field(discriminator="kind")]
+CsvExportScope = Annotated[CsvExportScopeType, Field(discriminator="kind")]
+
+
+class ExportJsonRequest(BaseModel):
+    scope: ExportScope
+
+
+class ExportCsvRequest(BaseModel):
+    scope: CsvExportScope
+    note_type: str | None = Field(default=None, max_length=40)
+    delimiter: str = Field(",", min_length=1, max_length=1)
+    format: CsvExportFormat = "full"
 
 
 class ImportInspectSchema(BaseModel):

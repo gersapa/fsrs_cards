@@ -12,8 +12,9 @@
   refinements (2026-11-03): positional note-type conversion with per-type drafts,
   field-based Multiple Choice with single/multi-answer presentations, the MC CSV convention,
   typed-answer review, cloze hints, and template-driven Multiple Choice with virtual
-  `{{choices}}`/`{{correct_answers}}` tokens and a self-graded free-recall mode
-  (schema 19; ADRs 0046–0050).
+  `{{choices}}`/`{{correct_answers}}` tokens, a template-owned answer label, an optional
+  `explanation` field, and a self-graded free-recall mode
+  (schema 22; ADRs 0046–0050).
 - **Date:** 2026-11-03
 
 ## System context
@@ -59,7 +60,7 @@ Modules are created only when a slice uses them:
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
-| `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus the existing JSON/CSV export over the documented schema. |
+| `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus scoped Library JSON/CSV export (note, search/selection, deck/subtree, collection; full or simple CSV) over the documented schema (implemented). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
 | `maintenance` | SQLite backup snapshots, listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |

@@ -137,3 +137,50 @@ CSV authored-slot letters are distinct letter spaces.
 - The free-recall key is present in the session payload before reveal, like a Basic answer;
   the client renders it only after Show answer.
 - Image occlusion remains out of scope.
+
+## Amendment — 2026-11-04: labelled answer, `explanation`, generated chips
+
+The letter-only back was hard to read because nothing introduced the letters, and the
+label could not be translated. This amendment changes the token's contract:
+
+- `{{correct_answers}}` still emits only letters, now comma-separated with no connecting
+  word: `c)`, `c), d)`, `a), b), e)`.
+- The **label lives in the template** as ordinary text. The built-in back becomes:
+
+  ```text
+  {{front}}
+  {{choices}}
+  Correct answer(s): {{correct_answers}}
+  {{explanation}}
+  ```
+
+  Authors may translate, restyle, or delete the label. All identifiers stay visible in the
+  template so an author can remove any of them.
+- **Free-recall:** the front has no `{{choices}}`, so the token middleware renders it as
+  empty text. `{{correct_answers}}` is replaced with the generated key rows. When the text
+  before the token does not end in a newline, the key starts on the following line:
+
+  ```text
+  Correct answer(s):
+  a) first correct choice
+  b) second correct choice
+  ```
+
+  Removing `{{correct_answers}}` from the back removes the key. The old implicit
+  `Correct answer(s):` header is gone; the template supplies any label.
+- **`explanation` field:** the built-in type gains one optional `text` field named
+  `explanation` after `correct` (ordinal 10). It is an ordinary note field: editable,
+  searchable, CSV/JSON exported and imported. The built-in back renders it below the
+  answer line. It is not required and not backfilled into existing notes; a missing key
+  renders empty, so stored `content_hash` values stay valid.
+- **Generated chips:** the Cards window shows a **Generated** row under the template
+  editor for field-based Multiple Choice: `{{choices}}` on the front and back and
+  `{{correct_answers}}` on the back only. A chip inserts the token or removes it when
+  present, and is marked while the current template uses it. The insert menu still lists
+  both tokens.
+- **Compatibility:** migration `0022_mc_explanation` inserts the field and updates the
+  **shared built-in** template only. User clones and customized templates are left alone;
+  Restore Factory Template is the path to adopt the new default. The migration is
+  idempotent, and its downgrade restores the old answer and removes the built-in field
+  row without deleting stored explanation values.
+- Schema version 22; `EXPECTED_SCHEMA_VERSION` 22.

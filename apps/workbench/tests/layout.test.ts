@@ -161,7 +161,7 @@ describe("layout persistence", () => {
     const legacy = {
       ...current,
       version: 7,
-      shell: { ...current.shell, sidebarWidth: 260 },
+      shell: { ...current.shell, sidebarWidth: MIN_SIDEBAR_WIDTH - 30 },
     };
 
     const migrated = migrateLayout(legacy);
@@ -169,6 +169,17 @@ describe("layout persistence", () => {
     expect(migrated?.version).toBe(LAYOUT_VERSION);
     expect(migrated?.shell.sidebarWidth).toBe(MIN_SIDEBAR_WIDTH);
     expect(migrated?.panels).toEqual(current.panels);
+  });
+
+  it("accepts a narrow width at the lowered minimum", () => {
+    const layout = defaultLayout();
+    const migrated = migrateLayout({
+      ...layout,
+      shell: { ...layout.shell, sidebarWidth: MIN_SIDEBAR_WIDTH },
+    });
+
+    expect(migrated?.shell.sidebarWidth).toBe(MIN_SIDEBAR_WIDTH);
+    expect(MIN_SIDEBAR_WIDTH).toBeLessThan(DEFAULT_SIDEBAR_WIDTH);
   });
 
   it("clamps sidebar widths for drag and keyboard resizing", () => {

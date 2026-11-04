@@ -21,7 +21,8 @@ import styles from "./editors.module.css";
 
 const TEMPLATE_TOKEN = /\{\{([^{}]+?)\}\}/g;
 const MC_FACTORY_QUESTION = "{{front}}\n{{choices}}";
-const MC_FACTORY_ANSWER = "{{front}}\n{{choices}}\n{{correct_answers}}";
+const MC_FACTORY_ANSWER =
+  "{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}";
 
 function templateTokens(source: string): string[] {
   return [...source.matchAll(TEMPLATE_TOKEN)].map((match) =>
@@ -164,9 +165,12 @@ export function TemplatesEditor({
       [],
     );
   }, [draftNoteType, index, previewFields]);
+  const noteTypeChoiceFields =
+    noteType.fields.some((field) => field.name === "choice_1") &&
+    noteType.fields.some((field) => field.name === "correct");
   const fieldBasedMc =
     noteType.kind === "multiple_choice" &&
-    Boolean(selected?.choiceFields?.length);
+    (Boolean(selected?.choiceFields?.length) || noteTypeChoiceFields);
   const frontChoiceRows = preview.choices.map((row) => ({
     ...row,
     isCorrect: undefined,
@@ -307,6 +311,27 @@ export function TemplatesEditor({
     } else if (tab === "back") {
       update(index, { answer: `${selected.answer}${token}` });
     }
+  }
+
+  function toggleGeneratedToken(name: string) {
+    if (!selected || tab === "styling") {
+      return;
+    }
+    if (tab === "front" && name === "correct_answers") {
+      return;
+    }
+    const current = tab === "front" ? selected.question : selected.answer;
+    const token = `{{${name}}}`;
+    const next = templateTokens(current).includes(name)
+      ? current.replace(
+          new RegExp(`\\{\\{\\s*${name}\\s*\\}\\}`, "g"),
+          "",
+        )
+      : `${current}${token}`;
+    update(
+      index,
+      tab === "front" ? { question: next } : { answer: next },
+    );
   }
 
   function restoreFactoryTemplate() {
@@ -655,19 +680,60 @@ export function TemplatesEditor({
           Fields…; the template text is generated from it.
         </p>
       ) : (
-        <textarea
-          className={styles.codeInput}
-          aria-label={tab === "front" ? "Front template" : "Back template"}
-          value={tab === "front" ? selected?.question ?? "" : selected?.answer ?? ""}
-          onChange={(event) =>
-            update(
-              index,
-              tab === "front"
-                ? { question: event.target.value }
-                : { answer: event.target.value },
-            )
-          }
-        />
+        <>
+          <textarea
+            className={styles.codeInput}
+            aria-label={tab === "front" ? "Front template" : "Back template"}
+            value={tab === "front" ? selected?.question ?? "" : selected?.answer ?? ""}
+            onChange={(event) =>
+              update(
+                index,
+                tab === "front"
+                  ? { question: event.target.value }
+                  : { answer: event.target.value },
+              )
+            }
+          />
+          {fieldBasedMc ? (
+            <div
+              className={styles.generatedChips}
+              aria-label="Generated fields"
+              data-testid="generated-tokens"
+            >
+              <span className={styles.generatedLabel}>Generated</span>
+              {[
+                { name: "choices", label: "{{choices}}" },
+                ...(tab === "back"
+                  ? [{ name: "correct_answers", label: "{{correct_answers}}" }]
+                  : []),
+              ].map((token) => {
+                const active = templateTokens(
+                  tab === "front"
+                    ? selected?.question ?? ""
+                    : selected?.answer ?? "",
+                ).includes(token.name);
+                return (
+                  <button
+                    key={token.name}
+                    type="button"
+                    className={
+                      active ? styles.generatedChipActive : styles.generatedChip
+                    }
+                    aria-pressed={active}
+                    title={
+                      active
+                        ? `Remove ${token.label} from this template`
+                        : `Insert ${token.label} into this template`
+                    }
+                    onClick={() => toggleGeneratedToken(token.name)}
+                  >
+                    {token.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );

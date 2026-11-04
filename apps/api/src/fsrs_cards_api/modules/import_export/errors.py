@@ -41,6 +41,10 @@ class InvalidImportRequest(TransferError, ValueError):
     """An import request (CSV, Notes JSON, or Library JSON) is malformed."""
 
 
+class ExportScopeError(TransferError, ValueError):
+    """The requested export scope is empty, unknown, or unsupported."""
+
+
 class LegacyJsonFormat(TransferError, ValueError):
     """A v1 native JSON payload was supplied after the format was replaced."""
 

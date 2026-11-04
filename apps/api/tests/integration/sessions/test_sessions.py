@@ -475,7 +475,7 @@ def test_rendering_for_each_note_type(
     )[CardId(multiple_choice.cards[0].card.id)]
     assert content_view.question == "Which is prime?"
     assert [option.text for option in content_view.options] == ["2", "4"]
-    assert content_view.answer == "Which is prime?"
+    assert content_view.answer == "Which is prime?\n\nCorrect answer(s):"
     assert [segment.kind for segment in content_view.front_segments] == [
         "text",
         "choices",
@@ -485,6 +485,7 @@ def test_rendering_for_each_note_type(
         "choices",
         "text",
         "correct_answers",
+        "text",
     ]
 
 

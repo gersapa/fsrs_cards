@@ -421,6 +421,19 @@ describe("createFsrsCardsClient", () => {
   it("exports CSV text and calls the import endpoints", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("/v1/export/json")) {
+        return new Response(
+          JSON.stringify({
+            format: "fsrs-cards",
+            format_version: 2,
+            notes: [],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }
       if (url.includes("/v1/export/csv")) {
         return new Response("note_guid\n", {
           status: 200,
@@ -486,6 +499,39 @@ describe("createFsrsCardsClient", () => {
       "/api/v1/export/csv?deck_id=deck-1&note_type=basic&delimiter=%09",
       expect.objectContaining({
         headers: { Accept: "text/csv, text/tab-separated-values" },
+      }),
+    );
+
+    const scopedJson = await client.exportJson({
+      scope: { kind: "notes", note_guids: ["guid-1"] },
+    });
+    expect(scopedJson.format_version).toBe(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/export/json",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          scope: { kind: "notes", note_guids: ["guid-1"] },
+        }),
+      }),
+    );
+
+    await client.exportCsv({
+      scope: { kind: "search", query: "tag:pharm" },
+      noteType: "basic",
+      delimiter: ",",
+      format: "simple",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/export/csv",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          scope: { kind: "search", query: "tag:pharm" },
+          note_type: "basic",
+          delimiter: ",",
+          format: "simple",
+        }),
       }),
     );
 

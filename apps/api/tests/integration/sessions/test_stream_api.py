@@ -190,6 +190,7 @@ def test_sessionless_multiple_choice_presentation_and_review(
         "choices",
         "text",
         "correct_answers",
+        "text",
     ]
     assert content["answer"] == ""
     assert all(option["is_correct"] is None for option in content["options"])

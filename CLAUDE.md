@@ -16,21 +16,23 @@ reuse its proven patterns only.
 Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), library
 safety (12), review stream (13), note-type integrity and field-based Multiple Choice (14),
 sets/reconciled sessions (15), the Anki-style importer (16), note identity/versioning
-foundations (17), and the export layer (18) complete**. The local-first application
+foundations (17), the export layer (18), and scoped export levels (19) complete**. The local-first application
 and its hosted mode exist:
-SQLite/PostgreSQL storage, migrations `0001`–`0021`, fsrs-core adapter, content authoring,
+SQLite/PostgreSQL storage, migrations `0001`–`0022`, fsrs-core adapter, content authoring,
 composable review sets (scope × weights × ahead × target) with daily accounting, the
 original textual statistics and the
 separate read-only Graphics Statistics window, multiple-choice presentations,
 Settings, exam planning/versions/staleness, CSV/TSV, Notes JSON, and Library JSON import
 (preview, positional mapping, stable note GUIDs, Update/Ignore/Duplicate) with a sample and
-post-import review flow, Library JSON v2 and one-row-per-note CSV export, email/password registration, expiring bearer tokens,
+post-import review flow, Library JSON v2 and one-row-per-note CSV export at the whole-collection,
+deck (exact or subdecks), Browser search/selection, saved-search, or note-GUID scope, with full
+and content-only simple CSV formats, email/password registration, expiring bearer tokens,
 automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
 deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
 backend. Notes carry a permanent GUID (UUID v7 for new notes), a canonical SHA-256
 `content_hash`, and a master `revision` that increments only for master-content changes; this is
 the foundation for the future master/student synchronization model in
-`docs/architecture/synchronization.md` (ADR 0053). ADRs 0001–0054 record the settled decisions.
+`docs/architecture/synchronization.md` (ADR 0053). ADRs 0001–0055 record the settled decisions.
 `docs/tasks/slice-roadmap.md` is the handoff document; read it before starting work.
 
 Post-slice refinements (2026-11-01): the Planner window uses a read-only start/days
@@ -42,7 +44,15 @@ instances, so arrows restore panes that another panel replaced) with a resizable
 secondary sidebar; local E2E runs against a temporary library;
 CSV import reports column-count errors. The Decks sidebar is an Anki-style table with no
 section title, headed Decks | New | Learn | Due (descendant roll-up and persisted column
-toggles); clicking
+toggles); a **PINNED DECKS** section sits above it, collapsed by default and showing a hint
+until a deck is pinned from its ⋯ menu. Clicking the PINNED DECKS title cycles collapsed →
+compact (three pins plus `more…`) → fully expanded, and that state plus the pin order is
+remembered in this browser profile under `fsrs-cards.deck-pins.v1`; pinned rows show the
+leaf name with the full `::` path as a tooltip, carry the same rolled-up counts and
+Overview scoping, unpin from their pin icon, and are pruned when a deck is deleted.
+The table's count columns are hidden as the sidebar narrows — Learn first, then New, then
+Due — leaving deck names at the 220px minimum; a column switched on in the ⋯ menu but
+hidden by width reads `On · hidden` there and in the deck options popover. Clicking
 a deck scopes the Overview panel to that deck (Notes opens from the fixed Note Editor shortcut),
 a new note requires an explicit deck, and the Create Deck dialog suggests the selected
 deck's path. The **Decks** header is itself a button: it clears any selected row (leaving
@@ -76,7 +86,7 @@ card priority only. Rename uses an in-app dialog like Create Deck. Optimization 
 explicit (never automatic), uses the Rust `fsrs-rs-python` optimizer through the fsrs
 adapter, requires 400 reviews (1,000 recommended), is due after a 30-day/count-doubling
 interval, records each run in `preset_optimizations`, and never reschedules cards. The
-schema is version 21. The Notes editor has a three-row toolbar above the fields (Fields…/Cards…/Type
+schema is version 22. The Notes editor has a three-row toolbar above the fields (Fields…/Cards…/Type
 settings/Preview, style and paragraph groups, and insert actions); plain-text actions
 work (lists, indent/outdent, horizontal rule, ™, Cloze) while rich text, media, math, and
 HTML source are disabled pending a rich-text decision. The preview pane stacks **Front of
@@ -151,18 +161,23 @@ click-to-clear toggles for a clone whose **Accepts multiple correct answers** se
 on. Non-choice fields show the same radio disabled. Multiple Choice cards are
 template-driven (ADR 0050): templates may use `{{choices}}` and `{{correct_answers}}`,
 virtual tokens computed from the choice fields (never stored); the built-in front/back are
-`{{front}}\n{{choices}}` and `{{front}}\n{{choices}}\n{{correct_answers}}`.
+`{{front}}\n{{choices}}` and
+`{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}`. The
+label is template text (translatable); the token emits only comma-separated letters
+(`c)`, `c), d)`). The built-in type has one optional `explanation` field after the eight
+choice slots. The Cards window shows a **Generated** chip row for these tokens.
 The server mirrors the choice slots into `note_options` and review serves a shuffled
 presentation labelled `a)`, `b)`, `c)` in display order, placing correct options first into
 random positions; a multi-answer card requires an exact set match. Selecting a choice is
 only a reminder; **Show answer** submits the selection and reveals the back (green correct,
-red selected-wrong, plus `{{correct_answers}}`). Choice rows keep the radio/checkbox,
+red selected-wrong, plus the labelled `{{correct_answers}}`). Choice rows keep the radio/checkbox,
 letter, and text on one line on the card background, inherit the card's font size/family,
 long text wraps under itself, and a paragraph gap separates the stem from the list; the
 choices can be restyled through the template CSS (`ul`/`label`), and the Preview window
 reveals the back without requiring a selection. A front template without `{{choices}}` is a
-self-graded free-recall card: no presentation, Show answer reveals an on-the-fly
-`Correct answer(s):` key in authored order, and rating records no correctness. Previews use
+self-graded free-recall card: no presentation, Show answer reveals the template's label and
+the generated key rows (`a) text`) on the following lines, and rating records no
+correctness. Previews use
 authored choice order. Changing a note's type maps fields
 positionally, keeps a per-type draft (fields and correct marks) so switching back restores
 values, and applies the conversion on Save; new notes may switch freely, saved notes may go
@@ -197,8 +212,9 @@ identity (no scheduling state, priority, flags, or card options), and treated as
 untrusted. The reply shows a collapsible lookup receipt. No write, settings, plan,
 statistics, or filesystem endpoint is exposed. Assistant replies render GFM Markdown as
 React elements (`react-markdown`, no raw HTML injection). The desktop CSP allows `api.anthropic.com`, `api.openai.com`, and
-`api.deepseek.com`. The workbench layout schema is version 9: the primary sidebar has a
-350px minimum so the deck table stays legible, Reset layout is an icon pinned to the bottom
+`api.deepseek.com`. The workbench layout schema is version 9: the primary sidebar can be
+dragged down to 220px (deck count columns drop at 320/275/230px, leaving names only), has a
+350px default, Reset layout is an icon pinned to the bottom
 of the fixed activity bar, and the central workspace shows
 one panel per group with no tabs, every newly opened panel replaces the active one, and a
 top-right workspace bar splits that pane vertically/horizontally, detaches the active group
@@ -302,7 +318,7 @@ architecture.
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0054` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0055` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update when a contract changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update every slice |
 | Process | `docs/SDLC-GOVERNANCE.md` | Owner approval |
@@ -436,7 +452,7 @@ apps/api/          FastAPI backend
                        identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
     modules/           health, identity, maintenance, content, sessions, reviews, statistics,
                      planning, import_export
-  migrations/          Alembic (0001–0021)
+  migrations/          Alembic (0001–0022)
   scripts/             OpenAPI export, user/token/password admin, deploy-context staging
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
@@ -536,16 +552,21 @@ SQL/ORM exceptions.
   it. v1 uses soft deletion so review logs stay append-only; deleted cards leave queues,
   reviews, and statistics.
 - Multiple Choice is field-based (ADR 0046) and template-driven (ADR 0050): `front`,
-  `choice_1`/`choice_2` required, `choice_3..choice_8` optional, and a `correct` field. The
+  `choice_1`/`choice_2` required, `choice_3..choice_8` optional, a `correct` field, and an
+  optional `explanation` field (built-in ordinal 10, rendered on the back below the answer
+  line). The
   template marker (`choice_fields`/`correct_field`) drives validation; `note_options` is a
   synchronized one-row-per-slot mirror so presentation FKs and option IDs stay stable.
   `{{choices}}` and `{{correct_answers}}` are virtual, render-time tokens available only in
-  field-based MC templates; they are not note fields. The built-in type accepts one correct
+  field-based MC templates; they are not note fields. The label before the letters is
+  template text; the token emits letters only, comma-separated (`c), d)`). The built-in
+  type accepts one correct
   answer; a clone may accept several via `allows_multiple_correct`. Review places correct
   options first into random positions, labels positions `a)`, `b)`, `c)` in display order,
   keeps the no-fixed-point rule, and requires an exact set match for a multi-answer card;
   correctness never auto-selects a rating. A front without `{{choices}}` switches to the
-  self-graded free-recall mode. See ADRs 0046, 0048 (CSV), and 0050.
+  self-graded free-recall mode, where the template label stays and the key rows follow.
+  See ADRs 0046, 0048 (CSV), and 0050.
 - Decks are content taxonomy, not scheduling buckets. A deck may select a preset and a
   retention override. Deck hierarchy is `parent_id` plus a single-segment `name`; the
   new-deck input and the rename dialog accept `Parent::Child` paths and create missing
@@ -680,7 +701,7 @@ card-only product.
 - Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
   because most tables reference it. Every migration is reversible and tested
   (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 21).
+  schema version (currently 22).
 - App-owned tables include `card_priorities`, `priority_labels`, `groups`,
   `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
   `review_session_items`, `card_flags`, `card_burials`, `retention_options`,
@@ -746,7 +767,10 @@ card-only product.
   `editor.detachRequested` (the browser's embedded card editor asks the shell for its own
   Notes split pane), `statistics.visibilityChanged` (Settings changed the visible graph
   set), `overview.deckRequested` (a deck row was clicked; the shell scopes and focuses
-  the Overview panel), and `status.hint` (one-line contextual help for the status
+  the Overview panel), `transfer.exportRequested` / `transfer.exportIntent` (a pane asks
+  the shell to open or update the Transfer panel at an export scope),
+  `browse.selectionChanged` (the Browser's selected note IDs, for the Transfer export
+  scope), and `status.hint` (one-line contextual help for the status
   bar; null clears it).
   Panels never open other panels directly.
 - Dialogs must not carry Help buttons. Use the shared `HelpButton` (`?`): it emits
@@ -771,13 +795,20 @@ card-only product.
   schema-version validation, client backup methods, import-review and Settings-backup
   Playwright specs, and Rust restore name/path/rollback helpers. The packaged restore drill
   uses WebView2 debugging. Import is idempotent for unchanged content under Update.
+- Scoped export tests: JSON by note GUID/ID, Browser search, exact deck, and deck + subdecks
+  (including an empty subdeck), scope metadata, dependency closure (note types/prefs, deck
+  ancestors, presets/settings, cards/logs, groups/profiles/sessions), unknown/deleted notes
+  (422), empty scopes, collection output unchanged, scoped JSON restore/merge, full and simple
+  CSV (search, note IDs, note type, delimiter, raw MC values, header-only no-match), and the
+  client POST bodies.
 - Graphics statistics tests: the report's API contract for every section and scope,
   deck/search filtering, all range parameters, Settings visibility storage, the six tab
   definitions and counts, every graph in its tab, range changes, Alt+Left/Right and
   drag-and-drop reordering, active-tab and per-tab order persistence, empty tabs, reload
   persistence, search narrowing, and Clear.
 - Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
-  session storage, CSV headers, statistics visibility, and client token/backup plumbing; Playwright for local-mode
+  session storage, CSV headers, statistics visibility, scoped export helpers and shared
+  selection/intent modules, and client token/backup plumbing; Playwright for local-mode
   flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
   `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
   `pnpm desktop:bundle` builds the installer. Playwright is pinned to one worker because

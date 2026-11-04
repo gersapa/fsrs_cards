@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
+from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy import select
@@ -82,9 +83,180 @@ def _is_field_based_mc(note_type: Mapping[str, Any]) -> bool:
     return False
 
 
-def export_library_v2(session: Session, user_id: UserId) -> dict[str, Any]:
+def _filter_flat(
+    flat: Mapping[str, Any],
+    *,
+    note_ids: set[str] | None,
+    deck_ids: set[str] | None,
+) -> dict[str, Any]:
+    """Keep the selected notes and every row needed to restore them."""
+    if note_ids is None and deck_ids is None:
+        return dict(flat)
+
+    notes = [
+        note
+        for note in flat["notes"]
+        if note.get("deleted_at") is None
+        and (note_ids is None or str(note["note_id"]) in note_ids)
+        and (deck_ids is None or str(note["deck_id"]) in deck_ids)
+    ]
+    selected_note_ids = {str(note["note_id"]) for note in notes}
+    definitions = [
+        definition
+        for definition in flat["card_definitions"]
+        if str(definition["note_id"]) in selected_note_ids
+    ]
+    card_ids = {str(definition["fsrs_card_id"]) for definition in definitions}
+    note_type_keys = {str(note["note_type"]) for note in notes}
+    note_types = [
+        note_type
+        for note_type in flat["note_types"]
+        if str(note_type["key"]) in note_type_keys
+    ]
+
+    all_decks = {
+        str(deck["deck_id"]): deck for deck in flat["decks"]
+    }
+    keep_deck_ids = set(deck_ids or ())
+    keep_deck_ids.update(str(note["deck_id"]) for note in notes)
+    for start in list(keep_deck_ids):
+        current = all_decks.get(start)
+        seen: set[str] = set()
+        while current is not None:
+            deck_key = str(current["deck_id"])
+            if deck_key in seen:
+                break
+            seen.add(deck_key)
+            keep_deck_ids.add(deck_key)
+            parent = current.get("parent_deck_id")
+            current = all_decks.get(str(parent)) if parent else None
+    decks = [
+        deck for deck in flat["decks"] if str(deck["deck_id"]) in keep_deck_ids
+    ]
+
+    preset_ids = {
+        str(card["preset_id"])
+        for card in flat["cards"]
+        if str(card["card_id"]) in card_ids
+    }
+    preset_ids.update(str(deck["preset_id"]) for deck in decks)
+    preset_ids.update(
+        str(log["preset_id"])
+        for log in flat["review_logs"]
+        if str(log["card_id"]) in card_ids
+    )
+    settings = flat.get("user_settings")
+    if settings and settings.get("default_preset_id"):
+        preset_ids.add(str(settings["default_preset_id"]))
+    presets = [
+        preset
+        for preset in flat["presets"]
+        if str(preset["preset_id"]) in preset_ids
+    ]
+
+    options = [
+        option
+        for option in flat["note_options"]
+        if str(option["note_id"]) in selected_note_ids
+    ]
+    priorities = [
+        priority
+        for priority in flat["card_priorities"]
+        if str(priority["card_id"]) in card_ids
+    ]
+    kept_tag_names = {
+        str(tag) for note in notes for tag in note.get("tags", ())
+    }
+    tags = [
+        tag for tag in flat["tags"] if str(tag["name"]) in kept_tag_names
+    ]
+
+    groups = []
+    for group in flat["groups"]:
+        members = [
+            str(card_id) for card_id in group.get("member_card_ids", ())
+        ]
+        if members and all(member in card_ids for member in members):
+            groups.append(group)
+
+    profiles = []
+    for profile in flat["weight_profiles"]:
+        weights = profile.get("weights") or {}
+        if weights and all(
+            str(deck_id) in keep_deck_ids for deck_id in weights
+        ):
+            profiles.append(profile)
+
+    items_by_session: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for item in flat["session_items"]:
+        items_by_session[str(item["session_id"])].append(item)
+    sessions = []
+    kept_session_ids: set[str] = set()
+    for session in flat["sessions"]:
+        session_id = str(session["session_id"])
+        items = items_by_session.get(session_id, [])
+        if items and all(
+            str(item["card_id"]) in card_ids for item in items
+        ):
+            sessions.append(session)
+            kept_session_ids.add(session_id)
+    session_items = [
+        item
+        for item in flat["session_items"]
+        if str(item["session_id"]) in kept_session_ids
+    ]
+
+    return {
+        **flat,
+        "note_types": note_types,
+        "presets": presets,
+        "cards": [
+            card
+            for card in flat["cards"]
+            if str(card["card_id"]) in card_ids
+        ],
+        "review_logs": [
+            log
+            for log in flat["review_logs"]
+            if str(log["card_id"]) in card_ids
+        ],
+        "decks": decks,
+        "notes": notes,
+        "note_options": options,
+        "card_definitions": definitions,
+        "tags": tags,
+        "card_priorities": priorities,
+        "groups": groups,
+        "weight_profiles": profiles,
+        "sessions": sessions,
+        "session_items": session_items,
+    }
+
+
+def export_library_v2(
+    session: Session,
+    user_id: UserId,
+    *,
+    note_ids: Collection[UUID] | None = None,
+    deck_ids: Collection[UUID] | None = None,
+    scope: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Export the library in the ``fsrs-cards`` v2 interchange format."""
     flat = export_library(session, user_id)
+    if note_ids is not None or deck_ids is not None:
+        flat = _filter_flat(
+            flat,
+            note_ids=(
+                {str(note_id) for note_id in note_ids}
+                if note_ids is not None
+                else None
+            ),
+            deck_ids=(
+                {str(deck_id) for deck_id in deck_ids}
+                if deck_ids is not None
+                else None
+            ),
+        )
     note_types = list(flat["note_types"])
     deck_paths = _deck_paths(flat["decks"])
     notes_by_id = {
@@ -190,7 +362,7 @@ def export_library_v2(session: Session, user_id: UserId) -> dict[str, Any]:
         for session in flat["sessions"]
     ]
 
-    return {
+    result: dict[str, Any] = {
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
         "schema_version": EXPECTED_SCHEMA_VERSION,
@@ -209,3 +381,12 @@ def export_library_v2(session: Session, user_id: UserId) -> dict[str, Any]:
         "weight_profiles": flat["weight_profiles"],
         "sessions": sessions,
     }
+    if scope is not None:
+        scope_meta = dict(scope)
+        scope_meta["note_count"] = len(notes)
+        if scope_meta.get("kind") == "notes":
+            scope_meta["note_guids"] = [
+                str(note["guid"]) for note in notes
+            ]
+        result["scope"] = scope_meta
+    return result

@@ -2,11 +2,50 @@
 
 The Transfer panel has an **Import** tab and an **Export** tab.
 
-Export writes **Library JSON v2** (the full restorable document) and a **CSV** file with one row
-per note. Choose a note type in the Export tab to get that type's fields in ordinal order; the
-file then re-imports with the same note type and deck under **Update**. "All note types" produces
-a union of fields and is not directly re-importable. Use **Download JSON** or **Download CSV** to
-save the result.
+Export writes **Library JSON v2** (a restorable document) and a **CSV** file with one row per
+note. Use **Download JSON** or **Download CSV** to save the result.
+
+## Export levels
+
+A record is a note. The JSON **Scope** selector chooses what to export:
+
+- **Whole collection** — the full Library JSON, unchanged.
+- **Deck** — the notes in that deck only.
+- **Deck + subdecks** — that deck and every descendant, including empty subdecks.
+- **Search** — the Browser search grammar (`tag:`, `deck:`, `field:`, `is:`, `flag:`,
+  `added:`, `edited:`, `rated:`, `due:`, `prop:`, `or`, negation, parentheses, wildcards). An
+  empty search matches every note.
+- **Browser selection** — the notes selected in the Browser (available after selecting cards
+  there).
+- **Saved search** — one of the searches saved in the Browser.
+- **Note list** — note GUIDs pasted one per line or comma-separated; one GUID exports a single
+  note.
+
+A scoped JSON still **Restores** into an empty library or **Merges** into an existing one. It
+includes the selected notes, their cards and review history, the note types and decks they use
+(with deck ancestors), and the presets/settings needed to restore them. Groups, weight profiles,
+and sessions are included only when every card or deck they reference is in scope.
+
+The Notes editor's top bar and the Browser selection bar also have an **Export** menu for the
+current note or selection. A deck row's **Export** opens this panel on the JSON deck scope.
+
+## CSV formats
+
+The CSV **Source** selector offers Search, Browser selection, Saved search, and Note list. Deck
+and whole-collection scopes are JSON-only; an empty search matches all notes.
+
+- **Full (with metadata)** writes `note_guid`, `revision`, `content_hash`, note type, deck path,
+  tags, priority, retention, then the fields. Choose a note type to get that type's fields in
+  ordinal order; the file re-imports with that note type under **Update** (choose the destination
+  deck in Import). “All note types” produces a union of fields and is not directly re-importable.
+  Multiple Choice choices keep the `a)` prefixes and the correct field its `(a)` marks.
+- **Simple (content only)** writes only the field columns: the header is the field names and each
+  row has the raw stored values. There is no GUID, revision, deck, tags, priority, or scheduling
+  state. It is meant for another SRS system. A basic/cloze simple file can still re-import by
+  first-field matching with the note type and deck chosen in Import; Multiple Choice simple values
+  are raw and external-format only, so use Full for an MC round-trip.
+
+Scheduling state is exported only in Library JSON.
 
 ## Import formats
 
@@ -65,8 +104,9 @@ Use a GUID column (or Library JSON) when the first field itself may change.
 When a file supplies a `revision`, it is treated as the version the editor started from. If the
 library's revision is newer and the content differs, the row is refused with a stale-revision
 error; re-export the record and reapply the edit. A supplied revision never sets the stored one —
-the application increments it. The CSV export includes `note_guid`, `revision`, and
-`content_hash` so an exported row can be edited and returned with its identity intact.
+the application increments it. The Full CSV export includes `note_guid`, `revision`, and
+`content_hash` so an exported row can be edited and returned with its identity intact; the
+Simple CSV omits them.
 
 ## Tags, priority, and retention
 
@@ -133,6 +173,9 @@ part after the prefix. The `correct` column accepts `(a)` for the single-answer 
 `(b)(c)` for a clone whose **Accepts multiple correct answers** setting is enabled. A mismatched
 prefix, an invalid correct cell, a correct letter pointing at an empty choice, duplicate choice
 text, or more than one correct letter on a single-answer type reports the row and skips it.
+
+The optional `explanation` field is an ordinary text column. It follows `correct` in the
+default mapping and in CSV export; leave it empty when a note has no explanation.
 
 ## Not imported
 

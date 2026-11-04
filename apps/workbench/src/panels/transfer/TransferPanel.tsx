@@ -1,7 +1,9 @@
 import type {
+  CsvExportScope,
   CsvImport,
   CsvInspectOut,
   DeckOut,
+  ExportScope,
   ImportInspectOut,
   ImportReport,
   LibraryJsonImport,
@@ -18,11 +20,26 @@ import {
   type ChangeEvent,
 } from "react";
 
+import { downloadText } from "../../platform/download";
+import { getBrowseSelection } from "../../shell/browseSelection";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
+import {
+  loadSavedSearches,
+  type SavedSearch,
+} from "../../shell/savedSearches";
+import {
+  takePendingExportIntent,
+  type TransferExportIntent,
+} from "../../shell/transferExport";
 import type { PanelProps } from "../../shell/types";
 import { deckPathLabel } from "../../shell/deckPath";
 import { PreviewTable } from "./PreviewTable";
+import {
+  countCsvRows,
+  noteGuidsFromList,
+  safeFileBase,
+} from "./exportScopes";
 import {
   mappingIsReady,
   parseRetention,
@@ -36,6 +53,20 @@ import styles from "./TransferPanel.module.css";
 type ExistingNotes = "update" | "ignore" | "duplicate";
 type MatchScope = "notetype" | "notetype_and_deck";
 type Tab = "import" | "export";
+type JsonScopeKind =
+  | "collection"
+  | "deck"
+  | "deck_subtrees"
+  | "search"
+  | "browser_selection"
+  | "saved_search"
+  | "notes";
+type CsvSourceKind =
+  | "search"
+  | "browser_selection"
+  | "saved_search"
+  | "notes";
+type CsvFormat = "full" | "simple";
 
 const EMPTY_MAPPING: ColumnMapping = {
   fieldColumns: [],
@@ -44,16 +75,6 @@ const EMPTY_MAPPING: ColumnMapping = {
   priorityColumn: null,
   retentionColumn: null,
 };
-
-function downloadText(filename: string, text: string, mime: string): void {
-  const blob = new Blob([text], { type: `${mime};charset=utf-8` });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 function fieldLabel(name: string): string {
   if (name === "front") {
@@ -124,6 +145,24 @@ export function TransferPanel({ instance }: PanelProps) {
   const [exportDeckId, setExportDeckId] = useState(initialDeckId);
   const [exportNoteType, setExportNoteType] = useState("");
   const [exportDelimiter, setExportDelimiter] = useState(",");
+  const [exportJsonScope, setExportJsonScope] =
+    useState<JsonScopeKind>("collection");
+  const [exportCsvSource, setExportCsvSource] =
+    useState<CsvSourceKind>("search");
+  const [exportCsvFormat, setExportCsvFormat] = useState<CsvFormat>("full");
+  const [exportSearch, setExportSearch] = useState("");
+  const [exportSavedSearch, setExportSavedSearch] = useState("");
+  const [exportNoteList, setExportNoteList] = useState("");
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [browseNoteIds, setBrowseNoteIds] = useState<string[]>(() =>
+    getBrowseSelection(),
+  );
+  const [exportJsonCount, setExportJsonCount] = useState<number | null>(null);
+  const [exportCsvRows, setExportCsvRows] = useState<number | null>(null);
+  const [jsonDownloadName, setJsonDownloadName] = useState(
+    "fsrs-cards-library.json",
+  );
+  const [csvDownloadName, setCsvDownloadName] = useState("fsrs-cards.csv");
   const [jsonText, setJsonText] = useState("");
   const [csvText, setCsvText] = useState("");
   const inspectSequence = useRef(0);
@@ -168,6 +207,39 @@ export function TransferPanel({ instance }: PanelProps) {
       setExportDeckId(requested);
       setTab("import");
     });
+  }, [events]);
+
+  useEffect(() => {
+    if (tab !== "export") {
+      return;
+    }
+    setSavedSearches(loadSavedSearches());
+  }, [tab]);
+
+  useEffect(() => {
+    setBrowseNoteIds(getBrowseSelection());
+    return events.on("browse.selectionChanged", ({ noteIds }) => {
+      setBrowseNoteIds(noteIds);
+    });
+  }, [events]);
+
+  useEffect(() => {
+    const apply = (intent: TransferExportIntent) => {
+      setTab("export");
+      if (intent.format === "json") {
+        setExportJsonScope(intent.scopeKind);
+        if (intent.deckId) {
+          setExportDeckId(intent.deckId);
+        }
+      } else {
+        setExportCsvSource(intent.sourceKind);
+      }
+    };
+    const pending = takePendingExportIntent();
+    if (pending) {
+      apply(pending);
+    }
+    return events.on("transfer.exportIntent", apply);
   }, [events]);
 
   const selectedType = useMemo(
@@ -401,12 +473,110 @@ export function TransferPanel({ instance }: PanelProps) {
     }
   }
 
+  const selectedSavedSearch = useMemo(
+    () =>
+      savedSearches.find((search) => search.name === exportSavedSearch) ?? null,
+    [exportSavedSearch, savedSearches],
+  );
+
+  function resolvedJsonScope(): ExportScope | null {
+    switch (exportJsonScope) {
+      case "collection":
+        return { kind: "collection" };
+      case "deck":
+        return exportDeckId
+          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: false }
+          : null;
+      case "deck_subtrees":
+        return exportDeckId
+          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: true }
+          : null;
+      case "search":
+        return { kind: "search", query: exportSearch };
+      case "browser_selection":
+        return browseNoteIds.length > 0
+          ? { kind: "notes", note_ids: browseNoteIds }
+          : null;
+      case "saved_search":
+        return selectedSavedSearch
+          ? { kind: "search", query: selectedSavedSearch.query }
+          : null;
+      case "notes": {
+        const guids = noteGuidsFromList(exportNoteList);
+        return guids.length > 0
+          ? { kind: "notes", note_guids: guids }
+          : null;
+      }
+    }
+  }
+
+  function resolvedCsvScope(): CsvExportScope | null {
+    switch (exportCsvSource) {
+      case "search":
+        return { kind: "search", query: exportSearch };
+      case "browser_selection":
+        return browseNoteIds.length > 0
+          ? { kind: "notes", note_ids: browseNoteIds }
+          : null;
+      case "saved_search":
+        return selectedSavedSearch
+          ? { kind: "search", query: selectedSavedSearch.query }
+          : null;
+      case "notes": {
+        const guids = noteGuidsFromList(exportNoteList);
+        return guids.length > 0
+          ? { kind: "notes", note_guids: guids }
+          : null;
+      }
+    }
+  }
+
+  const jsonScope = resolvedJsonScope();
+  const csvScope = resolvedCsvScope();
+
+  function exportDeckLabel(): string {
+    const deck = decks.find((entry) => entry.deck_id === exportDeckId);
+    return deck ? deckPathLabel(deck, deckById) : "deck";
+  }
+
+  function jsonFileName(): string {
+    switch (exportJsonScope) {
+      case "collection":
+        return "fsrs-cards-library.json";
+      case "deck":
+      case "deck_subtrees":
+        return `${safeFileBase(exportDeckLabel())}.json`;
+      case "search":
+        return "fsrs-cards-search.json";
+      case "browser_selection":
+        return "fsrs-cards-selection.json";
+      case "saved_search":
+        return `${safeFileBase(selectedSavedSearch?.name ?? "search")}.json`;
+      case "notes":
+        return "fsrs-cards-notes.json";
+    }
+  }
+
+  function csvFileName(): string {
+    return exportCsvFormat === "simple"
+      ? "fsrs-cards-simple.csv"
+      : "fsrs-cards.csv";
+  }
+
   async function exportJson() {
+    const scope = resolvedJsonScope();
+    if (!scope) {
+      return;
+    }
     setBusy(true);
     setError(null);
+    setExportJsonCount(null);
     try {
-      const payload = await client.exportJson();
+      const payload = await client.exportJson({ scope });
       setJsonText(JSON.stringify(payload, null, 2));
+      setJsonDownloadName(jsonFileName());
+      const notes = payload.notes;
+      setExportJsonCount(Array.isArray(notes) ? notes.length : null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Export failed.");
     } finally {
@@ -415,16 +585,23 @@ export function TransferPanel({ instance }: PanelProps) {
   }
 
   async function exportCsv() {
+    const scope = resolvedCsvScope();
+    if (!scope) {
+      return;
+    }
     setBusy(true);
     setError(null);
+    setExportCsvRows(null);
     try {
-      setCsvText(
-        await client.exportCsv({
-          deckId: exportDeckId || undefined,
-          noteType: exportNoteType || undefined,
-          delimiter: exportDelimiter,
-        }),
-      );
+      const csv = await client.exportCsv({
+        scope,
+        noteType: exportNoteType || undefined,
+        delimiter: exportDelimiter,
+        format: exportCsvFormat,
+      });
+      setCsvText(csv);
+      setCsvDownloadName(csvFileName());
+      setExportCsvRows(countCsvRows(csv));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "CSV export failed.");
     } finally {
@@ -446,6 +623,67 @@ export function TransferPanel({ instance }: PanelProps) {
   const blocked = importBlockedReason();
   const reportErrors = report?.errors ?? [];
   const reportWarnings = report?.warnings ?? [];
+
+  function searchControl(testId: string) {
+    return (
+      <label>
+        Search
+        <input
+          data-testid={testId}
+          value={exportSearch}
+          onChange={(event) => setExportSearch(event.target.value)}
+          placeholder="tag:pharmacology or deck:Medicine"
+        />
+      </label>
+    );
+  }
+
+  function savedSearchControl(testId: string) {
+    return (
+      <label>
+        Saved search
+        <select
+          data-testid={testId}
+          value={exportSavedSearch}
+          onChange={(event) => setExportSavedSearch(event.target.value)}
+        >
+          <option value="">Choose a saved search</option>
+          {savedSearches.map((search) => (
+            <option key={search.name} value={search.name}>
+              {search.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  function selectionHint() {
+    const count = browseNoteIds.length;
+    return (
+      <p className={styles.hint}>
+        {count} note{count === 1 ? "" : "s"} selected in the Browser.
+        {count === 0
+          ? " Select cards there to enable this scope."
+          : ""}
+      </p>
+    );
+  }
+
+  function noteListControl(testId: string) {
+    return (
+      <label>
+        Note GUIDs
+        <textarea
+          data-testid={testId}
+          rows={3}
+          value={exportNoteList}
+          placeholder="One GUID per line or comma-separated"
+          onChange={(event) => setExportNoteList(event.target.value)}
+        />
+      </label>
+    );
+  }
 
   return (
     <section
@@ -1011,39 +1249,100 @@ export function TransferPanel({ instance }: PanelProps) {
               Library JSON{" "}
               <HelpButton
                 topic="transfer"
-                hint="Full-fidelity Library JSON: note types, decks, notes, cards, review history, groups, weights, and sessions. Restore it into an empty library."
+                hint="Library JSON at the selected scope: the whole collection, a deck or its subdecks, a search, the Browser selection, a saved search, or a note GUID list."
                 subject="Library JSON export"
               />
             </h2>
+            <div className={styles.row}>
+              <label>
+                Scope
+                <select
+                  data-testid="export-json-scope"
+                  value={exportJsonScope}
+                  onChange={(event) =>
+                    setExportJsonScope(event.target.value as JsonScopeKind)
+                  }
+                >
+                  <option value="collection">Whole collection</option>
+                  <option value="deck">Deck</option>
+                  <option value="deck_subtrees">Deck + subdecks</option>
+                  <option value="search">Search</option>
+                  <option value="browser_selection">Browser selection</option>
+                  <option value="saved_search">Saved search</option>
+                  <option value="notes">Note list</option>
+                </select>
+              </label>
+              {exportJsonScope === "deck" ||
+              exportJsonScope === "deck_subtrees" ? (
+                <label>
+                  Deck
+                  <select
+                    data-testid="export-json-deck"
+                    value={exportDeckId}
+                    onChange={(event) => setExportDeckId(event.target.value)}
+                  >
+                    <option value="">Choose a deck</option>
+                    {decks.map((deck) => (
+                      <option key={deck.deck_id} value={deck.deck_id}>
+                        {deckPathLabel(deck, deckById)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {exportJsonScope === "saved_search"
+                ? savedSearchControl("export-json-saved-search")
+                : null}
+            </div>
+            {exportJsonScope === "search"
+              ? searchControl("export-json-search")
+              : null}
+            {exportJsonScope === "browser_selection" ? selectionHint() : null}
+            {exportJsonScope === "notes"
+              ? noteListControl("export-json-note-list")
+              : null}
+            {exportJsonScope === "saved_search" &&
+            savedSearches.length === 0 ? (
+              <p className={styles.hint}>
+                No saved searches yet. Save one from the Browser search bar.
+              </p>
+            ) : null}
             <div className={styles.actions}>
               <button
                 className={styles.primary}
                 type="button"
                 onClick={() => void exportJson()}
-                disabled={busy}
+                disabled={busy || jsonScope === null}
               >
-                Export library
+                Export JSON
               </button>
               <button
                 className={styles.ghost}
                 type="button"
                 disabled={busy || !jsonText}
                 onClick={() =>
-                  downloadText(
-                    "fsrs-cards-library.json",
-                    jsonText,
-                    "application/json",
-                  )
+                  downloadText(jsonDownloadName, jsonText, "application/json")
                 }
               >
                 Download JSON
               </button>
             </div>
+            {exportJsonCount !== null ? (
+              <p className={styles.message}>
+                Exported {exportJsonCount} note
+                {exportJsonCount === 1 ? "" : "s"}.
+              </p>
+            ) : null}
+            <p className={styles.hint}>
+              A scoped Library JSON still restores into an empty library or
+              merges content into an existing one. Deck scopes are exact
+              unless “Deck + subdecks” is selected.
+            </p>
             <textarea
               aria-label="JSON payload"
               rows={12}
               value={jsonText}
-              placeholder="Full Library JSON appears here."
+              placeholder="Library JSON appears here."
               onChange={(event) => setJsonText(event.target.value)}
             />
           </section>
@@ -1053,11 +1352,39 @@ export function TransferPanel({ instance }: PanelProps) {
               CSV / TSV{" "}
               <HelpButton
                 topic="transfer"
-                hint="One row per note. Choose a note type to get that type's fields in order; the file re-imports with Update."
+                hint="One row per note. Full keeps metadata for re-import; Simple writes only field columns for another SRS system."
                 subject="CSV export"
               />
             </h2>
             <div className={styles.row}>
+              <label>
+                Source
+                <select
+                  data-testid="export-csv-source"
+                  value={exportCsvSource}
+                  onChange={(event) =>
+                    setExportCsvSource(event.target.value as CsvSourceKind)
+                  }
+                >
+                  <option value="search">Search</option>
+                  <option value="browser_selection">Browser selection</option>
+                  <option value="saved_search">Saved search</option>
+                  <option value="notes">Note list</option>
+                </select>
+              </label>
+              <label>
+                Format
+                <select
+                  data-testid="export-csv-format"
+                  value={exportCsvFormat}
+                  onChange={(event) =>
+                    setExportCsvFormat(event.target.value as CsvFormat)
+                  }
+                >
+                  <option value="full">Full (with metadata)</option>
+                  <option value="simple">Simple (content only)</option>
+                </select>
+              </label>
               <label>
                 Note type
                 <select
@@ -1069,20 +1396,6 @@ export function TransferPanel({ instance }: PanelProps) {
                   {noteTypes.map((type) => (
                     <option key={type.key} value={type.key}>
                       {type.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Deck
-                <select
-                  value={exportDeckId}
-                  onChange={(event) => setExportDeckId(event.target.value)}
-                >
-                  <option value="">All decks</option>
-                  {decks.map((deck) => (
-                    <option key={deck.deck_id} value={deck.deck_id}>
-                      {deckPathLabel(deck, deckById)}
                     </option>
                   ))}
                 </select>
@@ -1100,12 +1413,28 @@ export function TransferPanel({ instance }: PanelProps) {
                 </select>
               </label>
             </div>
+            {exportCsvSource === "search"
+              ? searchControl("export-csv-search")
+              : null}
+            {exportCsvSource === "browser_selection" ? selectionHint() : null}
+            {exportCsvSource === "saved_search"
+              ? savedSearchControl("export-csv-saved-search")
+              : null}
+            {exportCsvSource === "notes"
+              ? noteListControl("export-csv-note-list")
+              : null}
+            {exportCsvSource === "saved_search" &&
+            savedSearches.length === 0 ? (
+              <p className={styles.hint}>
+                No saved searches yet. Save one from the Browser search bar.
+              </p>
+            ) : null}
             <div className={styles.actions}>
               <button
                 className={styles.primary}
                 type="button"
                 onClick={() => void exportCsv()}
-                disabled={busy}
+                disabled={busy || csvScope === null}
               >
                 Export CSV
               </button>
@@ -1113,16 +1442,20 @@ export function TransferPanel({ instance }: PanelProps) {
                 className={styles.ghost}
                 type="button"
                 disabled={busy || !csvText}
-                onClick={() => downloadText("fsrs-cards.csv", csvText, "text/csv")}
+                onClick={() => downloadText(csvDownloadName, csvText, "text/csv")}
               >
                 Download CSV
               </button>
             </div>
+            {exportCsvRows !== null ? (
+              <p className={styles.message}>
+                Exported {exportCsvRows} row{exportCsvRows === 1 ? "" : "s"}.
+              </p>
+            ) : null}
             <p className={styles.hint}>
-              One row per note. Choosing a note type produces that type&apos;s fields
-              in order, so the file re-imports with the same note type and deck and
-              Update. “All note types” is a union export and is not directly
-              re-importable. Scheduling state is exported only in Library JSON.
+              {exportCsvFormat === "simple"
+                ? "Simple writes only the field columns (header = field names) with raw stored values: no GUID, revision, deck, tags, priority, or scheduling state. Use it for another SRS system; use Full for round-trips."
+                : "One row per note with metadata and fields. Choosing a note type produces that type’s fields in order, so the file re-imports with the same note type and deck under Update. “All note types” is a union export and is not directly re-importable. Scheduling state is exported only in Library JSON."}
             </p>
             <textarea
               aria-label="CSV payload"

@@ -41,6 +41,10 @@ import { resetReviewScope, setReviewScope } from "./reviewScope";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
+import {
+  setPendingExportIntent,
+  type TransferExportIntent,
+} from "./transferExport";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
 import styles from "./Workbench.module.css";
 
@@ -945,6 +949,29 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("transfer.deckRequested", requestTransfer);
   }, [requestTransfer, services.events]);
+
+  const requestTransferExport = useCallback(
+    (intent: TransferExportIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "transfer",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("transfer.exportIntent", intent);
+      } else {
+        setPendingExportIntent(intent);
+        addPanel("transfer", { kind: "transfer" });
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "transfer.exportRequested",
+      requestTransferExport,
+    );
+  }, [requestTransferExport, services.events]);
 
   const resetLayout = useCallback(() => {
     const api = apiRef.current;

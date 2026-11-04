@@ -1118,6 +1118,20 @@
         "title": "CategoryCountOut",
         "type": "object"
       },
+      "CollectionScope": {
+        "properties": {
+          "kind": {
+            "const": "collection",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "CollectionScope",
+        "type": "object"
+      },
       "CreateBackupSchema": {
         "properties": {
           "reason": {
@@ -1724,6 +1738,31 @@
         "title": "DeckOut",
         "type": "object"
       },
+      "DeckScope": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "include_subdecks": {
+            "default": false,
+            "title": "Include Subdecks",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "deck",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "deck_id"
+        ],
+        "title": "DeckScope",
+        "type": "object"
+      },
       "DeckUpdateSchema": {
         "properties": {
           "name": {
@@ -1842,6 +1881,96 @@
           }
         },
         "title": "EndSessionSchema",
+        "type": "object"
+      },
+      "ExportCsvRequest": {
+        "properties": {
+          "delimiter": {
+            "default": ",",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "format": {
+            "default": "full",
+            "enum": [
+              "full",
+              "simple"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "ExportCsvRequest",
+        "type": "object"
+      },
+      "ExportJsonRequest": {
+        "properties": {
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "ExportJsonRequest",
         "type": "object"
       },
       "ForecastDayOut": {
@@ -3887,6 +4016,35 @@
           "notes_preview"
         ],
         "title": "NotesJsonInspectOut",
+        "type": "object"
+      },
+      "NotesScope": {
+        "properties": {
+          "kind": {
+            "const": "notes",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note_guids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Note Guids",
+            "type": "array"
+          },
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Note Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NotesScope",
         "type": "object"
       },
       "OptionInputSchema": {
@@ -6428,6 +6586,25 @@
           }
         },
         "title": "ScopeSchema",
+        "type": "object"
+      },
+      "SearchScope": {
+        "properties": {
+          "kind": {
+            "const": "search",
+            "title": "Kind",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SearchScope",
         "type": "object"
       },
       "ServePresentationSchema": {
@@ -9143,6 +9320,50 @@
         "tags": [
           "transfer"
         ]
+      },
+      "post": {
+        "operationId": "export_csv_scoped_v1_export_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCsvRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Csv Scoped",
+        "tags": [
+          "transfer"
+        ]
       }
     },
     "/v1/export/json": {
@@ -9168,6 +9389,52 @@
           }
         ],
         "summary": "Export Json",
+        "tags": [
+          "transfer"
+        ]
+      },
+      "post": {
+        "operationId": "export_json_scoped_v1_export_json_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportJsonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Export Json Scoped V1 Export Json Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Json Scoped",
         "tags": [
           "transfer"
         ]

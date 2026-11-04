@@ -42,13 +42,16 @@ The Notes panel is a create/edit window, not a library list.
   `{{c1::text::hint}}` shows `[hint]` on the question.
 
 Multiple Choice templates can place the generated `{{choices}}` and `{{correct_answers}}`
-tokens. Previews show authored choice order; in Review, selecting a choice only marks it,
-and **Show answer** submits it and reveals the back with green correct rows, red
+tokens. The text before the letters is template text, so the built-in back shows
+`Correct answer(s): c)` or `Correct answer(s): c), d)`; the optional `explanation` field
+renders below it. Previews show authored choice order; in Review, selecting a choice only
+marks it, and **Show answer** submits it and reveals the back with green correct rows, red
 selected-wrong rows, and the correct letters. Choice rows keep the radio/checkbox, letter,
 and text on one line on the card background, with long text wrapping under the text; the
 Preview window's Show answer reveals the back without requiring a selection. A template
-whose front has no `{{choices}}` becomes a self-graded free-recall card: the back builds a
-`Correct answer(s):` key in authored order and rating records no correctness.
+whose front has no `{{choices}}` becomes a self-graded free-recall card: the template's
+label stays and the generated `a) text` key rows follow on the next line; rating records no
+correctness.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. Plain-text insertions (lists, indent/outdent,

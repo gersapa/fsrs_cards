@@ -1,3 +1,5 @@
+import type { TransferExportIntent } from "./transferExport";
+
 export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
   "cards.changed": Record<string, never>;
@@ -26,6 +28,12 @@ export interface WorkbenchEventMap {
   "overview.deckRequested": { deckId: string | null };
   "deck.optionsRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
+  // A pane asks the shell to open the Transfer panel at an export scope.
+  "transfer.exportRequested": TransferExportIntent;
+  // The shell hands the scope to an already-open Transfer panel.
+  "transfer.exportIntent": TransferExportIntent;
+  // The Browser's current selection, deduplicated to note IDs.
+  "browse.selectionChanged": { noteIds: string[] };
   "review.requested": Record<string, never>;
   "review.scopeRequested": { deckId: string | null; label: string };
   // One-line contextual help shown in the status bar; null clears it.

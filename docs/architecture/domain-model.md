@@ -84,9 +84,14 @@ Multiple Choice template names its choice slots and correct field in
 `render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
 keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may
 also use two virtual tokens (ADR 0050): `{{choices}}` renders the choice list and
-`{{correct_answers}}` renders the correct display letters (`a)`, `b) and e)`). They are
+`{{correct_answers}}` renders the correct display letters (`a)`, `b), d)`). They are
 computed at render time from the note's fields, never stored, and rejected on other types.
-A front without `{{choices}}` renders the card in self-graded free-recall mode. Card generation reads the templates, not the
+The label that introduces the letters is ordinary template text (the built-in back reads
+`Correct answer(s): {{correct_answers}}`), so authors may translate or remove it. The
+built-in type also carries an optional `explanation` field after `correct`, rendered below
+the answer line. A front without `{{choices}}` renders the card in self-graded free-recall
+mode; the template's label stays, and the generated key rows (`a) text`) follow on the next
+line. Card generation reads the templates, not the
 note-type key, so cloned and custom types behave identically (ADR 0030).
 
 **Note** — `note_type_id`, a stable `guid` (unique per user, UUID v7 for new notes; the identity
@@ -285,8 +290,9 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 10. Plans never write cards or review logs.
 11. Field-based Multiple Choice authors choices as note fields; the `note_options` mirror
     keeps one row per slot, and only presentation order changes. `{{choices}}` and
-    `{{correct_answers}}` are virtual render-time tokens, never stored fields; a front
-    without `{{choices}}` is a self-graded free-recall card (ADR 0050).
+    `{{correct_answers}}` are virtual render-time tokens, never stored fields; the answer
+    label is template text, and the optional `explanation` field is ordinary note content.
+    A front without `{{choices}}` is a self-graded free-recall card (ADR 0050).
 12. Multiple Choice requires `choice_1` and `choice_2`; choices 3–8 are optional, with an
     absolute cap of 8. The default type accepts one correct answer; a clone may accept
     several and then requires an exact set match in review.
