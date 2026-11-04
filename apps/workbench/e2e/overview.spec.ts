@@ -30,13 +30,11 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
 
   const started = await request.post(`${API}/v1/sessions`, {
     data: {
-      mode: "normal",
       scope: {
         deck_ids: [deck!.deck_id],
         include_subdecks: true,
         include_new: true,
       },
-      include_new: true,
       allow_ahead: false,
       start_ahead: false,
       ahead_horizon_days: 1,
@@ -107,10 +105,9 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   ).toBeVisible();
 
   // Clicking a deck scopes the same Overview window to that deck.
-  await page
-    .locator(`[data-deck-name="${deck!.name}"] button[title]`)
-    .first()
-    .click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const deckRow = sidebar.locator(`[data-deck-name="${deck!.name}"]`);
+  await deckRow.locator("button[title]").first().click();
   await expect(page.getByTestId("overview-panel")).toBeVisible();
   await expect(
     page.getByTestId("overview-summary").getByRole("heading", { name: deck!.name }),
@@ -118,8 +115,23 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   await expect(
     page.getByTestId("overview-panel").getByRole("button", { name: "← All Decks" }),
   ).toBeVisible();
+  await expect(deckRow).toHaveAttribute("data-selected", "true");
 
-  // Returning to All Decks restores the collection title.
+  // The "Decks" table header is a button that clears the deck selection and
+  // returns the main window to the whole-collection summary.
+  await sidebar
+    .getByTestId("deck-table-header")
+    .getByRole("button", { name: "Decks", exact: true })
+    .click();
+  await expect(
+    page.getByTestId("overview-summary").getByRole("heading", { name: "All Decks" }),
+  ).toBeVisible();
+  await expect(deckRow).not.toHaveAttribute("data-selected", "true");
+
+  // The Overview's small "← All Decks" shortcut does the same: it still
+  // navigates back, and it also deselects the deck tree row.
+  await deckRow.locator("button[title]").first().click();
+  await expect(deckRow).toHaveAttribute("data-selected", "true");
   await page
     .getByTestId("overview-panel")
     .getByRole("button", { name: "← All Decks" })
@@ -127,4 +139,26 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   await expect(
     page.getByTestId("overview-summary").getByRole("heading", { name: "All Decks" }),
   ).toBeVisible();
+  await expect(deckRow).not.toHaveAttribute("data-selected", "true");
+
+  // "Add" beside Study Now opens the Notes editor in the central workspace,
+  // starting a new note in the deck the Overview is scoped to.
+  await deckRow.locator("button[title]").first().click();
+  await expect(
+    page.getByTestId("overview-panel").getByRole("button", { name: "Add" }),
+  ).toBeVisible();
+  await page.getByTestId("overview-add").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByLabel("Note deck")).toHaveValue(deck!.deck_id);
+
+  // The header's Back arrow restores the Overview pane that Add replaced.
+  await page.getByRole("button", { name: "Previous pane" }).click();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+  await expect(notes).toHaveCount(0);
+
+  // Other specs share this library; leave no active session behind for them.
+  await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    data: { reason: "manual" },
+  });
 });

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
@@ -530,6 +530,110 @@ test("panes replace each other, split, and reset without tabs", async ({
   await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
 });
 
+test("the header breadcrumb arrows walk pane history", async ({ page }) => {
+  await page.goto("/");
+  const back = page.getByRole("button", { name: "Previous pane" });
+  const forward = page.getByRole("button", { name: "Next pane" });
+  await expect(back).toBeDisabled();
+  await expect(forward).toBeDisabled();
+
+  // Opening Notes replaces Welcome; Back restores the pane it replaced.
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(1);
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(0);
+  await expect(back).toBeEnabled();
+  await expect(forward).toBeDisabled();
+
+  await back.click();
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(1);
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(forward).toBeEnabled();
+
+  await forward.click();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(1);
+  await expect(page.getByTestId("welcome-panel")).toHaveCount(0);
+});
+
+test("the editor closes to the previous pane and warns about unsaved work", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  // An untouched editor closes without a warning.
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // Typing marks the note dirty, so Close asks before discarding.
+  await page.getByTestId("notes-shortcut").click();
+  const reopened = page.getByTestId("notes-panel");
+  await reopened.getByRole("textbox", { name: /front/i }).fill("unsaved front");
+  await reopened.getByRole("button", { name: "Close", exact: true }).click();
+  const warning = page.getByRole("dialog", { name: "Close without saving" });
+  await expect(warning).toBeVisible();
+  await warning.getByRole("button", { name: "Keep editing" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(reopened).toBeVisible();
+
+  await reopened.getByRole("button", { name: "Close", exact: true }).click();
+  await warning.getByRole("button", { name: "Discard and close" }).click();
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+});
+
+test("the activity bar's add button prefills the deck from the current pane", async ({
+  page,
+  request,
+}) => {
+  const deckList = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    preset_id: string;
+  }>;
+  const presetId = deckList[0]?.preset_id;
+  if (!presetId) {
+    throw new Error("No preset available for the add-context E2E deck.");
+  }
+  const deckName = `Add context deck ${Date.now()}`;
+  const created = await request.post(`${API}/v1/decks`, {
+    data: { name: deckName, preset_id: presetId },
+  });
+  expect(created.ok()).toBeTruthy();
+  const deck = (await created.json()) as { deck_id: string };
+
+  await page.goto("/");
+  const add = page.getByTestId("add-note-shortcut");
+
+  // A pane with no defined context warns instead of opening the editor.
+  await add.click();
+  await expect(page.getByTestId("status-hint")).toContainText(
+    "Cannot add a note",
+  );
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  // The Decks pane with no deck selected starts a note with no deck.
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+  await add.click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByLabel("Note deck")).toHaveValue("");
+
+  // Close returns to the Overview; selecting a deck then prefills it.
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  const sidebar = page.getByTestId("contextual-sidebar");
+  await sidebar.getByRole("button", { name: deckName, exact: true }).click();
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+  await add.click();
+  await expect(
+    page.getByTestId("notes-panel").getByLabel("Note deck"),
+  ).toHaveValue(deck.deck_id);
+});
+
 test("a pane detaches into its own window", async ({ page }) => {
   await page.goto("/");
   await page
@@ -894,15 +998,59 @@ test("decks can be dragged into and out of another deck", async ({
     .click();
   await expect(page.getByTestId("deck-root-drop")).toBeVisible();
 
-  await childRow.dragTo(parentRow);
+  const rowFor = (name: string) =>
+    sidebar.locator("[data-deck-row]").filter({
+      has: page.getByRole("button", { name, exact: true }),
+    });
+  // Dispatch HTML5 drag events directly: with a large shared E2E library the
+  // source and the top-level drop zone cannot always be on screen together.
+  const dragDeck = async (source: Locator, target: Locator) => {
+    await source.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag = transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await source.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
+  };
+
+  await dragDeck(childRow, rowFor(parentName));
   await expect(
     sidebar.getByRole("button", { name: `Collapse ${parentName}` }),
   ).toHaveAttribute("aria-expanded", "true");
   await expect(sidebar.getByText(childName, { exact: true })).toBeVisible();
 
-  await sidebar
-    .getByText(childName, { exact: true })
-    .dragTo(page.getByTestId("deck-root-drop"));
+  await dragDeck(
+    sidebar.getByText(childName, { exact: true }),
+    page.getByTestId("deck-root-drop"),
+  );
   const movedChild = sidebar.locator("[data-deck-row]").filter({
     has: page.getByRole("button", { name: childName, exact: true }),
   });
@@ -1273,7 +1421,9 @@ test("creating a note requires an explicit deck", async ({ page }) => {
   await notes.getByRole("button", { name: "New", exact: true }).first().click();
   const create = notes.getByRole("button", { name: "Save" });
   await expect(notes.getByLabel("Note deck")).toHaveValue("");
-  await expect(create).toBeDisabled();
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(notes.getByText("Choose a deck before saving.")).toBeVisible();
 
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await expect(create).toBeEnabled();
@@ -1472,6 +1622,13 @@ test("clicking a deck scopes the overview and Study Now reviews it", async ({
   ).toBeVisible();
   await page.keyboard.press(" ");
   await expect(review.getByText("Summary answer", { exact: true })).toBeVisible();
+
+  // The activity bar's add button prefills the reviewed card's deck.
+  await expect(review).toHaveAttribute("data-card-deck", deck.deck_id);
+  await page.getByTestId("add-note-shortcut").click();
+  await expect(
+    page.getByTestId("notes-panel").getByLabel("Note deck"),
+  ).toHaveValue(deck.deck_id);
 });
 
 test("a scoped session can be started and reviewed", async ({ page }) => {
@@ -1510,7 +1667,7 @@ test("a scoped session can be started and reviewed", async ({ page }) => {
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
-  await browserPanel.getByRole("button", { name: "Start normal session" }).click();
+  await browserPanel.getByRole("button", { name: "Start set" }).click();
 
   // Starting a session moves the central pane to Review.
   await expect(page.getByTestId("review-panel")).toBeVisible();
@@ -1559,12 +1716,15 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   await typePicker.getByRole("button", { name: "Choose", exact: true }).click();
   await notesPanel.getByLabel("Note deck").selectOption({ label: deckName });
   await notesPanel.getByRole("textbox", { name: "front" }).fill(prompt);
-  await notesPanel.getByRole("textbox", { name: "Choice A" }).fill("Correct answer");
-  await notesPanel.getByRole("textbox", { name: "Choice B" }).fill("Wrong answer");
+  await notesPanel.getByRole("textbox", { name: "choice_1" }).fill("Correct answer");
+  await notesPanel.getByRole("textbox", { name: "choice_2" }).fill("Wrong answer");
   await notesPanel.getByLabel("Mark choice A correct").check();
   await notesPanel.getByRole("button", { name: "Save" }).click();
   await expect(
-    notesPanel.getByRole("complementary", { name: "Note preview" }).getByText(prompt),
+    notesPanel
+      .getByRole("complementary", { name: "Note preview" })
+      .getByText(prompt)
+      .first(),
   ).toBeVisible();
 
   await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
@@ -1575,12 +1735,17 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
   const browserPanel = page.getByTestId("browser-panel");
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
-  await browserPanel.getByRole("button", { name: "Start normal session" }).click();
+  await browserPanel
+    .getByLabel("Filtered set (every matching card, due or not)")
+    .check();
+  await browserPanel.getByLabel("Include new cards").check();
+  await browserPanel.getByRole("button", { name: "Start set" }).click();
 
   const reviewPanel = page.getByTestId("review-panel");
   await expect(reviewPanel).toBeVisible();
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
-  await reviewPanel.getByRole("button", { name: /Correct answer/ }).click();
+  await reviewPanel.getByRole("radio", { name: /Correct answer/ }).check();
+  await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(reviewPanel.getByText("Correct", { exact: true })).toBeVisible();
   await reviewPanel.getByRole("button", { name: /Good/ }).click();
   await expect(
@@ -1655,10 +1820,10 @@ test("a filtered session includes new cards and can be reviewed", async ({
     .getByRole("button", { name: "Start a session" })
     .click();
   const browserPanel = page.getByTestId("browser-panel");
-  await browserPanel.getByLabel("Session mode").selectOption("filtered");
+  await browserPanel.getByLabel(/Filtered set/).check();
   await browserPanel.getByLabel("Include new cards").check();
   await browserPanel.getByLabel("Scope deck").selectOption({ label: deckName });
-  await browserPanel.getByRole("button", { name: "Start filtered session" }).click();
+  await browserPanel.getByRole("button", { name: "Start set" }).click();
 
   const reviewPanel = page.getByTestId("review-panel");
   await expect(reviewPanel).toBeVisible();
@@ -1722,9 +1887,8 @@ test("an exam plan is created, replanned, and resolved when stale", async ({
 
   const session = await request.post(`${API}/v1/sessions`, {
     data: {
-      mode: "filtered",
-      include_new: true,
-      scope: { deck_ids: [deck.deck_id] },
+      filtered: true,
+      scope: { deck_ids: [deck.deck_id], include_new: true },
       settings: { randomization_mode: "off" },
       seed: 21,
     },
@@ -1824,15 +1988,22 @@ test("import/export exports JSON and CSV and imports rows", async ({ page }) => 
   const panel = page.getByTestId("transfer-panel");
   await expect(panel).toBeVisible();
 
+  await panel.getByTestId("export-tab").click();
   await panel.getByRole("button", { name: "Export library" }).click();
   await expect(panel.getByLabel("JSON payload")).toHaveValue(/format_version/);
 
   await panel.getByRole("button", { name: "Export CSV" }).click();
-  await expect(panel.getByLabel("CSV payload")).toHaveValue(/note_id/);
+  await expect(panel.getByLabel("CSV payload")).toHaveValue(/note_guid/);
 
-  await panel
-    .getByLabel("CSV payload")
-    .fill("front,back\nTransfer import question,Answer\n");
-  await panel.getByRole("button", { name: "Import CSV" }).click();
-  await expect(panel.getByText(/Imported 1 row/)).toBeVisible();
+  await panel.getByTestId("import-tab").click();
+  await panel.getByTestId("csv-file-input").setInputFiles({
+    name: "rows.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("front,back\nTransfer import question,Answer\n"),
+  });
+  await expect(panel.getByTestId("import-preview")).toBeVisible();
+  const importButton = panel.getByTestId("import-button");
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+  await expect(panel.getByTestId("import-report")).toContainText("1 added");
 });

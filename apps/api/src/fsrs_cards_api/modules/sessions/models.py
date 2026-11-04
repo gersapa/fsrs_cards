@@ -22,7 +22,7 @@ ItemKind = Literal["normal", "weighted", "ahead", "filtered"]
 ItemStatus = Literal["planned", "reviewed", "skipped"]
 
 SCOPE_SCHEMA_VERSION = 1
-SETTINGS_SCHEMA_VERSION = 1
+SETTINGS_SCHEMA_VERSION = 2
 
 CategoryOrder = Literal["learning_review_new", "learning_merged"]
 WithinCategoryOrder = Literal["priority_first", "due_first"]
@@ -237,10 +237,18 @@ class ReviewStream:
 
 @dataclass(frozen=True, slots=True)
 class StartSessionCommand:
+    """A composable set: scope × weights × ahead × target.
+
+    ``filtered`` selects every matching card instead of only due cards; the
+    resulting items are tagged ``filtered`` and bypass the daily allowance.
+    ``weights`` (or ``weight_profile_id``) turns the set into a weighted
+    allocation, and ``target_count`` bounds any set.
+    """
+
     scope: SessionScope = field(default_factory=SessionScope)
     settings: SessionSettings = field(default_factory=SessionSettings)
     seed: int | None = None
-    mode: Literal["normal", "weighted", "filtered"] = "normal"
+    filtered: bool = False
     target_count: int | None = None
     weight_profile_id: UUID | None = None
     weights: Mapping[UUID, int] | None = None
@@ -248,4 +256,3 @@ class StartSessionCommand:
     start_ahead: bool = False
     ahead_horizon_days: int = 1
     ahead_target_count: int | None = None
-    include_new: bool = False

@@ -156,7 +156,8 @@ test("a multiple-choice card is served without a session", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(prompt)).toBeVisible();
-  await review.getByRole("button", { name: /Correct choice/ }).click();
+  await review.getByRole("radio", { name: /Correct choice/ }).check();
+  await review.getByRole("button", { name: "Show answer" }).click();
   await expect(review.getByText("Correct", { exact: true })).toBeVisible();
   await review.getByRole("button", { name: /Good/ }).click();
   await expect(review.getByTestId("review-empty")).toContainText(
@@ -176,7 +177,6 @@ test("a paused session is reachable from the stream", async ({
 
   const started = await request.post(`${API}/v1/sessions`, {
     data: {
-      mode: "normal",
       scope: { deck_ids: [deckId], include_new: true },
       settings: { randomization_mode: "off" },
     },

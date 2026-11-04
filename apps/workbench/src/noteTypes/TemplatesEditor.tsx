@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
+import { TemplateSegments } from "./TemplateSegments";
 import {
   clozeFieldNameOf,
   renderPreview,
@@ -17,6 +18,16 @@ import {
 } from "./preview";
 import { scopedCss } from "./scopedCss";
 import styles from "./editors.module.css";
+
+const TEMPLATE_TOKEN = /\{\{([^{}]+?)\}\}/g;
+const MC_FACTORY_QUESTION = "{{front}}\n{{choices}}";
+const MC_FACTORY_ANSWER = "{{front}}\n{{choices}}\n{{correct_answers}}";
+
+function templateTokens(source: string): string[] {
+  return [...source.matchAll(TEMPLATE_TOKEN)].map((match) =>
+    (match[1] ?? "").trim(),
+  );
+}
 
 type Tab = "front" | "back" | "styling";
 type PromptKind = "add" | "rename" | "reposition";
@@ -43,6 +54,13 @@ function draftsFrom(noteType: NoteTypeOut): TemplateDraft[] {
     answerMode: template.render.answer_mode === "typed",
     kind: String(template.render.kind ?? "basic"),
     css: String(template.render.css ?? ""),
+    choiceFields: Array.isArray(template.render.choice_fields)
+      ? template.render.choice_fields.map(String)
+      : undefined,
+    correctField:
+      typeof template.render.correct_field === "string"
+        ? template.render.correct_field
+        : undefined,
   }));
 }
 
@@ -132,16 +150,27 @@ export function TemplatesEditor({
   }, [clozeFieldName, drafts, noteType]);
   const preview = useMemo(() => {
     const template = draftNoteType.templates[index];
-    if (!template) {
-      return { question: "", answer: "", options: [], correct: [] };
-    }
     return renderPreview(
       draftNoteType,
-      { key: "draft", label: "", templateKey: template.key, ordinal: 0 },
+      template
+        ? {
+            key: "draft",
+            label: "",
+            templateKey: template.key,
+            ordinal: 0,
+          }
+        : undefined,
       previewFields,
       [],
     );
   }, [draftNoteType, index, previewFields]);
+  const fieldBasedMc =
+    noteType.kind === "multiple_choice" &&
+    Boolean(selected?.choiceFields?.length);
+  const frontChoiceRows = preview.choices.map((row) => ({
+    ...row,
+    isCorrect: undefined,
+  }));
   const previewCss = useMemo(
     () => scopedCss(selected?.css ?? "", `.${styles.previewScope}`),
     [selected?.css],
@@ -183,6 +212,10 @@ export function TemplatesEditor({
           answerMode: source.answerMode,
           kind: source.kind,
           css: source.css,
+          choiceFields: source.choiceFields
+            ? [...source.choiceFields]
+            : undefined,
+          correctField: source.correctField,
         },
       ]);
       setIndex(drafts.length);
@@ -264,12 +297,27 @@ export function TemplatesEditor({
     if (!insertFieldName || !selected) {
       return;
     }
-    const token = `{{${insertFieldName}}}`;
+    const name =
+      tab === "front" && insertFieldName === "correct_answers"
+        ? "choices"
+        : insertFieldName;
+    const token = `{{${name}}}`;
     if (tab === "front") {
       update(index, { question: `${selected.question}${token}` });
     } else if (tab === "back") {
       update(index, { answer: `${selected.answer}${token}` });
     }
+  }
+
+  function restoreFactoryTemplate() {
+    if (!selected) {
+      return;
+    }
+    update(index, {
+      question: MC_FACTORY_QUESTION,
+      answer: MC_FACTORY_ANSWER,
+    });
+    setNotice("Restored the factory Multiple Choice template.");
   }
 
   function beginSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
@@ -334,6 +382,25 @@ export function TemplatesEditor({
     ) {
       setError("Every front template needs content.");
       return;
+    }
+    for (const draft of drafts) {
+      if (draft.kind !== "multiple_choice" || !draft.choiceFields?.length) {
+        continue;
+      }
+      const frontTokens = templateTokens(draft.question);
+      if (frontTokens.includes("correct_answers")) {
+        setError("The front template cannot use {{correct_answers}}.");
+        return;
+      }
+      for (const source of [draft.question, draft.answer]) {
+        const tokens = templateTokens(source);
+        for (const virtual of ["choices", "correct_answers"]) {
+          if (tokens.filter((token) => token === virtual).length > 1) {
+            setError(`The template may use {{${virtual}}} only once.`);
+            return;
+          }
+        }
+      }
     }
     setBusy(true);
     setError(null);
@@ -407,6 +474,19 @@ export function TemplatesEditor({
           >
             Restore to Default
           </button>
+          {fieldBasedMc ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                setOptionsOpen(false);
+                restoreFactoryTemplate();
+              }}
+            >
+              Restore Factory Template
+            </button>
+          ) : null}
           <div className={styles.menuSeparator} role="separator" />
           {[
             {
@@ -533,6 +613,14 @@ export function TemplatesEditor({
                   {field.name}
                 </option>
               ))}
+              {fieldBasedMc ? (
+                <option value="choices">choices (generated)</option>
+              ) : null}
+              {fieldBasedMc && tab === "back" ? (
+                <option value="correct_answers">
+                  correct_answers (generated)
+                </option>
+              ) : null}
             </select>
             <button
               className={styles.insButton}
@@ -557,7 +645,8 @@ export function TemplatesEditor({
           />
           <p className={styles.note}>
             This CSS styles the card type created by this template. Cards of other card
-            types keep their own styling.
+            types keep their own styling. Multiple Choice choices inherit the card font;
+            target <code>ul</code> or <code>label</code> to adapt their font or layout.
           </p>
         </>
       ) : selected?.kind === "cloze" ? (
@@ -668,19 +757,32 @@ export function TemplatesEditor({
         <div className={mobileClass ? styles.previewMobile : undefined}>
           <div className="card">
             {side === "front" ? (
-              <p className={styles.previewQuestion}>
-                {preview.question || (
+              preview.front.length ? (
+                <div className={styles.previewQuestion}>
+                  <TemplateSegments
+                    segments={preview.front}
+                    choices={frontChoiceRows}
+                    mode="static"
+                  />
+                </div>
+              ) : (
+                <p className={styles.previewQuestion}>
                   <span className={styles.placeholder}>Empty front</span>
-                )}
-              </p>
+                </p>
+              )
             ) : (
               <div className={styles.previewAnswer}>
                 <span className={styles.answerLabel}>Back</span>
-                <span>
-                  {preview.answer || (
-                    <span className={styles.placeholder}>Empty back</span>
-                  )}
-                </span>
+                {preview.back.length ? (
+                  <TemplateSegments
+                    segments={preview.back}
+                    choices={preview.choices}
+                    mode="static"
+                    correctAnswers={preview.correctAnswersText}
+                  />
+                ) : (
+                  <span className={styles.placeholder}>Empty back</span>
+                )}
               </div>
             )}
           </div>

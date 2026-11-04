@@ -40,9 +40,7 @@ async function createCard(
 async function startSession(request: APIRequestContext, deckId: string): Promise<void> {
   const started = await request.post(`${API}/v1/sessions`, {
     data: {
-      mode: "normal",
       scope: { deck_ids: [deckId], include_new: true },
-      include_new: true,
       allow_ahead: false,
       start_ahead: false,
       ahead_horizon_days: 1,

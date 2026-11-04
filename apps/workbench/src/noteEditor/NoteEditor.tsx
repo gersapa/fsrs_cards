@@ -34,6 +34,7 @@ import {
   renderPreview,
 } from "../noteTypes/preview";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
+import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { HelpButton } from "../shell/HelpButton";
 import {
   PanelServicesProvider,
@@ -172,6 +173,11 @@ export interface NoteEditorProps {
   paneMode?: PaneMode;
   onPaneModeToggle?: () => void;
   hidePaneToggle?: boolean;
+  /**
+   * Closes a host-provided editor (the floating card window). The Notes panel
+   * leaves this unset and asks the shell to close its pane instead.
+   */
+  onClose?: () => void;
   /** Browser host controls rendered in the editor's top action bar. */
   browserControls?: {
     dock: "bottom" | "right";
@@ -182,6 +188,51 @@ export interface NoteEditorProps {
   };
 }
 
+function sameFields(
+  left: Record<string, string>,
+  right: Record<string, string>,
+): boolean {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) {
+    if ((left[key] ?? "") !== (right[key] ?? "")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameOptions(
+  draft: OptionDraft[],
+  saved: NoteOut["options"],
+): boolean {
+  return (
+    draft.length === saved.length &&
+    draft.every((option, index) => {
+      const other = saved[index];
+      return (
+        other !== undefined &&
+        option.text === other.text &&
+        option.is_correct === other.is_correct
+      );
+    })
+  );
+}
+
+/** The review card's ⋯ trigger, shown inactive inside the preview window. */
+function PreviewMenuButton() {
+  return (
+    <button
+      className={styles.previewReviewMenuButton}
+      type="button"
+      aria-label="Card actions"
+      title="Card actions are not available in the preview"
+      disabled
+    >
+      ⋮
+    </button>
+  );
+}
+
 export function NoteEditor({
   instance,
   noteId,
@@ -190,6 +241,7 @@ export function NoteEditor({
   paneMode: paneModeProp,
   onPaneModeToggle,
   hidePaneToggle = false,
+  onClose,
   browserControls,
 }: NoteEditorProps) {
   const stackedPreview = previewPosition === "bottom";
@@ -254,7 +306,7 @@ export function NoteEditor({
   const previewStackRef = useRef<HTMLDivElement | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewRevealed, setPreviewRevealed] = useState(false);
-  const [previewSelected, setPreviewSelected] = useState<number | null>(null);
+  const [previewSelected, setPreviewSelected] = useState<string[]>([]);
   const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
@@ -268,6 +320,7 @@ export function NoteEditor({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // Per-note-type drafts keep both the field values and the legacy option rows
@@ -296,6 +349,29 @@ export function NoteEditor({
     () => renderPreview(selectedType, activeCard, fields, options),
     [activeCard, fields, options, selectedType],
   );
+  const previewFrontChoices = useMemo(
+    () => preview.choices.map((row) => ({ ...row, isCorrect: undefined })),
+    [preview.choices],
+  );
+  const previewTemplateName = useMemo(() => {
+    const template = selectedType?.templates.find(
+      (entry) => entry.key === activeCard?.templateKey,
+    );
+    return template?.name ?? activeCard?.label ?? "";
+  }, [activeCard, selectedType]);
+  // Delete belongs beside the pane controls in the top bar, not in the
+  // Open/New/Save/Close row at the bottom.
+  const deleteNoteButton =
+    mode === "edit" ? (
+      <button
+        className={styles.danger}
+        type="button"
+        onClick={() => void removeNote()}
+        disabled={busy}
+      >
+        {confirmDelete ? "Confirm delete note" : "Delete note"}
+      </button>
+    ) : null;
   const choiceError = useMemo(() => {
     if (!choiceSpec || !selectedType) {
       return null;
@@ -323,6 +399,47 @@ export function NoteEditor({
     }
     return null;
   }, [choiceSpec, fields, selectedType]);
+  // Close warns only when there is work the user would lose. A just-opened
+  // editor (or one whose values match the saved note) closes immediately.
+  const dirty = useMemo(() => {
+    if (mode === "edit" && selectedNote) {
+      if (typeKey !== selectedNote.note_type) {
+        return true;
+      }
+      if (deckId !== selectedNote.deck_id) {
+        return true;
+      }
+      if (!sameFields(fields, selectedNote.fields)) {
+        return true;
+      }
+      if (tagsText !== selectedNote.tags.join(", ")) {
+        return true;
+      }
+      if (priority !== (selectedNote.cards[0]?.priority ?? 3)) {
+        return true;
+      }
+      if ((retention ?? null) !== (selectedNote.retention_override ?? null)) {
+        return true;
+      }
+      return supportsOptions && !sameOptions(options, selectedNote.options);
+    }
+    return (
+      Object.values(fields).some((value) => value.trim() !== "") ||
+      tagsText.trim() !== "" ||
+      (supportsOptions && options.some((option) => option.text.trim() !== ""))
+    );
+  }, [
+    deckId,
+    fields,
+    mode,
+    options,
+    priority,
+    retention,
+    selectedNote,
+    supportsOptions,
+    tagsText,
+    typeKey,
+  ]);
   const focusedFieldDef = selectedType?.fields.find(
     (field) => field.name === focusedField,
   );
@@ -472,14 +589,30 @@ export function NoteEditor({
     const offDecks = events.on("decks.changed", refresh);
     const offSettings = events.on("settings.changed", refresh);
     const offEdit = events.on("note.edit", ({ noteId }) => loadNote(noteId));
+    const offAdd = events.on("note.add", ({ deckId: requested }) => {
+      if (instance?.type !== "notes") {
+        return;
+      }
+      beginNew(noteTypes, decks, undefined, requested ?? deckId);
+    });
     return () => {
       active = false;
       offLibrary();
       offDecks();
       offSettings();
       offEdit();
+      offAdd();
     };
-  }, [events, loadNote, refreshReferenceData]);
+  }, [
+    beginNew,
+    deckId,
+    decks,
+    events,
+    instance?.type,
+    loadNote,
+    noteTypes,
+    refreshReferenceData,
+  ]);
 
   useEffect(() => {
     if (!openMenu) {
@@ -672,6 +805,12 @@ export function NoteEditor({
       setError("Choose a deck before saving.");
       return;
     }
+    // Keep Save clickable even when the draft is invalid so the click can
+    // explain what is missing instead of silently doing nothing.
+    if (choiceError) {
+      setError(choiceError);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -707,6 +846,7 @@ export function NoteEditor({
         const typeChanged = typeKey !== selectedNote.note_type;
         const updated = await client.updateNote(selectedNote.note_id, {
           ...(typeChanged ? { note_type: typeKey } : {}),
+          ...(deckId !== selectedNote.deck_id ? { deck_id: deckId } : {}),
           fields,
           ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
@@ -731,6 +871,29 @@ export function NoteEditor({
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeEditor() {
+    setConfirmClose(false);
+    if (onClose) {
+      onClose();
+      return;
+    }
+    if (embedded) {
+      browserControls?.onHide();
+      return;
+    }
+    if (instance?.type === "notes") {
+      events.emit("pane.closeRequested", { panelId: instance.id });
+    }
+  }
+
+  function requestClose() {
+    if (dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    closeEditor();
   }
 
   async function removeNote() {
@@ -1124,7 +1287,20 @@ export function NoteEditor({
   }
 
   function clearField(name: string) {
-    setFields((current) => ({ ...current, [name]: "" }));
+    const slot = choiceSpec ? choiceSpec.fields.indexOf(name) : -1;
+    const letter = slot >= 0 ? choiceLetterAt(slot) : null;
+    setFields((current) => {
+      const next = { ...current, [name]: "" };
+      // Clearing a choice also unmarks it as correct.
+      if (choiceSpec && letter) {
+        next[choiceSpec.correctField] = choiceLetters(
+          next[choiceSpec.correctField] ?? "",
+        )
+          .filter((entry) => entry !== letter)
+          .join(",");
+      }
+      return next;
+    });
     requestAnimationFrame(() => {
       const element = fieldRefs.current[name];
       if (element) {
@@ -1408,7 +1584,7 @@ export function NoteEditor({
               onChange={(event) => {
                 setPreviewIndex(Number(event.target.value));
                 setPreviewRevealed(false);
-                setPreviewSelected(null);
+                setPreviewSelected([]);
               }}
               disabled={cards.length === 0}
             >
@@ -1464,33 +1640,6 @@ export function NoteEditor({
 
         <div className={styles.topActions}>
           <span className={styles.topDivider} aria-hidden="true" />
-          {hidePaneToggle ? null : (
-          <button
-            className={styles.ghost}
-            type="button"
-            aria-label="Toggle preview pane"
-            title={paneMode === "split" ? "Hide preview pane" : "Show preview pane"}
-            data-pane-mode={paneMode}
-            onClick={togglePaneMode}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-              <rect
-                x="1.5"
-                y="2.5"
-                width="13"
-                height="11"
-                rx="1.5"
-                fill="none"
-                stroke="currentColor"
-              />
-              {paneMode === "editor" ? (
-                <rect x="2.5" y="3.5" width="11" height="9" fill="currentColor" opacity="0.35" />
-              ) : (
-                <line x1="6.5" y1="2.5" x2="6.5" y2="13.5" stroke="currentColor" />
-              )}
-            </svg>
-          </button>
-          )}
           {browserControls ? (
             <>
               <button
@@ -1557,8 +1706,62 @@ export function NoteEditor({
               >
                 Hide
               </button>
+              {deleteNoteButton}
             </>
-          ) : null}
+          ) : (
+            <>
+              {deleteNoteButton}
+              {hidePaneToggle ? null : (
+                <button
+                  className={styles.ghost}
+                  type="button"
+                  aria-label="Toggle preview pane"
+                  title={
+                    paneMode === "split"
+                      ? "Hide preview pane"
+                      : "Show preview pane"
+                  }
+                  data-pane-mode={paneMode}
+                  onClick={togglePaneMode}
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="2.5"
+                      width="13"
+                      height="11"
+                      rx="1.5"
+                      fill="none"
+                      stroke="currentColor"
+                    />
+                    {paneMode === "editor" ? (
+                      <rect
+                        x="2.5"
+                        y="3.5"
+                        width="11"
+                        height="9"
+                        fill="currentColor"
+                        opacity="0.35"
+                      />
+                    ) : (
+                      <line
+                        x1="6.5"
+                        y1="2.5"
+                        x2="6.5"
+                        y2="13.5"
+                        stroke="currentColor"
+                      />
+                    )}
+                  </svg>
+                </button>
+              )}
+            </>
+          )}
         </div>
       </header>
 
@@ -1591,25 +1794,17 @@ export function NoteEditor({
                 >
                   <div className={styles.previewBlockHeader}>
                     <h3 className={styles.previewBlockTitle}>Front of the Card</h3>
-                    {preview.question ? null : (
+                    {preview.front.length ? null : (
                       <span className={styles.previewEmptyFlag}>Empty</span>
                     )}
                   </div>
-                  {preview.question ? (
-                    <p className={styles.previewQuestion}>{preview.question}</p>
-                  ) : null}
-                  {preview.options.length ? (
-                    <ul className={styles.previewOptions}>
-                      {preview.options.map((option, index) => (
-                        <li
-                          key={`${option}-${index}`}
-                          className={styles.previewOption}
-                        >
-                          {option}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  <div className={styles.previewQuestion}>
+                    <TemplateSegments
+                      segments={preview.front}
+                      choices={previewFrontChoices}
+                      mode="static"
+                    />
+                  </div>
                 </section>
                 <div
                   className={styles.previewSplitHandle}
@@ -1635,18 +1830,18 @@ export function NoteEditor({
                 <section className={styles.previewBackBlock}>
                   <div className={styles.previewBlockHeader}>
                     <h3 className={styles.previewBlockTitle}>Back of the Card</h3>
-                    {preview.answer ? null : (
+                    {preview.back.length ? null : (
                       <span className={styles.previewEmptyFlag}>Empty</span>
                     )}
                   </div>
-                  {preview.answer ? (
-                    <p className={styles.previewAnswerText}>{preview.answer}</p>
-                  ) : null}
-                  {preview.options.length ? (
-                    <p className={styles.previewCorrect}>
-                      Correct: {preview.correct.join(" / ") || "—"}
-                    </p>
-                  ) : null}
+                  <div className={styles.previewAnswerText}>
+                    <TemplateSegments
+                      segments={preview.back}
+                      choices={preview.choices}
+                      mode="static"
+                      correctAnswers={preview.correctAnswersText}
+                    />
+                  </div>
                 </section>
               </div>
             </article>
@@ -1941,13 +2136,22 @@ export function NoteEditor({
             {(selectedType?.fields ?? [])
               .filter(
                 (field) =>
-                  !(
-                    choiceSpec !== null &&
-                    (choiceSpec.fields.includes(field.name) ||
-                      field.name === choiceSpec.correctField)
-                  ),
+                  !(choiceSpec !== null && field.name === choiceSpec.correctField),
               )
-              .map((field) => (
+              .map((field) => {
+                // Choice slots render exactly like any other field; the only
+                // extra control is the correct-answer radio in the header.
+                const slot = choiceSpec
+                  ? choiceSpec.fields.indexOf(field.name)
+                  : -1;
+                const isChoice = slot >= 0;
+                const letter = isChoice ? choiceLetterAt(slot) : null;
+                const multi = Boolean(selectedType?.allows_multiple_correct);
+                const marked =
+                  letter !== null && correctLettersOfCurrent().includes(letter);
+                const choiceEmpty =
+                  isChoice && !(fields[field.name] ?? "").trim();
+                return (
               <div className={styles.fieldBlock} key={field.name}>
                 <div className={styles.fieldHeader}>
                   <button
@@ -1968,6 +2172,40 @@ export function NoteEditor({
                     </span>
                   </button>
                   <div className={styles.fieldHeaderActions}>
+                    <input
+                      className={styles.fieldCorrectRadio}
+                      type="radio"
+                      aria-label={
+                        isChoice
+                          ? `Mark choice ${String.fromCharCode(65 + slot)} correct`
+                          : `Mark ${field.name} correct`
+                      }
+                      title={
+                        isChoice
+                          ? "Mark this choice as correct"
+                          : "Only Multiple Choice choice fields can be marked correct."
+                      }
+                      name={
+                        isChoice
+                          ? multi
+                            ? `mc-correct-${formId}-${slot}`
+                            : `mc-correct-${formId}`
+                          : undefined
+                      }
+                      checked={marked}
+                      disabled={!isChoice || choiceEmpty}
+                      onChange={() => {
+                        if (isChoice && letter) {
+                          selectCorrectLetter(letter);
+                        }
+                      }}
+                      onClick={(event) => {
+                        if (multi && isChoice && letter) {
+                          event.preventDefault();
+                          selectCorrectLetter(letter);
+                        }
+                      }}
+                    />
                     <span className={styles.fieldCount}>
                       {(fields[field.name] ?? "").length}
                     </span>
@@ -2013,80 +2251,30 @@ export function NoteEditor({
                     }
                     onFocus={() => setFocusedField(field.name)}
                     onChange={(event) => {
-                      setFields((current) => ({
-                        ...current,
-                        [field.name]: event.target.value,
-                      }));
+                      const value = event.target.value;
+                      setFields((current) => {
+                        const next = { ...current, [field.name]: value };
+                        // Clearing a choice also unmarks it as correct.
+                        if (choiceSpec && letter && !value.trim()) {
+                          const remaining = choiceLetters(
+                            next[choiceSpec.correctField] ?? "",
+                          ).filter((entry) => entry !== letter);
+                          next[choiceSpec.correctField] = remaining.join(",");
+                        }
+                        return next;
+                      });
                       resizeTextarea(event.currentTarget);
                     }}
                   />
                 ) : null}
               </div>
-            ))}
+                );
+              })}
             {choiceSpec ? (
-              <fieldset className={styles.options}>
-                <legend>Choices</legend>
-                {choiceSpec.fields.map((name, slot) => {
-                  const letter = choiceLetterAt(slot);
-                  const correct = correctLettersOfCurrent().includes(letter);
-                  const empty = !(fields[name] ?? "").trim();
-                  const multi = Boolean(selectedType?.allows_multiple_correct);
-                  return (
-                    <div className={styles.optionRow} key={name}>
-                      <span className={styles.choiceLetter}>
-                        {String.fromCharCode(65 + slot)}.
-                      </span>
-                      <input
-                        aria-label={`Choice ${String.fromCharCode(65 + slot)}`}
-                        value={fields[name] ?? ""}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setFields((current) => {
-                            const next = { ...current, [name]: value };
-                            if (!value.trim()) {
-                              const remaining = choiceLetters(
-                                next[choiceSpec.correctField] ?? "",
-                              ).filter((value) => value !== letter);
-                              next[choiceSpec.correctField] =
-                                remaining.join(",");
-                            }
-                            return next;
-                          });
-                        }}
-                      />
-                      <label className={styles.checkbox}>
-                        <input
-                          type="radio"
-                          aria-label={`Mark choice ${String.fromCharCode(65 + slot)} correct`}
-                          name={
-                            multi
-                              ? `mc-correct-${formId}-${slot}`
-                              : `mc-correct-${formId}`
-                          }
-                          checked={correct}
-                          disabled={empty}
-                          onChange={() => {
-                            if (!multi) {
-                              selectCorrectLetter(letter);
-                            }
-                          }}
-                          onClick={(event) => {
-                            if (multi) {
-                              event.preventDefault();
-                              selectCorrectLetter(letter);
-                            }
-                          }}
-                        />
-                        Correct
-                      </label>
-                    </div>
-                  );
-                })}
-                <p className={styles.hint}>
-                  Choices 1 and 2 are required; 3–8 are optional. Mark the
-                  correct answer with the radio button.
-                </p>
-              </fieldset>
+              <p className={styles.hint}>
+                Choices 1 and 2 are required; 3–8 are optional. Mark the
+                correct answer with the radio button beside the field name.
+              </p>
             ) : null}
             {supportsOptions ? (
               <fieldset className={styles.options}>
@@ -2157,7 +2345,7 @@ export function NoteEditor({
               aria-haspopup="dialog"
               onClick={() => {
                 setPreviewRevealed(false);
-                setPreviewSelected(null);
+                setPreviewSelected([]);
                 setPreviewOpen(true);
               }}
             >
@@ -2287,30 +2475,62 @@ export function NoteEditor({
                 className={styles.primary}
                 type="submit"
                 form={formId}
-                disabled={busy || !deckId || Boolean(choiceError)}
+                disabled={busy}
               >
                 {busy ? "Saving…" : "Save"}
               </button>
               <button
                 className={styles.ghost}
                 type="button"
-                onClick={() => beginNew(noteTypes, decks, typeKey, deckId)}
+                onClick={requestClose}
               >
-                Cancel
+                Close
               </button>
-              {mode === "edit" ? (
-                <button
-                  className={styles.danger}
-                  type="button"
-                  onClick={() => void removeNote()}
-                  disabled={busy}
-                >
-                  {confirmDelete ? "Confirm delete note" : "Delete note"}
-                </button>
-              ) : null}
             </div>
         </div>
       </div>
+
+      {confirmClose ? (
+        <div
+          className={styles.dialogBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setConfirmClose(false);
+            }
+          }}
+        >
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Close without saving"
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Close without saving?</h2>
+            </header>
+            <p className={styles.hint}>
+              This note has unsaved changes. Closing the editor discards them.
+            </p>
+            <footer className={styles.dialogActions}>
+              <span className={styles.dialogSpacer} />
+              <button
+                className={styles.danger}
+                type="button"
+                onClick={closeEditor}
+              >
+                Discard and close
+              </button>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => setConfirmClose(false)}
+              >
+                Keep editing
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
 
       {newDeckOpen ? (
         <div
@@ -2496,7 +2716,7 @@ export function NoteEditor({
                       // Each card starts unrevealed: revealing one card must
                       // not carry the answer onto the next.
                       setPreviewRevealed(false);
-                      setPreviewSelected(null);
+                      setPreviewSelected([]);
                     }}
                   >
                     {isClozeType ? card.label : `Card ${index + 1}`}
@@ -2506,77 +2726,100 @@ export function NoteEditor({
             ) : null}
             <div className={styles.previewWindowBody}>
               <article className={styles.previewReviewCard}>
-                <p className={styles.previewReviewQuestion}>
-                  {preview.question || (
-                    <span className={styles.placeholder}>Empty front</span>
-                  )}
-                </p>
-
-                {supportsOptions && preview.options.length ? (
-                  <ul className={styles.previewReviewOptions}>
-                    {preview.options.map((option, index) => {
-                      const correct = preview.correct.includes(option);
-                      const selected = previewSelected === index;
-                      const className = !previewRevealed
-                        ? styles.previewReviewOption
-                        : correct
-                          ? styles.previewReviewOptionCorrect
-                          : selected
-                            ? styles.previewReviewOptionWrong
-                            : styles.previewReviewOptionMuted;
-                      return (
-                        <li key={`${option}-${index}`}>
-                          <button
-                            className={className}
-                            type="button"
-                            disabled={previewRevealed}
-                            onClick={() => {
-                              setPreviewSelected(index);
-                              setPreviewRevealed(true);
-                            }}
-                          >
-                            {option}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-
-                {previewRevealed ? (
-                  <p className={styles.previewReviewAnswer}>
-                    {preview.answer || (
-                      <span className={styles.placeholder}>Empty back</span>
-                    )}
+                <div className={styles.previewReviewBody}>
+                  <p className={styles.previewReviewKicker}>
+                    {selectedType.name}
+                    {previewTemplateName ? ` · ${previewTemplateName}` : ""}
                   </p>
-                ) : supportsOptions ? null : (
-                  <button
-                    className={styles.previewReviewPrimary}
-                    type="button"
-                    onClick={() => setPreviewRevealed(true)}
-                  >
-                    Show answer
-                  </button>
-                )}
+                  {!previewRevealed ||
+                  selectedType?.kind !== "multiple_choice" ? (
+                    <div className={styles.previewReviewQuestion}>
+                      {preview.front.length ? (
+                        <TemplateSegments
+                          segments={preview.front}
+                          choices={previewFrontChoices}
+                          mode="select"
+                          selection={
+                            selectedType?.allows_multiple_correct
+                              ? "multiple"
+                              : "single"
+                          }
+                          selectedKeys={previewSelected}
+                          onSelectionChange={setPreviewSelected}
+                          disabled={previewRevealed}
+                        />
+                      ) : (
+                        <span className={styles.placeholder}>
+                          Empty front
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
 
-                {previewRevealed ? (
-                  <div className={styles.previewReviewRatings}>
-                    {(["Again", "Hard", "Good", "Easy"] as const).map((label) => (
+                  {previewRevealed ? (
+                    <div className={styles.previewReviewAnswer}>
+                      {preview.back.length ? (
+                        <TemplateSegments
+                          segments={preview.back}
+                          choices={preview.choices}
+                          mode="result"
+                          selectedKeys={previewSelected}
+                          correctAnswers={preview.correctAnswersText}
+                        />
+                      ) : (
+                        <span className={styles.placeholder}>Empty back</span>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* The footer mirrors the review card: Show answer is pinned to
+                    the card's bottom edge, centered, and the ratings replace it
+                    once the answer is showing. */}
+                <div className={styles.previewReviewFooter}>
+                  {previewRevealed ? (
+                    <>
+                      <div className={styles.previewReviewRatings}>
+                        {(["Again", "Hard", "Good", "Easy"] as const).map(
+                          (label) => (
+                            <button
+                              key={label}
+                              className={styles.previewReviewRating}
+                              type="button"
+                              title="Preview only — nothing is recorded"
+                              onClick={() => {
+                                setPreviewRevealed(false);
+                                setPreviewSelected([]);
+                              }}
+                            >
+                              <span>{label}</span>
+                            </button>
+                          ),
+                        )}
+                      </div>
+                      <span className={styles.previewFooterMenu}>
+                        <PreviewMenuButton />
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className={styles.previewFooterSpacer}
+                        aria-hidden="true"
+                      />
                       <button
-                        key={label}
-                        className={styles.previewReviewRating}
+                        className={styles.previewReviewPrimary}
                         type="button"
-                        title="Preview only — nothing is recorded"
-                        onClick={() => {
-                          setPreviewRevealed(false);
-                          setPreviewSelected(null);
-                        }}
+                        onClick={() => setPreviewRevealed(true)}
                       >
-                        <span>{label}</span>
+                        Show answer
                       </button>
-                    ))}
-                  </div>
-                ) : null}
+                      <span className={styles.previewFooterMenuWide}>
+                        <PreviewMenuButton />
+                      </span>
+                    </>
+                  )}
+                </div>
               </article>
             </div>
             <footer className={styles.dialogActions}>

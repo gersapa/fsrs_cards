@@ -286,7 +286,6 @@ def test_weighted_ahead_fills_the_target_remainder(
             scope=SessionScope(deck_ids=(deck_a.id, deck_b.id)),
             settings=DETERMINISTIC,
             seed=4,
-            mode="weighted",
             target_count=4,
             weights={deck_a.id: 500, deck_b.id: 500},
             allow_ahead=True,
@@ -314,11 +313,10 @@ def test_filtered_session_includes_all_states_but_no_new_by_default(
     state = sessions.start_session(
         user,  # type: ignore[arg-type]
         StartSessionCommand(
-            scope=SessionScope(deck_ids=(deck.id,)),
+            scope=SessionScope(deck_ids=(deck.id,), include_new=False),
             settings=DETERMINISTIC,
             seed=5,
-            mode="filtered",
-            include_new=False,
+            filtered=True,
         ),
     )
     selected = {item.card.id for item in state.items}
@@ -330,7 +328,7 @@ def test_filtered_session_includes_all_states_but_no_new_by_default(
     assert all(item.item.source_kind == "filtered" for item in state.items)
 
 
-def test_filtered_include_new_bypasses_limits_and_abandons_current(
+def test_filtered_include_new_bypasses_limits_and_pauses_current(
     context: AppContext,
     content: ContentService,
     user: object,
@@ -367,11 +365,10 @@ def test_filtered_include_new_bypasses_limits_and_abandons_current(
     filtered = sessions.start_session(
         user,  # type: ignore[arg-type]
         StartSessionCommand(
-            scope=SessionScope(deck_ids=(deck.id,)),
+            scope=SessionScope(deck_ids=(deck.id,), include_new=True),
             settings=DETERMINISTIC,
             seed=5,
-            mode="filtered",
-            include_new=True,
+            filtered=True,
         ),
     )
     selected = {item.card.id for item in filtered.items}
@@ -383,7 +380,7 @@ def test_filtered_include_new_bypasses_limits_and_abandons_current(
         for session in sessions.list_sessions(user, limit=10)  # type: ignore[arg-type]
         if session.id == normal.session.id
     )
-    assert previous.status == "abandoned"
+    assert previous.status == "paused"
 
     new_item = _find_item(filtered, new)
     result = reviews.submit(

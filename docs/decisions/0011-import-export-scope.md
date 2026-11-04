@@ -2,7 +2,10 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-31
-- **Amended:** 2026-11-03 � the Multiple Choice CSV convention is defined by ADR 0048.
+- **Amended:** 2026-11-03 — the Multiple Choice CSV convention is defined by ADR 0048.
+- **Amended:** 2026-11-03 — import formats, positional mapping, and note identity are defined by ADR 0052.
+- **Amended:** 2026-11-03 — note GUIDs, master revisions, and canonical content hashes follow ADR 0053; the note identity foundation is schema 21.
+- **Amended:** 2026-11-03 — export writes Library JSON v2 and a one-row-per-note positional CSV (ADR 0054).
 
 ## Context
 

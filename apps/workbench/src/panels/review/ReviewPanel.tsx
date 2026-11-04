@@ -12,17 +12,24 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { TemplateSegments } from "../../noteTypes/TemplateSegments";
+import {
+  formatCorrectAnswers,
+  type ChoiceRow,
+} from "../../noteTypes/cardSegments";
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
   getReviewScope,
   type ReviewScope,
 } from "../../shell/reviewScope";
+import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { typedAnswerMatches } from "./typedAnswer";
 import {
   currentSessionItem,
+  describeSessionCounts,
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
@@ -132,6 +139,11 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
   const [cardSuspended, setCardSuspended] = useState(false);
   const [note, setNote] = useState<NoteOut | null>(null);
+  // The activity bar's Add action prefills the editor with this card's deck.
+  useEffect(() => {
+    setReviewCardDeck(note?.deck_id ?? null);
+    return () => setReviewCardDeck(null);
+  }, [note]);
   const [priority, setPriority] = useState(3);
   const [priorityLabels, setPriorityLabels] = useState<PriorityLabelOut[]>([
     { priority: 1, label: "Very low" },
@@ -228,7 +240,46 @@ export function ReviewPanel({ instance }: PanelProps) {
   const cardId = item?.cardId ?? null;
   const noteId = item?.content.note_id ?? null;
   const isMultipleChoice = item?.content.kind === "multiple_choice";
+  const frontSegments = item?.content.front_segments ?? [];
+  const answerSegments = item?.content.answer_segments ?? [];
+  const mcFreeRecall =
+    Boolean(isMultipleChoice) &&
+    !frontSegments.some((segment) => segment.kind === "choices");
   const multiSelect = isMultipleChoice && (item?.content.allows_multiple_correct ?? false);
+  const orderedOptions = useMemo(() => {
+    if (!presentation) {
+      return [];
+    }
+    return [...presentation.options].sort(
+      (left, right) => left.display_position - right.display_position,
+    );
+  }, [presentation]);
+  const choiceRows = useMemo<ChoiceRow[]>(
+    () =>
+      orderedOptions.map((option, index) => ({
+        key: option.option_id,
+        text: option.text,
+        letter: `${String.fromCharCode(97 + index)})`,
+        isCorrect:
+          presentation?.answered_at !== null &&
+          presentation?.answered_at !== undefined
+            ? option.is_correct
+            : null,
+        selected:
+          option.selected || selectedOptionIds.includes(option.option_id),
+      })),
+    [orderedOptions, presentation?.answered_at, selectedOptionIds],
+  );
+  const correctAnswersText = useMemo(() => {
+    if (!presentation || presentation.answered_at === null) {
+      return "";
+    }
+    return formatCorrectAnswers(
+      orderedOptions.flatMap((option, index) =>
+        option.is_correct ? [String.fromCharCode(97 + index)] : [],
+      ),
+    );
+  }, [orderedOptions, presentation]);
   const typedAnswer =
     !isMultipleChoice && item?.content.answer_mode === "typed";
   const typedCorrect = typedAnswer
@@ -287,7 +338,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setReminder(null);
     }
     let mounted = true;
-    if (isMultipleChoice && cardId) {
+    if (isMultipleChoice && !mcFreeRecall && cardId) {
       let served = servedPresentationRef.current;
       if (served?.key !== displayKey) {
         served = {
@@ -386,7 +437,15 @@ export function ReviewPanel({ instance }: PanelProps) {
     return () => {
       mounted = false;
     };
-  }, [cardId, client, displayKey, isMultipleChoice, noteId, sessionId]);
+  }, [
+    cardId,
+    client,
+    displayKey,
+    isMultipleChoice,
+    mcFreeRecall,
+    noteId,
+    sessionId,
+  ]);
 
   useEffect(() => {
     if (!item) {
@@ -501,6 +560,13 @@ export function ReviewPanel({ instance }: PanelProps) {
       return;
     }
     const handle = window.setTimeout(() => {
+      if (isMultipleChoice && !mcFreeRecall) {
+        // Never reveal a recognition card without an answer submission.
+        if (presetOptions.auto_advance_question_action === "show_reminder") {
+          setReminder("Reminder: choose an answer when you are ready.");
+        }
+        return;
+      }
       if (presetOptions.auto_advance_question_action === "show_reminder") {
         setReminder("Reminder: reveal the answer when you are ready.");
       } else {
@@ -508,12 +574,12 @@ export function ReviewPanel({ instance }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [item, presetOptions, revealed]);
+  }, [isMultipleChoice, item, mcFreeRecall, presetOptions, revealed]);
 
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
   useEffect(() => {
-    if (!item || revealed || isMultipleChoice) {
+    if (!item || revealed) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -532,11 +598,23 @@ export function ReviewPanel({ instance }: PanelProps) {
         return;
       }
       event.preventDefault();
+      if (isMultipleChoice && !mcFreeRecall) {
+        if (selectedOptionIds.length > 0) {
+          void answerWith(selectedOptionIds);
+        }
+        return;
+      }
       setRevealed(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [item, revealed, isMultipleChoice]);
+  }, [
+    isMultipleChoice,
+    item,
+    mcFreeRecall,
+    revealed,
+    selectedOptionIds,
+  ]);
 
   async function answerWith(optionIds: string[]) {
     if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {
@@ -556,18 +634,6 @@ export function ReviewPanel({ instance }: PanelProps) {
     } finally {
       setBusy(false);
     }
-  }
-
-  function chooseOption(optionId: string) {
-    void answerWith([optionId]);
-  }
-
-  function toggleOption(optionId: string) {
-    setSelectedOptionIds((current) =>
-      current.includes(optionId)
-        ? current.filter((id) => id !== optionId)
-        : [...current, optionId],
-    );
   }
 
   function submitSelection() {
@@ -746,10 +812,15 @@ export function ReviewPanel({ instance }: PanelProps) {
     setBusy(true);
     try {
       const next = await client.resumeSession(pausedId);
-      setState(next);
-      setStream(null);
-      setPaused([]);
-      events.emit("session.started", { sessionId: pausedId });
+      if (next.session.status === "active") {
+        setState(next);
+        setStream(null);
+        setPaused([]);
+        events.emit("session.started", { sessionId: pausedId });
+      } else {
+        // Reconciliation emptied the set, so it completed instead of resuming.
+        await load();
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not resume the session.");
     } finally {
@@ -1146,19 +1217,22 @@ export function ReviewPanel({ instance }: PanelProps) {
     );
   }
 
-  const total = state
-    ? state.counts.planned + state.counts.reviewed + state.counts.skipped
-    : 0;
-  const done = state ? state.counts.reviewed + state.counts.skipped : 0;
+  // Progress is reported as what is still pending, not as the in-session
+  // review count: a member may have been satisfied outside the set.
   const headerCounts =
     mode === "session" && state
-      ? `${done} / ${total} done · ${state.counts.remaining} remaining`
+      ? describeSessionCounts(state.counts)
       : stream
         ? describeStreamCounts(stream.counts)
         : "";
 
   return (
-    <section className={styles.panel} data-testid="review-panel" aria-label={instance.title}>
+    <section
+      className={styles.panel}
+      data-testid="review-panel"
+      data-card-deck={note?.deck_id ?? undefined}
+      aria-label={instance.title}
+    >
       <header className={styles.header}>
         <div>
           <h1>Review</h1>
@@ -1217,11 +1291,32 @@ export function ReviewPanel({ instance }: PanelProps) {
           {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
           {cardSuspended ? " · suspended" : ""}
         </p>
-        <p className={styles.question}>
-          {isMultipleChoice
-            ? presentation?.question ?? item.content.question
-            : item.content.question}
-        </p>
+        {isMultipleChoice ? (
+          revealed ? (
+            <TemplateSegments
+              segments={answerSegments}
+              choices={choiceRows}
+              mode="result"
+              selectedKeys={selectedOptionIds}
+              correctAnswers={correctAnswersText}
+              className={styles.templateBack}
+            />
+          ) : (
+            <TemplateSegments
+              segments={frontSegments}
+              choices={choiceRows}
+              mode="select"
+              selection={multiSelect ? "multiple" : "single"}
+              selectedKeys={selectedOptionIds}
+              onSelectionChange={setSelectedOptionIds}
+              disabled={busy}
+              pending={!mcFreeRecall && presentation === null}
+              className={styles.question}
+            />
+          )
+        ) : (
+          <p className={styles.question}>{item.content.question}</p>
+        )}
 
         {typedAnswer && !revealed ? (
           <input
@@ -1239,60 +1334,16 @@ export function ReviewPanel({ instance }: PanelProps) {
           />
         ) : null}
 
-        {isMultipleChoice ? (
-          presentation ? (
-            <ul className={styles.options}>
-              {presentation.options.map((option, index) => {
-                const answered = presentation.answered_at !== null;
-                const selected = answered
-                  ? option.selected ||
-                    (presentation.selected_option_ids ?? []).includes(
-                      option.option_id,
-                    )
-                  : selectedOptionIds.includes(option.option_id);
-                const className = !answered
-                  ? selected
-                    ? styles.optionSelected
-                    : styles.option
-                  : option.is_correct
-                    ? styles.optionCorrect
-                    : selected
-                      ? styles.optionWrong
-                      : styles.optionMuted;
-                return (
-                  <li key={option.option_id}>
-                    <button
-                      className={className}
-                      type="button"
-                      disabled={answered || busy}
-                      onClick={() =>
-                        multiSelect
-                          ? toggleOption(option.option_id)
-                          : chooseOption(option.option_id)
-                      }
-                    >
-                      <span className={styles.optionLetter}>
-                        {String.fromCharCode(97 + index)}.
-                      </span>{" "}
-                      {option.text}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className={styles.muted}>Shuffling options…</p>
-          )
-        ) : null}
-
         {revealed ? (
-          <p className={styles.answer}>
-            {isMultipleChoice
-              ? presentation?.is_correct
-                ? "Correct"
-                : "Incorrect"
-              : item.content.answer}
-          </p>
+          isMultipleChoice ? (
+            mcFreeRecall ? null : (
+              <p className={styles.answer}>
+                {presentation?.is_correct ? "Correct" : "Incorrect"}
+              </p>
+            )
+          ) : (
+            <p className={styles.answer}>{item.content.answer}</p>
+          )
         ) : null}
         {revealed && typedAnswer ? (
           <p className={styles.typedResult}>
@@ -1325,24 +1376,22 @@ export function ReviewPanel({ instance }: PanelProps) {
               );
             })}
           </div>
-        ) : isMultipleChoice ? (
-          multiSelect ? (
-            <>
-              <span className={styles.footerSpacer} aria-hidden="true" />
-              <button
-                className={`${styles.primary} ${styles.showAnswer}`}
-                type="button"
-                disabled={busy || selectedOptionIds.length === 0}
-                onClick={submitSelection}
-              >
-                Submit answer
-              </button>
-            </>
-          ) : (
-            <p className={styles.muted}>
-              Choose an option, then rate the card.
-            </p>
-          )
+        ) : isMultipleChoice && !mcFreeRecall ? (
+          <>
+            <span className={styles.footerSpacer} aria-hidden="true" />
+            <button
+              className={`${styles.primary} ${styles.showAnswer}`}
+              type="button"
+              disabled={
+                busy ||
+                selectedOptionIds.length === 0 ||
+                presentation === null
+              }
+              onClick={submitSelection}
+            >
+              Show answer
+            </button>
+          </>
         ) : (
           <>
             <span className={styles.footerSpacer} aria-hidden="true" />
@@ -1429,6 +1478,14 @@ export function ReviewPanel({ instance }: PanelProps) {
           }}
           onToggleNoteSuspended={() => void toggleSuspendNote()}
           onCreateCopy={() => void createCopy()}
+          onDeckOptions={
+            note
+              ? () =>
+                  events.emit("deck.optionsRequested", {
+                    deckId: note.deck_id,
+                  })
+              : null
+          }
           onPriority={(value) => void setCardPriorityValue(value)}
           onRetention={(value) => void setCardRetentionValue(value)}
           onDeleteNote={() => {

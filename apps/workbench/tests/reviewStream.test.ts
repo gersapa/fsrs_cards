@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   currentSessionItem,
+  describeSessionCounts,
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
@@ -120,5 +121,24 @@ describe("review stream view models", () => {
     expect(
       describeStreamCounts({ learning: 2, review: 8, new: 1, total: 11 }),
     ).toBe("11 due · 2 learning · 8 review · 1 new");
+  });
+
+  it("describes session progress by what remains", () => {
+    expect(
+      describeSessionCounts({
+        planned: 2,
+        reviewed: 1,
+        skipped: 3,
+        remaining: 2,
+      }),
+    ).toBe("2 remaining · 1 reviewed · 3 dropped");
+    expect(
+      describeSessionCounts({
+        planned: 0,
+        reviewed: 4,
+        skipped: 0,
+        remaining: 0,
+      }),
+    ).toBe("0 remaining · 4 reviewed");
   });
 });

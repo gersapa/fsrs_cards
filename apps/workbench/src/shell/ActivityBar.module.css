@@ -37,6 +37,14 @@
   outline-offset: -2px;
 }
 
+.addButton {
+  color: var(--text-primary);
+}
+
+.addButton:hover {
+  color: var(--accent);
+}
+
 .bottom {
   margin-top: auto;
 }

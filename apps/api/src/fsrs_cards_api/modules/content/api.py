@@ -157,6 +157,9 @@ def _note_out(view: NoteView) -> NoteOut:
     common_retention = next(iter(overrides)) if len(overrides) == 1 else None
     return NoteOut(
         note_id=view.note.id,
+        guid=view.note.guid,
+        content_hash=view.note.content_hash,
+        revision=view.note.revision,
         note_type=view.note.note_type_key,
         deck_id=view.note.deck_id,
         fields=dict(view.note.fields),

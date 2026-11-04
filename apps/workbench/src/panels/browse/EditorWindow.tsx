@@ -153,7 +153,11 @@ export function EditorWindow({
           </button>
         </header>
         <div className={styles.windowBody}>
-          <BrowserEditCard noteId={noteId} previewPosition="side" />
+          <BrowserEditCard
+            noteId={noteId}
+            previewPosition="side"
+            onClose={onClose}
+          />
         </div>
         <div
           className={styles.windowResize}

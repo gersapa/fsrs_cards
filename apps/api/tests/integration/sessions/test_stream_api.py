@@ -175,6 +175,25 @@ def test_sessionless_multiple_choice_presentation_and_review(
     assert note.status_code == 201, note.text
     card_id = note.json()["cards"][0]["card_id"]
 
+    stream = client.get("/v1/review/queue")
+    assert stream.status_code == 200, stream.text
+    item = next(
+        entry for entry in stream.json()["items"] if entry["card_id"] == card_id
+    )
+    content = item["content"]
+    assert [segment["kind"] for segment in content["front_segments"]] == [
+        "text",
+        "choices",
+    ]
+    assert [segment["kind"] for segment in content["answer_segments"]] == [
+        "text",
+        "choices",
+        "text",
+        "correct_answers",
+    ]
+    assert content["answer"] == ""
+    assert all(option["is_correct"] is None for option in content["options"])
+
     served = client.post(
         "/v1/presentations",
         json={"card_id": card_id, "session_id": None},

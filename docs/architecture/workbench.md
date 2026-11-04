@@ -47,7 +47,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Settings | study days, presets, daily limits, priority labels, randomization defaults | implemented |
-| Import / Export | native JSON export/import, CSV/TSV export and mapped import, reports | implemented |
+| Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; Library JSON v2 and one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -137,25 +137,42 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - **Notes / Card Editor:** a create/edit window, not a library list. The top bar has
   Type, Deck, Retention, and Priority on uniformly sized controls; the left pane previews
   the generated card with a Front/Back toggle (card tabs only when several cards are
-  generated); the right pane holds the fields, the Multiple Choice A–H choice grid (radio-only
-  correct controls; one group for a single-answer type, independent toggles for a multi-answer
-  clone), tags, and actions. A three-row toolbar above the fields carries
+  generated); the right pane holds the fields — Multiple Choice choice slots included, each
+  rendered like any other field with the correct-answer radio at the start of its header
+  action strip (one group for a single-answer type, independent toggles for a multi-answer
+  clone, disabled on non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
   Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; plain-text
   insertions (lists, indent/outdent, rule, ™, Cloze) work and rich-text/media/math actions
   are shown disabled (ADR 0035). The preview stacks “Front of the Card” and “Back of the
   Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
   adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
-  instead of placeholder text. The top bar orders Note type, Card type (a compact card
+  instead of placeholder text. Each block scrolls inside its share when its text is
+  longer, so a long question cannot push the Back block out of the pane. For field-based
+  Multiple Choice the blocks render the template segments, so `{{choices}}` and
+  `{{correct_answers}}` appear where the template places them (ADR 0050); previews use
+  authored choice order and the Cards window offers the generated tokens in its insert menu
+  plus a factory-template restore. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.
-  The Preview button opens a window that reproduces the review card face (question,
-  options, Show answer, answer, and the four response buttons) with card tabs and Close.
-  Open…, New, Save, Cancel (and Delete note) are a right-aligned row
+  The Preview button opens a window that is an exact replica of the review card at
+  repetition time: the note-type · template kicker, the question, options, and the answer
+  with its green rule, plus the review's bottom bar — a label-sized centered **Show answer**
+  or the four ratings once revealed, with the inactive ⋯ actions button at the right.
+  Clicking Show answer, an option, or a rating behaves like the review face. Card tabs (for
+  multi-card types) and Close sit above and below the replica.
+  **Delete note** sits in the top bar immediately left of the pane-layout toggle (in the
+  embedded browser editor it follows Dock/Window/Hide) and still asks for confirmation.
+  Open…, New, Save, and Close are a right-aligned row
   pinned to the bottom of the editor, with a ⋯ menu and read-only
   `Retention: … · Priority: …` status text at its left in the blue focus color (the menu
   sets both values); Open… is a searchable window, Preview sits at the end of the tags
   row, and the old
-  Draft/Saved pill is gone. There is no deck filter. **Open…** is a
+  Draft/Saved pill is gone. **Close** warns when the draft differs from the saved note
+  (every field, tag, priority, retention, type, and choice), offering **Discard and close**
+  or **Keep editing**; a clean editor closes immediately. In the Notes panel, Close asks
+  the shell to remove the pane and return to the pane shown before it, restoring the
+  replaced pane when necessary. In the browser's embedded editor it hides the pane, and in
+  the floating card window it closes the window. There is no deck filter. **Open…** is a
   searchable picker. The Type control is a button that opens the floating, resizable
   **Choose Note Type** window (filter, list, Choose / Manage… / Cancel). Changing type keeps a
   per-type draft of the fields and correct marks, maps positionally, and applies on Save; a
@@ -210,37 +227,56 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 
 ## Session UI
 
-- **Start session:** choose scope (deck/subtree, tag, saved filter, selection), mode
-  (`normal`/`weighted`/`filtered`), category order, priority-first/due-first, randomization
-  mode/quota, and optional ahead. Show target/cap and coverage before starting.
+- **Start session (composable set, Slice 15, ADR 0045):** choose a scope
+  (deck/subtree, tag, saved group), a **filtered** universe (every matching card, due or
+  not; new cards only when explicitly included), an optional **target**, optional
+  **weighted** allocation (a saved profile or per-deck weights), an optional **ahead** axis,
+  category order, priority-first/due-first, and randomization. The panel shows a running
+  set and its remaining/reviewed/dropped counts. Starting a set pauses the running one,
+  never abandons it.
+- **Filtered + weighted:** weights resolve over the first-level deck branches present in
+  the filtered universe (the selected decks when the scope is deck-only; otherwise each
+  card's top-level ancestor). A branch with no eligible member receives no slots and the
+  coverage reports the unallocated remainder.
 - **Weighted review:** target count, per-deck weight rows (0–100, one decimal), saved
   profile selection or save, ordering/randomization settings, and the returned allocation
   (effective target, per-deck allocation/eligibility/shortfall, learning outside). The
   existing Review panel handles the queue.
-- **Start Session:** shares one filter grammar with dynamic groups and filtered sessions.
-  Choose normal or filtered mode; filtered sessions expose an include-new toggle. Normal
-  sessions can allow ahead reviews and optionally start with ahead cards (horizon/target).
-  Starting a session moves the central pane to Review.
 - **Review:** after the queue empties on an ahead-enabled session, show a warning and a
   horizon/target form that appends ahead cards. Ahead/filtered review results show up in
   statistics and session history by kind.
 - **Review:** multiple-choice cards are served through the presentation endpoint. Correct
   options are assigned random display positions first, the distractors fill the rest, and the
-  list is labeled `a.`, `b.`, `c.`, … in display order. Correctness stays hidden until the
-  answer. A single-answer card uses one radio group and submits immediately; a multi-answer
-  clone uses independent radio toggles plus **Submit answer**, and is correct only on an exact
-  set match. Typed-answer cards show a **Type the answer** input and compare after trimming,
+  list is labeled `a)`, `b)`, `c)`, … in display order. Selecting a choice only marks it
+  (radio for a single answer, checkboxes for a clone that accepts several); **Show answer**
+  submits the selected IDs and reveals the template back, with correct rows green,
+  selected-wrong rows red, the `{{correct_answers}}` letters, and the Correct/Incorrect
+  verdict. Correctness is an exact set match (ADRs 0046, 0050). Choice rows keep the
+  radio/checkbox, letter, and text on one line on the card background, inherit the card's
+  font size/family, and can be restyled through the template CSS (`ul`/`label`); long text
+  wraps under itself, and a paragraph gap separates the stem from the list. The Preview
+  window reveals the back without requiring a selection. A front template without
+  `{{choices}}` is a self-graded free-recall card: no presentation, Show answer reveals an
+  on-the-fly `Correct answer(s):` key in authored order, and rating records no correctness.
+  Typed-answer cards show a **Type the answer** input and compare after trimming,
   case-folding, and collapsing whitespace. Both reveal correctness before the manual rating.
-  Other note types keep the reveal-then-rate flow (ADRs 0046, 0049).
+  Other note types keep the reveal-then-rate flow (ADRs 0046, 0049, 0050).
 - **Review stream (Slice 13, ADR 0045):** with no active session the Review panel renders
   `GET /v1/review/queue` instead of requiring a Start action. The queue is recomputed on
   every load and after each rating, so stopping needs no End. The header shows the stream
   counts and a scope chip (`All decks` or the deck chosen by Study Now, with **Show all**);
-  paused sessions appear as **Resume** actions. An empty queue reads “Nothing is due today”
+  paused sets appear as **Resume** actions. An empty queue reads “Nothing is due today”
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
-  card refetch the queue. The Start Session launcher remains the explicit
-  filtered/weighted/ahead/scoped-block entry point.
+  card refetch the queue. The Start Session launcher remains the explicit set entry point.
+- **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
+  first (plus reviewed and dropped counts), never an in-session reviewed count as
+  completion. On open and resume the server reconciles planned items against current card
+  state: missing/soft-deleted, suspended, or buried members drop; an ahead or filtered
+  member drops when its card was reviewed after the set's snapshot; a due-driven member
+  drops when it is no longer due. A same-day learning repetition that is due again stays
+  pending. A set with nothing pending completes, and resuming such a set returns it
+  completed so the panel falls back to the stream.
 - **Review layout:** the panel fills its dock area; the card stretches to the remaining
   width and height, and its answer controls are pinned to the card's bottom edge: **Show
   answer** (sized to its label, centered) closes the front and the four rating buttons
@@ -320,8 +356,11 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Sunday-first week grid (levels scaled to the year's maximum) with daily average, days
   learned, and longest/current streaks. Clicking a deck sets the shared overview
   scope: the summary title becomes the deck path and the counts, done estimate, study
-  widget, heatmap, and Study Now all follow that deck's subtree. **← All Decks** returns to
-  the collection. Neither widget changes scheduling state.
+  widget, heatmap, and Study Now all follow that deck's subtree. **Add**, beside Study
+  Now, opens the Notes editor in the central workspace on a new note, preselecting the
+  scoped deck. **← All Decks** returns to
+  the collection and also clears the deck tree's row highlight, matching the Decks table
+  header button. Neither widget changes scheduling state.
 
 ## Events
 
@@ -330,8 +369,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `resource.focused` — a panel focused a resource.
 - `cards.changed` — card content changed; consumers invalidate caches.
 - `note.saved` / `note.deleted` — the Notes panel created, edited, or deleted a note.
-- `session.started` — Start Session or the Review panel created a session.
-- `session.ended` — a session ended, was abandoned, or completed.
+- `note.addRequested` — a panel (the Overview's **Add** button) asked for the Notes editor
+  on a new note; the shell focuses the existing Notes panel or opens one, preselecting the
+  requested deck.
+- `pane.closeRequested` — the Notes editor's **Close** action; the shell removes that pane
+  and returns to the pane shown before it, restoring it when opening another panel had
+  replaced it.
+- `session.started` — Start Session or the Review panel started or resumed a set.
+- `session.ended` — a set ended, was paused, completed, or was abandoned.
 - `review.submitted` — a rating was persisted; statistics and history refresh.
 - `review.scopeRequested` — Study Now asked the Review panel to show a deck-scoped stream;
   the shell stores the scope and focuses Review. `review.requested` resets the scope to all
@@ -342,7 +387,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `deck.selected` — a deck row was selected; the shell focuses or opens Notes. The editor
   does not filter by deck; Open… searches the whole library.
 - `overview.deckRequested` — a deck row was clicked; the shell sets the Overview
-  scope to that deck and focuses or opens the Overview panel.
+  scope to that deck and focuses or opens the Overview panel. A `null` deck id (the
+  **Decks** table-header button or the Overview's **← All Decks** shortcut) asks for the
+  whole-collection summary and clears the deck tree's row highlight.
 - `deck.optionsRequested` — a deck's cog Options action asked the shell to focus or open
   its Deck Options panel.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
@@ -399,6 +446,12 @@ land. Event payloads carry IDs; panels fetch through their services.
   while the sidebar is open closes it. Selecting an activity also focuses or opens its
   dockview panel by replacing the active pane; the close click only hides the sidebar,
   except that it brings the activity's pane back if that pane had been replaced. A
+  divider-separated circular **+** (**Add note**) sits below the activities and opens the
+  Notes editor with a deck prefilled from the active pane's context: the Decks Overview
+  supplies its selected deck (none for All Decks) and the Review pane supplies the deck of
+  the card it is showing (none while no card is up). Any other pane, or no pane, shows a
+  status-bar warning and does not open the editor. The context rules live in the shell;
+  Review publishes its current card's deck through `shell/reviewCardScope.ts`. A
   divider-separated Note Editor shortcut below the activities always focuses or opens the
   Notes pane without changing the activity, and carries the same accent left border while
   the Notes pane is the active one.
@@ -410,6 +463,9 @@ land. Event payloads carry IDs; panels fetch through their services.
 - Decks activity: the sidebar renders an Anki-style table (Decks | New | Learn | Due; no
   section heading, the `⋯` menu sits at the top right) over
   the deck hierarchy from `listDecks` plus per-deck own counts from `GET /v1/decks/counts`.
+  The **Decks** header is a button: it clears any selected row without changing the tree's
+  open/collapsed state and scopes the Overview to the whole collection (it looks active
+  while no deck is selected).
   Counts roll up through every descendant and are colored (New accent, Learn warning, Due
   success). Parent rows have a `+`/`−` disclosure button; leaves render a spacer. Deck
   labels are 120% size, first-level labels are bold, and indentation shows depth. The
@@ -470,8 +526,14 @@ land. Event payloads carry IDs; panels fetch through their services.
   width is persisted in the layout and restored on reload. The active activity icon is
   highlighted only while the sidebar is open.
 - Header controls: Commands is on the left; the right-side icon group has two disabled
-  placeholders (notifications/help), the primary-sidebar toggle, and the secondary-sidebar
-  toggle. Both toggles expose `aria-pressed`.
+  placeholders (notifications/help), **Previous pane** and **Next pane** arrows, the
+  primary-sidebar toggle, and the secondary-sidebar toggle. Both sidebar toggles expose
+  `aria-pressed`; the pane arrows disable at the ends of the navigation history.
+  The history holds up to 40 panel instances. Opening a panel still replaces the active
+  pane, but the replaced instance stays in the history, so Back/Forward can restore it
+  (in the closed pane's group, leaving other split groups alone); every focus change
+  appends an entry and drops the forward branch. The editor's Close uses the same history
+  to return to the previous pane.
 - Secondary sidebar: right-side assistant region, closed by default (default width 280px,
   clamped 200–600px). Drag its left separator or focus it and use Arrow/Home/End; the open
   state and width persist in the layout and restore on reload. It hosts the ChatGPT-style
@@ -578,11 +640,20 @@ client clears the token and returns to login; local/Tauri clients do not show lo
 
 ## Import and backups in the UI
 
-The Transfer panel reads CSV/TSV or JSON files into its existing import flow, offers a
-tracked sample CSV, and derives field/tag/priority pickers from the parsed header row. A
-successful import emits `library.changed`, which the Notes panel uses to refresh, and shows a
-"Review these cards" action that emits `review.requested`; the Workbench focuses or adds the
-Review panel. Imported cards are NEW under the preset daily limit.
+The Transfer panel has an **Import | Export** segmented control. The Export tab writes Library
+JSON v2 ("Export library") and a one-row-per-note CSV with a Note type selector, a deck selector,
+a delimiter, and Download JSON/Download CSV actions; the JSON is restorable and the CSV
+round-trips through Import with the same note type and deck under Update. The Import tab reads
+CSV/TSV, Notes JSON, or Library JSON
+and shows the file preview, Import options (note type, deck, Existing notes Update/Ignore/
+Duplicate, Match scope, tag-all/tag-updated, default priority/retention), and, for CSV, a
+positional Field mapping card (all fields plus GUID/Tags/Priority/Retention columns). Header
+text is a label only; the request sends 0-based column indices. Library JSON swaps the note-type
+and deck pickers for a Restore/Merge mode. A successful import emits `library.changed`, shows
+the added/updated/unchanged/ignored/skipped counts with collapsible errors and warnings, and
+offers "Review these cards" (`review.requested`); the shell focuses or adds Review.
+`transfer.deckRequested` switches to Import and preselects the deck. Imported cards are NEW
+unless a Library JSON restore carried explicit scheduling state.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
 snapshots (reason, time, size, schema), creates a manual snapshot, reveals the backups

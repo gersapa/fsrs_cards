@@ -23,16 +23,16 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await page.getByTestId("contextual-sidebar").getByRole("button", { name: "Import / export" }).click();
   const transfer = page.getByTestId("transfer-panel");
   await expect(transfer).toBeVisible();
-  await transfer.getByLabel("Deck").selectOption({ label: name });
-
-  await transfer
-    .getByTestId("csv-file-input")
-    .setInputFiles("src/panels/transfer/sample-cards.csv");
-  await expect(transfer.getByLabel("CSV payload")).toHaveValue(/capital of France/);
+  await transfer.getByTestId("deck-select").selectOption({ label: name });
 
   await transfer.getByRole("button", { name: "Load sample CSV" }).click();
-  await transfer.getByRole("button", { name: "Import CSV" }).click();
-  await expect(transfer.getByText("Imported 4 row(s)")).toBeVisible();
+  await expect(transfer.getByTestId("import-preview")).toContainText(
+    "capital of France",
+  );
+  const importButton = transfer.getByTestId("import-button");
+  await expect(importButton).toBeEnabled();
+  await importButton.click();
+  await expect(transfer.getByTestId("import-report")).toContainText("4 added");
 
   // Panes replace each other, so the post-import review action comes first.
   await transfer.getByTestId("review-imported").click();
@@ -56,7 +56,7 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
   await browser.getByLabel("Scope deck").selectOption({ label: name });
   await browser.getByLabel("Randomization mode").selectOption("off");
   await browser.getByLabel("New cards", { exact: true }).fill("100");
-  await browser.getByRole("button", { name: "Start normal session" }).click();
+  await browser.getByRole("button", { name: "Start set" }).click();
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();

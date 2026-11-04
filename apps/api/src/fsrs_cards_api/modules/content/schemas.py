@@ -266,6 +266,9 @@ class CardOut(BaseModel):
 
 class NoteOut(BaseModel):
     note_id: UUID
+    guid: str
+    content_hash: str
+    revision: int
     note_type: str
     deck_id: UUID
     fields: dict[str, str]

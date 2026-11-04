@@ -19,6 +19,17 @@ const FALLBACK_PRIORITY_LABELS = [
   { priority: 1, label: "Very low" },
 ];
 
+// Reminders for the future audio pipeline. The workbench has no playback or
+// recording yet, so these stay disabled instead of disappearing from the menu.
+const AUDIO_PLACEHOLDERS = [
+  "Replay audio",
+  "Pause audio",
+  "Audio -5s",
+  "Audio +5s",
+  "Record own voice",
+  "Replay own voice",
+] as const;
+
 export interface CardActionsMenuProps {
   cardState: number;
   flag: number;
@@ -45,6 +56,7 @@ export interface CardActionsMenuProps {
   onToggleNoteSuspended: () => void;
   onCreateCopy: () => void;
   onDeleteNote: () => void;
+  onDeckOptions: (() => void) | null;
   onPriority: (priority: number) => void;
   onRetention: (retention: number | null) => void;
 }
@@ -374,6 +386,45 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                     {confirmDelete ? "Confirm delete note" : "Delete note"}
                   </span>
                 </button>
+              </div>
+
+              <div className={styles.section}>
+                <p className={styles.sectionTitle}>Deck</p>
+                <button
+                  className={styles.item}
+                  type="button"
+                  role="menuitem"
+                  disabled={props.onDeckOptions === null}
+                  title={
+                    props.onDeckOptions === null
+                      ? "The card's deck is still loading."
+                      : "Open this card's deck options"
+                  }
+                  onClick={() => {
+                    props.onDeckOptions?.();
+                    close();
+                  }}
+                >
+                  <span>Deck options</span>
+                </button>
+              </div>
+
+              <div className={styles.section}>
+                <p className={styles.sectionTitle}>Audio</p>
+                {AUDIO_PLACEHOLDERS.map((label) => (
+                  <button
+                    key={label}
+                    className={styles.item}
+                    type="button"
+                    role="menuitem"
+                    aria-label={label}
+                    disabled
+                    title="Audio is not available yet; this entry is a placeholder."
+                  >
+                    <span>{label}</span>
+                    <span className={styles.itemHint}>soon</span>
+                  </button>
+                ))}
               </div>
             </>
           ) : null}

@@ -1028,6 +1028,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               )
             }
             hidePaneToggle
+            onClose={() => updateEditorPane({ open: false })}
             browserControls={{
               dock: editorPane.dock,
               onToggleDock: () =>

@@ -1,0 +1,112 @@
+.segments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.text {
+  font-size: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  /* A paragraph break between the stem and the first choice. */
+  margin: 12px 0 0;
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  /* Several panel stylesheets use a global `label` rule; keep the row layout. */
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
+  color: var(--text-primary);
+  text-transform: none;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+label.choice {
+  cursor: pointer;
+}
+
+.choiceSelected {
+  background: var(--accent-soft);
+}
+
+.choiceCorrect {
+  color: var(--success);
+}
+
+.choiceWrong {
+  color: var(--danger);
+}
+
+.choiceMuted {
+  color: var(--text-muted);
+}
+
+.choiceDisabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  /* Match the first text line so the radio stays centred on that line,
+     including wrapped choices and user-overridden line heights. */
+  height: 1.4em;
+  height: 1lh;
+}
+
+.choice input {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  accent-color: var(--focus);
+}
+
+.letter {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.choiceText {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.correctAnswers {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pending {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}

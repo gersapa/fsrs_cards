@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from fsrs_cards_api.modules.content.models import CardContent
+from fsrs_cards_api.modules.content.models import CardContent, TemplateSegment
 
 from .models import ReviewSession, ReviewStream, SessionState
 
@@ -34,10 +34,17 @@ class SessionSettingsSchema(BaseModel):
 
 
 class StartSessionSchema(BaseModel):
+    """A composable set: scope × weights × ahead × target.
+
+    ``filtered`` selects every matching card instead of only due cards.
+    ``weights``/``weight_profile_id`` request a weighted allocation, and
+    ``target_count`` bounds the set (and is required for a weighted set).
+    """
+
     scope: ScopeSchema = Field(default_factory=ScopeSchema)
     settings: SessionSettingsSchema = Field(default_factory=SessionSettingsSchema)
     seed: int | None = None
-    mode: Literal["normal", "weighted", "filtered"] = "normal"
+    filtered: bool = False
     target_count: int | None = Field(default=None, ge=0)
     weight_profile_id: UUID | None = None
     weights: dict[UUID, int] | None = None
@@ -45,7 +52,6 @@ class StartSessionSchema(BaseModel):
     start_ahead: bool = False
     ahead_horizon_days: int = Field(default=1, ge=1)
     ahead_target_count: int | None = Field(default=None, ge=0)
-    include_new: bool = False
 
 
 class AddAheadSchema(BaseModel):
@@ -89,6 +95,17 @@ class SessionOptionOut(BaseModel):
     is_correct: bool | None = None
 
 
+class TemplateSegmentOut(BaseModel):
+    """A rendered template run or a marker the client fills in.
+
+    ``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are
+    the template text with field tokens already substituted.
+    """
+
+    kind: Literal["text", "choices", "correct_answers"]
+    text: str = ""
+
+
 class SessionCardContentOut(BaseModel):
     card_definition_id: UUID
     note_id: UUID
@@ -103,6 +120,8 @@ class SessionCardContentOut(BaseModel):
     answer: str
     options: list[SessionOptionOut]
     css: str = ""
+    front_segments: list[TemplateSegmentOut] = []
+    answer_segments: list[TemplateSegmentOut] = []
 
 
 class SessionItemOut(BaseModel):
@@ -157,6 +176,17 @@ class ReviewStreamOut(BaseModel):
     items: list[ReviewStreamItemOut]
 
 
+def _segment_out(segment: TemplateSegment) -> TemplateSegmentOut:
+    kind: Literal["text", "choices", "correct_answers"]
+    if segment.kind == "choices":
+        kind = "choices"
+    elif segment.kind == "correct_answers":
+        kind = "correct_answers"
+    else:
+        kind = "text"
+    return TemplateSegmentOut(kind=kind, text=segment.text)
+
+
 def card_content_out(content: CardContent) -> SessionCardContentOut:
     return SessionCardContentOut(
         card_definition_id=content.card_definition_id,
@@ -169,8 +199,10 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
         answer_mode=content.answer_mode,
         allows_multiple_correct=content.allows_multiple_correct,
         question=content.question,
-        # The joined correct-option text would otherwise reveal the answer for
-        # multiple-choice cards before the presentation is answered.
+        # Multiple Choice renders its back from the template segments. The
+        # blank answer keeps normal-mode correctness out of the bulk payload;
+        # free-recall cards carry their self-graded key in the segments, like a
+        # Basic answer.
         answer="" if content.kind == "multiple_choice" else content.answer,
         options=[
             SessionOptionOut(
@@ -181,6 +213,12 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
             for option in content.options
         ],
         css=content.css,
+        front_segments=[
+            _segment_out(segment) for segment in content.front_segments
+        ],
+        answer_segments=[
+            _segment_out(segment) for segment in content.answer_segments
+        ],
     )
 
 

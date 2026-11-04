@@ -1,10 +1,9 @@
 # Scheduling and Planning
 
-- **Status:** The sessionless review stream (Slice 13), normal/weighted/ahead/filtered
-  sessions, review submission, previews, history, combined statistics, and exam
-  planning/staleness are implemented (slices 3–7 and 13, extended through slice 12).
-  Composable sets with reconciled sessions (Slice 15), group/session retention precedence,
-  and plan-aware daily session shaping remain pending.
+- **Status:** The sessionless review stream (Slice 13), composable sets and reconciled
+  sessions (Slice 15), review submission, previews, history, combined statistics, and exam
+  planning/staleness are implemented (slices 3–7, 13, and 15, extended through slice 12).
+  Group/session retention precedence and plan-aware daily session shaping remain pending.
 - **Date:** 2026-11-03
 
 ## Three separate responsibilities
@@ -88,9 +87,27 @@ Implemented in slice 7:
 
 ## Sessions and the queue
 
-A **session** is an explicit bounded block: a scope plus a mode (`normal`, `weighted`,
-`filtered`), settings, an optional ahead mode, and a seed. It is not a deck. Ordinary review
-does not create one; it uses the review stream.
+A **session** is an explicit bounded block: a scope, composable set axes, settings, and a
+seed. It is not a deck. Ordinary review does not create one; it uses the review stream.
+ADR 0045 replaces the `mode` enum with four independent axes:
+
+- **scope** — the shared filter grammar (deck subtree, tag, saved group, explicit cards);
+- **weights** — optional deck weights from a profile and/or per-deck overrides. A set with
+  weights is a weighted allocation and requires a positive target;
+- **ahead** — optional ahead horizon/target on a set that selects due cards;
+- **target** — an optional quantity bound. For a weighted set it drives the allocation;
+  for any set it caps the planned items.
+
+**Filtered** is the scope's universe flag: `filtered: true` selects every matching card
+(learning/relearning, review, and new only when `include_new` is explicitly enabled; an
+omitted toggle means no new cards for a filtered set). Its items are tagged `filtered` and
+bypass the daily allowance at the claim level.
+
+Filtered and weighted are combinable (ADR 0015's exclusion is lifted). The weight ratio is
+resolved over the first-level deck branches present in the filtered universe: the selected
+decks when the scope is deck-only, otherwise each card's top-level ancestor. A branch with
+no eligible member receives no slots and the allocation reports the unallocated remainder.
+NEW cards stay outside a weighted allocation; learning cards are shown outside it.
 
 ### Review stream (Slice 13, ADR 0045)
 
@@ -107,18 +124,18 @@ Ordinary review is sessionless:
   `normal` (untagged logs are added to the `normal` count).
 - `POST /v1/presentations` accepts `session_id: null`; the presentation links to the review
   log atomically through the same commit hook used by sessions.
-- Sessions remain for filtered, weighted, ahead, and explicit scoped blocks (the Start
+- Sessions remain for filtered, weighted, ahead, and explicit scoped sets (the Start
   Session launcher). Study Now scopes the stream to a deck and does not create a session.
 - A paused session is not the default Review screen; the stream shows a Resume action.
 
-Implemented in slice 3 (normal mode):
+### Sets and session lifecycle (Slice 15, ADR 0045)
 
 - Scope JSON supports deck/subtree, tag, saved group (snapshot or dynamic), and explicit
   card selection, combined by intersection over active content definitions.
 - The app’s `SessionQueueService` builds candidates from
   `CardRepository.list_due_cards`/`list_new_cards`, filters them through the content scope,
-  applies per-preset new/review allowances and session overrides, then orders them with
-  pure functions. `QueueService.get_counts`/`get_queue` are not used.
+  applies per-preset new/review allowances and session overrides (unless filtered), then
+  orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
 - Category order A (learning → review → new) or B (learning → merged review/new);
   priority-first (priority 5 first) or due-first; learning always stays ordered first.
 - Randomization modes off, within-band shuffle, and an exploration quota, all seeded from
@@ -126,8 +143,20 @@ Implemented in slice 3 (normal mode):
 - Planned items persist with ordinals, original due, and the session study day. Reviews
   mark the item `reviewed` and link the append-only log in the same transaction as the card
   update; the session auto-ends when no planned items remain.
-- Resume after pause or restart reloads the stored session; one active session is enforced
-  by a partial unique index. Starting again abandons the prior active session.
+- **One running set:** a partial unique index enforces one active status per user. Starting
+  another set **pauses** the running one, and resuming a paused set **pauses** whichever
+  set is running. Several sets may be paused; none is abandoned by another starting.
+- **Reconciliation on open and resume:** every planned item is checked against current
+  state whenever an active set's state is read and when a paused set is resumed (browsing
+  history does not mutate a paused set). Missing/soft-deleted, suspended, or buried cards
+  resolve the item. An `ahead` or `filtered` item resolves when
+  `last_review > queue_as_of` (reviewed outside the set).
+  Any other item resolves when the card is no longer due now; a card that is due again —
+  including a same-day learning repetition — stays pending. Resolved items are stored as
+  skipped, progress is reported as **remaining**, and a set with no pending item completes.
+- `SETTINGS_SCHEMA_VERSION` is 2; the session settings JSON carries the resolved
+  composition (`filtered`, `weighted`, `target_count`, `weights`, ahead, profile) alongside
+  the ordering settings. Older schema-1 rows remain readable.
 
 Still pending: group/session retention precedence and plan-aware daily session shaping.
 

@@ -86,3 +86,16 @@ export function streamDisplayKey(item: ReviewStreamItemOut): string {
 export function describeStreamCounts(counts: ReviewStreamOut["counts"]): string {
   return `${counts.total} due · ${counts.learning} learning · ${counts.review} review · ${counts.new} new`;
 }
+
+/**
+ * Session progress is reported as what is still pending. Reviewed members
+ * satisfied outside the set are dropped by reconciliation, so a completed
+ * reviewed count is not progress toward completion.
+ */
+export function describeSessionCounts(
+  counts: SessionStateOut["counts"],
+): string {
+  return `${counts.remaining} remaining · ${counts.reviewed} reviewed${
+    counts.skipped ? ` · ${counts.skipped} dropped` : ""
+  }`;
+}

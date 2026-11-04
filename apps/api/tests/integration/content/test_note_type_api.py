@@ -788,3 +788,154 @@ def test_added_card_type_inherits_the_notes_priority_and_retention(
     assert len(cards) == 2
     assert {card["priority"] for card in cards} == {5}
     assert {card["retention_override"] for card in cards} == {0.85}
+
+
+def test_multiple_choice_templates_accept_virtual_tokens(
+    client: TestClient,
+) -> None:
+    types = _by_key(client)
+    basic = types["basic"]
+    mc = types["multiple_choice"]
+    url = f"/v1/note-types/{mc['note_type_id']}/templates"
+    base = {
+        "name": "Multiple Choice",
+        "original_key": mc["templates"][0]["key"],
+    }
+    saved = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    **base,
+                    "question": "{{front}}\n{{choices}}",
+                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
+                }
+            ]
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    note_type = saved.json()
+    render = note_type["templates"][0]["render"]
+    assert render["choice_fields"] == [f"choice_{index}" for index in range(1, 9)]
+    assert render["correct_field"] == "correct"
+    assert "choices" not in {field["name"] for field in note_type["fields"]}
+    materialized_url = f"/v1/note-types/{note_type['note_type_id']}/templates"
+
+    free_recall = client.put(
+        materialized_url,
+        json={
+            "templates": [
+                {
+                    **base,
+                    "question": "{{front}}",
+                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
+                }
+            ]
+        },
+    )
+    assert free_recall.status_code == 200, free_recall.text
+
+    front_correct = client.put(
+        materialized_url,
+        json={
+            "templates": [
+                {
+                    **base,
+                    "question": "{{front}}\n{{correct_answers}}",
+                    "answer": "",
+                }
+            ]
+        },
+    )
+    assert front_correct.status_code == 422
+
+    duplicate = client.put(
+        materialized_url,
+        json={
+            "templates": [
+                {
+                    **base,
+                    "question": "{{front}}\n{{choices}}\n{{choices}}",
+                    "answer": "",
+                }
+            ]
+        },
+    )
+    assert duplicate.status_code == 422
+
+    basic_url = f"/v1/note-types/{basic['note_type_id']}/templates"
+    on_basic = client.put(
+        basic_url,
+        json={
+            "templates": [
+                {
+                    "name": "Forward",
+                    "original_key": basic["templates"][0]["key"],
+                    "question": "{{front}}",
+                    "answer": "{{choices}}",
+                }
+            ]
+        },
+    )
+    assert on_basic.status_code == 422
+
+
+def test_free_recall_multiple_choice_renders_an_answer_key(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    mc = _by_key(client)["multiple_choice"]
+    url = f"/v1/note-types/{mc['note_type_id']}/templates"
+    base = {
+        "name": "Multiple Choice",
+        "original_key": mc["templates"][0]["key"],
+    }
+    saved = client.put(
+        url,
+        json={
+            "templates": [
+                {
+                    **base,
+                    "question": "{{front}}",
+                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
+                }
+            ]
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    note_type = saved.json()
+
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": note_type["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {
+                "front": "Which is prime?",
+                "choice_1": "2",
+                "choice_2": "4",
+                "choice_3": "6",
+                "correct": "a",
+            },
+        },
+    )
+    assert note.status_code == 201, note.text
+    card_id = note.json()["cards"][0]["card_id"]
+
+    stream = client.get("/v1/review/queue")
+    assert stream.status_code == 200, stream.text
+    item = next(
+        entry for entry in stream.json()["items"] if entry["card_id"] == card_id
+    )
+    content = item["content"]
+    assert [segment["kind"] for segment in content["front_segments"]] == ["text"]
+    assert [segment["kind"] for segment in content["answer_segments"]] == [
+        "text",
+        "text",
+    ]
+    key_text = content["answer_segments"][-1]["text"]
+    assert "Correct answer(s):" in key_text
+    assert "a) 2" in key_text
+    assert all(
+        option["is_correct"] is None for option in content["options"]
+    )

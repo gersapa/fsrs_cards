@@ -28,6 +28,8 @@ from .models import (
     Deck,
     Group,
     Note,
+    NoteGuidEntry,
+    NoteImportCandidate,
     NoteOption,
     NoteType,
     NoteTypeField,
@@ -164,6 +166,17 @@ class NoteRepository(Protocol):
         user_id: UserId,
         note_type_id: UUID,
     ) -> Sequence[Note]: ...
+
+    def list_import_candidates(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        deck_ids: Collection[UUID] | None,
+    ) -> Sequence[NoteImportCandidate]: ...
+
+    def list_guid_index(self, user_id: UserId) -> Sequence[NoteGuidEntry]: ...
+
+    def get_by_guid(self, user_id: UserId, guid: str) -> Note | None: ...
 
     def reassign_note_type(
         self,

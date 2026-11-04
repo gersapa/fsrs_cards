@@ -1,9 +1,43 @@
 # Slice Roadmap and Handoff
 
-- **Status:** All v1 slices (0–9), desktop packaging (10), hosted identity (11), and library
-  safety (12: import-to-review polish and desktop backups/restore) complete. PostgreSQL,
+- **Status:** All v1 slices (0–9), desktop packaging (10), hosted identity (11), library
+  safety (12), review stream (13), and sets/reconciled sessions (15) complete. PostgreSQL,
   email/password accounts with expiring tokens, an unsigned Windows installer, automatic
   local backups, and the gated PostgreSQL suite are implemented.
+- **Post-slice refinements (2026-11-03, MC editor field layout):** Multiple Choice choice
+  slots render as ordinary stacked fields like every other note type, and the editor hides
+  the derived `correct` field. Each field header now starts with a correct-answer radio
+  before the count/clear/source buttons: it is active on choice slots (one group for the
+  single-answer default, independent click-to-clear toggles for a multi-answer clone) and
+  disabled on every non-choice field. Clearing a choice unmarks it. The Front and Back
+  preview blocks each scroll inside their split share, so a long question no longer pushes
+  the Back block out of the pane. Save stays clickable when the draft is invalid and reports
+  the reason (for example “Choose a deck before saving.” or the Multiple Choice validation
+  message) instead of silently doing nothing. No schema or API change.
+- **Post-slice refinements (2026-11-03, template-driven Multiple Choice — ADR 0050):**
+  field-based Multiple Choice templates accept two virtual tokens, `{{choices}}` and
+  `{{correct_answers}}`, computed from the note's choice fields and never stored. The
+  built-in template becomes `{{front}}\n{{choices}}` on the front and
+  `{{front}}\n{{choices}}\n{{correct_answers}}` on the back; the server stops overwriting the
+  template answer, and card content carries ordered `text`/`choices`/`correct_answers`
+  segments for the client. Review selects a choice as a reminder and **Show answer** submits
+  the selection and reveals the back with green/red rows, `{{correct_answers}}`, and the
+  verdict; letters use `a)`. Previews use authored order. A front without `{{choices}}`
+  becomes a self-graded free-recall card: no presentation, the back builds a
+  `Correct answer(s):` key with local letters in authored order, and rating records no
+  correctness. The Cards window offers the generated tokens and a factory-template restore;
+  CSV exports choice cells as `a) text` (Correct column unchanged) and import accepts `a)`
+  and legacy `a.`. Migration `0019_mc_template_tokens` updates the seeded template and
+  untouched copies (schema 19); no note or presentation data is converted. Covered by
+  rendering/validation/migration/CSV backend tests, segment/preview Vitest cases, and the
+  `aa-multiple-choice-template` Playwright spec. The full local Playwright suite passes
+  (80 tests); the deck and Browse-filter drag specs now dispatch HTML5 drag events directly
+  so they no longer depend on both endpoints being on screen in a large shared library.
+  Choice rows render as one line (radio, letter, text; long text wraps under itself) on the
+  card background with a paragraph gap before the first choice, inherit the card font size
+  and family, and can be restyled through the template CSS (`ul`/`label`). The default
+  question text is 14pt, and the Preview window's Show answer reveals the back without
+  requiring a selection.
 - **Post-slice refinements (2026-11-01):** note-type management (ADR 0030), the canonical
   note/note-type/template/card-type/card vocabulary (ADR 0031), editable fields (ADR
   0032) and card templates (ADR 0033); planner window
@@ -16,6 +50,27 @@
   windows (ADR 0038), the browser's embedded card editor (ADR 0039), and an optional
   type-ahead **Live** search mode in the card browser. The dated sections below carry the
   evidence.
+- **Post-slice refinements (2026-11-03, deck table header):** the Decks sidebar's
+  **Decks** table header is now a button. It clears any selected deck row (the tree's
+  open/collapsed state is untouched) and returns the Overview panel to the
+  whole-collection summary; it reads as active while no deck is selected. The Overview's
+  small **← All Decks** shortcut keeps navigating back and now deselects the row too, so
+  both controls behave the same. The Overview header also carries an **Add** button beside
+  Study Now: it opens the Notes editor in the central workspace on a new note, preselecting
+  the Overview's deck (or none for All Decks) through the new `note.addRequested` event.
+  The workbench header adds **Previous pane** / **Next pane** breadcrumb arrows beside the
+  sidebar toggles, walking a bounded (40-entry) history of pane instances so replaced
+  panes can be restored; the Notes editor's Cancel becomes **Close**, warns with
+  **Discard and close** / **Keep editing** when the draft is dirty, and closes to the
+  previous pane through `pane.closeRequested` (restoring it when another panel replaced
+  it). A circular **+** (**Add note**) on the fixed activity bar opens the Notes editor
+  with a context deck: the Overview's selected deck (none for All Decks) or the Review
+  pane's current card deck (published via `shell/reviewCardScope.ts`); every other pane
+  shows a status-bar warning and opens nothing. The editor's **Delete note** moved from the
+  bottom row to the top bar immediately left of the pane-layout toggle, and the Preview window now
+  replicates the review card exactly (kicker, ruled answer, bottom bar with centered Show
+  answer or the four ratings plus the ⋯ button). Covered by the overview and shell
+  Playwright specs. No schema or API change.
 - **Post-slice refinements (2026-11-02, UX pass):** the Fields window redesigned as a
   floating, corner-resizable, detachable two-pane editor with a draggable splitter,
   ☰ Organize-fields drag reordering, note-type-wide font/size, a three-line Description
@@ -69,12 +124,15 @@
   workbench layout schema moves to version 9;
   a saved layout whose activity was Library migrates to Home. No backend or database
   change.
-- **Decision accepted (2026-11-02, ADR 0045) and Slice 13 delivered (2026-11-03):**
-  ordinary review is now the sessionless **review stream**; bounded blocks remain sessions
-  over a scope, eventually composable sets (scope × weights × ahead × target). Slice 13
-  ships the stream, the optional `session_id`, sessionless presentations, the `normal`
-  statistics residual, and deck-scoped Study Now; Slice 15 (sets, pause-instead-of-abandon,
-  multiple paused sessions, reconciliation) remains. No schema migration (schema 17).
+- **Decision accepted (2026-11-02, ADR 0045), Slice 13 delivered (2026-11-03), and Slice 15
+  delivered (2026-11-03):**
+  ordinary review is the sessionless **review stream**; bounded blocks are composable sets
+  over a scope, optional weights, an optional ahead axis, and an optional target. Slices 13
+  and 15 ship the stream, the optional `session_id`, sessionless presentations, the `normal`
+  statistics residual, deck-scoped Study Now, composable set configuration replacing the
+  `mode` enum, filtered + weighted allocation, pause-instead-of-abandon with several paused
+  sets, reconciliation on open/resume, and progress as remaining. Slice 15 needs no schema
+  migration (schema 18); the session settings JSON schema moves to 2.
 - **Verification (2026-11-02, deck overview widgets):** backend 290 passed / 7 PostgreSQL
   skipped including new scoped/unknown-deck overview tests, `ruff`/strict `mypy` clean,
   client typecheck and 19 tests, workbench typecheck and 153 Vitest tests, the Vite build,
@@ -137,8 +195,8 @@
 
 ## Review stream, sets, and sessions (ADR 0045)
 
-- **Status:** Slice 13 implemented in the working tree (2026-11-03); Slice 15 (sets and
-  reconciled sessions) not started. No database migration; schema remains 17.
+- **Status:** Slice 13 and Slice 15 implemented in the working tree (2026-11-03). No
+  database migration; schema remains 18.
 - **Decision:** ADR 0045 separates ordinary review from bounded blocks. The **stream** is
   sessionless and recomputed on every load. A **set** is a reusable selection — scope ×
   weights × ahead × target — and holds no progress. A **session** is one run over a set: a
@@ -245,8 +303,38 @@
 - **Documentation/migration updates:** `docs/architecture/scheduling.md`, `CLAUDE.md`,
   `docs/tasks/slice-roadmap.md`. Migration only if implementation chooses persisted named
   sets; the plan of record needs none.
-- **Evidence:** not collected.
-- **Status:** planned.
+- **Delivered:** `StartSessionCommand`/`StartSessionSchema` carry `filtered`, `target_count`,
+  `weights`, and `weight_profile_id` instead of `mode`; scope `include_new` is the single
+  new-card switch. `start_session` dispatches on the axes: a weighted set (deck-only for a
+  due-driven set, any scope when filtered) requires a positive target; a filtered set
+  selects every active matching card (learning/relearning, review, and new only when
+  included) and tags items `filtered`; a target caps any set. Filtered + weighted resolves
+  weights over the filtered universe's first-level branch (the selected decks when the
+  scope is deck-only, else each card's top-level ancestor), allocates with each preset's
+  allowance effectively unlimited, excludes NEW cards from the allocation, and reports the
+  unallocated remainder. `review_session_items` are still the tag carrier, so filtered
+  reviews keep bypassing daily claims. Starting a set pauses any running set; resuming
+  pauses whichever set is running, so several sets can be paused. `SessionService._reconcile`
+  runs whenever an active set's state is read and when a paused set is resumed: it drops
+  planned items whose card is missing/soft-deleted/suspended/buried, resolves
+  `ahead`/`filtered` items by `last_review > queue_as_of`, and resolves other items when the
+  card is no longer due (`due > now`); a same-day learning repetition that is due again
+  stays pending.
+  Resolved items are stored as skipped (no item-status migration), a set with no pending
+  item completes, and resuming such a set returns it completed. The Review panel reports
+  `N remaining · M reviewed · K dropped`; the Start Session panel became the composable-set
+  launcher with filtered, target, weight-profile/table, and ahead controls. Session settings
+  JSON is schema 2. No database migration; schema remains 18.
+- **Evidence (2026-11-03):** `pnpm ci:backend` passed 351 tests with 7 PostgreSQL skipped
+  (ruff and strict mypy clean), including the new reconciliation unit tests and session-set
+  integration tests; `pnpm client:typecheck` and 21 client tests; `pnpm workbench:typecheck`,
+  174 Vitest tests, and the Vite build; the local Playwright suite ran 74 tests on an
+  isolated temporary library (73 passed; one deck-drag spec failed once and passed on
+  rerun — known drag flake, unrelated), including the new `session-sets.spec.ts` (a paused
+  set drops a member reviewed in the stream; a filtered + weighted set is composed from the
+  Start Session launcher). The PostgreSQL, auth E2E, and desktop/Rust checks were not re-run
+  because no schema or desktop contract changed.
+- **Status:** complete (Slice 15).
 
 ## Deck overview widgets (2026-11-02)
 
@@ -1264,7 +1352,11 @@ slice 6 ahead/filtered review; slice 7 exam planning; slice 8 import/export.
 | 11 | Hosted email/password identity and login UI | Complete |
 | 12 | Import-to-review polish and desktop backups/restore | Complete |
 | 13 | Review stream (sessionless ordinary review, ADR 0045) | Complete |
-| 14 | Sets and reconciled sessions (ADR 0045) | Planned |
+| 14 | Note-type integrity and field-based Multiple Choice | Complete |
+| 15 | Sets and reconciled sessions (ADR 0045) | Complete |
+| 16 | Anki-style importer: positional CSV, Notes JSON, Library JSON, note GUIDs (ADR 0052) | Complete |
+| 17 | Note identity, revisions, and canonical content hashing (ADR 0053) | Complete |
+| 18 | Library JSON v2 and positional CSV export (ADR 0054) | Complete |
 
 ### Slice 10 (summary)
 
@@ -1478,14 +1570,72 @@ The desktop packaging verification (2026-10-31):
   other session should be renumbered to 15 (or the then-current free number) after this
   lands.
 
+### Slice 16 — Anki-style importer (2026-11-03)
+
+- **Delivered:** three import formats sharing one note engine — positional CSV/TSV/delimited
+  text (0-based `field_columns`, header text as labels only, guessed/overridden separator,
+  optional header row, RFC 4180 quoting, row/column errors), Notes JSON
+  (`fsrs-cards-notes` v1, fields by name or position), and Library JSON (`fsrs-cards` v2,
+  restore/merge); a read-only inspect/preview endpoint; stable `notes.guid` with unique
+  `(user_id, guid)`; GUID-first matching with normalized first-field fallback; Existing notes
+  Update/Ignore/Duplicate, Match scope, tag-all/tag-updated, default priority/retention.
+  The Transfer panel gained Import/Export tabs, the Anki-style File / Import options / Field
+  mapping cards, and a result report. Export is unchanged in this slice.
+- **Schema:** migration `0020_note_guid` (backfill + unique index); schema and
+  `EXPECTED_SCHEMA_VERSION` are 20.
+- **Docs:** ADR 0052; amendments to ADR 0011 and 0048; database/workbench architecture, help,
+  and this roadmap.
+- **Verified:** backend suite, ruff, mypy, OpenAPI/client regeneration and client tests,
+  workbench typecheck/tests/build, and the import-review and shell Playwright flows.
+- **Known limits:** v1 JSON export is not importable until the export-alignment slice; CSV
+  import commits per row; first-field matching cannot follow a changed first field in a
+  GUID-less file; HTML/media/.apkg/per-row columns remain out of scope.
+
+### Slice 17 — Note identity and content hashing (2026-11-03)
+
+- **Delivered:** UUID v7 identifiers for new notes (legacy and user-supplied GUIDs preserved);
+  `notes.content_hash` (versioned canonical SHA-256 over note type key, fields, and tags) and
+  `notes.revision`; revision increments only when master content changes (not deck moves, priority,
+  retention, or scheduling); import unchanged/updated decisions use the canonical hash; Notes JSON
+  accepts a base `revision` and `content_hash` and reports `stale_revision`; CSV export includes
+  `note_guid`, `revision`, and `content_hash`; Library JSON carries the version fields; the future
+  master/student synchronization design is recorded in `docs/architecture/synchronization.md`.
+- **Schema:** migration `0021_note_content_hash`; schema and `EXPECTED_SCHEMA_VERSION` are 21.
+- **Docs:** ADR 0053; amendments to ADR 0052; database/domain-model architecture, help, CLAUDE.md,
+  and this roadmap.
+- **Verified:** UUID/hash unit tests, note revision integration tests, stale-edit importer test,
+  migration round-trip, full backend/frontend gates.
+- **Known limits:** no change log, sync checkpoints, master/student accounts, student-owned
+  override tables, tombstone retention policy, or single-record export endpoint yet. Hashing is for
+  integrity/idempotence; future sync must use the change log for transmission order.
+
+### Slice 18 — Export layer (2026-11-03)
+
+- **Delivered:** `GET /v1/export/json` writes Library JSON v2 (note types incl. hidden with
+  prefs, decks by path, notes with GUID/revision/content_hash, nested cards and review logs,
+  groups, weights, sessions, settings, presets) and restores with the v2 importer. CSV export is
+  one row per note with `note_guid, revision, content_hash, note_type, deck_path, tags, priority,
+  retention` and a selected note type's fields in ordinal order (union when omitted); an unknown
+  note type is a 404. The Transfer panel Export tab gained a Note type selector and Download
+  JSON/Download CSV actions. CSV keeps the ADR 0048 Multiple Choice prefixes.
+- **Docs:** ADR 0054; amendments to ADRs 0011/0052; database/workbench/help updates; roadmap and
+  CLAUDE.md.
+- **Verified:** export→restore round-trip (notes, cards, review logs), exported CSV→import
+  unchanged round-trip, note-per-row export of a two-card note, API export parameters, client
+  export URL, workbench and Playwright import/export flows.
+- **Known limits:** CSV carries content only (no scheduling state); the export is still
+  library/deck scoped, not a single-record scoped export; the AI record workflow uses the
+  exported GUID/revision/hash.
+
 ## Deferred to later slices
 
+- Master/student synchronization and record-scoped export for external editing (design:
+  `docs/architecture/synchronization.md`; identity foundation delivered in slice 17).
 - Hosted webapp static serving (nginx/compose web service) and a strict hosted CSP.
 - Hosted PostgreSQL backup automation, backup encryption/offsite copies, and scheduled
   snapshots while the desktop app is running.
-- Duplicate/idempotent CSV import and JSON import into non-empty libraries. Field-based
-  Multiple Choice now imports through ordinary choice/correct columns; the legacy
-  `option_columns` API remains for pre-0046 custom MC types.
+- CSV duplicate handling and JSON import into non-empty libraries are now delivered by
+  Slice 16 (ADR 0052); the legacy `option_columns` API remains for pre-0046 custom MC types.
 - Cloze Back Extra (the optional second cloze field) and a fuzzy typed-answer policy.
 - OAuth, email verification and email-based reset, refresh-token rotation, and
   account-deactivation UI.

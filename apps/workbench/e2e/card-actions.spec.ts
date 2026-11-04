@@ -34,9 +34,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
 
   const started = await request.post(`${API}/v1/sessions`, {
     data: {
-      mode: "normal",
       scope: { deck_ids: [deckId], include_new: true },
-      include_new: true,
       allow_ahead: false,
       start_ahead: false,
       ahead_horizon_days: 1,
@@ -58,6 +56,18 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await expect(review.getByText("Card", { exact: true })).toBeVisible();
     await expect(review.getByText("Note", { exact: true })).toBeVisible();
+    const menu = review.getByRole("menu", { name: "Card actions" });
+    await expect(menu.getByText("Deck", { exact: true })).toBeVisible();
+    await expect(menu.getByText("Audio", { exact: true })).toBeVisible();
+    await expect(
+      menu.getByRole("menuitem", { name: "Deck options", exact: true }),
+    ).toBeEnabled();
+    await expect(
+      menu.getByRole("menuitem", { name: "Replay audio", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      menu.getByRole("menuitem", { name: "Record own voice", exact: true }),
+    ).toBeDisabled();
     await review.getByRole("button", { name: "Flag Green", exact: true }).click();
     await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
 

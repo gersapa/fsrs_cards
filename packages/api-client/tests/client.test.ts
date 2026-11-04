@@ -324,8 +324,8 @@ describe("createFsrsCardsClient", () => {
     });
 
     const state = await client.startSession({
-      mode: "normal",
-      include_new: false,
+      filtered: false,
+      target_count: 10,
       allow_ahead: false,
       start_ahead: false,
       ahead_horizon_days: 1,
@@ -336,8 +336,8 @@ describe("createFsrsCardsClient", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          mode: "normal",
-          include_new: false,
+          filtered: false,
+          target_count: 10,
           allow_ahead: false,
           start_ahead: false,
           ahead_horizon_days: 1,
@@ -418,41 +418,141 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
-  it("exports CSV text and imports JSON payloads", async () => {
+  it("exports CSV text and calls the import endpoints", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/v1/export/csv")) {
-        return new Response("note_id,card_id\n", {
+        return new Response("note_guid\n", {
           status: 200,
           headers: { "Content-Type": "text/csv" },
         });
       }
-      return new Response(JSON.stringify({ counts: { notes: 2 } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      if (url.includes("/v1/import/inspect")) {
+        return new Response(
+          JSON.stringify({
+            format: "csv",
+            delimiter: ",",
+            delimiter_guessed: true,
+            has_header: true,
+            column_count: 1,
+            columns: [],
+            preview: [],
+            data_row_count: 0,
+            blank_row_count: 0,
+            warnings: [],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          format: url.includes("library-json")
+            ? "library-json"
+            : url.includes("notes-json")
+              ? "notes-json"
+              : "csv",
+          added: 2,
+          updated: 0,
+          unchanged: 0,
+          ignored: 0,
+          skipped: 0,
+          total_rows: 2,
+          counts: { notes: 2, cards: 2 },
+          errors: [],
+          errors_total: 0,
+          errors_truncated: false,
+          warnings: [],
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     });
     const client = createFsrsCardsClient({
       fetch: fetchMock as unknown as typeof fetch,
     });
 
-    const csv = await client.exportCsv({ deckId: "deck-1", delimiter: "\t" });
-    expect(csv).toContain("note_id");
+    const csv = await client.exportCsv({
+      deckId: "deck-1",
+      noteType: "basic",
+      delimiter: "\t",
+    });
+    expect(csv).toContain("note_guid");
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/export/csv?deck_id=deck-1&delimiter=%09",
+      "/api/v1/export/csv?deck_id=deck-1&note_type=basic&delimiter=%09",
       expect.objectContaining({
         headers: { Accept: "text/csv, text/tab-separated-values" },
       }),
     );
 
-    const report = await client.importJson({ format_version: 1 });
-    expect(report.counts.notes).toBe(2);
+    const inspection = await client.inspectImport({
+      content: "front,back\nQ,A\n",
+      note_type: "basic",
+    });
+    expect(inspection.format).toBe("csv");
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/import/json",
+      "/api/v1/import/inspect",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ payload: { format_version: 1 } }),
+        body: JSON.stringify({
+          content: "front,back\nQ,A\n",
+          note_type: "basic",
+        }),
       }),
+    );
+
+    const report = await client.importCsv({
+      content: "front,back\nQ,A\n",
+      note_type: "basic",
+      deck_id: "deck-1",
+      field_columns: [0, 1],
+      existing_notes: "update",
+      match_scope: "notetype",
+      default_priority: 3,
+    });
+    expect(report.added).toBe(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/import/csv",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          content: "front,back\nQ,A\n",
+          note_type: "basic",
+          deck_id: "deck-1",
+          field_columns: [0, 1],
+          existing_notes: "update",
+          match_scope: "notetype",
+          default_priority: 3,
+        }),
+      }),
+    );
+
+    await client.importNotesJson({
+      content: "{}",
+      note_type: "basic",
+      deck_id: "deck-1",
+      existing_notes: "update",
+      match_scope: "notetype",
+      default_priority: 3,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/import/notes-json",
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    await client.importLibraryJson({
+      content: "{}",
+      mode: "auto",
+      existing_notes: "update",
+      match_scope: "notetype",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/import/library-json",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 

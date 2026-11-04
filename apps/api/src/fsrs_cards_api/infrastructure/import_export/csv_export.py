@@ -1,10 +1,16 @@
-"""CSV/TSV export from the documented schema."""
+"""CSV/TSV export aligned with the positional importer.
+
+One row per note. The columns are ``note_guid``, ``revision``, ``content_hash``,
+``note_type``, ``deck_path``, ``tags``, ``priority``, ``retention``, then the
+selected note type's fields in ordinal order (or the union of fields when no
+note type is selected). Scheduling state is a Library JSON concern.
+"""
 
 from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -33,22 +39,76 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 from fsrs_cards_api.modules.content.models import CardDefinition
 
 BASE_COLUMNS = (
-    "note_id",
+    "note_guid",
+    "revision",
+    "content_hash",
     "note_type",
-    "deck_id",
-    "deck_name",
+    "deck_path",
     "tags",
     "priority",
+    "retention",
 )
-CARD_COLUMNS = (
-    "card_id",
-    "state",
-    "due",
-    "reps",
-    "lapses",
-    "stability",
-    "difficulty",
-)
+
+
+def _deck_paths(
+    session: Session,
+    user_id: UserId,
+    deck_ids: set[UUID],
+) -> dict[UUID, str]:
+    rows = session.execute(
+        select(decks).where(decks.c.user_id == user_id)
+    ).mappings().all()
+    by_id = {row["deck_id"]: deck_from_row(row) for row in rows}
+
+    def path_for(deck_id: UUID) -> str:
+        parts: list[str] = []
+        seen: set[UUID] = set()
+        current: UUID | None = deck_id
+        while current is not None and current not in seen:
+            deck = by_id.get(current)
+            if deck is None:
+                break
+            parts.append(deck.name)
+            seen.add(current)
+            current = deck.parent_id
+        return "::".join(reversed(parts))
+
+    return {deck_id: path_for(deck_id) for deck_id in deck_ids}
+
+
+def _field_names(
+    session: Session,
+    note_type_ids: set[UUID],
+    *,
+    selected_note_type_id: UUID | None,
+) -> list[str]:
+    if selected_note_type_id is not None:
+        selected_fields = session.execute(
+            select(note_type_fields.c.name)
+            .where(note_type_fields.c.note_type_id == selected_note_type_id)
+            .order_by(note_type_fields.c.ordinal)
+        ).scalars()
+        return [str(name) for name in selected_fields]
+    field_rows = session.execute(
+        select(note_type_fields.c.note_type_id, note_type_fields.c.name)
+        .where(note_type_fields.c.note_type_id.in_(note_type_ids))
+        .order_by(note_type_fields.c.note_type_id, note_type_fields.c.ordinal)
+    ).all()
+    names: list[str] = []
+    for _type_id, name in field_rows:
+        if name not in names:
+            names.append(str(name))
+    return names
+
+
+def _retention_value(
+    note_cards: Sequence[Card],
+) -> str:
+    overrides = {card.retention_override for card in note_cards}
+    if len(overrides) != 1:
+        return ""
+    value = next(iter(overrides))
+    return "" if value is None else str(value)
 
 
 def export_csv(
@@ -56,6 +116,7 @@ def export_csv(
     user_id: UserId,
     *,
     deck_id: UUID | None,
+    note_type: str | None,
     delimiter: str,
 ) -> str:
     if len(delimiter) != 1:
@@ -63,88 +124,87 @@ def export_csv(
     conditions = [notes.c.user_id == user_id, notes.c.deleted_at.is_(None)]
     if deck_id is not None:
         conditions.append(notes.c.deck_id == deck_id)
+    selected_note_type_id: UUID | None = None
+    if note_type is not None:
+        selected_note_type_id = session.execute(
+            select(note_types.c.note_type_id).where(note_types.c.key == note_type)
+        ).scalar_one_or_none()
+        if selected_note_type_id is None:
+            conditions.append(note_types.c.key == note_type)
+        else:
+            conditions.append(notes.c.note_type_id == selected_note_type_id)
+
     note_rows = session.execute(
         select(notes, note_types.c.key)
         .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
         .where(*conditions)
         .order_by(notes.c.created_at)
     ).mappings().all()
-    if not note_rows:
-        output = io.StringIO()
-        csv.writer(
-            output,
-            delimiter=delimiter,
-            lineterminator="\n",
-        ).writerow([*BASE_COLUMNS, *CARD_COLUMNS])
-        return output.getvalue()
     note_type_ids = {row["note_type_id"] for row in note_rows}
-    field_rows = session.execute(
-        select(note_type_fields.c.note_type_id, note_type_fields.c.name)
-        .where(note_type_fields.c.note_type_id.in_(note_type_ids))
-        .order_by(note_type_fields.c.note_type_id, note_type_fields.c.ordinal)
-    ).all()
-    field_names: list[str] = []
-    for _type_id, name in field_rows:
-        if name not in field_names:
-            field_names.append(name)
+    if selected_note_type_id is not None:
+        note_type_ids.add(selected_note_type_id)
+    field_names = _field_names(
+        session,
+        note_type_ids,
+        selected_note_type_id=selected_note_type_id,
+    )
 
     deck_ids = {row["deck_id"] for row in note_rows}
-    deck_map = {
-        deck.id: deck
-        for deck in (
-            deck_from_row(row)
-            for row in session.execute(
-                select(decks).where(
-                    decks.c.user_id == user_id,
-                    decks.c.deck_id.in_(deck_ids),
-                )
-            ).mappings()
-        )
-    }
+    paths = _deck_paths(session, user_id, deck_ids)
+
     tags_map: dict[UUID, list[str]] = {}
-    for note_id, name in session.execute(
-        select(note_tags.c.note_id, tags.c.name)
-        .join(
-            tags,
-            (tags.c.tag_id == note_tags.c.tag_id) & (tags.c.user_id == note_tags.c.user_id),
-        )
-        .where(note_tags.c.user_id == user_id)
-        .order_by(tags.c.name)
-    ).all():
-        tags_map.setdefault(note_id, []).append(name)
+    if note_rows:
+        for note_id, name in session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .join(
+                tags,
+                (tags.c.tag_id == note_tags.c.tag_id)
+                & (tags.c.user_id == note_tags.c.user_id),
+            )
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id.in_([row["note_id"] for row in note_rows]),
+            )
+            .order_by(tags.c.name)
+        ).all():
+            tags_map.setdefault(note_id, []).append(name)
 
     definitions: dict[UUID, list[CardDefinition]] = {}
-    for row in session.execute(
-        select(card_definitions, card_templates.c.key)
-        .join(
-            card_templates,
-            card_templates.c.template_id == card_definitions.c.template_id,
-        )
-        .where(
-            card_definitions.c.user_id == user_id,
-            card_definitions.c.note_id.in_([row["note_id"] for row in note_rows]),
-            card_definitions.c.deleted_at.is_(None),
-        )
-        .order_by(card_definitions.c.note_id, card_definitions.c.ordinal)
-    ).mappings():
-        definition = card_definition_from_row(row, str(row["key"]))
-        definitions.setdefault(definition.note_id, []).append(definition)
+    if note_rows:
+        for row in session.execute(
+            select(card_definitions, card_templates.c.key)
+            .join(
+                card_templates,
+                card_templates.c.template_id == card_definitions.c.template_id,
+            )
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.note_id.in_(
+                    [row["note_id"] for row in note_rows]
+                ),
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .order_by(card_definitions.c.note_id, card_definitions.c.ordinal)
+        ).mappings():
+            definition = card_definition_from_row(row, str(row["key"]))
+            definitions.setdefault(definition.note_id, []).append(definition)
 
     fsrs_cards: dict[UUID, Card] = {}
-    for row in session.execute(
-        select(cards).where(
-            cards.c.user_id == user_id,
-            cards.c.card_id.in_(
-                [
-                    definition.fsrs_card_id
-                    for items in definitions.values()
-                    for definition in items
-                ]
-            ),
-        )
-    ).mappings():
-        card = card_from_row(row)
-        fsrs_cards[card.id] = card
+    if definitions:
+        for row in session.execute(
+            select(cards).where(
+                cards.c.user_id == user_id,
+                cards.c.card_id.in_(
+                    [
+                        definition.fsrs_card_id
+                        for items in definitions.values()
+                        for definition in items
+                    ]
+                ),
+            )
+        ).mappings():
+            card = card_from_row(row)
+            fsrs_cards[card.id] = card
     priorities = {
         row[0]: row[1]
         for row in session.execute(
@@ -155,24 +215,25 @@ def export_csv(
     }
 
     choice_specs: dict[UUID, tuple[list[str], str]] = {}
-    for template_row in session.execute(
-        select(card_templates.c.note_type_id, card_templates.c.render).where(
-            card_templates.c.note_type_id.in_(note_type_ids),
-            card_templates.c.deleted_at.is_(None),
-        )
-    ).mappings():
-        render = template_row["render"] or {}
-        raw_choices = render.get("choice_fields")
-        correct_field = render.get("correct_field")
-        if (
-            render.get("kind") == "multiple_choice"
-            and isinstance(raw_choices, list)
-            and isinstance(correct_field, str)
-        ):
-            choice_specs[template_row["note_type_id"]] = (
-                [str(name) for name in raw_choices],
-                correct_field,
+    if note_type_ids:
+        for template_row in session.execute(
+            select(card_templates.c.note_type_id, card_templates.c.render).where(
+                card_templates.c.note_type_id.in_(note_type_ids),
+                card_templates.c.deleted_at.is_(None),
             )
+        ).mappings():
+            render = template_row["render"] or {}
+            raw_choices = render.get("choice_fields")
+            correct_field = render.get("correct_field")
+            if (
+                render.get("kind") == "multiple_choice"
+                and isinstance(raw_choices, list)
+                and isinstance(correct_field, str)
+            ):
+                choice_specs[template_row["note_type_id"]] = (
+                    [str(name) for name in raw_choices],
+                    correct_field,
+                )
 
     def field_value(note_type_id: UUID, name: str, fields: Mapping[str, str]) -> str:
         value = fields.get(name, "")
@@ -181,7 +242,7 @@ def export_csv(
             return value
         choices, correct_field = spec
         if name in choices:
-            return f"{chr(ord('a') + choices.index(name))}. {value}"
+            return f"{chr(ord('a') + choices.index(name))}) {value}"
         if name == correct_field:
             letters = [part.strip() for part in value.split(",") if part.strip()]
             return "".join(f"({letter})" for letter in letters)
@@ -189,33 +250,29 @@ def export_csv(
 
     output = io.StringIO()
     writer = csv.writer(output, delimiter=delimiter, lineterminator="\n")
-    writer.writerow([*BASE_COLUMNS, *field_names, *CARD_COLUMNS])
+    writer.writerow([*BASE_COLUMNS, *field_names])
     for row in note_rows:
         note = note_from_row(row, str(row["key"]))
-        deck = deck_map.get(note.deck_id)
-        for definition in definitions.get(note.id, []):
-            export_card = fsrs_cards.get(definition.fsrs_card_id)
-            if export_card is None:
-                continue
-            writer.writerow(
-                [
-                    str(note.id),
-                    note.note_type_key,
-                    str(note.deck_id),
-                    deck.name if deck is not None else "",
-                    ";".join(tags_map.get(note.id, [])),
-                    priorities.get(export_card.id, 3),
-                    *(
-                        field_value(row["note_type_id"], name, note.fields)
-                        for name in field_names
-                    ),
-                    str(export_card.id),
-                    int(export_card.state),
-                    export_card.due.isoformat(),
-                    export_card.reps,
-                    export_card.lapses,
-                    export_card.stability if export_card.stability is not None else "",
-                    export_card.difficulty if export_card.difficulty is not None else "",
-                ]
-            )
+        note_cards = [
+            fsrs_cards[definition.fsrs_card_id]
+            for definition in definitions.get(note.id, [])
+            if definition.fsrs_card_id in fsrs_cards
+        ]
+        first_card = note_cards[0] if note_cards else None
+        writer.writerow(
+            [
+                note.guid,
+                note.revision,
+                note.content_hash,
+                note.note_type_key,
+                paths.get(note.deck_id, ""),
+                ";".join(tags_map.get(note.id, [])),
+                priorities.get(first_card.id, 3) if first_card else 3,
+                _retention_value(note_cards),
+                *(
+                    field_value(row["note_type_id"], name, note.fields)
+                    for name in field_names
+                ),
+            ]
+        )
     return output.getvalue()

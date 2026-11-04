@@ -524,7 +524,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/import/json": {
+    "/v1/import/inspect": {
         parameters: {
             query?: never;
             header?: never;
@@ -533,8 +533,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import Json */
-        post: operations["import_json_v1_import_json_post"];
+        /** Inspect Import */
+        post: operations["inspect_import_v1_import_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/library-json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Library Json */
+        post: operations["import_library_json_v1_import_library_json_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/notes-json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Notes Json */
+        post: operations["import_notes_json_v1_import_notes_json_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1849,13 +1883,6 @@ export interface components {
              */
             time_per_day_minutes: number | null;
         };
-        /** CsvImportReportOut */
-        CsvImportReportOut: {
-            /** Errors */
-            errors: components["schemas"]["CsvRowErrorOut"][];
-            /** Imported */
-            imported: number;
-        };
         /** CsvImportSchema */
         CsvImportSchema: {
             /** Content */
@@ -1866,39 +1893,82 @@ export interface components {
              */
             deck_id: string;
             /**
-             * Delimiter
-             * @default ,
+             * Default Priority
+             * @default 3
              */
-            delimiter: string;
-            /** Field Mapping */
-            field_mapping: {
-                [key: string]: string;
-            };
+            default_priority: number;
+            /** Default Retention */
+            default_retention?: number | null;
+            /** Delimiter */
+            delimiter?: string | null;
+            /**
+             * Existing Notes
+             * @default update
+             * @enum {string}
+             */
+            existing_notes: "update" | "ignore" | "duplicate";
+            /** Field Columns */
+            field_columns: (number | null)[];
+            /** Guid Column */
+            guid_column?: number | null;
+            /** Has Header */
+            has_header?: boolean | null;
+            /**
+             * Match Scope
+             * @default notetype
+             * @enum {string}
+             */
+            match_scope: "notetype" | "notetype_and_deck";
             /** Note Type */
             note_type: string;
             /** Option Columns */
             option_columns?: components["schemas"]["CsvOptionColumnSchema"][];
             /** Priority Column */
-            priority_column?: string | null;
+            priority_column?: number | null;
+            /** Retention Column */
+            retention_column?: number | null;
+            /** Tag All */
+            tag_all?: string[];
+            /** Tag Updated */
+            tag_updated?: string[];
             /** Tags Column */
-            tags_column?: string | null;
+            tags_column?: number | null;
+        };
+        /** CsvInspectOut */
+        CsvInspectOut: {
+            /** Blank Row Count */
+            blank_row_count: number;
+            /** Column Count */
+            column_count: number;
+            /** Columns */
+            columns: components["schemas"]["InspectColumnOut"][];
+            /** Data Row Count */
+            data_row_count: number;
+            /** Delimiter */
+            delimiter: string;
+            /** Delimiter Guessed */
+            delimiter_guessed: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            format: "csv";
+            /** Has Header */
+            has_header: boolean;
+            /** Preview */
+            preview: string[][];
+            /** Warnings */
+            warnings: string[];
         };
         /** CsvOptionColumnSchema */
         CsvOptionColumnSchema: {
-            /** Header */
-            header: string;
+            /** Column */
+            column: number;
             /**
              * Is Correct
              * @default false
              */
             is_correct: boolean;
-        };
-        /** CsvRowErrorOut */
-        CsvRowErrorOut: {
-            /** Message */
-            message: string;
-            /** Row */
-            row: number;
         };
         /** DeckCountsOut */
         DeckCountsOut: {
@@ -2209,19 +2279,109 @@ export interface components {
             /** Success Rate */
             success_rate: number | null;
         };
-        /** ImportJsonSchema */
-        ImportJsonSchema: {
-            /** Payload */
-            payload: {
-                [key: string]: unknown;
-            };
+        /** ImportInspectSchema */
+        ImportInspectSchema: {
+            /** Content */
+            content: string;
+            /** Delimiter */
+            delimiter?: string | null;
+            /** Has Header */
+            has_header?: boolean | null;
+            /** Note Type */
+            note_type?: string | null;
+        };
+        /** ImportIssueOut */
+        ImportIssueOut: {
+            /** Code */
+            code: string;
+            /** Column */
+            column?: number | null;
+            /** Field */
+            field?: string | null;
+            /** Message */
+            message: string;
+            /** Row */
+            row?: number | null;
         };
         /** ImportReportOut */
         ImportReportOut: {
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
             /** Counts */
-            counts: {
+            counts?: {
                 [key: string]: number;
             };
+            /** Errors */
+            errors?: components["schemas"]["ImportIssueOut"][];
+            /**
+             * Errors Total
+             * @default 0
+             */
+            errors_total: number;
+            /**
+             * Errors Truncated
+             * @default false
+             */
+            errors_truncated: boolean;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "csv" | "notes-json" | "library-json";
+            /**
+             * Ignored
+             * @default 0
+             */
+            ignored: number;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /**
+             * Total Rows
+             * @default 0
+             */
+            total_rows: number;
+            /**
+             * Unchanged
+             * @default 0
+             */
+            unchanged: number;
+            /**
+             * Updated
+             * @default 0
+             */
+            updated: number;
+            /** Warnings */
+            warnings?: components["schemas"]["ImportIssueOut"][];
+        };
+        /** InspectColumnOut */
+        InspectColumnOut: {
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /** Non Empty */
+            non_empty: number;
+            /** Samples */
+            samples: string[];
+        };
+        /** InspectNotePreviewOut */
+        InspectNotePreviewOut: {
+            /** Deck */
+            deck?: string | null;
+            /** First Field */
+            first_field: string;
+            /** Note Type */
+            note_type?: string | null;
+            /** Tags */
+            tags?: string[];
         };
         /** IntervalBinOut */
         IntervalBinOut: {
@@ -2267,6 +2427,63 @@ export interface components {
             lapses: number;
             /** Reviews */
             reviews: number;
+        };
+        /** LibraryJsonImportSchema */
+        LibraryJsonImportSchema: {
+            /** Content */
+            content: string;
+            /**
+             * Existing Notes
+             * @default update
+             * @enum {string}
+             */
+            existing_notes: "update" | "ignore" | "duplicate";
+            /**
+             * Match Scope
+             * @default notetype
+             * @enum {string}
+             */
+            match_scope: "notetype" | "notetype_and_deck";
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode: "auto" | "restore" | "merge";
+            /** Tag All */
+            tag_all?: string[];
+            /** Tag Updated */
+            tag_updated?: string[];
+        };
+        /** LibraryJsonInspectOut */
+        LibraryJsonInspectOut: {
+            /** Can Restore */
+            can_restore: boolean;
+            /** Card Count */
+            card_count: number;
+            /** Deck Count */
+            deck_count: number;
+            /** Exported At */
+            exported_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            format: "library-json";
+            /** Format Version */
+            format_version: number;
+            /** Note Count */
+            note_count: number;
+            /** Note Type Count */
+            note_type_count: number;
+            /** Notes Preview */
+            notes_preview: components["schemas"]["InspectNotePreviewOut"][];
+            /** Review Log Count */
+            review_log_count: number;
+            /** Schema Version */
+            schema_version: number;
+            /** Warnings */
+            warnings?: string[];
         };
         /** LoginSchema */
         LoginSchema: {
@@ -2326,6 +2543,8 @@ export interface components {
         NoteOut: {
             /** Cards */
             cards: components["schemas"]["CardOut"][];
+            /** Content Hash */
+            content_hash: string;
             /**
              * Created At
              * Format: date-time
@@ -2340,6 +2559,8 @@ export interface components {
             fields: {
                 [key: string]: string;
             };
+            /** Guid */
+            guid: string;
             /**
              * Note Id
              * Format: uuid
@@ -2353,6 +2574,8 @@ export interface components {
             retention_mixed: boolean;
             /** Retention Override */
             retention_override: number | null;
+            /** Revision */
+            revision: number;
             /** Tags */
             tags: string[];
             /**
@@ -2547,6 +2770,68 @@ export interface components {
             retention_override?: number | null;
             /** Tags */
             tags?: string[] | null;
+        };
+        /** NotesJsonImportSchema */
+        NotesJsonImportSchema: {
+            /** Content */
+            content: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /**
+             * Default Priority
+             * @default 3
+             */
+            default_priority: number;
+            /** Default Retention */
+            default_retention?: number | null;
+            /**
+             * Existing Notes
+             * @default update
+             * @enum {string}
+             */
+            existing_notes: "update" | "ignore" | "duplicate";
+            /**
+             * Match Scope
+             * @default notetype
+             * @enum {string}
+             */
+            match_scope: "notetype" | "notetype_and_deck";
+            /** Note Type */
+            note_type: string;
+            /** Tag All */
+            tag_all?: string[];
+            /** Tag Updated */
+            tag_updated?: string[];
+        };
+        /** NotesJsonInspectOut */
+        NotesJsonInspectOut: {
+            /** Deck Hint */
+            deck_hint?: string | null;
+            /** Declared Fields */
+            declared_fields: string[];
+            /**
+             * Field Form
+             * @enum {string}
+             */
+            field_form: "object" | "array";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            format: "notes-json";
+            /** Format Version */
+            format_version: number;
+            /** Note Count */
+            note_count: number;
+            /** Note Type Hint */
+            note_type_hint?: string | null;
+            /** Notes Preview */
+            notes_preview: components["schemas"]["InspectNotePreviewOut"][];
+            /** Warnings */
+            warnings?: string[];
         };
         /** OptionInputSchema */
         OptionInputSchema: {
@@ -3489,6 +3774,11 @@ export interface components {
             /** Answer Mode */
             answer_mode?: string | null;
             /**
+             * Answer Segments
+             * @default []
+             */
+            answer_segments: components["schemas"]["TemplateSegmentOut"][];
+            /**
              * Card Definition Id
              * Format: uuid
              */
@@ -3498,6 +3788,11 @@ export interface components {
              * @default
              */
             css: string;
+            /**
+             * Front Segments
+             * @default []
+             */
+            front_segments: components["schemas"]["TemplateSegmentOut"][];
             /**
              * Kind
              * @default basic
@@ -3721,7 +4016,14 @@ export interface components {
              */
             resolution: "continue" | "replan";
         };
-        /** StartSessionSchema */
+        /**
+         * StartSessionSchema
+         * @description A composable set: scope × weights × ahead × target.
+         *
+         *     ``filtered`` selects every matching card instead of only due cards.
+         *     ``weights``/``weight_profile_id`` request a weighted allocation, and
+         *     ``target_count`` bounds the set (and is required for a weighted set).
+         */
         StartSessionSchema: {
             /**
              * Ahead Horizon Days
@@ -3736,16 +4038,10 @@ export interface components {
              */
             allow_ahead: boolean;
             /**
-             * Include New
+             * Filtered
              * @default false
              */
-            include_new: boolean;
-            /**
-             * Mode
-             * @default normal
-             * @enum {string}
-             */
-            mode: "normal" | "weighted" | "filtered";
+            filtered: boolean;
             scope?: components["schemas"]["ScopeSchema"];
             /** Seed */
             seed?: number | null;
@@ -3807,6 +4103,25 @@ export interface components {
             name: string;
             /** Note Count */
             note_count: number;
+        };
+        /**
+         * TemplateSegmentOut
+         * @description A rendered template run or a marker the client fills in.
+         *
+         *     ``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are
+         *     the template text with field tokens already substituted.
+         */
+        TemplateSegmentOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "choices" | "correct_answers";
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /** TodayStatsOut */
         TodayStatsOut: {
@@ -4854,6 +5169,7 @@ export interface operations {
         parameters: {
             query?: {
                 deck_id?: string | null;
+                note_type?: string | null;
                 delimiter?: string;
             };
             header?: never;
@@ -5106,7 +5422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsvImportReportOut"];
+                    "application/json": components["schemas"]["ImportReportOut"];
                 };
             };
             /** @description Validation Error */
@@ -5120,7 +5436,7 @@ export interface operations {
             };
         };
     };
-    import_json_v1_import_json_post: {
+    inspect_import_v1_import_inspect_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5129,7 +5445,73 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ImportJsonSchema"];
+                "application/json": components["schemas"]["ImportInspectSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvInspectOut"] | components["schemas"]["NotesJsonInspectOut"] | components["schemas"]["LibraryJsonInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_library_json_v1_import_library_json_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryJsonImportSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_notes_json_v1_import_notes_json_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesJsonImportSchema"];
             };
         };
         responses: {

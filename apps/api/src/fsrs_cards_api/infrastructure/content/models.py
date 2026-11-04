@@ -194,6 +194,12 @@ notes = Table(
         nullable=False,
     ),
     Column("deck_id", Uuid(as_uuid=True), nullable=False),
+    # Stable external identity for repeatable imports and future sync.
+    Column("guid", String(64), nullable=False),
+    # Canonical SHA-256 of the master-controlled content (fields + tags).
+    Column("content_hash", String(64), nullable=False),
+    # Incremented whenever the master-controlled content changes.
+    Column("revision", Integer, nullable=False, server_default="1"),
     # {"schema_version": 1, "values": {...}}
     Column("fields", JSON, nullable=False),
     Column("deleted_at", UtcDateTime(), nullable=True),
@@ -206,6 +212,7 @@ notes = Table(
         ondelete="RESTRICT",
     ),
     UniqueConstraint("user_id", "note_id", name="uq_notes_user_id_note_id"),
+    UniqueConstraint("user_id", "guid", name="uq_notes_user_id_guid"),
 )
 
 Index(

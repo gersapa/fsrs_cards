@@ -86,9 +86,8 @@ def test_plan_create_latest_replan_and_stale(
     session = client.post(
         "/v1/sessions",
         json={
-            "mode": "filtered",
-            "include_new": True,
-            "scope": {"deck_ids": [str(deck.id)]},
+            "filtered": True,
+            "scope": {"deck_ids": [str(deck.id)], "include_new": True},
             "settings": {"randomization_mode": "off"},
             "seed": 12,
         },

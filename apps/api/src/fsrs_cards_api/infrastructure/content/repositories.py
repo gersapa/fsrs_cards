@@ -32,6 +32,8 @@ from fsrs_cards_api.modules.content.models import (
     Deck,
     Group,
     Note,
+    NoteGuidEntry,
+    NoteImportCandidate,
     NoteOption,
     NoteType,
     PresetOptimization,
@@ -638,6 +640,141 @@ class SqlNoteRepository:
             .order_by(notes.c.note_id)
         ).mappings()
         return tuple(note_from_row(row, str(row["key"])) for row in rows)
+
+    def list_import_candidates(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        deck_ids: Collection[UUID] | None,
+    ) -> Sequence[NoteImportCandidate]:
+        conditions = [
+            notes.c.user_id == user_id,
+            notes.c.note_type_id == note_type_id,
+            notes.c.deleted_at.is_(None),
+        ]
+        if deck_ids is not None:
+            resolved = list(deck_ids)
+            if not resolved:
+                return ()
+            conditions.append(notes.c.deck_id.in_(resolved))
+        rows = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(*conditions)
+            .order_by(notes.c.created_at, notes.c.note_id)
+        ).mappings().all()
+        if not rows:
+            return ()
+        note_ids = [row["note_id"] for row in rows]
+
+        tags_map: dict[UUID, list[str]] = {}
+        for note_id, name in self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .join(
+                tags,
+                and_(
+                    tags.c.tag_id == note_tags.c.tag_id,
+                    tags.c.user_id == note_tags.c.user_id,
+                ),
+            )
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id.in_(note_ids),
+            )
+            .order_by(tags.c.name)
+        ).all():
+            tags_map.setdefault(note_id, []).append(name)
+
+        cards_map: dict[UUID, list[tuple[int, float | None]]] = {}
+        for note_id, priority, retention in self._session.execute(
+            select(
+                card_definitions.c.note_id,
+                func.coalesce(card_priorities.c.priority, 3),
+                cards.c.retention_override,
+            )
+            .select_from(
+                card_definitions.join(
+                    cards,
+                    and_(
+                        cards.c.user_id == card_definitions.c.user_id,
+                        cards.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                ).outerjoin(
+                    card_priorities,
+                    and_(
+                        card_priorities.c.user_id == card_definitions.c.user_id,
+                        card_priorities.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                )
+            )
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.note_id.in_(note_ids),
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .order_by(card_definitions.c.note_id, card_definitions.c.ordinal)
+        ).all():
+            cards_map.setdefault(note_id, []).append(
+                (int(priority), retention)
+            )
+
+        return tuple(
+            NoteImportCandidate(
+                note_id=row["note_id"],
+                guid=str(row["guid"]),
+                note_type_key=str(row["key"]),
+                deck_id=row["deck_id"],
+                fields=fields_values(row["fields"]),
+                tags=tuple(tags_map.get(row["note_id"], ())),
+                priorities=tuple(
+                    priority for priority, _retention in cards_map.get(row["note_id"], ())
+                ),
+                retentions=tuple(
+                    retention for _priority, retention in cards_map.get(row["note_id"], ())
+                ),
+                content_hash=str(row["content_hash"]),
+                revision=int(row["revision"]),
+                created_at=row["created_at"],
+            )
+            for row in rows
+        )
+
+    def list_guid_index(self, user_id: UserId) -> Sequence[NoteGuidEntry]:
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.guid,
+                notes.c.note_type_id,
+                notes.c.deleted_at,
+                note_types.c.key,
+            )
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(notes.c.user_id == user_id)
+        ).all()
+        return tuple(
+            NoteGuidEntry(
+                guid=str(row[1]),
+                note_id=row[0],
+                note_type_id=row[2],
+                note_type_key=str(row[4]),
+                deleted_at=row[3],
+            )
+            for row in rows
+        )
+
+    def get_by_guid(self, user_id: UserId, guid: str) -> Note | None:
+        row = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.guid == guid,
+                notes.c.deleted_at.is_(None),
+            )
+        ).mappings().first()
+        if row is None:
+            return None
+        return note_from_row(row, str(row["key"]))
 
     def reassign_note_type(
         self,

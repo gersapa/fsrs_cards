@@ -2,6 +2,10 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-03 — choice cells export `a) text` and import accepts `a)` as well
+  as the legacy `a.`/`b)` prefixes; the correct column is unchanged. See ADR 0050.
+- **Amended:** 2026-11-03 — import is no longer additive by default and columns are positional
+  indices; see ADR 0052. The Multiple Choice cell convention is unchanged.
 - **Supersedes:** the de facto “option columns are HTTP-only” limitation in ADR 0011's
   implementation notes.
 
@@ -40,4 +44,5 @@ mis-shifted row.
   pre-0046 custom types and JSON imports.
 - The exported MC file is lossless for the fields; option IDs and scheduling state remain a
   JSON/SQLite concern.
-- Re-importing duplicates notes, as before: the import is additive and non-idempotent.
+- The earlier additive behavior is now the explicit **Duplicate** mode; the default **Update**
+  mode matches by GUID or first field and is idempotent for unchanged content (ADR 0052).

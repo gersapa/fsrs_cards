@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fsrs_core.domain.card import Card
 from fsrs_core.domain.config import DailyLimits, SchedulerConfig
@@ -72,6 +72,11 @@ from fsrs_cards_api.infrastructure.sessions.models import (
     review_sessions,
 )
 from fsrs_cards_api.modules.content.models import Deck, Note, NoteType
+from fsrs_cards_api.modules.content.multiple_choice import (
+    choice_spec,
+    derive_options,
+    normalize_fields,
+)
 from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
@@ -309,6 +314,9 @@ def _note_dict(
 ) -> dict[str, Any]:
     return {
         "note_id": str(note.id),
+        "guid": note.guid,
+        "content_hash": note.content_hash,
+        "revision": note.revision,
         "note_type": note_type_key,
         "deck_id": str(note.deck_id),
         "fields": dict(note.fields),
@@ -323,6 +331,7 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
     return {
         "note_type_id": str(note_type.id),
         "key": note_type.key,
+        "builtin": note_type.is_builtin,
         "name": note_type.name,
         "schema_version": note_type.schema_version,
         "latex_header": note_type.latex_header,
@@ -437,7 +446,9 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
 
     note_type_values = [
         note_type
-        for note_type in SqlNoteTypeRepository(session).list_for_user(user_id)
+        for note_type in SqlNoteTypeRepository(session).list_for_user(
+            user_id, include_hidden=True
+        )
     ]
 
     deck_rows = session.execute(
@@ -669,6 +680,66 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
     }
 
 
+def _sync_restored_field_options(
+    session: Session,
+    user_id: UserId,
+    payload: Mapping[str, Any],
+) -> None:
+    """Rebuild the note_options mirror for restored field-based Multiple Choice.
+
+    The v2 format derives choices from note fields and does not export the
+    mirror. The mirror is required for presentations, so it is regenerated here
+    for every restored field-based MC note. Existing positions (for example from
+    a legacy payload) are preserved.
+    """
+    note_rows = payload.get("notes", [])
+    keys = {str(data["note_type"]) for data in note_rows}
+    if not keys:
+        return
+    repository = SqlNoteTypeRepository(session)
+    specs = {}
+    for key in keys:
+        note_type = repository.get_by_key(user_id, key, include_hidden=True)
+        if note_type is not None and choice_spec(note_type) is not None:
+            specs[key] = note_type
+    if not specs:
+        return
+    for data in note_rows:
+        note_type = specs.get(str(data["note_type"]))
+        if note_type is None:
+            continue
+        note_id = _uuid(data["note_id"])
+        values = normalize_fields(note_type, dict(data.get("fields", {})))
+        derived = derive_options(note_type, values)
+        existing = {
+            int(position)
+            for position in session.execute(
+                select(note_options.c.position).where(
+                    note_options.c.user_id == user_id,
+                    note_options.c.note_id == note_id,
+                )
+            ).scalars()
+        }
+        created_at = _parse_instant(data.get("created_at")) or datetime.now(UTC)
+        updated_at = _parse_instant(data.get("updated_at")) or created_at
+        for option in derived:
+            if option.slot in existing:
+                continue
+            session.execute(
+                insert(note_options).values(
+                    option_id=uuid4(),
+                    user_id=user_id,
+                    note_id=note_id,
+                    position=option.slot,
+                    text=option.text,
+                    is_correct=option.is_correct,
+                    deleted_at=None,
+                    created_at=created_at,
+                    updated_at=updated_at,
+                )
+            )
+
+
 def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]) -> dict[str, int]:
     if int(payload.get("format_version", 0)) != FORMAT_VERSION:
         raise UnsupportedFormatVersion(str(payload.get("format_version")))
@@ -796,6 +867,49 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                 )
             )
 
+    # v2 payloads carry the full per-user built-in overrides.
+    for pref in payload.get("note_type_prefs", []):
+        row = session.execute(
+            select(note_types.c.note_type_id, note_types.c.user_id).where(
+                note_types.c.key == pref["key"]
+            )
+        ).first()
+        if row is None or row[1] is not None:
+            continue
+        note_type_id = row[0]
+        values = {
+            "name": pref.get("name"),
+            "latex_header": pref.get("latex_header"),
+            "latex_footer": pref.get("latex_footer"),
+            "latex_svg": pref.get("latex_svg"),
+            "allows_multiple_correct": pref.get("allows_multiple_correct"),
+            "hidden": bool(pref.get("hidden", False)),
+            "updated_at": prefs_now,
+        }
+        existing_pref = session.execute(
+            select(note_type_prefs.c.user_id).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == note_type_id,
+            )
+        ).first()
+        if existing_pref is None:
+            session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=note_type_id,
+                    **values,
+                )
+            )
+        else:
+            session.execute(
+                update(note_type_prefs)
+                .where(
+                    note_type_prefs.c.user_id == user_id,
+                    note_type_prefs.c.note_type_id == note_type_id,
+                )
+                .values(**values)
+            )
+
     try:
         for data in payload.get("presets", []):
             preset = _preset_from_dict(data)
@@ -886,6 +1000,9 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     user_id=user_id,
                     note_type_id=note_type_id,
                     deck_id=_uuid(data["deck_id"]),
+                    guid=str(data.get("guid") or uuid4().hex),
+                    content_hash=str(data.get("content_hash") or ""),
+                    revision=int(data.get("revision", 1)),
                     fields={
                         "schema_version": 1,
                         "values": fields,
@@ -922,6 +1039,8 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     updated_at=_parse_instant(data["updated_at"]),
                 )
             )
+
+        _sync_restored_field_options(session, user_id, payload)
 
         for data in payload.get("cards", []):
             card = replace(_card_from_dict(data), user_id=user_id)

@@ -1,0 +1,105 @@
+/** Shared card-template segment model for previews and review.
+
+The server sends the same shape for review content; previews build it locally
+from the template text and fields. Text runs are never rescanned, so a field
+value containing `{{choices}}` cannot inject a marker.
+*/
+
+export const CHOICES_TOKEN = "choices";
+export const CORRECT_ANSWERS_TOKEN = "correct_answers";
+export const VIRTUAL_TOKENS: ReadonlySet<string> = new Set([
+  CHOICES_TOKEN,
+  CORRECT_ANSWERS_TOKEN,
+]);
+
+export type CardSegment =
+  | { kind: "text"; text: string }
+  | { kind: "choices" }
+  | { kind: "correct_answers"; text: string };
+
+export interface ChoiceRow {
+  /** Option id in review, field name in previews. */
+  key: string;
+  text: string;
+  /** Display label such as `a)`. */
+  letter: string;
+  isCorrect?: boolean | null;
+  selected?: boolean;
+}
+
+const TOKEN = /\{\{([^{}]+?)\}\}/g;
+
+export function renderTemplateSegments(
+  template: string,
+  fields: Record<string, string>,
+  virtualTokens: ReadonlySet<string>,
+): CardSegment[] {
+  const segments: CardSegment[] = [];
+  let buffer = "";
+  let position = 0;
+  for (const match of template.matchAll(TOKEN)) {
+    buffer += template.slice(position, match.index);
+    const token = (match[1] ?? "").trim();
+    if (virtualTokens.has(token)) {
+      if (buffer) {
+        segments.push({ kind: "text", text: buffer });
+        buffer = "";
+      }
+      if (token === CORRECT_ANSWERS_TOKEN) {
+        segments.push({ kind: CORRECT_ANSWERS_TOKEN, text: "" });
+      } else {
+        segments.push({ kind: CHOICES_TOKEN });
+      }
+    } else {
+      buffer += fields[token] ?? "";
+    }
+    position = match.index + match[0].length;
+  }
+  buffer += template.slice(position);
+  if (buffer) {
+    segments.push({ kind: "text", text: buffer });
+  }
+  return segments;
+}
+
+export function segmentsText(segments: CardSegment[]): string {
+  return segments
+    .filter((segment): segment is { kind: "text"; text: string } =>
+      segment.kind === "text",
+    )
+    .map((segment) => segment.text)
+    .join("");
+}
+
+export function hasChoicesSegment(segments: CardSegment[]): boolean {
+  return segments.some((segment) => segment.kind === "choices");
+}
+
+export function formatCorrectAnswers(letters: string[]): string {
+  const labelled = letters.map((letter) => `${letter})`);
+  if (labelled.length === 0) {
+    return "";
+  }
+  if (labelled.length === 1) {
+    return labelled[0]!;
+  }
+  return `${labelled.slice(0, -1).join(", ")} and ${labelled[labelled.length - 1]}`;
+}
+
+export function correctAnswerLetters(rows: ChoiceRow[]): string[] {
+  return rows
+    .filter((row) => row.isCorrect)
+    .map((row) => row.letter.replace(")", ""));
+}
+
+/** The free-recall answer key: correct rows only, in authored order. */
+export function formatAnswerKey(rows: ChoiceRow[]): string {
+  const correct = rows.filter((row) => row.isCorrect);
+  if (correct.length === 0) {
+    return "";
+  }
+  const lines = correct.map(
+    (row, index) => `${String.fromCharCode(97 + index)}) ${row.text}`,
+  );
+  return `Correct answer(s):\n${lines.join("\n")}`;
+}

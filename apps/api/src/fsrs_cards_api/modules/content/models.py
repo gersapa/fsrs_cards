@@ -205,11 +205,14 @@ class NoteOption:
 @dataclass(frozen=True, slots=True)
 class Note:
     id: UUID
+    guid: str
     user_id: UserId
     note_type_id: UUID
     note_type_key: str
     deck_id: UUID
     fields: Mapping[str, str]
+    content_hash: str
+    revision: int
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
@@ -253,6 +256,32 @@ class NoteView:
 class NotePage:
     items: tuple[NoteView, ...]
     next_cursor: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteImportCandidate:
+    """A note plus the card/tag data the importer needs for matching."""
+
+    note_id: UUID
+    guid: str
+    note_type_key: str
+    deck_id: UUID
+    fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    priorities: tuple[int, ...]
+    retentions: tuple[float | None, ...]
+    content_hash: str
+    revision: int
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NoteGuidEntry:
+    guid: str
+    note_id: UUID
+    note_type_id: UUID
+    note_type_key: str
+    deleted_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -504,6 +533,18 @@ class CardOptionContent:
 
 
 @dataclass(frozen=True, slots=True)
+class TemplateSegment:
+    """One piece of a rendered card template.
+
+    ``text`` segments carry rendered text; ``choices`` and ``correct_answers``
+    are virtual markers the client fills from the served presentation.
+    """
+
+    kind: str
+    text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class CardContent:
     card_id: CardId
     card_definition_id: UUID
@@ -520,6 +561,8 @@ class CardContent:
     answer_mode: str | None = None
     allows_multiple_correct: bool = False
     css: str = ""
+    front_segments: tuple[TemplateSegment, ...] = ()
+    answer_segments: tuple[TemplateSegment, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -541,6 +584,9 @@ class CreateNoteCommand:
     # CSV imports require the a./b. choice prefix and the (c) correct format;
     # the editor sends already-normalized fields.
     strict_choices: bool = False
+    # Imports carry a stable external identity; editor-created notes omit it and
+    # receive a generated one.
+    guid: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

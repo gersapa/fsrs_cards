@@ -139,6 +139,34 @@
   padding: 0;
 }
 
+.headerActions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.addButton {
+  min-width: 0;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.addButton:hover {
+  background: var(--surface-3);
+}
+
+.addButton:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
 .studyButton {
   min-width: 0;
   padding: 5px 14px;

@@ -102,10 +102,18 @@ export type PlanOut = Schemas["PlanOut"];
 export type PlanScope = Schemas["PlanScopeSchema"];
 export type PlanVersionOut = Schemas["PlanVersionOut"];
 export type StaleResolution = Schemas["StaleResolutionSchema"];
-export type ImportJson = Schemas["ImportJsonSchema"];
+export type ImportInspect = Schemas["ImportInspectSchema"];
+export type CsvInspectOut = Schemas["CsvInspectOut"];
+export type NotesJsonInspectOut = Schemas["NotesJsonInspectOut"];
+export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
+export type ImportInspectOut =
+  | CsvInspectOut
+  | NotesJsonInspectOut
+  | LibraryJsonInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
-export type CsvImportReport = Schemas["CsvImportReportOut"];
+export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
+export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type AuthConfig = Schemas["AuthConfigOut"];
 export type AuthUser = Schemas["UserOut"];
 export type AuthToken = Schemas["AuthTokenOut"];
@@ -320,9 +328,15 @@ export interface FsrsCardsClient {
   resolveStale(planId: string, body: StaleResolution): Promise<PlanOut>;
 
   exportJson(): Promise<Record<string, unknown>>;
-  importJson(payload: Record<string, unknown>): Promise<ImportReport>;
-  exportCsv(options?: { deckId?: string; delimiter?: string }): Promise<string>;
-  importCsv(body: CsvImport): Promise<CsvImportReport>;
+  exportCsv(options?: {
+    deckId?: string;
+    noteType?: string;
+    delimiter?: string;
+  }): Promise<string>;
+  inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
+  importCsv(body: CsvImport): Promise<ImportReport>;
+  importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
+  importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
 }
 
 export interface ClientOptions {
@@ -724,17 +738,24 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
 
     exportJson: () => call<Record<string, unknown>>("/v1/export/json"),
-    importJson: (payload) =>
-      call<ImportReport>("/v1/import/json", jsonBody("POST", { payload })),
     exportCsv: (options = {}) => {
       const params = new URLSearchParams();
       if (options.deckId) {
         params.set("deck_id", options.deckId);
       }
+      if (options.noteType) {
+        params.set("note_type", options.noteType);
+      }
       params.set("delimiter", options.delimiter ?? ",");
       return callText(`/v1/export/csv?${params.toString()}`);
     },
+    inspectImport: (body) =>
+      call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),
     importCsv: (body) =>
-      call<CsvImportReport>("/v1/import/csv", jsonBody("POST", body)),
+      call<ImportReport>("/v1/import/csv", jsonBody("POST", body)),
+    importNotesJson: (body) =>
+      call<ImportReport>("/v1/import/notes-json", jsonBody("POST", body)),
+    importLibraryJson: (body) =>
+      call<ImportReport>("/v1/import/library-json", jsonBody("POST", body)),
   };
 }

@@ -1,5 +1,19 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 
+import {
+  CHOICES_TOKEN,
+  CORRECT_ANSWERS_TOKEN,
+  type CardSegment,
+  type ChoiceRow,
+  VIRTUAL_TOKENS,
+  correctAnswerLetters,
+  formatAnswerKey,
+  formatCorrectAnswers,
+  hasChoicesSegment,
+  renderTemplateSegments,
+  segmentsText,
+} from "./cardSegments";
+
 /** Preview helpers shared by the Notes editor and the Note Types panel. */
 
 export const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)(?:::([\s\S]+?))?\}\}/g;
@@ -15,6 +29,9 @@ export interface TemplateDraft {
   answerMode: boolean;
   kind: string;
   css: string;
+  /** Preserved field-based Multiple Choice marker for draft previews. */
+  choiceFields?: string[];
+  correctField?: string;
 }
 
 export interface PreviewCard {
@@ -101,6 +118,11 @@ export interface PreviewContent {
   answer: string;
   options: string[];
   correct: string[];
+  front: CardSegment[];
+  back: CardSegment[];
+  choices: ChoiceRow[];
+  correctAnswersText: string;
+  freeRecall: boolean;
 }
 
 const FIELD_DESCRIPTIONS: Record<string, string> = {
@@ -149,21 +171,6 @@ export function clozeAnswer(text: string): string {
   return text.replace(CLOZE_PATTERN, (_match, _ordinal, content) => content);
 }
 
-function renderFields(
-  template: Record<string, unknown>,
-  fields: Record<string, string>,
-): { question: string; answer: string } {
-  const render = (value: unknown) =>
-    String(value ?? "").replace(
-      FIELD_TOKEN,
-      (_match, name: string) => fields[name.trim()] ?? "",
-    );
-  return {
-    question: render(template.question),
-    answer: render(template.answer),
-  };
-}
-
 export function templateDraftRender(
   draft: TemplateDraft,
   clozeField: string,
@@ -183,7 +190,44 @@ export function templateDraftRender(
   if (draft.answerMode) {
     render.answer_mode = "typed";
   }
+  if (draft.kind === "multiple_choice") {
+    if (draft.choiceFields?.length) {
+      render.choice_fields = [...draft.choiceFields];
+    }
+    if (draft.correctField) {
+      render.correct_field = draft.correctField;
+    }
+  }
   return render;
+}
+
+/**
+ * Authored-order choice rows: blanks are skipped and display labels are
+ * contiguous (a), b), …) regardless of the numeric choice slot.
+ */
+export function authoredChoiceRows(
+  noteType: NoteTypeOut | undefined,
+  fields: Record<string, string>,
+): ChoiceRow[] {
+  const spec = choiceSpecOf(noteType);
+  if (!spec) {
+    return [];
+  }
+  const correct = new Set(choiceLetters(fields[spec.correctField] ?? ""));
+  const rows: ChoiceRow[] = [];
+  spec.fields.forEach((name, slot) => {
+    const text = stripChoicePrefix(fields[name] ?? "", slot);
+    if (!text) {
+      return;
+    }
+    rows.push({
+      key: name,
+      text,
+      letter: `${String.fromCharCode(97 + rows.length)})`,
+      isCorrect: correct.has(choiceLetterAt(slot)),
+    });
+  });
+  return rows;
 }
 
 export function previewCards(
@@ -220,6 +264,18 @@ export function previewCards(
     }));
 }
 
+const EMPTY_PREVIEW: PreviewContent = {
+  question: "",
+  answer: "",
+  options: [],
+  correct: [],
+  front: [],
+  back: [],
+  choices: [],
+  correctAnswersText: "",
+  freeRecall: false,
+};
+
 export function renderPreview(
   noteType: NoteTypeOut | undefined,
   card: PreviewCard | undefined,
@@ -227,38 +283,135 @@ export function renderPreview(
   options: Array<{ text: string; is_correct: boolean }>,
 ): PreviewContent {
   if (!noteType || !card) {
-    return { question: "", answer: "", options: [], correct: [] };
+    return EMPTY_PREVIEW;
   }
   if (noteType.kind === "cloze") {
     const text = fields[clozeFieldNameOf(noteType)] ?? "";
+    const question = clozeQuestion(text, card.ordinal);
+    const answer = clozeAnswer(text);
     return {
-      question: clozeQuestion(text, card.ordinal),
-      answer: clozeAnswer(text),
+      question,
+      answer,
       options: [],
       correct: [],
+      front: question ? [{ kind: "text", text: question }] : [],
+      back: answer ? [{ kind: "text", text: answer }] : [],
+      choices: [],
+      correctAnswersText: "",
+      freeRecall: false,
     };
   }
   const template =
     noteType.templates.find((entry) => entry.key === card.templateKey) ??
     noteType.templates[0];
-  const rendered = template
-    ? renderFields(template.render, fields)
-    : { question: "", answer: "" };
-  const fieldBased = choiceSpecOf(noteType) !== null;
-  const choiceOptions = fieldBased ? choiceOptionsFromFields(noteType, fields) : options;
-  const correct = choiceOptions
-    .filter((option) => option.is_correct)
-    .map((option) => option.text);
+  const renderedQuestion = String(template?.render.question ?? "");
+  const renderedAnswer = String(template?.render.answer ?? "");
+  const spec = choiceSpecOf(noteType);
+  const rows: ChoiceRow[] = spec
+    ? authoredChoiceRows(noteType, fields)
+    : options.map((option, index) => ({
+        key: `option-${index}`,
+        text: option.text,
+        letter: `${String.fromCharCode(97 + index)})`,
+        isCorrect: option.is_correct,
+      }));
+  const correct = rows.filter((row) => row.isCorrect).map((row) => row.text);
+
+  if (noteType.kind === "multiple_choice") {
+    if (spec) {
+      const front = renderTemplateSegments(
+        renderedQuestion,
+        fields,
+        new Set([CHOICES_TOKEN]),
+      );
+      const freeRecall = !hasChoicesSegment(front);
+      let back: CardSegment[];
+      if (freeRecall) {
+        back = renderTemplateSegments(renderedAnswer, fields, new Set());
+        const key = formatAnswerKey(rows);
+        if (key) {
+          back.push({
+            kind: "text",
+            text: `${back.length ? "\n" : ""}${key}`,
+          });
+        }
+      } else {
+        back = renderTemplateSegments(
+          renderedAnswer,
+          fields,
+          VIRTUAL_TOKENS,
+        );
+      }
+      return {
+        question:
+          segmentsText(front).trim() ||
+          fields.front ||
+          fields.prompt ||
+          "",
+        answer: segmentsText(back).trim(),
+        options: rows.map((row) => row.text),
+        correct,
+        front,
+        back,
+        choices: rows,
+        correctAnswersText: freeRecall
+          ? ""
+          : formatCorrectAnswers(correctAnswerLetters(rows)),
+        freeRecall,
+      };
+    }
+    const renderedFront = renderTemplateSegments(
+      renderedQuestion,
+      fields,
+      new Set(),
+    );
+    const renderedBack = renderTemplateSegments(
+      renderedAnswer,
+      fields,
+      new Set(),
+    );
+    const question =
+      segmentsText(renderedFront).trim() ||
+      fields.front ||
+      fields.prompt ||
+      "";
+    const answer =
+      correct.join(" / ") || segmentsText(renderedBack).trim();
+    const legacyFront: CardSegment[] = [
+      ...(question ? [{ kind: "text" as const, text: question }] : []),
+      { kind: "choices" },
+    ];
+    const legacyBack: CardSegment[] = [
+      ...(answer ? [{ kind: "text" as const, text: answer }] : []),
+      { kind: "choices" },
+      { kind: CORRECT_ANSWERS_TOKEN, text: "" },
+    ];
+    return {
+      question,
+      answer,
+      options: rows.map((row) => row.text),
+      correct,
+      front: legacyFront,
+      back: legacyBack,
+      choices: rows,
+      correctAnswersText: formatCorrectAnswers(correctAnswerLetters(rows)),
+      freeRecall: false,
+    };
+  }
+  const front = renderTemplateSegments(renderedQuestion, fields, new Set());
+  const back = renderTemplateSegments(renderedAnswer, fields, new Set());
+  const question =
+    segmentsText(front).trim() || fields.front || fields.prompt || "";
+  const answer = segmentsText(back).trim();
   return {
-    question: rendered.question || fields.front || fields.prompt || "",
-    answer:
-      noteType.kind === "multiple_choice"
-        ? correct.join(" / ") || rendered.answer
-        : rendered.answer,
-    options:
-      noteType.kind === "multiple_choice"
-        ? choiceOptions.map((option) => option.text).filter(Boolean)
-        : [],
-    correct: noteType.kind === "multiple_choice" ? correct : [],
+    question,
+    answer,
+    options: [],
+    correct: [],
+    front,
+    back,
+    choices: [],
+    correctAnswersText: "",
+    freeRecall: false,
   };
 }

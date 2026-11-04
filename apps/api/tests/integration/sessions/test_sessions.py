@@ -186,7 +186,7 @@ def test_daily_new_limit_bounds_the_planned_queue(
     assert state.counts.planned == 1
 
 
-def test_starting_again_abandons_the_previous_session(
+def test_starting_again_pauses_the_previous_session(
     context: AppContext,
     content: ContentService,
     user: object,
@@ -198,7 +198,7 @@ def test_starting_again_abandons_the_previous_session(
 
     sessions_list = sessions.list_sessions(user, limit=10)  # type: ignore[arg-type]
     statuses = {session.id: session.status for session in sessions_list}
-    assert statuses[first.session.id] == "abandoned"
+    assert statuses[first.session.id] == "paused"
     assert statuses[second.session.id] == "active"
     assert first.session.id != second.session.id
 
@@ -475,7 +475,17 @@ def test_rendering_for_each_note_type(
     )[CardId(multiple_choice.cards[0].card.id)]
     assert content_view.question == "Which is prime?"
     assert [option.text for option in content_view.options] == ["2", "4"]
-    assert content_view.answer == "2"
+    assert content_view.answer == "Which is prime?"
+    assert [segment.kind for segment in content_view.front_segments] == [
+        "text",
+        "choices",
+    ]
+    assert [segment.kind for segment in content_view.answer_segments] == [
+        "text",
+        "choices",
+        "text",
+        "correct_answers",
+    ]
 
 
 def test_buried_cards_leave_new_sessions(
@@ -493,7 +503,6 @@ def test_buried_cards_leave_new_sessions(
         StartSessionCommand(
             scope=SessionScope(include_new=True),
             settings=DETERMINISTIC,
-            include_new=True,
         ),
     )
     card_ids = {item.card.id for item in state.items}

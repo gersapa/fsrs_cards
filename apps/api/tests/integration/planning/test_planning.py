@@ -418,11 +418,10 @@ def test_filtered_review_marks_active_plan_stale(
     state = sessions.start_session(
         user,  # type: ignore[arg-type]
         StartSessionCommand(
-            scope=SessionScope(deck_ids=(deck.id,)),
+            scope=SessionScope(deck_ids=(deck.id,), include_new=True),
             settings=SessionSettings(randomization_mode="off"),
             seed=4,
-            mode="filtered",
-            include_new=True,
+            filtered=True,
         ),
     )
     item = state.next_item

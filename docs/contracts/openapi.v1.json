@@ -1256,27 +1256,6 @@
         "title": "CreatePlanSchema",
         "type": "object"
       },
-      "CsvImportReportOut": {
-        "properties": {
-          "errors": {
-            "items": {
-              "$ref": "#/components/schemas/CsvRowErrorOut"
-            },
-            "title": "Errors",
-            "type": "array"
-          },
-          "imported": {
-            "title": "Imported",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "imported",
-          "errors"
-        ],
-        "title": "CsvImportReportOut",
-        "type": "object"
-      },
       "CsvImportSchema": {
         "properties": {
           "content": {
@@ -1288,19 +1267,94 @@
             "title": "Deck Id",
             "type": "string"
           },
+          "default_priority": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Default Priority",
+            "type": "integer"
+          },
+          "default_retention": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Retention"
+          },
           "delimiter": {
-            "default": ",",
-            "maxLength": 1,
-            "minLength": 1,
-            "title": "Delimiter",
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delimiter"
+          },
+          "existing_notes": {
+            "default": "update",
+            "enum": [
+              "update",
+              "ignore",
+              "duplicate"
+            ],
+            "title": "Existing Notes",
             "type": "string"
           },
-          "field_mapping": {
-            "additionalProperties": {
-              "type": "string"
+          "field_columns": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
-            "title": "Field Mapping",
-            "type": "object"
+            "title": "Field Columns",
+            "type": "array"
+          },
+          "guid_column": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guid Column"
+          },
+          "has_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Header"
+          },
+          "match_scope": {
+            "default": "notetype",
+            "enum": [
+              "notetype",
+              "notetype_and_deck"
+            ],
+            "title": "Match Scope",
+            "type": "string"
           },
           "note_type": {
             "maxLength": 40,
@@ -1318,7 +1372,8 @@
           "priority_column": {
             "anyOf": [
               {
-                "type": "string"
+                "minimum": 0.0,
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -1326,10 +1381,37 @@
             ],
             "title": "Priority Column"
           },
+          "retention_column": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Column"
+          },
+          "tag_all": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag All",
+            "type": "array"
+          },
+          "tag_updated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Updated",
+            "type": "array"
+          },
           "tags_column": {
             "anyOf": [
               {
-                "type": "string"
+                "minimum": 0.0,
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -1342,17 +1424,88 @@
           "content",
           "note_type",
           "deck_id",
-          "field_mapping"
+          "field_columns"
         ],
         "title": "CsvImportSchema",
         "type": "object"
       },
+      "CsvInspectOut": {
+        "properties": {
+          "blank_row_count": {
+            "title": "Blank Row Count",
+            "type": "integer"
+          },
+          "column_count": {
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/InspectColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "data_row_count": {
+            "title": "Data Row Count",
+            "type": "integer"
+          },
+          "delimiter": {
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "delimiter_guessed": {
+            "title": "Delimiter Guessed",
+            "type": "boolean"
+          },
+          "format": {
+            "const": "csv",
+            "default": "csv",
+            "title": "Format",
+            "type": "string"
+          },
+          "has_header": {
+            "title": "Has Header",
+            "type": "boolean"
+          },
+          "preview": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Preview",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "delimiter",
+          "delimiter_guessed",
+          "has_header",
+          "column_count",
+          "columns",
+          "preview",
+          "data_row_count",
+          "blank_row_count",
+          "warnings"
+        ],
+        "title": "CsvInspectOut",
+        "type": "object"
+      },
       "CsvOptionColumnSchema": {
         "properties": {
-          "header": {
-            "minLength": 1,
-            "title": "Header",
-            "type": "string"
+          "column": {
+            "minimum": 0.0,
+            "title": "Column",
+            "type": "integer"
           },
           "is_correct": {
             "default": false,
@@ -1361,27 +1514,9 @@
           }
         },
         "required": [
-          "header"
+          "column"
         ],
         "title": "CsvOptionColumnSchema",
-        "type": "object"
-      },
-      "CsvRowErrorOut": {
-        "properties": {
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "row": {
-            "title": "Row",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "row",
-          "message"
-        ],
-        "title": "CsvRowErrorOut",
         "type": "object"
       },
       "DeckCountsOut": {
@@ -2222,34 +2357,267 @@
         "title": "HourlyPointOut",
         "type": "object"
       },
-      "ImportJsonSchema": {
+      "ImportInspectSchema": {
         "properties": {
-          "payload": {
-            "additionalProperties": true,
-            "title": "Payload",
-            "type": "object"
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "delimiter": {
+            "anyOf": [
+              {
+                "maxLength": 1,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delimiter"
+          },
+          "has_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Header"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
           }
         },
         "required": [
-          "payload"
+          "content"
         ],
-        "title": "ImportJsonSchema",
+        "title": "ImportInspectSchema",
+        "type": "object"
+      },
+      "ImportIssueOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ImportIssueOut",
         "type": "object"
       },
       "ImportReportOut": {
         "properties": {
+          "added": {
+            "default": 0,
+            "title": "Added",
+            "type": "integer"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
             },
             "title": "Counts",
             "type": "object"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportIssueOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "errors_total": {
+            "default": 0,
+            "title": "Errors Total",
+            "type": "integer"
+          },
+          "errors_truncated": {
+            "default": false,
+            "title": "Errors Truncated",
+            "type": "boolean"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "notes-json",
+              "library-json"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "ignored": {
+            "default": 0,
+            "title": "Ignored",
+            "type": "integer"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total_rows": {
+            "default": 0,
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": 0,
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "default": 0,
+            "title": "Updated",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ImportIssueOut"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
-          "counts"
+          "format"
         ],
         "title": "ImportReportOut",
+        "type": "object"
+      },
+      "InspectColumnOut": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "non_empty": {
+            "title": "Non Empty",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "non_empty",
+          "samples"
+        ],
+        "title": "InspectColumnOut",
+        "type": "object"
+      },
+      "InspectNotePreviewOut": {
+        "properties": {
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "first_field": {
+            "title": "First Field",
+            "type": "string"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "first_field"
+        ],
+        "title": "InspectNotePreviewOut",
         "type": "object"
       },
       "IntervalBinOut": {
@@ -2376,6 +2744,142 @@
           "lapse_rate"
         ],
         "title": "LapsesOut",
+        "type": "object"
+      },
+      "LibraryJsonImportSchema": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "existing_notes": {
+            "default": "update",
+            "enum": [
+              "update",
+              "ignore",
+              "duplicate"
+            ],
+            "title": "Existing Notes",
+            "type": "string"
+          },
+          "match_scope": {
+            "default": "notetype",
+            "enum": [
+              "notetype",
+              "notetype_and_deck"
+            ],
+            "title": "Match Scope",
+            "type": "string"
+          },
+          "mode": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "restore",
+              "merge"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "tag_all": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag All",
+            "type": "array"
+          },
+          "tag_updated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "LibraryJsonImportSchema",
+        "type": "object"
+      },
+      "LibraryJsonInspectOut": {
+        "properties": {
+          "can_restore": {
+            "title": "Can Restore",
+            "type": "boolean"
+          },
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "deck_count": {
+            "title": "Deck Count",
+            "type": "integer"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          },
+          "format": {
+            "const": "library-json",
+            "default": "library-json",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
+          },
+          "note_type_count": {
+            "title": "Note Type Count",
+            "type": "integer"
+          },
+          "notes_preview": {
+            "items": {
+              "$ref": "#/components/schemas/InspectNotePreviewOut"
+            },
+            "title": "Notes Preview",
+            "type": "array"
+          },
+          "review_log_count": {
+            "title": "Review Log Count",
+            "type": "integer"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format_version",
+          "schema_version",
+          "note_type_count",
+          "deck_count",
+          "note_count",
+          "card_count",
+          "review_log_count",
+          "can_restore",
+          "notes_preview"
+        ],
+        "title": "LibraryJsonInspectOut",
         "type": "object"
       },
       "LoginSchema": {
@@ -2514,6 +3018,10 @@
             "title": "Cards",
             "type": "array"
           },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2530,6 +3038,10 @@
             },
             "title": "Fields",
             "type": "object"
+          },
+          "guid": {
+            "title": "Guid",
+            "type": "string"
           },
           "note_id": {
             "format": "uuid",
@@ -2562,6 +3074,10 @@
             ],
             "title": "Retention Override"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -2577,6 +3093,9 @@
         },
         "required": [
           "note_id",
+          "guid",
+          "content_hash",
+          "revision",
           "note_type",
           "deck_id",
           "fields",
@@ -3211,6 +3730,163 @@
           }
         },
         "title": "NoteUpdateSchema",
+        "type": "object"
+      },
+      "NotesJsonImportSchema": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "default_priority": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Default Priority",
+            "type": "integer"
+          },
+          "default_retention": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Retention"
+          },
+          "existing_notes": {
+            "default": "update",
+            "enum": [
+              "update",
+              "ignore",
+              "duplicate"
+            ],
+            "title": "Existing Notes",
+            "type": "string"
+          },
+          "match_scope": {
+            "default": "notetype",
+            "enum": [
+              "notetype",
+              "notetype_and_deck"
+            ],
+            "title": "Match Scope",
+            "type": "string"
+          },
+          "note_type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Note Type",
+            "type": "string"
+          },
+          "tag_all": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag All",
+            "type": "array"
+          },
+          "tag_updated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tag Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "content",
+          "note_type",
+          "deck_id"
+        ],
+        "title": "NotesJsonImportSchema",
+        "type": "object"
+      },
+      "NotesJsonInspectOut": {
+        "properties": {
+          "deck_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Hint"
+          },
+          "declared_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Declared Fields",
+            "type": "array"
+          },
+          "field_form": {
+            "enum": [
+              "object",
+              "array"
+            ],
+            "title": "Field Form",
+            "type": "string"
+          },
+          "format": {
+            "const": "notes-json",
+            "default": "notes-json",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
+          },
+          "note_type_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type Hint"
+          },
+          "notes_preview": {
+            "items": {
+              "$ref": "#/components/schemas/InspectNotePreviewOut"
+            },
+            "title": "Notes Preview",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format_version",
+          "field_form",
+          "declared_fields",
+          "note_count",
+          "notes_preview"
+        ],
+        "title": "NotesJsonInspectOut",
         "type": "object"
       },
       "OptionInputSchema": {
@@ -5802,6 +6478,14 @@
             ],
             "title": "Answer Mode"
           },
+          "answer_segments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TemplateSegmentOut"
+            },
+            "title": "Answer Segments",
+            "type": "array"
+          },
           "card_definition_id": {
             "format": "uuid",
             "title": "Card Definition Id",
@@ -5811,6 +6495,14 @@
             "default": "",
             "title": "Css",
             "type": "string"
+          },
+          "front_segments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TemplateSegmentOut"
+            },
+            "title": "Front Segments",
+            "type": "array"
           },
           "kind": {
             "default": "basic",
@@ -6382,6 +7074,7 @@
         "type": "object"
       },
       "StartSessionSchema": {
+        "description": "A composable set: scope \u00d7 weights \u00d7 ahead \u00d7 target.\n\n``filtered`` selects every matching card instead of only due cards.\n``weights``/``weight_profile_id`` request a weighted allocation, and\n``target_count`` bounds the set (and is required for a weighted set).",
         "properties": {
           "ahead_horizon_days": {
             "default": 1,
@@ -6406,20 +7099,10 @@
             "title": "Allow Ahead",
             "type": "boolean"
           },
-          "include_new": {
+          "filtered": {
             "default": false,
-            "title": "Include New",
+            "title": "Filtered",
             "type": "boolean"
-          },
-          "mode": {
-            "default": "normal",
-            "enum": [
-              "normal",
-              "weighted",
-              "filtered"
-            ],
-            "title": "Mode",
-            "type": "string"
           },
           "scope": {
             "$ref": "#/components/schemas/ScopeSchema"
@@ -6644,6 +7327,30 @@
           "note_count"
         ],
         "title": "TagOut",
+        "type": "object"
+      },
+      "TemplateSegmentOut": {
+        "description": "A rendered template run or a marker the client fills in.\n\n``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are\nthe template text with field tokens already substituted.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "text",
+              "choices",
+              "correct_answers"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "TemplateSegmentOut",
         "type": "object"
       },
       "TodayStatsOut": {
@@ -8380,6 +9087,22 @@
           },
           {
             "in": "query",
+            "name": "note_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note Type"
+            }
+          },
+          {
+            "in": "query",
             "name": "delimiter",
             "required": false,
             "schema": {
@@ -8743,7 +9466,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CsvImportReportOut"
+                  "$ref": "#/components/schemas/ImportReportOut"
                 }
               }
             },
@@ -8771,14 +9494,79 @@
         ]
       }
     },
-    "/v1/import/json": {
+    "/v1/import/inspect": {
       "post": {
-        "operationId": "import_json_v1_import_json_post",
+        "operationId": "inspect_import_v1_import_inspect_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImportJsonSchema"
+                "$ref": "#/components/schemas/ImportInspectSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "csv": "#/components/schemas/CsvInspectOut",
+                      "library-json": "#/components/schemas/LibraryJsonInspectOut",
+                      "notes-json": "#/components/schemas/NotesJsonInspectOut"
+                    },
+                    "propertyName": "format"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CsvInspectOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotesJsonInspectOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LibraryJsonInspectOut"
+                    }
+                  ],
+                  "title": "Response Inspect Import V1 Import Inspect Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Import",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/library-json": {
+      "post": {
+        "operationId": "import_library_json_v1_import_library_json_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryJsonImportSchema"
               }
             }
           },
@@ -8811,7 +9599,53 @@
             "BearerAuth": []
           }
         ],
-        "summary": "Import Json",
+        "summary": "Import Library Json",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/notes-json": {
+      "post": {
+        "operationId": "import_notes_json_v1_import_notes_json_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesJsonImportSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Notes Json",
         "tags": [
           "transfer"
         ]

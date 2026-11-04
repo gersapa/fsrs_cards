@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-03
+- **Amended:** 2026-11-03 — template-driven virtual choice/correct-answer tokens,
+  select-then-reveal review, and the self-graded free-recall mode are defined by ADR 0050.
+  The field model, marker, validation, mirror, and shuffle remain.
 - **Supersedes:** ADR 0007's storage/authoring sections and its single-selection
   presentation model. The two-phase review, no-fixed-point shuffle, and manual rating
   remain.

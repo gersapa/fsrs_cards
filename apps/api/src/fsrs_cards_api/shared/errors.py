@@ -59,6 +59,8 @@ from fsrs_cards_api.modules.content.errors import (
 from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     InvalidCsvRequest,
+    InvalidImportRequest,
+    LegacyJsonFormat,
     LibraryNotEmpty,
     TransferError,
     UnsupportedFormatVersion,
@@ -219,8 +221,10 @@ def install_error_handlers(app: FastAPI) -> None:
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedLibrarySchema, 422, "unsupported_library_schema_version"),
+        (LegacyJsonFormat, 422, "legacy_json_format"),
         (ImportValidationError, 422, "import_validation_error"),
         (InvalidCsvRequest, 422, "validation_error"),
+        (InvalidImportRequest, 422, "validation_error"),
         (TransferError, 422, "transfer_error"),
         (BackupError, 500, "backup_failed"),
     ]

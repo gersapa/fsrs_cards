@@ -4,7 +4,14 @@ export interface WorkbenchEventMap {
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
   "note.editRequested": { noteId: string };
+  // Opens the Notes editor on a new note; the deck, when given, is preselected.
+  "note.addRequested": { deckId: string | null };
+  // The Notes editor's Close action asks the shell to remove that pane and
+  // return to the pane shown before it.
+  "pane.closeRequested": { panelId: string };
   "note.edit": { noteId: string };
+  // Applied by the Notes pane when Add note targets an already-open editor.
+  "note.add": { deckId: string | null };
   // The browser's embedded editor asks the shell for its own split pane.
   "editor.detachRequested": { noteId: string };
   "settings.changed": Record<string, never>;
@@ -15,7 +22,8 @@ export interface WorkbenchEventMap {
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;
   "deck.selected": { deckId: string | null };
-  "overview.deckRequested": { deckId: string };
+  // null asks for the whole-collection (All Decks) summary.
+  "overview.deckRequested": { deckId: string | null };
   "deck.optionsRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
   "review.requested": Record<string, never>;

@@ -13,6 +13,7 @@ export function BrowserEditCard({
   paneMode,
   onPaneModeToggle,
   hidePaneToggle = false,
+  onClose,
   browserControls,
 }: {
   noteId: string | null;
@@ -22,6 +23,8 @@ export function BrowserEditCard({
   paneMode?: "split" | "editor";
   onPaneModeToggle?: () => void;
   hidePaneToggle?: boolean;
+  /** Closes this editor (hides the pane or closes the floating window). */
+  onClose?: () => void;
   browserControls?: {
     dock: "bottom" | "right";
     onToggleDock: () => void;
@@ -38,6 +41,7 @@ export function BrowserEditCard({
       paneMode={paneMode}
       onPaneModeToggle={onPaneModeToggle}
       hidePaneToggle={hidePaneToggle}
+      onClose={onClose}
       browserControls={browserControls}
     />
   );

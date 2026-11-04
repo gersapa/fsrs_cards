@@ -9,7 +9,6 @@ import {
 
 import {
   getOverviewDeck,
-  setOverviewDeck,
   subscribeOverviewDeck,
 } from "../../shell/overviewScope";
 import { displayDeckPath } from "../../shell/deckPath";
@@ -99,6 +98,12 @@ export function OverviewPanel({ instance }: PanelProps) {
     return () => offs.forEach((off) => off());
   }, [events, load]);
 
+  const showAllDecks = useCallback(() => {
+    // Same request the Decks table header sends: scope the window to the whole
+    // collection and clear the deck tree's row highlight.
+    events.emit("overview.deckRequested", { deckId: null });
+  }, [events]);
+
   async function studyNow() {
     setBusy(true);
     setActionError(null);
@@ -145,7 +150,7 @@ export function OverviewPanel({ instance }: PanelProps) {
           <button
             type="button"
             className={styles.scopeButton}
-            onClick={() => setOverviewDeck(null)}
+            onClick={showAllDecks}
           >
             ← All Decks
           </button>
@@ -235,20 +240,35 @@ export function OverviewPanel({ instance }: PanelProps) {
             <button
               type="button"
               className={styles.scopeButton}
-              onClick={() => setOverviewDeck(null)}
+              onClick={showAllDecks}
             >
               ← All Decks
             </button>
           ) : null}
         </div>
-        <button
-          type="button"
-          className={styles.studyButton}
-          onClick={() => void studyNow()}
-          disabled={busy || counts.total === 0}
-        >
-          {busy ? "Starting…" : "Study Now"}
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.addButton}
+            title="Add note"
+            data-testid="overview-add"
+            onClick={() =>
+              events.emit("note.addRequested", {
+                deckId: report.deck_id ?? null,
+              })
+            }
+          >
+            Add
+          </button>
+          <button
+            type="button"
+            className={styles.studyButton}
+            onClick={() => void studyNow()}
+            disabled={busy || counts.total === 0}
+          >
+            {busy ? "Starting…" : "Study Now"}
+          </button>
+        </div>
       </div>
 
       <section

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -63,6 +63,8 @@ from .errors import (
     PresetReferencedByDeck,
     WeightProfileNotFound,
 )
+from .hashing import note_content_hash
+from .identifiers import new_note_guid
 from .models import (
     BrowserCounts,
     BrowserPage,
@@ -81,6 +83,8 @@ from .models import (
     Group,
     GroupKind,
     Note,
+    NoteGuidEntry,
+    NoteImportCandidate,
     NoteOption,
     NoteOptionInput,
     NotePage,
@@ -106,12 +110,16 @@ from .multiple_choice import (
 )
 from .note_types import (
     NOTE_TYPE_SCHEMA_VERSION,
-    cloze_ordinals,
     custom_note_type_key,
 )
 from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
-from .rendering import build_card_content
+from .rendering import (
+    CHOICES_TOKEN,
+    CORRECT_ANSWERS_TOKEN,
+    build_card_content,
+)
 from .search import parse_search
+from .validation import generation_specs, validate_note_fields
 
 DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
     PriorityLabel(1, "Very low"),
@@ -287,6 +295,18 @@ def _validate_retention_override(retention: float | None) -> None:
         raise InvalidNote("retention must be between 80% and 97%")
 
 
+def normalize_guid(value: str | None) -> str:
+    """Return a stable external note id, generating a UUID v7 when omitted."""
+    if value is None:
+        return new_note_guid()
+    guid = value.strip()
+    if not guid:
+        raise InvalidNote("note guid must not be empty")
+    if len(guid) > 64:
+        raise InvalidNote("note guid must be at most 64 characters")
+    return guid
+
+
 def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
     if not isinstance(filter_json, Mapping):
         raise InvalidGroup("filter must be a JSON object")
@@ -348,9 +368,19 @@ class ContentService:
 
     # -- note types --------------------------------------------------------
 
-    def list_note_types(self, user_id: UserId) -> Sequence[NoteType]:
+    def list_note_types(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> Sequence[NoteType]:
         with self._uow() as uow:
-            return tuple(uow.note_types.list_for_user(user_id))
+            return tuple(
+                uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=include_hidden,
+                )
+            )
 
     def note_type_note_counts(self, user_id: UserId) -> Mapping[UUID, int]:
         with self._uow() as uow:
@@ -367,6 +397,87 @@ class ContentService:
             if note_type is None:
                 raise NoteTypeNotFound(str(note_type_id))
             return note_type
+
+    def get_note_type_by_key(
+        self,
+        user_id: UserId,
+        key: str,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType:
+        with self._uow() as uow:
+            note_type = uow.note_types.get_by_key(
+                user_id,
+                key,
+                include_hidden=include_hidden,
+            )
+            if note_type is None:
+                raise NoteTypeNotFound(key)
+            return note_type
+
+    # -- import support ----------------------------------------------------
+
+    def list_import_candidates(
+        self,
+        user_id: UserId,
+        note_type_key: str,
+        *,
+        deck_id: UUID | None = None,
+    ) -> tuple[NoteImportCandidate, ...]:
+        """Active notes of one type, optionally limited to a deck's subtree."""
+        with self._uow() as uow:
+            note_type = uow.note_types.get_by_key(user_id, note_type_key)
+            if note_type is None:
+                raise NoteTypeNotFound(note_type_key)
+            deck_ids: Collection[UUID] | None = None
+            if deck_id is not None:
+                deck_ids = self._deck_subtree_ids(uow, user_id, deck_id)
+            return tuple(
+                uow.notes.list_import_candidates(
+                    user_id,
+                    note_type.id,
+                    deck_ids,
+                )
+            )
+
+    def list_note_guid_index(self, user_id: UserId) -> tuple[NoteGuidEntry, ...]:
+        with self._uow() as uow:
+            return tuple(uow.notes.list_guid_index(user_id))
+
+    def get_note_by_guid(self, user_id: UserId, guid: str) -> Note | None:
+        with self._uow() as uow:
+            return uow.notes.get_by_guid(user_id, guid)
+
+    def deck_subtree_ids(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> tuple[UUID, ...]:
+        with self._uow() as uow:
+            return self._deck_subtree_ids(uow, user_id, deck_id)
+
+    def _deck_subtree_ids(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> tuple[UUID, ...]:
+        self._require_deck(uow, user_id, deck_id)
+        decks = uow.decks.list_for_user(user_id)
+        children: dict[UUID | None, list[UUID]] = {}
+        for deck in decks:
+            children.setdefault(deck.parent_id, []).append(deck.id)
+        found: list[UUID] = []
+        pending = [deck_id]
+        seen: set[UUID] = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            found.append(current)
+            pending.extend(children.get(current, ()))
+        return tuple(found)
 
     def create_note_type(
         self,
@@ -724,8 +835,6 @@ class ContentService:
         added: Sequence[str],
         now: datetime,
     ) -> None:
-        if not rename_map and not deleted and not added:
-            return
         removed = set(deleted)
         for note in uow.notes.list_for_note_type(user_id, note_type_id):
             # Rename in one pass over the original names: renaming field by
@@ -738,12 +847,25 @@ class ContentService:
             }
             for name in added:
                 values.setdefault(name, "")
-            changed = values != dict(note.fields)
-            if changed:
-                uow.notes.save(
-                    user_id,
-                    replace(note, fields=values, updated_at=now),
-                )
+            # Recompute even when the values are unchanged: materializing a
+            # built-in changes the note type key, which is part of the hash.
+            tags = uow.tags.list_for_note(user_id, note.id)
+            content_hash = note_content_hash(note.note_type_key, values, tags)
+            revision = note.revision + (
+                1 if content_hash != note.content_hash else 0
+            )
+            if values == dict(note.fields) and content_hash == note.content_hash:
+                continue
+            uow.notes.save(
+                user_id,
+                replace(
+                    note,
+                    fields=values,
+                    content_hash=content_hash,
+                    revision=revision,
+                    updated_at=now,
+                ),
+            )
 
     def update_note_type_templates(
         self,
@@ -794,7 +916,9 @@ class ContentService:
                         name=edit.name,
                         ordinal=index,
                         render=self._template_render(
-                            edit, {"kind": note_type.kind}, note_type.kind
+                            edit,
+                            self._template_base_render(note_type),
+                            note_type.kind,
                         ),
                     )
                     new_templates.append(template)
@@ -899,6 +1023,10 @@ class ContentService:
         if len(templates) > 50:
             raise InvalidNoteType("a note type can have at most 50 card types")
         existing = {template.key for template in note_type.templates}
+        existing_render = {
+            template.key: template.render for template in note_type.templates
+        }
+        inherited_base = cls._template_base_render(note_type)
         field_names = {field.name for field in note_type.fields}
         seen_originals: set[str] = set()
         seen_names: set[str] = set()
@@ -930,14 +1058,54 @@ class ContentService:
             if answer_mode not in (None, "typed"):
                 raise InvalidNoteType("unsupported answer mode")
             if note_type.kind != "cloze":
-                for source in (edit.question, edit.answer):
+                base_render = (
+                    existing_render[edit.original_key]
+                    if edit.original_key is not None
+                    else inherited_base
+                )
+                base_kind = str(base_render.get("kind", note_type.kind))
+                choice_fields = base_render.get("choice_fields")
+                correct_field = base_render.get("correct_field")
+                field_based_mc = (
+                    note_type.kind == "multiple_choice"
+                    and base_kind == "multiple_choice"
+                    and isinstance(choice_fields, list)
+                    and len(choice_fields) > 0
+                    and isinstance(correct_field, str)
+                    and bool(correct_field)
+                )
+                for source, is_front in (
+                    (edit.question, True),
+                    (edit.answer, False),
+                ):
                     if source is None:
                         continue
-                    for token in cls._FIELD_TOKEN.findall(source):
-                        if token not in field_names:
-                            raise InvalidNoteType(
-                                f"template references unknown field {token!r}"
+                    virtual_counts: dict[str, int] = {}
+                    for raw_token in cls._FIELD_TOKEN.findall(source):
+                        token = raw_token.strip()
+                        if token in field_names:
+                            continue
+                        if field_based_mc and token in (
+                            CHOICES_TOKEN,
+                            CORRECT_ANSWERS_TOKEN,
+                        ):
+                            if token == CORRECT_ANSWERS_TOKEN and is_front:
+                                raise InvalidNoteType(
+                                    "the front template cannot use "
+                                    "{{correct_answers}}"
+                                )
+                            virtual_counts[token] = (
+                                virtual_counts.get(token, 0) + 1
                             )
+                            if virtual_counts[token] > 1:
+                                raise InvalidNoteType(
+                                    f"the template may use {{{{{token}}}}} "
+                                    "only once"
+                                )
+                            continue
+                        raise InvalidNoteType(
+                            f"template references unknown field {token!r}"
+                        )
                 if not (edit.question or "").strip():
                     raise InvalidNoteType("the front template must not be empty")
                 if answer_mode == "typed" and note_type.kind != "basic":
@@ -955,6 +1123,33 @@ class ContentService:
         # A template absent from the submitted list is removed; the Cards
         # window always sends the complete list.
         return tuple(cleaned)
+
+    @staticmethod
+    def _template_base_render(note_type: NoteType) -> Mapping[str, Any]:
+        """The render document a newly added card type starts from.
+
+        A new Multiple Choice card type inherits the field-based marker from the
+        note type's existing MC template instead of falling into the legacy
+        option-row path.
+        """
+        if note_type.kind == "multiple_choice":
+            for template in note_type.templates:
+                render = template.render
+                choice_fields = render.get("choice_fields")
+                correct_field = render.get("correct_field")
+                if (
+                    render.get("kind") == "multiple_choice"
+                    and isinstance(choice_fields, list)
+                    and len(choice_fields) > 0
+                    and isinstance(correct_field, str)
+                    and bool(correct_field)
+                ):
+                    return {
+                        "kind": "multiple_choice",
+                        "choice_fields": list(choice_fields),
+                        "correct_field": correct_field,
+                    }
+        return {"kind": note_type.kind}
 
     @classmethod
     def _template_render(
@@ -1073,6 +1268,53 @@ class ContentService:
     def list_decks(self, user_id: UserId) -> Sequence[Deck]:
         with self._uow() as uow:
             return tuple(uow.decks.list_for_user(user_id))
+
+    def default_preset_id(self, user_id: UserId) -> UUID:
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is not None and settings.default_preset_id is not None:
+                return settings.default_preset_id
+            presets = uow.presets.list_for_user(user_id)
+            if not presets:
+                raise InvalidDeck("the library has no scheduling preset")
+            return presets[0].id
+
+    def ensure_deck_path(
+        self,
+        user_id: UserId,
+        path: str,
+        *,
+        preset_id: UUID | None = None,
+    ) -> UUID:
+        """Return the leaf deck for ``Parent::Child``, creating missing parts."""
+        parts = [part.strip() for part in path.split("::") if part.strip()]
+        if not parts:
+            raise InvalidDeck("deck path must not be empty")
+        resolved_preset = preset_id or self.default_preset_id(user_id)
+        parent_id: UUID | None = None
+        leaf_id: UUID | None = None
+        for name in parts:
+            decks = self.list_decks(user_id)
+            found = next(
+                (
+                    deck
+                    for deck in decks
+                    if deck.parent_id == parent_id and deck.name == name
+                ),
+                None,
+            )
+            if found is None:
+                found = self.create_deck(
+                    user_id,
+                    name=name,
+                    preset_id=resolved_preset,
+                    parent_id=parent_id,
+                )
+            parent_id = found.id
+            leaf_id = found.id
+        if leaf_id is None:  # pragma: no cover - guarded above
+            raise InvalidDeck("deck path must not be empty")
+        return leaf_id
 
     def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
         now = self._clock.now_utc()
@@ -1256,51 +1498,15 @@ class ContentService:
         note_type: NoteType,
         fields: Mapping[str, str],
     ) -> dict[str, str]:
-        known = {field.name: field for field in note_type.fields}
-        unknown = sorted(set(fields) - set(known))
-        if unknown:
-            raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
-        values: dict[str, str] = {}
-        for name, field in known.items():
-            raw = fields.get(name, "")
-            if not isinstance(raw, str):
-                raise InvalidNote(f"field {name!r} must be text")
-            if field.required and not raw.strip():
-                raise InvalidNote(f"field {name!r} is required")
-            values[name] = raw
-        return values
+        return validate_note_fields(note_type, fields)
 
     def _generation_specs(
         self,
         note_type: NoteType,
         fields: Mapping[str, str],
     ) -> tuple[tuple[str, int], ...]:
-        """One (template key, ordinal) per card the note type calls for.
-
-        Templates drive generation so cloned and custom note types behave like
-        the built-ins: a cloze template yields one card per ordinal, a template
-        with ``requires_field`` is skipped while that field is blank, and every
-        other template yields one card.
-        """
-        specs: list[tuple[str, int]] = []
-        for template in note_type.templates:
-            kind = str(template.render.get("kind", "basic"))
-            if kind == "cloze":
-                cloze_field = str(template.render.get("field", "text"))
-                ordinals = cloze_ordinals(fields.get(cloze_field, ""))
-                if not ordinals:
-                    raise InvalidNote(
-                        "cloze text must contain at least one {{cN::...}} deletion"
-                    )
-                specs.extend((template.key, ordinal) for ordinal in ordinals)
-                continue
-            requires = template.render.get("requires_field")
-            if isinstance(requires, str) and not fields.get(requires, "").strip():
-                continue
-            specs.append((template.key, 0))
-        if not specs:
-            raise InvalidNote("the note does not generate any card yet")
-        return tuple(specs)
+        """One (template key, ordinal) per card the note type calls for."""
+        return generation_specs(note_type, fields)
 
     def _validated_options(
         self,
@@ -1401,20 +1607,24 @@ class ContentService:
                 raise InvalidNote("only multiple-choice notes carry options")
             specs = self._generation_specs(note_type, values)
 
+            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
+            tag_names = tuple(name for name, _tag_id in tag_pairs)
             note_id = uuid4()
             note = Note(
                 id=note_id,
+                guid=normalize_guid(command.guid),
                 user_id=user_id,
                 note_type_id=note_type.id,
                 note_type_key=note_type.key,
                 deck_id=deck.id,
                 fields=values,
+                content_hash=note_content_hash(note_type.key, values, tag_names),
+                revision=1,
                 created_at=now,
                 updated_at=now,
             )
             uow.notes.add(user_id, note)
 
-            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
             uow.tags.set_for_note(
                 user_id,
                 note_id,
@@ -1856,6 +2066,18 @@ class ContentService:
                     note_id,
                     [tag_id for _name, tag_id in tag_pairs],
                 )
+                current_tags = tuple(name for name, _tag_id in tag_pairs)
+            else:
+                current_tags = tuple(uow.tags.list_for_note(user_id, note_id))
+
+            content_hash = note_content_hash(
+                target_type.key,
+                values,
+                current_tags,
+            )
+            revision = note.revision + (
+                1 if content_hash != note.content_hash else 0
+            )
 
             if command.priority is not None:
                 _validate_priority(command.priority)
@@ -1906,6 +2128,8 @@ class ContentService:
                 note_type_key=target_type.key,
                 deck_id=deck_id,
                 fields=values,
+                content_hash=content_hash,
+                revision=revision,
                 updated_at=now,
             )
             uow.notes.save(user_id, updated)
@@ -2450,6 +2674,15 @@ class ContentService:
     ) -> tuple[CardId, ...]:
         with self._uow() as uow:
             return self._scope_card_ids(uow, user_id, card_filter)
+
+    def active_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> set[CardId]:
+        """Return the ids that still have an active definition and note."""
+        with self._uow() as uow:
+            return set(uow.card_definitions.card_deck_map(user_id, card_ids))
 
     def card_contexts(
         self,

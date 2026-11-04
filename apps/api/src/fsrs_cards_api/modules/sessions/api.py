@@ -61,13 +61,19 @@ def start_session(
     user: LocalUserDep,
     service: ServiceDep,
 ) -> SessionStateOut:
+    # ADR 0016: a filtered set skips NEW cards unless the caller explicitly
+    # includes them. A due-driven set keeps the scope's normal default (new
+    # cards enter through the daily allowance).
+    include_new = payload.scope.include_new
+    if payload.filtered and "include_new" not in payload.scope.model_fields_set:
+        include_new = False
     scope = SessionScope(
         deck_ids=tuple(payload.scope.deck_ids),
         include_subdecks=payload.scope.include_subdecks,
         tag=payload.scope.tag,
         group_id=payload.scope.group_id,
         card_ids=tuple(CardId(value) for value in payload.scope.card_ids),
-        include_new=payload.scope.include_new,
+        include_new=include_new,
     )
     settings = SessionSettings(
         category_order=payload.settings.category_order,
@@ -83,7 +89,7 @@ def start_session(
             scope=scope,
             settings=settings,
             seed=payload.seed,
-            mode=payload.mode,
+            filtered=payload.filtered,
             target_count=payload.target_count,
             weight_profile_id=payload.weight_profile_id,
             weights=payload.weights,
@@ -91,7 +97,6 @@ def start_session(
             start_ahead=payload.start_ahead,
             ahead_horizon_days=payload.ahead_horizon_days,
             ahead_target_count=payload.ahead_target_count,
-            include_new=payload.include_new,
         ),
     )
     return session_state_out(state)

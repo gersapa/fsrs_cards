@@ -220,7 +220,7 @@
 
 .question {
   margin: 0 0 18px;
-  font-size: 22px;
+  font-size: 14pt;
   line-height: 1.4;
   white-space: pre-wrap;
 }
@@ -518,4 +518,11 @@
   cursor: pointer;
   background: none;
   border: none;
+}
+
+.templateBack {
+  margin: 0 0 18px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--text-primary);
 }

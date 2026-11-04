@@ -34,7 +34,9 @@ with the field box and insert (+) button at the right of the tab strip. Select a
 press + to append its token to the active template. The
 **Styling** tab holds the CSS for this card type; cards created by the template inherit it,
 other card types keep their own styling, and the preview applies it without changing the
-app itself. The Preview half previews the card with **Front** and **Back** tabs;
+app itself. Multiple Choice choice rows inherit the card's font size and family by default;
+style `ul` or `label` in this tab to adapt their font, spacing, or layout. The Preview half
+previews the card with **Front** and **Back** tabs;
 its ⋯ menu toggles **Fill Empty Fields** (blanks show as field names), **Night Mode**, and
 **Add Mobile Class**. The swap icon left of the template tabs cycles between both halves,
 preview only, and template only when space is tight.
@@ -47,7 +49,12 @@ ignores case and repeated whitespace, then you still rate the card yourself.
 A field-based Multiple Choice template carries a hidden `choice_fields`/`correct_field`
 marker. Editing its front/back text preserves the marker; the Fields window updates it when
 a choice or the correct field is renamed, and refuses to delete the correct field or reduce
-the list below two choices.
+the list below two choices. Such templates can also use two generated tokens: `{{choices}}`
+renders the choice list and `{{correct_answers}}` the correct letters. The insert (+) menu
+offers both; `{{correct_answers}}` is back-only. A front without `{{choices}}` makes a
+self-graded free-recall card with a generated answer key on the back. **Restore Factory
+Template** in the ⋯ menu restores the built-in Multiple Choice front/back text without
+touching your CSS.
 
 Editing a built-in note type copies it into your profile the first time, and your notes
 move with the copy.

@@ -380,31 +380,68 @@ test("sidebar filter sections drag into a new order and remember it", async ({
 
   // Saved Searches and Today stay pinned; only the five content sections move.
   // Dropping on the lower half of a title bar places the section after it.
+  // Dispatch the HTML5 drag events directly: the sidebar can be taller than the
+  // viewport once the library has many decks, so coordinate-based drags are
+  // fragile under a shared E2E library.
   const dragSection = async (from: string, to: string) => {
-    const source = (await headers
-      .filter({ hasText: from })
-      .boundingBox())!;
-    const target = (await headers.filter({ hasText: to }).boundingBox())!;
-    await page.mouse.move(
-      source.x + source.width / 2,
-      source.y + source.height / 2,
+    const sourceHeader = headers.filter({ hasText: from });
+    const targetHeader = headers.filter({ hasText: to });
+    const target = targetHeader.locator("xpath=..");
+    const box = (await target.boundingBox())!;
+    const clientY = box.y + box.height * 0.75;
+    await sourceHeader.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag = transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate(
+      (node, y) => {
+        const transfer = (window as unknown as { __testDrag?: DataTransfer })
+          .__testDrag;
+        node.dispatchEvent(
+          new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: transfer,
+            clientY: y,
+          }),
+        );
+      },
+      clientY,
     );
-    await page.mouse.down();
-    await page.mouse.move(
-      target.x + target.width / 2,
-      target.y + target.height * 0.75,
-      { steps: 10 },
+    await page.waitForTimeout(50);
+    await target.evaluate(
+      (node, y) => {
+        const transfer = (window as unknown as { __testDrag?: DataTransfer })
+          .__testDrag;
+        node.dispatchEvent(
+          new DragEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: transfer,
+            clientY: y,
+          }),
+        );
+      },
+      clientY,
     );
-    await page.mouse.up();
+    await sourceHeader.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
   };
   await dragSection("Flags", "Card State");
-  expect(await order()).toEqual([
-    "CARD STATE",
-    "FLAGS",
-    "DECKS",
-    "NOTE TYPES",
-    "TAGS",
-  ]);
+  await expect
+    .poll(async () => order(), { timeout: 3000 })
+    .toEqual([
+      "CARD STATE",
+      "FLAGS",
+      "DECKS",
+      "NOTE TYPES",
+      "TAGS",
+    ]);
 
   // Tags starts collapsed and stays collapsed through a drag; the order
   // persists in this browser profile.
@@ -417,11 +454,15 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   const reloaded = page
     .getByLabel("Browse filters")
     .locator("section > button[title^='Drag to reorder']");
-  expect(
-    (await reloaded.allInnerTexts()).map((text) =>
-      text.replace(/[▾▸⠿]/g, "").trim(),
-    ),
-  ).toEqual(["CARD STATE", "TAGS", "FLAGS", "DECKS", "NOTE TYPES"]);
+  await expect
+    .poll(
+      async () =>
+        (await reloaded.allInnerTexts()).map((text) =>
+          text.replace(/[▾▸⠿]/g, "").trim(),
+        ),
+      { timeout: 3000 },
+    )
+    .toEqual(["CARD STATE", "TAGS", "FLAGS", "DECKS", "NOTE TYPES"]);
   await expect(
     reloaded.filter({ hasText: "Tags" }),
   ).toHaveAttribute("aria-expanded", "false");

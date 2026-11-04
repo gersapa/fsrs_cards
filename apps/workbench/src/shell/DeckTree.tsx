@@ -257,6 +257,22 @@ export function DeckTree({
   }, [decks, selectedDeckId, selectedDeckIds, selectionAnchor]);
 
   useEffect(() => {
+    // The Decks header and the Overview's "← All Decks" shortcut both ask for
+    // the whole-collection summary through this event. Clearing the highlight
+    // here keeps the table in step with the window, whichever one was used.
+    return events.on("overview.deckRequested", ({ deckId }) => {
+      if (deckId !== null) {
+        return;
+      }
+      setSelectedDeckIds(new Set());
+      setSelectedDeckId(null);
+      setSelectionAnchor(null);
+      setPopover(null);
+      events.emit("deck.selected", { deckId: null });
+    });
+  }, [events]);
+
+  useEffect(() => {
     if (!popover) {
       return;
     }
@@ -907,7 +923,19 @@ export function DeckTree({
           role="row"
           data-testid="deck-table-header"
         >
-          <span className={styles.headerDeck}>Decks</span>
+          <button
+            type="button"
+            className={styles.headerDeck}
+            data-active={selectedDeckIds.size === 0 ? "true" : undefined}
+            aria-pressed={selectedDeckIds.size === 0}
+            title="Show all decks"
+            data-testid="deck-all"
+            onClick={() =>
+              events.emit("overview.deckRequested", { deckId: null })
+            }
+          >
+            Decks
+          </button>
           {columns.new ? (
             <span className={styles.headerCount}>New</span>
           ) : null}

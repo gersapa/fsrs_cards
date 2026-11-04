@@ -31,7 +31,7 @@ In scope:
 - Standard reviews with FSRS ratings, previews, and review history.
 - Multiple-choice reviews with reshuffled option positions.
 - Exam-date planning with replanning and capacity/forecast reporting.
-- Import/export: CSV/TSV and a native JSON format.
+- Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
 - One portable SQLite library file per collection.
 - **REQ-ASSIST-001 — Built-in study assistant** (ADR 0037). An optional chat in the
   secondary sidebar helps the learner reason about FSRS scheduling, study plans, and app
@@ -197,29 +197,39 @@ card to exist, and mark a basic card type as typed-answer. Each template stores 
 CSS (ADR 0040), so one card type can be styled without changing the others; the workbench
 theme tokens remain the default.
 
-Multiple Choice rules (ADR 0046):
+Multiple Choice rules (ADRs 0046 and 0050):
 
 - Choices are note fields: `front`, `choice_1` … `choice_8`, and `correct`.
   `choice_1` and `choice_2` are required; 3–8 are optional and empty slots are ignored.
-  Choice text is unique case-insensitively; an `a.`/`b)` prefix is stripped and must match
+  Choice text is unique case-insensitively; an `a.`/`a)`/`b)` prefix is stripped and must match
   the slot.
 - The built-in type accepts exactly one correct answer. A clone whose **Accepts multiple
   correct answers (Multiple Choice only)** setting is enabled accepts several; the setting is
   saved through the note-type options endpoint.
 - `note_options` is a synchronized mirror with one row per choice slot, so the presentation
   foreign keys and historical audit remain intact.
-- Review labels positions `a.`, `b.`, `c.`, … in display order. Correct options are assigned
+- Field-based templates are template-driven: `{{choices}}` renders the choice list and
+  `{{correct_answers}}` the correct display letters (`a)`, `b) and e)`). They are virtual,
+  computed at render time, and never stored. The built-in template shows `{{front}}` and
+  `{{choices}}` on the front and adds `{{correct_answers}}` on the back.
+- Review labels positions `a)`, `b)`, `c)`, … in display order. Correct options are assigned
   random display positions first and the distractors fill the rest; no option carried from
   the previous presentation keeps its old position.
-- Single-answer review uses one radio group; the multi-answer clone uses independent radio
-  toggles. The learner selects one answer for a single-answer card, or all correct answers
-  for a multi-answer card, then presses Submit if needed. Multi-answer correctness is an
-  exact set match. The learner then self-rates AGAIN/HARD/GOOD/EASY; correctness never picks
-  a rating.
-- The Cards window preserves the template's choice/correct marker; choice/correct fields are
-  structural and cannot be renamed out of the list or deleted.
+- Selecting a choice is a visual reminder only; **Show answer** submits the selected option
+  IDs and reveals the back. A single-answer card uses one radio group; a multi-answer clone
+  uses checkboxes. The back marks correct rows green and selected-wrong rows red and shows
+  the correct letters. Multi-answer correctness is an exact set match. The learner then
+  self-rates AGAIN/HARD/GOOD/EASY; correctness never picks a rating.
+- A front template without `{{choices}}` is a self-graded free-recall card: the front shows
+  only the question, Show answer reveals a generated `Correct answer(s):` key whose letters
+  are assigned on the spot in authored order, and rating records no correctness.
+- Previews use authored choice order; review uses the shuffled presentation order.
+- The Cards window preserves the template's choice/correct marker, offers the generated
+  tokens in its insert menu, and can restore the factory Multiple Choice template text.
+  Choice/correct fields are structural and cannot be renamed out of the list or deleted.
 - CSV uses one column per choice and a separate correct column (`(c)` or `(b)(c)`); export
-  re-adds the prefixes and parentheses (ADR 0048).
+  writes choice cells as `a) text` and import accepts `a)` or the legacy `a.` (ADR 0048,
+  amended by ADR 0050).
 
 ## 5. Reviews and sessions
 
@@ -237,15 +247,29 @@ Multiple Choice rules (ADR 0046):
   `QueueService` alone. The actual review still flows through `ReviewService`.
 - Ordering defaults to learning/relearning → review → new, with priority inside review and
   new; the category order and priority-first/due-first choice are configurable.
-- Session modes (explicit blocks; ordinary all-decks review uses the stream):
-  - **Normal** — due cards in an explicit scope, ordered by the session policy. Retained
-    as the scoped/ahead block until Slice 15 replaces it with composable sets.
-  - **Weighted review** — the learner sets a target count and relative deck weights; the
-    session allocates slots by weights, filling due cards then optional ahead cards.
-  - **Filtered review** — a new session over a filter result, full coverage, optional new
-    cards, bypassing daily limits.
-  - **Review ahead** is a mode on a normal or weighted session: future-due REVIEW cards
-    within a calendar-day horizon, earliest due first, priority within the day.
+- **Composable sets (REQ-SESS-012, ADR 0045).** A bounded block is composed from
+  independent axes: `scope`, optional deck `weights`, an optional `ahead` horizon/target,
+  and an optional `target` count. The former `mode` enum is no longer an input. A set is
+  ephemeral at start; named-set storage is deferred.
+  - **Filtered** selects every matching card, not only due cards; new cards are included
+    only when the request enables them, and its items bypass the daily allowance.
+  - **Weighted** requires a positive target and allocates relative deck weights over due
+    REVIEW cards; NEW cards are excluded and learning cards are shown outside the
+    allocation. Filtered and weighted combine: the ratio resolves over the first-level deck
+    branches present in the filtered universe, and the allocation reports its unallocated
+    remainder.
+  - **Ahead** is an axis on any due-driven set: future-due REVIEW cards within a
+    calendar-day horizon, earliest due first, priority within the day.
+- **Pause and resume (REQ-SESS-013, ADR 0045).** Starting a set pauses the running one
+  instead of abandoning it; resuming pauses whichever set is running. Several sets may be
+  paused with exactly one running. A filtered set no longer destroys the current set.
+- **Reconciliation (REQ-SESS-014, ADR 0045).** On open and resume, each planned item is
+  checked against current card state: missing/soft-deleted, suspended, or buried members
+  drop; an ahead or filtered member drops when its card was reviewed after the set’s
+  snapshot; a due-driven member drops when it is no longer due. A member that is due again
+  — including a same-day learning repetition — stays pending, so a review performed outside
+  the set is never repeated. A set with no pending item completes, and progress is shown as
+  remaining rather than as an in-session reviewed count.
 - Priority and randomization are session settings. Randomization modes are off,
   within-band shuffle, priority-weighted random, and an exploration quota; the default is
   within-band shuffle plus 10% exploration.
@@ -296,15 +320,26 @@ Requirements:
 
 ## 7. Import and export
 
-- CSV/TSV import with field mapping to a chosen note type; CSV/TSV export of selected
-  notes and cards. Multiple Choice maps one column per choice; the cells begin `a.`/`b.`/
-  and the correct column uses `(c)` or `(b)(c)`; export writes the same readable form
-  (ADR 0048).
-- Native JSON export/import with full fidelity: note types, notes, card definitions,
-  deck/preset assignment, scheduling state, card priorities, groups, weight profiles, and
-  retention overrides.
-- Session tags and session metadata are exported so imported logs preserve daily-limit
-  and statistics semantics.
+- CSV/TSV import with **positional** field mapping to a chosen note type and deck, a separator
+  guess and preview, optional GUID/tags/priority/retention columns, and Existing notes
+  Update/Ignore/Duplicate with a match scope. Multiple Choice maps one column per choice; the
+  cells begin `a)`/`b)` and the correct column uses `(c)` or `(b)(c)`; import also accepts the
+  legacy `a.` prefix (ADRs 0048 and 0050). CSV/TSV **export** writes one row per note with
+  `note_guid`, `revision`, `content_hash`, note type, deck path, tags, priority, retention, and the
+  selected note type's fields, so a type/deck export re-imports under Update (ADR 0054).
+- Notes JSON (`fsrs-cards-notes` v1) with the same note-level content as CSV, and Library JSON
+  (`fsrs-cards` v2) with full fidelity: note types and prefs, decks by path, notes with stable
+  GUIDs, card definitions, scheduling state, priorities, groups, weight profiles, and retention
+  overrides. Library JSON supports restoring an empty library (preserving scheduling and review
+  history) or merging content into a non-empty library, and the library export writes the same v2
+  document. The old JSON v1 format is discarded (ADRs 0051 and 0053).
+- Every note has a permanent GUID (UUID v7 for new notes), a master revision, and a canonical
+  SHA-256 content hash over its fields, note type, and tags. Import matches a supplied GUID first
+  and otherwise the normalized first field, so re-importing changed content updates the note
+  instead of duplicating it; a stale base revision with different content is refused. This is the
+  foundation for future master/student synchronization (ADR 0053).
+- Session tags and session metadata are carried by a Library JSON restore so imported logs
+  preserve daily-limit and statistics semantics.
 - The SQLite schema is documented and directly readable by other applications.
 
 ## 8. Workbench

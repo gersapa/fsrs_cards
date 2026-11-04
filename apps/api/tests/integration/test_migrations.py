@@ -61,7 +61,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "note_type_user_prefs",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (18, "0.1.0")
+        assert row == (21, "0.1.0")
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }
@@ -163,6 +163,25 @@ def test_downgrade_past_0014_removes_the_new_types_and_their_cards(
     deck_id = "f" * 32
     now = "2026-11-01 00:00:00.000000"
     with sqlite3.connect(path) as connection:
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, "
+            "created_at, updated_at) values (?, 'Local', 1, ?, ?)",
+            (user_id, now, now),
+        )
+        connection.execute(
+            "insert into presets (preset_id, user_id, name, parameters, "
+            "desired_retention, learning_steps, relearning_steps, "
+            "maximum_interval, enable_fuzzing, new_per_day, reviews_per_day, "
+            "version, created_at, updated_at) "
+            "values (?, ?, 'Default', '[]', 0.9, '[]', '[]', 36500, 1, 20, 200, "
+            "0, ?, ?)",
+            (preset_id, user_id, now, now),
+        )
+        connection.execute(
+            "insert into decks (deck_id, user_id, name, preset_id, position, "
+            "created_at, updated_at) values (?, ?, 'Default', ?, 0, ?, ?)",
+            (deck_id, user_id, preset_id, now, now),
+        )
         note_type_id, template_id = connection.execute(
             "select nt.note_type_id, ct.template_id from note_types nt "
             "join card_templates ct on ct.note_type_id = nt.note_type_id "
@@ -180,9 +199,9 @@ def test_downgrade_past_0014_removes_the_new_types_and_their_cards(
             (user_id, card_id, now, now),
         )
         connection.execute(
-            "insert into notes (note_id, user_id, note_type_id, deck_id, fields, "
-            "created_at, updated_at) values (?, ?, ?, ?, '{}', ?, ?)",
-            (note_id, user_id, note_type_id, deck_id, now, now),
+            "insert into notes (note_id, user_id, note_type_id, deck_id, guid, fields, "
+            "created_at, updated_at) values (?, ?, ?, ?, ?, '{}', ?, ?)",
+            (note_id, user_id, note_type_id, deck_id, f"guid-{note_id}", now, now),
         )
         connection.execute(
             "insert into card_definitions (card_definition_id, user_id, note_id, "

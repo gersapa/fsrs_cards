@@ -24,9 +24,30 @@
 }
 
 .headerDeck {
+  justify-self: start;
+  padding: 0;
+  font: inherit;
   font-size: 1.2em;
   font-weight: 600;
   color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.headerDeck:hover {
+  color: var(--text-primary);
+}
+
+.headerDeck:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+/* No deck is selected: the table is showing the whole collection. */
+.headerDeck[data-active="true"] {
+  color: var(--text-primary);
 }
 
 .headerCount {

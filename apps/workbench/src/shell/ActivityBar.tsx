@@ -49,6 +49,7 @@ export function ActivityBar({
   sidebarOpen,
   notesActive,
   onSelect,
+  onAddNote,
   onOpenNotes,
   onResetLayout,
 }: {
@@ -56,6 +57,7 @@ export function ActivityBar({
   sidebarOpen: boolean;
   notesActive: boolean;
   onSelect: (activity: ActivityId) => void;
+  onAddNote: () => void;
   onOpenNotes: () => void;
   onResetLayout: () => void;
 }) {
@@ -91,6 +93,32 @@ export function ActivityBar({
         );
       })}
       <span className={styles.divider} aria-hidden="true" />
+      <button
+        type="button"
+        className={`${styles.item} ${styles.addButton}`}
+        aria-label="Add note"
+        title="Add note"
+        data-testid="add-note-shortcut"
+        onClick={onAddNote}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M12 8v8M8 12h8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
       <button
         type="button"
         className={styles.item}

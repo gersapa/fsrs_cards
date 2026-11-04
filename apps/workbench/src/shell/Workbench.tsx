@@ -36,8 +36,9 @@ import {
 } from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
-import { setOverviewDeck } from "./overviewScope";
+import { getOverviewDeck, setOverviewDeck } from "./overviewScope";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
+import { getReviewCardDeck } from "./reviewCardScope";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
@@ -151,6 +152,14 @@ export function Workbench({
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [statusHint, setStatusHint] = useState<string | null>(null);
+  // Panes replace each other, so "previous pane" means the last pane shown,
+  // even when opening another panel removed it. History keeps the full
+  // instance so Back/Forward and the editor's Close can restore it.
+  const paneHistoryRef = useRef<{ entries: PanelInstance[]; index: number }>({
+    entries: [],
+    index: -1,
+  });
+  const [paneNav, setPaneNav] = useState({ back: false, forward: false });
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -258,21 +267,50 @@ export function Workbench({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const refreshPaneHistoryState = useCallback(() => {
+    const { entries, index } = paneHistoryRef.current;
+    const back = index > 0;
+    const forward = index >= 0 && index < entries.length - 1;
+    setPaneNav((current) =>
+      current.back === back && current.forward === forward
+        ? current
+        : { back, forward },
+    );
+  }, []);
+
+  /** Appends a pane to the navigation history, dropping any forward branch. */
+  const recordPane = useCallback(
+    (instance: PanelInstance) => {
+      const history = paneHistoryRef.current;
+      if (history.entries[history.index]?.id === instance.id) {
+        return;
+      }
+      const entries = [
+        ...history.entries.slice(0, history.index + 1),
+        instance,
+      ].slice(-40);
+      paneHistoryRef.current = { entries, index: entries.length - 1 };
+      refreshPaneHistoryState();
+    },
+    [refreshPaneHistoryState],
+  );
+
   /**
-   * Opens a panel in the active group and removes what was there. The central
-   * area has no tabs: one panel per group, and opening another replaces it.
-   * Splitting is explicit through the dock controls.
+   * Shows a pane in the active group, replacing what is there. Reuses the
+   * instance's id so a pane restored from history keeps its identity.
    */
-  const addPanel = useCallback(
-    (type: PanelType, config?: PanelInstance["config"]) => {
+  const showPanelInstance = useCallback(
+    (instance: PanelInstance) => {
       const api = apiRef.current;
       if (!api) {
         return;
       }
-      const instance = createPanelInstance(
-        type,
-        config ? { config } : {},
-      );
+      const existing = api.getPanel(instance.id);
+      if (existing) {
+        existing.api.setActive();
+        setActivePanel(instance.id);
+        return;
+      }
       const active = api.activePanel;
       const activeGroup = active?.group;
       if (active && activeGroup) {
@@ -301,6 +339,38 @@ export function Workbench({
       scheduleSave();
     },
     [scheduleSave, setActivePanel, setPanels],
+  );
+
+  /**
+   * Opens a panel in the active group and removes what was there. The central
+   * area has no tabs: one panel per group, and opening another replaces it.
+   * Splitting is explicit through the dock controls.
+   */
+  const addPanel = useCallback(
+    (type: PanelType, config?: PanelInstance["config"]) => {
+      const instance = createPanelInstance(
+        type,
+        config ? { config } : {},
+      );
+      showPanelInstance(instance);
+      recordPane(instance);
+    },
+    [recordPane, showPanelInstance],
+  );
+
+  const navigatePane = useCallback(
+    (step: -1 | 1) => {
+      const history = paneHistoryRef.current;
+      const index = history.index + step;
+      const entry = history.entries[index];
+      if (!entry) {
+        return;
+      }
+      paneHistoryRef.current = { ...history, index };
+      refreshPaneHistoryState();
+      showPanelInstance(entry);
+    },
+    [refreshPaneHistoryState, showPanelInstance],
   );
 
   /** Splits the active panel's group in two; each group keeps a single panel. */
@@ -378,6 +448,88 @@ export function Workbench({
     },
     [setActivePanel],
   );
+
+  /**
+   * Closes the pane that asked to be closed (the Notes editor's Close button)
+   * and returns to the pane shown before it, restoring that pane in the same
+   * group when opening another panel had replaced it.
+   */
+  const requestPaneClose = useCallback(
+    (payload: { panelId: string }) => {
+      const api = apiRef.current;
+      const panel = api?.getPanel(payload.panelId);
+      if (!api || !panel) {
+        return;
+      }
+      const history = paneHistoryRef.current;
+      let closedIndex = history.index;
+      while (
+        closedIndex >= 0 &&
+        history.entries[closedIndex]?.id !== payload.panelId
+      ) {
+        closedIndex -= 1;
+      }
+      if (closedIndex > 0) {
+        const entries = history.entries.slice(0, closedIndex);
+        const previous = entries[entries.length - 1];
+        if (previous) {
+          // Move the history first so the restored pane's activation is not
+          // recorded as a new entry.
+          paneHistoryRef.current = { entries, index: entries.length - 1 };
+          const existing = api.getPanel(previous.id);
+          if (existing) {
+            existing.api.setActive();
+          } else {
+            // Fill the closed pane's group instead of the active one, so a
+            // split layout keeps every other group untouched.
+            api.addPanel({
+              id: previous.id,
+              component: previous.type,
+              title: previous.title,
+              params: { instance: previous },
+              position: { referenceGroup: panel.group, direction: "within" },
+            });
+          }
+          api.removePanel(panel);
+          setPanels([
+            ...panelsRef.current.filter(
+              (item) => item.id !== payload.panelId && item.id !== previous.id,
+            ),
+            previous,
+          ]);
+          setActivePanel(previous.id);
+          refreshPaneHistoryState();
+          scheduleSave();
+          return;
+        }
+      }
+      // No previous pane: just close it and drop it from the history.
+      const entries = history.entries.filter(
+        (entry, index) => index !== closedIndex,
+      );
+      paneHistoryRef.current = entries.length
+        ? {
+            entries,
+            index: Math.min(Math.max(closedIndex - 1, 0), entries.length - 1),
+          }
+        : { entries: [], index: -1 };
+      api.removePanel(panel);
+      setPanels(panelsRef.current.filter((item) => item.id !== payload.panelId));
+      setActivePanel(null);
+      refreshPaneHistoryState();
+      scheduleSave();
+    },
+    [
+      refreshPaneHistoryState,
+      scheduleSave,
+      setActivePanel,
+      setPanels,
+    ],
+  );
+
+  useEffect(() => {
+    return services.events.on("pane.closeRequested", requestPaneClose);
+  }, [requestPaneClose, services.events]);
 
   const selectActivity = useCallback(
     (next: ActivityId) => {
@@ -641,6 +793,52 @@ export function Workbench({
     return services.events.on("note.editRequested", requestNoteEdit);
   }, [requestNoteEdit, services.events]);
 
+  const requestNoteAdd = useCallback(
+    (payload: { deckId: string | null }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("note.add", payload);
+      } else {
+        addPanel("notes", { kind: "notes", deckId: payload.deckId });
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("note.addRequested", requestNoteAdd);
+  }, [requestNoteAdd, services.events]);
+
+  /**
+   * The activity bar's + action. It only opens the editor for panes whose
+   * context defines a deck to prefill; every other pane warns and stays put.
+   */
+  const addNoteFromContext = useCallback(() => {
+    const panel = panelsRef.current.find(
+      (candidate) => candidate.id === activePanelRef.current,
+    );
+    if (!panel) {
+      const text =
+        "Cannot add a note: open the Decks or Review pane first.";
+      setStatusHint(text);
+      return;
+    }
+    if (panel.type === "overview") {
+      requestNoteAdd({ deckId: getOverviewDeck() });
+      return;
+    }
+    if (panel.type === "review") {
+      requestNoteAdd({ deckId: getReviewCardDeck() });
+      return;
+    }
+    setStatusHint(
+      `Cannot add a note from the ${panel.title} pane yet. Open the Decks or Review pane first.`,
+    );
+  }, [requestNoteAdd]);
+
   /**
    * Opens a browser editor note in its own pane beside the browser (a split,
    * not a replacement), so the card editor leaves the browser area.
@@ -689,7 +887,7 @@ export function Workbench({
   }, [detachEditor, services.events]);
 
   const requestDeckOverview = useCallback(
-    (payload: { deckId: string }) => {
+    (payload: { deckId: string | null }) => {
       setOverviewDeck(payload.deckId);
       const existing = panelsRef.current.find(
         (panel) => panel.type === "overview",
@@ -771,8 +969,16 @@ export function Workbench({
         params: { instance: panel },
       });
     }
+    const restoredPanel = next.panels.find(
+      (panel) => panel.id === next.activePanelId,
+    );
+    paneHistoryRef.current = restoredPanel
+      ? { entries: [restoredPanel], index: 0 }
+      : { entries: [], index: -1 };
+    refreshPaneHistoryState();
     scheduleSave();
   }, [
+    refreshPaneHistoryState,
     scheduleSave,
     setActivity,
     setDeckColumns,
@@ -818,14 +1024,33 @@ export function Workbench({
 
       event.api.onDidActivePanelChange((change) => {
         setActivePanel(change.panel?.id ?? null);
+        const instance = panelsRef.current.find(
+          (panel) => panel.id === change.panel?.id,
+        );
+        if (instance) {
+          recordPane(instance);
+        }
+        refreshPaneHistoryState();
       });
       event.api.onDidRemovePanel((panel) => {
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();
+        refreshPaneHistoryState();
       });
       event.api.onDidLayoutChange(() => scheduleSave());
+
+      // Seed the history with the pane the layout restored so Back has a base.
+      const initialPanel = initial.panels.find(
+        (panel) => panel.id === initial.activePanelId,
+      );
+      if (initialPanel) {
+        paneHistoryRef.current = { entries: [initialPanel], index: 0 };
+        refreshPaneHistoryState();
+      }
     },
     [
+      recordPane,
+      refreshPaneHistoryState,
       scheduleSave,
       setActivity,
       setDeckColumns,
@@ -1044,6 +1269,18 @@ export function Workbench({
             disabled
           />
           <HeaderIcon
+            label="Previous pane"
+            path="M15 6l-6 6 6 6"
+            disabled={!paneNav.back}
+            onClick={() => navigatePane(-1)}
+          />
+          <HeaderIcon
+            label="Next pane"
+            path="M9 6l6 6-6 6"
+            disabled={!paneNav.forward}
+            onClick={() => navigatePane(1)}
+          />
+          <HeaderIcon
             label="Toggle primary sidebar"
             path="M4 5h16v14H4V5Zm4 0v14"
             pressed={sidebarOpen}
@@ -1070,6 +1307,7 @@ export function Workbench({
           sidebarOpen={sidebarOpen}
           notesActive={activePanel?.type === "notes"}
           onSelect={selectActivity}
+          onAddNote={addNoteFromContext}
           onOpenNotes={openNotes}
           onResetLayout={resetLayout}
         />

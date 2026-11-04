@@ -8,13 +8,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
 
-from fsrs_cards_api.modules.import_export.csv import CsvImportCommand, CsvOptionColumn
+from fsrs_cards_api.modules.import_export.csv import (
+    CsvImportCommand,
+    CsvOptionColumn,
+)
+from fsrs_cards_api.modules.import_export.notes import ImportIssue, ImportReport
 from fsrs_cards_api.modules.import_export.schemas import (
-    CsvImportReportOut,
     CsvImportSchema,
-    CsvRowErrorOut,
-    ImportJsonSchema,
+    ImportInspectOut,
+    ImportInspectSchema,
+    ImportIssueOut,
     ImportReportOut,
+    LibraryJsonImportSchema,
+    NotesJsonImportSchema,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
@@ -29,18 +35,47 @@ def _service(context: ContextDep) -> TransferService:
 ServiceDep = Annotated[TransferService, Depends(_service)]
 
 
+def _issue(issue: ImportIssue) -> ImportIssueOut:
+    return ImportIssueOut(
+        code=issue.code,
+        message=issue.message,
+        row=issue.row,
+        column=issue.column,
+        field=issue.field,
+    )
+
+
+def _report(
+    format: str,
+    report: ImportReport,
+    *,
+    mode: str | None = None,
+    counts: dict[str, int] | None = None,
+) -> ImportReportOut:
+    return ImportReportOut(
+        format=format,  # type: ignore[arg-type]
+        mode=mode,
+        added=report.added,
+        updated=report.updated,
+        unchanged=report.unchanged,
+        ignored=report.ignored,
+        skipped=report.skipped,
+        total_rows=report.total_rows,
+        counts=counts
+        or {
+            "notes": report.added + report.updated,
+            "cards": report.cards_added,
+        },
+        errors=[_issue(item) for item in report.errors[:100]],
+        errors_total=report.errors_total,
+        errors_truncated=report.errors_truncated,
+        warnings=[_issue(item) for item in report.warnings[:100]],
+    )
+
+
 @router.get("/export/json")
 def export_json(user: LocalUserDep, service: ServiceDep) -> dict[str, Any]:
     return service.export_json(user)
-
-
-@router.post("/import/json", response_model=ImportReportOut)
-def import_json(
-    payload: ImportJsonSchema,
-    user: LocalUserDep,
-    service: ServiceDep,
-) -> ImportReportOut:
-    return ImportReportOut(counts=service.import_json(user, payload.payload))
 
 
 @router.get("/export/csv", response_class=PlainTextResponse)
@@ -48,46 +83,105 @@ def export_csv(
     user: LocalUserDep,
     service: ServiceDep,
     deck_id: UUID | None = None,
+    note_type: str | None = None,
     delimiter: str = ",",
 ) -> PlainTextResponse:
     content = service.export_csv(
         user,
         deck_id=deck_id,
+        note_type=note_type,
         delimiter=delimiter,
     )
     media = "text/tab-separated-values" if delimiter == "\t" else "text/csv"
     return PlainTextResponse(content=content, media_type=media)
 
 
-@router.post("/import/csv", response_model=CsvImportReportOut)
+@router.post("/import/inspect", response_model=ImportInspectOut)
+def inspect_import(
+    payload: ImportInspectSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ImportInspectOut:
+    return service.inspect_import(
+        user,
+        content=payload.content,
+        note_type_key=payload.note_type,
+        delimiter=payload.delimiter,
+        has_header=payload.has_header,
+    )
+
+
+@router.post("/import/csv", response_model=ImportReportOut)
 def import_csv(
     payload: CsvImportSchema,
     user: LocalUserDep,
     service: ServiceDep,
-) -> CsvImportReportOut:
+) -> ImportReportOut:
     report = service.import_csv(
         user,
         CsvImportCommand(
             content=payload.content,
             note_type=payload.note_type,
             deck_id=payload.deck_id,
-            field_mapping=dict(payload.field_mapping),
+            field_columns=tuple(payload.field_columns),
             delimiter=payload.delimiter,
+            has_header=payload.has_header,
+            guid_column=payload.guid_column,
             tags_column=payload.tags_column,
             priority_column=payload.priority_column,
+            retention_column=payload.retention_column,
             option_columns=tuple(
                 CsvOptionColumn(
-                    header=column.header,
+                    column=column.column,
                     is_correct=column.is_correct,
                 )
                 for column in payload.option_columns
             ),
+            existing_notes=payload.existing_notes,
+            match_scope=payload.match_scope,
+            tag_all=tuple(payload.tag_all),
+            tag_updated=tuple(payload.tag_updated),
+            default_priority=payload.default_priority,
+            default_retention=payload.default_retention,
         ),
     )
-    return CsvImportReportOut(
-        imported=report.imported,
-        errors=[
-            CsvRowErrorOut(row=error.row, message=error.message)
-            for error in report.errors
-        ],
+    return _report("csv", report)
+
+
+@router.post("/import/notes-json", response_model=ImportReportOut)
+def import_notes_json(
+    payload: NotesJsonImportSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ImportReportOut:
+    report = service.import_notes_json(
+        user,
+        content=payload.content,
+        note_type_key=payload.note_type,
+        deck_id=payload.deck_id,
+        existing_notes=payload.existing_notes,
+        match_scope=payload.match_scope,
+        tag_all=tuple(payload.tag_all),
+        tag_updated=tuple(payload.tag_updated),
+        default_priority=payload.default_priority,
+        default_retention=payload.default_retention,
     )
+    return _report("notes-json", report)
+
+
+@router.post("/import/library-json", response_model=ImportReportOut)
+def import_library_json(
+    payload: LibraryJsonImportSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> ImportReportOut:
+    mode, report, counts = service.import_library_json(
+        user,
+        content=payload.content,
+        mode=payload.mode,
+        existing_notes=payload.existing_notes,
+        match_scope=payload.match_scope,
+        tag_all=tuple(payload.tag_all),
+        tag_updated=tuple(payload.tag_updated),
+    )
+    return _report("library-json", report, mode=mode, counts=counts)

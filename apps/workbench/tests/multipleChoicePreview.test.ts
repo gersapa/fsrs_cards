@@ -53,7 +53,8 @@ function mcNoteType(): NoteTypeOut {
         ordinal: 0,
         render: {
           kind: "multiple_choice",
-          question: "{{front}}",
+          question: "{{front}}\n{{choices}}",
+          answer: "{{front}}\n{{choices}}\n{{correct_answers}}",
           choice_fields: [
             "choice_1",
             "choice_2",
@@ -117,6 +118,73 @@ describe("field-based multiple choice preview", () => {
     expect(content.question).toBe("Capital of France?");
     expect(content.options).toEqual(["Paris", "London"]);
     expect(content.correct).toEqual(["Paris"]);
-    expect(content.answer).toBe("Paris");
+    expect(content.answer).toBe("Capital of France?");
+    expect(content.freeRecall).toBe(false);
+    expect(content.correctAnswersText).toBe("a)");
+    expect(content.front.map((segment) => segment.kind)).toEqual([
+      "text",
+      "choices",
+    ]);
+    expect(content.back.map((segment) => segment.kind)).toEqual([
+      "text",
+      "choices",
+      "text",
+      "correct_answers",
+    ]);
+  });
+
+  it("labels authored choices contiguously after blank slots", () => {
+    const content = renderPreview(
+      mcNoteType(),
+      {
+        key: "mc_single-0",
+        label: "Multiple Choice",
+        templateKey: "mc_single",
+        ordinal: 0,
+      },
+      {
+        front: "Pick one",
+        choice_1: "a. one",
+        choice_2: "",
+        choice_3: "c. three",
+        correct: "c",
+      },
+      [],
+    );
+    expect(
+      content.choices.map((row) => [row.letter, row.text, row.isCorrect]),
+    ).toEqual([
+      ["a)", "one", false],
+      ["b)", "three", true],
+    ]);
+    expect(content.correctAnswersText).toBe("b)");
+  });
+
+  it("builds an answer key when the front has no choices token", () => {
+    const noteType = mcNoteType();
+    noteType.templates[0]!.render.question = "{{front}}";
+    const content = renderPreview(
+      noteType,
+      {
+        key: "mc_single-0",
+        label: "Multiple Choice",
+        templateKey: "mc_single",
+        ordinal: 0,
+      },
+      {
+        front: "Capital of France?",
+        choice_1: "Paris",
+        choice_2: "London",
+        correct: "a",
+      },
+      [],
+    );
+    expect(content.freeRecall).toBe(true);
+    expect(content.front.map((segment) => segment.kind)).toEqual(["text"]);
+    expect(content.back).toHaveLength(2);
+    expect(content.back[1]).toEqual({
+      kind: "text",
+      text: "\nCorrect answer(s):\na) Paris",
+    });
   });
 });

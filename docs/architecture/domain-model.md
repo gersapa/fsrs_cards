@@ -74,18 +74,27 @@ or deleting one migrates note field values and template render strings (ADR 0032
 specification. Cloze templates name their rendered field in `render.field`. Templates are
 editable (ADR 0033): adding one creates its card type's cards for eligible notes, removing
 one soft-deletes those cards and the template row, and renaming or reordering moves no
-cards. Tokens must name real fields; the front template must not be empty. Each template creates one card type. The render spec is keyed by `kind`
+cards. Tokens must name real fields; field-based Multiple Choice templates may also use the
+generated `{{choices}}`/`{{correct_answers}}` tokens described below, and the front template
+must not be empty. Each template creates one card type. The render spec is keyed by `kind`
 (`basic`, `cloze`, `multiple_choice`); an optional `requires_field` makes the card type
 conditional (the reverse card type of Basic (optional reversed card) requires
 `add_reverse`), and `answer_mode: "typed"` marks a typed-answer card type. A field-based
 Multiple Choice template names its choice slots and correct field in
 `render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
-keeps the legacy `note_options` authoring path. Card generation reads the templates, not the
+keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may
+also use two virtual tokens (ADR 0050): `{{choices}}` renders the choice list and
+`{{correct_answers}}` renders the correct display letters (`a)`, `b) and e)`). They are
+computed at render time from the note's fields, never stored, and rejected on other types.
+A front without `{{choices}}` renders the card in self-graded free-recall mode. Card generation reads the templates, not the
 note-type key, so cloned and custom types behave identically (ADR 0030).
 
-**Note** — `note_type_id`, `fields` JSON validated against the note type (carrying a
-`schema_version`), `deck_id`, soft-delete timestamp, timestamps. Notes never store FSRS
-state.
+**Note** — `note_type_id`, a stable `guid` (unique per user, UUID v7 for new notes; the identity
+imports match before falling back to the first field), a canonical SHA-256 `content_hash` and
+master `revision` (incremented only when the hash changes), `fields` JSON validated against the
+note type (carrying a `schema_version`), `deck_id`, soft-delete timestamp, timestamps. Notes never
+store FSRS state. Deck moves, priority, retention, and scheduling do not change the revision. See
+ADR 0053 and `synchronization.md`.
 
 **NoteOption** — a multiple-choice option: `option_id`, `user_id`, `note_id`, immutable
 authoring `position`, `text`, `is_correct`, soft-delete timestamp. Options are normalized
@@ -210,9 +219,11 @@ snapshot rows and exposed as `selected_option_ids`.
 
 The presentation model is review metadata, not scheduling state. It lets the server
 guarantee the reshuffle rule against the previous completed presentation. Correct options
-are assigned random display positions first; the client labels positions `a`, `b`, `c`, …
+are assigned random display positions first; the client labels positions `a)`, `b)`, `c)`, …
 in display order. A single-answer presentation stores one selected option; a multi-answer
-clone stores the exact set and is correct only on an exact match (ADR 0046).
+clone stores the exact set and is correct only on an exact match (ADR 0046). The served card
+content also carries rendered template segments (`text`, `choices`, `correct_answers`) so
+the client places the virtual token blocks in the template order (ADR 0050).
 
 ## Planning
 
@@ -273,7 +284,9 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
 9. Presentation rows never influence FSRS state.
 10. Plans never write cards or review logs.
 11. Field-based Multiple Choice authors choices as note fields; the `note_options` mirror
-    keeps one row per slot, and only presentation order changes.
+    keeps one row per slot, and only presentation order changes. `{{choices}}` and
+    `{{correct_answers}}` are virtual render-time tokens, never stored fields; a front
+    without `{{choices}}` is a self-graded free-recall card (ADR 0050).
 12. Multiple Choice requires `choice_1` and `choice_2`; choices 3–8 are optional, with an
     absolute cap of 8. The default type accepts one correct answer; a clone may accept
     several and then requires an exact set match in review.

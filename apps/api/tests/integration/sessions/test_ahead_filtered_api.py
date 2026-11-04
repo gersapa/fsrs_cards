@@ -138,9 +138,8 @@ def test_filtered_start_api(
     without_new = client.post(
         "/v1/sessions",
         json={
-            "mode": "filtered",
-            "scope": {"deck_ids": [str(deck.id)]},
-            "include_new": False,
+            "filtered": True,
+            "scope": {"deck_ids": [str(deck.id)], "include_new": False},
             "settings": {"randomization_mode": "off"},
             "seed": 9,
         },
@@ -154,9 +153,8 @@ def test_filtered_start_api(
     with_new = client.post(
         "/v1/sessions",
         json={
-            "mode": "filtered",
-            "scope": {"deck_ids": [str(deck.id)]},
-            "include_new": True,
+            "filtered": True,
+            "scope": {"deck_ids": [str(deck.id)], "include_new": True},
             "settings": {"randomization_mode": "off"},
             "seed": 9,
         },
@@ -167,10 +165,26 @@ def test_filtered_start_api(
     assert str(future) in selected
     assert all(item["source_kind"] == "filtered" for item in with_new.json()["items"])
 
+    # ADR 0016: an omitted include_new toggle excludes NEW cards in a
+    # filtered set even though the scope's general default includes them.
+    default_new = client.post(
+        "/v1/sessions",
+        json={
+            "filtered": True,
+            "scope": {"deck_ids": [str(deck.id)]},
+            "settings": {"randomization_mode": "off"},
+            "seed": 9,
+        },
+    )
+    assert default_new.status_code == 201, default_new.text
+    selected = {item["card_id"] for item in default_new.json()["items"]}
+    assert str(new_card) not in selected
+    assert str(future) in selected
+
     invalid = client.post(
         "/v1/sessions",
         json={
-            "mode": "filtered",
+            "filtered": True,
             "scope": {"deck_ids": [str(deck.id)]},
             "allow_ahead": True,
         },

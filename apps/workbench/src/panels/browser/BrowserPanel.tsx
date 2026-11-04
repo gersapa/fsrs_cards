@@ -4,8 +4,9 @@ import type {
   SessionSettingsSchema,
   SessionStateOut,
   TagOut,
+  WeightProfileOut,
 } from "@fsrs-cards/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
@@ -16,6 +17,7 @@ export function BrowserPanel({ instance }: PanelProps) {
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [tags, setTags] = useState<TagOut[]>([]);
   const [groups, setGroups] = useState<GroupOut[]>([]);
+  const [profiles, setProfiles] = useState<WeightProfileOut[]>([]);
   const [active, setActive] = useState<SessionStateOut | null>(null);
   const [deckId, setDeckId] = useState("");
   const [includeSubdecks, setIncludeSubdecks] = useState(true);
@@ -30,8 +32,12 @@ export function BrowserPanel({ instance }: PanelProps) {
   const [explorationPercent, setExplorationPercent] = useState(10);
   const [newLimit, setNewLimit] = useState("");
   const [reviewLimit, setReviewLimit] = useState("");
-  const [mode, setMode] = useState<"normal" | "filtered">("normal");
-  const [includeNew, setIncludeNew] = useState(false);
+  const [filtered, setFiltered] = useState(false);
+  const [includeNew, setIncludeNew] = useState(true);
+  const [target, setTarget] = useState("");
+  const [weighted, setWeighted] = useState(false);
+  const [profileId, setProfileId] = useState("");
+  const [weights, setWeights] = useState<Record<string, number | undefined>>({});
   const [allowAhead, setAllowAhead] = useState(false);
   const [startAhead, setStartAhead] = useState(false);
   const [aheadHorizon, setAheadHorizon] = useState(1);
@@ -46,15 +52,17 @@ export function BrowserPanel({ instance }: PanelProps) {
       client.listDecks(),
       client.listTags(),
       client.listGroups(),
+      client.listWeightProfiles(),
       client.getActiveSession(),
     ])
-      .then(([deckList, tagList, groupList, activeState]) => {
+      .then(([deckList, tagList, groupList, profileList, activeState]) => {
         if (!mounted) {
           return;
         }
         setDecks(deckList);
         setTags(tagList);
         setGroups(groupList);
+        setProfiles(profileList);
         setActive(activeState);
       })
       .catch((caught: unknown) => {
@@ -67,26 +75,70 @@ export function BrowserPanel({ instance }: PanelProps) {
     };
   }, [client]);
 
+  const includedDecks = useMemo(
+    () =>
+      Object.entries(weights).filter(
+        ([, value]) => value !== undefined,
+      ) as Array<[string, number]>,
+    [weights],
+  );
+
+  function toggleDeckWeight(deckKey: string, checked: boolean) {
+    setWeights((current) => {
+      const next = { ...current };
+      if (checked) {
+        next[deckKey] = next[deckKey] ?? 100;
+      } else {
+        delete next[deckKey];
+      }
+      return next;
+    });
+  }
+
+  function applyProfile(nextProfileId: string) {
+    setProfileId(nextProfileId);
+    const profile = profiles.find((item) => item.profile_id === nextProfileId);
+    if (!profile) {
+      // "None" means the user starts from a clean weight table, not the
+      // previous profile's values.
+      setWeights({});
+      return;
+    }
+    const next: Record<string, number | undefined> = {};
+    for (const [deck, tenths] of Object.entries(profile.weights)) {
+      next[deck] = tenths / 10;
+    }
+    setWeights(next);
+  }
+
   async function start() {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
+      const targetValue = target === "" ? null : Number(target);
+      if (weighted) {
+        if (targetValue === null || targetValue < 1) {
+          throw new Error("A weighted set needs a target of at least 1.");
+        }
+        if (!profileId && includedDecks.length === 0) {
+          throw new Error("Select a weight profile or at least one deck weight.");
+        }
+      }
       const state = await client.startSession({
-        mode,
-        include_new: mode === "filtered" ? includeNew : false,
-        allow_ahead: mode === "normal" ? allowAhead || startAhead : false,
-        start_ahead: mode === "normal" ? startAhead : false,
+        filtered,
+        target_count: targetValue,
+        allow_ahead: !filtered && (allowAhead || startAhead),
+        start_ahead: !filtered && startAhead,
         ahead_horizon_days: aheadHorizon,
-        ahead_target_count:
-          aheadTarget === "" ? null : Number(aheadTarget),
+        ahead_target_count: aheadTarget === "" ? null : Number(aheadTarget),
         scope: {
           deck_ids: deckId ? [deckId] : [],
           include_subdecks: includeSubdecks,
           tag: tag.trim() || null,
           group_id: groupId || null,
           card_ids: [],
-          include_new: true,
+          include_new: includeNew,
         },
         settings: {
           category_order: categoryOrder,
@@ -96,11 +148,25 @@ export function BrowserPanel({ instance }: PanelProps) {
           new_limit: newLimit === "" ? null : Number(newLimit),
           review_limit: reviewLimit === "" ? null : Number(reviewLimit),
         },
-      });      setActive(state);
-      setMessage(`Started a session with ${state.counts.planned} planned cards.`);
+        ...(weighted
+          ? {
+              weight_profile_id: profileId || null,
+              weights: Object.fromEntries(
+                includedDecks.map(([deck, value]) => [
+                  deck,
+                  Math.round(value * 10),
+                ]),
+              ),
+            }
+          : {}),
+      });
+      setActive(state);
+      setMessage(
+        `Started a ${filtered ? "filtered" : weighted ? "weighted" : "bounded"} set with ${state.counts.planned} planned cards.`,
+      );
       events.emit("session.started", { sessionId: state.session.session_id });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start the session.");
+      setError(caught instanceof Error ? caught.message : "Could not start the set.");
     } finally {
       setBusy(false);
     }
@@ -121,7 +187,7 @@ export function BrowserPanel({ instance }: PanelProps) {
         status: state.session.status,
       });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not end the session.");
+      setError(caught instanceof Error ? caught.message : "Could not end the set.");
     } finally {
       setBusy(false);
     }
@@ -131,7 +197,11 @@ export function BrowserPanel({ instance }: PanelProps) {
     <section className={styles.panel} data-testid="browser-panel" aria-label={instance.title}>
       <header className={styles.header}>
         <h1>Start a session</h1>
-        <p>Choose a scope, ordering, and randomization. Only due cards are planned.</p>
+        <p>
+          Compose a set from a scope, optional deck weights, optional ahead fill,
+          and an optional target. Starting a set pauses the running one instead of
+          ending it.
+        </p>
       </header>
 
       {error ? (
@@ -143,13 +213,13 @@ export function BrowserPanel({ instance }: PanelProps) {
 
       {active ? (
         <div className={styles.active}>
-          <strong>Active session</strong>
+          <strong>Running set</strong>
           <span>
             {active.counts.remaining} remaining · {active.counts.reviewed} reviewed ·{" "}
             {active.counts.skipped} skipped
           </span>
           <button className={styles.danger} type="button" onClick={endActive} disabled={busy}>
-            End active session
+            End running set
           </button>
         </div>
       ) : null}
@@ -214,69 +284,161 @@ export function BrowserPanel({ instance }: PanelProps) {
         </fieldset>
 
         <fieldset>
-          <legend>Session</legend>
-          <label>
-            Mode
-            <select
-              aria-label="Session mode"
-              value={mode}
-              onChange={(event) =>
-                setMode(event.target.value as "normal" | "filtered")
-              }
-            >
-              <option value="normal">Normal</option>
-              <option value="filtered">Filtered review</option>
-            </select>
+          <legend>Set</legend>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={filtered}
+              onChange={(event) => {
+                setFiltered(event.target.checked);
+                if (event.target.checked) {
+                  // ADR 0016: a filtered set skips new cards unless the user
+                  // explicitly includes them.
+                  setIncludeNew(false);
+                  setAllowAhead(false);
+                  setStartAhead(false);
+                }
+              }}
+            />
+            Filtered set (every matching card, due or not)
           </label>
-          {mode === "filtered" ? (
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={includeNew}
+              onChange={(event) => setIncludeNew(event.target.checked)}
+            />
+            Include new cards
+          </label>
+          <label>
+            Target cards (optional)
+            <input
+              type="number"
+              min={1}
+              placeholder="no target"
+              value={target}
+              onChange={(event) => setTarget(event.target.value)}
+            />
+          </label>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={weighted}
+              onChange={(event) => setWeighted(event.target.checked)}
+            />
+            Allocate by deck weights
+          </label>
+        </fieldset>
+
+        {weighted ? (
+          <fieldset>
+            <legend>Weights</legend>
+            <label>
+              Saved profile
+              <select value={profileId} onChange={(event) => applyProfile(event.target.value)}>
+                <option value="">None (set weights below)</option>
+                {profiles.map((profile) => (
+                  <option key={profile.profile_id} value={profile.profile_id}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <table className={styles.weights}>
+              <thead>
+                <tr>
+                  <th>Use</th>
+                  <th>Deck</th>
+                  <th>Weight</th>
+                </tr>
+              </thead>
+              <tbody>
+                {decks.map((deck) => {
+                  const value = weights[deck.deck_id];
+                  return (
+                    <tr key={deck.deck_id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Weight ${deck.name}`}
+                          checked={value !== undefined}
+                          onChange={(event) =>
+                            toggleDeckWeight(deck.deck_id, event.target.checked)
+                          }
+                        />
+                      </td>
+                      <td>{deck.name}</td>
+                      <td>
+                        <input
+                          type="number"
+                          aria-label={`Weight value ${deck.name}`}
+                          min={0}
+                          max={100}
+                          step={0.1}
+                          disabled={value === undefined}
+                          value={value ?? 100}
+                          onChange={(event) =>
+                            setWeights((current) => ({
+                              ...current,
+                              [deck.deck_id]: Number(event.target.value),
+                            }))
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className={styles.hint}>
+              A filtered set resolves weights over the top-level deck branches in
+              the matched cards; a deck-only set uses the selected decks. NEW
+              cards stay outside a weighted allocation, and learning cards are
+              shown outside it.
+            </p>
+          </fieldset>
+        ) : null}
+
+        {!filtered ? (
+          <fieldset>
+            <legend>Ahead</legend>
             <label className={styles.check}>
               <input
                 type="checkbox"
-                checked={includeNew}
-                onChange={(event) => setIncludeNew(event.target.checked)}
+                checked={allowAhead}
+                onChange={(event) => setAllowAhead(event.target.checked)}
               />
-              Include new cards
+              Allow review ahead after the queue empties
             </label>
-          ) : (
-            <>
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={allowAhead}
-                  onChange={(event) => setAllowAhead(event.target.checked)}
-                />
-                Allow review ahead after the queue empties
-              </label>
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={startAhead}
-                  onChange={(event) => setStartAhead(event.target.checked)}
-                />
-                Start with ahead cards
-              </label>
-              <label>
-                Ahead horizon (days)
-                <input
-                  type="number"
-                  min={1}
-                  value={aheadHorizon}
-                  onChange={(event) => setAheadHorizon(Number(event.target.value))}
-                />
-              </label>
-              <label>
-                Ahead target (optional)
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="all in horizon"
-                  value={aheadTarget}
-                  onChange={(event) => setAheadTarget(event.target.value)}
-                />
-              </label>
-            </>
-          )}
-        </fieldset>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={startAhead}
+                onChange={(event) => setStartAhead(event.target.checked)}
+              />
+              Start with ahead cards
+            </label>
+            <label>
+              Ahead horizon (days)
+              <input
+                type="number"
+                min={1}
+                value={aheadHorizon}
+                onChange={(event) => setAheadHorizon(Number(event.target.value))}
+              />
+            </label>
+            <label>
+              Ahead target (optional)
+              <input
+                type="number"
+                min={0}
+                placeholder="all in horizon"
+                value={aheadTarget}
+                onChange={(event) => setAheadTarget(event.target.value)}
+              />
+            </label>
+          </fieldset>
+        ) : null}
 
         <fieldset>
           <legend>Ordering</legend>
@@ -366,11 +528,7 @@ export function BrowserPanel({ instance }: PanelProps) {
 
         <div className={styles.actions}>
           <button className={styles.primary} type="submit" disabled={busy}>
-            {busy
-              ? "Starting…"
-              : mode === "filtered"
-                ? "Start filtered session"
-                : "Start normal session"}
+            {busy ? "Starting…" : "Start set"}
           </button>
         </div>
       </form>

@@ -224,7 +224,8 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 ordinal=0,
                 render={
                     "kind": "multiple_choice",
-                    "question": "{{front}}",
+                    "question": "{{front}}\n{{choices}}",
+                    "answer": "{{front}}\n{{choices}}\n{{correct_answers}}",
                     "choice_fields": [
                         "choice_1",
                         "choice_2",

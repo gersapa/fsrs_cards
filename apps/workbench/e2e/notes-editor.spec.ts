@@ -216,6 +216,8 @@ test("the editor toolbar previews, collapses fields, and inserts plain text", as
   await notes.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview" });
   await expect(preview).toBeVisible();
+  // The window reproduces the review card's kicker and bottom bar.
+  await expect(preview.getByText(/Basic · Forward/i)).toBeVisible();
   await expect(preview.getByText("toolbar question")).toBeVisible();
   await expect(preview.getByText("toolbar answer")).toHaveCount(0);
   await preview.getByRole("button", { name: "Show answer" }).click();
@@ -344,4 +346,20 @@ test("fields grow with content and tags stay above the actions", async ({ page }
   const saveBox = await notes.getByRole("button", { name: "Save" }).boundingBox();
   expect(tagsBox!.y).toBeLessThan(saveBox!.y);
   expect(tagsBox!.y + tagsBox!.height).toBeLessThanOrEqual(saveBox!.y + 1);
+});
+
+test("saving without a deck explains what is missing", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("button", { name: "New", exact: true }).first().click();
+  await notes.getByRole("textbox", { name: /front/i }).fill("Needs a deck");
+
+  const save = notes.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(notes.getByText("Choose a deck before saving.")).toBeVisible();
+  await expect(
+    notes.getByRole("dialog", { name: "Close without saving" }),
+  ).toHaveCount(0);
 });
