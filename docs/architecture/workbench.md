@@ -1,12 +1,9 @@
 # Frontend Workbench
 
-- **Status:** All v1 panels plus the hosted auth gate, import polish, and desktop backup UI
-  are implemented: Notes, Browse, Start Session, Review, Weighted Review, Session
-  History, Statistics, Graphics Statistics, Settings (including Data & backups), Planner,
-  Import / Export (file inputs, sample, header pickers), login/register, and sign-out. Post-slice refinements
-  (2026-11-02): assistant model selection, provider-side web search on all three
-  providers, and opt-in read-only assistant library tools (ADRs 0041, 0042, and 0044).
-- **Date:** 2026-11-02
+- **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
+  events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
+  and refinement state lives in `docs/tasks/slice-roadmap.md`.
+- **Date:** 2026-11-04
 
 ## Regions
 
@@ -65,8 +62,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Note types activity opens the `note-types` panel: a filterable note-type list with a
   ☰ menu holding New…/Rename…/Delete beside Fields/Templates/Options tabs (the selected
   type's kind/note-count summary sits at the tab bar's right in the theme's blue), sharing
-  `src/noteTypes/` editors with the Notes panel dialogs. The Browse activity opens the
-  `browse` panel.
+  `src/noteTypes/` editors with the Notes panel dialogs. Deleting a type is refused while
+  any note, including soft-deleted notes, references it; deleting a built-in hides it for
+  that profile. The Browse activity opens the `browse` panel.
 - **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
   `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
@@ -364,7 +362,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Now, opens the Notes editor in the central workspace on a new note, preselecting the
   scoped deck. **← All Decks** returns to
   the collection and also clears the deck tree's row highlight, matching the Decks table
-  header button. Neither widget changes scheduling state.
+  header button. Neither widget changes scheduling state. A separate `deck-summary` panel
+  type remains registered but is not bound to a deck click; the Overview is the deck
+  companion.
 
 ## Events
 
@@ -375,7 +375,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `note.saved` / `note.deleted` — the Notes panel created, edited, or deleted a note.
 - `note.addRequested` — a panel (the Overview's **Add** button) asked for the Notes editor
   on a new note; the shell focuses the existing Notes panel or opens one, preselecting the
-  requested deck.
+  requested deck. `note.add` carries the same request to an already-mounted editor.
 - `pane.closeRequested` — the Notes editor's **Close** action; the shell removes that pane
   and returns to the pane shown before it, restoring it when opening another panel had
   replaced it.
@@ -390,6 +390,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.
 - `deck.selected` — a deck row was selected; the shell focuses or opens Notes. The editor
   does not filter by deck; Open… searches the whole library.
+- `browse.selectionChanged` — the Browser's current selection, deduplicated to note IDs,
+  for the Transfer panel's selection export scope.
 - `overview.deckRequested` — a deck row was clicked; the shell sets the Overview
   scope to that deck and focuses or opens the Overview panel. A `null` deck id (the
   **Decks** table-header button or the Overview's **← All Decks** shortcut) asks for the
@@ -398,6 +400,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   its Deck Options panel.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
   Import / Export with that deck preselected.
+- `transfer.exportRequested` — a pane asks the shell to open the Transfer panel at an
+  export scope; `transfer.exportIntent` hands that scope to an already-open panel.
+  Scopes come from the note editor, the Browser selection, a saved search, or a deck.
 - `note.editRequested` — the Review card-actions menu asks the shell to open or focus the
   Notes panel on a note; `note.edit` carries the same request to an already-mounted Notes
   panel.
@@ -413,6 +418,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `review.ahead` — an ahead/filtered review was submitted; statistics and plan staleness
   consumers react.
 - `plan.stale` — an active plan needs a user decision (replan or continue).
+- `status.hint` — one-line contextual help for the status bar; `null` clears it. The
+  shared `HelpButton` (`?`) emits it on hover or focus and opens the matching
+  `docs/help/<topic>.md` page on click.
 
 `session.queue.updated`, `review.ahead`, and `plan.stale` are declared when their features
 land. Event payloads carry IDs; panels fetch through their services.
@@ -534,8 +542,10 @@ land. Event payloads carry IDs; panels fetch through their services.
   section shows the 21 parameters,
   `Optimize Current Preset`/`Optimize All Presets`, the review/card counts, the last
   optimization date, and whether optimization is due. Optimization is explicit (never
-  automatic), requires at least 400 reviews for the preset, and recommends 1,000; it
-  replaces the preset parameters for future reviews and never reschedules cards.
+  automatic), requires at least 400 reviews for the preset, and recommends 1,000; it is
+  due after a 30-day or count-doubling interval, records each run in
+  `preset_optimizations`, replaces the preset parameters for future reviews, and never
+  reschedules cards.
 - Contextual sidebar: resizable from 220px to 600px (default 350px; the secondary sidebar
   keeps a 200px minimum), content follows the
   activity, mounted while hidden so its state survives a toggle; Reset layout is an icon

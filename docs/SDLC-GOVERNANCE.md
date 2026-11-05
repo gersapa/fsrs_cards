@@ -30,11 +30,12 @@ Authority is layered, not duplicated:
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0043` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/0001`–`0055` | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update whenever a contract or invariant changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update at the end of every slice |
 | Process | this document | Owner approval |
 | Commands and boundaries | `CLAUDE.md` | Update when commands or invariants change |
+| Documentation navigation | `docs/README.md`, `docs/decisions/README.md` | Add, move, or delete a document or ADR; keep the index complete |
 | Baseline audit | `docs/PROJECT-INITIALIZATION-REPORT.md` | Supersede with a later dated audit |
 
 If two documents conflict, **stop and record the conflict** in the initialization report or
@@ -435,12 +436,15 @@ implemented, tested, integrated, release-ready, and released are distinct.
 | Document | Purpose |
 |---|---|
 | `README.md` | Product overview and quick start. |
-| `CLAUDE.md` | Agent/developer entry point: commands, boundaries, invariants. |
+| `CLAUDE.md` | Agent/developer entry point: repository identity, routing table, always-on boundaries, commands, testing gate, commit policy (capped at 200 lines). |
+| `docs/README.md` | Complete documentation index and task routing. |
 | `docs/SDLC-GOVERNANCE.md` | Process authority (this document). |
 | `docs/PROJECT-INITIALIZATION-REPORT.md` | Dated baseline audit. |
 | `docs/product/PROJECT_BRIEF.md` | Canonical product requirements. |
 | `docs/architecture/` | Current technical design. |
-| `docs/decisions/` | Accepted ADRs. |
+| `docs/decisions/` | Accepted ADRs and their index (`README.md`). |
+| `docs/testing.md` | Test layers, local gates, and per-area coverage expectations. |
+| `docs/help/` | In-app help topics; must match the `HelpTopic` union. |
 | `docs/tasks/slice-roadmap.md` | Current work and handoff. |
 | `docs/contracts/openapi.v1.json` | API contract snapshot. |
 | `deploy/README.md` | Hosted operations runbook. |
@@ -456,6 +460,16 @@ implemented, tested, integrated, release-ready, and released are distinct.
 - Preserve historical decisions; mark superseded documents rather than rewriting history.
 - Keep instructions concise and discoverable; avoid duplicating the same rule in multiple
   places. `CLAUDE.md` points to authority, it does not restate the brief.
+- `CLAUDE.md` is budgeted at 200 lines (target 180). Task-specific behavior belongs in the
+  owning `docs/architecture/*.md` document plus a routing-table row.
+- Every Markdown document under `docs/` must be linked from `docs/README.md`; every ADR must
+  be linked from `docs/decisions/README.md`. Use inline relative Markdown links so the
+  checker can resolve them.
+- Adding or renaming a Help topic requires the `docs/help/<topic>.md` file and the matching
+  `HelpTopic` value in `apps/workbench/src/shell/help.ts`, changed together.
+- `apps/api/tests/architecture/test_documentation.py` enforces document-index coverage,
+  relative-link resolution, the `CLAUDE.md` line budget, and help-topic parity. An index gap
+  or broken link is a failing test, not a warning.
 - Documentation freshness: when a slice changes a command, schema, contract, or invariant,
   update the affected document in the same slice. Stale status lines are defects.
 - Use the repository’s existing style: H1, `**Status:**`/`**Date:**`, numbered sections,
@@ -537,7 +551,8 @@ A **task** is done when:
 - Evidence and remaining limitations are recorded.
 
 A **slice** is done when its requirements, tests, docs, and verification evidence are
-complete and the roadmap is updated.
+complete and the roadmap is updated. New or moved documents are indexed and
+`cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
 
 A **milestone** is complete when its required features and integration criteria are met.
 
@@ -551,7 +566,8 @@ compensating control. Record them in the risk register.
 
 At the start of every substantial session:
 
-1. Read `CLAUDE.md`, this document, the initialization report, and the roadmap.
+1. Read `CLAUDE.md`, this document, the initialization report, the roadmap, and
+   `docs/README.md`; then the routed architecture and ADR documents.
 2. Inspect repository status and recent changes.
 3. Identify the active milestone and slice.
 4. Review dependencies and unfinished work.
@@ -599,6 +615,13 @@ are:
 pnpm ci:backend     # ruff + mypy + pytest
 pnpm ci:frontend    # client/workbench typecheck + tests + build
 pnpm ci:postgres    # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+```
+
+Documentation integrity is part of the backend suite:
+
+```powershell
+cd apps/api
+uv run pytest tests/architecture/test_documentation.py
 ```
 
 The full release sequence remains in `docs/tasks/slice-roadmap.md`.

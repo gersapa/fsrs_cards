@@ -1,10 +1,9 @@
 # Database and Persistence
 
-- **Status:** All v1 slices, desktop packaging, hosted identity, and library safety
-  implemented: full library schema, import/export, PostgreSQL portability, hosted
-  email/password accounts and expiring tokens, a bundled desktop library that migrates on
-  startup, and automatic/manual SQLite snapshots with in-app restore.
-- **Date:** 2026-10-31
+- **Status:** Architecture of record for the library file, schema, migrations, backups,
+  import/export storage, and PostgreSQL portability. Current slice and refinement state
+  lives in `docs/tasks/slice-roadmap.md`.
+- **Date:** 2026-11-04
 
 ## Library file
 
@@ -374,7 +373,9 @@ whole collection) and the content-only simple CSV.
 
 Alembic owns the schema. Revisions are reversible, use `render_as_batch=True` for SQLite
 ALTER support, and are verified with `upgrade head` → `downgrade base` → `upgrade head`.
-Tests run the same sequence against a temporary library file.
+Tests run the same sequence against a temporary library file. `users` column changes use
+direct ALTERs because most tables reference that table; every other table rewrite uses
+batch mode.
 
 The baseline is `0001_baseline`. `0002_fsrs_store` adds the fsrs-core tables and bumps
 `library_meta.schema_version` to **2**. `0003_content` adds content, priority, group, and

@@ -95,9 +95,11 @@ planning history. Use Settings → Data & backups for complete snapshots.
 - `apps/desktop` — thin Tauri 2 shell.
 - `packages/api-client` — generated OpenAPI types and typed client.
 - `docs` — SDLC governance, the project initialization report, product brief, architecture,
-  decisions, and slice roadmap.
+  decisions, help topics, and slice roadmap; start at `docs/README.md`.
 
-See `CLAUDE.md` for the full developer guide.
+See [CLAUDE.md](CLAUDE.md) for the always-on developer entry point (routing table,
+boundaries, commands) and [docs/README.md](docs/README.md) for the complete documentation
+index.
 
 ## Desktop app (Windows, unsigned)
 

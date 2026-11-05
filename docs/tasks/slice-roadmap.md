@@ -1283,14 +1283,15 @@
 
 Read, in this order:
 
-1. `CLAUDE.md` — commands, boundaries, invariants.
+1. `CLAUDE.md` — identity, routing table, boundaries, commands.
 2. `docs/SDLC-GOVERNANCE.md` — process authority and quality gates.
 3. `docs/PROJECT-INITIALIZATION-REPORT.md` — dated baseline audit and known gaps.
 4. This file — current slice and next steps.
-5. `docs/architecture/` — overview, domain model, database, scheduling, workbench.
-6. `docs/decisions/0001`–`0029` — accepted decisions; do not re-litigate them (0020 settles
+5. `docs/README.md` — complete documentation index; then the routed architecture documents
+   (`overview`, `domain-model`, `database`, `scheduling`, `synchronization`, `workbench`).
+6. `docs/decisions/0001`–`0055` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
-   identity; 0024 settles local backups/restore).
+   identity; 0024 settles local backups/restore). Index: `docs/decisions/README.md`.
 7. `git log --oneline` — what was actually delivered.
 
 Then verify the baseline:
@@ -1322,6 +1323,18 @@ pnpm desktop:smoke
 
 Do not prompt only "build using PROJECT_BRIEF.md". The brief states requirements; it does
 not describe what exists or which decisions are settled.
+
+## Documentation maintenance (every slice)
+
+- [ ] A new, moved, or deleted document under `docs/` updates `docs/README.md`; a new or
+      removed ADR updates `docs/decisions/README.md`.
+- [ ] A new or renamed Help topic updates `docs/help/<topic>.md` and the `HelpTopic` union
+      in `apps/workbench/src/shell/help.ts` together.
+- [ ] A contract or invariant change updates the owning `docs/architecture/*.md` and
+      refreshes its `Status`/`Date` line.
+- [ ] `CLAUDE.md` stays at or below 200 lines; task detail goes to the owning document plus
+      a routing-table row.
+- [ ] `cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
 
 CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
 (nightly/manual Playwright). It requires the three private GitHub repositories, the
@@ -1750,4 +1763,5 @@ The desktop packaging verification (2026-10-31):
 - Randomization changes order only; it never changes the selected set or plan coverage.
 - Every row is user-scoped; no cross-user queries.
 - Portable SQLAlchemy types and UTC storage only.
+- Every `docs/` document is indexed; the documentation test is part of the backend gate.
 - One bounded slice at a time, tests with code, docs updated when contracts change.

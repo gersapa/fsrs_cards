@@ -1,21 +1,10 @@
 # Architecture Overview
 
-- **Status:** All v1 slices plus desktop packaging (10), hosted identity (11), and library
-  safety (12) implemented, including PostgreSQL, email/password accounts, bearer tokens, a
-  browser login flow, a bundled Windows installer, and automatic/manual desktop backups with
-  in-app restore. The local desktop mode remains the default. Post-slice refinements
-  (2026-11-01): planner window sync/strict blackout, shell header and secondary-sidebar
-  controls, hierarchical Decks activity with organize-mode nest/out/reorder, isolated E2E,
-  and CSV row validation. Post-slice refinements (2026-11-02): review-rating shortcuts,
-  assistant model selection, server-side web search on all three assistant providers, and
-  opt-in read-only assistant library tools (ADRs 0041, 0042, and 0044). Post-slice
-  refinements (2026-11-03): positional note-type conversion with per-type drafts,
-  field-based Multiple Choice with single/multi-answer presentations, the MC CSV convention,
-  typed-answer review, cloze hints, and template-driven Multiple Choice with virtual
-  `{{choices}}`/`{{correct_answers}}` tokens, a template-owned answer label, an optional
-  `explanation` field, and a self-graded free-recall mode
-  (schema 22; ADRs 0046–0050).
-- **Date:** 2026-11-03
+- **Status:** Architecture of record for the implemented system: monolithic backend, shared
+  workbench, thin desktop shell, hosted mode, and library safety. Current slice and
+  refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
+  design that exists, not a delivery log.
+- **Date:** 2026-11-04
 
 ## System context
 
@@ -46,6 +35,23 @@ fsrs_cards ─────► exam_revision, fsrs_core
   its plans, but never moves planning logic into the app.
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
+
+## Sibling library references
+
+Both are editable path dependencies from `apps/api`:
+
+- `../../../Kuremo/fsrs-core` — package `fsrs_core`, authoritative FSRS-6 and persistence
+  ports.
+- `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
+
+Read before scheduling or planning work:
+
+- `../Kuremo/fsrs-core/CLAUDE.md`, `../Kuremo/fsrs-core/docs/architecture.md`,
+  `../Kuremo/fsrs-core/docs/db-contract.md`
+- `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
+  `../Kuremo/exam_revision/docs/api.md`
+
+Never modify either sibling from this repository.
 
 ## Backend modules
 
@@ -112,6 +118,11 @@ local mode a configured `FSRS_API_TOKEN` makes business endpoints require that t
 a newer schema, checkpoints WAL on clean shutdown, and exits when the Tauri shell closes its
 stdin pipe. CORS allows the Tauri origins; the production CSP permits only self assets,
 Tauri IPC, and `http://127.0.0.1:*`. See ADR 0022.
+
+The main Tauri window sets `dragDropEnabled: false`; otherwise Tauri replaces WebView2's
+drop handler and HTML5 drag/drop (deck organize, graph reorder, field reorder) does not
+work on Windows. Changing `tauri.conf.json` requires restarting `pnpm desktop:dev` or
+rebuilding the packaged app.
 
 The desktop sidecar keeps online SQLite snapshots beside the library under `backups/`
 (pre-migration, daily, manual, pre-restore), and Rust can restore one by stopping the

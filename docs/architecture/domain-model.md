@@ -1,11 +1,10 @@
 # Domain Model
 
-- **Status:** Slices 1–13 implemented: scheduling, content, session, session-item,
-  presentation, planning, auth/identity, and backup metadata tables exist, plus the
-  sessionless review stream (ADR 0045; no new tables). Composable sets and session
-  reconciliation (Slice 15), group/session retention precedence, and plan-aware session
-  shaping remain pending (see §7 of the initialization report).
-- **Date:** 2026-11-03
+- **Status:** Architecture of record for terminology, entities, relationships, and
+  invariants across content, sessions, scheduling, presentation, and planning. Current
+  slice state lives in `docs/tasks/slice-roadmap.md`. Group and session retention
+  overrides are stored but not yet applied (initialization report G-002).
+- **Date:** 2026-11-04
 
 ## Terminology
 

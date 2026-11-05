@@ -1,9 +1,7 @@
 # FSRS Cards — Product Brief
 
-- **Status:** Canonical requirements for v1. All v1 slices (0–9), desktop packaging (10),
-  hosted identity (11), and library safety (12) are implemented, including PostgreSQL, a
-  Windows installer, hosted email/password accounts, import-to-review polish, and desktop
-  backups/restore.
+- **Status:** Canonical requirements for v1. Implemented state is tracked in
+  `docs/tasks/slice-roadmap.md`; this brief defines scope and behavior.
 - **Date:** 2026-10-31
 - **Revision:** 2026-11-01 — the built-in study assistant is admitted to scope as the
   single AI feature (ADR 0037); standalone AI agents, knowledge graphs, and gap finders

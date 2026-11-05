@@ -1,10 +1,10 @@
 # Scheduling and Planning
 
-- **Status:** The sessionless review stream (Slice 13), composable sets and reconciled
-  sessions (Slice 15), review submission, previews, history, combined statistics, and exam
-  planning/staleness are implemented (slices 3–7, 13, and 15, extended through slice 12).
-  Group/session retention precedence and plan-aware daily session shaping remain pending.
-- **Date:** 2026-11-03
+- **Status:** Architecture of record for memory scheduling, deadline planning, the
+  sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
+  accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
+  retention precedence and plan-aware daily session shaping remain pending (G-002).
+- **Date:** 2026-11-04
 
 ## Three separate responsibilities
 
