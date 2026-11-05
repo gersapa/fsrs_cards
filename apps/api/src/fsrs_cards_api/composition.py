@@ -242,6 +242,10 @@ def create_app_context(
     content_service = ContentService(
         SqlContentUnitOfWorkFactory(session_factory),
         app_clock,
+        browser_search_backend=os.environ.get(
+            "FSRS_BROWSER_SEARCH_BACKEND",
+            "auto",
+        ),
     )
     proposal_service = ProposalService(
         SqlAssistantUnitOfWorkFactory(session_factory),

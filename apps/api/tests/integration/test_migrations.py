@@ -56,6 +56,8 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_suspensions",
             "card_flags",
             "card_burials",
+            "note_search_fields",
+            "browser_cards",
             "retention_options",
             "review_rating_keys",
             "note_type_user_prefs",
@@ -66,7 +68,18 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "automation_token_events",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (26, "0.1.0")
+        assert row == (28, "0.1.0")
+        note_columns = {
+            row[1] for row in connection.execute("pragma table_info(notes)")
+        }
+        assert {
+            "search_text_raw",
+            "search_text_fold",
+            "has_searchable_fields",
+            "sort_text",
+            "answer_text",
+            "tags_text",
+        } <= note_columns
         user_columns = {
             row[1] for row in connection.execute("pragma table_info(users)")
         }

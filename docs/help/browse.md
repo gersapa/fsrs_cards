@@ -14,8 +14,15 @@ card. Terms are combined with AND unless you write `or`; parentheses group, and 
 you stop typing. It is off by default and remembered in this browser profile. With Live on,
 an empty box still lists every card, and each automatic search resets paging and clears the
 selection just like pressing Enter. Turn Live off to go back to searching only with Enter
-or **Search**. Search, Clear, Live, and Semantic each carry a short tooltip; Clear empties
-the box.
+or **Search**. Search, Clear, Live, Match case, and Semantic each carry a short tooltip;
+Clear empties the box.
+
+**Match case** (`Aa`) is off by default and remembered in this browser profile. Off, text
+terms ignore case; on, they match the stored text exactly. It applies to plain terms,
+`field:`, `tag:`, `deck:`, and `note:` values, including `*`/`_` wildcards. Sorting stays
+case-insensitive, and Quick Search shares the preference. Wildcards match a whole field
+value (for example `Par*` matches a field that starts with `Par`), while a plain term is a
+substring search.
 
 | Term | Meaning |
 | --- | --- |

@@ -173,6 +173,99 @@ def test_browser_counts_match_the_sidebar_filters(client: TestClient) -> None:
     assert counts["today"]["overdue"] == 0
 
 
+def test_browser_counts_cover_edges_and_deck_rollup(client: TestClient) -> None:
+    _seed(client)
+    rows = _rows(client)
+    first, second, third = (row["card_id"] for row in rows[:3])
+    assert client.put(f"/v1/cards/{first}/flag", json={"flag": 7}).status_code == 200
+    assert client.put(f"/v1/cards/{second}/flag", json={"flag": 2}).status_code == 200
+    assert client.post(f"/v1/cards/{third}/suspend").status_code == 204
+    assert client.post(f"/v1/cards/{second}/bury").status_code == 204
+
+    parent = client.get("/v1/decks").json()[0]
+    preset_id = client.get("/v1/presets").json()[0]["preset_id"]
+    child = client.post(
+        "/v1/decks",
+        json={
+            "name": "Child",
+            "preset_id": preset_id,
+            "parent_id": parent["deck_id"],
+        },
+    )
+    assert child.status_code == 201, child.text
+    child_id = child.json()["deck_id"]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": child_id,
+            "fields": {"front": "child note", "back": "child answer"},
+            "tags": [],
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    counts = client.get("/v1/browser/counts").json()
+    assert "7" not in counts["flags"]
+    assert set(counts["flags"]) == {str(value) for value in range(0, 7)}
+    assert counts["flags"]["0"] == 2
+    assert counts["flags"]["2"] == 1
+    assert counts["states"]["new"] == 4
+    assert counts["states"]["suspended"] == 1
+    assert counts["states"]["buried"] == 1
+    assert counts["today"]["added"] == 4
+    assert counts["today"]["edited"] == 4
+    assert counts["today"]["studied"] == 0
+    assert counts["today"]["overdue"] == 0
+    assert counts["decks"] == {"Default": 4, f"{parent['name']}::Child": 1}
+    assert counts["note_types"] == {"Basic": 2, "Cloze": 2}
+
+
+def test_match_case_uses_raw_text(client: TestClient) -> None:
+    _seed(client)
+    assert len(_rows(client, "paris")) == 1
+    assert (
+        len(
+            _rows(
+                client,
+                "paris",
+                case_sensitive="true",
+            )
+        )
+        == 0
+    )
+    assert (
+        len(
+            _rows(
+                client,
+                "Paris",
+                case_sensitive="true",
+            )
+        )
+        == 1
+    )
+    assert (
+        len(
+            _rows(
+                client,
+                "Par*",
+                case_sensitive="true",
+            )
+        )
+        == 1
+    )
+    assert (
+        len(
+            _rows(
+                client,
+                "par*",
+                case_sensitive="true",
+            )
+        )
+        == 0
+    )
+
+
 def test_invalid_query_uses_the_error_envelope(client: TestClient) -> None:
     _seed(client)
     response = client.get("/v1/browser/cards", params={"query": "is:unknown"})

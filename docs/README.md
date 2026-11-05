@@ -2,7 +2,7 @@
 
 - **Status:** Complete inventory of `docs/`; kept current by
   `apps/api/tests/architecture/test_documentation.py`.
-- **Date:** 2026-11-04
+- **Date:** 2026-11-05
 
 [`CLAUDE.md`](../CLAUDE.md) is the always-on entry point. This page is the complete map of
 the repository documentation: read the owning document before changing a subject, and do
@@ -49,7 +49,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0075.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0077.
 
 ## Online help
 

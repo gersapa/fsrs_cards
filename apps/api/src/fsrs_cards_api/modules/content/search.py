@@ -68,12 +68,26 @@ PROPERTY_NAMES = frozenset(
 
 
 class SearchNode(Protocol):
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool: ...
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
 class MatchAll:
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         return True
 
 
@@ -81,43 +95,135 @@ class MatchAll:
 class And:
     children: tuple[SearchNode, ...]
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        return all(child.matches(row, now=now, today=today) for child in self.children)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return all(
+            child.matches(
+                row, now=now, today=today, case_sensitive=case_sensitive
+            )
+            for child in self.children
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class Or:
     children: tuple[SearchNode, ...]
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        return any(child.matches(row, now=now, today=today) for child in self.children)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return any(
+            child.matches(
+                row, now=now, today=today, case_sensitive=case_sensitive
+            )
+            for child in self.children
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class Not:
     child: SearchNode
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        return not self.child.matches(row, now=now, today=today)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return not self.child.matches(
+            row, now=now, today=today, case_sensitive=case_sensitive
+        )
 
 
-def _text_match(value: str, needle: str) -> bool:
-    if "*" in needle or "_" in needle:
+def _text_match(
+    value: str,
+    needle: str,
+    *,
+    case_sensitive: bool = False,
+) -> bool:
+    """Match on casefolded text by default, or exactly when Match case is on.
+
+    Wildcards use the same folding contract as bare terms. This keeps the
+    Python evaluator identical to the SQL read model, including the rare
+    Unicode full-fold cases where ``re.IGNORECASE`` used to differ.
+    """
+    if case_sensitive:
+        folded_value, folded_needle = value, needle
+    else:
+        folded_value = value.casefold()
+        folded_needle = needle.casefold()
+    if "*" in folded_needle or "_" in folded_needle:
         pattern = "".join(
             ".*" if char == "*" else "." if char == "_" else re.escape(char)
-            for char in needle
+            for char in folded_needle
         )
-        return re.fullmatch(pattern, value, re.IGNORECASE | re.DOTALL) is not None
-    return needle.casefold() in value.casefold()
+        return re.fullmatch(pattern, folded_value, re.DOTALL) is not None
+    return folded_needle in folded_value
+
+
+def deck_path_matches(
+    path: str,
+    name: str,
+    *,
+    case_sensitive: bool = False,
+) -> bool:
+    wanted = name if case_sensitive else name.casefold()
+    folded_path = path if case_sensitive else path.casefold()
+    return (
+        folded_path == wanted
+        or folded_path.startswith(f"{wanted}::")
+        or _text_match(path, name, case_sensitive=case_sensitive)
+    )
+
+
+def note_type_matches(
+    key: str,
+    name: str,
+    wanted: str,
+    *,
+    case_sensitive: bool = False,
+) -> bool:
+    folded = wanted if case_sensitive else wanted.casefold()
+    key_value = key if case_sensitive else key.casefold()
+    name_value = name if case_sensitive else name.casefold()
+    return (
+        folded in (key_value, name_value)
+        or _text_match(name, wanted, case_sensitive=case_sensitive)
+        or _text_match(key, wanted, case_sensitive=case_sensitive)
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class TextCondition:
     text: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         return any(
-            _text_match(row.fields.get(name, ""), self.text)
+            _text_match(
+                row.fields.get(name, ""),
+                self.text,
+                case_sensitive=case_sensitive,
+            )
             for name in row.searchable_field_names
         )
 
@@ -127,31 +233,51 @@ class FieldCondition:
     field: str
     text: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        wanted = self.field if case_sensitive else self.field.casefold()
         name = next(
             (
                 candidate
                 for candidate in row.field_names
-                if candidate.casefold() == self.field.casefold()
+                if (
+                    candidate if case_sensitive else candidate.casefold()
+                )
+                == wanted
             ),
             None,
         )
         if name is None:
             return False
-        return _text_match(row.fields.get(name, ""), self.text)
+        return _text_match(
+            row.fields.get(name, ""),
+            self.text,
+            case_sensitive=case_sensitive,
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class DeckCondition:
     name: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        wanted = self.name.casefold()
-        path = row.deck_path.casefold()
-        return (
-            path == wanted
-            or path.startswith(f"{wanted}::")
-            or _text_match(row.deck_path, self.name)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return deck_path_matches(
+            row.deck_path,
+            self.name,
+            case_sensitive=case_sensitive,
         )
 
 
@@ -159,12 +285,19 @@ class DeckCondition:
 class NoteTypeCondition:
     name: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        wanted = self.name.casefold()
-        return (
-            wanted in (row.note_type.casefold(), row.note_type_name.casefold())
-            or _text_match(row.note_type_name, self.name)
-            or _text_match(row.note_type, self.name)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return note_type_matches(
+            row.note_type,
+            row.note_type_name,
+            self.name,
+            case_sensitive=case_sensitive,
         )
 
 
@@ -172,13 +305,20 @@ class NoteTypeCondition:
 class TagCondition:
     tag: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        wanted = self.tag.casefold()
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        wanted = self.tag if case_sensitive else self.tag.casefold()
         for tag in row.tags:
-            folded = tag.casefold()
+            folded = tag if case_sensitive else tag.casefold()
             if folded == wanted or folded.startswith(f"{wanted}::"):
                 return True
-            if _text_match(tag, self.tag):
+            if _text_match(tag, self.tag, case_sensitive=case_sensitive):
                 return True
         return False
 
@@ -187,7 +327,14 @@ class TagCondition:
 class IsCondition:
     value: str
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         match self.value:
             case "new":
                 return row.state == State.NEW.value
@@ -222,7 +369,14 @@ class IsCondition:
 class FlagCondition:
     flag: int
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         return row.flag == self.flag
 
 
@@ -231,7 +385,14 @@ class DaysCondition:
     field: str
     days: int
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         earliest = today - timedelta(days=self.days)
         match self.field:
             case "added":
@@ -285,7 +446,14 @@ class PropertyCondition:
     op: str
     value: float
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
         actual = _property_value(row, self.prop, today)
         if actual is None:
             return False
@@ -296,8 +464,17 @@ class PropertyCondition:
 class SearchExpression:
     root: SearchNode
 
-    def matches(self, row: BrowserRow, *, now: datetime, today: date) -> bool:
-        return self.root.matches(row, now=now, today=today)
+    def matches(
+        self,
+        row: BrowserRow,
+        *,
+        now: datetime,
+        today: date,
+        case_sensitive: bool = False,
+    ) -> bool:
+        return self.root.matches(
+            row, now=now, today=today, case_sensitive=case_sensitive
+        )
 
 
 EMPTY_SEARCH = SearchExpression(MatchAll())

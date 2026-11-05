@@ -24,6 +24,11 @@ import {
 } from "react";
 
 import { deckPathLabel } from "../../shell/deckPath";
+import {
+  getMatchCase,
+  setMatchCase,
+  subscribeMatchCase,
+} from "../../shell/matchCase";
 import { LiveIcon, SparkleIcon } from "../../shell/searchIcons";
 import {
   takePendingBrowseSearchIntent,
@@ -213,6 +218,7 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [semanticSearch, setSemanticSearch] = useState(() =>
     loadSemanticSearch(),
   );
+  const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusOut | null>(null);
   const [indexing, setIndexing] = useState(false);
   const [sort, setSort] = useState<BrowserSort>("sort_field");
@@ -371,6 +377,7 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   useEffect(() => {
     let mounted = true;
+    const controller = new AbortController();
     const generation = ++requestGenerationRef.current;
     setLoading(true);
     const run = async () => {
@@ -386,13 +393,19 @@ export function BrowsePanel({ instance }: PanelProps) {
         } else {
           let resolved: string[];
           try {
-            const result = await client.searchRetrieval({
-              query,
-              filter: "",
-              limit: 30,
-            });
+            const result = await client.searchRetrieval(
+              {
+                query,
+                filter: "",
+                limit: 30,
+              },
+              { signal: controller.signal },
+            );
             resolved = [...new Set(result.items.map((hit) => hit.note_id))];
           } catch {
+            if (controller.signal.aborted) {
+              return;
+            }
             await refreshRetrieval();
             if (!mounted || generation !== requestGenerationRef.current) {
               return;
@@ -423,6 +436,8 @@ export function BrowsePanel({ instance }: PanelProps) {
         direction,
         limit: PAGE_SIZE,
         offset,
+        caseSensitive: matchCase,
+        signal: controller.signal,
       });
       if (!mounted || generation !== requestGenerationRef.current) {
         return;
@@ -432,6 +447,9 @@ export function BrowsePanel({ instance }: PanelProps) {
     };
     run()
       .catch((caught: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
         if (mounted && generation === requestGenerationRef.current) {
           setPage(null);
           setError(caught instanceof Error ? caught.message : "Search failed.");
@@ -444,6 +462,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       });
     return () => {
       mounted = false;
+      controller.abort();
     };
   }, [
     client,
@@ -454,6 +473,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     refreshToken,
     semanticActive,
     refreshRetrieval,
+    matchCase,
   ]);
 
   useEffect(() => {
@@ -529,6 +549,8 @@ export function BrowsePanel({ instance }: PanelProps) {
     };
   }, []);
 
+  useEffect(() => subscribeMatchCase(setMatchCaseState), []);
+
   function reload() {
     setRefreshToken((value) => value + 1);
   }
@@ -564,6 +586,14 @@ export function BrowsePanel({ instance }: PanelProps) {
     if (liveSearch) {
       scheduleLiveSearch(next);
     }
+  }
+
+  function toggleMatchCase() {
+    const next = !matchCase;
+    setMatchCase(next);
+    setMatchCaseState(next);
+    setOffset(0);
+    setSelected([]);
   }
 
   function toggleLiveSearch() {
@@ -2320,6 +2350,21 @@ export function BrowsePanel({ instance }: PanelProps) {
           </button>
           <button
             type="button"
+            className={styles.textButton}
+            aria-pressed={matchCase}
+            aria-label="Match case"
+            title={
+              matchCase
+                ? "Match case on: text is matched exactly"
+                : "Match case off: text is matched ignoring case"
+            }
+            data-testid="browse-match-case"
+            onClick={toggleMatchCase}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
             className={styles.iconToggle}
             aria-pressed={liveSearch}
             aria-label="Live search"
@@ -2689,6 +2734,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               className={styles.table}
               role="grid"
               aria-label="Cards"
+              aria-busy={loading}
               aria-multiselectable="true"
               onKeyDown={handleTableKeyDown}
             >

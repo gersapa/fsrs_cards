@@ -10,6 +10,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import {
+  getMatchCase,
+  setMatchCase,
+  subscribeMatchCase,
+} from "../../shell/matchCase";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SparkleIcon } from "../../shell/searchIcons";
 import {
@@ -71,6 +76,7 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [anchorIndex, setAnchorIndex] = useState(-1);
   const [semantic, setSemantic] = useState(prefs.semantic);
+  const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusLite | null>(null);
   const [indexing, setIndexing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -113,6 +119,8 @@ export function QuickSearchPanel(_props: PanelProps) {
   useEffect(() => {
     return subscribeQuickSearchPrefs(() => setPrefs(getQuickSearchPrefs()));
   }, []);
+
+  useEffect(() => subscribeMatchCase(setMatchCaseState), []);
 
   useEffect(() => {
     const pending = takePendingQuickSearchIntent();
@@ -172,8 +180,7 @@ export function QuickSearchPanel(_props: PanelProps) {
   }, [clearPreview, results, prefs.hoverDelayMs]);
 
   const runSearch = useCallback(
-    async (nextQuery: string) => {
-      const generation = ++generationRef.current;
+    async (nextQuery: string, generation: number, signal: AbortSignal) => {
       setStatus("loading");
       setError(null);
       try {
@@ -183,6 +190,7 @@ export function QuickSearchPanel(_props: PanelProps) {
             client,
             nextQuery,
             prefs.rowsShown,
+            signal,
           );
           if (generation !== generationRef.current) {
             return;
@@ -204,11 +212,16 @@ export function QuickSearchPanel(_props: PanelProps) {
             direction: "asc",
             limit: prefs.rowsShown,
             offset: 0,
+            caseSensitive: matchCase,
+            signal,
           });
           if (generation !== generationRef.current) {
             return;
           }
           setResults(page.items.map(browserRowToResult));
+        }
+        if (signal.aborted) {
+          return;
         }
         setQuery(nextQuery);
         setStatus("ready");
@@ -217,7 +230,7 @@ export function QuickSearchPanel(_props: PanelProps) {
         setAnchorIndex(-1);
         setPreview(null);
       } catch (caught) {
-        if (generation !== generationRef.current) {
+        if (signal.aborted || generation !== generationRef.current) {
           return;
         }
         setResults([]);
@@ -232,13 +245,21 @@ export function QuickSearchPanel(_props: PanelProps) {
         );
       }
     },
-    [client, ensureNoteTypes, prefs.rowsShown, refreshRetrieval, semanticActive],
+    [
+      client,
+      ensureNoteTypes,
+      matchCase,
+      prefs.rowsShown,
+      refreshRetrieval,
+      semanticActive,
+    ],
   );
 
   useEffect(() => {
+    const controller = new AbortController();
+    const generation = ++generationRef.current;
     const trimmed = queryInput.trim();
     if (trimmed === "") {
-      generationRef.current += 1;
       setQuery("");
       setResults([]);
       setStatus("idle");
@@ -247,12 +268,15 @@ export function QuickSearchPanel(_props: PanelProps) {
       setActiveIndex(-1);
       setAnchorIndex(-1);
       setPreview(null);
-      return;
+      return () => controller.abort();
     }
     const timer = window.setTimeout(() => {
-      void runSearch(trimmed);
+      void runSearch(trimmed, generation, controller.signal);
     }, QUICK_SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [queryInput, prefs.rowsShown, refreshToken, runSearch, semanticActive]);
 
   useEffect(() => {
@@ -506,6 +530,25 @@ export function QuickSearchPanel(_props: PanelProps) {
           ) : null}
           <button
             type="button"
+            className={styles.iconButton}
+            aria-label="Match case"
+            aria-pressed={matchCase}
+            title={
+              matchCase
+                ? "Match case on: text is matched exactly"
+                : "Match case off: text is matched ignoring case"
+            }
+            data-testid="quick-search-match-case"
+            onClick={() => {
+              const next = !matchCase;
+              setMatchCase(next);
+              setMatchCaseState(next);
+            }}
+          >
+            Aa
+          </button>
+          <button
+            type="button"
             className={`${styles.iconButton} ${
               semanticActive ? styles.semanticOn : ""
             }`}
@@ -557,7 +600,7 @@ export function QuickSearchPanel(_props: PanelProps) {
           <p className={styles.hint}>
             Type to search cards. The full Browser syntax works here.
           </p>
-        ) : status === "loading" ? (
+        ) : status === "loading" && results.length === 0 ? (
           <p className={styles.hint} aria-busy="true">
             Searching…
           </p>
@@ -568,6 +611,7 @@ export function QuickSearchPanel(_props: PanelProps) {
             className={styles.results}
             role="listbox"
             aria-label="Quick search results"
+            aria-busy={status === "loading"}
             aria-multiselectable="true"
             data-testid="quick-search-results"
           >

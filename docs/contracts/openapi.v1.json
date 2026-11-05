@@ -11918,6 +11918,16 @@
               ],
               "title": "Note Ids"
             }
+          },
+          {
+            "in": "query",
+            "name": "case_sensitive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Case Sensitive",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

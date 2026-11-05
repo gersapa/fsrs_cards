@@ -55,6 +55,8 @@ Every application connection sets:
 - `PRAGMA foreign_keys=ON`
 - `PRAGMA journal_mode=WAL`
 - `PRAGMA busy_timeout=5000`
+- `PRAGMA case_sensitive_like=ON` (search matches folded text, or raw text when
+  Match case is on; SQLite's default ASCII-insensitive `LIKE` would break the latter)
 
 Every SQLite transaction starts with `BEGIN IMMEDIATE`. The adapter reads then writes
 inside one transaction (daily-slot claims, compare-and-set updates), so taking the write
@@ -372,6 +374,35 @@ whole collection) and the content-only simple CSV.
 - Plans are not part of Library JSON; the planning history remains in the originating library.
   The schema itself stays directly readable by other applications.
 
+## Derived browser read model
+
+Schema 27 (`0027_browser_search_index`) and schema 28 (`0028_browser_cards`) add
+derived search structures. They are not source data and are excluded from JSON/CSV
+export; restore rebuilds them.
+
+- `note_search_fields` stores one row per note field (including fields excluded
+  from bare-term search, with a `searchable` flag), the canonical and casefolded
+  field name, and the raw/casefolded value.
+- `notes` gains `search_text_raw`, `search_text_fold`, `has_searchable_fields`,
+  `sort_text`, `answer_text`, and `tags_text`. Search text frames each searchable
+  field with U+001F and doubles literal delimiters, so substring and anchored
+  wildcard matches cannot cross a field boundary.
+- `decks.path_text`/`path_fold`, `card_templates.name_fold`, and `tags.name_fold`
+  carry matching and sorting projections.
+- `browser_cards` stores one row per actionable card: card state and scheduling
+  values, priority/flag/suspension/burial, deck/type/template identity, note
+  fields and tags, the search/sort text, and fixed-length sort prefixes. The
+  browser, sidebar counts, exports/assistant selections, and session query scopes
+  read it; `infrastructure/content/browser_index.py` maintains it transactionally
+  from note, card, review, tag, flag, suspension, burial, priority, definition,
+  and note-type writes. Raw restore and `ContentService.rebuild_search_index`
+  rebuild it.
+- Migrations backfill through the same projection code, run `ANALYZE` so the
+  planner has statistics, and downgrade by dropping only derived data.
+
+Text sort keys are not indexed in full (PostgreSQL btree entries are size-capped);
+fixed prefixes provide indexed order while the full key preserves exact order.
+
 ## Migrations
 
 Alembic owns the schema. Revisions are reversible, use `render_as_batch=True` for SQLite
@@ -415,10 +446,14 @@ dialect; SQLite keeps its vectors in the derived sidecar. `0025_automation_token
 scoped automation token and append-only event tables and bumps to **25**.
 `0026_optional_basic_back` clears the required flag on the shared built-in basic types'
 `back` field (user-owned copies keep their own flags) and bumps to **26** (ADR 0074).
+`0027_browser_search_index` adds the note-level search/sort projections and
+`note_search_fields`, backfills them, runs `ANALYZE`, and bumps to **27** (ADR 0076).
+`0028_browser_cards` adds the one-row-per-card browser projection, backfills it
+through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to **28** (ADR 0077).
 Each downgrade reverses its changes and restores the previous version. All revisions
 round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 26);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 28);
 that constant must be bumped with each schema version.
 
 ## PostgreSQL portability

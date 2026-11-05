@@ -105,6 +105,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   for Explain, Ask assistant, Related, rewrite → approve, deck proposal → approve, and a
   multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
   50k notes; it is not part of the gate.
+- **Browser search:** the shared corpus in
+  `tests/integration/content/search_corpus.py` runs the SQL and Python paths side by
+  side (every query, sort, direction, and paging offset) and compares totals, ordered
+  card ids, note ids, scoped card ids, and counts on SQLite; the gated PostgreSQL suite
+  reuses the same corpus. Projection tests check note-level derivation, the migration
+  backfill, and a maintenance matrix that mutates notes, tags, decks, and note-type
+  fields, then compares the stored `note_search_fields` and `browser_cards` rows with a
+  full rebuild. Deterministic guards avoid wall-clock assertions;
+  `scripts/benchmark_browser_search.py` records p50/p95 at 30k/100k for Browse and
+  counts and is not part of the gate. Match case covers raw/folded text, wildcards, and
+  the client query parameter.
 - **Backups and import:** WAL-inclusive online backups, integrity/schema, naming and
   listing, the 24-hour daily rule, retention, pre-migration failure aborts, maintenance
   API/auth, CSV-imported cards entering and completing a review, malformed CSV rows whose

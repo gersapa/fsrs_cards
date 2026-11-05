@@ -14,8 +14,9 @@ portable SQLite library file (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
-identity, library safety, and post-slice refinements are complete; schema 26; ADRs
-0001–0075; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md) is the handoff.
+identity, library safety, post-slice refinements, and the browser search read model are
+complete; schema 28; ADRs 0001–0077; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md)
+is the handoff.
 
 ## Read before you work
 
@@ -144,7 +145,7 @@ apps/api/          FastAPI backend
                        planning/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
                        statistics, planning, import_export, assistant, retrieval, bridge
-  migrations/          Alembic (0001–0026)
+  migrations/          Alembic (0001–0028)
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench

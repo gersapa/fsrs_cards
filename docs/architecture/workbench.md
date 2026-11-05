@@ -77,9 +77,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   inactivity; Enter and **Search** still commit immediately, and turning Live off returns
   to Enter-only. Automatic commits use the same `applySearch` path, so pagination,
   selection, and message state reset exactly like a typed search. Responses carry a
-  generation number, so only the newest request may update the table or loading state.
-  Live is an icon button; Search and Clear stay text buttons, and all four search controls
-  (Search, Clear, Live, Semantic) carry a short tooltip.
+  generation number, and superseded requests are aborted, so only the newest request may
+  update the table or loading state. The previous table stays visible while loading and the
+  grid carries `aria-busy`; `AbortError` is silent.
+  Live is an icon button; Search and Clear stay text buttons, and the search controls
+  (Search, Clear, Live, Match case, Semantic) carry short tooltips. **Match case**
+  (off by default, persisted under `fsrs-cards.browse.match-case.v1`) sends
+  `case_sensitive=true`; it matches raw text instead of folded text. Sorting stays
+  case-insensitive, and Quick Search shares the preference.
   The sparkle **Semantic** icon (ADR 0072) toggles note-level retrieval
   (`POST /v1/retrieval/search`, up to 30 notes) and is enabled only when
   `GET /v1/retrieval/status` reports available; the choice persists under
@@ -90,10 +95,13 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   short notice, and save-search is disabled; a Decks-sidebar query intent turns semantic
   mode off before applying its grammar. An incomplete index shows
   `Semantic index: indexed/total` with **Index now** batches below the toolbar.
-  Keyword search adds no index, schema, or API change; ADR 0036's index-backed-query
-  deferral stands. A full-text index (SQLite FTS5 plus PostgreSQL `tsvector`/GIN) remains
-  a documented future proposal in the roadmap, not scheduled and only to be built if
-  measured type-ahead latency requires it.
+  Keyword search reads the derived `browser_cards` projection (schema 28, ADRs 0076 and
+  0077) and compiles the parsed grammar to portable SQL; only the returned page is
+  materialised. The Python evaluator remains the semantic oracle and fallback, selectable
+  per process with `FSRS_BROWSER_SEARCH_BACKEND=python`. A full-text index (SQLite FTS5
+  trigram plus PostgreSQL `pg_trgm`) remains the documented escalation when collections
+  exceed 250k cards or p95 stays above 250 ms; it was not needed for this slice and keeps
+  the exact `LIKE` predicate as a filter.
   The left filter sidebar mirrors the grammar with Today, Flags, Card State, Decks, Note
   Types, and Tags sections plus browser-local saved searches, separated by hairlines.
   Saved Searches and Today stay pinned at the top; the other five section titles are

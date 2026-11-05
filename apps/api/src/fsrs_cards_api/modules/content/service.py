@@ -11,7 +11,7 @@ import re
 import time
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -68,10 +68,12 @@ from .errors import (
 from .hashing import canonical_tag, note_content_hash
 from .identifiers import new_note_guid
 from .models import (
+    BrowserAggregateCounts,
     BrowserCounts,
     BrowserPage,
     BrowserRecord,
     BrowserRow,
+    BrowserSearchContext,
     CardContent,
     CardContext,
     CardDefinition,
@@ -126,6 +128,7 @@ from .rendering import (
     build_card_content,
 )
 from .search import parse_search
+from .search_projection import deck_paths
 from .validation import generation_specs, validate_note_fields
 
 DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
@@ -164,30 +167,6 @@ BROWSER_SORTS = frozenset(
     }
 )
 BROWSER_MAX_LIMIT = 500
-
-
-def _deck_paths(decks: Sequence[Deck]) -> dict[UUID, str]:
-    by_id = {deck.id: deck for deck in decks}
-    memo: dict[UUID, str] = {}
-
-    def resolve(deck_id: UUID, seen: frozenset[UUID] = frozenset()) -> str:
-        cached = memo.get(deck_id)
-        if cached is not None:
-            return cached
-        deck = by_id.get(deck_id)
-        if deck is None:
-            return ""
-        if deck.id in seen:
-            path = deck.name
-        elif deck.parent_id is not None and deck.parent_id in by_id:
-            parent = resolve(deck.parent_id, seen | {deck.id})
-            path = f"{parent}::{deck.name}" if parent else deck.name
-        else:
-            path = deck.name
-        memo[deck_id] = path
-        return path
-
-    return {deck.id: resolve(deck.id) for deck in decks}
 
 
 def _browser_row(
@@ -292,6 +271,47 @@ def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
     return (row.sort_field.casefold(), *tie)
 
 
+def _study_day_start(
+    calendar: StudyCalendar | None,
+    now: datetime,
+    offset: int,
+) -> datetime:
+    """Return the UTC instant at which the offset study day starts."""
+    if calendar is None:
+        day = now.date() + timedelta(days=offset)
+        return datetime(day.year, day.month, day.day, tzinfo=UTC)
+    return calendar.day_start(calendar.study_day(now).add_days(offset))
+
+
+def _browser_counts_from_aggregates(
+    aggregates: BrowserAggregateCounts,
+    deck_paths: Mapping[UUID, str],
+    note_types: Mapping[UUID, NoteType],
+) -> BrowserCounts:
+    flags = {value: 0 for value in range(0, 7)}
+    for flag, count in aggregates.flags.items():
+        if flag in flags:
+            flags[flag] = count
+    decks: dict[str, int] = {}
+    for deck_id, count in aggregates.decks.items():
+        prefix = ""
+        for index, segment in enumerate(deck_paths.get(deck_id, "").split("::")):
+            prefix = segment if index == 0 else f"{prefix}::{segment}"
+            decks[prefix] = decks.get(prefix, 0) + count
+    note_type_counts: dict[str, int] = {}
+    for note_type_id, count in aggregates.note_types.items():
+        note_type = note_types.get(note_type_id)
+        name = note_type.name if note_type is not None else ""
+        note_type_counts[name] = note_type_counts.get(name, 0) + count
+    return BrowserCounts(
+        flags=flags,
+        states=dict(aggregates.states),
+        today=dict(aggregates.today),
+        decks=decks,
+        note_types=note_type_counts,
+    )
+
+
 def _validate_priority(priority: int) -> None:
     if not 1 <= priority <= 5:
         raise InvalidPriority(priority)
@@ -342,14 +362,29 @@ class ContentService:
         self,
         unit_of_work: ContentUnitOfWorkFactory,
         clock: Clock,
+        *,
+        browser_search_backend: str = "auto",
     ) -> None:
+        if browser_search_backend not in {"auto", "python"}:
+            raise ValueError(
+                "browser_search_backend must be 'auto' or 'python'"
+            )
         self._uow = unit_of_work
         self._clock = clock
+        self._browser_search_backend = browser_search_backend
+        self._defaults_ready: set[UserId] = set()
 
     # -- bootstrap ---------------------------------------------------------
 
     def ensure_defaults(self, user_id: UserId) -> None:
-        """Create the default preset, deck, settings, and labels once."""
+        """Create the default preset, deck, settings, and labels once.
+
+        Authenticated requests call this before every handler. After the first
+        success in this process the check is skipped; deleting a deck or preset
+        clears the guard so defaults can be recreated like before.
+        """
+        if user_id in self._defaults_ready:
+            return
         now = self._clock.now_utc()
         with self._uow() as uow:
             presets = uow.presets.list_for_user(user_id)
@@ -386,6 +421,7 @@ class ContentService:
                     now=now,
                 )
             uow.commit()
+        self._defaults_ready.add(user_id)
 
     # -- note types --------------------------------------------------------
 
@@ -723,6 +759,9 @@ class ContentService:
                 if dict(template.render) != dict(original.render):
                     uow.note_types.update_template(template.id, render=template.render)
             uow.note_types.save(user_id, updated, now=now)
+            # Metadata changes (rename, exclusion, sort field) do not always
+            # rewrite notes, so rebuild the derived projection for the type.
+            uow.notes.rebuild_search_index(user_id, note_type.id)
             uow.commit()
             return updated
 
@@ -1293,7 +1332,7 @@ class ContentService:
     def deck_paths(self, user_id: UserId) -> dict[UUID, str]:
         """Resolve every deck's ``Parent::Child`` path in one read."""
         with self._uow() as uow:
-            return _deck_paths(tuple(uow.decks.list_for_user(user_id)))
+            return deck_paths(tuple(uow.decks.list_for_user(user_id)))
 
     def default_preset_id(self, user_id: UserId) -> UUID:
         with self._uow() as uow:
@@ -1516,6 +1555,7 @@ class ContentService:
                 raise DeckHasNotes(deck_id)
             uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
             uow.commit()
+        self._defaults_ready.discard(user_id)
 
     # -- notes -------------------------------------------------------------
 
@@ -2471,6 +2511,7 @@ class ContentService:
         limit: int = 100,
         offset: int = 0,
         note_ids: frozenset[UUID] | None = None,
+        case_sensitive: bool = False,
     ) -> BrowserPage:
         if sort not in BROWSER_SORTS:
             raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
@@ -2479,13 +2520,56 @@ class ContentService:
         expression = parse_search(query)
         limit = max(1, min(limit, BROWSER_MAX_LIMIT))
         offset = max(0, offset)
-        rows, now, today = self._browser_rows(user_id)
-        matching = [
-            row
-            for row in rows
-            if (note_ids is None or row.note_id in note_ids)
-            and expression.matches(row, now=now, today=today)
-        ]
+        with self._uow() as uow:
+            if self._browser_search_backend != "python":
+                context = self._browser_search_context_in(
+                    uow,
+                    user_id,
+                    case_sensitive=case_sensitive,
+                )
+                result = uow.browser.search_page(
+                    user_id,
+                    expression,
+                    context,
+                    sort=sort,
+                    direction=direction,
+                    limit=limit,
+                    offset=offset,
+                    note_ids=note_ids,
+                )
+                if result is not None:
+                    items = [
+                        _browser_row(
+                            record,
+                            context.note_types,
+                            context.deck_paths,
+                            context.today,
+                            context.calendar,
+                        )
+                        for record in result.records
+                    ]
+                    items.sort(
+                        key=lambda row: _browser_sort_key(row, sort),
+                        reverse=direction == "desc",
+                    )
+                    return BrowserPage(
+                        total=result.total,
+                        offset=offset,
+                        limit=limit,
+                        items=tuple(items),
+                    )
+            rows, now, today = self._browser_rows_in(uow, user_id)
+            matching = [
+                row
+                for row in rows
+                if (note_ids is None or row.note_id in note_ids)
+                and expression.matches(
+                    row,
+                    now=now,
+                    today=today,
+                    case_sensitive=case_sensitive,
+                )
+            ]
         matching.sort(
             key=lambda row: _browser_sort_key(row, sort),
             reverse=direction == "desc",
@@ -2504,6 +2588,42 @@ class ContentService:
         with self._uow() as uow:
             return self._browser_rows_in(uow, user_id)
 
+    def _browser_day_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> tuple[datetime, date, StudyCalendar | None]:
+        now = self._clock.now_utc()
+        settings = uow.settings.get(user_id)
+        calendar = settings.calendar if settings is not None else None
+        today = calendar.study_day(now).value if calendar is not None else now.date()
+        return now, today, calendar
+
+    def _browser_search_context_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        case_sensitive: bool = False,
+    ) -> BrowserSearchContext:
+        now, today, calendar = self._browser_day_in(uow, user_id)
+        note_types = {
+            note_type.id: note_type
+            for note_type in uow.note_types.list_for_user(
+                user_id,
+                include_hidden=True,
+            )
+        }
+        return BrowserSearchContext(
+            user_id=user_id,
+            now=now,
+            today=today,
+            calendar=calendar,
+            note_types=note_types,
+            deck_paths=deck_paths(uow.decks.list_for_user(user_id)),
+            case_sensitive=case_sensitive,
+        )
+
     def _browser_rows_in(
         self,
         uow: ContentUnitOfWork,
@@ -2514,14 +2634,7 @@ class ContentService:
         Scope resolution already holds a read unit of work, so opening another
         one here would nest transactions on some backends.
         """
-        now = self._clock.now_utc()
-        settings = uow.settings.get(user_id)
-        calendar = settings.calendar if settings is not None else None
-        today = (
-            calendar.study_day(now).value
-            if calendar is not None
-            else now.date()
-        )
+        now, today, calendar = self._browser_day_in(uow, user_id)
         note_types = {
             note_type.id: note_type
             for note_type in uow.note_types.list_for_user(
@@ -2529,9 +2642,9 @@ class ContentService:
                 include_hidden=True,
             )
         }
-        deck_paths = _deck_paths(uow.decks.list_for_user(user_id))
+        deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
         rows = [
-            _browser_row(record, note_types, deck_paths, today, calendar)
+            _browser_row(record, note_types, deck_path_map, today, calendar)
             for record in uow.browser.list_for_user(user_id)
         ]
         return tuple(rows), now, today
@@ -2542,67 +2655,33 @@ class ContentService:
         Deck totals roll up their descendants, like the ``deck:`` query. The
         Today buckets mirror ``is:due`` and ``added:/edited:/rated:1``.
         """
-        rows, now, today = self._browser_rows(user_id)
-        flags = {value: 0 for value in range(0, 7)}
-        states = {
-            "new": 0,
-            "learn": 0,
-            "review": 0,
-            "suspended": 0,
-            "buried": 0,
-        }
-        today_counts = {
-            "due": 0,
-            "added": 0,
-            "edited": 0,
-            "studied": 0,
-            "overdue": 0,
-        }
-        decks: dict[str, int] = {}
-        note_types: dict[str, int] = {}
-        yesterday = today - timedelta(days=1)
-        for row in rows:
-            if row.flag in flags:
-                flags[row.flag] += 1
-            if row.state == State.NEW.value:
-                states["new"] += 1
-            elif row.state in (State.LEARNING.value, State.RELEARNING.value):
-                states["learn"] += 1
-            elif row.state == State.REVIEW.value:
-                states["review"] += 1
-            if row.suspended:
-                states["suspended"] += 1
-            if row.buried:
-                states["buried"] += 1
-            if (
-                row.state != State.NEW.value
-                and row.due <= now
-                and not row.suspended
-                and not row.buried
-            ):
-                today_counts["due"] += 1
-            if row.created_day >= yesterday:
-                today_counts["added"] += 1
-            if row.updated_day >= yesterday:
-                today_counts["edited"] += 1
-            if row.last_review_day is not None and row.last_review_day >= yesterday:
-                today_counts["studied"] += 1
-            if row.due_day < today:
-                today_counts["overdue"] += 1
-            prefix = ""
-            for index, segment in enumerate(row.deck_path.split("::")):
-                prefix = segment if index == 0 else f"{prefix}::{segment}"
-                decks[prefix] = decks.get(prefix, 0) + 1
-            note_types[row.note_type_name] = (
-                note_types.get(row.note_type_name, 0) + 1
+        with self._uow() as uow:
+            now, today, calendar = self._browser_day_in(uow, user_id)
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+            deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
+            aggregates = uow.browser.aggregate_counts(
+                user_id,
+                now=now,
+                today=today,
+                today_start=_study_day_start(calendar, now, 0),
+                yesterday_start=_study_day_start(calendar, now, -1),
             )
-        return BrowserCounts(
-            flags=flags,
-            states=states,
-            today=today_counts,
-            decks=decks,
-            note_types=note_types,
-        )
+        return _browser_counts_from_aggregates(aggregates, deck_path_map, note_types)
+
+    def rebuild_search_index(self, user_id: UserId) -> None:
+        """Recompute every derived browser-search value for one user."""
+        with self._uow() as uow:
+            uow.notes.rebuild_search_index(user_id)
+            uow.decks.rebuild_paths(user_id)
+            uow.tags.rebuild_name_folds(user_id)
+            uow.note_types.rebuild_template_name_folds(user_id)
+            uow.commit()
 
     def statistics_cards(
         self,
@@ -2641,6 +2720,13 @@ class ContentService:
         exports; it reuses the same search grammar and denormalized rows.
         """
         expression = parse_search(query)
+        with self._uow() as uow:
+            context = self._browser_search_context_in(uow, user_id)
+            note_ids = uow.browser.note_ids_for_search(
+                user_id, expression, context
+            )
+        if note_ids is not None:
+            return set(note_ids)
         rows, now, today = self._browser_rows(user_id)
         return {
             row.note_id
@@ -2655,6 +2741,13 @@ class ContentService:
         the Browser and the filtered summary, including descendant tags.
         """
         expression = parse_search(query)
+        with self._uow() as uow:
+            context = self._browser_search_context_in(uow, user_id)
+            card_ids = uow.browser.card_ids_for_search(
+                user_id, expression, context
+            )
+        if card_ids is not None:
+            return tuple(CardId(card_id) for card_id in card_ids)
         rows, now, today = self._browser_rows(user_id)
         return tuple(
             CardId(row.card_id)
@@ -3086,13 +3179,19 @@ class ContentService:
         )
         if query is not None:
             expression = parse_search(query)
-            rows, now, today = self._browser_rows_in(uow, user_id)
-            matched = {
-                CardId(row.card_id)
-                for row in rows
-                if expression.matches(row, now=now, today=today)
-            }
-            ids &= matched
+            context = self._browser_search_context_in(uow, user_id)
+            matched_ids = uow.browser.card_ids_for_search(
+                user_id, expression, context
+            )
+            if matched_ids is not None:
+                ids &= {CardId(card_id) for card_id in matched_ids}
+            else:
+                rows, now, today = self._browser_rows_in(uow, user_id)
+                ids &= {
+                    CardId(row.card_id)
+                    for row in rows
+                    if expression.matches(row, now=now, today=today)
+                }
         return tuple(sorted(ids, key=str))
 
     def scope_card_ids(
@@ -3338,6 +3437,7 @@ class ContentService:
                 expected_version=preset.version,
             )
             uow.commit()
+        self._defaults_ready.discard(user_id)
 
     def optimization_status(
         self,
@@ -3809,6 +3909,7 @@ class ContentService:
             raise DeckHasNotes(deck_id)
         now = self._clock.now_utc()
         uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
+        self._defaults_ready.discard(user_id)
 
     def move_notes_in_uow(
         self,

@@ -9,7 +9,7 @@ atomically.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol, Self
 from uuid import UUID
 
@@ -22,7 +22,10 @@ from fsrs_core.ports.repositories import (
 )
 
 from .models import (
+    BrowserAggregateCounts,
     BrowserRecord,
+    BrowserSearchContext,
+    BrowserSearchPage,
     CardDefinition,
     CardTemplate,
     Deck,
@@ -66,6 +69,8 @@ class NoteTypeRepository(Protocol):
         *,
         include_hidden: bool = False,
     ) -> NoteType | None: ...
+
+    def rebuild_template_name_folds(self, user_id: UserId) -> None: ...
 
     def count_notes(
         self,
@@ -134,6 +139,8 @@ class DeckRepository(Protocol):
 
     def save(self, user_id: UserId, deck: Deck) -> None: ...
 
+    def rebuild_paths(self, user_id: UserId) -> None: ...
+
     def list_ancestors(self, user_id: UserId, deck_id: UUID) -> Sequence[Deck]:
         """The deck and its ancestors, nearest first."""
         ...
@@ -160,6 +167,12 @@ class NoteRepository(Protocol):
         limit: int,
         cursor: Cursor | None = None,
     ) -> Sequence[Note]: ...
+
+    def rebuild_search_index(
+        self,
+        user_id: UserId,
+        note_type_id: UUID | None = None,
+    ) -> None: ...
 
     def list_for_note_type(
         self,
@@ -247,6 +260,8 @@ class TagRepository(Protocol):
     ) -> None: ...
 
     def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]: ...
+
+    def rebuild_name_folds(self, user_id: UserId) -> None: ...
 
     def list_pairs_for_note(
         self,
@@ -473,6 +488,47 @@ class CardBurialRepository(Protocol):
 class BrowserRepository(Protocol):
     def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
         """Every actionable card of the user's library, with note and card data."""
+        ...
+
+    def search_page(
+        self,
+        user_id: UserId,
+        expression: Any,
+        context: BrowserSearchContext,
+        *,
+        sort: str,
+        direction: str,
+        limit: int,
+        offset: int,
+        note_ids: frozenset[UUID] | None = None,
+    ) -> BrowserSearchPage | None:
+        """One page from the compiled SQL path, or None to use the fallback."""
+        ...
+
+    def note_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: Any,
+        context: BrowserSearchContext,
+    ) -> tuple[UUID, ...] | None: ...
+
+    def card_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: Any,
+        context: BrowserSearchContext,
+    ) -> tuple[UUID, ...] | None: ...
+
+    def aggregate_counts(
+        self,
+        user_id: UserId,
+        *,
+        now: datetime,
+        today: date,
+        today_start: datetime,
+        yesterday_start: datetime,
+    ) -> BrowserAggregateCounts:
+        """Grouped totals for the filter sidebar without materialising rows."""
         ...
 
 

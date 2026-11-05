@@ -14,6 +14,7 @@ from uuid import UUID
 
 from fsrs_core.domain.card import Card
 from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_calendar import StudyCalendar
 
 from .errors import (
     InvalidDeck,
@@ -742,3 +743,33 @@ class BrowserCounts:
     today: Mapping[str, int]
     decks: Mapping[str, int]
     note_types: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserSearchContext:
+    """Everything the SQL compiler needs beyond the parsed expression."""
+
+    user_id: UserId
+    now: datetime
+    today: date
+    calendar: StudyCalendar | None
+    note_types: Mapping[UUID, NoteType]
+    deck_paths: Mapping[UUID, str]
+    case_sensitive: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserSearchPage:
+    total: int
+    records: tuple[BrowserRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserAggregateCounts:
+    """Raw grouped totals returned before deck paths and type names are joined."""
+
+    flags: Mapping[int, int]
+    states: Mapping[str, int]
+    today: Mapping[str, int]
+    decks: Mapping[UUID, int]
+    note_types: Mapping[UUID, int]

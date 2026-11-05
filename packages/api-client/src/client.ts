@@ -204,6 +204,10 @@ export interface BrowserSearchOptions {
   offset?: number;
   /** Restrict rows to these notes; used to project semantic note hits onto cards. */
   noteIds?: string[];
+  /** Match text exactly instead of folding case. */
+  caseSensitive?: boolean;
+  /** Abort a superseded search so a stale response cannot land. */
+  signal?: AbortSignal;
 }
 
 export interface StatsRangeOptions {
@@ -336,7 +340,10 @@ export interface FsrsCardsClient {
   revokeAutomationToken(tokenId: string): Promise<void>;
 
   getRetrievalStatus(): Promise<RetrievalStatusOut>;
-  searchRetrieval(body: RetrievalSearchRequest): Promise<RetrievalSearchOut>;
+  searchRetrieval(
+    body: RetrievalSearchRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<RetrievalSearchOut>;
   suggestRetrieval(body: RetrievalSuggestRequest): Promise<RetrievalSuggestOut>;
   indexRetrievalBatch(limit?: number): Promise<RetrievalIndexOut>;
   rebuildRetrievalIndex(): Promise<RetrievalStatusOut>;
@@ -577,7 +584,12 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       for (const noteId of options.noteIds ?? []) {
         params.append("note_ids", noteId);
       }
-      return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`);
+      if (options.caseSensitive) {
+        params.set("case_sensitive", "true");
+      }
+      return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`, {
+        signal: options.signal,
+      });
     },
 
     listNotes: (options = {}) => {
@@ -735,11 +747,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
 
     getRetrievalStatus: () =>
       call<RetrievalStatusOut>("/v1/retrieval/status"),
-    searchRetrieval: (body) =>
-      call<RetrievalSearchOut>(
-        "/v1/retrieval/search",
-        jsonBody("POST", body),
-      ),
+    searchRetrieval: (body, options) =>
+      call<RetrievalSearchOut>("/v1/retrieval/search", {
+        ...jsonBody("POST", body),
+        signal: options?.signal,
+      }),
     suggestRetrieval: (body) =>
       call<RetrievalSuggestOut>(
         "/v1/retrieval/suggest",

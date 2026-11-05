@@ -22,6 +22,10 @@ def _sqlite_pragmas(dbapi_connection: Any) -> None:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA busy_timeout=5000")
+        # Search matching is folded in the stored text, or deliberately exact
+        # when Match case is on; SQLite's default ASCII-insensitive LIKE would
+        # make the case-sensitive path wrong.
+        cursor.execute("PRAGMA case_sensitive_like=ON")
     finally:
         cursor.close()
 

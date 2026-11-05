@@ -32,11 +32,14 @@ interface RetrievalClient {
     coverage: number;
     stale?: boolean;
   }>;
-  searchRetrieval?: (body: {
-    query?: string;
-    filter?: string;
-    limit?: number;
-  }) => Promise<{ items: SemanticHit[] }>;
+  searchRetrieval?: (
+    body: {
+      query?: string;
+      filter?: string;
+      limit?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ) => Promise<{ items: SemanticHit[] }>;
   indexRetrievalBatch?: (limit?: number) => Promise<RetrievalIndexLite>;
 }
 
@@ -70,15 +73,22 @@ export async function searchSemantic(
   client: FsrsCardsClient,
   query: string,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<SemanticHit[] | null> {
   const candidate = retrievalClient(client);
   if (!candidate?.searchRetrieval) {
     return null;
   }
   try {
-    const result = await candidate.searchRetrieval({ query, limit });
+    const result = await candidate.searchRetrieval(
+      { query, limit },
+      { signal },
+    );
     return result.items;
-  } catch {
+  } catch (caught) {
+    if (signal?.aborted) {
+      throw caught;
+    }
     return null;
   }
 }

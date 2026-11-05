@@ -6941,6 +6941,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 note_ids?: string[] | null;
+                case_sensitive?: boolean;
             };
             header?: never;
             path?: never;

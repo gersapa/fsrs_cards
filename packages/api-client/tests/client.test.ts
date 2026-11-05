@@ -300,6 +300,66 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("requests case-sensitive browser matching when asked", async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(
+        JSON.stringify({ total: 0, offset: 0, limit: 100, items: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.searchBrowserCards({ query: "Paris", caseSensitive: true });
+
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain("case_sensitive=true");
+  });
+
+  it("forwards an abort signal to the browser request", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ total: 0, offset: 0, limit: 100, items: [] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.searchBrowserCards({ query: "casa", signal: controller.signal });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/v1/browser/cards?"),
+      expect.objectContaining({ signal: controller.signal }),
+    );
+  });
+
+  it("rejects an aborted browser request", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const pending = client.searchBrowserCards({
+      query: "casa",
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("starts sessions and requests statistics ranges", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

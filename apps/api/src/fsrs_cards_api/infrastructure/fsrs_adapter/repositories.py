@@ -37,6 +37,10 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    SqlBrowserIndexRepository,
+)
+
 from .errors import (
     describe,
     is_foreign_key_violation,
@@ -118,6 +122,7 @@ def _stats_conditions(
 class SqlCardRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def _preset_exists(self, user_id: UserId, preset_id: PresetId) -> bool:
         found = self._session.execute(
@@ -168,6 +173,7 @@ class SqlCardRepository:
             if columns and "cards.card_id" in columns:
                 raise ValidationError(f"card already exists: {card.id}") from exc
             raise ValidationError(describe(exc)) from exc
+        self._browser_index.sync_card(user_id, card.id)
 
     def save(self, user_id: UserId, card: Card, *, expected_version: int) -> Card:
         existing = self.get(user_id, card.id)
@@ -194,6 +200,7 @@ class SqlCardRepository:
             current = self.get(user_id, card.id)
             actual = current.version if current is not None else -1
             raise ConcurrencyConflict(expected_version, actual)
+        self._browser_index.sync_card(user_id, card.id)
         return saved
 
     def list_due_cards(

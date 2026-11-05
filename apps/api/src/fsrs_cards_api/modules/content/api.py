@@ -632,6 +632,7 @@ def browse_cards(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
     note_ids: Annotated[list[UUID] | None, Query(max_length=200)] = None,
+    case_sensitive: bool = False,
 ) -> BrowserPageOut:
     page = service.browse_cards(
         user,
@@ -641,6 +642,7 @@ def browse_cards(
         limit=limit,
         offset=offset,
         note_ids=None if note_ids is None else frozenset(note_ids),
+        case_sensitive=case_sensitive,
     )
     return _browser_page_out(page)
 

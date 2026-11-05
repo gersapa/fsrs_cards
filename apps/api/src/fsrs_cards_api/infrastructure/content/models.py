@@ -119,6 +119,7 @@ card_templates = Table(
     ),
     Column("key", String(50), nullable=False),
     Column("name", String(100), nullable=False),
+    Column("name_fold", String(300), nullable=False, server_default=""),
     Column("ordinal", Integer, nullable=False),
     Column("render", JSON, nullable=False),
     Column("deleted_at", UtcDateTime(), nullable=True),
@@ -147,6 +148,8 @@ decks = Table(
     ),
     Column("parent_deck_id", Uuid(as_uuid=True), nullable=True),
     Column("name", String(100), nullable=False),
+    Column("path_text", Text, nullable=False, server_default=""),
+    Column("path_fold", Text, nullable=False, server_default=""),
     Column("preset_id", Uuid(as_uuid=True), nullable=False),
     Column("retention_override", Float, nullable=True),
     Column("priority_weight", Integer, nullable=False, server_default="50"),
@@ -202,6 +205,13 @@ notes = Table(
     Column("revision", Integer, nullable=False, server_default="1"),
     # {"schema_version": 1, "values": {...}}
     Column("fields", JSON, nullable=False),
+    # Derived search projections; see modules/content/search_projection.py.
+    Column("search_text_raw", Text, nullable=False, server_default=""),
+    Column("search_text_fold", Text, nullable=False, server_default=""),
+    Column("has_searchable_fields", Boolean, nullable=False, server_default="0"),
+    Column("sort_text", Text, nullable=False, server_default=""),
+    Column("answer_text", Text, nullable=False, server_default=""),
+    Column("tags_text", Text, nullable=False, server_default=""),
     Column("deleted_at", UtcDateTime(), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
@@ -222,6 +232,94 @@ Index(
     notes.c.created_at,
 )
 Index("ix_notes_user_id_note_type_id", notes.c.user_id, notes.c.note_type_id)
+
+note_search_fields = Table(
+    "note_search_fields",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("note_id", Uuid(as_uuid=True), primary_key=True),
+    Column("ordinal", Integer, primary_key=True),
+    Column("field_name", String(50), nullable=False),
+    Column("field_name_fold", String(150), nullable=False),
+    Column("field_text", Text, nullable=False),
+    Column("field_fold", Text, nullable=False),
+    Column("searchable", Boolean, nullable=False, server_default="0"),
+    ForeignKeyConstraint(
+        ["user_id", "note_id"],
+        ["notes.user_id", "notes.note_id"],
+        name="fk_note_search_fields_user_id_note_id_notes",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("ordinal >= 0", name="ck_note_search_fields_ordinal"),
+)
+
+Index(
+    "ix_note_search_fields_user_id_field_name_fold",
+    note_search_fields.c.user_id,
+    note_search_fields.c.field_name_fold,
+)
+
+browser_cards = Table(
+    "browser_cards",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        primary_key=True,
+    ),
+    Column("card_id", Uuid(as_uuid=True), primary_key=True),
+    Column("card_definition_id", Uuid(as_uuid=True), nullable=False),
+    Column("note_id", Uuid(as_uuid=True), nullable=False),
+    Column("note_type_id", Uuid(as_uuid=True), nullable=False),
+    Column("deck_id", Uuid(as_uuid=True), nullable=False),
+    Column("template_key", String(50), nullable=False),
+    Column("template_name", String(100), nullable=False),
+    Column("template_name_fold", String(300), nullable=False),
+    Column("definition_ordinal", Integer, nullable=False),
+    Column("fields", JSON, nullable=False),
+    Column("tags", JSON, nullable=False),
+    Column("search_text_raw", Text, nullable=False),
+    Column("search_text_fold", Text, nullable=False),
+    Column("has_searchable_fields", Boolean, nullable=False),
+    Column("sort_text", Text, nullable=False),
+    Column("answer_text", Text, nullable=False),
+    Column("tags_text", Text, nullable=False),
+    Column("sort_prefix", String(200), nullable=False),
+    Column("answer_prefix", String(200), nullable=False),
+    Column("tags_prefix", String(200), nullable=False),
+    Column("state", Integer, nullable=False),
+    Column("due", UtcDateTime(), nullable=False),
+    Column("reps", Integer, nullable=False),
+    Column("lapses", Integer, nullable=False),
+    Column("stability", Float, nullable=True),
+    Column("difficulty", Float, nullable=True),
+    Column("last_review", UtcDateTime(), nullable=True),
+    Column("priority", Integer, nullable=False),
+    Column("flag", Integer, nullable=False),
+    Column("suspended", Boolean, nullable=False),
+    Column("burial_until", String(10), nullable=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint("definition_ordinal >= 0", name="ck_browser_cards_ordinal"),
+)
+
+Index("ix_browser_cards_user_id_sort_prefix", browser_cards.c.user_id, browser_cards.c.sort_prefix)
+Index("ix_browser_cards_user_id_answer_prefix", browser_cards.c.user_id, browser_cards.c.answer_prefix)
+Index("ix_browser_cards_user_id_tags_prefix", browser_cards.c.user_id, browser_cards.c.tags_prefix)
+Index("ix_browser_cards_user_id_template_name_fold", browser_cards.c.user_id, browser_cards.c.template_name_fold)
+Index("ix_browser_cards_user_id_note_id", browser_cards.c.user_id, browser_cards.c.note_id)
+Index("ix_browser_cards_user_id_deck_id", browser_cards.c.user_id, browser_cards.c.deck_id)
+Index("ix_browser_cards_user_id_note_type_id", browser_cards.c.user_id, browser_cards.c.note_type_id)
+Index("ix_browser_cards_user_id_state", browser_cards.c.user_id, browser_cards.c.state)
+Index("ix_browser_cards_user_id_due", browser_cards.c.user_id, browser_cards.c.due)
+Index("ix_browser_cards_user_id_created_at", browser_cards.c.user_id, browser_cards.c.created_at)
+Index("ix_browser_cards_user_id_updated_at", browser_cards.c.user_id, browser_cards.c.updated_at)
 
 note_options = Table(
     "note_options",
@@ -318,6 +416,7 @@ tags = Table(
         nullable=False,
     ),
     Column("name", String(64), nullable=False),
+    Column("name_fold", String(200), nullable=False, server_default=""),
     Column("created_at", UtcDateTime(), nullable=False),
     UniqueConstraint("user_id", "name", name="uq_tags_user_id_name"),
     UniqueConstraint("user_id", "tag_id", name="uq_tags_user_id_tag_id"),

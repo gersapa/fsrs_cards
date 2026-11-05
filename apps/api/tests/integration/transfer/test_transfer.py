@@ -768,7 +768,7 @@ def test_library_json_rejections(
             tag_updated=(),
         )
     newer = json.loads(json.dumps(payload))
-    newer["schema_version"] = 27
+    newer["schema_version"] = 29
     with pytest.raises(UnsupportedLibrarySchema):
         transfer.import_library_json(
             user,  # type: ignore[arg-type]
@@ -831,7 +831,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 26
+    assert payload["schema_version"] == 28
     exported = payload["notes"][0]
     assert exported["guid"] == note.note.guid
     assert exported["revision"] == note.note.revision

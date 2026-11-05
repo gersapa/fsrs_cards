@@ -1,7 +1,8 @@
 # 0036 — Card browser and its search syntax
 
 - **Status:** Accepted; superseded in part by ADR 0039 (the read-only detail pane became
-  an embedded card editor). Amended by ADR 0072 (optional `note_ids` filter).
+  an embedded card editor). Amended by ADR 0072 (optional `note_ids` filter) and ADR 0076
+  (SQL search path and maintained search read model).
 - **Date:** 2026-11-01
 - **Vocabulary:** follows ADR 0031.
 

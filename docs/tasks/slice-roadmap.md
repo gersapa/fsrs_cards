@@ -124,6 +124,32 @@
   contract, so search no longer renormalizes stored vectors per query. The privacy review
   is recorded in `assistant.md` §12. No schema migration; the desktop build/smoke/bundle and
   both full E2E suites remain release-checklist items.
+- **Post-slice refinement (2026-11-05, browser search read model — ADRs 0076–0077):**
+  Browse search no longer loads and decorates every card per request. Schema 27 adds
+  folded/raw note text, sort projections, `note_search_fields`, and a Match case contract;
+  schema 28 adds `browser_cards`, one row per actionable card, maintained transactionally
+  from note, card, review, tag, deck, flag, suspension, burial, priority, definition, and
+  note-type writes and rebuilt by raw restore or `rebuild_search_index`. The parsed grammar
+  compiles to portable SQL; the Python evaluator remains the oracle and fallback
+  (`FSRS_BROWSER_SEARCH_BACKEND=python`). Counts, exports/assistant selections, and session
+  query scopes read the same projection. Browse aborts superseded requests, keeps the
+  previous table visible while loading, exposes `aria-busy`, and adds a persisted **Match
+  case** toggle shared with Quick Search.
+  Traceability: ADRs 0076–0077 → `modules/content/{search,search_projection,service}.py`,
+  `infrastructure/content/{search_sql,browser_index,repositories}.py`,
+  `migrations/versions/{0027_browser_search_index,0028_browser_cards}.py`,
+  `packages/api-client/src/client.ts`, `panels/{browse/BrowsePanel,quickSearch/QuickSearchPanel}.tsx`,
+  `shell/matchCase.ts` → SQL/Python equivalence and maintenance suites,
+  `test_migration_0027.py`, `scripts/benchmark_browser_search.py`, `docs/help/browse.md`,
+  `docs/architecture/{workbench,database}.md`, `docs/testing.md`.
+  Evidence (2026-11-05): `pnpm ci:backend` 509 passed/7 skipped; client 26, workbench
+  337 tests, both typechecks, Vite build. SQL-vs-Python equivalence covers 47 queries ×
+  15 sorts × both directions plus paging and the note/card/scope consumers. Benchmark
+  (SQLite, ANALYZE, synthetic): 30k p95 ~0.19 s empty, ~0.25 s common text, ~0.08 s rare,
+  ~0.21 s field, counts ~0.49 s; 100k p95 ~0.55 s empty, ~0.46 s common text, ~0.21 s
+  rare, ~0.73 s field, counts ~0.45 s. The 250 ms 100k target is not met; the documented
+  FTS5-trigram/pg_trgm escalation remains the next step when required. PostgreSQL and
+  Playwright were not re-run in this pass.
 - **Post-slice refinement (2026-11-05, Browse semantic mode — ADR 0072):** the Browse
   toolbar gains a sparkle **Semantic search** icon beside Live; Search and Clear stay text
   buttons and all four controls carry short tooltips. Semantic mode ranks notes through
@@ -1071,30 +1097,18 @@
   14 files), and the Vite build pass; `e2e/browse.spec.ts` passes 4/4 on alternate ports
   against an isolated temporary library. Backend, PostgreSQL, auth E2E, and desktop checks
   were not re-run because no API or schema changed.
-- **Why no index yet:** `/v1/browser/cards` still loads and filters all of the user's rows
-  per request (ADR 0036 defers an index-backed query). That is fast for normal local
-  libraries and keeps one search-grammar implementation.
-- **Proposed future scaling options (documented, not scheduled, and not to be built until
-  required):** these are recorded so the Live toggle and endpoint can stay unchanged. Do
-  not start any of them without a measured latency problem and an accepted ADR.
-  1. **Full-text index (the preferred future option if an index is ever required)** —
-     SQLite FTS5 over note field text and tags plus PostgreSQL `tsvector`/GIN behind a port
-     with two adapters. Maintained transactionally on note save/delete/import (no periodic
-     refresh); rebuild only for a backfill migration. Bare terms route to the index while
-     structured operators stay SQL filters. Needs a new ADR, reversible migrations, and
-     identical-semantics tests; it is the only option whose per-query cost stays near-flat
-     as the collection grows.
-  2. **Client snapshot cache** — load a minimal snapshot once per session and filter in
-     TypeScript per keystroke, refreshing on content-change events. Fastest typing, but it
-     duplicates the grammar and can drift; only worth it if type-ahead latency becomes the
-     bottleneck.
-  3. **Server-side row cache** — cache the joined rows in-process, invalidated on content
-     changes. Cuts per-query I/O but still scans every row; per-worker caches complicate
-     invalidation.
-  4. **Hybrid instant feedback** — filter the loaded page while the debounced server query
-     runs. Feels instant, but partial results can mislead when matches are on another page.
-  5. **External search service** (Meilisearch/Tantivy sidecar) — rejected for now: a second
-     process and data copy conflict with the local-first single-library design.
+- **Delivered (2026-11-05, ADRs 0076–0077):** `/v1/browser/cards` now reads the maintained
+  `browser_cards` projection instead of loading every row per request; the grammar compiles
+  to portable SQL with the Python evaluator as the oracle and fallback. Schema 27 holds the
+  note search/sort projections and schema 28 the card projection. See the entry above for
+  evidence.
+- **Remaining escalation (documented, not scheduled):** only the full-text option remains
+  relevant. SQLite FTS5 with the `trigram` tokenizer plus PostgreSQL `pg_trgm` GIN over the
+  same folded/raw columns, always retaining the exact `LIKE` predicate. Trigger: collections
+  above 250k cards, or Browse p95 above 250 ms at the observed size. It needs its own
+  reversible, dialect-gated migration and the same equivalence corpus. The client-snapshot
+  and server-row-cache options were not adopted: the former duplicates the grammar and the
+  latter cannot help a new keystroke prefix.
 - **Trigger for revisiting:** measure type-ahead latency at the real collection size
   (10k / 50k / 100k cards). If the post-debounce p95 stays under roughly 100–150 ms, keep
   the current scan. If it does not, take the full-text index first and write its ADR before
@@ -1133,8 +1147,8 @@
 - **Following task:** the read-only detail pane was replaced by the embedded card editor
   (ADR 0039); remaining: Anki's Notes mode (aggregated one-row-per-note view); the remaining
   Notes/Cards menu commands (change deck, set due date, reset, reposition, create copy,
-  add/remove tags, duplicates, find-and-replace) once their endpoints exist; and an
-  index-backed browser query if a library grows past the in-memory filter/sort budget.
+  add/remove tags, duplicates, find-and-replace) once their endpoints exist; and the
+  FTS5-trigram/pg_trgm browser escalation when the ADR 0076/0077 trigger is reached.
 
 ## Editor toolbar and stacked preview (ADR 0035)
 
@@ -2114,10 +2128,9 @@ The desktop packaging verification (2026-10-31):
 
 ## Open decisions
 
-- **Index-backed browser search** — a documented future proposal (SQLite FTS5 plus
-  PostgreSQL tsvector/GIN behind one port), not scheduled and not to be built until
-  measured type-ahead latency requires it. The current endpoint still scans all rows
-  (ADR 0036); see “Optional live browse search” for the options and trigger.
+- **FTS browser escalation** — the SQL/card projections from ADRs 0076–0077 are delivered;
+  the remaining proposal is SQLite FTS5 trigram plus PostgreSQL `pg_trgm` behind one port,
+  triggered by >250k cards or Browse p95 above 250 ms. See the search entry above.
 - **Priority-weighted random curve** — pin the final curve shape; ADR 0025 settles the
   effective-weight model and ADR 0017's off/within-band/exploration modes remain.
 - **Display-order queue application** — ADR 0026 accepts the five preset defaults; the queue

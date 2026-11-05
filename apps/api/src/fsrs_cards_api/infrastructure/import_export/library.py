@@ -46,7 +46,12 @@ from fsrs_cards_api.infrastructure.content.models import (
     weight_profile_decks,
     weight_profiles,
 )
-from fsrs_cards_api.infrastructure.content.repositories import SqlNoteTypeRepository
+from fsrs_cards_api.infrastructure.content.repositories import (
+    SqlDeckRepository,
+    SqlNoteRepository,
+    SqlNoteTypeRepository,
+    SqlTagRepository,
+)
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import (
     card_from_row,
     card_to_values,
@@ -1182,6 +1187,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     except (KeyError, TypeError, ValueError) as exc:
         raise ImportValidationError(f"invalid import payload: {exc}") from exc
 
+    # The restore path writes tables directly; derive the search projections
+    # once inside the same transaction before the caller commits.
+    SqlNoteRepository(session).rebuild_search_index(user_id)
+    SqlDeckRepository(session).rebuild_paths(user_id)
+    SqlTagRepository(session).rebuild_name_folds(user_id)
+    SqlNoteTypeRepository(session).rebuild_template_name_folds(user_id)
     return counts
 
 

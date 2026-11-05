@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 75 accepted records, numbered 0001–0075; this page indexes every ADR.
+- **Status:** 77 accepted records, numbered 0001–0077; this page indexes every ADR.
 - **Date:** 2026-11-05
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -86,6 +86,8 @@ authority for its decision, status, and supersession history.
 | 0073 | [Fast Add note capture](0073-fast-add-note-capture.md) |
 | 0074 | [Optional answer on the basic note types](0074-optional-basic-answer.md) |
 | 0075 | [Local semantic suggestions in Fast Add](0075-fast-add-semantic-suggestions.md) |
+| 0076 | [Browser search query plan, maintained read model, and Match case](0076-browser-search-read-model.md) |
+| 0077 | [One-row-per-card browser projection](0077-browser-card-projection.md) |
 
 ## Adding a decision
 
