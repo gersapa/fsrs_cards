@@ -31,9 +31,14 @@ from fsrs_cards_api.modules.content.schemas import (
     BrowserCountsOut,
     BrowserPageOut,
     BrowserRowOut,
+    CardBulkFlagOut,
+    CardBulkUpdateOut,
     CardBurialOut,
     CardDueDateSchema,
+    CardFlagBulkUpdateSchema,
+    CardFlagChangeOut,
     CardFlagOut,
+    CardFlagRestoreSchema,
     CardFlagUpdateSchema,
     CardOut,
     CardPriorityOut,
@@ -51,12 +56,21 @@ from fsrs_cards_api.modules.content.schemas import (
     GroupMembersUpdateSchema,
     GroupOut,
     GroupUpdateSchema,
+    NoteBulkDeckOut,
+    NoteBulkTagsOut,
+    NoteBulkUpdateOut,
     NoteCreateSchema,
+    NoteDeckBulkUpdateSchema,
+    NoteDeckChangeOut,
+    NoteDeckRestoreSchema,
     NoteMarkedUpdateSchema,
     NoteOptionOut,
     NoteOut,
     NotePageOut,
+    NoteTagsBulkUpdateSchema,
+    NoteTagsChangeOut,
     NoteTagsOut,
+    NoteTagsRemoveSchema,
     NoteTypeCreateSchema,
     NoteTypeFieldOut,
     NoteTypeFieldsUpdateSchema,
@@ -617,6 +631,7 @@ def browse_cards(
     direction: Literal["asc", "desc"] = "asc",
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    note_ids: Annotated[list[UUID] | None, Query(max_length=200)] = None,
 ) -> BrowserPageOut:
     page = service.browse_cards(
         user,
@@ -625,6 +640,7 @@ def browse_cards(
         direction=direction,
         limit=limit,
         offset=offset,
+        note_ids=None if note_ids is None else frozenset(note_ids),
     )
     return _browser_page_out(page)
 
@@ -951,6 +967,110 @@ def save_priority_labels(
         _priority_label_out(label)
         for label in service.save_priority_labels(user, labels)
     ]
+
+
+# -- bulk actions -----------------------------------------------------------
+
+
+@router.post("/cards/bulk/flag", response_model=CardBulkFlagOut)
+def set_cards_flag(
+    payload: CardFlagBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBulkFlagOut:
+    result = service.set_cards_flag(user, payload.card_ids, payload.flag)
+    return CardBulkFlagOut(
+        cards=result.cards,
+        changes=[
+            CardFlagChangeOut(card_id=card_id, previous_flag=flag)
+            for card_id, flag in result.changes
+        ],
+    )
+
+
+@router.post("/cards/bulk/flag/restore", response_model=CardBulkUpdateOut)
+def restore_cards_flag(
+    payload: CardFlagRestoreSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBulkUpdateOut:
+    return CardBulkUpdateOut(
+        cards=service.restore_cards_flag(
+            user,
+            [(item.card_id, item.flag) for item in payload.items],
+        ),
+    )
+
+
+@router.post("/notes/bulk/deck", response_model=NoteBulkDeckOut)
+def move_notes_to_deck(
+    payload: NoteDeckBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkDeckOut:
+    result = service.move_notes_to_deck(
+        user,
+        payload.note_ids,
+        payload.deck_id,
+    )
+    return NoteBulkDeckOut(
+        notes=result.notes,
+        changes=[
+            NoteDeckChangeOut(
+                note_id=note_id,
+                previous_deck_id=previous_deck_id,
+            )
+            for note_id, previous_deck_id in result.changes
+        ],
+    )
+
+
+@router.post("/notes/bulk/deck/restore", response_model=NoteBulkUpdateOut)
+def restore_notes_deck(
+    payload: NoteDeckRestoreSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkUpdateOut:
+    return NoteBulkUpdateOut(
+        notes=service.restore_notes_deck(
+            user,
+            [(item.note_id, item.deck_id) for item in payload.items],
+        ),
+    )
+
+
+@router.post("/notes/bulk/tags", response_model=NoteBulkTagsOut)
+def add_tags_to_notes(
+    payload: NoteTagsBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkTagsOut:
+    result = service.add_tags_to_notes(
+        user,
+        payload.note_ids,
+        payload.tags,
+    )
+    return NoteBulkTagsOut(
+        notes=result.notes,
+        changes=[
+            NoteTagsChangeOut(note_id=note_id, added=list(added))
+            for note_id, added in result.changes
+        ],
+    )
+
+
+@router.post("/notes/bulk/tags/remove", response_model=NoteBulkUpdateOut)
+def remove_tags_from_notes(
+    payload: NoteTagsRemoveSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkUpdateOut:
+    return NoteBulkUpdateOut(
+        notes=service.remove_tags_from_notes(
+            user,
+            [(item.note_id, item.tags) for item in payload.items],
+        ),
+    )
 
 
 @router.get("/cards/{card_id}/priority", response_model=CardPriorityOut)

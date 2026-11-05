@@ -29,6 +29,8 @@ authority.
   baseline audit; point-in-time and non-normative.
 - [Testing](testing.md) — test layers, local gates, per-area expectations, E2E operations.
 - [Slice roadmap](tasks/slice-roadmap.md) — current work, evidence, and handoff.
+- [AI assistant roadmap](tasks/ai-assistant-roadmap.md) — proposed capability catalog,
+  proposal/inbox and retrieval design, security model, and slice plan (2026-11-04).
 
 ## Architecture
 
@@ -40,12 +42,14 @@ authority.
   backups, import/export storage, PostgreSQL portability.
 - [Frontend workbench](architecture/workbench.md) — shell, panels, layout, events,
   assistant, design tokens, platform adapters.
+- [AI assistant](architecture/assistant.md) — capability broker, proposal/inbox boundary,
+  context bridge, local retrieval, external MCP bridge, and the slice traceability.
 - [Synchronization](architecture/synchronization.md) — note GUID, content hash, revision,
   and the future master/student model.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0055.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0075.
 
 ## Online help
 
@@ -55,6 +59,8 @@ authority.
 - [Card types](help/card-types.md) — templates, styling, generated tokens.
 - [Graphics statistics](help/graphics-statistics.md) — scope, tabs, graphs, visibility.
 - [Transfer](help/transfer.md) — import/export formats, scopes, identity rules.
+- [Assistant](help/assistant.md) — providers, keys, library consent, current-card
+  context, and the read-only boundary.
 
 ## Contracts and operations
 

@@ -1,0 +1,706 @@
+import {
+  FsrsCardsApiError,
+  type DeckOut,
+  type FsrsCardsClient,
+  type NoteTypeOut,
+} from "@fsrs-cards/api-client";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+
+import { deckPathLabel } from "../deckPath";
+import type { WorkbenchEventBus } from "../events";
+import {
+  answerField,
+  buildFastAddPayload,
+  fastAddKeyAction,
+  humanizeFieldName,
+  isEmptyFastAddDraft,
+  mergeFastAddTags,
+  parseFastAddTags,
+  questionField,
+  resolveFastAddDeckId,
+  resolveFastAddType,
+  validateFastAddDraft,
+  type FastAddDraft,
+  type FastAddValidation,
+} from "./fastAdd";
+import {
+  clearFastAddDraft,
+  loadFastAddDraft,
+  saveFastAddDraft,
+} from "./fastAddDraft";
+import {
+  loadLastFastAddDeck,
+  saveLastFastAddDeck,
+} from "./fastAddPreferences";
+import styles from "./FastAddDialog.module.css";
+import { useFastAddSuggestions } from "./useFastAddSuggestions";
+
+interface FormError {
+  message: string;
+  field: FastAddValidation["field"] | "load" | null;
+}
+
+export function FastAddDialog({
+  open,
+  client,
+  events,
+  userId,
+  initialDeckId,
+  onClose,
+  onOpenEditor,
+}: {
+  open: boolean;
+  client: FsrsCardsClient;
+  events: WorkbenchEventBus;
+  userId: string;
+  initialDeckId: string | null;
+  onClose: () => void;
+  onOpenEditor: () => void;
+}) {
+  const [types, setTypes] = useState<NoteTypeOut[]>([]);
+  const [decks, setDecks] = useState<DeckOut[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [deckId, setDeckId] = useState("");
+  const [tagsText, setTagsText] = useState("");
+  const [tagsTouched, setTagsTouched] = useState(false);
+  const [removedSuggestions, setRemovedSuggestions] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<FormError | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const answerRef = useRef<HTMLTextAreaElement>(null);
+  const deckRef = useRef<HTMLSelectElement>(null);
+  const tagsRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const savingRef = useRef(false);
+  const openRef = useRef(open);
+
+  const type = useMemo(() => resolveFastAddType(types), [types]);
+  const first = type ? questionField(type) : undefined;
+  const second = type ? answerField(type) : undefined;
+  const questionLabel = first ? humanizeFieldName(first.name) : "Question";
+  const answerLabel = second ? humanizeFieldName(second.name) : "Answer";
+
+  const deckById = useMemo(
+    () => new Map(decks.map((deck) => [deck.deck_id, deck])),
+    [decks],
+  );
+  const deckOptions = useMemo(
+    () =>
+      decks.map((deck) => ({
+        id: deck.deck_id,
+        label: deckPathLabel(deck, deckById),
+      })),
+    [decks, deckById],
+  );
+  const deckLabel =
+    deckOptions.find((option) => option.id === deckId)?.label ?? "deck";
+
+  const draft: FastAddDraft = { question, answer, tagsText, deckId };
+
+  // Restore the unsaved draft for this profile, once.
+  const restoredUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (restoredUserRef.current === userId) {
+      return;
+    }
+    restoredUserRef.current = userId;
+    const stored = loadFastAddDraft(userId);
+    if (stored) {
+      setQuestion(stored.question);
+      setAnswer(stored.answer);
+      setTagsText(stored.tagsText);
+      setDeckId((current) => current || stored.deckId);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (isEmptyFastAddDraft(draft)) {
+      clearFastAddDraft(userId);
+    } else {
+      saveFastAddDraft(userId, draft);
+    }
+  }, [userId, question, answer, tagsText, deckId]);
+
+  const loadReferenceData = useCallback(async () => {
+    try {
+      const [nextTypes, nextDecks] = await Promise.all([
+        client.listNoteTypes(),
+        client.listDecks(),
+      ]);
+      setTypes(nextTypes);
+      setDecks(nextDecks);
+      setLoadError(false);
+      setLoaded(true);
+      setDeckId((current) => {
+        const context = initialDeckId;
+        if (context && nextDecks.some((deck) => deck.deck_id === context)) {
+          return context;
+        }
+        if (current && nextDecks.some((deck) => deck.deck_id === current)) {
+          return current;
+        }
+        return resolveFastAddDeckId(nextDecks, {
+          contextDeckId: initialDeckId,
+          lastUsedDeckId: loadLastFastAddDeck(userId),
+        });
+      });
+    } catch {
+      setLoadError(true);
+      setLoaded(true);
+    }
+  }, [client, initialDeckId, userId]);
+
+  useEffect(() => {
+    if (open) {
+      void loadReferenceData();
+    }
+  }, [open, loadReferenceData]);
+
+  // Focus the question and remember where focus was before opening.
+  useEffect(() => {
+    if (open && !openRef.current) {
+      restoreFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setError(null);
+      window.setTimeout(() => questionRef.current?.focus(), 0);
+    }
+    openRef.current = open;
+  }, [open]);
+
+  // Auto-grow both textareas with their text; CSS caps the height.
+  useLayoutEffect(() => {
+    for (const element of [questionRef.current, answerRef.current]) {
+      if (!element) {
+        continue;
+      }
+      element.style.height = "auto";
+      element.style.height = `${element.scrollHeight}px`;
+    }
+  }, [question, answer, open]);
+
+  useEffect(() => {
+    if (!savedMessage) {
+      return;
+    }
+    const timer = setTimeout(() => setSavedMessage(null), 2600);
+    return () => clearTimeout(timer);
+  }, [savedMessage]);
+
+  const suggestionFields = useMemo(() => {
+    const fields: Record<string, string> = {};
+    if (first) {
+      fields[first.name] = question;
+    }
+    if (second) {
+      fields[second.name] = answer;
+    }
+    return fields;
+  }, [first, second, question, answer]);
+
+  const suggestions = useFastAddSuggestions({
+    client,
+    open,
+    noteType: type?.key ?? null,
+    fields: suggestionFields,
+  });
+
+  const typedTagKeys = useMemo(
+    () => new Set(parseFastAddTags(tagsText).map((tag) => tag.toLowerCase())),
+    [tagsText],
+  );
+  const visibleSuggestions = suggestions.tags.filter(
+    (tag) =>
+      !removedSuggestions.has(tag.name.toLowerCase()) &&
+      !typedTagKeys.has(tag.name.toLowerCase()),
+  );
+  const includeSuggestions = !tagsTouched;
+  const suggestedDeck =
+    suggestions.deckId && suggestions.deckId !== deckId
+      ? deckById.get(suggestions.deckId)
+      : undefined;
+  const suggestedDeckLabel = suggestedDeck
+    ? deckPathLabel(suggestedDeck, deckById)
+    : "";
+
+  const focusField = useCallback((field: FastAddValidation["field"]) => {
+    const target =
+      field === "question"
+        ? questionRef.current
+        : field === "answer"
+          ? (answerRef.current ?? questionRef.current)
+          : field === "deck"
+            ? deckRef.current
+            : tagsRef.current;
+    target?.focus();
+  }, []);
+
+  const close = useCallback(() => {
+    const target = restoreFocusRef.current;
+    if (target?.isConnected) {
+      target.focus();
+    } else {
+      document
+        .querySelector<HTMLElement>('[data-testid="add-note-shortcut"]')
+        ?.focus();
+    }
+    onClose();
+  }, [onClose]);
+
+  const save = useCallback(
+    async (closeAfter: boolean) => {
+      if (savingRef.current) {
+        return;
+      }
+      if (!type) {
+        setError({
+          field: null,
+          message: "Fast Add needs a basic note type with one or two fields.",
+        });
+        return;
+      }
+      const hasDeck = decks.some((deck) => deck.deck_id === deckId);
+      const validation = validateFastAddDraft(type, draft, hasDeck);
+      if (validation) {
+        setError(validation);
+        focusField(validation.field);
+        return;
+      }
+      const tags = mergeFastAddTags(
+        tagsText,
+        visibleSuggestions.map((tag) => tag.name),
+        removedSuggestions,
+        includeSuggestions,
+      );
+      for (const tag of tags) {
+        if (tag.length > 64) {
+          setError({
+            field: "tags",
+            message: "Tags must be at most 64 characters.",
+          });
+          focusField("tags");
+          return;
+        }
+      }
+
+      savingRef.current = true;
+      setBusy(true);
+      setError(null);
+      try {
+        const created = await client.createNote(
+          buildFastAddPayload(type, draft, tags),
+        );
+        events.emit("note.saved", { noteId: created.note_id });
+        events.emit("cards.changed", {});
+        saveLastFastAddDeck(userId, deckId);
+        clearFastAddDraft(userId);
+        setQuestion("");
+        setAnswer("");
+        setTagsText("");
+        setTagsTouched(false);
+        setRemovedSuggestions(new Set());
+        setSavedMessage(`Saved to ${deckLabel}`);
+        if (closeAfter) {
+          close();
+        } else {
+          window.setTimeout(() => questionRef.current?.focus(), 0);
+        }
+      } catch (caught) {
+        if (caught instanceof FsrsCardsApiError) {
+          if (caught.status === 404) {
+            setError({
+              field: "deck",
+              message:
+                "That deck or note type no longer exists. Choose another deck.",
+            });
+            void loadReferenceData();
+            deckRef.current?.focus();
+          } else {
+            setError({ field: null, message: caught.message });
+          }
+        } else {
+          setError({
+            field: null,
+            message: "Could not reach the local library. Draft kept.",
+          });
+        }
+      } finally {
+        savingRef.current = false;
+        setBusy(false);
+      }
+    },
+    [
+      client,
+      close,
+      deckId,
+      deckLabel,
+      decks,
+      events,
+      focusField,
+      includeSuggestions,
+      loadReferenceData,
+      removedSuggestions,
+      tagsText,
+      type,
+      userId,
+      visibleSuggestions,
+      question,
+      answer,
+    ],
+  );
+
+  function trapFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const root = dialogRef.current;
+    if (!root) {
+      return;
+    }
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((node) => node.getClientRects().length > 0);
+    if (nodes.length === 0) {
+      return;
+    }
+    const firstNode = nodes[0];
+    const lastNode = nodes[nodes.length - 1];
+    if (!firstNode || !lastNode) {
+      return;
+    }
+    if (event.shiftKey && document.activeElement === firstNode) {
+      event.preventDefault();
+      lastNode.focus();
+    } else if (!event.shiftKey && document.activeElement === lastNode) {
+      event.preventDefault();
+      firstNode.focus();
+    }
+  }
+
+  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const native = event.nativeEvent;
+    const action = fastAddKeyAction({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      repeat: event.repeat,
+      isComposing: native.isComposing,
+      keyCode: native.keyCode,
+      altGraph:
+        typeof event.getModifierState === "function"
+          ? event.getModifierState("AltGraph")
+          : false,
+    });
+    if (action === "close") {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (action === "save" || action === "save-close") {
+      event.preventDefault();
+      void save(action === "save-close");
+      return;
+    }
+    if (
+      event.key === "Enter" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !native.isComposing &&
+      native.keyCode !== 229 &&
+      event.target === tagsRef.current
+    ) {
+      event.preventDefault();
+      void save(false);
+      return;
+    }
+    if (event.key === "Tab") {
+      trapFocus(event);
+    }
+  }
+
+  function toggleSuggestion(name: string) {
+    const key = name.toLowerCase();
+    if (includeSuggestions) {
+      setRemovedSuggestions((current) => new Set(current).add(key));
+      return;
+    }
+    setTagsTouched(true);
+    setTagsText((current) => {
+      const typed = parseFastAddTags(current);
+      if (typed.some((tag) => tag.toLowerCase() === key)) {
+        return current;
+      }
+      return current.trim() ? `${current.replace(/,\s*$/, "")}, ${name}` : name;
+    });
+  }
+
+  function onTagsKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (
+      event.key === "Backspace" &&
+      !event.currentTarget.value &&
+      includeSuggestions &&
+      visibleSuggestions.length > 0
+    ) {
+      const last = visibleSuggestions[visibleSuggestions.length - 1];
+      if (!last) {
+        return;
+      }
+      event.preventDefault();
+      setRemovedSuggestions((current) =>
+        new Set(current).add(last.name.toLowerCase()),
+      );
+    }
+  }
+
+  if (!open) {
+    return null;
+  }
+
+  const showBlocker = loaded && !type;
+  const loadFailed = loaded && loadError;
+
+  return (
+    <div
+      className={styles.backdrop}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          close();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={styles.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add note"
+        onKeyDown={onKeyDown}
+      >
+        <header className={styles.header}>
+          <h2 className={styles.title}>Add note</h2>
+          <button
+            className={styles.close}
+            type="button"
+            aria-label="Close"
+            onClick={close}
+          >
+            ×
+          </button>
+        </header>
+
+        {loadFailed ? (
+          <div className={styles.notice}>
+            <p>Could not load note types and decks.</p>
+            <button
+              className={styles.secondary}
+              type="button"
+              onClick={() => void loadReferenceData()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : showBlocker ? (
+          <div className={styles.notice}>
+            <p>
+              Fast Add needs a basic note type with one or two fields. Use the
+              full editor instead.
+            </p>
+            <div className={styles.noticeActions}>
+              <button
+                className={styles.secondary}
+                type="button"
+                onClick={onOpenEditor}
+              >
+                Open Note Editor
+              </button>
+              <button className={styles.secondary} type="button" onClick={close}>
+                Close
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <label className={styles.field}>
+              <span className={styles.srOnly}>{questionLabel}</span>
+              <textarea
+                ref={questionRef}
+                className={styles.input}
+                rows={1}
+                aria-label={questionLabel}
+                placeholder="Question"
+                value={question}
+                onChange={(event) => {
+                  setQuestion(event.target.value);
+                  if (error?.field === "question") {
+                    setError(null);
+                  }
+                }}
+              />
+            </label>
+
+            {second ? (
+              <label className={styles.field}>
+                <span className={styles.srOnly}>{answerLabel}</span>
+                <textarea
+                  ref={answerRef}
+                  className={styles.input}
+                  rows={1}
+                  aria-label={answerLabel}
+                  placeholder="Answer (optional)"
+                  value={answer}
+                  onChange={(event) => {
+                    setAnswer(event.target.value);
+                    if (error?.field === "answer") {
+                      setError(null);
+                    }
+                  }}
+                />
+              </label>
+            ) : null}
+
+            <div className={styles.metaRow}>
+              <label className={styles.metaField}>
+                <span className={styles.label}>Deck</span>
+                <select
+                  ref={deckRef}
+                  className={styles.select}
+                  aria-label="Deck"
+                  value={deckId}
+                  disabled={!loaded || deckOptions.length === 0}
+                  onChange={(event) => {
+                    setDeckId(event.target.value);
+                    if (error?.field === "deck") {
+                      setError(null);
+                    }
+                  }}
+                >
+                  {deckOptions.length === 0 ? (
+                    <option value="">{loaded ? "No decks" : "Loading…"}</option>
+                  ) : null}
+                  {deckOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.metaField}>
+                <span className={styles.label}>Tags</span>
+                <input
+                  ref={tagsRef}
+                  className={styles.inputLine}
+                  aria-label="Tags"
+                  placeholder="Tags, comma separated"
+                  value={tagsText}
+                  onChange={(event) => {
+                    setTagsText(event.target.value);
+                    setTagsTouched(true);
+                    if (error?.field === "tags") {
+                      setError(null);
+                    }
+                  }}
+                  onKeyDown={onTagsKeyDown}
+                />
+              </label>
+            </div>
+
+            {suggestedDeck ? (
+              <div className={styles.deckHint}>
+                Similar notes use <strong>{suggestedDeckLabel}</strong>
+                <button
+                  className={styles.link}
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => setDeckId(suggestedDeck.deck_id)}
+                >
+                  Use
+                </button>
+              </div>
+            ) : null}
+
+            {visibleSuggestions.length > 0 ? (
+              <div
+                className={styles.suggestions}
+                role="status"
+                aria-live="polite"
+              >
+                <span className={styles.suggestLabel}>
+                  {includeSuggestions
+                    ? "Suggested tags (included)"
+                    : "Suggested tags (click to add)"}
+                </span>
+                <span className={styles.chips}>
+                  {visibleSuggestions.map((tag) => (
+                    <button
+                      key={tag.name}
+                      className={
+                        includeSuggestions ? styles.chip : styles.chipOptional
+                      }
+                      type="button"
+                      aria-label={`${
+                        includeSuggestions ? "Remove" : "Add"
+                      } suggested tag ${tag.name}`}
+                      onClick={() => toggleSuggestion(tag.name)}
+                    >
+                      {tag.name}
+                      <span aria-hidden="true">
+                        {includeSuggestions ? "×" : "+"}
+                      </span>
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ) : null}
+
+            {error ? (
+              <p className={styles.error} role="alert">
+                {error.message}
+              </p>
+            ) : null}
+
+            <footer className={styles.footer}>
+              <span className={styles.typeChip} title="Fast Add note type">
+                {type?.name ?? ""}
+              </span>
+              <span className={styles.saved} role="status" aria-live="polite">
+                {savedMessage}
+              </span>
+              <span className={styles.spacer} />
+              <span className={styles.hint}>
+                <kbd>Ctrl</kbd>+<kbd>Enter</kbd> save · <kbd>Esc</kbd> close
+              </span>
+              <button
+                className={styles.save}
+                type="button"
+                disabled={busy || !type || !deckId || deckOptions.length === 0}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                onClick={() => void save(false)}
+              >
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </footer>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

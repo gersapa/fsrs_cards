@@ -10,7 +10,7 @@ import pytest
 from fsrs_core.domain.card import State
 from fsrs_core.domain.preset import SchedulingPreset
 from fsrs_core.kernel.errors import CardNotFound, ConcurrencyConflict, PresetNotFound
-from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.ids import CardId, PresetId, UserId
 from sqlalchemy import insert, update
 
 from fsrs_cards_api.composition import AppContext
@@ -115,6 +115,42 @@ def test_create_basic_note_creates_one_card(
     assert card.card.reps == 0
     assert content.list_tags(user)[0].name == "fsrs"
     assert content.list_tags(user)[0].note_count == 1
+
+
+def test_basic_answer_is_optional_on_every_basic_note_type(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=_deck_id(content, user),
+            fields={"front": "Question only"},
+        ),
+    )
+    assert note.note.fields == {"front": "Question only", "back": ""}
+    assert len(note.cards) == 1
+
+    types = {item.key: item for item in content.list_note_types(user)}
+    for key in (
+        "basic",
+        "basic_reversed",
+        "basic_optional_reversed",
+        "basic_type_in_answer",
+    ):
+        back = next(field for field in types[key].fields if field.name == "back")
+        assert back.required is False, key
+
+    with pytest.raises(InvalidNote):
+        content.create_note(
+            user,
+            CreateNoteCommand(
+                note_type_key="basic",
+                deck_id=_deck_id(content, user),
+                fields={"front": "   "},
+            ),
+        )
 
 
 def test_basic_reversed_creates_two_independent_cards(
@@ -982,6 +1018,340 @@ def test_card_flags_round_trip(content: ContentService, user: UserId) -> None:
     assert content.get_card_flag(user, card_id) == 3
     assert content.set_card_flag(user, card_id, 0) == 0
     assert content.get_card_flag(user, card_id) == 0
+
+
+def test_bulk_set_card_flags_updates_the_selection(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    first = _basic(content, user, front="One")
+    second = _basic(content, user, front="Two")
+    card_ids = [first.cards[0].card.id, second.cards[0].card.id]
+
+    first_result = content.set_cards_flag(user, [*card_ids, card_ids[0]], 4)
+    assert first_result.cards == 2
+    assert dict(first_result.changes) == {card_ids[0]: 0, card_ids[1]: 0}
+    assert [content.get_card_flag(user, card_id) for card_id in card_ids] == [4, 4]
+
+    second_result = content.set_cards_flag(user, card_ids, 0)
+    assert second_result.cards == 2
+    assert dict(second_result.changes) == {card_ids[0]: 4, card_ids[1]: 4}
+    assert [content.get_card_flag(user, card_id) for card_id in card_ids] == [0, 0]
+
+
+def test_bulk_card_actions_are_all_or_nothing(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+
+    with pytest.raises(CardNotFound):
+        content.set_cards_flag(user, [card_id, uuid4()], 2)
+    assert content.get_card_flag(user, card_id) == 0
+
+    with pytest.raises(InvalidCardAction):
+        content.set_cards_flag(user, [card_id], 8)
+
+
+def test_bulk_card_actions_are_user_scoped(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    other = UserId(uuid4())
+    now = datetime.now(UTC)
+    with context.session_factory() as session:
+        session.execute(
+            insert(users).values(
+                user_id=other,
+                display_name="Other",
+                is_local=False,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.commit()
+    content.ensure_defaults(other)
+
+    with pytest.raises(CardNotFound):
+        content.set_cards_flag(other, [note.cards[0].card.id], 2)
+    with pytest.raises(NoteNotFound):
+        content.move_notes_to_deck(
+            other,
+            [note.note.id],
+            _deck_id(content, other),
+        )
+    with pytest.raises(NoteNotFound):
+        content.add_tags_to_notes(other, [note.note.id], ["x"])
+    with pytest.raises(CardNotFound):
+        content.restore_cards_flag(other, [(note.cards[0].card.id, 0)])
+    with pytest.raises(NoteNotFound):
+        content.restore_notes_deck(
+            other,
+            [(note.note.id, _deck_id(content, other))],
+        )
+    with pytest.raises(NoteNotFound):
+        content.remove_tags_from_notes(other, [(note.note.id, ["x"])])
+
+
+def test_bulk_move_notes_to_deck_preserves_content_and_scheduling(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    target = content.create_deck(
+        user,
+        name="Target",
+        preset_id=default_deck.preset_id,
+    )
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic_reversed",
+            deck_id=default_deck.id,
+            fields={"front": "Q", "back": "A"},
+            tags=("keep",),
+        ),
+    )
+    card_ids = [view.card.id for view in note.cards]
+    for card_id in card_ids:
+        _to_review(context, user, card_id)
+    before = content.get_note(user, note.note.id)
+    before_cards: dict[UUID, tuple[object, ...]] = {}
+    with context.uow_factory() as uow:
+        for card_id in card_ids:
+            card = uow.cards.get(user, CardId(card_id))
+            assert card is not None
+            before_cards[card_id] = (
+                card.state,
+                card.due,
+                card.stability,
+                card.difficulty,
+                card.reps,
+                card.lapses,
+                card.last_review,
+            )
+
+    moved = content.move_notes_to_deck(user, [note.note.id], target.id)
+    assert moved.notes == 1
+    assert moved.changes == ((note.note.id, default_deck.id),)
+
+    after = content.get_note(user, note.note.id)
+    assert after.note.deck_id == target.id
+    assert after.note.revision == before.note.revision
+    assert after.note.content_hash == before.note.content_hash
+    assert after.tags == ("keep",)
+    with context.uow_factory() as uow:
+        for card_id in card_ids:
+            card = uow.cards.get(user, CardId(card_id))
+            assert card is not None
+            assert card.preset_id == PresetId(target.preset_id)
+            assert (
+                card.state,
+                card.due,
+                card.stability,
+                card.difficulty,
+                card.reps,
+                card.lapses,
+                card.last_review,
+            ) == before_cards[card_id]
+
+    assert content.move_notes_to_deck(user, [note.note.id], target.id).notes == 0
+
+
+def test_bulk_add_tags_is_additive_and_idempotent(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user, tags=("keep",))
+    before = content.get_note(user, note.note.id)
+
+    added = content.add_tags_to_notes(
+        user,
+        [note.note.id, note.note.id],
+        ["Keep", "New::Child"],
+    )
+    assert added.notes == 1
+    assert added.changes == ((note.note.id, ("new::child",)),)
+    after = content.get_note(user, note.note.id)
+    assert set(after.tags) == {"keep", "new::child"}
+    assert after.note.revision == before.note.revision + 1
+    assert after.note.content_hash != before.note.content_hash
+
+    repeated = content.add_tags_to_notes(user, [note.note.id], ["New::Child"])
+    assert repeated.notes == 0
+    assert repeated.changes == ()
+    again = content.get_note(user, note.note.id)
+    assert again.note.revision == after.note.revision
+    assert set(again.tags) == {"keep", "new::child"}
+
+
+def test_restore_cards_flag_restores_mixed_prior_flags(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    first = _basic(content, user, front="One")
+    second = _basic(content, user, front="Two")
+    third = _basic(content, user, front="Three")
+    card_ids = [
+        first.cards[0].card.id,
+        second.cards[0].card.id,
+        third.cards[0].card.id,
+    ]
+    content.set_card_flag(user, card_ids[0], 1)
+    content.set_card_flag(user, card_ids[1], 3)
+
+    added = content.set_cards_flag(user, card_ids, 4)
+    assert added.cards == 3
+    assert dict(added.changes) == {
+        card_ids[0]: 1,
+        card_ids[1]: 3,
+        card_ids[2]: 0,
+    }
+
+    assert content.restore_cards_flag(user, added.changes) == 3
+    assert [content.get_card_flag(user, card_id) for card_id in card_ids] == [
+        1,
+        3,
+        0,
+    ]
+    assert content.restore_cards_flag(user, added.changes) == 0
+
+    with pytest.raises(CardNotFound):
+        content.restore_cards_flag(user, [(card_ids[0], 4), (uuid4(), 0)])
+    assert content.get_card_flag(user, card_ids[0]) == 1
+    with pytest.raises(InvalidCardAction):
+        content.restore_cards_flag(
+            user,
+            [(card_ids[0], 1), (card_ids[0], 2)],
+        )
+
+
+def test_bulk_flags_skip_cards_already_at_the_target(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    first = _basic(content, user, front="One")
+    second = _basic(content, user, front="Two")
+    card_ids = [first.cards[0].card.id, second.cards[0].card.id]
+    content.set_card_flag(user, card_ids[0], 4)
+
+    result = content.set_cards_flag(user, card_ids, 4)
+    assert result.cards == 1
+    assert result.changes == ((card_ids[1], 0),)
+    assert content.get_card_flag(user, card_ids[1]) == 4
+
+
+def test_restore_notes_deck_returns_notes_to_prior_decks(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    first_deck = content.create_deck(
+        user,
+        name="First",
+        preset_id=default_deck.preset_id,
+    )
+    second_deck = content.create_deck(
+        user,
+        name="Second",
+        preset_id=default_deck.preset_id,
+    )
+    first = _basic(content, user, deck_id=first_deck.id, front="One")
+    second = _basic(content, user, deck_id=second_deck.id, front="Two")
+
+    moved = content.move_notes_to_deck(
+        user,
+        [first.note.id, second.note.id],
+        default_deck.id,
+    )
+    assert moved.notes == 2
+    assert dict(moved.changes) == {
+        first.note.id: first_deck.id,
+        second.note.id: second_deck.id,
+    }
+
+    assert content.restore_notes_deck(user, moved.changes) == 2
+    with pytest.raises(InvalidNote):
+        content.restore_notes_deck(
+            user,
+            [
+                (first.note.id, first_deck.id),
+                (first.note.id, second_deck.id),
+            ],
+        )
+    assert content.get_note(user, first.note.id).note.deck_id == first_deck.id
+    assert content.get_note(user, second.note.id).note.deck_id == second_deck.id
+    with context.uow_factory() as uow:
+        for note, deck in ((first, first_deck), (second, second_deck)):
+            card = uow.cards.get(user, CardId(note.cards[0].card.id))
+            assert card is not None
+            assert card.preset_id == PresetId(deck.preset_id)
+
+    assert content.restore_notes_deck(user, moved.changes) == 0
+
+
+def test_restore_notes_deck_rejects_a_deleted_previous_deck(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    old_deck = content.create_deck(
+        user,
+        name="Old",
+        preset_id=default_deck.preset_id,
+    )
+    note = _basic(content, user, deck_id=old_deck.id)
+    moved = content.move_notes_to_deck(user, [note.note.id], default_deck.id)
+    content.delete_deck(user, old_deck.id)
+
+    with pytest.raises(DeckNotFound):
+        content.restore_notes_deck(user, moved.changes)
+    assert content.get_note(user, note.note.id).note.deck_id == default_deck.id
+
+
+def test_remove_tags_from_notes_reverts_only_the_added_tags(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    tagged = _basic(content, user, tags=("keep",), front="Tagged")
+    plain = _basic(content, user, tags=(), front="Plain")
+    before_tagged = content.get_note(user, tagged.note.id)
+    before_plain = content.get_note(user, plain.note.id)
+
+    added = content.add_tags_to_notes(
+        user,
+        [tagged.note.id, plain.note.id],
+        ["new", "extra"],
+    )
+    assert added.notes == 2
+    assert dict(added.changes) == {
+        tagged.note.id: ("new", "extra"),
+        plain.note.id: ("new", "extra"),
+    }
+    after_tagged = content.get_note(user, tagged.note.id)
+    assert after_tagged.note.revision == before_tagged.note.revision + 1
+
+    assert content.remove_tags_from_notes(user, added.changes) == 2
+    reverted_tagged = content.get_note(user, tagged.note.id)
+    reverted_plain = content.get_note(user, plain.note.id)
+    assert set(reverted_tagged.tags) == {"keep"}
+    assert set(reverted_plain.tags) == set()
+    assert reverted_tagged.note.content_hash == before_tagged.note.content_hash
+    assert reverted_plain.note.content_hash == before_plain.note.content_hash
+    # Revisions are monotonic: undo does not restore the old revision.
+    assert reverted_tagged.note.revision > after_tagged.note.revision
+
+    assert content.remove_tags_from_notes(user, added.changes) == 0
+
+    marked = content.add_tags_to_notes(user, [plain.note.id], ["marked"])
+    assert marked.changes == ((plain.note.id, ("marked",)),)
+    assert content.remove_tags_from_notes(user, marked.changes) == 1
+    assert "marked" not in content.get_note(user, plain.note.id).tags
 
 
 def test_bury_card_and_note_until_next_day(

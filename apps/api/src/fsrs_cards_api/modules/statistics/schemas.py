@@ -203,11 +203,12 @@ class OverviewHeatmapOut(BaseModel):
 
 
 class OverviewStatsOut(BaseModel):
-    """The collection or deck overview shown by the Overview panel widgets."""
+    """The collection, deck, or query overview shown by the Overview panel."""
 
     generated_at: datetime
     today: date
     deck_id: UUID | None
+    query: str = ""
     title: str
     studied_cards: int
     studied_time_ms: int

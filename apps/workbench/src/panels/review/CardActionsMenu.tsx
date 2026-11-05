@@ -55,6 +55,10 @@ export interface CardActionsMenuProps {
   onBuryNote: () => void;
   onToggleNoteSuspended: () => void;
   onCreateCopy: () => void;
+  /** Opens the assistant with this card attached. */
+  onExplain: () => void;
+  /** Opens the assistant asking for a clarity rewrite of this card. */
+  onRewrite: () => void;
   onDeleteNote: () => void;
   onDeckOptions: (() => void) | null;
   onPriority: (priority: number) => void;
@@ -406,6 +410,26 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   }}
                 >
                   <span>Deck options</span>
+                </button>
+              </div>
+
+              <div className={styles.section}>
+                <p className={styles.sectionTitle}>Assistant</p>
+                <button
+                  className={styles.item}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => run(props.onExplain)}
+                >
+                  <span>Explain this card</span>
+                </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => run(props.onRewrite)}
+                >
+                  <span>Rewrite for clarity</span>
                 </button>
               </div>
 

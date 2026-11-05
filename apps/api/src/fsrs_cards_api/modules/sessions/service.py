@@ -158,6 +158,7 @@ class SessionService:
             and scope.tag is None
             and scope.group_id is None
             and not scope.card_ids
+            and not scope.query
         ):
             branch_weights = self._content.card_branch_weights(
                 user_id,
@@ -714,7 +715,7 @@ class SessionService:
 
         if not scope.deck_ids:
             raise InvalidScope("weighted review requires selected decks")
-        if scope.tag or scope.group_id or scope.card_ids:
+        if scope.tag or scope.group_id or scope.card_ids or scope.query:
             raise InvalidScope("weighted review scope is deck-only unless filtered")
 
         selected = list(dict.fromkeys(scope.deck_ids))
@@ -1074,7 +1075,7 @@ class SessionService:
         deck_by_id = {deck.id: deck for deck in decks}
         parents = {deck.id: deck.parent_id for deck in decks}
         deck_only = bool(scope.deck_ids) and not (
-            scope.tag or scope.group_id or scope.card_ids
+            scope.tag or scope.group_id or scope.card_ids or scope.query
         )
         if deck_only:
             selected = list(dict.fromkeys(scope.deck_ids))

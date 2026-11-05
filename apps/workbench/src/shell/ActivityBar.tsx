@@ -65,19 +65,19 @@ export function ActivityBar({
     <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
       {ACTIVITIES.map((activity) => {
         const isActiveActivity = active === activity.id;
-        const isCurrent = isActiveActivity && sidebarOpen;
         return (
           <button
             key={activity.id}
             type="button"
             className={styles.item}
-            aria-current={isCurrent ? "page" : undefined}
+            aria-current={isActiveActivity ? "page" : undefined}
             aria-expanded={isActiveActivity ? sidebarOpen : undefined}
             aria-controls={
               isActiveActivity ? "contextual-sidebar" : undefined
             }
             aria-label={activity.label}
             title={activity.label}
+            data-testid={`activity-${activity.id}`}
             onClick={() => onSelect(activity.id)}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -97,7 +97,8 @@ export function ActivityBar({
         type="button"
         className={`${styles.item} ${styles.addButton}`}
         aria-label="Add note"
-        title="Add note"
+        title="Add note (Ctrl/Cmd+Alt+N)"
+        aria-keyshortcuts="Control+Alt+N Meta+Alt+N"
         data-testid="add-note-shortcut"
         onClick={onAddNote}
       >
@@ -124,7 +125,8 @@ export function ActivityBar({
         className={styles.item}
         aria-label="Note Editor"
         title="Note Editor"
-        aria-current={notesActive ? "page" : undefined}
+        aria-pressed={notesActive}
+        data-active={notesActive ? "true" : undefined}
         data-testid="notes-shortcut"
         onClick={onOpenNotes}
       >

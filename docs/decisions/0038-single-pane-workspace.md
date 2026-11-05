@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended by:** ADR 0071 (the activity-icon re-open clause only).
 
 ## Context
 
@@ -22,6 +23,10 @@ of duplicated. No tab strip is rendered (the Dockview tab container is hidden).
 The activity-bar close behavior is adjusted: clicking the already-active activity still
 toggles its sidebar, but if that activity's panel was replaced, clicking its icon also
 brings the panel back.
+
+**Amended by ADR 0071:** activity icons now only select or collapse/expand the sidebar;
+they no longer open, focus, replace, or re-open a middle pane. The panel is opened from
+the activity sidebar's explicit opener instead.
 
 Starting a session (`session.started`) focuses or opens Review, so the queue replaces the
 launcher.

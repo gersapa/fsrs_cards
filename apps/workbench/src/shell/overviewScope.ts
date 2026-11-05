@@ -1,30 +1,62 @@
 /**
- * The deck currently shown by the Overview panel.
+ * The scope currently shown by the Overview panel.
  *
- * Clicking a deck asks the shell to focus the Overview panel and sets
- * this scope. The panel reads the current value on mount, so the order of panel
- * creation and event delivery does not matter. `null` means the whole
- * collection ("All Decks").
+ * Clicking a deck or tag asks the shell to focus the Overview panel and sets
+ * this scope. The panel reads the current value on mount, so the order of
+ * panel creation and event delivery does not matter. An empty scope means the
+ * whole collection ("All Decks"); a query scope (for example a tag) shows the
+ * same summary and widgets filtered to that query.
  */
 
-let currentDeckId: string | null = null;
-const listeners = new Set<() => void>();
-
-export function getOverviewDeck(): string | null {
-  return currentDeckId;
+export interface OverviewScope {
+  deckId: string | null;
+  /** Browser search grammar; empty means no query filter. */
+  query: string;
+  /** Human label for a query scope (the tag path), or null. */
+  label: string | null;
 }
 
-export function setOverviewDeck(deckId: string | null): void {
-  if (currentDeckId === deckId) {
+export const ALL_DECKS_SCOPE: OverviewScope = {
+  deckId: null,
+  query: "",
+  label: null,
+};
+
+let currentScope: OverviewScope = ALL_DECKS_SCOPE;
+const listeners = new Set<() => void>();
+
+function sameScope(left: OverviewScope, right: OverviewScope): boolean {
+  return (
+    left.deckId === right.deckId &&
+    left.query === right.query &&
+    left.label === right.label
+  );
+}
+
+export function getOverviewScope(): OverviewScope {
+  return currentScope;
+}
+
+/** The deck scope, for callers that only need the Add-note context. */
+export function getOverviewDeck(): string | null {
+  return currentScope.deckId;
+}
+
+export function setOverviewScope(scope: OverviewScope): void {
+  if (sameScope(currentScope, scope)) {
     return;
   }
-  currentDeckId = deckId;
+  currentScope = { ...scope };
   for (const listener of listeners) {
     listener();
   }
 }
 
-export function subscribeOverviewDeck(listener: () => void): () => void {
+export function resetOverviewScope(): void {
+  setOverviewScope(ALL_DECKS_SCOPE);
+}
+
+export function subscribeOverviewScope(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

@@ -72,8 +72,10 @@ numbers, not names.
 - Turn off **First row contains column names** when the file has no header.
 - Blank lines are skipped. Row numbers in the result count records, not physical lines.
 
-**Allow HTML in fields** is shown disabled: the editor and review card are plain text, so HTML is
-not interpreted.
+Fields are imported and exported as raw text. Markdown and the safe HTML subset are
+interpreted only when a card is displayed, so formatting survives a CSV/JSON round-trip
+without being rewritten. Imported HTML is sanitized at render time; there is no unsafe
+HTML mode.
 
 ## Stable identity and updates
 
@@ -179,6 +181,7 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 
 ## Not imported
 
-`.apkg`/`.colpkg`, HTML/rich text, images, audio, math, per-row deck or note-type columns, and
-Anki `#key:value` metadata headers are out of scope. Native JSON is content transfer, not a
-backup; use Settings → Data & backups for library snapshots.
+`.apkg`/`.colpkg`, media files (images and audio), math, per-row deck or note-type columns,
+and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML subset
+arrive as ordinary field text; image links work only as `https://` URLs. Native JSON is
+content transfer, not a backup; use Settings → Data & backups for library snapshots.

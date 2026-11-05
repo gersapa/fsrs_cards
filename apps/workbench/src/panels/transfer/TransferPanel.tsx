@@ -821,14 +821,6 @@ export function TransferPanel({ instance }: PanelProps) {
                     />
                     First row contains column names
                   </label>
-                  <label
-                    className={styles.disabledRow}
-                    title="Rich text and HTML are not supported yet."
-                  >
-                    <input type="checkbox" disabled />
-                    Allow HTML in fields
-                    <span className={styles.soon}>soon</span>
-                  </label>
                 </div>
                 <PreviewTable inspection={inspection} />
                 <p className={styles.hint}>

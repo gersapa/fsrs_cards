@@ -229,6 +229,15 @@ export function PhotoIcon(props: IconProps) {
   );
 }
 
+export function InboxIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 5h16v14H4z" />
+      <path d="M4 13h4l2 3h4l2-3h4" />
+    </Svg>
+  );
+}
+
 export function PluginsIcon(props: IconProps) {
   return (
     <Svg {...props}>

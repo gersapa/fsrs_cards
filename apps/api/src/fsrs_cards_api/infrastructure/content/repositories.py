@@ -625,6 +625,29 @@ class SqlNoteRepository:
             .values(**note_to_values(note))
         )
 
+    def save_if_hash(
+        self,
+        user_id: UserId,
+        note: Note,
+        expected_hash: str,
+    ) -> bool:
+        if note.user_id != user_id:
+            raise InvalidNote("note does not belong to this user")
+        values = note_to_values(note)
+        values.pop("note_id", None)
+        values.pop("user_id", None)
+        result = self._session.execute(
+            update(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_id == note.id,
+                notes.c.content_hash == expected_hash,
+                notes.c.deleted_at.is_(None),
+            )
+            .values(**values)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
     def list_for_note_type(
         self,
         user_id: UserId,
@@ -771,6 +794,36 @@ class SqlNoteRepository:
                 notes.c.guid == guid,
                 notes.c.deleted_at.is_(None),
             )
+        ).mappings().first()
+        if row is None:
+            return None
+        return note_from_row(row, str(row["key"]))
+
+    def list_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        rows = self._session.execute(
+            select(notes.c.note_id, notes.c.content_hash).where(
+                notes.c.user_id == user_id,
+                notes.c.deleted_at.is_(None),
+            )
+        ).all()
+        return {row[0]: str(row[1]) for row in rows}
+
+    def find_by_content_hash(
+        self,
+        user_id: UserId,
+        note_type_key: str,
+        content_hash: str,
+    ) -> Note | None:
+        row = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                note_types.c.key == note_type_key,
+                notes.c.content_hash == content_hash,
+                notes.c.deleted_at.is_(None),
+            )
+            .order_by(notes.c.created_at)
         ).mappings().first()
         if row is None:
             return None
@@ -924,6 +977,23 @@ class SqlTagRepository:
             .order_by(tags.c.name)
         ).scalars()
         return tuple(rows)
+
+    def list_pairs_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> tuple[tuple[str, UUID], ...]:
+        rows = self._session.execute(
+            select(tags.c.name, tags.c.tag_id)
+            .join(note_tags, note_tags.c.tag_id == tags.c.tag_id)
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id == note_id,
+                tags.c.user_id == user_id,
+            )
+            .order_by(tags.c.name)
+        ).all()
+        return tuple((name, tag_id) for name, tag_id in rows)
 
     def list_for_user(self, user_id: UserId) -> Sequence[TagSummary]:
         rows = self._session.execute(

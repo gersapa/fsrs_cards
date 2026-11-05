@@ -20,6 +20,8 @@ class ScopeSchema(BaseModel):
     group_id: UUID | None = None
     card_ids: list[UUID] = Field(default_factory=list)
     include_new: bool = True
+    # Browser search grammar; a parent ``tag:`` also matches descendants.
+    query: str | None = Field(default=None, max_length=500)
 
 
 class SessionSettingsSchema(BaseModel):

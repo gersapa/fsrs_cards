@@ -18,6 +18,10 @@ describe("layout persistence", () => {
     expect(migrateLayout(layout)).toEqual(layout);
     expect(layout.version).toBe(LAYOUT_VERSION);
     expect(layout.panels).toHaveLength(1);
+    expect(layout.panels[0]?.type).toBe("welcome");
+    expect(layout.activePanelId).toBe(layout.panels[0]?.id);
+    expect(layout.shell.activity).toBe("home");
+    expect(layout.shell.sidebarOpen).toBe(true);
     expect(layout.shell.sidebarWidth).toBe(DEFAULT_SIDEBAR_WIDTH);
     expect(layout.shell.secondarySidebarOpen).toBe(false);
     expect(layout.shell.secondarySidebarWidth).toBe(
@@ -283,6 +287,22 @@ describe("layout persistence", () => {
     const migrated = migrateLayout(candidate);
     expect(migrated?.panels).toHaveLength(2);
     expect(migrated?.shell.activity).toBe("browse");
+  });
+
+  it("accepts a quick-search panel", () => {
+    const layout = defaultLayout();
+    const quickSearch = {
+      id: "quick-search-1",
+      type: "quick-search" as const,
+      title: "Quick Search",
+      config: { kind: "quick-search" as const },
+    };
+    const migrated = migrateLayout({
+      ...layout,
+      panels: [...layout.panels, quickSearch],
+    });
+    expect(migrated?.panels).toHaveLength(2);
+    expect(migrated?.panels[1]?.type).toBe("quick-search");
   });
 
   it("rejects note content stored in a panel config", () => {

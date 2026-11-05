@@ -21,6 +21,9 @@ export const PANEL_TYPES = [
   "deck-options",
   "note-types",
   "overview",
+  "assistant-inbox",
+  "related-notes",
+  "quick-search",
 ] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
@@ -93,6 +96,20 @@ export interface DeckOptionsPanelConfig {
   readonly deckId?: string | null;
 }
 
+export interface AssistantInboxPanelConfig {
+  readonly kind?: "assistant-inbox";
+  readonly batchId?: string | null;
+}
+
+export interface RelatedNotesPanelConfig {
+  readonly kind?: "related-notes";
+  readonly noteId?: string | null;
+}
+
+export interface QuickSearchPanelConfig {
+  readonly kind?: "quick-search";
+}
+
 export type PanelInstance = {
   id: string;
   title: string;
@@ -113,6 +130,9 @@ export type PanelInstance = {
   | { type: "deck-options"; config: DeckOptionsPanelConfig }
   | { type: "note-types"; config: NoteTypesPanelConfig }
   | { type: "overview"; config: OverviewPanelConfig }
+  | { type: "assistant-inbox"; config: AssistantInboxPanelConfig }
+  | { type: "related-notes"; config: RelatedNotesPanelConfig }
+  | { type: "quick-search"; config: QuickSearchPanelConfig }
 );
 
 export interface PanelServices {

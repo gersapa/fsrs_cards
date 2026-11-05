@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import {
+  openActivityPanel,
+  openOverviewFromDecksMenu,
+} from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
@@ -53,19 +58,13 @@ async function createCard(
 }
 
 async function openDeckReview(page: Page, deckName: string): Promise<void> {
+  await openOverviewFromDecksMenu(page);
   const overview = page.getByTestId("overview-panel");
-  const deckButton = page
-    .getByTestId("contextual-sidebar")
-    .getByRole("button", { name: deckName, exact: true });
-  // Clicking an already-active Decks activity would close the sidebar.
-  if (!(await deckButton.isVisible().catch(() => false))) {
-    await page
-      .getByTestId("activity-bar")
-      .getByRole("button", { name: "Decks" })
-      .click();
-  }
   await expect(overview).toBeVisible();
-  await deckButton.click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: deckName, exact: true })
+    .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
 }
 
@@ -190,7 +189,7 @@ test("a paused session is reachable from the stream", async ({
 
   try {
     await page.goto("/");
-    await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+    await openActivityPanel(page, "Review", "Review");
     const review = page.getByTestId("review-panel");
     await expect(review.getByTestId("resume-session").first()).toBeVisible();
     await review.getByTestId("resume-session").first().click();
@@ -252,5 +251,30 @@ test("a type-in-the-answer card compares the typed response", async ({
   await expect(
     review.getByText(/Your answer:.*Correct/),
   ).toBeVisible();
+  await review.getByRole("button", { name: /Good/ }).click();
+});
+
+test("formatted card text renders in the review face", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const deckName = `Markdown ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  await createCard(
+    request,
+    deckId,
+    `**Bold** question ${suffix}`,
+    "- item one\n- <u>item two</u>",
+  );
+
+  await page.goto("/");
+  await openDeckReview(page, deckName);
+  const review = page.getByTestId("review-panel");
+  await expect(review.locator("strong")).toHaveText("Bold");
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText("item one")).toBeVisible();
+  await expect(review.locator("u")).toHaveText("item two");
   await review.getByRole("button", { name: /Good/ }).click();
 });

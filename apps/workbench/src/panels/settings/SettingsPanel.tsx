@@ -7,6 +7,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import {
+  loadDragConfirmSettings,
+  normalizeDragConfirmSettings,
+  saveDragConfirmSettings,
+  type DragConfirmSettings,
+} from "../../shell/dragConfirm";
+import {
   loadStatisticsVisibility,
   saveStatisticsVisibility,
   STATISTICS_GRAPH_IDS,
@@ -15,7 +21,9 @@ import {
   type StatisticsGraphId,
 } from "../../shell/statisticsPreferences";
 import type { PanelProps } from "../../shell/types";
+import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
+import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -71,6 +79,9 @@ export function SettingsPanel({ instance }: PanelProps) {
   });
   const [visibleGraphs, setVisibleGraphs] = useState<Set<StatisticsGraphId>>(
     () => loadStatisticsVisibility(),
+  );
+  const [dragConfirm, setDragConfirm] = useState<DragConfirmSettings>(() =>
+    loadDragConfirmSettings(),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +271,12 @@ export function SettingsPanel({ instance }: PanelProps) {
       events.emit("statistics.visibilityChanged", {});
       return next;
     });
+  }
+
+  function updateDragConfirm(next: DragConfirmSettings) {
+    const normalized = normalizeDragConfirmSettings(next);
+    setDragConfirm(normalized);
+    saveDragConfirmSettings(normalized);
   }
 
   function showAllGraphs() {
@@ -623,6 +640,77 @@ export function SettingsPanel({ instance }: PanelProps) {
           </button>
         </div>
       </section>
+
+      <section className={styles.block}>
+        <h2>Drag and drop</h2>
+        <p className={styles.blockHint}>
+          Choose which drops in the Browse panel ask before applying. Undo and
+          redo always cover the last drag updates. Stored in this browser
+          profile.
+        </p>
+        <div className={styles.checkboxGrid}>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.deck}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  deck: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before moving cards to another deck</span>
+          </label>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.tags}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  tags: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before adding a tag</span>
+          </label>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.flags}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  flags: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before changing flags</span>
+          </label>
+        </div>
+        <label className={styles.threshold}>
+          Only when a drop affects at least
+          <input
+            type="number"
+            min={1}
+            max={500}
+            step={1}
+            value={dragConfirm.minCards}
+            onChange={(event) =>
+              updateDragConfirm({
+                ...dragConfirm,
+                minCards: Number(event.target.value),
+              })
+            }
+          />
+          cards
+        </label>
+      </section>
+
+      <QuickSearchSettingsSection />
+
+      <AutomationTokensSection />
 
       <BackupsSection />
     </section>

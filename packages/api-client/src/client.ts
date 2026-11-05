@@ -22,10 +22,40 @@ export type BrowserSort =
   | "added"
   | "edited"
   | "tags";
+export type CreateProposalBatch = Schemas["CreateProposalBatchSchema"];
+export type ProposalBatchOut = Schemas["ProposalBatchOut"];
+export type ProposalItemOut = Schemas["ProposalItemOut"];
+export type InboxSummaryOut = Schemas["InboxSummaryOut"];
+export type InboxDeckOut = Schemas["InboxDeckOut"];
+export type AutomationTokenOut = Schemas["AutomationTokenOut"];
+export type AutomationTokenCreate = Schemas["AutomationTokenCreateSchema"];
+export type AutomationTokenCreatedOut = Schemas["AutomationTokenCreatedOut"];
+export type SelectionRequest = Schemas["SelectionRequestSchema"];
+export type SelectionPageOut = Schemas["SelectionPageOut"];
+export type SelectionNoteOut = Schemas["SelectionNoteOut"];
+export type CreateTagProposal = Schemas["CreateTagProposalSchema"];
+export type CreateUpdateProposal = Schemas["CreateUpdateProposalSchema"];
+export type FieldRewrite = Schemas["FieldRewriteSchema"];
+export type CreateDeckProposal = Schemas["CreateDeckProposalSchema"];
+export type NewDeck = Schemas["NewDeckSchema"];
+export type CreateMoveProposal = Schemas["CreateMoveProposalSchema"];
+export type RetrievalHitOut = Schemas["RetrievalHitOut"];
+export type RetrievalSearchOut = Schemas["RetrievalSearchOut"];
+export type RetrievalStatusOut = Schemas["RetrievalStatusOut"];
+export type RetrievalIndexOut = Schemas["RetrievalIndexOut"];
+export type RetrievalSearchRequest = Schemas["RetrievalSearchSchema"];
+export type RetrievalSuggestOut = Schemas["RetrievalSuggestOut"];
+export type RetrievalSuggestRequest = Schemas["RetrievalSuggestSchema"];
+export type RetrievalSuggestedTagOut = Schemas["RetrievalSuggestedTagOut"];
+export type RetrievalSuggestedDeckOut = Schemas["RetrievalSuggestedDeckOut"];
 export type CardOut = Schemas["CardOut"];
+export type CardBulkFlagOut = Schemas["CardBulkFlagOut"];
+export type CardBulkUpdateOut = Schemas["CardBulkUpdateOut"];
 export type CardBurialOut = Schemas["CardBurialOut"];
 export type CardDueDate = Schemas["CardDueDateSchema"];
+export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
 export type CardFlagOut = Schemas["CardFlagOut"];
+export type CardFlagRestore = Schemas["CardFlagRestoreSchema"];
 export type CardFlagUpdate = Schemas["CardFlagUpdateSchema"];
 export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
@@ -41,11 +71,18 @@ export type GroupCreate = Schemas["GroupCreateSchema"];
 export type GroupMembersUpdate = Schemas["GroupMembersUpdateSchema"];
 export type GroupOut = Schemas["GroupOut"];
 export type GroupUpdate = Schemas["GroupUpdateSchema"];
+export type NoteBulkDeckOut = Schemas["NoteBulkDeckOut"];
+export type NoteBulkTagsOut = Schemas["NoteBulkTagsOut"];
+export type NoteBulkUpdateOut = Schemas["NoteBulkUpdateOut"];
 export type NoteCreate = Schemas["NoteCreateSchema"];
+export type NoteDeckBulkUpdate = Schemas["NoteDeckBulkUpdateSchema"];
+export type NoteDeckRestore = Schemas["NoteDeckRestoreSchema"];
 export type NoteMarkedUpdate = Schemas["NoteMarkedUpdateSchema"];
 export type NoteOut = Schemas["NoteOut"];
 export type NotePageOut = Schemas["NotePageOut"];
+export type NoteTagsBulkUpdate = Schemas["NoteTagsBulkUpdateSchema"];
 export type NoteTagsOut = Schemas["NoteTagsOut"];
+export type NoteTagsRemove = Schemas["NoteTagsRemoveSchema"];
 export type NoteTypeOut = Schemas["NoteTypeOut"];
 export type NoteTypeCreate = Schemas["NoteTypeCreateSchema"];
 export type NoteTypeUpdate = Schemas["NoteTypeUpdateSchema"];
@@ -165,6 +202,8 @@ export interface BrowserSearchOptions {
   direction?: "asc" | "desc";
   limit?: number;
   offset?: number;
+  /** Restrict rows to these notes; used to project semantic note hits onto cards. */
+  noteIds?: string[];
 }
 
 export interface StatsRangeOptions {
@@ -251,6 +290,12 @@ export interface FsrsCardsClient {
   unsuspendCard(cardId: string): Promise<void>;
   getCardFlag(cardId: string): Promise<CardFlagOut>;
   setCardFlag(cardId: string, body: CardFlagUpdate): Promise<CardFlagOut>;
+  setCardFlags(body: CardFlagBulkUpdate): Promise<CardBulkFlagOut>;
+  restoreCardFlags(body: CardFlagRestore): Promise<CardBulkUpdateOut>;
+  moveNotesToDeck(body: NoteDeckBulkUpdate): Promise<NoteBulkDeckOut>;
+  restoreNotesDeck(body: NoteDeckRestore): Promise<NoteBulkUpdateOut>;
+  addTagsToNotes(body: NoteTagsBulkUpdate): Promise<NoteBulkTagsOut>;
+  removeTagsFromNotes(body: NoteTagsRemove): Promise<NoteBulkUpdateOut>;
   getCardBurial(cardId: string): Promise<CardBurialOut>;
   buryCard(cardId: string): Promise<void>;
   unburyCard(cardId: string): Promise<void>;
@@ -258,6 +303,43 @@ export interface FsrsCardsClient {
   setCardDueDate(cardId: string, body: CardDueDate): Promise<void>;
 
   listTags(): Promise<TagOut[]>;
+
+  createAssistantProposal(body: CreateProposalBatch): Promise<ProposalBatchOut>;
+  listAssistantProposals(options?: {
+    status?: string;
+    deckId?: string;
+    limit?: number;
+  }): Promise<ProposalBatchOut[]>;
+  getAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  approveAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  rejectAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  undoAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  getAssistantInboxSummary(): Promise<InboxSummaryOut>;
+  getAssistantSelection(body: SelectionRequest): Promise<SelectionPageOut>;
+  createAssistantTagProposal(
+    body: CreateTagProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantUpdateProposal(
+    body: CreateUpdateProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantDeckProposal(
+    body: CreateDeckProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantMoveProposal(
+    body: CreateMoveProposal,
+  ): Promise<ProposalBatchOut>;
+
+  listAutomationTokens(): Promise<AutomationTokenOut[]>;
+  createAutomationToken(
+    body: AutomationTokenCreate,
+  ): Promise<AutomationTokenCreatedOut>;
+  revokeAutomationToken(tokenId: string): Promise<void>;
+
+  getRetrievalStatus(): Promise<RetrievalStatusOut>;
+  searchRetrieval(body: RetrievalSearchRequest): Promise<RetrievalSearchOut>;
+  suggestRetrieval(body: RetrievalSuggestRequest): Promise<RetrievalSuggestOut>;
+  indexRetrievalBatch(limit?: number): Promise<RetrievalIndexOut>;
+  rebuildRetrievalIndex(): Promise<RetrievalStatusOut>;
 
   listPresets(): Promise<PresetOut[]>;
   createPreset(body: PresetCreate): Promise<PresetOut>;
@@ -320,7 +402,10 @@ export interface FsrsCardsClient {
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
   getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
-  getOverviewStats(deckId?: string | null): Promise<OverviewStatsOut>;
+  getOverviewStats(
+    deckId?: string | null,
+    query?: string | null,
+  ): Promise<OverviewStatsOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -489,6 +574,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       params.set("direction", options.direction ?? "asc");
       params.set("limit", String(options.limit ?? 100));
       params.set("offset", String(options.offset ?? 0));
+      for (const noteId of options.noteIds ?? []) {
+        params.append("note_ids", noteId);
+      }
       return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`);
     },
 
@@ -533,6 +621,27 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     getCardFlag: (cardId) => call<CardFlagOut>(`/v1/cards/${cardId}/flag`),
     setCardFlag: (cardId, body) =>
       call<CardFlagOut>(`/v1/cards/${cardId}/flag`, jsonBody("PUT", body)),
+    setCardFlags: (body) =>
+      call<CardBulkFlagOut>("/v1/cards/bulk/flag", jsonBody("POST", body)),
+    restoreCardFlags: (body) =>
+      call<CardBulkUpdateOut>(
+        "/v1/cards/bulk/flag/restore",
+        jsonBody("POST", body),
+      ),
+    moveNotesToDeck: (body) =>
+      call<NoteBulkDeckOut>("/v1/notes/bulk/deck", jsonBody("POST", body)),
+    restoreNotesDeck: (body) =>
+      call<NoteBulkUpdateOut>(
+        "/v1/notes/bulk/deck/restore",
+        jsonBody("POST", body),
+      ),
+    addTagsToNotes: (body) =>
+      call<NoteBulkTagsOut>("/v1/notes/bulk/tags", jsonBody("POST", body)),
+    removeTagsFromNotes: (body) =>
+      call<NoteBulkUpdateOut>(
+        "/v1/notes/bulk/tags/remove",
+        jsonBody("POST", body),
+      ),
     getCardBurial: (cardId) =>
       call<CardBurialOut>(`/v1/cards/${cardId}/burial`),
     buryCard: (cardId) =>
@@ -545,6 +654,106 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/cards/${cardId}/due-date`, jsonBody("POST", body)),
 
     listTags: () => call<TagOut[]>("/v1/tags"),
+
+    createAssistantProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/proposals",
+        jsonBody("POST", body),
+      ),
+    listAssistantProposals: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.status) {
+        params.set("status", options.status);
+      }
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      const query = params.toString();
+      return call<ProposalBatchOut[]>(
+        `/v1/assistant/proposals${query ? `?${query}` : ""}`,
+      );
+    },
+    getAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(`/v1/assistant/proposals/${batchId}`),
+    approveAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/approve`,
+        { method: "POST" },
+      ),
+    rejectAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/reject`,
+        { method: "POST" },
+      ),
+    undoAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/undo`,
+        { method: "POST" },
+      ),
+    getAssistantInboxSummary: () =>
+      call<InboxSummaryOut>("/v1/assistant/inbox/summary"),
+    getAssistantSelection: (body) =>
+      call<SelectionPageOut>(
+        "/v1/assistant/selection",
+        jsonBody("POST", body),
+      ),
+    createAssistantTagProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/tag-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantUpdateProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/update-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantDeckProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/deck-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantMoveProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/move-proposals",
+        jsonBody("POST", body),
+      ),
+
+    listAutomationTokens: () =>
+      call<AutomationTokenOut[]>("/v1/automation-tokens"),
+    createAutomationToken: (body) =>
+      call<AutomationTokenCreatedOut>(
+        "/v1/automation-tokens",
+        jsonBody("POST", body),
+      ),
+    revokeAutomationToken: (tokenId) =>
+      call<void>(`/v1/automation-tokens/${tokenId}`, {
+        method: "DELETE",
+      }),
+
+    getRetrievalStatus: () =>
+      call<RetrievalStatusOut>("/v1/retrieval/status"),
+    searchRetrieval: (body) =>
+      call<RetrievalSearchOut>(
+        "/v1/retrieval/search",
+        jsonBody("POST", body),
+      ),
+    suggestRetrieval: (body) =>
+      call<RetrievalSuggestOut>(
+        "/v1/retrieval/suggest",
+        jsonBody("POST", body),
+      ),
+    indexRetrievalBatch: (limit = 100) =>
+      call<RetrievalIndexOut>(
+        "/v1/retrieval/index",
+        jsonBody("POST", { limit }),
+      ),
+    rebuildRetrievalIndex: () =>
+      call<RetrievalStatusOut>("/v1/retrieval/rebuild", {
+        method: "POST",
+      }),
 
     listPresets: () => call<PresetOut[]>("/v1/presets"),
     createPreset: (body) =>
@@ -718,14 +927,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/stats/graphics${params.toString() ? `?${params.toString()}` : ""}`,
       );
     },
-    getOverviewStats: (deckId) => {
+    getOverviewStats: (deckId, query) => {
       const params = new URLSearchParams();
       if (deckId) {
         params.set("deck_id", deckId);
       }
-      const query = params.toString();
+      if (query) {
+        params.set("query", query);
+      }
+      const search = params.toString();
       return call<OverviewStatsOut>(
-        `/v1/stats/overview${query ? `?${query}` : ""}`,
+        `/v1/stats/overview${search ? `?${search}` : ""}`,
       );
     },
 

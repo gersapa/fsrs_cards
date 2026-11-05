@@ -14,8 +14,8 @@ portable SQLite library file (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
-identity, library safety, and post-slice refinements are complete; schema 22; ADRs
-0001–0055; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md) is the handoff.
+identity, library safety, and post-slice refinements are complete; schema 26; ADRs
+0001–0075; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 
@@ -28,10 +28,10 @@ and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by ta
 | Process, gates, releases | [SDLC governance](docs/SDLC-GOVERNANCE.md) | — |
 | Current slice and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md) | — |
 | System context, modules, runtime, auth | [Overview](docs/architecture/overview.md) | 0001, 0005, 0006, 0021–0024 |
-| Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050 |
+| Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058 |
 | Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md) | 0005, 0006, 0012–0020, 0045 |
 | Storage, schema, migrations, backups | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024 |
-| UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md) | 0009, 0029, 0035–0044, 0051 |
+| UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
 | Note identity and future sync | [Synchronization](docs/architecture/synchronization.md) | 0053 |
 | Import/export formats and scopes | [Database](docs/architecture/database.md), [Transfer help](docs/help/transfer.md) | 0011, 0048, 0052, 0054, 0055 |
 | Tests and verification | [Testing](docs/testing.md) | — |
@@ -67,6 +67,7 @@ routing row instead.
 - One error envelope: `{"error": {"code", "message", "details"}}`; never leak SQL/ORM.
   Panels never import another panel, the registry, Dockview, or Tauri; events carry IDs; UI
   uses `var(--token)`; desktop APIs stay behind `src/platform/`.
+- The assistant never writes directly: only validated proposals approved by a human in the AI Inbox. Never expose a direct write, delete, scheduling, settings, filesystem, or approval tool (ADR 0059).
 - No commits, tags, or pushes unless asked; never rewrite existing history.
 
 Full invariants: [Domain model §Invariants](docs/architecture/domain-model.md). Scheduling
@@ -140,11 +141,11 @@ apps/api/          FastAPI backend
   src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
     shared/            dependencies, error envelope, HTTPBearer principal
     infrastructure/    database; fsrs_adapter; content/session/review/statistics/
-                       planning/import_export; identity; backup snapshots
+                       planning/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
-                       statistics, planning, import_export
-  migrations/          Alembic (0001–0022)
-  scripts/             OpenAPI export, user/token/password admin, deploy staging
+                       statistics, planning, import_export, assistant, retrieval, bridge
+  migrations/          Alembic (0001–0026)
+  scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
   src/app/           composition, auth gate/login, services

@@ -1,15 +1,19 @@
 import type { ActivityId } from "./layout/schema";
 
 export type ActivityClick =
-  | { kind: "close" }
+  | { kind: "collapse" }
   | { kind: "select"; activity: ActivityId };
 
 /**
- * Activity bar click semantics for the primary sidebar:
+ * Activity bar click semantics for the primary sidebar.
  *
- * - clicking the active icon while the sidebar is open closes it;
- * - clicking any other icon (or the active icon while the sidebar is closed)
- *   selects that activity and opens the sidebar.
+ * The icons only choose or toggle the contextual sidebar. They never open,
+ * focus, replace, or re-scope a middle pane.
+ *
+ * - clicking the active icon while the sidebar is open collapses it;
+ * - clicking any other icon selects that activity and opens the sidebar;
+ * - clicking the active icon while the sidebar is collapsed selects it again,
+ *   which reopens the same sidebar.
  */
 export function resolveActivityClick(
   active: ActivityId,
@@ -17,6 +21,6 @@ export function resolveActivityClick(
   clicked: ActivityId,
 ): ActivityClick {
   return sidebarOpen && active === clicked
-    ? { kind: "close" }
+    ? { kind: "collapse" }
     : { kind: "select", activity: clicked };
 }

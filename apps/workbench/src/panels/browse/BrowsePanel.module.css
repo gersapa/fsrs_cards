@@ -60,6 +60,73 @@
   opacity: 0.55;
 }
 
+.iconToggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.iconToggle:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.iconToggle:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.iconToggle[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.iconToggle:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.semanticBar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.indexButton {
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.indexButton:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.indexButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .textButton,
 .action,
 .danger {
@@ -436,6 +503,12 @@
   min-width: 0;
 }
 
+/* A dragged card selection is hovering a deck or tag row. */
+.cardDropTarget {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .tagToggle {
   flex: 0 0 16px;
   width: 16px;
@@ -491,6 +564,32 @@
 
 .filterButtonHighlight:hover {
   background: var(--surface-3);
+}
+
+/* A dragged card selection is hovering this flag row. */
+.filterButtonDrop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.filterButtonDisabled,
+.filterButtonActive.filterButtonDisabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.filterButtonDisabled:hover,
+.filterButtonActive.filterButtonDisabled:hover {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.filterNote {
+  padding: 0 10px 6px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 .filterLabel {
@@ -705,6 +804,8 @@
 
 .table tbody tr {
   cursor: default;
+  /* Keeps a keyboard-scrolled row clear of the sticky header. */
+  scroll-margin-block: 30px;
 }
 
 .table tbody tr:hover {
@@ -828,4 +929,91 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+.infoList {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 0;
+}
+
+.infoRow {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.infoRow:nth-child(odd) {
+  background: var(--surface-2);
+}
+
+.infoRow dt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.infoRow dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+/* Drag-history controls in the top search row. */
+.historyGroup {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  align-items: center;
+}
+
+.historyButton {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.historyButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.historyButton:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.historyButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* The inline Undo/Redo link inside a success message. */
+.messageAction {
+  margin-left: 8px;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.messageAction:hover:not(:disabled) {
+  color: var(--focus);
+}
+
+.messageAction:disabled {
+  cursor: default;
+  opacity: 0.5;
 }

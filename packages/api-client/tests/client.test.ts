@@ -857,3 +857,126 @@ describe("card retention method", () => {
     );
   });
 });
+
+describe("bulk card action methods", () => {
+  it("posts flags, deck moves, and tag additions", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ cards: 2, notes: 2 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.setCardFlags({ card_ids: ["card-1", "card-2"], flag: 4 });
+    await client.moveNotesToDeck({ note_ids: ["note-1"], deck_id: "deck-1" });
+    await client.addTagsToNotes({ note_ids: ["note-1"], tags: ["basic"] });
+    await client.restoreCardFlags({
+      items: [{ card_id: "card-1", flag: 0 }],
+    });
+    await client.restoreNotesDeck({
+      items: [{ note_id: "note-1", deck_id: "deck-0" }],
+    });
+    await client.removeTagsFromNotes({
+      items: [{ note_id: "note-1", tags: ["basic"] }],
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/v1/cards/bulk/flag",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_ids: ["card-1", "card-2"], flag: 4 }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8000/v1/notes/bulk/deck",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note_ids: ["note-1"], deck_id: "deck-1" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "http://127.0.0.1:8000/v1/notes/bulk/tags",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note_ids: ["note-1"], tags: ["basic"] }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      4,
+      "http://127.0.0.1:8000/v1/cards/bulk/flag/restore",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ items: [{ card_id: "card-1", flag: 0 }] }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      5,
+      "http://127.0.0.1:8000/v1/notes/bulk/deck/restore",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ note_id: "note-1", deck_id: "deck-0" }],
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      6,
+      "http://127.0.0.1:8000/v1/notes/bulk/tags/remove",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ note_id: "note-1", tags: ["basic"] }],
+        }),
+      }),
+    );
+  });
+
+  it("asks for tag and deck suggestions from a draft", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          tags: [{ name: "biology", score: 0.8, support: 2 }],
+          decks: [
+            {
+              deck_id: "00000000-0000-4000-8000-000000000001",
+              score: 0.7,
+              support: 2,
+            },
+          ],
+          indexed: 10,
+          total: 12,
+          coverage: 0.833,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    const result = await client.suggestRetrieval({
+      note_type: "basic",
+      fields: { front: "Mitosis", back: "" },
+      limit: 12,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/retrieval/suggest",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          note_type: "basic",
+          fields: { front: "Mitosis", back: "" },
+          limit: 12,
+        }),
+      }),
+    );
+    expect(result.tags[0].name).toBe("biology");
+  });
+});

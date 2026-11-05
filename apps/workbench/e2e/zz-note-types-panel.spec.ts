@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+import { openActivityPanel } from "./support/activity";
+
 test("the note types activity edits fields, templates, and options", async ({ page }) => {
   const suffix = Date.now();
   await page.goto("/");
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Note types" })
-    .click();
+  await openActivityPanel(page, "Note types", "Note Types");
   const panel = page.getByTestId("note-types-panel");
   await expect(panel).toBeVisible();
 

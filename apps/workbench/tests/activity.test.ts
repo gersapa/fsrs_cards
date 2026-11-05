@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { resolveActivityClick } from "../src/shell/activity";
 
 describe("resolveActivityClick", () => {
-  it("opens the clicked area when the sidebar is closed", () => {
+  it("selects the clicked area when the sidebar is closed", () => {
     expect(resolveActivityClick("home", false, "browse")).toEqual({
       kind: "select",
       activity: "browse",
@@ -25,16 +25,16 @@ describe("resolveActivityClick", () => {
     });
   });
 
-  it("closes the sidebar when the active icon is clicked while open", () => {
+  it("collapses the sidebar when the active icon is clicked while open", () => {
     expect(resolveActivityClick("browse", true, "browse")).toEqual({
-      kind: "close",
+      kind: "collapse",
     });
     expect(resolveActivityClick("planner", true, "planner")).toEqual({
-      kind: "close",
+      kind: "collapse",
     });
   });
 
-  it("reopens the same area after the sidebar was closed", () => {
+  it("reopens the same area after the sidebar was collapsed", () => {
     expect(resolveActivityClick("planner", false, "planner")).toEqual({
       kind: "select",
       activity: "planner",

@@ -21,6 +21,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/deck-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Deck Proposal */
+        post: operations["create_deck_proposal_v1_assistant_deck_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/inbox/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox Summary */
+        get: operations["inbox_summary_v1_assistant_inbox_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/move-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Move Proposal */
+        post: operations["create_move_proposal_v1_assistant_move_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_v1_assistant_proposals_get"];
+        put?: never;
+        /** Create Proposal */
+        post: operations["create_proposal_v1_assistant_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_v1_assistant_proposals__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{batch_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Proposal */
+        post: operations["approve_proposal_v1_assistant_proposals__batch_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{batch_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Proposal */
+        post: operations["reject_proposal_v1_assistant_proposals__batch_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/proposals/{batch_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Proposal */
+        post: operations["undo_proposal_v1_assistant_proposals__batch_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Selection */
+        post: operations["get_selection_v1_assistant_selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/tag-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tag Proposal */
+        post: operations["create_tag_proposal_v1_assistant_tag_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/update-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Update Proposal */
+        post: operations["create_update_proposal_v1_assistant_update_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/config": {
         parameters: {
             query?: never;
@@ -106,6 +294,296 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/automation-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tokens */
+        get: operations["list_tokens_v1_automation_tokens_get"];
+        put?: never;
+        /** Create Token */
+        post: operations["create_token_v1_automation_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/automation-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Token */
+        delete: operations["revoke_token_v1_automation_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/deck-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Deck Proposal */
+        post: operations["create_deck_proposal_v1_bridge_deck_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/decks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Decks */
+        get: operations["list_decks_v1_bridge_decks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/find-related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find Related */
+        post: operations["find_related_v1_bridge_find_related_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/get-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Note */
+        post: operations["get_note_v1_bridge_get_note_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/inbox-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox Summary */
+        get: operations["inbox_summary_v1_bridge_inbox_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/move-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Move Proposal */
+        post: operations["create_move_proposal_v1_bridge_move_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/note-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Note Type */
+        post: operations["get_note_type_v1_bridge_note_type_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/note-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Note Types */
+        get: operations["list_note_types_v1_bridge_note_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Presets */
+        get: operations["list_presets_v1_bridge_presets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Proposal */
+        post: operations["create_proposal_v1_bridge_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/search-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Cards */
+        post: operations["search_cards_v1_bridge_search_cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Selection */
+        post: operations["get_selection_v1_bridge_selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/tag-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tag Proposal */
+        post: operations["create_tag_proposal_v1_bridge_tag_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tags */
+        get: operations["list_tags_v1_bridge_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/bridge/update-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Update Proposal */
+        post: operations["create_update_proposal_v1_bridge_update_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/browser/cards": {
         parameters: {
             query?: never;
@@ -152,6 +630,40 @@ export interface paths {
         post?: never;
         /** Delete Card Definition */
         delete: operations["delete_card_definition_v1_card_definitions__card_definition_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/bulk/flag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Cards Flag */
+        post: operations["set_cards_flag_v1_cards_bulk_flag_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/bulk/flag/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Cards Flag */
+        post: operations["restore_cards_flag_v1_cards_bulk_flag_restore_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -700,6 +1212,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes/bulk/deck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Notes To Deck */
+        post: operations["move_notes_to_deck_v1_notes_bulk_deck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/bulk/deck/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Notes Deck */
+        post: operations["restore_notes_deck_v1_notes_bulk_deck_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/bulk/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Tags To Notes */
+        post: operations["add_tags_to_notes_v1_notes_bulk_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/bulk/tags/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Tags From Notes */
+        post: operations["remove_tags_from_notes_v1_notes_bulk_tags_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notes/{note_id}": {
         parameters: {
             query?: never;
@@ -1059,6 +1639,91 @@ export interface paths {
         /** Save Priority Labels */
         put: operations["save_priority_labels_v1_priority_labels_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieval Index */
+        post: operations["retrieval_index_v1_retrieval_index_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieval Rebuild */
+        post: operations["retrieval_rebuild_v1_retrieval_rebuild_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieval Search */
+        post: operations["retrieval_search_v1_retrieval_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieval Status */
+        get: operations["retrieval_status_v1_retrieval_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/retrieval/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieval Suggest */
+        post: operations["retrieval_suggest_v1_retrieval_suggest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1469,6 +2134,76 @@ export interface components {
             token_type: "bearer";
             user: components["schemas"]["UserOut"];
         };
+        /** AutomationTokenCreateSchema */
+        AutomationTokenCreateSchema: {
+            /**
+             * Expires In Hours
+             * @default 24
+             */
+            expires_in_hours: number;
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes?: ("read" | "propose")[];
+        };
+        /** AutomationTokenCreatedOut */
+        AutomationTokenCreatedOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
+            /** Token */
+            token: string;
+            /**
+             * Token Id
+             * Format: uuid
+             */
+            token_id: string;
+            /** Token Prefix */
+            token_prefix: string;
+        };
+        /** AutomationTokenOut */
+        AutomationTokenOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
+            /**
+             * Token Id
+             * Format: uuid
+             */
+            token_id: string;
+            /** Token Prefix */
+            token_prefix: string;
+        };
         /** BackupListOut */
         BackupListOut: {
             /** Backup Dir */
@@ -1498,6 +2233,261 @@ export interface components {
             schema_version: number | null;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** BridgeCardOut */
+        BridgeCardOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Deck Path */
+            deck_path: string;
+            /** Field Names */
+            field_names: string[];
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type */
+            note_type: string;
+            /** Sort Field */
+            sort_field: string;
+            /** Tags */
+            tags: string[];
+            /** Template Name */
+            template_name: string;
+        };
+        /** BridgeCardRefOut */
+        BridgeCardRefOut: {
+            /**
+             * Card Definition Id
+             * Format: uuid
+             */
+            card_definition_id: string;
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Template */
+            template: string;
+        };
+        /** BridgeDeckOut */
+        BridgeDeckOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Position */
+            position: number;
+        };
+        /** BridgeDeckProposalSchema */
+        BridgeDeckProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /** Decks */
+            decks: components["schemas"]["BridgeNewDeckSchema"][];
+            /** Title */
+            title?: string | null;
+        };
+        /** BridgeFieldOut */
+        BridgeFieldOut: {
+            /** Exclude From Search */
+            exclude_from_search: boolean;
+            /** Field Type */
+            field_type: string;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Required */
+            required: boolean;
+        };
+        /** BridgeFindRelatedOut */
+        BridgeFindRelatedOut: {
+            /** Coverage */
+            coverage: number;
+            /** Indexed */
+            indexed: number;
+            /** Items */
+            items: components["schemas"]["RetrievalHitOut"][];
+            /** Total */
+            total: number;
+        };
+        /** BridgeFindRelatedSchema */
+        BridgeFindRelatedSchema: {
+            /**
+             * Filter
+             * @default
+             */
+            filter: string;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+            /** Note Id */
+            note_id?: string | null;
+            /** Query */
+            query?: string | null;
+        };
+        /** BridgeMoveProposalSchema */
+        BridgeMoveProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Note Ids */
+            note_ids?: string[] | null;
+            /** Query */
+            query?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** BridgeNewDeckSchema */
+        BridgeNewDeckSchema: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Key */
+            parent_key?: string | null;
+            /** Preset Id */
+            preset_id?: string | null;
+        };
+        /** BridgeNoteOut */
+        BridgeNoteOut: {
+            /** Cards */
+            cards: components["schemas"]["BridgeCardRefOut"][];
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type */
+            note_type: string;
+            /** Revision */
+            revision: number;
+            /** Tags */
+            tags: string[];
+        };
+        /** BridgeNoteSchema */
+        BridgeNoteSchema: {
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+        };
+        /** BridgeNoteTypeOut */
+        BridgeNoteTypeOut: {
+            /** Allows Multiple Correct */
+            allows_multiple_correct: boolean;
+            /** Fields */
+            fields: components["schemas"]["BridgeFieldOut"][];
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Note Type Id
+             * Format: uuid
+             */
+            note_type_id: string;
+            /** Templates */
+            templates: components["schemas"]["BridgeTemplateOut"][];
+        };
+        /** BridgeNoteTypeSchema */
+        BridgeNoteTypeSchema: {
+            /** Note Type */
+            note_type: string;
+        };
+        /** BridgePresetOut */
+        BridgePresetOut: {
+            /** Name */
+            name: string;
+            /**
+             * Preset Id
+             * Format: uuid
+             */
+            preset_id: string;
+        };
+        /** BridgeSearchOut */
+        BridgeSearchOut: {
+            /** Items */
+            items: components["schemas"]["BridgeCardOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** BridgeSearchSchema */
+        BridgeSearchSchema: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /** Query */
+            query: string;
+        };
+        /** BridgeTagOut */
+        BridgeTagOut: {
+            /** Name */
+            name: string;
+            /** Note Count */
+            note_count: number;
+        };
+        /** BridgeTemplateOut */
+        BridgeTemplateOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Render */
+            render: {
+                [key: string]: unknown;
+            };
         };
         /** BrowserCountsOut */
         BrowserCountsOut: {
@@ -1657,6 +2647,18 @@ export interface components {
             /** Window Days */
             window_days: number;
         };
+        /** CardBulkFlagOut */
+        CardBulkFlagOut: {
+            /** Cards */
+            cards: number;
+            /** Changes */
+            changes: components["schemas"]["CardFlagChangeOut"][];
+        };
+        /** CardBulkUpdateOut */
+        CardBulkUpdateOut: {
+            /** Cards */
+            cards: number;
+        };
         /** CardBurialOut */
         CardBurialOut: {
             /** Buried */
@@ -1702,6 +2704,23 @@ export interface components {
             /** Days */
             days?: number | null;
         };
+        /** CardFlagBulkUpdateSchema */
+        CardFlagBulkUpdateSchema: {
+            /** Card Ids */
+            card_ids: string[];
+            /** Flag */
+            flag: number;
+        };
+        /** CardFlagChangeOut */
+        CardFlagChangeOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Previous Flag */
+            previous_flag: number;
+        };
         /** CardFlagOut */
         CardFlagOut: {
             /**
@@ -1711,6 +2730,21 @@ export interface components {
             card_id: string;
             /** Flag */
             flag: number;
+        };
+        /** CardFlagRestoreItemSchema */
+        CardFlagRestoreItemSchema: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Flag */
+            flag: number;
+        };
+        /** CardFlagRestoreSchema */
+        CardFlagRestoreSchema: {
+            /** Items */
+            items: components["schemas"]["CardFlagRestoreItemSchema"][];
         };
         /** CardFlagUpdateSchema */
         CardFlagUpdateSchema: {
@@ -1843,6 +2877,57 @@ export interface components {
              */
             reason: "manual" | "pre-restore";
         };
+        /** CreateDeckProposalSchema */
+        CreateDeckProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /** Decks */
+            decks: components["schemas"]["NewDeckSchema"][];
+            /** Title */
+            title?: string | null;
+        };
+        /** CreateMoveProposalSchema */
+        CreateMoveProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Note Ids */
+            note_ids?: string[] | null;
+            /** Query */
+            query?: string | null;
+            selection?: components["schemas"]["SelectionScopeSchema"] | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** CreateNoteProposalSchema */
+        CreateNoteProposalSchema: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /** Label */
+            label?: string | null;
+            /** Note Type */
+            note_type: string;
+            /**
+             * Priority
+             * @default 3
+             */
+            priority: number;
+            /** Retention Override */
+            retention_override?: number | null;
+            /** Tags */
+            tags?: string[];
+        };
         /** CreatePlanSchema */
         CreatePlanSchema: {
             /**
@@ -1892,6 +2977,61 @@ export interface components {
              * @default 60
              */
             time_per_day_minutes: number | null;
+        };
+        /** CreateProposalBatchSchema */
+        CreateProposalBatchSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /** Context Hash */
+            context_hash?: string | null;
+            /** Items */
+            items: components["schemas"]["CreateNoteProposalSchema"][];
+            /**
+             * Kind
+             * @default create_notes
+             * @constant
+             */
+            kind: "create_notes";
+            /**
+             * Provenance Tag
+             * @default true
+             */
+            provenance_tag: boolean;
+            /** Source Model */
+            source_model?: string | null;
+            /** Source Provider */
+            source_provider?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /** CreateTagProposalSchema */
+        CreateTagProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "add" | "remove" | "replace";
+            /** Note Ids */
+            note_ids?: string[] | null;
+            /** Query */
+            query?: string | null;
+            selection?: components["schemas"]["SelectionScopeSchema"] | null;
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title?: string | null;
+        };
+        /** CreateUpdateProposalSchema */
+        CreateUpdateProposalSchema: {
+            /** Client Request Id */
+            client_request_id: string;
+            /** Items */
+            items: components["schemas"]["FieldRewriteSchema"][];
+            selection?: components["schemas"]["SelectionScopeSchema"] | null;
+            /** Title */
+            title?: string | null;
         };
         /** CsvImportSchema */
         CsvImportSchema: {
@@ -2136,6 +3276,20 @@ export interface components {
         ExportJsonRequest: {
             /** Scope */
             scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["SearchScope"] | components["schemas"]["NotesScope"];
+        };
+        /** FieldRewriteSchema */
+        FieldRewriteSchema: {
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Reason */
+            reason?: string | null;
         };
         /** ForecastDayOut */
         ForecastDayOut: {
@@ -2412,6 +3566,32 @@ export interface components {
             /** Warnings */
             warnings?: components["schemas"]["ImportIssueOut"][];
         };
+        /** InboxDeckOut */
+        InboxDeckOut: {
+            /** Batch Ids */
+            batch_ids: string[];
+            /** Deck Id */
+            deck_id: string | null;
+            /** Deck Name */
+            deck_name: string;
+            /** Deck Path */
+            deck_path: string;
+            /** Pending Items */
+            pending_items: number;
+        };
+        /** InboxSummaryOut */
+        InboxSummaryOut: {
+            /** By Deck */
+            by_deck: components["schemas"]["InboxDeckOut"][];
+            /** By Kind */
+            by_kind: {
+                [key: string]: number;
+            };
+            /** Pending Batches */
+            pending_batches: number;
+            /** Pending Items */
+            pending_items: number;
+        };
         /** InspectColumnOut */
         InspectColumnOut: {
             /** Index */
@@ -2546,6 +3726,38 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** NewDeckSchema */
+        NewDeckSchema: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Parent Key */
+            parent_key?: string | null;
+            /** Preset Id */
+            preset_id?: string | null;
+        };
+        /** NoteBulkDeckOut */
+        NoteBulkDeckOut: {
+            /** Changes */
+            changes: components["schemas"]["NoteDeckChangeOut"][];
+            /** Notes */
+            notes: number;
+        };
+        /** NoteBulkTagsOut */
+        NoteBulkTagsOut: {
+            /** Changes */
+            changes: components["schemas"]["NoteTagsChangeOut"][];
+            /** Notes */
+            notes: number;
+        };
+        /** NoteBulkUpdateOut */
+        NoteBulkUpdateOut: {
+            /** Notes */
+            notes: number;
+        };
         /** NoteCreateSchema */
         NoteCreateSchema: {
             /**
@@ -2570,6 +3782,47 @@ export interface components {
             retention_override?: number | null;
             /** Tags */
             tags?: string[];
+        };
+        /** NoteDeckBulkUpdateSchema */
+        NoteDeckBulkUpdateSchema: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Note Ids */
+            note_ids: string[];
+        };
+        /** NoteDeckChangeOut */
+        NoteDeckChangeOut: {
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /**
+             * Previous Deck Id
+             * Format: uuid
+             */
+            previous_deck_id: string;
+        };
+        /** NoteDeckRestoreItemSchema */
+        NoteDeckRestoreItemSchema: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+        };
+        /** NoteDeckRestoreSchema */
+        NoteDeckRestoreSchema: {
+            /** Items */
+            items: components["schemas"]["NoteDeckRestoreItemSchema"][];
         };
         /** NoteMarkedUpdateSchema */
         NoteMarkedUpdateSchema: {
@@ -2642,6 +3895,23 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** NoteTagsBulkUpdateSchema */
+        NoteTagsBulkUpdateSchema: {
+            /** Note Ids */
+            note_ids: string[];
+            /** Tags */
+            tags: string[];
+        };
+        /** NoteTagsChangeOut */
+        NoteTagsChangeOut: {
+            /** Added */
+            added: string[];
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+        };
         /** NoteTagsOut */
         NoteTagsOut: {
             /**
@@ -2651,6 +3921,21 @@ export interface components {
             note_id: string;
             /** Tags */
             tags: string[];
+        };
+        /** NoteTagsRemoveItemSchema */
+        NoteTagsRemoveItemSchema: {
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Tags */
+            tags: string[];
+        };
+        /** NoteTagsRemoveSchema */
+        NoteTagsRemoveSchema: {
+            /** Items */
+            items: components["schemas"]["NoteTagsRemoveItemSchema"][];
         };
         /** NoteTypeCreateSchema */
         NoteTypeCreateSchema: {
@@ -2959,7 +4244,7 @@ export interface components {
         };
         /**
          * OverviewStatsOut
-         * @description The collection or deck overview shown by the Overview panel widgets.
+         * @description The collection, deck, or query overview shown by the Overview panel.
          */
         OverviewStatsOut: {
             /** Cards Per Minute */
@@ -2981,6 +4266,11 @@ export interface components {
             minutes_remaining: number;
             /** Past Week Time Ms */
             past_week_time_ms: number;
+            /**
+             * Query
+             * @default
+             */
+            query: string;
             /** Seconds Per Card */
             seconds_per_card: number;
             /** Studied Cards */
@@ -3587,6 +4877,81 @@ export interface components {
             /** Labels */
             labels: components["schemas"]["PriorityLabelSchema"][];
         };
+        /** ProposalBatchOut */
+        ProposalBatchOut: {
+            /** Applied At */
+            applied_at: string | null;
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Items */
+            items: components["schemas"]["ProposalItemOut"][];
+            /** Kind */
+            kind: string;
+            /** Source Model */
+            source_model: string | null;
+            /** Source Provider */
+            source_provider: string | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+        };
+        /** ProposalItemOut */
+        ProposalItemOut: {
+            /** Before */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Status */
+            status: string;
+            /** Target Deck Id */
+            target_deck_id: string | null;
+            /** Target Note Id */
+            target_note_id: string | null;
+            /** Target Note Type Id */
+            target_note_type_id: string | null;
+            /** Validation */
+            validation: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** RegisterSchema */
         RegisterSchema: {
             /** Display Name */
@@ -3630,6 +4995,143 @@ export interface components {
             median: number;
             /** Notes */
             notes: number;
+        };
+        /** RetrievalHitOut */
+        RetrievalHitOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type */
+            note_type: string;
+            /** Score */
+            score: number;
+            /** Tags */
+            tags: string[];
+        };
+        /** RetrievalIndexOut */
+        RetrievalIndexOut: {
+            /** Indexed */
+            indexed: number;
+            /** Model Id */
+            model_id: string;
+            /** Processed */
+            processed: number;
+            /** Remaining */
+            remaining: number;
+            /** Total */
+            total: number;
+        };
+        /** RetrievalIndexSchema */
+        RetrievalIndexSchema: {
+            /**
+             * Limit
+             * @default 100
+             */
+            limit: number;
+        };
+        /** RetrievalSearchOut */
+        RetrievalSearchOut: {
+            /** Coverage */
+            coverage: number;
+            /** Indexed */
+            indexed: number;
+            /** Items */
+            items: components["schemas"]["RetrievalHitOut"][];
+            /** Total */
+            total: number;
+        };
+        /** RetrievalSearchSchema */
+        RetrievalSearchSchema: {
+            /**
+             * Filter
+             * @default
+             */
+            filter: string;
+            /**
+             * Limit
+             * @default 10
+             */
+            limit: number;
+            /** Note Id */
+            note_id?: string | null;
+            /** Query */
+            query?: string | null;
+        };
+        /** RetrievalStatusOut */
+        RetrievalStatusOut: {
+            /** Available */
+            available: boolean;
+            /** Coverage */
+            coverage: number;
+            /** Dimension */
+            dimension: number | null;
+            /** Indexed */
+            indexed: number;
+            /** Model Id */
+            model_id: string | null;
+            /** Stale */
+            stale: number;
+            /** Total */
+            total: number;
+        };
+        /** RetrievalSuggestOut */
+        RetrievalSuggestOut: {
+            /** Coverage */
+            coverage: number;
+            /** Decks */
+            decks: components["schemas"]["RetrievalSuggestedDeckOut"][];
+            /** Indexed */
+            indexed: number;
+            /** Tags */
+            tags: components["schemas"]["RetrievalSuggestedTagOut"][];
+            /** Total */
+            total: number;
+        };
+        /** RetrievalSuggestSchema */
+        RetrievalSuggestSchema: {
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
+            /**
+             * Limit
+             * @default 12
+             */
+            limit: number;
+            /** Note Type */
+            note_type: string;
+        };
+        /** RetrievalSuggestedDeckOut */
+        RetrievalSuggestedDeckOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Score */
+            score: number;
+            /** Support */
+            support: number;
+        };
+        /** RetrievalSuggestedTagOut */
+        RetrievalSuggestedTagOut: {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
+            /** Support */
+            support: number;
         };
         /** ReviewCardOut */
         ReviewCardOut: {
@@ -3812,6 +5314,8 @@ export interface components {
              * @default true
              */
             include_subdecks: boolean;
+            /** Query */
+            query?: string | null;
             /** Tag */
             tag?: string | null;
         };
@@ -3822,6 +5326,62 @@ export interface components {
              * @enum {string}
              */
             kind: "search";
+            /**
+             * Query
+             * @default
+             */
+            query: string;
+        };
+        /** SelectionNoteOut */
+        SelectionNoteOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type */
+            note_type: string;
+            /** Preview */
+            preview: string;
+            /** Tags */
+            tags: string[];
+        };
+        /** SelectionPageOut */
+        SelectionPageOut: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["SelectionNoteOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** SelectionRequestSchema */
+        SelectionRequestSchema: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            scope: components["schemas"]["SelectionScopeSchema"];
+        };
+        /** SelectionScopeSchema */
+        SelectionScopeSchema: {
+            /** Note Ids */
+            note_ids?: string[];
             /**
              * Query
              * @default
@@ -4361,6 +5921,381 @@ export interface operations {
             };
         };
     };
+    create_deck_proposal_v1_assistant_deck_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeckProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_summary_v1_assistant_inbox_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSummaryOut"];
+                };
+            };
+        };
+    };
+    create_move_proposal_v1_assistant_move_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMoveProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_v1_assistant_proposals_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "needs_fix" | "applied" | "rejected" | "undone" | "failed") | null;
+                deck_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_proposal_v1_assistant_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProposalBatchSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_v1_assistant_proposals__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_proposal_v1_assistant_proposals__batch_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_proposal_v1_assistant_proposals__batch_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_proposal_v1_assistant_proposals__batch_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_selection_v1_assistant_selection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionRequestSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tag_proposal_v1_assistant_tag_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_update_proposal_v1_assistant_update_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUpdateProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     auth_config_v1_auth_config_get: {
         parameters: {
             query?: never;
@@ -4485,6 +6420,518 @@ export interface operations {
             };
         };
     };
+    list_tokens_v1_automation_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationTokenOut"][];
+                };
+            };
+        };
+    };
+    create_token_v1_automation_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationTokenCreateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationTokenCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_token_v1_automation_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_deck_proposal_v1_bridge_deck_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeDeckProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_decks_v1_bridge_decks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeDeckOut"][];
+                };
+            };
+        };
+    };
+    find_related_v1_bridge_find_related_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeFindRelatedSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeFindRelatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_v1_bridge_get_note_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeNoteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeNoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_summary_v1_bridge_inbox_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSummaryOut"];
+                };
+            };
+        };
+    };
+    create_move_proposal_v1_bridge_move_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeMoveProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_type_v1_bridge_note_type_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeNoteTypeSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeNoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_note_types_v1_bridge_note_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeNoteTypeOut"][];
+                };
+            };
+        };
+    };
+    list_presets_v1_bridge_presets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgePresetOut"][];
+                };
+            };
+        };
+    };
+    create_proposal_v1_bridge_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProposalBatchSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_cards_v1_bridge_search_cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BridgeSearchSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_selection_v1_bridge_selection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionRequestSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tag_proposal_v1_bridge_tag_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTagProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tags_v1_bridge_tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BridgeTagOut"][];
+                };
+            };
+        };
+    };
+    create_update_proposal_v1_bridge_update_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUpdateProposalSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     browse_cards_v1_browser_cards_get: {
         parameters: {
             query?: {
@@ -4493,6 +6940,7 @@ export interface operations {
                 direction?: "asc" | "desc";
                 limit?: number;
                 offset?: number;
+                note_ids?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -4557,6 +7005,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_cards_flag_v1_cards_bulk_flag_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardFlagBulkUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBulkFlagOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_cards_flag_v1_cards_bulk_flag_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardFlagRestoreSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBulkUpdateOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6020,6 +8534,138 @@ export interface operations {
             };
         };
     };
+    move_notes_to_deck_v1_notes_bulk_deck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteDeckBulkUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteBulkDeckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_notes_deck_v1_notes_bulk_deck_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteDeckRestoreSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteBulkUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_tags_to_notes_v1_notes_bulk_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTagsBulkUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteBulkTagsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_tags_from_notes_v1_notes_bulk_tags_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTagsRemoveSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteBulkUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_note_v1_notes__note_id__get: {
         parameters: {
             query?: never;
@@ -6866,6 +9512,145 @@ export interface operations {
             };
         };
     };
+    retrieval_index_v1_retrieval_index_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalIndexSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalIndexOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retrieval_rebuild_v1_retrieval_rebuild_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalStatusOut"];
+                };
+            };
+        };
+    };
+    retrieval_search_v1_retrieval_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalSearchSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalSearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retrieval_status_v1_retrieval_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalStatusOut"];
+                };
+            };
+        };
+    };
+    retrieval_suggest_v1_retrieval_suggest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrievalSuggestSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalSuggestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     review_queue_v1_review_queue_get: {
         parameters: {
             query?: {
@@ -7339,6 +10124,7 @@ export interface operations {
         parameters: {
             query?: {
                 deck_id?: string | null;
+                query?: string;
             };
             header?: never;
             path?: never;

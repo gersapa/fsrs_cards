@@ -363,6 +363,86 @@ class CardFlagUpdateSchema(BaseModel):
     flag: int = Field(ge=0, le=7)
 
 
+class CardFlagBulkUpdateSchema(BaseModel):
+    card_ids: list[UUID] = Field(min_length=1, max_length=500)
+    flag: int = Field(ge=0, le=7)
+
+
+class CardFlagRestoreItemSchema(BaseModel):
+    card_id: UUID
+    flag: int = Field(ge=0, le=7)
+
+
+class CardFlagRestoreSchema(BaseModel):
+    items: list[CardFlagRestoreItemSchema] = Field(min_length=1, max_length=500)
+
+
+class NoteDeckBulkUpdateSchema(BaseModel):
+    note_ids: list[UUID] = Field(min_length=1, max_length=500)
+    deck_id: UUID
+
+
+class NoteDeckRestoreItemSchema(BaseModel):
+    note_id: UUID
+    deck_id: UUID
+
+
+class NoteDeckRestoreSchema(BaseModel):
+    items: list[NoteDeckRestoreItemSchema] = Field(min_length=1, max_length=500)
+
+
+class NoteTagsBulkUpdateSchema(BaseModel):
+    note_ids: list[UUID] = Field(min_length=1, max_length=500)
+    tags: list[str] = Field(min_length=1, max_length=32)
+
+
+class NoteTagsRemoveItemSchema(BaseModel):
+    note_id: UUID
+    tags: list[str] = Field(min_length=1, max_length=32)
+
+
+class NoteTagsRemoveSchema(BaseModel):
+    items: list[NoteTagsRemoveItemSchema] = Field(min_length=1, max_length=500)
+
+
+class CardFlagChangeOut(BaseModel):
+    card_id: UUID
+    previous_flag: int
+
+
+class CardBulkFlagOut(BaseModel):
+    cards: int
+    changes: list[CardFlagChangeOut]
+
+
+class NoteDeckChangeOut(BaseModel):
+    note_id: UUID
+    previous_deck_id: UUID
+
+
+class NoteBulkDeckOut(BaseModel):
+    notes: int
+    changes: list[NoteDeckChangeOut]
+
+
+class NoteTagsChangeOut(BaseModel):
+    note_id: UUID
+    added: list[str]
+
+
+class NoteBulkTagsOut(BaseModel):
+    notes: int
+    changes: list[NoteTagsChangeOut]
+
+
+class CardBulkUpdateOut(BaseModel):
+    cards: int
+
+
+class NoteBulkUpdateOut(BaseModel):
+    notes: int
+
+
 class CardBurialOut(BaseModel):
     card_id: UUID
     buried: bool

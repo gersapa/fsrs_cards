@@ -1,7 +1,8 @@
 # Graphics Statistics
 
-The Graphics Statistics window shows the same review history as Anki's graphs. Open
-it from the **Graphics statistics** icon in the fixed activity bar.
+The Graphics Statistics window shows the same review history as Anki's graphs. Select
+**Graphics statistics** on the fixed activity bar, then choose **Open Graphics Statistics
+panel** in the sidebar.
 
 The original **Statistics** panel is separate and unchanged. Continue to use it for its
 retention tiles, forecast tables, interval distribution, and session-kind breakdown; both

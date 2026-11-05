@@ -1,0 +1,269 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+async function openFastAdd(page: Page) {
+  await page.goto("/");
+  await page.getByTestId("add-note-shortcut").click();
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("the fast-add shortcut opens the dialog", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+  await page.keyboard.press("Control+Alt+N");
+  await expect(page.getByRole("dialog", { name: "Add note" })).toBeVisible();
+});
+
+test("Fast Add saves from the keyboard and stays open for the next note", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const answer = dialog.getByRole("textbox", { name: "Back" });
+  const token = `Fast add ${Date.now()}`;
+
+  await expect(question).toBeFocused();
+  await question.fill(token);
+  await page.keyboard.press("Tab");
+  await expect(answer).toBeFocused();
+  await answer.fill("Keyboard answer");
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByLabel("Deck")).toBeFocused();
+  await page.keyboard.press("Tab");
+  const tags = dialog.getByLabel("Tags");
+  await expect(tags).toBeFocused();
+  await tags.type("fasttag");
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(question).toHaveValue("");
+  await expect(answer).toHaveValue("");
+  await expect(question).toBeFocused();
+  await expect(dialog.getByText(/Saved to/)).toBeVisible();
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  expect(response.ok()).toBeTruthy();
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string>; tags: string[] }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.front).toBe(token);
+  expect(body.items[0]!.fields.back).toBe("Keyboard answer");
+  expect(body.items[0]!.tags).toEqual(["fasttag"]);
+});
+
+test("Fast Add saves a question without an answer", async ({ page, request }) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const token = `Question only ${Date.now()}`;
+
+  await question.fill(token);
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.back).toBe("");
+});
+
+test("Ctrl+Shift+Enter saves and closes", async ({ page, request }) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const token = `Save and close ${Date.now()}`;
+  await question.fill(token);
+
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect(dialog).toHaveCount(0);
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  expect((await response.json()) as { total: number }).toMatchObject({
+    total: 1,
+  });
+});
+
+test("Escape closes Fast Add, restores focus, and keeps the draft", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const add = page.getByTestId("add-note-shortcut");
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Add note" });
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const draft = `Draft kept ${Date.now()}`;
+
+  await question.fill(draft);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  await add.click();
+  await expect(question).toHaveValue(draft);
+});
+
+test("Fast Add grows with the text and rejects an empty question", async ({
+  page,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const oneLine = await question.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+
+  await question.fill("Line one\nLine two\nLine three");
+  const threeLines = await question.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  expect(threeLines).toBeGreaterThan(oneLine + 20);
+
+  await question.fill("");
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Front is required.");
+  await expect(question).toBeFocused();
+  await expect(dialog).toBeVisible();
+});
+
+test("Fast Add saves once when Ctrl+Enter is pressed twice", async ({
+  page,
+  request,
+}) => {
+  await page.route("**/api/v1/notes", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await route.continue();
+  });
+
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const token = `Double submit ${Date.now()}`;
+  await question.fill(token);
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as { total: number };
+  expect(body.total).toBe(1);
+});
+
+test("Fast Add includes suggested tags while the Tags field is untouched", async ({
+  page,
+  request,
+}) => {
+  const token = `semantic ${Date.now()}`;
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  for (let index = 0; index < 6; index += 1) {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: decks[0]!.deck_id,
+        fields: {
+          front: `${token} shared phrase ${index}`,
+          back: "shared answer phrase",
+        },
+        tags: ["fastsuggest"],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const indexed = await request.post(`${API}/v1/retrieval/index`, {
+      data: { limit: 200 },
+    });
+    const body = (await indexed.json()) as { remaining: number };
+    if (body.remaining === 0) {
+      break;
+    }
+  }
+
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await question.fill(`${token} shared phrase`);
+  await expect(dialog.getByText("Suggested tags (included)")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(
+    dialog.getByRole("button", { name: /suggested tag fastsuggest/i }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    items: Array<{ tags: string[] }>;
+  };
+  expect(body.items[0]!.tags).toContain("fastsuggest");
+});
+
+test("typing tags turns suggestions into opt-in chips", async ({ page, request }) => {
+  const token = `semantic typed ${Date.now()}`;
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  for (let index = 0; index < 6; index += 1) {
+    await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: decks[0]!.deck_id,
+        fields: {
+          front: `${token} shared phrase ${index}`,
+          back: "shared answer phrase",
+        },
+        tags: ["fastsuggest"],
+      },
+    });
+  }
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const indexed = await request.post(`${API}/v1/retrieval/index`, {
+      data: { limit: 200 },
+    });
+    const body = (await indexed.json()) as { remaining: number };
+    if (body.remaining === 0) {
+      break;
+    }
+  }
+
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const tags = dialog.getByLabel("Tags");
+  await question.fill(`${token} shared phrase`);
+  await tags.fill("mytag");
+  await expect(dialog.getByText("Suggested tags (click to add)")).toBeVisible({
+    timeout: 20_000,
+  });
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    items: Array<{ tags: string[] }>;
+  };
+  expect(body.items[0]!.tags).toEqual(["mytag"]);
+});

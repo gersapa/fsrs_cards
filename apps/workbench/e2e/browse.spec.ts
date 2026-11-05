@@ -1,6 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+import {
+  openActivityPanel,
+  openPanelFromSidebar,
+} from "./support/activity";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+/** No-op drops keep the selection, so the button may read Select none. */
+async function ensureAllSelected(browse: Locator) {
+  const button = browse.getByRole("button", {
+    name: /^Select (all|none)$/,
+  });
+  if ((await button.innerText()).trim() === "Select all") {
+    await button.click();
+  }
+}
 
 test("the browse panel lists, searches, and filters cards", async ({
   page,
@@ -45,10 +60,7 @@ test("the browse panel lists, searches, and filters cards", async ({
     .fill(`${tag}, nest-${stamp}::leaf`);
   await notes.getByRole("button", { name: "Save" }).click();
 
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Browse", exact: true })
-    .click();
+  await openActivityPanel(page, "Browse", "Browse");
   const browse = page.getByTestId("browse-panel");
   await expect(browse).toBeVisible();
   const row = browse.locator("tbody tr", { hasText: front });
@@ -293,10 +305,7 @@ test("live search is an opt-in type-ahead mode", async ({ page }) => {
   await notes.getByRole("textbox", { name: /back/i }).fill("Live answer");
   await notes.getByRole("button", { name: "Save" }).click();
 
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Browse", exact: true })
-    .click();
+  await openActivityPanel(page, "Browse", "Browse");
   const browse = page.getByTestId("browse-panel");
   const search = browse.getByLabel("Search cards");
   const live = browse.getByRole("button", { name: "Live search" });
@@ -330,14 +339,31 @@ test("live search is an opt-in type-ahead mode", async ({ page }) => {
   await expect(browse.getByText("No cards match this search.")).toBeVisible();
 });
 
-test("the browse activity opens and focuses one panel", async ({ page }) => {
+test("the browse activity opens and focuses one panel from the sidebar", async ({
+  page,
+}) => {
   await page.goto("/");
+  const sidebar = page.getByTestId("contextual-sidebar");
   const browseButton = page
     .getByTestId("activity-bar")
     .getByRole("button", { name: "Browse", exact: true });
+
   await browseButton.click();
+  await expect(sidebar).toBeVisible();
+  await expect(
+    sidebar.getByRole("heading", { name: "Browse", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("browse-panel")).toHaveCount(0);
+  await expect(page.getByTestId("welcome-panel")).toBeVisible();
+
+  await openPanelFromSidebar(page, "Browse");
   await expect(page.getByTestId("browse-panel")).toHaveCount(1);
+
+  await openPanelFromSidebar(page, "Browse");
+  await expect(page.getByTestId("browse-panel")).toHaveCount(1);
+
   await browseButton.click();
+  await expect(sidebar).toBeHidden();
   await expect(page.getByTestId("browse-panel")).toHaveCount(1);
 });
 
@@ -347,10 +373,7 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   await page.setViewportSize({ width: 1280, height: 1024 });
   const openBrowse = async () => {
     await page.goto("/");
-    await page
-      .getByTestId("activity-bar")
-      .getByRole("button", { name: "Browse", exact: true })
-      .click();
+    await openActivityPanel(page, "Browse", "Browse");
     await expect(page.getByTestId("browse-panel")).toBeVisible();
     // Decks, note types, and counts load asynchronously and insert rows, so
     // wait for them before measuring drag coordinates.
@@ -466,4 +489,517 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   await expect(
     reloaded.filter({ hasText: "Tags" }),
   ).toHaveAttribute("aria-expanded", "false");
+});
+
+test("selected cards drag onto flags, decks, and tags", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+    preset_id: string;
+  }>;
+  const defaultDeck = decks.find((deck) => deck.name === "Default") ?? decks[0]!;
+  const targetName = `Drag target ${stamp}`;
+  const targetDeck = await request.post(`${API}/v1/decks`, {
+    data: { name: targetName, preset_id: defaultDeck.preset_id },
+  });
+  expect(targetDeck.ok()).toBeTruthy();
+  const targetDeckId = ((await targetDeck.json()) as { deck_id: string })
+    .deck_id;
+  const tag = `dragtag${stamp}`;
+
+  const seeded: Array<{
+    note_id: string;
+    cards: Array<{ card_id: string }>;
+  }> = [];
+  for (const [index, letter] of ["A", "B", "C"].entries()) {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: defaultDeck.deck_id,
+        fields: { front: `${letter} ${stamp}`, back: "Drag answer" },
+        tags: index === 0 ? [tag] : [],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    seeded.push(await created.json());
+  }
+  const cardIds = seeded.map((note) => note.cards[0]!.card_id);
+  const noteIds = seeded.map((note) => note.note_id);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  const search = browse.getByLabel("Search cards");
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await expect(browse.locator("tbody tr")).toHaveCount(3);
+
+  const row = (letter: string) =>
+    browse.locator("tbody tr", { hasText: `${letter} ${stamp}` });
+  const dragTo = async (source: Locator, target: Locator) => {
+    await source.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag =
+        transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await source.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
+  };
+
+  // An unselected row drags only itself, even when another row is selected.
+  await row("B").click();
+  await dragTo(row("A"), browse.locator('[data-flag="4"]'));
+  await expect(browse.getByText("Flag set on 1 card.")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const response = await request.get(`${API}/v1/cards/${cardIds[0]}/flag`);
+      return ((await response.json()) as { flag: number }).flag;
+    })
+    .toBe(4);
+  const untouched = await request.get(`${API}/v1/cards/${cardIds[1]}/flag`);
+  expect(((await untouched.json()) as { flag: number }).flag).toBe(0);
+
+  // A full selection moves every card's flag in one drop; the card already
+  // set above is skipped, so the message reports the cards that changed.
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator('[data-flag="4"]'));
+  await expect(browse.getByText("Flag set on 2 cards.")).toBeVisible();
+
+  // Deck drops move the affected notes.
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator(`[data-deck-path="${targetName}"]`));
+  await expect(
+    browse.getByText(`Moved 3 notes to ${targetName}.`),
+  ).toBeVisible();
+  for (const noteId of noteIds) {
+    const note = await request.get(`${API}/v1/notes/${noteId}`);
+    expect(((await note.json()) as { deck_id: string }).deck_id).toBe(
+      targetDeckId,
+    );
+  }
+
+  // Tag drops add the tag; the note that already had it is unchanged.
+  await browse.getByLabel("Browse filters").locator("section").filter({
+    hasText: "Tags",
+  }).getByRole("button").first().click();
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator(`[data-tag-path="${tag}"]`));
+  await expect(browse.getByText(`Added “${tag}” to 2 notes.`)).toBeVisible();
+
+  // Dropping the same tag again changes nothing.
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator(`[data-tag-path="${tag}"]`));
+  await expect(
+    browse.getByText(`Every selected note already has “${tag}”.`),
+  ).toBeVisible();
+
+  // Card State is not a drop target; the previous message and flags survive.
+  await ensureAllSelected(browse);
+  await dragTo(
+    row("A"),
+    browse
+      .getByLabel("Browse filters")
+      .locator("section")
+      .filter({ hasText: "Card State" })
+      .locator("div")
+      .first(),
+  );
+  await expect(
+    browse.getByText(`Every selected note already has “${tag}”.`),
+  ).toBeVisible();
+  const stillBlue = await request.get(`${API}/v1/cards/${cardIds[0]}/flag`);
+  expect(((await stillBlue.json()) as { flag: number }).flag).toBe(4);
+});
+
+test("drag confirmation, undo, redo, and keyboard history", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+    preset_id: string;
+  }>;
+  const defaultDeck = decks.find((deck) => deck.name === "Default") ?? decks[0]!;
+  const targetName = `Confirm target ${stamp}`;
+  const targetDeck = await request.post(`${API}/v1/decks`, {
+    data: { name: targetName, preset_id: defaultDeck.preset_id },
+  });
+  expect(targetDeck.ok()).toBeTruthy();
+  const tag = `confirmtag${stamp}`;
+
+  const seeded: Array<{
+    note_id: string;
+    cards: Array<{ card_id: string }>;
+  }> = [];
+  for (const [index, letter] of ["A", "B", "C"].entries()) {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: defaultDeck.deck_id,
+        fields: { front: `${letter} ${stamp}`, back: "Drag answer" },
+        tags: index === 0 ? [tag] : [],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    seeded.push(await created.json());
+  }
+  const cardIds = seeded.map((note) => note.cards[0]!.card_id);
+  const noteIds = seeded.map((note) => note.note_id);
+  await request.put(`${API}/v1/cards/${cardIds[0]}/flag`, {
+    data: { flag: 1 },
+  });
+  await request.put(`${API}/v1/cards/${cardIds[1]}/flag`, {
+    data: { flag: 3 },
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "fsrs-cards.drag-confirm.v1",
+      JSON.stringify({ deck: true, tags: false, flags: false, minCards: 1 }),
+    );
+  });
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await expect(browse.locator("tbody tr")).toHaveCount(3);
+
+  const row = (letter: string) =>
+    browse.locator("tbody tr", { hasText: `${letter} ${stamp}` });
+  const dragTo = async (source: Locator, target: Locator) => {
+    await source.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag =
+        transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("dragover", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate((node) => {
+      const transfer = (window as unknown as { __testDrag?: DataTransfer })
+        .__testDrag;
+      node.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      );
+    });
+    await source.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
+  };
+  const deckOf = async (noteId: string) =>
+    (
+      (await (await request.get(`${API}/v1/notes/${noteId}`)).json()) as {
+        deck_id: string;
+      }
+    ).deck_id;
+  const flags = async () =>
+    Promise.all(
+      cardIds.map(async (cardId) =>
+        (
+          (await (
+            await request.get(`${API}/v1/cards/${cardId}/flag`)
+          ).json()) as { flag: number }
+        ).flag,
+      ),
+    );
+  const tagsOf = async (noteId: string) =>
+    (
+      (await (await request.get(`${API}/v1/notes/${noteId}`)).json()) as {
+        tags: string[];
+      }
+    ).tags;
+
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator(`[data-deck-path="${targetName}"]`));
+  const dialog = browse.getByTestId("browse-drag-confirm");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    `Move 3 cards (3 notes) to “${targetName}”?`,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  for (const noteId of noteIds) {
+    expect(await deckOf(noteId)).toBe(defaultDeck.deck_id);
+  }
+
+  await dragTo(row("A"), browse.locator(`[data-deck-path="${targetName}"]`));
+  await dialog.getByRole("button", { name: "Move cards" }).click();
+  await expect(browse.getByText(`Moved 3 notes to ${targetName}.`)).toBeVisible();
+  await expect(browse.getByTestId("browse-undo")).toBeEnabled();
+  await browse.getByTestId("browse-undo").click();
+  await expect(
+    browse.getByText(`Undid: Move 3 notes to ${targetName}.`),
+  ).toBeVisible();
+  for (const noteId of noteIds) {
+    expect(await deckOf(noteId)).toBe(defaultDeck.deck_id);
+  }
+  await browse.getByTestId("browse-redo").click();
+  await expect(
+    browse.getByText(`Redid: Move 3 notes to ${targetName}.`),
+  ).toBeVisible();
+  for (const noteId of noteIds) {
+    expect(await deckOf(noteId)).not.toBe(defaultDeck.deck_id);
+  }
+
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator('[data-flag="4"]'));
+  await expect(browse.getByText("Flag set on 3 cards.")).toBeVisible();
+  await browse.getByTestId("browse-undo").click();
+  await expect.poll(flags).toEqual([1, 3, 0]);
+  await browse.getByTestId("browse-redo").click();
+  await expect.poll(flags).toEqual([4, 4, 4]);
+
+  await browse
+    .getByLabel("Browse filters")
+    .locator("section")
+    .filter({ hasText: "Tags" })
+    .getByRole("button")
+    .first()
+    .click();
+  await ensureAllSelected(browse);
+  await dragTo(row("A"), browse.locator(`[data-tag-path="${tag}"]`));
+  await expect(browse.getByText(`Added “${tag}” to 2 notes.`)).toBeVisible();
+  await browse.getByTestId("browse-undo").click();
+  expect(await tagsOf(noteIds[0]!)).toContain(tag);
+  expect(await tagsOf(noteIds[1]!)).not.toContain(tag);
+  expect(await tagsOf(noteIds[2]!)).not.toContain(tag);
+  await browse.getByTestId("browse-redo").click();
+  for (const noteId of noteIds) {
+    expect(await tagsOf(noteId)).toContain(tag);
+  }
+
+  // Keyboard undo/redo works while the table has focus.
+  await row("A").focus();
+  await page.keyboard.press("Control+z");
+  await expect(
+    browse.getByText(`Undid: Add “${tag}” to 2 notes.`),
+  ).toBeVisible();
+  await page.keyboard.press("Control+Shift+z");
+  await expect(
+    browse.getByText(`Redid: Add “${tag}” to 2 notes.`),
+  ).toBeVisible();
+
+  // The history lives in memory only.
+  await page.reload();
+  await openActivityPanel(page, "Browse", "Browse");
+  await expect(page.getByTestId("browse-undo")).toBeDisabled();
+  await expect(page.getByTestId("browse-redo")).toBeDisabled();
+});
+
+test("search controls carry short tooltips and gate semantic availability", async ({
+  page,
+}) => {
+  await page.route("**/v1/retrieval/status", (route) =>
+    route.fulfill({
+      json: {
+        available: false,
+        model_id: null,
+        dimension: null,
+        indexed: 0,
+        total: 0,
+        stale: 0,
+        coverage: 0,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+
+  await expect(
+    browse.getByRole("button", { name: "Search", exact: true }),
+  ).toHaveAttribute("title", "Search now (Enter)");
+  await expect(
+    browse.getByRole("button", { name: "Clear", exact: true }),
+  ).toHaveAttribute("title", "Clear the search");
+  await expect(
+    browse.getByRole("button", { name: "Live search" }),
+  ).toHaveAttribute("title", /Live search/);
+
+  const semantic = browse.getByTestId("browse-semantic");
+  await expect(semantic).toBeDisabled();
+  await expect(semantic).toHaveAttribute(
+    "title",
+    "Semantic search is unavailable",
+  );
+});
+
+test("semantic mode indexes, filters the table, and disables the sidebar", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const deckId = decks[0]!.deck_id;
+  const createNote = async (front: string) => {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: deckId,
+        fields: { front, back: `Answer ${front}` },
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    return (await created.json()) as {
+      note_id: string;
+      cards: Array<{ card_id: string }>;
+    };
+  };
+  const targetFront = `Semantic browse target ${stamp}`;
+  const otherFront = `Semantic browse other ${stamp}`;
+  const target = await createNote(targetFront);
+  await createNote(otherFront);
+  let indexed = 0;
+
+  await page.route("**/v1/retrieval/status", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        model_id: "test",
+        dimension: 384,
+        indexed,
+        total: 2,
+        stale: 2 - indexed,
+        coverage: indexed / 2,
+      },
+    }),
+  );
+  await page.route("**/v1/retrieval/search", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            note_id: target.note_id,
+            deck_id: deckId,
+            note_type: "basic",
+            fields: { front: targetFront, back: `Answer ${targetFront}` },
+            tags: [],
+            score: 0.93,
+          },
+        ],
+        indexed: 2,
+        total: 2,
+        coverage: 1,
+      },
+    }),
+  );
+  await page.route("**/v1/retrieval/index", (route) => {
+    indexed = 2;
+    return route.fulfill({
+      json: {
+        processed: 2,
+        indexed: 2,
+        total: 2,
+        remaining: 0,
+        model_id: "test",
+      },
+    });
+  });
+
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
+    1,
+  );
+  await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
+    1,
+  );
+
+  const semantic = browse.getByTestId("browse-semantic");
+  await expect(semantic).toBeEnabled();
+  await semantic.click();
+  await expect(semantic).toHaveAttribute("aria-pressed", "true");
+  await expect(browse).toContainText("Semantic index: 0/2");
+  await browse.getByRole("button", { name: "Index now" }).click();
+  await expect(browse).not.toContainText("Semantic index: 0/2");
+
+  // Sidebar filters are inert while semantic mode is on.
+  const deckFilter = browse
+    .getByRole("button", { name: /^Default \(/ })
+    .first();
+  await expect(deckFilter).toHaveAttribute("aria-disabled", "true");
+
+  const search = browse.getByLabel("Search cards");
+  await search.fill("semantic question");
+  await search.press("Enter");
+  await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
+    1,
+  );
+  await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
+    0,
+  );
+
+  await semantic.click();
+  await expect(semantic).toHaveAttribute("aria-pressed", "false");
+  await expect(deckFilter).not.toHaveAttribute("aria-disabled", "true");
+  await browse.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
+    1,
+  );
 });

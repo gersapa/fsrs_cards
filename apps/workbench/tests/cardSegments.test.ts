@@ -8,6 +8,7 @@ import {
   correctAnswerLetters,
   formatAnswerKey,
   formatCorrectAnswers,
+  groupSegments,
   renderTemplateSegments,
 } from "../src/noteTypes/cardSegments";
 
@@ -70,6 +71,47 @@ describe("card segments", () => {
     );
     expect(segments).toEqual([
       { kind: "text", text: "Correct answer(s): \na) Paris\n" },
+    ]);
+  });
+
+  it("groups text around choices and keeps the answer marker inline", () => {
+    const groups = groupSegments(
+      [
+        { kind: "text", text: "Correct answer(s): " },
+        { kind: "correct_answers", text: "c)" },
+        { kind: "text", text: "Explanation" },
+        { kind: "choices" },
+      ],
+      "",
+    );
+
+    expect(groups).toEqual([
+      {
+        kind: "markdown",
+        parts: [
+          { kind: "text", text: "Correct answer(s): " },
+          { kind: "correct_answers", text: "c)" },
+          { kind: "text", text: "Explanation" },
+        ],
+      },
+      { kind: "choices" },
+    ]);
+  });
+
+  it("uses the supplied answer text for an empty marker and skips blanks", () => {
+    const groups = groupSegments(
+      [
+        { kind: "text", text: "   " },
+        { kind: "correct_answers", text: "" },
+      ],
+      "b), e)",
+    );
+
+    expect(groups).toEqual([
+      {
+        kind: "markdown",
+        parts: [{ kind: "correct_answers", text: "b), e)" }],
+      },
     ]);
   });
 

@@ -149,32 +149,37 @@ class GraphicsStatisticsService:
         user_id: UserId,
         *,
         deck_id: UUID | None = None,
+        query: str = "",
     ) -> OverviewStatsOut:
         """Build the overview used by the Overview panel widgets.
 
-        With no deck it covers the whole collection; with a deck it covers that
-        deck and its descendants, including only their review history. The
-        figures mirror Anki's main window: today's reviews and time, the
-        New/Learn/Review/Due/Total counters, study time totals, and a one-year
-        review heatmap with streak and consistency summaries.
+        With no scope it covers the whole collection; with a deck it covers that
+        deck and its descendants; with a Browser query it covers every matching
+        card. The figures mirror Anki's main window: today's reviews and time,
+        the New/Learn/Review/Due/Total counters, study time totals, and a
+        one-year review heatmap with streak and consistency summaries.
         """
+        query = query.strip()
         now = self._clock.now_utc()
         settings = self._content.get_settings(user_id)
         today = settings.calendar.study_day(now).value
         decks = tuple(self._content.list_decks(user_id))
+        deck_by_id = {deck.id: deck for deck in decks}
         if deck_id is None:
             scoped_decks = decks
-            scoped_ids: set[UUID] | None = None
-            title = "All Decks"
+            title = _query_title(query) if query else "All Decks"
         else:
-            deck_by_id = {deck.id: deck for deck in decks}
             if deck_id not in deck_by_id:
                 raise DeckNotFound(deck_id)
             scoped_ids = _descendant_deck_ids(decks, deck_id)
             scoped_decks = tuple(deck for deck in decks if deck.id in scoped_ids)
             title = _deck_path(deck_by_id, deck_id)
-        rows = self._content.statistics_cards(user_id, deck_id=deck_id)
-        if deck_id is None:
+        rows = self._content.statistics_cards(
+            user_id,
+            deck_id=deck_id,
+            search=query,
+        )
+        if deck_id is None and not query:
             logs = tuple(self._repository.list_review_logs(user_id))
         else:
             card_ids = {row.card_id for row in rows}
@@ -182,6 +187,11 @@ class GraphicsStatisticsService:
                 log
                 for log in self._repository.list_review_logs(user_id, card_ids)
                 if log.card_id in card_ids
+            )
+        if deck_id is None and query:
+            matched_deck_ids = {row.deck_id for row in rows}
+            scoped_decks = tuple(
+                deck for deck in decks if deck.id in matched_deck_ids
             )
 
         today_logs = [log for log in logs if log.study_day == today]
@@ -208,6 +218,7 @@ class GraphicsStatisticsService:
             generated_at=now,
             today=today,
             deck_id=deck_id,
+            query=query,
             title=title,
             studied_cards=studied_cards,
             studied_time_ms=studied_time_ms,
@@ -260,6 +271,16 @@ def _deck_path(deck_by_id: dict[UUID, Deck], deck_id: UUID) -> str:
             else None
         )
     return "::".join(reversed(parts)) or "All Decks"
+
+
+def _query_title(query: str) -> str:
+    """A readable title for a Browser-query overview scope."""
+    value = query.strip()
+    lowered = value.lower()
+    if lowered.startswith("tag:"):
+        tag = value[4:].strip().strip('"')
+        return tag or "Tag"
+    return f"Search: {value}" if value else "All Decks"
 
 
 def _overview_counts(

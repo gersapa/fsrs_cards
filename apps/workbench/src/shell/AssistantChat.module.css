@@ -329,6 +329,37 @@
   color: var(--text-primary);
 }
 
+.contextChip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  font-size: var(--chat-tiny);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.contextDot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.contextNotice {
+  margin: 0;
+  font-size: var(--chat-caption);
+  line-height: 1.4;
+  color: var(--warning);
+}
+
 .assistantTurn {
   display: flex;
   flex-direction: column;
@@ -353,6 +384,21 @@
 
 .receipts[open] .receiptsSummary::before {
   content: "▾ ";
+}
+
+.receiptAction {
+  margin-left: 6px;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.receiptAction:hover {
+  color: var(--accent-hover, var(--accent));
 }
 
 .receiptsList {
@@ -1007,7 +1053,10 @@
   flex-direction: column;
   gap: 10px;
   width: min(380px, 100%);
+  max-height: calc(100vh - 40px);
   padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -1103,6 +1152,18 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.provenanceRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--chat-caption);
+  color: var(--text-secondary);
+}
+
+.provenanceRow code {
+  font-size: var(--chat-tiny);
 }
 
 .permissionStatus {
@@ -1272,4 +1333,93 @@
 .primaryButton:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+.bulkJob {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.bulkJobHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bulkJobTitle {
+  margin: 0;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bulkJobText {
+  margin: 0;
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--text-secondary);
+}
+
+.bulkJobMeta {
+  margin: 0;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--text-muted);
+}
+
+.bulkTrack {
+  height: 6px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+
+.bulkFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms ease;
+}
+
+.bulkJobActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.bulkField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--text-secondary);
+}
+
+.bulkInput {
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.bulkDismiss {
+  padding: 0 4px;
+  font-size: 16px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.bulkDismiss:disabled {
+  cursor: default;
+  opacity: 0.4;
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,9 @@ from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
 from sqlalchemy import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.assistant.unit_of_work import (
+    SqlAssistantUnitOfWorkFactory,
+)
 from fsrs_cards_api.infrastructure.backup.service import BackupService
 from fsrs_cards_api.infrastructure.content.unit_of_work import (
     SqlContentUnitOfWorkFactory,
@@ -26,6 +30,10 @@ from fsrs_cards_api.infrastructure.identity.rate_limit import FixedWindowRateLim
 from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
+from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
+from fsrs_cards_api.infrastructure.retrieval.onnx import OnnxTextEmbedder
+from fsrs_cards_api.infrastructure.retrieval.repositories import SqlRetrievalStore
+from fsrs_cards_api.infrastructure.retrieval.sidecar import SqliteSidecarStore
 from fsrs_cards_api.infrastructure.reviews.unit_of_work import (
     SqlPresentationUnitOfWorkFactory,
 )
@@ -36,10 +44,14 @@ from fsrs_cards_api.infrastructure.sessions.unit_of_work import (
 from fsrs_cards_api.infrastructure.statistics.repository import (
     SqlStatisticsRepository,
 )
+from fsrs_cards_api.modules.assistant.automation_service import AutomationTokenService
+from fsrs_cards_api.modules.assistant.service import ProposalService
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.planning.service import PlanningService
+from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
+from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.modules.sessions.service import SessionService
@@ -47,6 +59,9 @@ from fsrs_cards_api.modules.statistics.service import GraphicsStatisticsService
 
 DEFAULT_LIBRARY_PATH = "data/library.sqlite"
 DEFAULT_DATABASE_URL = "sqlite+pysqlite:///data/library.sqlite"
+DEFAULT_EMBEDDING_MODEL_DIR = "paraphrase-multilingual-MiniLM-L12-v2"
+
+logger = logging.getLogger(__name__)
 
 
 def default_database_url() -> str:
@@ -78,6 +93,10 @@ class AppContext:
     clock: Clock
     uow_factory: UnitOfWorkFactory
     content_service: ContentService
+    proposal_service: ProposalService
+    retrieval_service: RetrievalService
+    automation_token_service: AutomationTokenService
+    rate_limiter: FixedWindowRateLimiter
     session_service: SessionService
     review_service: ReviewSubmissionService
     presentation_service: PresentationService
@@ -113,6 +132,55 @@ class AppContext:
         self.db_engine.dispose()
 
 
+def _embedding_model_dir(library_file: str | None) -> Path:
+    configured = os.environ.get("FSRS_EMBEDDING_MODEL_DIR")
+    if configured:
+        return Path(configured).expanduser()
+    if library_file:
+        return (
+            Path(library_file).expanduser().resolve().parent
+            / "models"
+            / DEFAULT_EMBEDDING_MODEL_DIR
+        )
+    return Path("data/models") / DEFAULT_EMBEDDING_MODEL_DIR
+
+
+def _select_embedder(
+    environment: str,
+    library_file: str | None,
+) -> TextEmbedder | None:
+    # Tests use a deterministic bag-of-words embedder so retrieval behaviour
+    # can be verified without downloading a model. Production uses the local
+    # ONNX model when it is present and reports retrieval as unavailable
+    # otherwise.
+    if environment == "test":
+        return HashingTextEmbedder()
+    model_dir = _embedding_model_dir(library_file)
+    try:
+        return OnnxTextEmbedder(model_dir)
+    except FileNotFoundError:
+        logger.info(
+            "Local embedding model not available at %s; retrieval is off.",
+            model_dir,
+        )
+        legacy = model_dir.parent / "all-MiniLM-L6-v2"
+        if legacy.is_dir():
+            logger.warning(
+                "Found the legacy English model at %s; run "
+                "scripts/download_embedding_model.py and restart to "
+                "re-enable semantic retrieval.",
+                legacy,
+            )
+        return None
+    except Exception as exc:
+        logger.warning(
+            "Local embedding model at %s could not be loaded: %s",
+            model_dir,
+            exc,
+        )
+        return None
+
+
 def create_app_context(
     database_url: str | None = None,
     *,
@@ -123,6 +191,7 @@ def create_app_context(
     local_api_token: str | None = None,
     identity_settings: IdentitySettings | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
+    embedder: TextEmbedder | None = None,
 ) -> AppContext:
     url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
     _ensure_sqlite_parent(url)
@@ -174,6 +243,34 @@ def create_app_context(
         SqlContentUnitOfWorkFactory(session_factory),
         app_clock,
     )
+    proposal_service = ProposalService(
+        SqlAssistantUnitOfWorkFactory(session_factory),
+        content_service,
+        app_clock,
+    )
+    selected_embedder = embedder or _select_embedder(env, library_file)
+    retrieval_store: RetrievalStore
+    if parsed.get_backend_name() == "sqlite" and library_file not in (
+        None,
+        ":memory:",
+    ):
+        sidecar_path = Path(
+            str(Path(library_file).expanduser().resolve())
+            + ".assistant-index.sqlite"
+        )
+        retrieval_store = SqliteSidecarStore(sidecar_path)
+    else:
+        retrieval_store = SqlRetrievalStore(session_factory)
+    retrieval_service = RetrievalService(
+        content_service,
+        retrieval_store,
+        selected_embedder,
+        app_clock,
+    )
+    automation_token_service = AutomationTokenService(
+        session_factory,
+        app_clock,
+    )
     session_uow_factory = SqlSessionUnitOfWorkFactory(session_factory)
     session_service = SessionService(
         session_uow_factory,
@@ -222,6 +319,10 @@ def create_app_context(
         clock=app_clock,
         uow_factory=fsrs_uow_factory,
         content_service=content_service,
+        proposal_service=proposal_service,
+        retrieval_service=retrieval_service,
+        automation_token_service=automation_token_service,
+        rate_limiter=limiter,
         session_service=session_service,
         review_service=review_service,
         presentation_service=presentation_service,

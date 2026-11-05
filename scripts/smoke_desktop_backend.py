@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -18,8 +19,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE_NAME = "fsrs-cards-api.exe" if os.name == "nt" else "fsrs-cards-api"
 EXE = ROOT / "apps" / "desktop" / "src-tauri" / "backend-dist" / "fsrs-cards-api" / EXE_NAME
-EXPECTED_SCHEMA_VERSION = 8
+# Mirrors apps/api/src/fsrs_cards_api/infrastructure/database/schema.py.
+EXPECTED_SCHEMA_VERSION = 25
 TOKEN = "smoke-test-token-0123456789"
+MODEL_SOURCE = (
+    ROOT
+    / "apps"
+    / "api"
+    / "data"
+    / "models"
+    / "paraphrase-multilingual-MiniLM-L12-v2"
+)
 
 
 def request(url: str, token: str | None = None) -> tuple[int, bytes]:
@@ -93,6 +103,11 @@ def main() -> int:
         temp = Path(directory)
         library = temp / "library.sqlite"
         stderr_path = temp / "stderr.log"
+        if MODEL_SOURCE.is_dir():
+            shutil.copytree(
+                MODEL_SOURCE,
+                temp / "models" / "paraphrase-multilingual-MiniLM-L12-v2",
+            )
         env = os.environ.copy()
         env.pop("DATABASE_URL", None)
         env.update(
@@ -138,6 +153,17 @@ def main() -> int:
                 status, body = request(f"{base}/v1/auth/me", TOKEN)
                 assert status == 200, (status, body)
                 assert json.loads(body)["is_local"] is True
+
+                status, body = request(f"{base}/v1/retrieval/status", TOKEN)
+                assert status == 200, (status, body)
+                retrieval = json.loads(body)
+                assert retrieval["available"] is MODEL_SOURCE.is_dir(), retrieval
+                if MODEL_SOURCE.is_dir():
+                    assert (
+                        retrieval["model_id"]
+                        == "paraphrase-multilingual-MiniLM-L12-v2-onnx-v1"
+                    ), retrieval
+                    assert retrieval["dimension"] == 384, retrieval
 
                 status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
                 assert status == 200, (status, body)

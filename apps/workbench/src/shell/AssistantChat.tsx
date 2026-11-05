@@ -11,6 +11,12 @@ import {
 
 import { AssistantMarkdown } from "./AssistantMarkdown";
 import styles from "./AssistantChat.module.css";
+import {
+  contextSummary,
+  formatNoteSnapshot,
+  type AssistantContext,
+} from "./assistantContext";
+import { HelpButton } from "./HelpButton";
 import { useServices } from "./PanelServicesContext";
 
 import {
@@ -21,6 +27,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   FolderIcon,
+  InboxIcon,
   LockIcon,
   MenuIcon,
   MicIcon,
@@ -40,6 +47,21 @@ import {
   VoiceIcon,
 } from "./AssistantIcons";
 import {
+  BULK_BATCH_DEFAULT,
+  BULK_BATCH_MAX,
+  BULK_BATCH_MIN,
+  BULK_SELECTION_MAX,
+  bulkJobProgress,
+  clampBulkBatchSize,
+  createBulkJob,
+  estimateBulkBatches,
+  loadBulkJob,
+  nextBulkSlice,
+  saveBulkJob,
+  type BulkJob,
+  type BulkJobScope,
+} from "./bulkJob";
+import {
   ASSISTANT_FONT_SIZE_MAX,
   ASSISTANT_FONT_SIZE_MIN,
   ASSISTANT_FONT_SIZE_STEP,
@@ -48,6 +70,7 @@ import {
   assistantErrorMessage,
   assistantProviderLabel,
   askAssistant,
+  buildBulkTagPrompt,
   buildTurnContent,
   clampAssistantFontSize,
   clearAssistantApiKey,
@@ -61,6 +84,8 @@ import {
   loadAssistantLibraryRead,
   loadAssistantMode,
   loadAssistantModel,
+  loadAssistantPropose,
+  loadAssistantProvenance,
   loadAssistantProvider,
   loadConversations,
   maskApiKey,
@@ -71,13 +96,21 @@ import {
   saveAssistantLibraryRead,
   saveAssistantMode,
   saveAssistantModel,
+  saveAssistantPropose,
+  saveAssistantProvenance,
   saveAssistantProvider,
   saveConversations,
   sortConversations,
   type AssistantAttachment,
   type AssistantConversation,
   type AssistantMode,
+  type AssistantDeckProposalRequest,
+  type AssistantLibraryReader,
+  type AssistantMoveProposalRequest,
+  type AssistantProposalRequest,
   type AssistantProvider,
+  type AssistantTagProposalRequest,
+  type AssistantUpdateProposalRequest,
   type ChatTurn,
 } from "./assistant";
 
@@ -96,6 +129,38 @@ function newAttachmentId(): string {
   }
 }
 
+function newProposalRequestId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `proposal-${Date.now().toString(36)}-${Math.random()
+      .toString(36)
+      .slice(2, 10)}`;
+  }
+}
+
+function selectionScope(
+  context: AssistantContext | null,
+): { note_ids: string[]; query: string } {
+  return context?.kind === "browse_selection"
+    ? { note_ids: context.noteIds, query: context.query }
+    : { note_ids: [], query: "" };
+}
+
+/**
+ * The selection a proposal must stay inside, or undefined when the turn has no
+ * Browse scope. A review card is not a selection, so it carries no scope.
+ */
+function optionalSelectionScope(
+  context: AssistantContext | null,
+): { note_ids: string[]; query: string } | undefined {
+  if (context?.kind !== "browse_selection") {
+    return undefined;
+  }
+  const scope = selectionScope(context);
+  return scope.note_ids.length > 0 || scope.query !== "" ? scope : undefined;
+}
+
 function isTextFile(file: File): boolean {
   return (
     file.type.startsWith("text/") || TEXT_FILE_EXTENSIONS.test(file.name)
@@ -103,7 +168,7 @@ function isTextFile(file: File): boolean {
 }
 
 export function AssistantChat() {
-  const { client } = useServices();
+  const { client, events } = useServices();
   const [initial] = useState(() => {
     const stored = loadConversations();
     const storedActiveId = loadActiveConversationId();
@@ -143,7 +208,10 @@ export function AssistantChat() {
   );
   const [dialogSavedKey, setDialogSavedKey] = useState<string | null>(null);
   const [dialogLibraryRead, setDialogLibraryRead] = useState(false);
+  const [dialogPropose, setDialogPropose] = useState(false);
+  const [dialogProvenance, setDialogProvenance] = useState(true);
   const [consentPending, setConsentPending] = useState(false);
+  const [proposeConsentPending, setProposeConsentPending] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -158,6 +226,15 @@ export function AssistantChat() {
   >([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingContext, setPendingContext] = useState<AssistantContext | null>(
+    null,
+  );
+  const [contextNotice, setContextNotice] = useState<string | null>(null);
+  const [bulkScope, setBulkScope] = useState<BulkJobScope | null>(null);
+  const [bulkInstruction, setBulkInstruction] = useState("");
+  const [bulkBatchSize, setBulkBatchSize] = useState(BULK_BATCH_DEFAULT);
+  const [bulkJob, setBulkJob] = useState<BulkJob | null>(() => loadBulkJob());
+  const [bulkPreparing, setBulkPreparing] = useState(false);
 
   const [attachOpen, setAttachOpen] = useState(false);
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
@@ -175,6 +252,10 @@ export function AssistantChat() {
   const attachWrapRef = useRef<HTMLDivElement | null>(null);
   const conversationMenuRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const jobRef = useRef<BulkJob | null>(bulkJob);
+  const jobRunRef = useRef(0);
+  const jobMountedRef = useRef(true);
 
   const active =
     conversations.find((conversation) => conversation.id === activeId) ??
@@ -259,6 +340,63 @@ export function AssistantChat() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
+  // A review or browse action asks the assistant to open with context. The
+  // event carries IDs only; the note content is fetched at send time.
+  useEffect(() => {
+    return events.on("assistant.openRequested", ({ prompt, context }) => {
+      setMode("chat");
+      setError(null);
+      const allowed = loadAssistantLibraryRead(provider);
+      if (context && !allowed) {
+        setPendingContext(null);
+        setInput("");
+        setContextNotice(
+          `Library access is off for ${assistantProviderLabel(provider)}. Enable it in Assistant settings to include the ${
+            context.kind === "review_card" ? "current card" : "selection"
+          }.`,
+        );
+      } else {
+        setContextNotice(null);
+        setPendingContext(context);
+        setInput(prompt);
+      }
+      window.setTimeout(() => composerRef.current?.focus(), 0);
+    });
+  }, [events, provider]);
+
+  // A Browse action hands the selection to the bulk-job setup. A finished job
+  // is replaced; an active one is kept so its progress is not lost.
+  useEffect(() => {
+    return events.on("assistant.bulkRequested", ({ noteIds, query }) => {
+      const current = jobRef.current;
+      if (
+        current &&
+        (current.status === "running" || current.status === "paused")
+      ) {
+        return;
+      }
+      if (current) {
+        updateJob(null);
+      }
+      setBulkScope({ noteIds, query });
+      setBulkInstruction("");
+      setError(null);
+    });
+  }, [events]);
+
+  // Closing the panel stops the loop between batches; the cursor is kept.
+  useEffect(() => {
+    jobMountedRef.current = true;
+    return () => {
+      jobMountedRef.current = false;
+      jobRunRef.current += 1;
+      const current = jobRef.current;
+      if (current?.status === "running") {
+        saveBulkJob({ ...current, status: "paused" });
+      }
+    };
+  }, []);
+
   const providerLabel = assistantProviderLabel(provider);
   const chatModel =
     active?.model && isAssistantModel(provider, active.model)
@@ -290,7 +428,10 @@ export function AssistantChat() {
     setDialogModel(loadAssistantModel(provider));
     setDialogSavedKey(loadAssistantApiKey(provider));
     setDialogLibraryRead(loadAssistantLibraryRead(provider));
+    setDialogPropose(loadAssistantPropose(provider));
+    setDialogProvenance(loadAssistantProvenance(provider));
     setConsentPending(false);
+    setProposeConsentPending(false);
     setSettingsOpen(true);
   }
 
@@ -298,6 +439,7 @@ export function AssistantChat() {
     setSettingsOpen(false);
     setKeyDraft("");
     setConsentPending(false);
+    setProposeConsentPending(false);
   }
 
   function changeDialogProvider(next: AssistantProvider) {
@@ -305,7 +447,10 @@ export function AssistantChat() {
     setDialogModel(loadAssistantModel(next));
     setDialogSavedKey(loadAssistantApiKey(next));
     setDialogLibraryRead(loadAssistantLibraryRead(next));
+    setDialogPropose(loadAssistantPropose(next));
+    setDialogProvenance(loadAssistantProvenance(next));
     setConsentPending(false);
+    setProposeConsentPending(false);
     setKeyDraft("");
   }
 
@@ -314,6 +459,24 @@ export function AssistantChat() {
     setDialogLibraryRead(next);
     setConsentPending(false);
     saveAssistantLibraryRead(dialogProvider, next);
+    if (!next) {
+      setDialogPropose(false);
+      saveAssistantPropose(dialogProvider, false);
+    }
+  }
+
+  function applyPropose(next: boolean) {
+    if (next && !dialogLibraryRead) {
+      return;
+    }
+    setDialogPropose(next);
+    setProposeConsentPending(false);
+    saveAssistantPropose(dialogProvider, next);
+  }
+
+  function applyProvenance(next: boolean) {
+    setDialogProvenance(next);
+    saveAssistantProvenance(dialogProvider, next);
   }
 
   function saveKey(event: FormEvent<HTMLFormElement>) {
@@ -325,6 +488,8 @@ export function AssistantChat() {
     saveAssistantProvider(dialogProvider);
     saveAssistantModel(dialogProvider, dialogModel);
     saveAssistantLibraryRead(dialogProvider, dialogLibraryRead);
+    saveAssistantPropose(dialogProvider, dialogPropose);
+    saveAssistantProvenance(dialogProvider, dialogProvenance);
     setProvider(dialogProvider);
     setDefaultModel(loadAssistantModel(dialogProvider));
     setApiKey(trimmed !== "" ? trimmed : loadAssistantApiKey(dialogProvider));
@@ -535,16 +700,37 @@ export function AssistantChat() {
       return;
     }
     const text = input.trim();
-    if (text === "" && pendingAttachments.length === 0) {
+    if (
+      text === "" &&
+      pendingAttachments.length === 0 &&
+      pendingContext === null
+    ) {
       return;
     }
     const conversation = active;
+    setSending(true);
+    setError(null);
+
+    // The context event carries IDs only. Fetch the note now, under the same
+    // read consent, so the provider gets the current content rather than a
+    // stale snapshot from when the action was clicked.
+    let context = pendingContext;
+    if (context?.kind === "review_card" && loadAssistantLibraryRead(provider)) {
+      try {
+        const note = await client.getNote(context.noteId);
+        context = { ...context, snapshot: formatNoteSnapshot(note) };
+      } catch {
+        // The IDs still identify the card; send the turn without a snapshot.
+      }
+    }
+
     const userTurn: ChatTurn = {
       role: "user",
       content: text,
       ...(pendingAttachments.length > 0
         ? { attachments: pendingAttachments }
         : {}),
+      ...(context ? { context } : {}),
     };
     const nextMessages = [...conversation.messages, userTurn];
     const apiTurns: ChatTurn[] = nextMessages.map((turn) => ({
@@ -565,12 +751,14 @@ export function AssistantChat() {
     }));
     setInput("");
     setPendingAttachments([]);
-    setSending(true);
-    setError(null);
+    setPendingContext(null);
+    setContextNotice(null);
     setMessagesEndKey((key) => key + 1);
 
     try {
-      const library = loadAssistantLibraryRead(provider)
+      const canRead = loadAssistantLibraryRead(provider);
+      const canPropose = canRead && loadAssistantPropose(provider);
+      const library = canRead
         ? {
             searchCards: (query: string, limit: number) =>
               client.searchBrowserCards({ query, limit }),
@@ -578,6 +766,65 @@ export function AssistantChat() {
             listDecks: () => client.listDecks(),
             listNoteTypes: () => client.listNoteTypes(),
             listTags: () => client.listTags(),
+            createProposal: (body: AssistantProposalRequest) =>
+              client.createAssistantProposal({
+                ...body,
+                client_request_id: newProposalRequestId(),
+                kind: "create_notes",
+                source_provider: provider,
+                source_model: chatModel,
+                provenance_tag: loadAssistantProvenance(provider),
+                items: body.items.map((item) => ({
+                  ...item,
+                  priority: item.priority ?? 3,
+                })),
+              }),
+            getInboxSummary: () => client.getAssistantInboxSummary(),
+            findRelated: (body: {
+              query?: string;
+              note_id?: string;
+              filter?: string;
+              limit?: number;
+            }) =>
+              client.searchRetrieval({
+                ...body,
+                filter: body.filter ?? "",
+                limit: body.limit ?? 10,
+              }),
+            getSelection: (offset: number, limit: number) =>
+              client.getAssistantSelection({
+                scope: selectionScope(context),
+                offset,
+                limit,
+              }),
+            createTagProposal: (body: AssistantTagProposalRequest) =>
+              client.createAssistantTagProposal({
+                ...body,
+                client_request_id: newProposalRequestId(),
+                selection: selectionScope(context),
+              }),
+            createUpdateProposal: (body: AssistantUpdateProposalRequest) => {
+              const scope = optionalSelectionScope(context);
+              return client.createAssistantUpdateProposal({
+                ...body,
+                client_request_id: newProposalRequestId(),
+                ...(scope ? { selection: scope } : {}),
+              });
+            },
+            listPresets: () => client.listPresets(),
+            createDeckProposal: (body: AssistantDeckProposalRequest) =>
+              client.createAssistantDeckProposal({
+                ...body,
+                client_request_id: newProposalRequestId(),
+              }),
+            createMoveProposal: (body: AssistantMoveProposalRequest) => {
+              const scope = optionalSelectionScope(context);
+              return client.createAssistantMoveProposal({
+                ...body,
+                client_request_id: newProposalRequestId(),
+                ...(scope ? { selection: scope } : {}),
+              });
+            },
           }
         : undefined;
       const reply = await askAssistant(
@@ -586,6 +833,7 @@ export function AssistantChat() {
         apiTurns,
         chatModel,
         library,
+        canPropose,
       );
       updateConversation(conversation.id, (current) => ({
         ...current,
@@ -606,6 +854,265 @@ export function AssistantChat() {
     } finally {
       setSending(false);
     }
+  }
+
+  function updateJob(next: BulkJob | null) {
+    jobRef.current = next;
+    setBulkJob(next);
+    saveBulkJob(next);
+  }
+
+  /** Resolve the job's selection to a concrete, bounded note-id list. */
+  async function resolveBulkNoteIds(scope: BulkJobScope): Promise<string[]> {
+    if (scope.noteIds.length > 0) {
+      return [...new Set(scope.noteIds)].slice(0, BULK_SELECTION_MAX);
+    }
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let offset = 0;
+    while (ids.length < BULK_SELECTION_MAX) {
+      const page = await client.getAssistantSelection({
+        scope: { note_ids: [], query: scope.query },
+        offset,
+        limit: 50,
+      });
+      for (const item of page.items) {
+        if (!seen.has(item.note_id)) {
+          seen.add(item.note_id);
+          ids.push(item.note_id);
+        }
+        if (ids.length >= BULK_SELECTION_MAX) {
+          break;
+        }
+      }
+      if (!page.has_more || page.items.length === 0) {
+        break;
+      }
+      offset += page.items.length;
+    }
+    return ids;
+  }
+
+  /** The tool surface for one bulk batch: the batch is the only scope. */
+  function bulkLibrary(batchIds: string[]): AssistantLibraryReader {
+    const scope = { note_ids: batchIds, query: "" };
+    return {
+      searchCards: (query, limit) =>
+        client.searchBrowserCards({ query, limit }),
+      getNote: (noteId) => client.getNote(noteId),
+      listDecks: () => client.listDecks(),
+      listNoteTypes: () => client.listNoteTypes(),
+      listTags: () => client.listTags(),
+      listPresets: () => client.listPresets(),
+      getSelection: (offset, limit) =>
+        client.getAssistantSelection({ scope, offset, limit }),
+      createTagProposal: (body: AssistantTagProposalRequest) =>
+        client.createAssistantTagProposal({
+          ...body,
+          client_request_id: newProposalRequestId(),
+          selection: scope,
+        }),
+    };
+  }
+
+  /**
+   * Walk the job's notes in visible batches. Each batch is one provider turn
+   * that drafts a tag proposal; nothing is applied. Pause, cancel, and closing
+   * the panel stop the loop between batches without losing the cursor.
+   */
+  async function runBulkJob(initial: BulkJob) {
+    if (!apiKey) {
+      return;
+    }
+    const run = ++jobRunRef.current;
+    let job: BulkJob = {
+      ...initial,
+      status: "running",
+      error: null,
+      updatedAt: new Date().toISOString(),
+    };
+    updateJob(job);
+    while (jobMountedRef.current && jobRunRef.current === run) {
+      const slice = nextBulkSlice(job);
+      if (!slice) {
+        updateJob({
+          ...job,
+          status: "done",
+          updatedAt: new Date().toISOString(),
+        });
+        return;
+      }
+      try {
+        const page = await client.getAssistantSelection({
+          scope: { note_ids: slice.ids, query: "" },
+          offset: 0,
+          limit: slice.ids.length,
+        });
+        if (page.items.length === 0) {
+          throw new Error("The notes in this batch no longer exist.");
+        }
+        const notes = page.items.map((item) => ({
+          noteId: item.note_id,
+          preview: item.preview,
+          tags: item.tags,
+        }));
+        const reply = await askAssistant(
+          provider,
+          apiKey,
+          [
+            {
+              role: "user",
+              content: buildBulkTagPrompt(job.instruction, notes),
+            },
+          ],
+          chatModel,
+          bulkLibrary(slice.ids),
+          true,
+        );
+        const created = reply.receipts.filter((receipt) => receipt.batchId);
+        if (created.length === 0) {
+          if (jobRunRef.current !== run) {
+            return;
+          }
+          updateJob({
+            ...job,
+            status: "error",
+            error:
+              reply.text ||
+              "The assistant did not create a proposal for this batch.",
+            updatedAt: new Date().toISOString(),
+          });
+          return;
+        }
+        // A pause or cancel may have landed while the provider was answering.
+        // Record the batch it already created, but keep the chosen status.
+        const latest = jobRef.current;
+        const status =
+          latest && latest.id === job.id && latest.status !== "running"
+            ? latest.status
+            : "running";
+        job = {
+          ...job,
+          status,
+          cursor: job.cursor + slice.ids.length,
+          batches: [
+            ...job.batches,
+            ...created.map((receipt) => ({
+              batchId: receipt.batchId ?? "",
+              count: slice.ids.length,
+            })),
+          ],
+          updatedAt: new Date().toISOString(),
+        };
+        updateJob(job);
+        if (status !== "running") {
+          return;
+        }
+      } catch (caught) {
+        if (jobRunRef.current !== run) {
+          return;
+        }
+        updateJob({
+          ...job,
+          status: "error",
+          error: assistantErrorMessage(caught),
+          updatedAt: new Date().toISOString(),
+        });
+        return;
+      }
+    }
+    const current = jobRef.current;
+    if (current && current.id === job.id && current.status === "running") {
+      updateJob({
+        ...current,
+        status: "paused",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  async function startBulkJob() {
+    if (!bulkScope || !apiKey || bulkPreparing) {
+      return;
+    }
+    if (
+      !loadAssistantLibraryRead(provider) ||
+      !loadAssistantPropose(provider)
+    ) {
+      setError(
+        "Enable Library access and Propose changes in Assistant settings first.",
+      );
+      return;
+    }
+    if (bulkInstruction.trim() === "") {
+      setError("Describe what each batch should do, for example which tags to add.");
+      return;
+    }
+    setBulkPreparing(true);
+    setError(null);
+    try {
+      const noteIds = await resolveBulkNoteIds(bulkScope);
+      if (noteIds.length === 0) {
+        setError("The selection has no notes.");
+        return;
+      }
+      const job = createBulkJob({
+        scope: bulkScope,
+        instruction: bulkInstruction,
+        batchSize: bulkBatchSize,
+        noteIds,
+      });
+      updateJob(job);
+      setBulkScope(null);
+      void runBulkJob(job);
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not prepare the bulk job.",
+      );
+    } finally {
+      setBulkPreparing(false);
+    }
+  }
+
+  function pauseBulkJob() {
+    jobRunRef.current += 1;
+    const current = jobRef.current;
+    if (current && current.status === "running") {
+      updateJob({
+        ...current,
+        status: "paused",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  function resumeBulkJob() {
+    const current = jobRef.current;
+    if (!current) {
+      return;
+    }
+    void runBulkJob({ ...current, status: "running", error: null });
+  }
+
+  function cancelBulkJob() {
+    jobRunRef.current += 1;
+    const current = jobRef.current;
+    if (current) {
+      updateJob({
+        ...current,
+        status: "cancelled",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  function dismissBulkJob() {
+    if (jobRef.current?.status === "running") {
+      return;
+    }
+    updateJob(null);
   }
 
   async function copyReply(index: number, content: string) {
@@ -744,8 +1251,21 @@ export function AssistantChat() {
   }
 
   const messages = active?.messages ?? [];
+  const bulkProgress = bulkJob ? bulkJobProgress(bulkJob) : null;
+  const bulkStatusLabel = bulkJob
+    ? {
+        running: "Running",
+        paused: "Paused",
+        done: "Done",
+        cancelled: "Cancelled",
+        error: "Stopped",
+      }[bulkJob.status]
+    : "";
   const canSend =
-    !sending && (input.trim() !== "" || pendingAttachments.length > 0);
+    !sending &&
+    (input.trim() !== "" ||
+      pendingAttachments.length > 0 ||
+      pendingContext !== null);
 
   return (
     <div
@@ -783,6 +1303,17 @@ export function AssistantChat() {
           </button>
         </div>
         <div className={styles.toolbarRight}>
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label="AI Inbox"
+            title="AI Inbox"
+            onClick={() =>
+              events.emit("assistant.inboxRequested", { batchId: null })
+            }
+          >
+            <InboxIcon size={17} />
+          </button>
           {mode === "chat" && messages.length > 0 ? (
             <div className={styles.actionPill}>
               <button
@@ -962,9 +1493,22 @@ export function AssistantChat() {
                     {turn.content !== "" ? (
                       <div className={styles.userBubble}>{turn.content}</div>
                     ) : null}
-                    {turn.attachments && turn.attachments.length > 0 ? (
+                    {turn.context ||
+                    (turn.attachments && turn.attachments.length > 0) ? (
                       <div className={styles.attachmentChips}>
-                        {turn.attachments.map((file) => (
+                        {turn.context ? (
+                          <span
+                            className={styles.contextChip}
+                            data-testid="assistant-turn-context"
+                          >
+                            <span
+                              className={styles.contextDot}
+                              aria-hidden="true"
+                            />
+                            {contextSummary(turn.context)}
+                          </span>
+                        ) : null}
+                        {turn.attachments?.map((file) => (
                           <span key={file.id} className={styles.attachmentChip}>
                             <PaperclipIcon size={12} />
                             {file.name}
@@ -978,12 +1522,28 @@ export function AssistantChat() {
                     {turn.receipts && turn.receipts.length > 0 ? (
                       <details className={styles.receipts}>
                         <summary className={styles.receiptsSummary}>
-                          Library lookups ({turn.receipts.length})
+                          {turn.receipts.some((receipt) => receipt.batchId)
+                            ? "Assistant actions"
+                            : "Library lookups"}{" "}
+                          ({turn.receipts.length})
                         </summary>
                         <ul className={styles.receiptsList}>
                           {turn.receipts.map((receipt, receiptIndex) => (
                             <li key={`${receipt.tool}-${receiptIndex}`}>
                               {receipt.summary}
+                              {receipt.batchId ? (
+                                <button
+                                  type="button"
+                                  className={styles.receiptAction}
+                                  onClick={() =>
+                                    events.emit("assistant.inboxRequested", {
+                                      batchId: receipt.batchId ?? null,
+                                    })
+                                  }
+                                >
+                                  Open AI Inbox
+                                </button>
+                              ) : null}
                             </li>
                           ))}
                         </ul>
@@ -1068,6 +1628,179 @@ export function AssistantChat() {
                   </button>
                 </span>
               ))}
+            </div>
+          ) : null}
+          {pendingContext ? (
+            <div
+              className={styles.pendingFiles}
+              data-testid="assistant-pending-context"
+            >
+              <span className={styles.contextChip}>
+                <span className={styles.contextDot} aria-hidden="true" />
+                {contextSummary(pendingContext)}
+                <button
+                  type="button"
+                  className={styles.chipRemove}
+                  aria-label="Remove attached context"
+                  onClick={() => setPendingContext(null)}
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+          ) : null}
+          {contextNotice ? (
+            <p className={styles.contextNotice} role="status">
+              {contextNotice}
+            </p>
+          ) : null}
+          {bulkJob ? (
+            <div className={styles.bulkJob} data-testid="assistant-bulk-job">
+              <div className={styles.bulkJobHeader}>
+                <span className={styles.bulkJobTitle}>
+                  Bulk job · {bulkStatusLabel}
+                </span>
+                <button
+                  type="button"
+                  className={styles.bulkDismiss}
+                  aria-label="Dismiss bulk job"
+                  disabled={bulkJob.status === "running"}
+                  onClick={dismissBulkJob}
+                >
+                  ×
+                </button>
+              </div>
+              <p className={styles.bulkJobText}>{bulkJob.instruction}</p>
+              <div
+                className={styles.bulkTrack}
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={bulkProgress?.total ?? 0}
+                aria-valuenow={bulkProgress?.done ?? 0}
+                aria-label="Bulk job progress"
+              >
+                <span
+                  className={styles.bulkFill}
+                  style={{ width: `${bulkProgress?.percent ?? 0}%` }}
+                />
+              </div>
+              <p className={styles.bulkJobMeta}>
+                {bulkProgress?.done ?? 0} of {bulkProgress?.total ?? 0} notes ·{" "}
+                {bulkJob.batches.length} proposal batch
+                {bulkJob.batches.length === 1 ? "" : "es"}
+              </p>
+              {bulkJob.error ? (
+                <p className={styles.error} role="alert">
+                  {bulkJob.error}
+                </p>
+              ) : null}
+              <div className={styles.bulkJobActions}>
+                {bulkJob.status === "running" ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={pauseBulkJob}
+                  >
+                    Pause
+                  </button>
+                ) : null}
+                {bulkJob.status === "paused" ||
+                bulkJob.status === "error" ? (
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={!apiKey}
+                    onClick={resumeBulkJob}
+                  >
+                    Resume
+                  </button>
+                ) : null}
+                {bulkJob.status === "running" ||
+                bulkJob.status === "paused" ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={cancelBulkJob}
+                  >
+                    Cancel job
+                  </button>
+                ) : null}
+                {bulkJob.batches.length > 0 ? (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() =>
+                      events.emit("assistant.inboxRequested", {
+                        batchId: null,
+                      })
+                    }
+                  >
+                    Open AI Inbox
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : bulkScope ? (
+            <div className={styles.bulkJob} data-testid="assistant-bulk-setup">
+              <p className={styles.bulkJobTitle}>Bulk job</p>
+              <p className={styles.bulkJobText}>
+                {bulkScope.noteIds.length > 0
+                  ? `${bulkScope.noteIds.length} selected notes`
+                  : `The active filter “${bulkScope.query}”`}
+                . Each batch becomes a proposal in the AI Inbox; nothing is
+                applied automatically.
+              </p>
+              <label className={styles.bulkField}>
+                Instruction
+                <input
+                  className={styles.bulkInput}
+                  value={bulkInstruction}
+                  onChange={(event) =>
+                    setBulkInstruction(event.target.value)
+                  }
+                  placeholder="For example: add the tag biology::cell"
+                />
+              </label>
+              <label className={styles.bulkField}>
+                Notes per batch
+                <input
+                  className={styles.bulkInput}
+                  type="number"
+                  min={BULK_BATCH_MIN}
+                  max={BULK_BATCH_MAX}
+                  value={bulkBatchSize}
+                  onChange={(event) =>
+                    setBulkBatchSize(
+                      clampBulkBatchSize(Number(event.target.value)),
+                    )
+                  }
+                />
+              </label>
+              <p className={styles.bulkJobMeta}>
+                {bulkScope.noteIds.length > 0
+                  ? `Estimated provider calls: ${estimateBulkBatches(
+                      bulkScope.noteIds.length,
+                      bulkBatchSize,
+                    )}`
+                  : `One provider call per ${bulkBatchSize} notes`}
+              </p>
+              <div className={styles.bulkJobActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setBulkScope(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  disabled={bulkPreparing || !apiKey}
+                  onClick={() => void startBulkJob()}
+                >
+                  {bulkPreparing ? "Preparing…" : "Start bulk job"}
+                </button>
+              </div>
             </div>
           ) : null}
           <div className={styles.modelRow}>
@@ -1172,6 +1905,7 @@ export function AssistantChat() {
               />
             </div>
             <textarea
+              ref={composerRef}
               className={styles.input}
               aria-label="Message the assistant"
               placeholder={
@@ -1356,6 +2090,11 @@ export function AssistantChat() {
           >
             <div className={styles.dialogHeader}>
               <h3 className={styles.dialogTitle}>Assistant settings</h3>
+              <HelpButton
+                topic="assistant"
+                hint="Chat, provider keys, and library access for the assistant."
+                subject="Assistant"
+              />
               <button
                 type="button"
                 className={styles.close}
@@ -1434,8 +2173,9 @@ export function AssistantChat() {
                 </span>
               </div>
               <p className={styles.dialogNote}>
-                While allowed, the assistant may look up your notes and cards.
-                Note and card content is sent to{" "}
+                While allowed, the assistant may look up your notes and cards,
+                including a card or selection you attach to a message. Note and
+                card content is sent to{" "}
                 {assistantProviderLabel(dialogProvider)} only when it looks
                 something up. You can revoke this at any time.
               </p>
@@ -1480,6 +2220,76 @@ export function AssistantChat() {
                   Allow access…
                 </button>
               )}
+            </div>
+            <div className={styles.permissionBlock}>
+              <div className={styles.dialogRow}>
+                <span className={styles.dialogLabel}>Propose changes</span>
+                <span className={styles.permissionStatus}>
+                  {dialogPropose ? "Allowed" : "Off"}
+                </span>
+              </div>
+              <p className={styles.dialogNote}>
+                While allowed, the assistant may draft new notes in the AI
+                Inbox. Nothing is written until you approve a draft.
+              </p>
+              {!dialogLibraryRead ? (
+                <p className={styles.dialogNote}>
+                  Enable Library access first; drafts need the target note type
+                  and deck.
+                </p>
+              ) : null}
+              {proposeConsentPending ? (
+                <div className={styles.consentBox}>
+                  <p className={styles.consentText}>
+                    Allow the assistant to draft notes in your AI Inbox? Drafts
+                    are stored in this library and are not scheduled until you
+                    approve them.
+                  </p>
+                  <div className={styles.consentActions}>
+                    <button
+                      type="button"
+                      className={styles.secondaryButton}
+                      onClick={() => setProposeConsentPending(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => applyPropose(true)}
+                    >
+                      Allow
+                    </button>
+                  </div>
+                </div>
+              ) : dialogPropose ? (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => applyPropose(false)}
+                >
+                  Revoke proposing
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  disabled={!dialogLibraryRead}
+                  onClick={() => setProposeConsentPending(true)}
+                >
+                  Allow proposing…
+                </button>
+              )}
+              <label className={styles.provenanceRow}>
+                <input
+                  type="checkbox"
+                  checked={dialogProvenance}
+                  onChange={(event) =>
+                    applyProvenance(event.target.checked)
+                  }
+                />
+                Tag created notes with <code>ai::generated</code>
+              </label>
             </div>
             <div className={styles.dialogRow}>
               <span className={styles.dialogLabel}>Text size</span>

@@ -1,9 +1,8 @@
 .segments {
   display: block;
   min-width: 0;
-  /* Text runs and `correct_answers` share a line, so `Correct answer(s): c)`
-     stays together; the template's newlines remain visible. */
-  white-space: pre-wrap;
+  /* Markdown turns newlines into breaks; do not double-space paragraphs. */
+  white-space: normal;
 }
 
 .text {
@@ -103,7 +102,8 @@ label.choice {
   line-height: 1.5;
   color: var(--text-primary);
   overflow-wrap: anywhere;
-  white-space: inherit;
+  /* The free-recall answer key is multi-line plain text. */
+  white-space: pre-wrap;
 }
 
 .pending {

@@ -61,11 +61,16 @@ renames, options, hidden flag, and the multi-answer override live in
 `note_type_user_prefs`, and custom types are owned by one profile (ADR 0030). Editing a
 built-in's fields copies it into the profile and moves that profile's notes to the copy
 (ADR 0032). Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
-optional), and `correct` (ADR 0046).
+optional), and `correct` (ADR 0046). The four basic types require `front` but treat
+`back` as optional, so a question can be captured before its answer exists (ADR 0074);
+validation follows the field flags on every create, edit, import, conversion, and
+proposal path.
 
 **NoteTypeField** — ordinal, name, type (`text`, `options`), required flag, and the
-editable metadata: description, editing font name and size, HTML editor, RTL, collapse,
-and exclude from search. One field per note type is the browser sort field
+editable metadata: description, editing font name and size, the legacy HTML-editor flag,
+RTL, collapse, and exclude from search. Field values are raw Markdown text rendered with a
+sanitized safe-HTML subset (ADR 0058); the HTML-editor flag is retained for compatibility
+and does not change rendering. One field per note type is the browser sort field
 (`note_types.sort_field_ordinal`). Fields are edited through the Fields window; renaming
 or deleting one migrates note field values and template render strings (ADR 0032).
 
@@ -190,9 +195,9 @@ user.
 nullable `log_id` (unique when present), `card_id`, `ordinal`, `original_due`, `study_day`.
 This is the join point for daily-limit exclusion, resumability, and statistics breakdowns.
 
-A filtered session ends the current session; already-reviewed items remain saved. Restore
-after an app restart recomputes the remaining queue from the stored scope, seed, and
-`queue_as_of`.
+Starting a filtered session pauses the current session; already-reviewed items remain
+saved. Restore after an app restart recomputes the remaining queue from the stored scope,
+seed, and `queue_as_of`.
 
 ## Scheduling
 

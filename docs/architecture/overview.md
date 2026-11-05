@@ -67,6 +67,9 @@ Modules are created only when a slice uses them:
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
 | `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus scoped Library JSON/CSV export (note, search/selection, deck/subtree, collection; full or simple CSV) over the documented schema (implemented). |
+| `assistant` | Durable proposal batches/items/events: validate note drafts against the target note type, group the AI Inbox by deck, and apply an approved batch through the content service in one transaction (implemented, slice A2). |
+| `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |
+| `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
 | `maintenance` | SQLite backup snapshots, listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |

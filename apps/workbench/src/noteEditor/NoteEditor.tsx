@@ -33,6 +33,7 @@ import {
   previewCards,
   renderPreview,
 } from "../noteTypes/preview";
+import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
@@ -1393,6 +1394,72 @@ export function NoteEditor({
     });
   }
 
+  /** Wrap the selection (or insert a placeholder) in Markdown/HTML markers. */
+  function wrapSelection(prefix: string, suffix: string, placeholder: string) {
+    const name = focusedField;
+    if (!name) {
+      return;
+    }
+    const element = fieldRefs.current[name];
+    const value = fields[name] ?? "";
+    const start = element?.selectionStart ?? value.length;
+    const end = element?.selectionEnd ?? value.length;
+    const selected = value.slice(start, end);
+    const inner = selected || placeholder;
+    const next = `${value.slice(0, start)}${prefix}${inner}${suffix}${value.slice(end)}`;
+    setFields((current) => ({ ...current, [name]: next }));
+    const innerStart = start + prefix.length;
+    window.requestAnimationFrame(() => {
+      const target = fieldRefs.current[name];
+      if (!target) {
+        return;
+      }
+      target.focus();
+      if (selected) {
+        const caret = innerStart + inner.length;
+        target.setSelectionRange(caret, caret);
+      } else {
+        target.setSelectionRange(innerStart, innerStart + inner.length);
+      }
+    });
+  }
+
+  /** Wrap the selected lines in a block wrapper, with Markdown blank lines. */
+  function wrapLines(open: string, close: string) {
+    applyLineTransform((lines) => ["", open, "", ...lines, "", close, ""]);
+  }
+
+  function insertLink() {
+    const answer = window.prompt(
+      "Link URL (https://, http://, or mailto:)",
+      "https://",
+    );
+    if (answer === null) {
+      return;
+    }
+    const url = normalizeExternalUrl(answer, "link");
+    if (!url) {
+      events.emit("status.hint", {
+        text: "Enter an http://, https://, or mailto: link.",
+      });
+      return;
+    }
+    wrapSelection("[", `](${url})`, "text");
+  }
+
+  function insertImage() {
+    const answer = window.prompt("Image URL (https://)", "https://");
+    if (answer === null) {
+      return;
+    }
+    const url = normalizeExternalUrl(answer, "image");
+    if (!url) {
+      events.emit("status.hint", { text: "Enter an https:// image URL." });
+      return;
+    }
+    wrapSelection("![", `](${url})`, "alt");
+  }
+
   function applyLineTransform(transform: (lines: string[]) => string[]) {
     const name = focusedField;
     if (!name) {
@@ -2009,40 +2076,85 @@ export function NoteEditor({
               <span className={styles.toolDivider} aria-hidden="true" />
               {(
                 [
-                  ["B", "Bold"],
-                  ["I", "Italic"],
-                  ["U", "Underline"],
-                  ["S", "Strikethrough"],
+                  ["B", "Bold", "**", "**", "bold"],
+                  ["I", "Italic", "*", "*", "italic"],
+                  ["U", "Underline", "<u>", "</u>", "text"],
+                  ["S", "Strikethrough", "~~", "~~", "text"],
+                  ["▮", "Highlight", "<mark>", "</mark>", "text"],
                 ] as const
-              ).map(([glyph, label]) => (
+              ).map(([glyph, label, prefix, suffix, placeholder]) => (
                 <button
                   key={label}
                   className={styles.iconButton}
                   type="button"
                   aria-label={label}
-                  title={`${label}: rich text is not enabled yet; fields are plain text.`}
-                  disabled
+                  title={
+                    label === "Bold"
+                      ? "Bold (**text**)"
+                      : label === "Italic"
+                        ? "Italic (*text*)"
+                        : label === "Underline"
+                          ? "Underline (<u>text</u>)"
+                          : label === "Strikethrough"
+                            ? "Strikethrough (~~text~~)"
+                            : "Highlight (<mark>text</mark>)"
+                  }
+                  disabled={!focusedField}
+                  onClick={() =>
+                    wrapSelection(prefix, suffix, placeholder)
+                  }
                 >
                   {glyph}
                 </button>
               ))}
+              <select
+                className={styles.fontSelect}
+                aria-label="Text colour"
+                value=""
+                disabled={!focusedField}
+                title="Colour the selection"
+                onChange={(event) => {
+                  const choice = event.target.value;
+                  if (choice) {
+                    wrapSelection(
+                      `<span class="${choice}">`,
+                      "</span>",
+                      "text",
+                    );
+                  }
+                }}
+              >
+                <option value="">Colour</option>
+                <option value="c-red">Red text</option>
+                <option value="c-green">Green text</option>
+                <option value="c-blue">Blue text</option>
+                <option value="c-amber">Amber text</option>
+                <option value="c-muted">Muted text</option>
+                <option value="hl-yellow">Yellow highlight</option>
+                <option value="hl-green">Green highlight</option>
+                <option value="hl-blue">Blue highlight</option>
+                <option value="hl-red">Red highlight</option>
+              </select>
             </div>
             <div className={styles.formatRow} role="toolbar" aria-label="Paragraph and insert">
               {(
                 [
-                  ["⇤", "Align left"],
-                  ["↔", "Align center"],
-                  ["⇥", "Align right"],
-                  ["≡", "Justify"],
+                  ["⇤", "Align left", "align-left"],
+                  ["↔", "Align center", "align-center"],
+                  ["⇥", "Align right", "align-right"],
+                  ["≡", "Justify", "align-justify"],
                 ] as const
-              ).map(([glyph, label]) => (
+              ).map(([glyph, label, alignment]) => (
                 <button
                   key={label}
                   className={styles.iconButton}
                   type="button"
                   aria-label={label}
-                  title={`${label}: rich text is not enabled yet; fields are plain text.`}
-                  disabled
+                  title={`${label} (<div class="${alignment}">…</div>)`}
+                  disabled={!focusedField}
+                  onClick={() =>
+                    wrapLines(`<div class="${alignment}">`, "</div>")
+                  }
                 >
                   {glyph}
                 </button>
@@ -2052,8 +2164,9 @@ export function NoteEditor({
                 className={styles.iconButton}
                 type="button"
                 aria-label="Insert image"
-                title="Insert image: media support is not available yet."
-                disabled
+                title="Insert image (![alt](https://…))"
+                disabled={!focusedField}
+                onClick={insertImage}
               >
                 🖼
               </button>
@@ -2061,8 +2174,9 @@ export function NoteEditor({
                 className={styles.iconButton}
                 type="button"
                 aria-label="Insert link"
-                title="Insert link: rich text is not enabled yet."
-                disabled
+                title="Insert link ([text](https://…))"
+                disabled={!focusedField}
+                onClick={insertLink}
               >
                 ↗
               </button>
@@ -2072,7 +2186,7 @@ export function NoteEditor({
                 aria-label="Horizontal rule"
                 title="Insert a horizontal rule"
                 disabled={!focusedField}
-                onClick={() => insertIntoFocused("\n---\n")}
+                onClick={() => insertIntoFocused("\n\n---\n\n")}
               >
                 —
               </button>
@@ -2080,9 +2194,9 @@ export function NoteEditor({
                 className={styles.iconButton}
                 type="button"
                 aria-label="Bulleted list"
-                title="Prefix the selected lines with bullets"
+                title="Prefix the selected lines with Markdown bullets"
                 disabled={!focusedField}
-                onClick={() => prefixLines(() => "• ")}
+                onClick={() => prefixLines(() => "- ")}
               >
                 •≡
               </button>
@@ -2130,7 +2244,6 @@ export function NoteEditor({
                 [
                   ["<abbr>", "Insert abbreviation"],
                   ["{}", "Insert math"],
-                  ["<>", "HTML source"],
                 ] as const
               ).map(([glyph, label]) => (
                 <button
@@ -2138,7 +2251,7 @@ export function NoteEditor({
                   className={styles.iconButton}
                   type="button"
                   aria-label={label}
-                  title={`${label}: not available yet (plain-text fields).`}
+                  title={`${label}: not available yet.`}
                   disabled
                 >
                   {glyph}
@@ -2175,7 +2288,7 @@ export function NoteEditor({
               <span className={styles.toolHint}>
                 {focusedField
                   ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
-                  : "Plain-text fields · rich text and media are coming later"}
+                  : "Markdown + safe HTML · images by https URL"}
               </span>
             </div>
           </div>
@@ -2278,7 +2391,7 @@ export function NoteEditor({
                       className={styles.fieldSourceButton}
                       type="button"
                       disabled
-                      title="HTML source view is not available yet; fields are plain text."
+                      title="The field text is already the Markdown/HTML source."
                       aria-label={`${field.name} HTML source`}
                     >
                       &lt;&gt;

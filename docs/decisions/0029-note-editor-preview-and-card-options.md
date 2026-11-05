@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-04 — fields render Markdown and a sanitized safe-HTML subset
+  (ADR 0058); the plain-text rendering statements no longer apply.
 
 ## Context
 

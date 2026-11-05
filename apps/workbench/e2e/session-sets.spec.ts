@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
+import { openOverviewFromDecksMenu } from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endAllSessions(request: APIRequestContext): Promise<void> {
@@ -109,18 +111,13 @@ async function openStartSession(page: Page): Promise<Locator> {
 
 async function openDeckReview(page: Page, deckName: string): Promise<void> {
   await page.goto("/");
+  await openOverviewFromDecksMenu(page);
   const overview = page.getByTestId("overview-panel");
-  const deckButton = page
-    .getByTestId("contextual-sidebar")
-    .getByRole("button", { name: deckName, exact: true });
-  if (!(await deckButton.isVisible().catch(() => false))) {
-    await page
-      .getByTestId("activity-bar")
-      .getByRole("button", { name: "Decks" })
-      .click();
-  }
   await expect(overview).toBeVisible();
-  await deckButton.click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: deckName, exact: true })
+    .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
 }
 

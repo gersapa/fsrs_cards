@@ -30,8 +30,9 @@ def overview_stats(
     user: LocalUserDep,
     service: ServiceDep,
     deck_id: UUID | None = None,
+    query: str = "",
 ) -> OverviewStatsOut:
-    return service.overview(user, deck_id=deck_id)
+    return service.overview(user, deck_id=deck_id, query=query)
 
 
 @router.get("/stats/graphics", response_model=GraphicsStatsOut)

@@ -222,7 +222,6 @@
   margin: 0 0 18px;
   font-size: 14pt;
   line-height: 1.4;
-  white-space: pre-wrap;
 }
 
 .answer {
@@ -234,7 +233,6 @@
   background: var(--surface-2);
   border-left: 3px solid var(--success);
   border-radius: var(--radius-sm);
-  white-space: pre-wrap;
 }
 
 .options {

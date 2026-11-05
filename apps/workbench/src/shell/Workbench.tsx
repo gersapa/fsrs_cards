@@ -16,9 +16,9 @@ import {
 } from "react";
 
 import { ActivityBar } from "./ActivityBar";
-import { ACTIVITY_PANEL } from "./activities";
 import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
+import { FastAddDialog } from "./fastAdd/FastAddDialog";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
 import {
@@ -36,7 +36,18 @@ import {
 } from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
-import { getOverviewDeck, setOverviewDeck } from "./overviewScope";
+import {
+  getOverviewDeck,
+  setOverviewScope,
+} from "./overviewScope";
+import {
+  setPendingBrowseSearchIntent,
+  type BrowseSearchIntent,
+} from "./browseSearchIntent";
+import {
+  setPendingQuickSearchIntent,
+  type QuickSearchIntent,
+} from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
 import { getReviewCardDeck } from "./reviewCardScope";
 import { SecondarySidebar } from "./SecondarySidebar";
@@ -110,6 +121,9 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "deck-options": PanelHost,
   "note-types": PanelHost,
   overview: PanelHost,
+  "assistant-inbox": PanelHost,
+  "related-notes": PanelHost,
+  "quick-search": PanelHost,
 };
 
 export function Workbench({
@@ -139,6 +153,8 @@ export function Workbench({
   } | null>(null);
   const deckColumnsRef = useRef<DeckColumns>({ ...DEFAULT_DECK_COLUMNS });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSelectedDeckRef = useRef<string | null>(null);
+  const fastAddOpenRef = useRef(false);
 
   const [panels, setPanelsState] = useState<PanelInstance[]>([]);
   const [activePanelId, setActivePanelId] = useState<string | null>(null);
@@ -155,6 +171,8 @@ export function Workbench({
     ...DEFAULT_DECK_COLUMNS,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [fastAddOpen, setFastAddOpen] = useState(false);
+  const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
   const [statusHint, setStatusHint] = useState<string | null>(null);
   // Panes replace each other, so "previous pane" means the last pane shown,
   // even when opening another panel removed it. History keeps the full
@@ -164,6 +182,7 @@ export function Workbench({
     index: -1,
   });
   const [paneNav, setPaneNav] = useState({ back: false, forward: false });
+  const [layoutReady, setLayoutReady] = useState(false);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -260,16 +279,65 @@ export function Workbench({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveNow]);
 
+  /** The deck a Fast Add started from: the active pane, else the sidebar. */
+  const resolveContextDeck = useCallback((): string | null => {
+    const panel = panelsRef.current.find(
+      (candidate) => candidate.id === activePanelRef.current,
+    );
+    if (panel?.type === "overview") {
+      return getOverviewDeck();
+    }
+    if (panel?.type === "review") {
+      return getReviewCardDeck();
+    }
+    return lastSelectedDeckRef.current;
+  }, []);
+
+  const openFastAdd = useCallback(() => {
+    setPaletteOpen(false);
+    setFastAddDeckId(resolveContextDeck());
+    setFastAddOpen(true);
+  }, [resolveContextDeck]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.isComposing) {
+        return;
+      }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.altKey &&
+        event.key.toLowerCase() === "n"
+      ) {
+        // Ctrl+Alt is AltGr on many layouts; never steal a character.
+        if (event.getModifierState("AltGraph")) {
+          return;
+        }
+        const modal = document.querySelector(
+          '[role="dialog"][aria-modal="true"]',
+        );
+        if (
+          modal &&
+          modal.getAttribute("aria-label") !== "Command palette" &&
+          !fastAddOpenRef.current
+        ) {
+          return;
+        }
+        event.preventDefault();
+        openFastAdd();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        if (fastAddOpenRef.current) {
+          return;
+        }
         event.preventDefault();
         setPaletteOpen((open) => !open);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [openFastAdd]);
 
   const refreshPaneHistoryState = useCallback(() => {
     const { entries, index } = paneHistoryRef.current;
@@ -447,10 +515,40 @@ export function Workbench({
 
   const focusPanel = useCallback(
     (panelId: string) => {
-      apiRef.current?.getPanel(panelId)?.api.setActive();
+      const panel = apiRef.current?.getPanel(panelId);
+      if (!panel) {
+        return;
+      }
+      panel.api.setActive();
       setActivePanel(panelId);
     },
     [setActivePanel],
+  );
+
+  /**
+   * Opens the activity's companion panel from an explicit sidebar control.
+   * An existing live panel of the same type is focused instead of duplicated;
+   * splitting remains the intentional way to make a second instance.
+   */
+  const openPanelOfType = useCallback(
+    (type: PanelType) => {
+      const active = panelsRef.current.find(
+        (panel) => panel.id === activePanelRef.current,
+      );
+      if (active?.type === type) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === type && apiRef.current?.getPanel(panel.id) !== undefined,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        return;
+      }
+      addPanel(type);
+    },
+    [addPanel, focusPanel],
   );
 
   /**
@@ -542,53 +640,18 @@ export function Workbench({
         sidebarRef.current,
         next,
       );
-      if (action.kind === "close") {
-        // If the activity's pane was replaced, clicking its icon brings the
-        // pane back even though the sidebar itself closes.
-        const panelType = ACTIVITY_PANEL[activityRef.current];
-        if (
-          panelType &&
-          !panelsRef.current.some((panel) => panel.type === panelType)
-        ) {
-          addPanel(panelType);
-        }
+      // Activity icons only manage the contextual sidebar. They never open,
+      // focus, replace, or re-scope a middle pane.
+      if (action.kind === "collapse") {
         setSidebarOpen(false);
         scheduleSave();
         return;
       }
-      if (action.activity === "decks") {
-        setOverviewDeck(null);
-      }
-      if (action.activity === "review") {
-        resetReviewScope();
-        services.events.emit("review.scopeRequested", {
-          deckId: null,
-          label: "All decks",
-        });
-      }
       setActivity(action.activity);
       setSidebarOpen(true);
       scheduleSave();
-      const panelType = ACTIVITY_PANEL[action.activity];
-      if (panelType) {
-        const existing = panelsRef.current.find(
-          (panel) => panel.type === panelType,
-        );
-        if (existing) {
-          focusPanel(existing.id);
-        } else {
-          addPanel(panelType);
-        }
-      }
     },
-    [
-      addPanel,
-      focusPanel,
-      scheduleSave,
-      services.events,
-      setActivity,
-      setSidebarOpen,
-    ],
+    [scheduleSave, setActivity, setSidebarOpen],
   );
 
   const beginSidebarResize = useCallback(
@@ -762,6 +825,73 @@ export function Workbench({
     return services.events.on("status.hint", ({ text }) => setStatusHint(text));
   }, [services.events]);
 
+  // A panel can ask the assistant to open with a card or selection attached.
+  useEffect(() => {
+    return services.events.on("assistant.openRequested", () => {
+      setSecondarySidebarOpen(true);
+      scheduleSave();
+    });
+  }, [scheduleSave, services.events, setSecondarySidebarOpen]);
+
+  // Browse can hand a selection to the assistant's bulk-job setup.
+  useEffect(() => {
+    return services.events.on("assistant.bulkRequested", () => {
+      setSecondarySidebarOpen(true);
+      scheduleSave();
+    });
+  }, [scheduleSave, services.events, setSecondarySidebarOpen]);
+
+  const requestAssistantInbox = useCallback(
+    (payload: { batchId: string | null }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "assistant-inbox",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("assistant-inbox", {
+          kind: "assistant-inbox",
+          batchId: payload.batchId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "assistant.inboxRequested",
+      requestAssistantInbox,
+    );
+  }, [requestAssistantInbox, services.events]);
+
+  const requestRelatedNotes = useCallback(
+    (payload: { noteId: string | null }) => {
+      if (!payload.noteId) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "related-notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("related-notes", {
+          kind: "related-notes",
+          noteId: payload.noteId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "retrieval.relatedRequested",
+      requestRelatedNotes,
+    );
+  }, [requestRelatedNotes, services.events]);
+
   useEffect(() => {
     // A hint belongs to the dialog that showed it; switching panels clears it.
     setStatusHint(null);
@@ -816,32 +946,25 @@ export function Workbench({
     return services.events.on("note.addRequested", requestNoteAdd);
   }, [requestNoteAdd, services.events]);
 
+  useEffect(() => {
+    return services.events.on("deck.selected", ({ deckId }) => {
+      if (deckId) {
+        lastSelectedDeckRef.current = deckId;
+      }
+    });
+  }, [services.events]);
+
+  useEffect(() => {
+    fastAddOpenRef.current = fastAddOpen;
+  }, [fastAddOpen]);
+
   /**
-   * The activity bar's + action. It only opens the editor for panes whose
-   * context defines a deck to prefill; every other pane warns and stays put.
+   * The activity bar's + action: always the small Fast Add dialog, with the
+   * active pane's deck as its starting deck when there is one.
    */
   const addNoteFromContext = useCallback(() => {
-    const panel = panelsRef.current.find(
-      (candidate) => candidate.id === activePanelRef.current,
-    );
-    if (!panel) {
-      const text =
-        "Cannot add a note: open the Decks or Review pane first.";
-      setStatusHint(text);
-      return;
-    }
-    if (panel.type === "overview") {
-      requestNoteAdd({ deckId: getOverviewDeck() });
-      return;
-    }
-    if (panel.type === "review") {
-      requestNoteAdd({ deckId: getReviewCardDeck() });
-      return;
-    }
-    setStatusHint(
-      `Cannot add a note from the ${panel.title} pane yet. Open the Decks or Review pane first.`,
-    );
-  }, [requestNoteAdd]);
+    openFastAdd();
+  }, [openFastAdd]);
 
   /**
    * Opens a browser editor note in its own pane beside the browser (a split,
@@ -890,9 +1013,13 @@ export function Workbench({
     return services.events.on("editor.detachRequested", detachEditor);
   }, [detachEditor, services.events]);
 
-  const requestDeckOverview = useCallback(
-    (payload: { deckId: string | null }) => {
-      setOverviewDeck(payload.deckId);
+  const requestOverviewScope = useCallback(
+    (payload: {
+      deckId: string | null;
+      query: string;
+      label: string | null;
+    }) => {
+      setOverviewScope(payload);
       const existing = panelsRef.current.find(
         (panel) => panel.type === "overview",
       );
@@ -906,8 +1033,48 @@ export function Workbench({
   );
 
   useEffect(() => {
-    return services.events.on("overview.deckRequested", requestDeckOverview);
-  }, [requestDeckOverview, services.events]);
+    return services.events.on("overview.scopeRequested", requestOverviewScope);
+  }, [requestOverviewScope, services.events]);
+
+  const requestBrowseSearch = useCallback(
+    (intent: BrowseSearchIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "browse",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("browse.searchIntent", intent);
+      } else {
+        setPendingBrowseSearchIntent(intent);
+        addPanel("browse");
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("browse.searchRequested", requestBrowseSearch);
+  }, [requestBrowseSearch, services.events]);
+
+  const requestQuickSearch = useCallback(
+    (intent: QuickSearchIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "quick-search",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("quickSearch.searchIntent", intent);
+      } else {
+        setPendingQuickSearchIntent(intent);
+        addPanel("quick-search");
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("quickSearch.requested", requestQuickSearch);
+  }, [requestQuickSearch, services.events]);
 
   const requestDeckOptions = useCallback(
     (payload: { deckId: string }) => {
@@ -931,6 +1098,29 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("deck.optionsRequested", requestDeckOptions);
   }, [requestDeckOptions, services.events]);
+
+  const requestDeckSummary = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "deck-summary" &&
+          panel.config.deckId === payload.deckId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("deck-summary", {
+          kind: "deck-summary",
+          deckId: payload.deckId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.summaryRequested", requestDeckSummary);
+  }, [requestDeckSummary, services.events]);
 
   const requestTransfer = useCallback(
     (payload: { deckId: string }) => {
@@ -1074,6 +1264,7 @@ export function Workbench({
         paneHistoryRef.current = { entries: [initialPanel], index: 0 };
         refreshPaneHistoryState();
       }
+      setLayoutReady(true);
     },
     [
       recordPane,
@@ -1092,10 +1283,16 @@ export function Workbench({
   const commands = useMemo<WorkbenchCommand[]>(
     () => [
       {
+        id: "note.fastAdd",
+        label: "Add note (Fast Add)",
+        group: "Notes",
+        run: openFastAdd,
+      },
+      {
         id: "panel.add.welcome",
-        label: "Add Welcome panel",
+        label: "Open Welcome panel",
         group: "Panels",
-        run: () => addPanel("welcome"),
+        run: () => openPanelOfType("welcome"),
       },
       {
         id: "panel.add.notes",
@@ -1105,69 +1302,81 @@ export function Workbench({
       },
       {
         id: "panel.add.browser",
-        label: "Add Start Session panel",
+        label: "Open Start Session panel",
         group: "Panels",
-        run: () => addPanel("browser"),
+        run: () => openPanelOfType("browser"),
       },
       {
         id: "panel.add.browse",
-        label: "Add Browse panel",
+        label: "Open Browse panel",
         group: "Panels",
-        run: () => addPanel("browse"),
+        run: () => openPanelOfType("browse"),
       },
       {
         id: "panel.add.review",
-        label: "Add Review panel",
+        label: "Open Review panel",
         group: "Panels",
-        run: () => addPanel("review"),
+        run: () => openPanelOfType("review"),
       },
       {
         id: "panel.add.history",
-        label: "Add Session History panel",
+        label: "Open Session History panel",
         group: "Panels",
-        run: () => addPanel("history"),
+        run: () => openPanelOfType("history"),
       },
       {
         id: "panel.add.statistics",
-        label: "Add Statistics panel",
+        label: "Open Statistics panel",
         group: "Panels",
-        run: () => addPanel("statistics"),
+        run: () => openPanelOfType("statistics"),
       },
       {
         id: "panel.add.graphics-statistics",
-        label: "Add Graphics Statistics panel",
+        label: "Open Graphics Statistics panel",
         group: "Panels",
-        run: () => addPanel("graphics-statistics"),
+        run: () => openPanelOfType("graphics-statistics"),
       },
       {
         id: "panel.add.overview",
-        label: "Add Overview panel",
+        label: "Open Overview panel",
         group: "Panels",
-        run: () => addPanel("overview"),
+        run: () => openPanelOfType("overview"),
       },
       {
         id: "panel.add.settings",
-        label: "Add Settings panel",
+        label: "Open Settings panel",
         group: "Panels",
-        run: () => addPanel("settings"),
+        run: () => openPanelOfType("settings"),
       },
       {
         id: "panel.add.weighted",
-        label: "Add Weighted Review panel",
+        label: "Open Weighted Review panel",
         group: "Panels",
-        run: () => addPanel("weighted"),
+        run: () => openPanelOfType("weighted"),
       },
       {
         id: "panel.add.planner",
-        label: "Add Planner panel",
+        label: "Open Planner panel",
         group: "Panels",
-        run: () => addPanel("planner"),
+        run: () => openPanelOfType("planner"),
       },
       {
         id: "panel.add.transfer",
-        label: "Add Import / Export panel",
+        label: "Open Import / Export panel",
         group: "Panels",
-        run: () => addPanel("transfer"),
+        run: () => openPanelOfType("transfer"),
+      },
+      {
+        id: "panel.add.note-types",
+        label: "Open Note Types panel",
+        group: "Panels",
+        run: () => openPanelOfType("note-types"),
+      },
+      {
+        id: "panel.add.quick-search",
+        label: "Open Quick Search panel",
+        group: "Panels",
+        run: () => requestQuickSearch({ focusSearch: true }),
       },
       ...panels.map((panel) => ({
         id: `panel.focus.${panel.id}`,
@@ -1239,7 +1448,10 @@ export function Workbench({
       closeActivePane,
       detachActivePane,
       focusPanel,
+      openFastAdd,
+      openPanelOfType,
       panels,
+      requestQuickSearch,
       resetLayout,
       scheduleSave,
       setSecondarySidebarOpen,
@@ -1254,7 +1466,10 @@ export function Workbench({
   const activeTitle = activePanel?.title ?? "Welcome";
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-workbench-ready={layoutReady ? "true" : "false"}
+    >
       <header className={styles.header}>
         <div className={styles.headerLeft}>
           <span className={styles.brand}>FSRS Cards</span>
@@ -1344,7 +1559,7 @@ export function Workbench({
           hidden={!sidebarOpen}
           deckColumns={deckColumns}
           onDeckColumnsChange={setDeckColumns}
-          onAddPanel={addPanel}
+          onOpenPanel={openPanelOfType}
           onOpenPalette={() => setPaletteOpen(true)}
         />
         {sidebarOpen ? (
@@ -1434,6 +1649,19 @@ export function Workbench({
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       ) : null}
+      <FastAddDialog
+        key={user?.user_id ?? "anonymous"}
+        open={fastAddOpen}
+        client={services.client}
+        events={services.events}
+        userId={user?.user_id ?? "anonymous"}
+        initialDeckId={fastAddDeckId}
+        onClose={() => setFastAddOpen(false)}
+        onOpenEditor={() => {
+          setFastAddOpen(false);
+          openNotes();
+        }}
+      />
     </div>
   );
 }

@@ -388,6 +388,48 @@ def test_scope_deck_tag_group_and_selection(
     assert [item.card.id for item in by_dynamic.items] == [card_id]
 
 
+def test_query_scope_matches_descendant_tags(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    _basic(content, user, front="Parent", tags=("physiology",))
+    _basic(content, user, front="Child", tags=("physiology::cardio",))
+    _basic(content, user, front="Other", tags=("other",))
+
+    by_query = sessions.start_session(
+        user,  # type: ignore[arg-type]
+        StartSessionCommand(
+            scope=SessionScope(query="tag:physiology", include_new=True),
+            settings=DETERMINISTIC,
+            seed=42,
+            filtered=True,
+        ),
+    )
+    assert {item.content.question for item in by_query.items} == {
+        "Parent",
+        "Child",
+    }
+    assert by_query.session.scope_json["query"] == "tag:physiology"
+    assert by_query.session.scope.query == "tag:physiology"
+
+    # The legacy ``tag`` scope stays an exact match, so the parent tag alone
+    # does not include its descendants. The sidebar therefore uses ``query``.
+    exact = sessions.start_session(
+        user,  # type: ignore[arg-type]
+        StartSessionCommand(
+            scope=SessionScope(tag="physiology", include_new=True),
+            settings=DETERMINISTIC,
+            seed=42,
+            filtered=True,
+        ),
+    )
+    assert {item.content.question for item in exact.items} == {"Parent"}
+
+    card_ids = {item.card.id for item in by_query.items}
+    assert set(content.search_card_ids(user, "tag:physiology")) == card_ids  # type: ignore[arg-type]
+
+
 def test_empty_scope_is_rejected(
     content: ContentService,
     user: object,

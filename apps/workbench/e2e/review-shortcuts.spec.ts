@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+
+import { openActivityPanel } from "./support/activity";
 import type { APIRequestContext } from "@playwright/test";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -113,7 +115,7 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   };
   expect(saved.rating_keys).toEqual({ "1": "a", "2": "s", "3": "d", "4": "f" });
 
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await openActivityPanel(page, "Review", "Review");
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(`First shortcut card ${stamp}`)).toBeVisible();
   await review.getByRole("button", { name: "Show answer" }).click();
@@ -129,7 +131,7 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   const second = await createCard(request, deckId, `Space shortcut card ${stamp}`);
   await startSession(request, deckId);
   await page.reload();
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await openActivityPanel(page, "Review", "Review");
   await expect(review.getByText(`Space shortcut card ${stamp}`)).toBeVisible();
   // Focusing an activity button would make Space activate it instead of rating.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -143,7 +145,7 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   const third = await createCard(request, deckId, `Enter shortcut card ${stamp}`);
   await startSession(request, deckId);
   await page.reload();
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+  await openActivityPanel(page, "Review", "Review");
   await expect(review.getByText(`Enter shortcut card ${stamp}`)).toBeVisible();
   await review.getByRole("button", { name: "Show answer" }).click();
   await page.keyboard.press("Enter");

@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { openActivityPanel } from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
@@ -169,10 +171,7 @@ test("the Cards window offers the generated tokens and a factory reset", async (
   page,
 }) => {
   await page.goto("/");
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Note types" })
-    .click();
+  await openActivityPanel(page, "Note types", "Note Types");
   const panel = page.getByTestId("note-types-panel");
   await panel.getByRole("button", { name: /Multiple Choice/ }).click();
   await panel.getByRole("tab", { name: "Templates" }).click();

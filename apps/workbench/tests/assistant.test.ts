@@ -286,7 +286,11 @@ describe("assistant read tools", () => {
       "get_note",
       "list_decks",
       "list_note_types",
+      "get_note_type",
+      "find_related",
+      "get_selection",
       "list_tags",
+      "list_presets",
     ];
     const anthropic = buildAnthropicTools() as Array<{
       name: string;
@@ -302,6 +306,26 @@ describe("assistant read tools", () => {
     expect(anthropic[1]!.input_schema).toBeDefined();
     expect(buildAnthropicTools(false)).toHaveLength(1);
 
+    const proposalNames = [
+      ...names,
+      "propose_notes",
+      "propose_tags",
+      "propose_updates",
+      "propose_decks",
+      "propose_moves",
+      "get_inbox_summary",
+    ];
+    expect(
+      (buildAnthropicTools(true, true) as Array<{ name: string }>)
+        .slice(1)
+        .map((tool) => tool.name),
+    ).toEqual(proposalNames);
+    expect(
+      (buildAnthropicTools(false, true) as Array<{ name: string }>).map(
+        (tool) => tool.name,
+      ),
+    ).toEqual(["web_search"]);
+
     const withLibrary = buildResponsesTools(true) as Array<{
       type: string;
       name?: string;
@@ -310,6 +334,11 @@ describe("assistant read tools", () => {
     expect(withLibrary[0]).toEqual({ type: "web_search" });
     expect(withLibrary.slice(1).map((tool) => tool.name)).toEqual(names);
     expect(withLibrary[1]!.parameters).toBeDefined();
+    expect(
+      (buildResponsesTools(true, true) as Array<{ name?: string }>)
+        .slice(1)
+        .map((tool) => tool.name),
+    ).toEqual(proposalNames);
     expect(buildResponsesTools(false)).toEqual([{ type: "web_search" }]);
   });
 
@@ -326,7 +355,338 @@ describe("assistant read tools", () => {
     expect(normalizeReadToolInput("get_note", {})).toEqual({
       error: "get_note needs a note_id.",
     });
+    expect(
+      normalizeReadToolInput("get_note_type", { note_type: " basic " }),
+    ).toEqual({ noteType: "basic" });
+    expect(normalizeReadToolInput("get_note_type", {})).toEqual({
+      error: "get_note_type needs a note_type.",
+    });
     expect(normalizeReadToolInput("list_decks", { ignored: true })).toEqual({});
+    expect(
+      normalizeReadToolInput("find_related", {
+        query: "cell division",
+        filter: "tag:biology",
+        limit: 999,
+      }),
+    ).toEqual({
+      query: "cell division",
+      limit: 30,
+      filter: "tag:biology",
+    });
+    expect(
+      normalizeReadToolInput("find_related", { note_id: "n1" }),
+    ).toEqual({ noteId: "n1", limit: 10, filter: "" });
+    expect(
+      normalizeReadToolInput("find_related", {
+        query: "x",
+        note_id: "n1",
+      }),
+    ).toEqual({
+      error: "find_related needs exactly one of query or note_id.",
+    });
+    expect(
+      normalizeReadToolInput("get_selection", { offset: 10, limit: 999 }),
+    ).toEqual({ selectionOffset: 10, selectionLimit: 50 });
+    expect(normalizeReadToolInput("get_selection", {})).toEqual({
+      selectionOffset: 0,
+      selectionLimit: 20,
+    });
+  });
+
+  it("validates a propose_tags payload", () => {
+    expect(
+      normalizeReadToolInput("propose_tags", {
+        mode: "add",
+        tags: [" reviewed ", "reviewed", ""],
+        note_ids: ["n1"],
+        title: "Tag them",
+      }),
+    ).toEqual({
+      tagProposal: {
+        mode: "add",
+        tags: ["reviewed"],
+        note_ids: ["n1"],
+        title: "Tag them",
+      },
+    });
+    expect(
+      normalizeReadToolInput("propose_tags", { mode: "bad", tags: ["x"] }),
+    ).toEqual({
+      error: "propose_tags mode must be add, remove, or replace.",
+    });
+    expect(
+      normalizeReadToolInput("propose_tags", { mode: "add", tags: [] }),
+    ).toEqual({ error: "propose_tags needs at least one tag." });
+  });
+
+  it("validates a propose_notes payload", () => {
+    expect(
+      normalizeReadToolInput("propose_notes", {
+        title: "Drafts",
+        items: [
+          {
+            deck_id: "deck-1",
+            note_type: "basic",
+            fields: { front: "Q", back: "A" },
+            tags: ["ai"],
+            priority: 9,
+          },
+        ],
+      }),
+    ).toEqual({
+      proposal: {
+        title: "Drafts",
+        items: [
+          {
+            deck_id: "deck-1",
+            note_type: "basic",
+            fields: { front: "Q", back: "A" },
+            tags: ["ai"],
+            priority: 5,
+          },
+        ],
+      },
+    });
+    expect(
+      normalizeReadToolInput("propose_notes", {
+        items: [{ deck_id: "", note_type: "basic", fields: {} }],
+      }),
+    ).toEqual({ error: "item 1 needs deck_id and note_type." });
+    expect(
+      normalizeReadToolInput("propose_notes", {
+        items: [
+          { deck_id: "deck-1", note_type: "basic", fields: { front: 1 } },
+        ],
+      }),
+    ).toEqual({ error: "item 1 field front must be text." });
+    expect(normalizeReadToolInput("propose_notes", { items: [] })).toEqual({
+      error: "propose_notes needs 1 to 20 items.",
+    });
+  });
+
+  it("validates a propose_updates payload", () => {
+    expect(
+      normalizeReadToolInput("propose_updates", {
+        title: "Clearer",
+        items: [
+          {
+            note_id: " n1 ",
+            fields: { front: "Clearer question" },
+            reason: "ambiguous wording",
+          },
+        ],
+      }),
+    ).toEqual({
+      updateProposal: {
+        title: "Clearer",
+        items: [
+          {
+            note_id: "n1",
+            fields: { front: "Clearer question" },
+            reason: "ambiguous wording",
+          },
+        ],
+      },
+    });
+    expect(
+      normalizeReadToolInput("propose_updates", {
+        items: [{ note_id: "", fields: { front: "Q" } }],
+      }),
+    ).toEqual({ error: "item 1 needs a note_id." });
+    expect(
+      normalizeReadToolInput("propose_updates", {
+        items: [{ note_id: "n1", fields: { front: 1 } }],
+      }),
+    ).toEqual({ error: "item 1 field front must be text." });
+    expect(
+      normalizeReadToolInput("propose_updates", {
+        items: [{ note_id: "n1", fields: {} }],
+      }),
+    ).toEqual({ error: "item 1 needs at least one changed field." });
+    expect(
+      normalizeReadToolInput("propose_updates", { items: [] }),
+    ).toEqual({ error: "propose_updates needs 1 to 20 items." });
+  });
+
+  it("creates a rewrite proposal only while propose consent is on", async () => {
+    const createUpdateProposal = vi.fn().mockResolvedValue({
+      batch_id: "batch-rewrite",
+      status: "pending",
+      counts: { pending: 1 },
+      items: [
+        {
+          ordinal: 0,
+          status: "pending",
+          label: "Question",
+          validation: { ok: true },
+          result: null,
+        },
+      ],
+    } as never);
+    const library = createLibrary({ createUpdateProposal });
+    const input = {
+      items: [{ note_id: "n1", fields: { front: "Clearer question" } }],
+    };
+
+    const blocked = await executeReadTool(library, "propose_updates", input);
+    expect(blocked.isError).toBe(true);
+    expect(createUpdateProposal).not.toHaveBeenCalled();
+
+    const outcome = await executeReadTool(
+      library,
+      "propose_updates",
+      input,
+      true,
+    );
+    expect(outcome.isError).toBe(false);
+    expect(createUpdateProposal).toHaveBeenCalledWith({
+      items: [{ note_id: "n1", fields: { front: "Clearer question" } }],
+    });
+    expect(outcome.receipt.batchId).toBe("batch-rewrite");
+    expect(outcome.receipt.summary).toContain("rewrite");
+  });
+
+  it("validates a propose_decks payload", () => {
+    expect(
+      normalizeReadToolInput("propose_decks", {
+        title: "Structure",
+        decks: [
+          { key: "root", name: " Area ", preset_id: "p1" },
+          { key: "child", name: "Child", parent_key: "root" },
+        ],
+      }),
+    ).toEqual({
+      deckProposal: {
+        title: "Structure",
+        decks: [
+          { key: "root", name: "Area", preset_id: "p1" },
+          { key: "child", name: "Child", parent_key: "root" },
+        ],
+      },
+    });
+    expect(
+      normalizeReadToolInput("propose_decks", {
+        decks: [
+          { key: "a", name: "A", parent_key: "b", parent_id: "d1" },
+        ],
+      }),
+    ).toEqual({
+      error: "deck 1 may name parent_key or parent_id, not both.",
+    });
+    expect(
+      normalizeReadToolInput("propose_decks", {
+        decks: [{ key: "a", name: "A" }, { key: "a", name: "B" }],
+      }),
+    ).toEqual({ error: "deck key a is used twice." });
+    expect(
+      normalizeReadToolInput("propose_decks", {
+        decks: [{ key: "a", name: "A", parent_key: "missing" }],
+      }),
+    ).toEqual({ error: "deck a names an unknown parent_key." });
+    expect(
+      normalizeReadToolInput("propose_decks", { decks: [] }),
+    ).toEqual({ error: "propose_decks needs 1 to 20 decks." });
+  });
+
+  it("validates a propose_moves payload", () => {
+    expect(
+      normalizeReadToolInput("propose_moves", {
+        deck_id: " d1 ",
+        note_ids: ["n1", "n1", "n2"],
+        title: "Move them",
+      }),
+    ).toEqual({
+      moveProposal: {
+        deck_id: "d1",
+        note_ids: ["n1", "n1", "n2"],
+        title: "Move them",
+      },
+    });
+    expect(
+      normalizeReadToolInput("propose_moves", { deck_id: "" }),
+    ).toEqual({ error: "propose_moves needs a deck_id." });
+    expect(
+      normalizeReadToolInput("propose_moves", {
+        deck_id: "d1",
+        query: "tag:biology",
+      }),
+    ).toEqual({
+      moveProposal: { deck_id: "d1", query: "tag:biology" },
+    });
+  });
+
+  it("creates organization proposals only while propose consent is on", async () => {
+    const createDeckProposal = vi.fn().mockResolvedValue({
+      batch_id: "batch-decks",
+      status: "pending",
+      counts: { pending: 1 },
+      items: [
+        {
+          ordinal: 0,
+          status: "pending",
+          label: "Area",
+          validation: { ok: true },
+          result: null,
+        },
+      ],
+    } as never);
+    const createMoveProposal = vi.fn().mockResolvedValue({
+      batch_id: "batch-moves",
+      status: "pending",
+      counts: { pending: 1 },
+      items: [
+        {
+          ordinal: 0,
+          status: "pending",
+          label: "Target",
+          validation: { ok: true, note_count: 2 },
+          result: null,
+        },
+      ],
+    } as never);
+    const listPresets = vi.fn().mockResolvedValue([
+      { preset_id: "p1", name: "Standard", desired_retention: 0.9 },
+    ]);
+    const library = createLibrary({
+      createDeckProposal,
+      createMoveProposal,
+      listPresets,
+    });
+
+    const presets = await executeReadTool(library, "list_presets", {});
+    expect(presets.isError).toBe(false);
+    expect(presets.content).toContain("Standard");
+    expect(presets.content).not.toContain("desired_retention");
+
+    const blocked = await executeReadTool(
+      library,
+      "propose_decks",
+      { decks: [{ key: "a", name: "Area", preset_id: "p1" }] },
+    );
+    expect(blocked.isError).toBe(true);
+    expect(createDeckProposal).not.toHaveBeenCalled();
+
+    const decks = await executeReadTool(
+      library,
+      "propose_decks",
+      { decks: [{ key: "a", name: "Area", preset_id: "p1" }] },
+      true,
+    );
+    expect(decks.isError).toBe(false);
+    expect(decks.receipt.batchId).toBe("batch-decks");
+
+    const moves = await executeReadTool(
+      library,
+      "propose_moves",
+      { deck_id: "d1", note_ids: ["n1", "n2"] },
+      true,
+    );
+    expect(moves.isError).toBe(false);
+    expect(createMoveProposal).toHaveBeenCalledWith({
+      deck_id: "d1",
+      note_ids: ["n1", "n2"],
+    });
+    expect(moves.receipt.summary).toContain("2 notes");
   });
 
   it("runs a read tool and truncates oversized results", async () => {
@@ -361,6 +721,175 @@ describe("assistant read tools", () => {
     };
     expect(parsed.fields.front).toContain("truncated");
     expect(parsed.fields.front.length).toBeLessThan(4_100);
+  });
+
+  it("reads a note type's authoring schema without CSS", async () => {
+    const listNoteTypes = vi.fn().mockResolvedValue([
+      {
+        note_type_id: "nt1",
+        key: "basic",
+        name: "Basic",
+        kind: "basic",
+        allows_multiple_correct: false,
+        fields: [
+          {
+            name: "front",
+            field_type: "text",
+            required: true,
+            ordinal: 0,
+            exclude_from_search: false,
+          },
+        ],
+        templates: [
+          {
+            key: "card-1",
+            name: "Card 1",
+            ordinal: 0,
+            render: {
+              kind: "basic",
+              question: "{{front}}",
+              answer: "{{back}}",
+              css: ".card { color: red; }",
+            },
+          },
+        ],
+      },
+    ]);
+    const outcome = await executeReadTool(
+      createLibrary({ listNoteTypes }),
+      "get_note_type",
+      { note_type: "basic" },
+    );
+    expect(outcome.isError).toBe(false);
+    const parsed = JSON.parse(outcome.content) as {
+      fields: Array<{ name: string }>;
+      templates: Array<{ question: string }>;
+    };
+    expect(parsed.fields[0]?.name).toBe("front");
+    expect(parsed.templates[0]?.question).toBe("{{front}}");
+    expect(outcome.content).not.toContain("color: red");
+  });
+
+  it("creates a proposal only while propose consent is on", async () => {
+    const createProposal = vi.fn().mockResolvedValue({
+      batch_id: "batch-1",
+      status: "pending",
+      counts: { pending: 1 },
+      items: [
+        {
+          ordinal: 0,
+          status: "pending",
+          label: "Q",
+          validation: { ok: true },
+          result: null,
+        },
+      ],
+    } as never);
+    const library = createLibrary({ createProposal });
+    const input = {
+      items: [
+        {
+          deck_id: "deck-1",
+          note_type: "basic",
+          fields: { front: "Q", back: "A" },
+        },
+      ],
+    };
+
+    const blocked = await executeReadTool(library, "propose_notes", input);
+    expect(blocked.isError).toBe(true);
+    expect(createProposal).not.toHaveBeenCalled();
+
+    const outcome = await executeReadTool(
+      library,
+      "propose_notes",
+      input,
+      true,
+    );
+    expect(outcome.isError).toBe(false);
+    expect(outcome.receipt.batchId).toBe("batch-1");
+    expect(outcome.receipt.itemCount).toBe(1);
+    expect(outcome.receipt.status).toBe("pending");
+  });
+
+  it("runs find_related and bounds the hits", async () => {
+    const findRelated = vi.fn().mockResolvedValue({
+      indexed: 2,
+      total: 2,
+      coverage: 1,
+      items: [
+        {
+          note_id: "n1",
+          deck_id: "d1",
+          note_type: "basic",
+          fields: { front: "Mitosis", back: "Cell division" },
+          tags: ["biology"],
+          score: 0.91,
+        },
+      ],
+    });
+    const outcome = await executeReadTool(
+      createLibrary({ findRelated }),
+      "find_related",
+      { query: "mitosis" },
+    );
+    expect(outcome.isError).toBe(false);
+    expect(outcome.receipt.summary).toContain("1 related note");
+    expect(findRelated).toHaveBeenCalledWith({ query: "mitosis", limit: 10 });
+    expect(outcome.content).toContain("Mitosis");
+  });
+
+  it("pages a selection and creates a tag proposal", async () => {
+    const getSelection = vi.fn().mockResolvedValue({
+      total: 2,
+      offset: 0,
+      limit: 1,
+      has_more: true,
+      items: [
+        {
+          note_id: "n1",
+          note_type: "basic",
+          deck_id: "d1",
+          preview: "Question",
+          tags: ["biology"],
+        },
+      ],
+    });
+    const createTagProposal = vi.fn().mockResolvedValue({
+      batch_id: "batch-tags",
+      status: "pending",
+      counts: { pending: 1 },
+      items: [
+        {
+          ordinal: 0,
+          status: "pending",
+          label: "2 notes",
+          validation: { ok: true, note_count: 2 },
+          result: null,
+        },
+      ],
+    } as never);
+    const library = createLibrary({ getSelection, createTagProposal });
+
+    const page = await executeReadTool(library, "get_selection", {
+      offset: 0,
+      limit: 1,
+    });
+    expect(page.isError).toBe(false);
+    expect(page.receipt.summary).toContain("2 notes");
+
+    const proposal = await executeReadTool(
+      library,
+      "propose_tags",
+      { mode: "add", tags: ["reviewed"] },
+      true,
+    );
+    expect(proposal.isError).toBe(false);
+    expect(proposal.receipt.batchId).toBe("batch-tags");
+    expect(createTagProposal).toHaveBeenCalledWith({
+      mode: "add",
+      tags: ["reviewed"],
+    });
   });
 
   it("strips scheduling state and card options from reads", async () => {

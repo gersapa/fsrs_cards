@@ -17,6 +17,67 @@ export type CardSegment =
   | { kind: "choices" }
   | { kind: "correct_answers"; text: string };
 
+export type CardTextPart =
+  | { kind: "text"; text: string }
+  | { kind: "correct_answers"; text: string };
+
+/**
+ * A run of text that can be rendered as one Markdown block, with any generated
+ * `correct_answers` marker kept as its own inline part so its test id survives.
+ */
+export type CardSegmentGroup =
+  | { kind: "markdown"; parts: CardTextPart[] }
+  | { kind: "choices" };
+
+export function groupSegments(
+  segments: CardSegment[],
+  correctAnswers = "",
+): CardSegmentGroup[] {
+  const groups: CardSegmentGroup[] = [];
+  let parts: CardTextPart[] = [];
+
+  const appendText = (text: string) => {
+    if (!text) {
+      return;
+    }
+    const last = parts[parts.length - 1];
+    if (last?.kind === "text") {
+      last.text += text;
+    } else {
+      parts.push({ kind: "text", text });
+    }
+  };
+
+  const flush = () => {
+    if (parts.length === 0) {
+      return;
+    }
+    const meaningful = parts.filter(
+      (part) => part.kind !== "text" || part.text.trim() !== "",
+    );
+    if (meaningful.length > 0) {
+      groups.push({ kind: "markdown", parts: meaningful });
+    }
+    parts = [];
+  };
+
+  for (const segment of segments) {
+    if (segment.kind === "text") {
+      appendText(segment.text);
+    } else if (segment.kind === "correct_answers") {
+      parts.push({
+        kind: "correct_answers",
+        text: segment.text || correctAnswers,
+      });
+    } else {
+      flush();
+      groups.push({ kind: "choices" });
+    }
+  }
+  flush();
+  return groups;
+}
+
 export interface ChoiceRow {
   /** Option id in review, field name in previews. */
   key: string;

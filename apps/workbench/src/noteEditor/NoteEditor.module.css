@@ -500,7 +500,6 @@
   margin: 0;
   font-size: 15px;
   line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -517,7 +516,6 @@
   margin: 0;
   font-size: 14pt;
   line-height: 1.45;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -559,7 +557,6 @@
   margin: 4px 0 0;
   font-size: 15px;
   line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -1703,7 +1700,6 @@
   font-size: 14pt;
   line-height: 1.5;
   text-align: center;
-  white-space: pre-wrap;
 }
 
 .previewModalAnswer {
@@ -1713,7 +1709,6 @@
   font-size: 15px;
   line-height: 1.5;
   text-align: center;
-  white-space: pre-wrap;
 }
 
 .fontSelect {
@@ -1786,7 +1781,6 @@
   margin: 0 0 18px;
   font-size: 14pt;
   line-height: 1.4;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -1796,7 +1790,6 @@
   font-size: 18px;
   line-height: 1.5;
   color: var(--text-primary);
-  white-space: pre-wrap;
   background: var(--surface-2);
   border-left: 3px solid var(--success);
   border-radius: var(--radius-sm);

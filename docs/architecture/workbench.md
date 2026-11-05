@@ -37,7 +37,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 |---|---|---|
 | Welcome | Product, API health, current slice | implemented |
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
-| Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, selection, card actions, and an embedded card editor docked bottom or right | implemented |
+| Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
+| Quick Search | Compact middle-pane Browser search without the filter tree: as-you-type main/back results, row/block selection, Review, semantic toggle, and a delayed front-card preview | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | session list, status, kinds and planned/reviewed/skipped counts | implemented |
@@ -57,14 +58,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `createPanelInstance` returns a typed instance with a stable ID; the workspace focuses an
   existing instance of the same type instead of opening a duplicate.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
-  statistics, Planner. The Decks activity opens the `overview` panel alongside its
-  sidebar. The
-  Note types activity opens the `note-types` panel: a filterable note-type list with a
+  statistics, Planner. Activity icons only select or collapse/expand the contextual
+  sidebar; they never open or replace a middle pane. Each activity sidebar has an
+  explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
+  menu). The Note types activity's action opens the `note-types` panel: a filterable
+  note-type list with a
   ☰ menu holding New…/Rename…/Delete beside Fields/Templates/Options tabs (the selected
   type's kind/note-count summary sits at the tab bar's right in the theme's blue), sharing
   `src/noteTypes/` editors with the Notes panel dialogs. Deleting a type is refused while
   any note, including soft-deleted notes, references it; deleting a built-in hides it for
-  that profile. The Browse activity opens the `browse` panel.
+  that profile. The Browse activity's action opens the `browse` panel.
 - **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
   `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
@@ -75,10 +78,22 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   to Enter-only. Automatic commits use the same `applySearch` path, so pagination,
   selection, and message state reset exactly like a typed search. Responses carry a
   generation number, so only the newest request may update the table or loading state.
-  No index, schema, or API change; ADR 0036's index-backed-query deferral stands. A
-  full-text index (SQLite FTS5 plus PostgreSQL `tsvector`/GIN) remains a documented future
-  proposal in the roadmap, not scheduled and only to be built if measured type-ahead
-  latency requires it.
+  Live is an icon button; Search and Clear stay text buttons, and all four search controls
+  (Search, Clear, Live, Semantic) carry a short tooltip.
+  The sparkle **Semantic** icon (ADR 0072) toggles note-level retrieval
+  (`POST /v1/retrieval/search`, up to 30 notes) and is enabled only when
+  `GET /v1/retrieval/status` reports available; the choice persists under
+  `fsrs-cards.browse.semantic-search.v1`. The note hits are projected onto the card table
+  through the `note_ids` filter on `GET /v1/browser/cards`, so columns, sorting, paging,
+  selection, drag/drop, and the editor stay unchanged. The ranking is cached per committed
+  query and library refresh. While semantic mode is on the filter sidebar is inert with a
+  short notice, and save-search is disabled; a Decks-sidebar query intent turns semantic
+  mode off before applying its grammar. An incomplete index shows
+  `Semantic index: indexed/total` with **Index now** batches below the toolbar.
+  Keyword search adds no index, schema, or API change; ADR 0036's index-backed-query
+  deferral stands. A full-text index (SQLite FTS5 plus PostgreSQL `tsvector`/GIN) remains
+  a documented future proposal in the roadmap, not scheduled and only to be built if
+  measured type-ahead latency requires it.
   The left filter sidebar mirrors the grammar with Today, Flags, Card State, Decks, Note
   Types, and Tags sections plus browser-local saved searches, separated by hairlines.
   Saved Searches and Today stay pinned at the top; the other five section titles are
@@ -104,8 +119,38 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Rows
   carry a flag, suspended, or marked accent in that precedence. The table sorts
   server-side by any column (click a header to reverse) and pages 100 rows at a time.
-  Selection is click, Ctrl-click, and Shift-click; the action bar edits, suspends/
+  Selection is click, Ctrl-click, and Shift-click, and the table is an ARIA grid
+  (`role="grid"`, `aria-multiselectable`, `role="row"`/`gridcell`/`columnheader`) with a
+  roving tab stop: one row is focusable, Arrow/Home/End/Page move focus and select, Shift
+  extends from the anchor, Ctrl/Cmd moves focus only, Space toggles, Enter opens the editor,
+  Escape clears, Ctrl/Cmd+A selects the page, Delete deletes, and Shift+F10 or the Menu key
+  opens the row menu. Keyboard selection delays the embedded editor swap by 250 ms so
+  arrow browsing does not remount it per key, and a modifier-click never starts a drag.
+  Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
+  arrows, Enter, Left/Right, and Escape, restoring focus to the row on Escape or an
+  in-browser action (ADR 0066). Its first entry, **Review set now**, starts a filtered set
+  over the selected cards (`POST /v1/sessions` with `filtered` and the card ids) and emits
+  `session.started`, so the shell focuses Review on that block (ADR 0045); suspended and
+  buried cards are skipped and an all-excluded selection reports an empty set. The action
+  bar edits, suspends/
   unsuspends, buries, flags, or deletes the selected cards (note deletion is confirmed).
+  Dragging a row that is part of the selection (or any unselected row on its own) onto a
+  **Flags** row sets that flag on every dragged card (**No flag** clears), onto a **Decks**
+  tree row moves the affected notes to that exact deck, and onto a **Tags** tree row adds
+  that exact tag to every affected note (add-only; an existing tag is left alone). Only
+  real tag rows are targets, never synthetic `::` parents; Today, Card State, Note Types,
+  Saved Searches, and section headers ignore the drop (ADR 0063). Flag is per card while
+  deck and tag are per note, so a deck or tag drop updates every card of those notes. Each
+  drop is one bulk request, shows an inline message, emits `cards.changed`, and reloads the
+  table and filter lists. Drops that would change nothing skip the request. By default a
+  **deck** drop asks first when it affects 10 or more cards (`Move 20 cards (12 notes) to
+  “Parent::Embriology”?`); tag and flag confirmations are off, and Settings → **Drag and
+  drop** controls all three plus the shared card threshold in this browser profile
+  (ADR 0065). The toolbar's Undo/Redo buttons (after the search spacer, before the card
+  count) and an inline Undo/Redo link keep a bounded in-memory history of drag updates:
+  undo issues one atomic inverse command, redo reissues the forward command over the items
+  that changed, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while the table has
+  focus. The history covers drag drops only and resets with the panel or the window.
   Double-click or Enter loads the row into the embedded **card editor** pane (ADR 0039):
   the shared `noteEditor/NoteEditor`, mounted through `panels/browse/BrowserEditCard.tsx`,
   starts open at 60% docked at the bottom and can be docked right (fields above a stacked
@@ -140,9 +185,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   rendered like any other field with the correct-answer radio at the start of its header
   action strip (one group for a single-answer type, independent toggles for a multi-answer
   clone, disabled on non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
-  Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; plain-text
-  insertions (lists, indent/outdent, rule, ™, Cloze) work and rich-text/media/math actions
-  are shown disabled (ADR 0035). The preview stacks “Front of the Card” and “Back of the
+  Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; bold,
+  italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
+  indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math,
+  abbreviation and HTML-source actions stay disabled (ADR 0035, ADR 0058). The preview stacks “Front of the Card” and “Back of the
   Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
   adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
   instead of placeholder text. Each block scrolls inside its share when its text is
@@ -216,8 +262,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   backs the Note Types panel. Save persists the complete template list;
   adding a card type creates its cards for existing notes and removing one soft-deletes
   them (ADR 0033). Neither edits
-  note-type fields or templates; ADR 0004 defers that. Fields are
-  plain text, so rich-text formatting is not offered. Retention and Priority apply to all
+  note-type fields or templates; ADR 0004 defers that. Fields are raw Markdown text rendered
+  through `CardMarkdown` (GFM plus a sanitized `u`/`mark`/colour/alignment subset, ADR 0058);
+  the stored value, CSV and Library JSON keep the markup verbatim. The browser's list columns
+  show that raw source, while every card face renders it. Retention and Priority apply to all
   cards of the note; retention is a card-level override (`retention_override`) and
   `NoteOut.retention_mixed` reports disagreement. The new-deck input accepts
   `Parent::Child::Leaf` paths and creates missing ancestors; the deck rename dialog accepts
@@ -343,8 +391,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   tab's order persist under `fsrs-cards.statistics.active-tab.v1` and
   `fsrs-cards.statistics.graph-order.v1`. A tab with every graph hidden shows an
   instruction instead of a blank page, and the ⋯ menu resets options or the order.
-- **Overview:** selecting the Decks activity opens the primary sidebar and the `overview`
-  panel together. The panel is collection-scoped by default and can be re-scoped to any
+- **Overview:** the Decks sidebar's **Open Overview panel** menu item opens or focuses
+  the `overview` panel without changing its scope; clicking a deck/tag/Today row also
+  re-scopes and opens it. The panel is collection-scoped by default and can be re-scoped to any
   deck by clicking it; it is laid out as a centered column sized
   just past the review calendar's natural width (not the full pane). The header row
   (OVERVIEW left, Study Now right) shares that centered column, aligning both edges with
@@ -358,13 +407,17 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Sunday-first week grid (levels scaled to the year's maximum) with daily average, days
   learned, and longest/current streaks. Clicking a deck sets the shared overview
   scope: the summary title becomes the deck path and the counts, done estimate, study
-  widget, heatmap, and Study Now all follow that deck's subtree. **Add**, beside Study
-  Now, opens the Notes editor in the central workspace on a new note, preselecting the
-  scoped deck. **← All Decks** returns to
-  the collection and also clears the deck tree's row highlight, matching the Decks table
-  header button. Neither widget changes scheduling state. A separate `deck-summary` panel
-  type remains registered but is not bound to a deck click; the Overview is the deck
-  companion.
+  widget, heatmap, and Study Now all follow that deck's subtree. Clicking a tag sets a
+  query scope instead: `GET /v1/stats/overview?query=tag:…` filters the same report to the
+  matching cards (including descendant tags), the summary title uses the tag path, and
+  Add is hidden because no deck is selected. **Add**, beside Study Now, opens the Notes
+  editor in the central workspace on a new note, preselecting the scoped deck. **← All
+  Decks** returns to the collection and also clears the deck and tag highlights.
+  Deck/all Study Now scopes the sessionless review stream; a query-scoped Study Now starts
+  a filtered session over the query with New cards included (filtered sets bypass normal
+  allowances) and focuses Review. Neither widget changes scheduling state. A separate
+  `deck-summary` panel type remains registered but is not bound to a deck click; the
+  Overview is the deck companion.
 
 ## Events
 
@@ -388,16 +441,27 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `library.changed` — an import or library refresh changed content; panels and the deck
   tree refresh.
 - `decks.changed` — a deck was created or updated; the deck tree refreshes.
-- `deck.selected` — a deck row was selected; the shell focuses or opens Notes. The editor
-  does not filter by deck; Open… searches the whole library.
+- `deck.selected` — a deck row was selected; the Decks sidebar remembers it for the New
+  deck path suggestion. The editor does not filter by deck; Open… searches the whole
+  library.
 - `browse.selectionChanged` — the Browser's current selection, deduplicated to note IDs,
   for the Transfer panel's selection export scope.
-- `overview.deckRequested` — a deck row was clicked; the shell sets the Overview
-  scope to that deck and focuses or opens the Overview panel. A `null` deck id (the
-  **Decks** table-header button or the Overview's **← All Decks** shortcut) asks for the
-  whole-collection summary and clears the deck tree's row highlight.
-- `deck.optionsRequested` — a deck's cog Options action asked the shell to focus or open
+- `overview.scopeRequested` — a deck or tag row was clicked; the shell sets the shared
+  Overview scope and focuses or opens the Overview panel. An empty payload (the **All
+  decks** action or the Overview's **← All Decks** shortcut) asks for the whole-collection
+  summary and clears the deck and tag highlights; a query payload asks for a filtered
+  summary such as a tag.
+- `browse.searchRequested` — the Decks sidebar's Browser action or a deck, pinned, tag,
+  or Today row's **Open in Browser** context-menu action asks the shell to focus or open
+  the Browser, optionally replacing its query and focusing the `Search cards` box.
+  `browse.searchIntent` hands the same request to an already-open panel.
+- `quickSearch.requested` — the Decks sidebar's Search action asks the shell to focus or
+  open the Quick Search panel; `quickSearch.searchIntent` hands the focus request to an
+  already-open panel.
+- `deck.optionsRequested` — a deck row's Options menu item asks the shell to focus or open
   its Deck Options panel.
+- `deck.summaryRequested` — a deck row's **Open deck summary** item asks the shell to
+  focus or open the Deck Summary panel for that `deckId`.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
   Import / Export with that deck preselected.
 - `transfer.exportRequested` — a pane asks the shell to open the Transfer panel at an
@@ -451,85 +515,129 @@ land. Event payloads carry IDs; panels fetch through their services.
 
 ## Activity bar, sidebar, palette
 
-- Activity bar: 44px icon rail with accessible labels, `aria-current`, and keyboard focus.
-  It has Home, Browse, Decks, Review, Statistics, Graphics statistics, Note
-  types, and Planner. Clicking an icon
-  opens or switches the contextual sidebar to that area; clicking the already-active icon
-  while the sidebar is open closes it. Selecting an activity also focuses or opens its
-  dockview panel by replacing the active pane; the close click only hides the sidebar,
-  except that it brings the activity's pane back if that pane had been replaced. A
-  divider-separated circular **+** (**Add note**) sits below the activities and opens the
-  Notes editor with a deck prefilled from the active pane's context: the Decks Overview
-  supplies its selected deck (none for All Decks) and the Review pane supplies the deck of
-  the card it is showing (none while no card is up). Any other pane, or no pane, shows a
-  status-bar warning and does not open the editor. The context rules live in the shell;
-  Review publishes its current card's deck through `shell/reviewCardScope.ts`. A
-  divider-separated Note Editor shortcut below the activities always focuses or opens the
-  Notes pane without changing the activity, and carries the same accent left border while
-  the Notes pane is the active one.
+- Activity bar: 44px icon rail with accessible labels, `aria-current`, `aria-expanded`,
+  and keyboard focus. It has Home, Browse, Decks, Review, Statistics, Graphics statistics,
+  Note types, and Planner. Clicking an icon only selects/switches the contextual sidebar
+  or, when it is already active, collapses/expands that sidebar. It never opens, focuses,
+  replaces, or re-scopes a middle pane; scope changes stay on explicit controls such as
+  **All decks**, overview **← All Decks**, and review setup. The active icon keeps
+  `aria-current="page"` and its accent highlight while the sidebar is collapsed, with
+  `aria-expanded="false"`; a click then only reopens the same sidebar. Each activity
+  sidebar exposes an explicit **Open <panel> panel** action for its companion pane
+  (Decks: **Open Overview panel** in its `⋯` menu). A
+  divider-separated circular **+** (**Add note (Ctrl/Cmd+Alt+N)**) sits below the
+  activities and opens the **Fast Add** modal (ADR 0073), starting its deck from the
+  active pane's context: the Decks Overview supplies its selected deck (none for All
+  Decks), the Review pane supplies the deck of the card it is showing (none while no card
+  is up), and any other pane uses the last deck selected in the Decks sidebar. The
+  context rules live in the shell; Review publishes its current card's deck through
+  `shell/reviewCardScope.ts`. A divider-separated Note Editor shortcut below the
+  activities always focuses or opens the Notes pane without changing the activity; it
+  carries the accent left border and `aria-pressed="true"` while the Notes pane is the
+  active one.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally
   (stacked), detaches the active group into its own popout window (`public/popout.html`)
   for a second monitor, or closes the active pane. Starting a session focuses Review.
-- Decks activity: the sidebar renders an Anki-style table (Decks | New | Learn | Due; no
-  section heading, the `⋯` menu sits at the top right) under a **PINNED DECKS** section. The
-  pins are explicit (the row cog's **Pin deck** / **Unpin deck**) and stored in pin order in
-  this browser profile under `fsrs-cards.deck-pins.v1`; deleted decks are pruned on reload.
-  The section starts collapsed and shows nothing but its title; with no pins it shows a hint
-  pointing at the ⋯ menu. Clicking the title cycles collapsed → compact (the first three
-  pins plus a `more…` row) → fully expanded → collapsed, and the last state is restored on
-  reload. Pinned rows show the leaf name with the full `::` path as their tooltip, share the
-  table's rolled-up counts and selection/Overview behavior, and unpin from their pin icon.
-  The section is hidden while organize mode is active. Because the table's four columns do
-  not fit a narrow sidebar, count columns are hidden by width in a fixed order — Learn
-  below 320px, New below 275px, and Due below 230px — so only deck names survive at the
-  220px minimum. A column switched on in the ⋯ menu but suppressed by width reads
-  `On · hidden` there and is marked `(hidden)` in the cog's Column options.
-  The table sits over
-  the deck hierarchy from `listDecks` plus per-deck own counts from `GET /v1/decks/counts`.
-  The **Decks** header is a button: it clears any selected row without changing the tree's
-  open/collapsed state and scopes the Overview to the whole collection (it looks active
-  while no deck is selected).
-  Counts roll up through every descendant and are colored (New accent, Learn warning, Due
-  success). Parent rows have a `+`/`−` disclosure button; leaves render a spacer. Deck
-  labels are 120% size, first-level labels are bold, and indentation shows depth. The
-  open/collapsed state persists per browser profile under
-  `fsrs-cards.deck-tree.expanded.v1`, so activity switches and reloads keep the tree open;
-  ids for deleted decks are pruned after a reload. Clicking
-  a deck name selects it (dark row highlight; with one selected deck its first-level
-  ancestor is highlighted too), remembers it for the Create Deck suggestion, and scopes
-  the Overview panel to that deck. In organize mode, Shift+click extends the selection
-  across the visible rows and Ctrl/Cmd+click toggles a row; the main window keeps whichever
-  deck or All Decks summary was active before organizing. Outside organize mode, modifier
-  clicks simply scope the Overview. Entering organize through the ⋯ → Organize deck menu
-  clears the previous highlight(s) while leaving the Overview on its current deck or All
-  Decks summary. Hovering any row
-  marks the hovered row and its first-level deck with the same dark row treatment, so a
-  deck without subdecks darkens on its own when hovered. The selected
-  row's hover-revealed cog menu has Rename, Options, Export, Import, Delete, and Reset
-  deck; Export opens the Transfer panel on the deck's JSON scope (exact or with subdecks),
-  Import preselects the deck, and Options opens or focuses the deck's Deck Options panel. Rename
-  uses an in-app dialog like Create Deck. The header ⋯ menu carries the New/Learn/Due column toggles
-  (`deckColumns` in the layout) after New deck and Organize deck.
-  Clicking scopes the Overview panel to that deck (counts rolled up through the subtree,
-  maturity from review stability, and a Study Now action that scopes the sessionless
-  review stream to the deck and focuses Review). Summary titles use breadcrumb paths with
-  ` > `; paths
-  deeper than four levels keep the first three levels and the leaf, as in
-  `Country > Estate > County > … > Ward`. The section header's ⋯ menu has New deck first (a Create
-  Deck dialog whose input suggests the selected deck's `path::` placeholder; Tab or
-  ArrowLeft accepts it) and then an “Organize deck” toggle (off by default). Only organize
-  mode makes rows draggable, shows insertion lines between rows and the “Top level” drop
-  zone. Dragging a selected row moves the whole selected block (topmost selected decks, in
-  visible order); drop onto a deck to nest the block, onto an insertion line to reorder it
-  between siblings, or onto Top level to move it out; an Undo icon beside the Top level
-  zone reverses the last move while organize mode is active. The mode is entered only from
-  the ⋯ → Organize deck menu; entering or leaving it clears selection, and the Overview
-  keeps its current deck or All Decks summary. Self/descendant moves are rejected, and the
-  tree plus the Notes deck paths refresh via `decks.changed`. Opening Decks does not open a
-  dockview panel.
-- Deck Options panel: opened from a deck's cog. The top bar selects the deck's preset
+- Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
+  four sections in a vertical resizable accordion. The header shows the active mode only
+  (`SRS optimized` by default; `Exam optimized` once a plan exists) with the deck `⋯` menu
+  (Open Overview panel, New deck, Organize deck, New/Learn/Due column toggles) on its
+  right. Its menu is headed
+  `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
+  **dormant**: it never changes queues or scheduling until the plan-first review slice
+  (ADR 0020, G-001/G-002) lands, and a stale plan still counts as set. The action list has
+  **All decks** (whole-collection Overview, clears deck/tag selection), **Browser**
+  (focus/open the Browser), **Search** (focus/open the Quick Search panel), and a disabled
+  placeholder.
+  The sections are **Pinned** and **Decks** (mandatory) plus **Tags** and **Today**
+  (configurable, on by default; the registry leaves room for Card state, Note types,
+  Flags, and Saved searches). Pinned starts collapsed, Decks expanded, Tags and Today
+  collapsed; every section has a `>` chevron that rotates when expanded and a
+  hover-revealed menu icon. The Pinned section's `⋯` menu offers **Undo**/**Redo**; the
+  other sections keep a disabled placeholder. Expanded bodies share
+  the stack height and scroll internally; splitters between adjacent expanded sections
+  resize only those two, a single expanded section fills the stack, and at least one
+  visible section stays expanded. Today is capped at 40% (min 20%) while another section
+  is expanded, and Tags at 65% while Decks is expanded; effective caps also reserve the
+  other sections' minima. Collapsed states and fractions persist under
+  `fsrs-cards.deck-sidebar.sections.v1`. Pinned stays hidden while organize mode is active.
+  The Pinned section lists explicit pins in pin order (pinned/unpinned from the deck
+  row's right-click menu, stored under `fsrs-cards.deck-pins.v1`, deleted decks pruned);
+  rows show the leaf name with the full `::` path as their tooltip, share the table's
+  rolled-up counts and selection/Overview behavior, and unpin from their pin icon. The Decks section
+  is the Anki-style table (Decks | New | Learn | Due) over `listDecks` plus per-deck own
+  counts from `GET /v1/decks/counts`; the table header now carries only the column labels
+  (no duplicate clickable Decks title), and the sidebar's **All decks** action clears any
+  selected row and scopes the Overview to the whole collection. Counts roll up through
+  every descendant and are colored (New accent, Learn warning, Due success). Parent rows
+  have a `+`/`−` disclosure; leaves render a spacer. Deck labels match the action rows
+  (13px, regular weight, secondary text), first-level labels are not bold, and indentation
+  shows depth. The open/collapsed state persists under
+  `fsrs-cards.deck-tree.expanded.v1`; deleted ids are pruned. Because the four columns do
+  not fit a narrow sidebar, count columns hide by width in a fixed order — Learn below
+  320px, New below 275px, Due below 230px — so only deck names survive at the 220px
+  minimum; a column switched on but suppressed reads `On · hidden` in the Study Mode
+  `⋯` menu. Clicking a deck name selects it (dark row highlight;
+  a single selected deck also highlights its first-level ancestor), remembers it for the
+  Create Deck suggestion, and scopes the Overview to that deck. In organize mode Shift
+  extends the selection and Ctrl/Cmd toggles a row; the main window keeps whichever deck
+  or All Decks summary was active before organizing. Outside organize mode modifier
+  clicks simply scope the Overview. Hovering a row marks it and its first-level deck.
+  The selected row's right-click menu has Pin/Unpin, Rename, Options, **Open in
+  Browser**, **Open deck summary**, Export, Import, Delete, and Reset deck; it is portaled
+  at the pointer so section scrolling cannot clip it. There is no per-row cog. Open in Browser
+  focuses/opens the Browser with the deck's `deck:<path>` query. Open deck summary opens or
+  focuses the `deck-summary` panel for that deck. Export opens Transfer on
+  the deck's JSON scope, Import preselects the deck, and Options opens or focuses Deck
+  Options. Rename uses an in-app dialog. Pinned rows have a right-click context menu with
+  **Open in Browser**, **Unpin deck**, and **Undo**/**Redo** pin changes. Pin history is
+  session-local (last 50 changes); the Pinned section's `⋯` menu repeats Undo/Redo so an
+  accidental unpin is recoverable even when the list is empty. The Study
+  Mode-level ⋯ menu carries
+  Open Overview panel, New deck (with the selected deck's `path::` suggestion), and the
+  Organize toggle; organize
+  mode makes rows draggable, shows insertion lines and the Top level zone, and its Undo
+  reverses the last move. Self/descendant moves are rejected and the tree plus Notes deck
+  paths refresh via `decks.changed`. Clicking a deck scopes the Overview (rolled-up counts,
+  maturity from review stability, and Study Now scoping the sessionless stream). Summary
+  titles use ` > ` breadcrumbs; paths deeper than four levels keep the first three and the
+  leaf. Selecting the Decks activity does not open a dockview panel; use its
+  **Open Overview panel** menu item or click a deck/tag/Today row.
+  The Tags section loads `GET /v1/tags`, builds the `::` tree, and shows rolled-up note
+  counts. Clicking a tag row scopes the Overview to the same Browser-grammar query
+  (`tag:<path>`, which includes descendants) and highlights the row; the filtered summary
+  uses the normal Overview widgets, hides Add, and its Study Now starts a filtered session
+  with New cards included. The Today section reuses the Browse `TODAY_SEARCHES` buckets
+  (`is:due`, `added:1`, `edited:1`, `rated:1`, `prop:due<0`) and `GET /v1/browser/counts`;
+  clicking a row scopes the Overview to that query with a `Today: <bucket>` title, highlights
+  the row, and its Study Now starts a filtered session over the same query. The counts cover
+  today and the previous study day, and the row count (browser counts) can differ from the
+  summary's card total (for example, Studied counts review logs). Tag and Today rows also
+  have a right-click **Open in Browser** action, which opens the full Browser on the same
+  `tag:<path>` or bucket query instead of the filtered Overview summary.
+- Quick Search panel: the Decks sidebar's **Search** action focuses or opens one
+  `quick-search` panel in the middle pane. It has no Browser filter tree, table chrome,
+  pagination, or total: a wide search box plus a short result list. It reuses the Browser
+  grammar with a 200 ms as-you-type debounce and a request-generation guard. The result
+  count is the **Quick search tool** preference (2 by default, 1–4); the API `limit` is that
+  count and each row shows only the main/sort field and the back/answer field. Click
+  selects, Shift+click or Shift+Up/Down selects a block, arrows move, and Enter or the
+  right-click **Review** starts a filtered session over the selected card ids; semantic
+  results are note-level and are resolved through `getNote(...).cards` before the session
+  starts. Sessions are already durable: leaving an unfinished review keeps it active on the
+  Review panel, and paused sets appear in its Resume list. A semantic icon is enabled only
+  when `GET /v1/retrieval/status` reports available; it calls `POST /v1/retrieval/search`,
+  shows the note types' sort/second fields, and offers an **Index now** batch loop when the
+  index is incomplete. Hovering a result for the configured delay (500 ms by default; 0
+  disables) shows a portaled front-card thumbnail over the results, right-aligned to the
+  search box's right border (300 px by default, 200–400) so it covers part of the visible
+  rows without extending past the results edge, rendered through the shared preview
+  pipeline and dismissed as soon as the hover leaves. Preferences are profile-local under
+  `fsrs-cards.quick-search.v1` and are edited in the Settings panel's **Quick search tool**
+  section (no backend setting).
+- Deck Options panel: opened from a deck row's Options item. The top bar selects the deck's preset
   (with a used-by count), saves it, and offers Add/Clone/Rename/Remove preset and Save to
   all subdecks. Saving writes the shared preset, so every deck using it changes. The
   single-plane page currently edits daily limits, learning/relearning steps, desired
@@ -551,8 +659,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   activity, mounted while hidden so its state survives a toggle; Reset layout is an icon
   pinned to the bottom of the fixed activity bar (the command palette also offers it). Drag
   the separator on the right edge, or focus it and use Arrow/Home/End. The
-  width is persisted in the layout and restored on reload. The active activity icon is
-  highlighted only while the sidebar is open. The deck table's count columns hide as the
+  width is persisted in the layout and restored on reload. The active activity icon stays
+  highlighted (and current) whether the sidebar is open or collapsed; `aria-expanded`
+  reports visibility. The deck table's count columns hide as the
   width drops (see the Decks activity above).
 - Header controls: Commands is on the left; the right-side icon group has two disabled
   placeholders (notifications/help), **Previous pane** and **Next pane** arrows, the
@@ -616,9 +725,10 @@ land. Event payloads carry IDs; panels fetch through their services.
   **Library access** (ADR 0042) is a per-provider consent toggle in Assistant settings,
   stored under `fsrs-cards.assistant.library-read.<provider>.v1`, default off, and applied
   immediately on revoke. While it is on, the webview runs a bounded tool loop (at most 8
-  provider round trips) over five read-only tools — `search_cards` (Anki-style browser
-  search; 1–50 results, 20 default), `get_note`, `list_decks`, `list_note_types`, and
-  `list_tags` — executed through the shared API client under the user's own token. Each
+  provider round trips) over read-only tools — `search_cards` (Anki-style browser
+  search; 1–50 results, 20 default), `get_note`, `list_decks`, `list_note_types`,
+  `list_tags`, `list_presets`, `get_selection`, and `find_related` — executed through the
+  shared API client under the user's own token. Each
   result is capped at 16 KB (4,000 characters per note field) and treated as untrusted
   data; a failed lookup is returned to the model as a tool error instead of aborting the
   turn. The reply carries a collapsible **Library lookups** receipt listing what was read.
@@ -626,12 +736,113 @@ land. Event payloads carry IDs; panels fetch through their services.
   scope off, no tools are advertised. Provider keys and chat text never reach the FSRS
   backend; only read requests reach the local API, under the user's own token. The desktop
   CSP permits the three provider hosts in `connect-src`.
+  **Current-card context** (slice A1): the review card's ⋯ menu has **Explain this card**,
+  and the Browse selection bar has **Ask assistant** for either the selected notes or, when
+  nothing is selected, the active filter. Panels emit
+  `assistant.openRequested` with IDs and a label; the shell opens the secondary sidebar,
+  and the assistant shows a removable context chip. On send it fetches the note by ID under
+  the library-read consent, prepends a bounded context block to the provider prompt, and
+  stores that context on the chat turn so it survives a reload. The Browse context carries
+  the selected note IDs and the active search query; it never carries the row bodies. With
+  consent off, the action explains how to enable it and attaches nothing. No write or
+  scheduling endpoint is involved.
+  **AI Inbox and proposals** (slice A2): Assistant settings has a separate per-provider
+  **Propose changes** consent (default off, requiring library access) and an
+  `ai::generated` provenance toggle. While it is on, the assistant advertises
+  `propose_notes` and `get_inbox_summary`; `propose_notes` creates a pending batch, never a
+  note. A proposal receipt in the chat has an **Open AI Inbox** action. The
+  `assistant-inbox` panel (`PANEL_REGISTRY`, title AI Inbox) lists drafts grouped by target
+  deck, shows fields/validation/duplicate warnings, and offers Approve, Reject, Undo, and
+  Edit the created note. Approval is the only write path; the panel calls the proposal
+  endpoints and never writes notes itself.
+  **Selection and tags** (slice A4): the assistant gains `get_selection` and
+  `propose_tags`; the Browse context can be a selection or a filter-only scope. Tag batches
+  render their mode, tag chips, note count, and a sample preview in the AI Inbox. The server
+  intersects proposals with the active selection and applies uniform add/remove/replace
+  tags atomically, preserving `marked`; approval stores before/after tags for undo.
+  **Rewrites** (slice A5): the review card's ⋯ menu has **Rewrite for clarity**, which opens
+  the assistant with the card attached and a rewrite prompt. Propose consent advertises
+  `propose_updates`; a rewrite batch never carries a taxonomical selection from a review
+  card, while a Browse turn constrains it to the active selection. The AI Inbox renders a
+  before/after diff of only the changed fields plus the model's reason. Approving merges the
+  changed values into the current full field map, revalidates the rendered card, compares
+  the note's `content_hash`, and leaves every card's FSRS state untouched.
+  **Organization** (slice A6): the assistant gains `list_presets`, `propose_decks`, and
+  `propose_moves`. A deck proposal is a reviewable tree: each item shows its proposed path
+  and preset, children reference a sibling by a client key, and approval creates the decks
+  in dependency order in one transaction. A move proposal shows the destination path, note
+  count, sample, and an explicit warning that the destination deck's preset applies to the
+  moved cards; approval changes only `notes.deck_id` and the cards' `preset_id`. Undo
+  removes created decks only while they are empty and restores each moved note to its
+  previous deck while it is still in the destination.
+  **Related notes** (slice A3): the Browse selection bar has **Related** (enabled for one
+  selected note), which opens the `related-notes` panel. The panel shows retrieval coverage,
+  indexes the library in bounded batches with visible progress, and lists semantically
+  close notes with score, fields, tags, and **Open note**. If no local model is installed,
+  it explains how to install one. The assistant's `find_related` tool uses the same
+  endpoint.
+  **External assistant** (slice A8): Settings has an **External assistant** section that
+  creates scoped automation tokens (read, or read + propose), shows the raw token once,
+  copies an MCP client configuration using `platform.resolveBackend()` for the API URL,
+  lists expiry/last-used/revoked state, and revokes tokens. The section never displays a
+  stored hash and never sends the token to a provider. The design is in
+  [Assistant](assistant.md).
 - Command palette: `Ctrl/Cmd+K`, grouped commands (Panels, Workspace), ranked filtering,
   Enter runs the first match, Escape closes.
 - Status bar: library identity, active panel, readiness.
 - A classic menu bar (File/Edit/View/Help) is intentionally deferred until real
   commands exist. Global actions currently live in the header button, the command
   palette, and the sidebar.
+
+## Fast Add note capture
+
+`src/shell/fastAdd/` implements the capture-first dialog (ADR 0073). It is shell-owned,
+not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles its
+`open` prop, so draft state survives closing. The shell never imports it from a panel.
+
+- **Entry and shortcut.** The activity-bar `+`, the command palette's **Add note (Fast
+  Add)**, and `Ctrl/Cmd+Alt+N` open the dialog. The chord ignores auto-repeat, IME
+  composition, and `AltGraph`; it does not open over another modal, and the palette does
+  not open over Fast Add.
+- **Fields.** Two auto-growing textareas (one line tall until the text wraps), a native
+  deck selector labelled with the full `Parent::Child` path, and a comma-separated tags
+  input. The resolved note type's name is a muted footer chip. No preview, priority,
+  retention, or type picker.
+- **Type and fields.** `resolveFastAddType` takes the first type whose template-derived
+  `kind` is `basic` with one or two fields; values map by ordinal, never by key or field
+  name. If none qualifies, Save is disabled and the dialog offers **Open Note Editor**.
+- **Deck.** Context deck (active Overview/Review or the sidebar's last `deck.selected`) →
+  the profile's last Fast Add deck (`fsrs-cards.fast-add.last-deck.v1.<user_id>`) → the
+  root `Default` deck → the first deck. The last-used value is validated against the live
+  list.
+- **Keys.** Tab follows native order question → answer → deck → tags → Save. Enter inserts
+  a newline in a textarea, saves on the Save button, and saves in the tags input.
+  `Ctrl/Cmd+Enter` saves anywhere; `Ctrl/Cmd+Shift+Enter` saves and closes. Escape closes
+  and restores the focus target captured when the dialog opened. Keyboard handling skips
+  IME composition (`isComposing`/keyCode 229) and repeats; a focus trap keeps Tab inside.
+- **Save.** The payload is `POST /v1/notes` with the resolved type, deck, positional
+  fields, optional tags, and priority 3. A synchronous guard prevents a second request
+  from a repeated chord. On success the shell emits `note.saved` and `cards.changed`, the
+  dialog clears question/answer/tags/suggestions, keeps the deck and type, focuses the
+  question, and shows a transient “Saved to …” line plus a polite live announcement.
+  Errors keep every input; 404 reloads decks and focuses the selector, 422 shows the
+  server message, and an unreachable backend says the draft is kept.
+- **Drafts.** Unsaved text is held in memory per profile (`fastAddDraft.ts`), never in
+  localStorage, and cleared after a successful save. The dialog is keyed by user id so a
+  shared browser profile cannot show another account's draft.
+- **Suggestions.** A 650 ms idle debounce calls `POST /v1/retrieval/suggest` (ADR 0075)
+  with the current fields, one in-flight at a time, latest-draft coalescing, and stale
+  responses ignored. Suggestions are hidden while the model is unavailable, below five
+  indexed notes, or below 50% coverage. While the Tags input is untouched, suggested tags
+  appear as included chips and are added on save (remove with `×` or Backspace); once the
+  user types a tag they become optional “click to add” chips. A suggested deck is shown
+  as a muted line with a mouse-only **Use** action and is never applied automatically.
+  Nothing about a pending request delays Save.
+- **Future work.** Proposed, unscheduled follow-ups are tracked in the
+  [slice roadmap](../tasks/slice-roadmap.md#deferred-to-later-slices): an OS-level hotkey,
+  extra entry points with context decks, post-save undo, a note-type picker, duplicate
+  hints, tag autocomplete, a searchable deck selector, index refresh after save, and
+  suggestions in the full editor.
 
 ## Design tokens
 

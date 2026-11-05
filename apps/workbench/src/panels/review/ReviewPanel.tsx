@@ -12,6 +12,7 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import {
   formatCorrectAnswers,
@@ -27,6 +28,11 @@ import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { typedAnswerMatches } from "./typedAnswer";
+
+const EXPLAIN_CARD_PROMPT =
+  "Explain this card. Give a concise explanation of the answer in plain language, one concrete example, and one common misconception. If the card is ambiguous, say what is unclear.";
+const REWRITE_CARD_PROMPT =
+  "Rewrite this card for clarity. Read the note first, then propose a rewrite of only the fields that need it: keep the tested fact the same, make the question unambiguous and the answer concise. Explain the change briefly. Do not change scheduling.";
 import {
   currentSessionItem,
   describeSessionCounts,
@@ -1323,7 +1329,9 @@ export function ReviewPanel({ instance }: PanelProps) {
             />
           )
         ) : (
-          <p className={styles.question}>{item.content.question}</p>
+          <div className={styles.question}>
+            <CardMarkdown content={item.content.question} />
+          </div>
         )}
 
         {typedAnswer && !revealed ? (
@@ -1350,7 +1358,9 @@ export function ReviewPanel({ instance }: PanelProps) {
               </p>
             )
           ) : (
-            <p className={styles.answer}>{item.content.answer}</p>
+            <div className={styles.answer}>
+              <CardMarkdown content={item.content.answer} />
+            </div>
           )
         ) : null}
         {revealed && typedAnswer ? (
@@ -1486,6 +1496,30 @@ export function ReviewPanel({ instance }: PanelProps) {
           }}
           onToggleNoteSuspended={() => void toggleSuspendNote()}
           onCreateCopy={() => void createCopy()}
+          onExplain={() => {
+            events.emit("assistant.openRequested", {
+              prompt: EXPLAIN_CARD_PROMPT,
+              context: {
+                kind: "review_card",
+                noteId: item.content.note_id,
+                cardId: item.cardId,
+                deckId: note?.deck_id ?? null,
+                label: `${item.content.note_type_name} · ${item.content.template_name}`,
+              },
+            });
+          }}
+          onRewrite={() => {
+            events.emit("assistant.openRequested", {
+              prompt: REWRITE_CARD_PROMPT,
+              context: {
+                kind: "review_card",
+                noteId: item.content.note_id,
+                cardId: item.cardId,
+                deckId: note?.deck_id ?? null,
+                label: `${item.content.note_type_name} · ${item.content.template_name}`,
+              },
+            });
+          }}
           onDeckOptions={
             note
               ? () =>

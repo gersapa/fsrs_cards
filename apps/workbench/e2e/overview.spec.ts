@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
+import { openOverviewFromDecksMenu } from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("the Decks overview shows the study widgets and review heatmap", async ({
@@ -58,12 +60,9 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   expect(reviewed.ok()).toBeTruthy();
 
   await page.goto("/");
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Decks" })
-    .click();
+  await openOverviewFromDecksMenu(page);
 
-  // The Decks activity opens the primary sidebar and the deck window together.
+  // The Decks activity shows its sidebar; its menu opens the Overview pane.
   await expect(page.getByTestId("contextual-sidebar")).toBeVisible();
   const panel = page.getByTestId("overview-panel");
   await expect(panel).toBeVisible();
@@ -117,12 +116,9 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   ).toBeVisible();
   await expect(deckRow).toHaveAttribute("data-selected", "true");
 
-  // The "Decks" table header is a button that clears the deck selection and
-  // returns the main window to the whole-collection summary.
-  await sidebar
-    .getByTestId("deck-table-header")
-    .getByRole("button", { name: "Decks", exact: true })
-    .click();
+  // The All decks action clears the deck selection and returns the main
+  // window to the whole-collection summary.
+  await sidebar.getByTestId("decks-action-all").click();
   await expect(
     page.getByTestId("overview-summary").getByRole("heading", { name: "All Decks" }),
   ).toBeVisible();

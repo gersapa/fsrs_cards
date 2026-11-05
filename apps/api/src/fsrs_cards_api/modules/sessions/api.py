@@ -74,6 +74,7 @@ def start_session(
         group_id=payload.scope.group_id,
         card_ids=tuple(CardId(value) for value in payload.scope.card_ids),
         include_new=include_new,
+        query=payload.scope.query,
     )
     settings = SessionSettings(
         category_order=payload.settings.category_order,

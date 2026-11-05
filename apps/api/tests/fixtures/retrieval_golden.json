@@ -1,0 +1,114 @@
+{
+  "notes": [
+    {
+      "slug": "mitosis",
+      "front": "Mitosis cell division",
+      "back": "Mitosis produces two identical daughter cells during growth and repair."
+    },
+    {
+      "slug": "meiosis",
+      "front": "Meiosis cell division",
+      "back": "Meiosis produces gametes with half the chromosomes of the parent cell."
+    },
+    {
+      "slug": "photosynthesis",
+      "front": "Photosynthesis",
+      "back": "Plants convert light energy into chemical energy inside chloroplasts."
+    },
+    {
+      "slug": "mitochondria",
+      "front": "Mitochondria",
+      "back": "Mitochondria produce ATP through cellular respiration."
+    },
+    {
+      "slug": "paris",
+      "front": "Capital of France",
+      "back": "Paris is the capital and largest city of France."
+    },
+    {
+      "slug": "shakespeare",
+      "front": "Hamlet author",
+      "back": "William Shakespeare wrote Hamlet and Macbeth."
+    },
+    {
+      "slug": "newton",
+      "front": "Newton's second law",
+      "back": "Force equals mass times acceleration."
+    },
+    {
+      "slug": "osmosis",
+      "front": "Osmosis",
+      "back": "Water moves across a membrane from low to high solute concentration."
+    },
+    {
+      "slug": "dna",
+      "front": "DNA replication",
+      "back": "DNA polymerase copies the double helix before cell division."
+    },
+    {
+      "slug": "inflation",
+      "front": "Inflation",
+      "back": "Inflation is a sustained rise in the general price level."
+    },
+    {
+      "slug": "versailles",
+      "front": "Treaty of Versailles",
+      "back": "The Treaty of Versailles ended World War I in 1919."
+    },
+    {
+      "slug": "neuron",
+      "front": "Neuron structure",
+      "back": "A neuron has dendrites, a cell body, and an axon."
+    }
+  ],
+  "queries": [
+    {
+      "query": "cell division producing identical daughter cells",
+      "expected": "mitosis"
+    },
+    {
+      "query": "gametes with half the chromosomes",
+      "expected": "meiosis"
+    },
+    {
+      "query": "plants convert light energy in chloroplasts",
+      "expected": "photosynthesis"
+    },
+    {
+      "query": "ATP from cellular respiration",
+      "expected": "mitochondria"
+    },
+    {
+      "query": "capital and largest city of France",
+      "expected": "paris"
+    },
+    {
+      "query": "Shakespeare wrote Hamlet and Macbeth",
+      "expected": "shakespeare"
+    },
+    {
+      "query": "force equals mass times acceleration",
+      "expected": "newton"
+    },
+    {
+      "query": "water across a membrane solute concentration",
+      "expected": "osmosis"
+    },
+    {
+      "query": "DNA polymerase copies the double helix",
+      "expected": "dna"
+    },
+    {
+      "query": "sustained rise in the general price level",
+      "expected": "inflation"
+    },
+    {
+      "query": "Treaty of Versailles ended World War I",
+      "expected": "versailles"
+    },
+    {
+      "query": "dendrites cell body and axon",
+      "expected": "neuron"
+    }
+  ]
+}

@@ -553,7 +553,7 @@ export function FieldsEditor({
                         update(index, { htmlEditor: event.target.checked })
                       }
                     />
-                    <span>Use HTML editor by default</span>
+                    <span>HTML editor flag (legacy; fields use Markdown)</span>
                   </label>
                   <label className={styles.optionLine}>
                     <input

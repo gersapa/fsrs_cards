@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
-- **Status:** 55 accepted records, numbered 0001–0055; this page indexes every ADR.
-- **Date:** 2026-11-04
+- **Status:** 75 accepted records, numbered 0001–0075; this page indexes every ADR.
+- **Date:** 2026-11-05
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -66,6 +66,26 @@ authority for its decision, status, and supersession history.
 | 0053 | [Note identity, revisions, and canonical content hashing](0053-note-identity-and-content-hashing.md) |
 | 0054 | [Library JSON v2 and positional CSV export](0054-library-json-v2-and-positional-csv-export.md) |
 | 0055 | [Scoped export levels and simple CSV](0055-scoped-export-levels.md) |
+| 0056 | [Study Mode selector and dormant exam-optimized review](0056-study-mode-selector.md) |
+| 0057 | [Query-scoped summaries and filtered sessions](0057-query-scoped-summaries-and-filtered-sessions.md) |
+| 0058 | [Markdown and a safe HTML subset for card fields](0058-markdown-and-safe-html-fields.md) |
+| 0059 | [Assistant capability broker and proposal approval boundary](0059-assistant-capability-broker-and-proposals.md) |
+| 0060 | [AI Inbox and schema-aware note proposals](0060-ai-inbox-and-schema-aware-note-proposals.md) |
+| 0061 | [Local semantic retrieval](0061-local-semantic-retrieval.md) |
+| 0062 | [External assistant bridge (MCP)](0062-external-assistant-mcp-bridge.md) |
+| 0063 | [Browser card drag updates for flags, decks, and tags](0063-browser-card-drag-updates.md) |
+| 0064 | [Quick Search panel and card-level review](0064-quick-search-panel.md) |
+| 0065 | [Browse drag confirmation, undo, and redo](0065-browse-drag-confirmation-and-history.md) |
+| 0066 | [Browser row keyboard navigation and context menu](0066-browser-row-keyboard-and-context-menu.md) |
+| 0067 | [Today buckets use query-scoped summaries](0067-today-buckets-use-query-summaries.md) |
+| 0068 | [Sidebar row context menus and pin undo/redo](0068-sidebar-row-context-menus-and-pin-undo.md) |
+| 0069 | [Quick Search hover preview overlays the result rows](0069-quick-search-preview-overlays-results.md) |
+| 0070 | [Multilingual local embedding model](0070-multilingual-embedding-model.md) |
+| 0071 | [Activity icons toggle the sidebar only](0071-sidebar-only-activity-bar.md) |
+| 0072 | [Semantic mode in the card browser](0072-browse-semantic-mode.md) |
+| 0073 | [Fast Add note capture](0073-fast-add-note-capture.md) |
+| 0074 | [Optional answer on the basic note types](0074-optional-basic-answer.md) |
+| 0075 | [Local semantic suggestions in Fast Add](0075-fast-add-semantic-suggestions.md) |
 
 ## Adding a decision
 

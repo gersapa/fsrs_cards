@@ -102,6 +102,29 @@ def test_search_respects_suspension_flag_and_burial(client: TestClient) -> None:
     assert _rows(client, "is:suspended") == []
 
 
+def test_note_ids_restrict_rows_to_those_notes(client: TestClient) -> None:
+    seeded = _seed(client)
+    basic = seeded["basic"]
+    cloze = seeded["cloze"]
+    basic_note_id = basic["note_id"]  # type: ignore[index]
+    cloze_note_id = cloze["note_id"]  # type: ignore[index]
+
+    rows = _rows(client, note_ids=[basic_note_id])
+    assert rows
+    assert {row["note_id"] for row in rows} == {basic_note_id}
+    assert len(rows) == len(basic["cards"])  # type: ignore[index]
+
+    # An unknown id selects nothing; omitting the filter still lists the library.
+    assert (
+        _rows(client, note_ids=["00000000-0000-0000-0000-000000000000"]) == []
+    )
+    assert len(_rows(client)) == 3
+
+    # The filter combines with the normal search grammar.
+    assert _rows(client, "back:Paris", note_ids=[basic_note_id])
+    assert _rows(client, "back:Paris", note_ids=[cloze_note_id]) == []
+
+
 def test_sort_and_pagination(client: TestClient) -> None:
     _seed(client)
     response = client.get(

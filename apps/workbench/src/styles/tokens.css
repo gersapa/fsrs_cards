@@ -25,6 +25,12 @@
   --warning: #cca700;
   --danger: #f14c4c;
 
+  /* Card-text highlights; translucent so they sit on card backgrounds. */
+  --mark-yellow: rgb(204 167 0 / 32%);
+  --mark-green: rgb(78 201 176 / 28%);
+  --mark-blue: rgb(0 127 212 / 30%);
+  --mark-red: rgb(241 76 76 / 28%);
+
   --flag-1: #e06c75;
   --flag-2: #d19a66;
   --flag-3: #98c379;
@@ -96,6 +102,11 @@
   --success: #107c10;
   --warning: #9a6700;
   --danger: #c42b1c;
+
+  --mark-yellow: #fff1a8;
+  --mark-green: #c9f0e6;
+  --mark-blue: #cfe6f7;
+  --mark-red: #f8d7d7;
 
   --chart-blue: #2f7fc1;
   --chart-blue-soft: #7bb3dd;

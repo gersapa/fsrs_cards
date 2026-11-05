@@ -37,6 +37,9 @@ class SessionScope:
     group_id: UUID | None = None
     card_ids: tuple[CardId, ...] = ()
     include_new: bool = True
+    # Browser search expression, resolved by the content service. Unlike
+    # ``tag`` (exact match), ``tag:parent`` also selects descendant tags.
+    query: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -47,6 +50,7 @@ class SessionScope:
             "group_id": str(self.group_id) if self.group_id is not None else None,
             "card_ids": [str(card_id) for card_id in self.card_ids],
             "include_new": self.include_new,
+            "query": self.query,
         }
 
     def to_card_filter(self) -> CardFilter:
@@ -56,6 +60,7 @@ class SessionScope:
             tag=self.tag,
             group_id=self.group_id,
             card_ids=self.card_ids,
+            query=self.query,
         )
 
     @classmethod
@@ -69,6 +74,7 @@ class SessionScope:
                 CardId(UUID(str(value))) for value in data.get("card_ids", ())
             ),
             include_new=bool(data.get("include_new", True)),
+            query=str(data["query"]) if data.get("query") else None,
         )
 
 

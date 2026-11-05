@@ -1,0 +1,122 @@
+{
+  "notes": [
+    {
+      "slug": "mitosis-es",
+      "front": "Mitosis (división celular)",
+      "back": "La mitosis produce dos células hijas idénticas durante el crecimiento y la reparación."
+    },
+    {
+      "slug": "meiosis-es",
+      "front": "Meiosis (división celular)",
+      "back": "La meiosis produce gametos con la mitad de los cromosomas de la célula madre."
+    },
+    {
+      "slug": "fotossintese-pt",
+      "front": "Fotossíntese",
+      "back": "As plantas convertem a energia da luz em energia química dentro dos cloroplastos."
+    },
+    {
+      "slug": "mitocondria-es",
+      "front": "Mitocondrias",
+      "back": "Las mitocondrias producen ATP mediante la respiración celular."
+    },
+    {
+      "slug": "osmose-pt",
+      "front": "Osmose",
+      "back": "A água atravessa uma membrana de uma concentração de soluto baixa para uma alta."
+    },
+    {
+      "slug": "paris-es",
+      "front": "Capital de Francia",
+      "back": "París es la capital y la ciudad más grande de Francia."
+    },
+    {
+      "slug": "shakespeare-es",
+      "front": "Autor de Hamlet",
+      "back": "William Shakespeare escribió Hamlet y Macbeth."
+    },
+    {
+      "slug": "newton-es",
+      "front": "Segunda ley de Newton",
+      "back": "La fuerza es igual a la masa por la aceleración."
+    },
+    {
+      "slug": "adn-es",
+      "front": "Replicación del ADN",
+      "back": "La ADN polimerasa copia la doble hélice antes de la división celular."
+    },
+    {
+      "slug": "inflacion-es",
+      "front": "Inflación",
+      "back": "La inflación es un aumento sostenido del nivel general de precios."
+    },
+    {
+      "slug": "versalles-es",
+      "front": "Tratado de Versalles",
+      "back": "El Tratado de Versalles puso fin a la Primera Guerra Mundial en 1919."
+    },
+    {
+      "slug": "neurona-es",
+      "front": "Estructura de la neurona",
+      "back": "Una neurona tiene dendritas, un cuerpo celular y un axón."
+    }
+  ],
+  "queries": [
+    {
+      "query": "división de una célula en dos copias iguales",
+      "expected": "mitosis-es"
+    },
+    {
+      "query": "células sexuales con la mitad de los cromosomas",
+      "expected": "meiosis-es"
+    },
+    {
+      "query": "how do plants turn sunlight into chemical energy",
+      "expected": "fotossintese-pt"
+    },
+    {
+      "query": "como as plantas transformam a luz do sol em energia química",
+      "expected": "fotossintese-pt"
+    },
+    {
+      "query": "obtener energía de los nutrientes dentro de la célula",
+      "expected": "mitocondria-es"
+    },
+    {
+      "query": "water crossing a membrane toward a higher solute concentration",
+      "expected": "osmose-pt"
+    },
+    {
+      "query": "passagem de água através de uma membrana",
+      "expected": "osmose-pt"
+    },
+    {
+      "query": "la ciudad más poblada de Francia",
+      "expected": "paris-es"
+    },
+    {
+      "query": "who wrote Hamlet and Macbeth",
+      "expected": "shakespeare-es"
+    },
+    {
+      "query": "fuerza, masa y aceleración",
+      "expected": "newton-es"
+    },
+    {
+      "query": "copiar el material genético antes de dividirse",
+      "expected": "adn-es"
+    },
+    {
+      "query": "subida general y sostenida de los precios",
+      "expected": "inflacion-es"
+    },
+    {
+      "query": "acuerdo que terminó la Primera Guerra Mundial",
+      "expected": "versalles-es"
+    },
+    {
+      "query": "partes de una célula nerviosa",
+      "expected": "neurona-es"
+    }
+  ]
+}

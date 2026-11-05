@@ -33,9 +33,24 @@ from fsrs_core.kernel.errors import (
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from fsrs_cards_api.modules.assistant.errors import (
+    AssistantError,
+    AutomationTokenLimit,
+    AutomationTokenNotFound,
+    AutomationTokenScopeError,
+    BridgeRateLimited,
+    InsufficientScope,
+    ProposalConflict,
+    ProposalLimitExceeded,
+    ProposalNotFound,
+    ProposalRateLimited,
+    SelectionEmpty,
+    UnsupportedProposalKind,
+)
 from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
     CardSuspended,
+    ContentEditConflict,
     ContentError,
     DeckHasChildren,
     DeckHasNotes,
@@ -54,6 +69,7 @@ from fsrs_cards_api.modules.content.errors import (
     NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
+    TagChangeConflict,
     WeightProfileNotFound,
 )
 from fsrs_cards_api.modules.import_export.errors import (
@@ -73,6 +89,10 @@ from fsrs_cards_api.modules.planning.errors import (
     PlanningError,
     PlanRequestInvalid,
     PlanStaleResolutionInvalid,
+)
+from fsrs_cards_api.modules.retrieval.errors import (
+    RetrievalError,
+    RetrievalUnavailable,
 )
 from fsrs_cards_api.modules.reviews.errors import (
     InvalidPresentationOption,
@@ -180,6 +200,8 @@ def install_error_handlers(app: FastAPI) -> None:
         (DuplicateName, 409, "conflict"),
         (DuplicateNoteType, 409, "conflict"),
         (NoteTypeInUse, 409, "conflict"),
+        (ContentEditConflict, 409, "conflict"),
+        (TagChangeConflict, 409, "conflict"),
         (InvalidNote, 422, "validation_error"),
         (InvalidNoteType, 422, "validation_error"),
         (InvalidDeck, 422, "validation_error"),
@@ -229,6 +251,20 @@ def install_error_handlers(app: FastAPI) -> None:
         (ExportScopeError, 422, "invalid_export_scope"),
         (TransferError, 422, "transfer_error"),
         (BackupError, 500, "backup_failed"),
+        (ProposalNotFound, 404, "not_found"),
+        (ProposalConflict, 409, "proposal_conflict"),
+        (UnsupportedProposalKind, 422, "unsupported_proposal_kind"),
+        (ProposalLimitExceeded, 422, "proposal_limit"),
+        (ProposalRateLimited, 429, "rate_limited"),
+        (SelectionEmpty, 422, "empty_selection"),
+        (AutomationTokenNotFound, 404, "not_found"),
+        (AutomationTokenLimit, 422, "automation_token_limit"),
+        (AutomationTokenScopeError, 422, "automation_token_scope"),
+        (InsufficientScope, 403, "insufficient_scope"),
+        (BridgeRateLimited, 429, "rate_limited"),
+        (AssistantError, 422, "assistant_error"),
+        (RetrievalUnavailable, 503, "retrieval_unavailable"),
+        (RetrievalError, 422, "retrieval_error"),
     ]
     for error_type, status, code in mappings:
         app.add_exception_handler(error_type, _domain_handler(status, code))

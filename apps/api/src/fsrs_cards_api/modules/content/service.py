@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -41,6 +41,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.optimizer import (
 
 from .errors import (
     CardDefinitionNotFound,
+    ContentEditConflict,
     DeckHasChildren,
     DeckHasNotes,
     DeckNotFound,
@@ -61,9 +62,10 @@ from .errors import (
     NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
+    TagChangeConflict,
     WeightProfileNotFound,
 )
-from .hashing import note_content_hash
+from .hashing import canonical_tag, note_content_hash
 from .identifiers import new_note_guid
 from .models import (
     BrowserCounts,
@@ -74,6 +76,7 @@ from .models import (
     CardContext,
     CardDefinition,
     CardFilter,
+    CardFlagBulkResult,
     CardRetention,
     CardTemplate,
     CardView,
@@ -83,11 +86,15 @@ from .models import (
     Group,
     GroupKind,
     Note,
+    NoteDeckBulkResult,
     NoteGuidEntry,
     NoteImportCandidate,
+    NoteIndexDocument,
     NoteOption,
     NoteOptionInput,
     NotePage,
+    NoteProposalPreview,
+    NoteTagsBulkResult,
     NoteType,
     NoteTypeField,
     NoteTypeFieldEdit,
@@ -314,6 +321,20 @@ def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, An
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise InvalidGroup("filter schema_version must be a positive integer")
     return version, dict(filter_json)
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedNote:
+    """Validated, normalized note input; writes nothing by itself."""
+
+    note_type: NoteType
+    deck: Deck
+    values: dict[str, str]
+    derived: tuple[DerivedOption, ...]
+    options: tuple[NoteOptionInput, ...]
+    specs: tuple[tuple[str, int], ...]
+    tag_names: tuple[str, ...]
+    content_hash: str
 
 
 class ContentService:
@@ -1269,6 +1290,11 @@ class ContentService:
         with self._uow() as uow:
             return tuple(uow.decks.list_for_user(user_id))
 
+    def deck_paths(self, user_id: UserId) -> dict[UUID, str]:
+        """Resolve every deck's ``Parent::Child`` path in one read."""
+        with self._uow() as uow:
+            return _deck_paths(tuple(uow.decks.list_for_user(user_id)))
+
     def default_preset_id(self, user_id: UserId) -> UUID:
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -1578,93 +1604,216 @@ class ContentService:
         _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
-            note_type = uow.note_types.get_by_key(user_id, command.note_type_key)
-            if note_type is None:
-                raise NoteTypeNotFound(command.note_type_key)
-            deck = self._require_deck(uow, user_id, command.deck_id)
-            values = self._validate_fields(note_type, command.fields)
-            spec = choice_spec(note_type)
-            derived: tuple[DerivedOption, ...] = ()
-            options: tuple[NoteOptionInput, ...] = ()
-            if spec is not None:
-                if command.options:
-                    raise InvalidNote(
-                        "field-based multiple-choice notes author their choices in fields"
-                    )
-                if command.strict_choices:
-                    derived = derive_options(
-                        note_type, values, spec, strict=True
-                    )
-                    values = normalize_fields(note_type, values)
-                else:
-                    values = normalize_fields(note_type, values)
-                    derived = derive_options(note_type, values, spec)
-            elif note_type.supports_options:
-                options = self._validated_options(command.options)
-                if any(option.option_id is not None for option in options):
-                    raise InvalidNote("new options must not carry ids")
-            elif command.options:
-                raise InvalidNote("only multiple-choice notes carry options")
-            specs = self._generation_specs(note_type, values)
+            prepared = self._prepare_note(uow, user_id, command)
+            note_id = self._create_prepared_note(uow, user_id, prepared, command, now)
+            uow.commit()
+        return self.get_note(user_id, note_id)
 
-            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
-            tag_names = tuple(name for name, _tag_id in tag_pairs)
-            note_id = uuid4()
-            note = Note(
-                id=note_id,
-                guid=normalize_guid(command.guid),
-                user_id=user_id,
-                note_type_id=note_type.id,
-                note_type_key=note_type.key,
-                deck_id=deck.id,
-                fields=values,
-                content_hash=note_content_hash(note_type.key, values, tag_names),
-                revision=1,
-                created_at=now,
-                updated_at=now,
+    def preview_note(
+        self,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> NoteProposalPreview:
+        """Validate a note draft and report duplicates without writing."""
+        with self._uow() as uow:
+            return self.preview_note_in_uow(uow, user_id, command)
+
+    def preview_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> NoteProposalPreview:
+        _validate_priority(command.priority)
+        _validate_retention_override(command.retention_override)
+        prepared = self._prepare_note(uow, user_id, command)
+        duplicate = uow.notes.find_by_content_hash(
+            user_id,
+            prepared.note_type.key,
+            prepared.content_hash,
+        )
+        return NoteProposalPreview(
+            note_type_id=prepared.note_type.id,
+            note_type_key=prepared.note_type.key,
+            deck_id=prepared.deck.id,
+            fields=dict(prepared.values),
+            tags=prepared.tag_names,
+            content_hash=prepared.content_hash,
+            card_count=len(prepared.specs),
+            duplicate_note_id=duplicate.id if duplicate is not None else None,
+        )
+
+    def create_notes_batch(
+        self,
+        user_id: UserId,
+        commands: Sequence[CreateNoteCommand],
+    ) -> tuple[NoteView, ...]:
+        """Create a set of notes atomically and return their views."""
+        for command in commands:
+            _validate_priority(command.priority)
+            _validate_retention_override(command.retention_override)
+        with self._uow() as uow:
+            note_ids = self.create_notes_in_uow(uow, user_id, commands)
+            uow.commit()
+        return tuple(self.get_note(user_id, note_id) for note_id in note_ids)
+
+    def create_notes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        commands: Sequence[CreateNoteCommand],
+    ) -> tuple[UUID, ...]:
+        """Validate every note before writing any, without committing.
+
+        The caller owns the transaction, so a proposal batch and its status
+        change commit or roll back together.
+        """
+        for command in commands:
+            _validate_priority(command.priority)
+            _validate_retention_override(command.retention_override)
+        prepared = [self._prepare_note(uow, user_id, command) for command in commands]
+        now = self._clock.now_utc()
+        return tuple(
+            self._create_prepared_note(uow, user_id, item, command, now)
+            for item, command in zip(prepared, commands, strict=True)
+        )
+
+    def _prepare_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> _PreparedNote:
+        note_type = uow.note_types.get_by_key(user_id, command.note_type_key)
+        if note_type is None:
+            raise NoteTypeNotFound(command.note_type_key)
+        deck = self._require_deck(uow, user_id, command.deck_id)
+        for tag in command.tags:
+            if len(tag.strip()) > 64:
+                raise InvalidNote("tags must be at most 64 characters")
+        values = self._validate_fields(note_type, command.fields)
+        spec = choice_spec(note_type)
+        derived: tuple[DerivedOption, ...] = ()
+        options: tuple[NoteOptionInput, ...] = ()
+        if spec is not None:
+            if command.options:
+                raise InvalidNote(
+                    "field-based multiple-choice notes author their choices in fields"
+                )
+            if command.strict_choices:
+                derived = derive_options(note_type, values, spec, strict=True)
+                values = normalize_fields(note_type, values)
+            else:
+                values = normalize_fields(note_type, values)
+                derived = derive_options(note_type, values, spec)
+        elif note_type.supports_options:
+            options = self._validated_options(command.options)
+            if any(option.option_id is not None for option in options):
+                raise InvalidNote("new options must not carry ids")
+        elif command.options:
+            raise InvalidNote("only multiple-choice notes carry options")
+        specs = self._generation_specs(note_type, values)
+        tag_names = tuple(
+            sorted(
+                {
+                    canonical_tag(tag)
+                    for tag in command.tags
+                    if canonical_tag(tag) != ""
+                }
             )
-            uow.notes.add(user_id, note)
+        )
+        return _PreparedNote(
+            note_type=note_type,
+            deck=deck,
+            values=values,
+            derived=derived,
+            options=options,
+            specs=specs,
+            tag_names=tag_names,
+            content_hash=note_content_hash(note_type.key, values, tag_names),
+        )
 
-            uow.tags.set_for_note(
+    def _create_prepared_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        prepared: _PreparedNote,
+        command: CreateNoteCommand,
+        now: datetime,
+    ) -> UUID:
+        note_type = prepared.note_type
+        tag_pairs = uow.tags.ensure(user_id, prepared.tag_names, now=now)
+        note_id = uuid4()
+        note = Note(
+            id=note_id,
+            guid=normalize_guid(command.guid),
+            user_id=user_id,
+            note_type_id=note_type.id,
+            note_type_key=note_type.key,
+            deck_id=prepared.deck.id,
+            fields=prepared.values,
+            content_hash=prepared.content_hash,
+            revision=1,
+            created_at=now,
+            updated_at=now,
+        )
+        uow.notes.add(user_id, note)
+        uow.tags.set_for_note(
+            user_id,
+            note_id,
+            [tag_id for _name, tag_id in tag_pairs],
+        )
+        if choice_spec(note_type) is not None:
+            self._sync_field_options(uow, user_id, note_id, prepared.derived, now)
+        elif note_type.supports_options:
+            for position, option in enumerate(prepared.options):
+                uow.options.add(
+                    user_id,
+                    NoteOption(
+                        id=uuid4(),
+                        user_id=user_id,
+                        note_id=note_id,
+                        position=position,
+                        text=option.text,
+                        is_correct=option.is_correct,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                )
+        for template_key, ordinal in prepared.specs:
+            template = note_type.template(template_key)
+            self._create_generated_card(
+                uow,
                 user_id,
                 note_id,
-                [tag_id for _name, tag_id in tag_pairs],
+                template,
+                ordinal,
+                prepared.deck.preset_id,
+                now,
+                command.priority,
+                command.retention_override,
             )
+        return note_id
 
-            if spec is not None:
-                self._sync_field_options(uow, user_id, note_id, derived, now)
-            elif note_type.supports_options:
-                for position, option in enumerate(options):
-                    uow.options.add(
-                        user_id,
-                        NoteOption(
-                            id=uuid4(),
-                            user_id=user_id,
-                            note_id=note_id,
-                            position=position,
-                            text=option.text,
-                            is_correct=option.is_correct,
-                            created_at=now,
-                            updated_at=now,
-                        ),
-                    )
-
-            for template_key, ordinal in specs:
-                template = note_type.template(template_key)
-                self._create_generated_card(
-                    uow,
-                    user_id,
-                    note_id,
-                    template,
-                    ordinal,
-                    deck.preset_id,
-                    now,
-                    command.priority,
-                    command.retention_override,
-                )
-            uow.commit()
-
-        return self.get_note(user_id, note_id)
+    def delete_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        now: datetime | None = None,
+    ) -> None:
+        """Soft-delete a note and its cards without committing."""
+        stamp = now or self._clock.now_utc()
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
+            uow.card_definitions.save(
+                user_id,
+                replace(definition, deleted_at=stamp, updated_at=stamp),
+            )
+        uow.notes.save(user_id, replace(note, deleted_at=stamp, updated_at=stamp))
 
     def _clear_options(
         self,
@@ -1927,6 +2076,69 @@ class ContentService:
                 else ""
             )
         return values
+
+    def update_fields_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        fields: Mapping[str, str],
+        expected_hash: str,
+    ) -> tuple[bool, str]:
+        """Rewrite a note's fields atomically with a content-hash CAS.
+
+        Only field values change: note type, deck, tags, priority, and
+        retention are untouched. Card generation and MC option rows are
+        reconciled from the new fields. The caller owns the transaction.
+        """
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
+        if note_type is None:
+            raise NoteTypeNotFound(note.note_type_key)
+        if note_type.supports_options and choice_spec(note_type) is None:
+            raise InvalidNote(
+                "legacy option-row Multiple Choice rewrites are not supported"
+            )
+        values = self._validate_fields(note_type, fields)
+        spec = choice_spec(note_type)
+        derived: tuple[DerivedOption, ...] | None = None
+        if spec is not None:
+            values = normalize_fields(note_type, values)
+            derived = derive_options(note_type, values, spec)
+        tags = tuple(uow.tags.list_for_note(user_id, note_id))
+        new_hash = note_content_hash(note_type.key, values, tags)
+        if new_hash == note.content_hash:
+            return False, new_hash
+        now = self._clock.now_utc()
+        deck = self._require_deck(uow, user_id, note.deck_id)
+        if derived is not None:
+            self._sync_field_options(uow, user_id, note_id, derived, now)
+        specs = self._generation_specs(note_type, values)
+        self._sync_cards(
+            uow,
+            user_id,
+            note,
+            note_type,
+            specs,
+            preset_id=deck.preset_id,
+            now=now,
+            priority=None,
+            retention_override=None,
+            apply_retention=False,
+        )
+        updated = replace(
+            note,
+            fields=values,
+            content_hash=new_hash,
+            revision=note.revision + 1,
+            updated_at=now,
+        )
+        if not uow.notes.save_if_hash(user_id, updated, expected_hash):
+            raise ContentEditConflict(note_id)
+        return True, new_hash
 
     def _convert_note_cards(
         self,
@@ -2205,6 +2417,50 @@ class ContentService:
             next_cursor = notes[-1].id if len(notes) == limit else None
             return NotePage(items=items, next_cursor=next_cursor)
 
+    def list_index_documents(
+        self,
+        user_id: UserId,
+        *,
+        cursor: UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[tuple[NoteIndexDocument, ...], UUID | None]:
+        """Page notes with the text, tags, and hash the retrieval index uses."""
+        page = self.list_notes(user_id, limit=limit, cursor=cursor)
+        docs = tuple(
+            NoteIndexDocument(
+                note_id=view.note.id,
+                note_type_key=view.note.note_type_key,
+                deck_id=view.note.deck_id,
+                fields=dict(view.note.fields),
+                tags=view.tags,
+                content_hash=view.note.content_hash,
+            )
+            for view in page.items
+        )
+        return docs, page.next_cursor
+
+    def get_index_document(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> NoteIndexDocument:
+        view = self.get_note(user_id, note_id)
+        return NoteIndexDocument(
+            note_id=view.note.id,
+            note_type_key=view.note.note_type_key,
+            deck_id=view.note.deck_id,
+            fields=dict(view.note.fields),
+            tags=view.tags,
+            content_hash=view.note.content_hash,
+        )
+
+    def all_note_ids(self, user_id: UserId) -> tuple[UUID, ...]:
+        return tuple(self.search_note_ids(user_id, ""))
+
+    def note_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        with self._uow() as uow:
+            return dict(uow.notes.list_hashes(user_id))
+
     def browse_cards(
         self,
         user_id: UserId,
@@ -2214,6 +2470,7 @@ class ContentService:
         direction: str = "asc",
         limit: int = 100,
         offset: int = 0,
+        note_ids: frozenset[UUID] | None = None,
     ) -> BrowserPage:
         if sort not in BROWSER_SORTS:
             raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
@@ -2224,7 +2481,10 @@ class ContentService:
         offset = max(0, offset)
         rows, now, today = self._browser_rows(user_id)
         matching = [
-            row for row in rows if expression.matches(row, now=now, today=today)
+            row
+            for row in rows
+            if (note_ids is None or row.note_id in note_ids)
+            and expression.matches(row, now=now, today=today)
         ]
         matching.sort(
             key=lambda row: _browser_sort_key(row, sort),
@@ -2241,27 +2501,39 @@ class ContentService:
         self,
         user_id: UserId,
     ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
-        now = self._clock.now_utc()
         with self._uow() as uow:
-            settings = uow.settings.get(user_id)
-            calendar = settings.calendar if settings is not None else None
-            today = (
-                calendar.study_day(now).value
-                if calendar is not None
-                else now.date()
+            return self._browser_rows_in(uow, user_id)
+
+    def _browser_rows_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
+        """Build browser rows inside an existing unit of work.
+
+        Scope resolution already holds a read unit of work, so opening another
+        one here would nest transactions on some backends.
+        """
+        now = self._clock.now_utc()
+        settings = uow.settings.get(user_id)
+        calendar = settings.calendar if settings is not None else None
+        today = (
+            calendar.study_day(now).value
+            if calendar is not None
+            else now.date()
+        )
+        note_types = {
+            note_type.id: note_type
+            for note_type in uow.note_types.list_for_user(
+                user_id,
+                include_hidden=True,
             )
-            note_types = {
-                note_type.id: note_type
-                for note_type in uow.note_types.list_for_user(
-                    user_id,
-                    include_hidden=True,
-                )
-            }
-            deck_paths = _deck_paths(uow.decks.list_for_user(user_id))
-            rows = [
-                _browser_row(record, note_types, deck_paths, today, calendar)
-                for record in uow.browser.list_for_user(user_id)
-            ]
+        }
+        deck_paths = _deck_paths(uow.decks.list_for_user(user_id))
+        rows = [
+            _browser_row(record, note_types, deck_paths, today, calendar)
+            for record in uow.browser.list_for_user(user_id)
+        ]
         return tuple(rows), now, today
 
     def browse_counts(self, user_id: UserId) -> BrowserCounts:
@@ -2376,18 +2648,23 @@ class ContentService:
             if expression.matches(row, now=now, today=today)
         }
 
+    def search_card_ids(self, user_id: UserId, query: str) -> tuple[CardId, ...]:
+        """Resolve a browser search to every matching active card id.
+
+        Session scopes use this so a query reaches the same card universe as
+        the Browser and the filtered summary, including descendant tags.
+        """
+        expression = parse_search(query)
+        rows, now, today = self._browser_rows(user_id)
+        return tuple(
+            CardId(row.card_id)
+            for row in rows
+            if expression.matches(row, now=now, today=today)
+        )
+
     def delete_note(self, user_id: UserId, note_id: UUID) -> None:
-        now = self._clock.now_utc()
         with self._uow() as uow:
-            note = uow.notes.get(user_id, note_id)
-            if note is None:
-                raise NoteNotFound(note_id)
-            for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
-                uow.card_definitions.save(
-                    user_id,
-                    replace(definition, deleted_at=now, updated_at=now),
-                )
-            uow.notes.save(user_id, replace(note, deleted_at=now, updated_at=now))
+            self.delete_note_in_uow(uow, user_id, note_id)
             uow.commit()
 
     def delete_card(self, user_id: UserId, card_id: UUID) -> None:
@@ -2438,6 +2715,129 @@ class ContentService:
             uow.commit()
 
     # -- tags --------------------------------------------------------------
+
+    def note_ids_for_query(self, user_id: UserId, query: str) -> tuple[UUID, ...]:
+        """Resolve a browser search to a deterministic note-id order."""
+        return tuple(sorted(self.search_note_ids(user_id, query), key=str))
+
+    def apply_tag_changes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        mode: str,
+        tags: Sequence[str],
+        note_ids: Sequence[UUID],
+        now: datetime | None = None,
+    ) -> tuple[
+        int,
+        dict[UUID, tuple[str, ...]],
+        dict[UUID, tuple[str, ...]],
+    ]:
+        """Apply one tag rule to a set of notes and return before/after tags.
+
+        Tag edits are content edits: they recompute the note's canonical hash
+        and advance its revision, exactly like an editor save. The reserved
+        ``marked`` tag is always preserved. The caller owns the transaction.
+        """
+        if mode not in ("add", "remove", "replace"):
+            raise InvalidNote("tag mode must be add, remove, or replace")
+        requested = {
+            canonical_tag(tag) for tag in tags if canonical_tag(tag) != ""
+        }
+        if len(requested) > 50:
+            raise InvalidNote("a tag proposal may carry at most 50 tags")
+        if any(len(tag) > 64 for tag in requested):
+            raise InvalidNote("tags must be at most 64 characters")
+        stamp = now or self._clock.now_utc()
+        before: dict[UUID, tuple[str, ...]] = {}
+        after: dict[UUID, tuple[str, ...]] = {}
+        changed = 0
+        for note_id in note_ids:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            current = set(uow.tags.list_for_note(user_id, note_id))
+            if mode == "add":
+                updated = current | requested
+            elif mode == "remove":
+                updated = current - requested
+            else:
+                updated = set(requested)
+            if "marked" in current:
+                updated.add("marked")
+            if updated == current:
+                continue
+            pairs = uow.tags.ensure(user_id, sorted(updated), now=stamp)
+            names = tuple(name for name, _tag_id in pairs)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            new_hash = note_content_hash(note.note_type_key, note.fields, names)
+            if new_hash != note.content_hash:
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=new_hash,
+                        revision=note.revision + 1,
+                        updated_at=stamp,
+                    ),
+                )
+            before[note_id] = tuple(sorted(current))
+            after[note_id] = tuple(sorted(names))
+            changed += 1
+        return changed, before, after
+
+    def restore_tags_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        before: Mapping[UUID, Sequence[str]],
+        expected_after: Mapping[UUID, Sequence[str]],
+        now: datetime | None = None,
+    ) -> int:
+        """Restore tags recorded by ``apply_tag_changes_in_uow``.
+
+        If a note's current tags no longer match the applied result, the undo
+        is refused rather than clobbering a later manual edit.
+        """
+        stamp = now or self._clock.now_utc()
+        restored = 0
+        for note_id, previous in before.items():
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                continue
+            current = set(uow.tags.list_for_note(user_id, note_id))
+            if current != set(expected_after.get(note_id, ())):
+                raise TagChangeConflict(note_id)
+            pairs = uow.tags.ensure(
+                user_id,
+                sorted(canonical_tag(tag) for tag in previous),
+                now=stamp,
+            )
+            names = tuple(name for name, _tag_id in pairs)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            new_hash = note_content_hash(note.note_type_key, note.fields, names)
+            if new_hash != note.content_hash:
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=new_hash,
+                        revision=note.revision + 1,
+                        updated_at=stamp,
+                    ),
+                )
+            restored += 1
+        return restored
 
     def list_tags(self, user_id: UserId) -> Sequence[TagSummary]:
         with self._uow() as uow:
@@ -2679,6 +3079,20 @@ class ContentService:
         )
         if dynamic_allowed is not None:
             ids &= dynamic_allowed
+        query = (
+            card_filter.query.strip()
+            if card_filter.query and card_filter.query.strip()
+            else None
+        )
+        if query is not None:
+            expression = parse_search(query)
+            rows, now, today = self._browser_rows_in(uow, user_id)
+            matched = {
+                CardId(row.card_id)
+                for row in rows
+                if expression.matches(row, now=now, today=today)
+            }
+            ids &= matched
         return tuple(sorted(ids, key=str))
 
     def scope_card_ids(
@@ -3199,6 +3613,367 @@ class ContentService:
             uow.flags.set(user_id, card_id, flag, now=now)
             uow.commit()
             return flag
+
+    # -- bulk actions -------------------------------------------------------
+
+    def _require_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> tuple[CardDefinition, ...]:
+        """Every requested card must be an active definition owned by the user."""
+        definitions = tuple(
+            uow.card_definitions.list_active_for_card_ids(
+                user_id,
+                [CardId(card_id) for card_id in card_ids],
+            )
+        )
+        found = {definition.fsrs_card_id for definition in definitions}
+        for card_id in card_ids:
+            if CardId(card_id) not in found:
+                raise CardNotFound(card_id)
+        return definitions
+
+    def _require_notes(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> tuple[Note, ...]:
+        notes: list[Note] = []
+        for note_id in note_ids:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            notes.append(note)
+        return tuple(notes)
+
+    def _move_note_to_deck(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        deck: Deck,
+        *,
+        now: datetime,
+    ) -> None:
+        """Move a note and retarget its cards.
+
+        A deck move changes membership only: the note's content hash and
+        revision stay put, and each existing card follows the target deck's
+        preset. It deliberately does not regenerate cards, so a note whose
+        templates changed since it was saved cannot lose cards on a move.
+        """
+        target_preset = PresetId(deck.preset_id)
+        for definition in uow.card_definitions.list_active_for_note(
+            user_id,
+            note.id,
+        ):
+            card = uow.cards.get(user_id, definition.fsrs_card_id)
+            if card is None or card.preset_id == target_preset:
+                continue
+            uow.cards.save(
+                user_id,
+                replace(card, preset_id=target_preset, updated_at=now),
+                expected_version=card.version,
+            )
+        uow.notes.save(user_id, replace(note, deck_id=deck.id, updated_at=now))
+
+    def _add_tags_to_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        requested: Sequence[str],
+        *,
+        now: datetime,
+    ) -> tuple[str, ...]:
+        """Add only missing tags; return the canonical tags the note gained."""
+        current = tuple(uow.tags.list_for_note(user_id, note.id))
+        present = set(current)
+        missing = tuple(name for name in requested if name not in present)
+        if not missing:
+            return ()
+        union = (*current, *missing)
+        pairs = uow.tags.ensure(user_id, union, now=now)
+        uow.tags.set_for_note(
+            user_id,
+            note.id,
+            [tag_id for _name, tag_id in pairs],
+        )
+        content_hash = note_content_hash(note.note_type_key, note.fields, union)
+        uow.notes.save(
+            user_id,
+            replace(
+                note,
+                content_hash=content_hash,
+                revision=note.revision
+                + (1 if content_hash != note.content_hash else 0),
+                updated_at=now,
+            ),
+        )
+        return missing
+
+    def set_cards_flag(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        flag: int,
+    ) -> CardFlagBulkResult:
+        if not 0 <= flag <= 7:
+            raise InvalidCardAction("A card flag must be between 0 and 7.")
+        wanted = tuple(dict.fromkeys(card_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, int]] = []
+        with self._uow() as uow:
+            self._require_cards(uow, user_id, wanted)
+            for card_id in wanted:
+                previous = uow.flags.get(user_id, card_id)
+                if previous == flag:
+                    continue
+                changes.append((card_id, previous))
+                uow.flags.set(user_id, card_id, flag, now=now)
+            uow.commit()
+        return CardFlagBulkResult(cards=len(changes), changes=tuple(changes))
+
+    def move_notes_to_deck(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        deck_id: UUID,
+    ) -> NoteDeckBulkResult:
+        wanted = tuple(dict.fromkeys(note_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, UUID]] = []
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            notes = self._require_notes(uow, user_id, wanted)
+            for note in notes:
+                if note.deck_id == deck.id:
+                    continue
+                changes.append((note.id, note.deck_id))
+                self._move_note_to_deck(uow, user_id, note, deck, now=now)
+            uow.commit()
+        return NoteDeckBulkResult(notes=len(changes), changes=tuple(changes))
+
+    def create_deck_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        name: str,
+        preset_id: UUID,
+        parent_id: UUID | None = None,
+        position: int | None = None,
+    ) -> Deck:
+        """Create one deck inside an existing transaction.
+
+        This is the proposal-approval path for organization batches. It applies
+        the same preset/parent checks as :meth:`create_deck` but never commits,
+        so a multi-deck batch is all-or-nothing with the batch status.
+        """
+        self._require_preset(uow, user_id, preset_id)
+        if parent_id is not None:
+            self._require_deck(uow, user_id, parent_id)
+        now = self._clock.now_utc()
+        deck = Deck(
+            id=uuid4(),
+            user_id=user_id,
+            parent_id=parent_id,
+            name=name,
+            preset_id=preset_id,
+            retention_override=None,
+            position=(
+                position
+                if position is not None
+                else uow.decks.max_position(user_id, parent_id) + 1
+            ),
+            created_at=now,
+            updated_at=now,
+        )
+        uow.decks.add(user_id, deck)
+        return deck
+
+    def delete_deck_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> None:
+        """Soft-delete an empty, childless deck inside a transaction."""
+        deck = self._require_deck(uow, user_id, deck_id)
+        if uow.decks.count_active_children(user_id, deck_id):
+            raise DeckHasChildren(deck_id)
+        if uow.notes.list_for_user(user_id, deck_id=deck_id, limit=1):
+            raise DeckHasNotes(deck_id)
+        now = self._clock.now_utc()
+        uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
+
+    def move_notes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        deck_id: UUID,
+    ) -> tuple[tuple[UUID, UUID], ...]:
+        """Move notes to one deck inside a transaction.
+
+        Returns ``(note_id, previous_deck_id)`` for every note that changed, so
+        a proposal can store the before state for undo.
+        """
+        deck = self._require_deck(uow, user_id, deck_id)
+        notes = self._require_notes(
+            uow,
+            user_id,
+            tuple(dict.fromkeys(note_ids)),
+        )
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, UUID]] = []
+        for note in notes:
+            if note.deck_id == deck.id:
+                continue
+            changes.append((note.id, note.deck_id))
+            self._move_note_to_deck(uow, user_id, note, deck, now=now)
+        return tuple(changes)
+
+    def add_tags_to_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        tags: Sequence[str],
+    ) -> NoteTagsBulkResult:
+        wanted = tuple(dict.fromkeys(note_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, tuple[str, ...]]] = []
+        with self._uow() as uow:
+            pairs = uow.tags.ensure(user_id, tags, now=now)
+            requested = tuple(dict.fromkeys(name for name, _tag_id in pairs))
+            notes = self._require_notes(uow, user_id, wanted)
+            for note in notes:
+                gained = self._add_tags_to_note(
+                    uow,
+                    user_id,
+                    note,
+                    requested,
+                    now=now,
+                )
+                if gained:
+                    changes.append((note.id, gained))
+            uow.commit()
+        return NoteTagsBulkResult(notes=len(changes), changes=tuple(changes))
+
+    def restore_cards_flag(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, int]],
+    ) -> int:
+        """Undo a bulk flag write: restore each card's previous flag."""
+        flags: dict[UUID, int] = {}
+        for card_id, flag in items:
+            if not 0 <= flag <= 7:
+                raise InvalidCardAction("A card flag must be between 0 and 7.")
+            if card_id in flags and flags[card_id] != flag:
+                raise InvalidCardAction(
+                    "a card appears twice with different flags"
+                )
+            flags[card_id] = flag
+        wanted = tuple(flags)
+        now = self._clock.now_utc()
+        changed = 0
+        with self._uow() as uow:
+            self._require_cards(uow, user_id, wanted)
+            for card_id in wanted:
+                if uow.flags.get(user_id, card_id) == flags[card_id]:
+                    continue
+                uow.flags.set(user_id, card_id, flags[card_id], now=now)
+                changed += 1
+            uow.commit()
+        return changed
+
+    def restore_notes_deck(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, UUID]],
+    ) -> int:
+        """Undo a bulk deck move by moving each note back to its prior deck."""
+        targets: dict[UUID, UUID] = {}
+        for note_id, deck_id in items:
+            if note_id in targets and targets[note_id] != deck_id:
+                raise InvalidNote(
+                    "a note appears twice with different decks"
+                )
+            targets[note_id] = deck_id
+        now = self._clock.now_utc()
+        moved = 0
+        with self._uow() as uow:
+            decks = {
+                deck_id: self._require_deck(uow, user_id, deck_id)
+                for deck_id in dict.fromkeys(targets.values())
+            }
+            notes = self._require_notes(uow, user_id, tuple(targets))
+            for note in notes:
+                deck = decks[targets[note.id]]
+                if note.deck_id == deck.id:
+                    continue
+                self._move_note_to_deck(uow, user_id, note, deck, now=now)
+                moved += 1
+            uow.commit()
+        return moved
+
+    def remove_tags_from_notes(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, Sequence[str]]],
+    ) -> int:
+        """Undo a bulk tag add by removing exactly the tags it added."""
+        removals: dict[UUID, list[str]] = {}
+        for note_id, names in items:
+            bucket = removals.setdefault(note_id, [])
+            for name in names:
+                canonical = canonical_tag(name)
+                if canonical and canonical not in bucket:
+                    bucket.append(canonical)
+        now = self._clock.now_utc()
+        changed = 0
+        with self._uow() as uow:
+            notes = self._require_notes(uow, user_id, tuple(removals))
+            for note in notes:
+                remove = set(removals[note.id])
+                current = tuple(
+                    uow.tags.list_pairs_for_note(user_id, note.id)
+                )
+                remaining = tuple(
+                    (name, tag_id)
+                    for name, tag_id in current
+                    if canonical_tag(name) not in remove
+                )
+                if len(remaining) == len(current):
+                    continue
+                uow.tags.set_for_note(
+                    user_id,
+                    note.id,
+                    [tag_id for _name, tag_id in remaining],
+                )
+                names = tuple(name for name, _tag_id in remaining)
+                content_hash = note_content_hash(
+                    note.note_type_key,
+                    note.fields,
+                    names,
+                )
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=content_hash,
+                        revision=note.revision
+                        + (1 if content_hash != note.content_hash else 0),
+                        updated_at=now,
+                    ),
+                )
+                changed += 1
+            uow.commit()
+        return changed
 
     def card_burial_until(self, user_id: UserId, card_id: UUID) -> str | None:
         with self._uow() as uow:

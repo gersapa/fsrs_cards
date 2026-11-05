@@ -1,8 +1,8 @@
 # Browse
 
 **Browse** is the card browser: every card in the library in one sortable table, with
-Anki-style search and filters. Open it from the magnifier on the activity bar, or with
-**Add Browse panel** in the command palette.
+Anki-style search and filters. Select **Browse** on the activity bar, then choose **Open
+Browse panel** in the sidebar (the same action is in the command palette).
 
 ## Search
 
@@ -10,11 +10,12 @@ Type a query in the search box and press Enter (or **Search**). An empty query l
 card. Terms are combined with AND unless you write `or`; parentheses group, and a leading
 `-` negates a term. Quote values that contain spaces.
 
-**Live** makes the search box type-ahead: results update about 200 ms after you stop
-typing. It is off by default and remembered in this browser profile. With Live on, an
-empty box still lists every card, and each automatic search resets paging and clears the
+**Live** (the pulse icon) makes the search box type-ahead: results update about 200 ms after
+you stop typing. It is off by default and remembered in this browser profile. With Live on,
+an empty box still lists every card, and each automatic search resets paging and clears the
 selection just like pressing Enter. Turn Live off to go back to searching only with Enter
-or **Search**.
+or **Search**. Search, Clear, Live, and Semantic each carry a short tooltip; Clear empties
+the box.
 
 | Term | Meaning |
 | --- | --- |
@@ -47,6 +48,25 @@ or **Search**.
 `*` matches any run of characters and `_` matches one character. Examples:
 `deck:Spanish tag:verb -is:suspended`, `(is:new or is:learn) added:7`,
 `prop:lapses>=3 prop:stability<21`.
+
+## Semantic search
+
+The sparkle icon turns on semantic search. Type what you are looking for in plain words —
+the browser finds notes whose meaning is closest and lists all of their cards in the same
+table. Sorting, paging, selection, drag and drop, and the card editor keep working.
+
+Semantic search needs the local embedding model installed in Settings. The icon is
+disabled with an "unavailable" tooltip when the model is missing. It is remembered in this
+browser profile. Semantic mode also works with **Live**.
+
+While the icon is on, the left filter sidebar is off: its rows dim and do not change the
+query, and **Save search…** is disabled. Turn the icon off to filter, save a keyword
+search, or use the deck/tag/Today rows again. An **Open in Browser** action from the Decks
+sidebar also turns semantic mode off because it carries a keyword query.
+
+If the semantic index is incomplete, a bar below the toolbar shows
+`Semantic index: indexed/total` with **Index now**; it indexes the library in small batches
+until every note is covered. An empty search box lists every card, as in keyword mode.
 
 ## Filters
 
@@ -87,9 +107,56 @@ browser profile.
 Rows carry a colored left edge for their flag, then yellow for suspended cards, then purple
 for marked notes, matching Anki's precedence.
 
-Click a row to select it, Ctrl-click to add or remove rows, and Shift-click to select a
-range. **Select all** selects the current page. Double-click a row (or press Enter) to load
-its note into the card editor pane.
+Click a row to select it, Ctrl-click (Cmd-click on macOS) to add or remove a separated row,
+and Shift-click to extend the selection from the last clicked row to this one. **Select
+all** selects the current page. Double-click a row (or press Enter) to load its note into
+the card editor pane.
+
+### Keyboard
+
+The table is one tab stop: Tab focuses the last focused row (or the first one), and the
+arrow keys move from there.
+
+| Key | Result |
+| --- | --- |
+| Up / Down | Move focus and select that row |
+| Shift+Up / Shift+Down | Extend the selection from the anchor row |
+| Ctrl+Up / Ctrl+Down (Cmd on macOS) | Move focus without changing the selection |
+| Home / End | First / last row |
+| Page Up / Page Down | Move by a visible page, one row overlapping |
+| Space | Toggle the focused row |
+| Enter | Open the focused row in the card editor pane |
+| Escape | Clear the selection (focus stays) |
+| Ctrl+A / Cmd+A | Select every card on the page |
+| Delete | Delete the selected notes, after confirmation |
+| Shift+F10 or the Menu key | Open the row menu for the focused row |
+
+Moving past the last row of a page stops there; use the pager to change pages.
+
+### Right-click menu
+
+Right-click a row to act on it; right-clicking a row that is not selected selects it first,
+while right-clicking inside a multi-selection keeps that selection. Every action applies to
+the whole selection. Sections:
+
+- **Review set now** studies the selected cards as a bounded filtered set (ADR 0045):
+  Review opens with those cards, and the set stays in Review's paused list if you leave it.
+  Suspended and buried cards are skipped; a selection made only of them reports that there
+  is nothing to review.
+- **Edit note** opens the embedded editor; **Edit in Notes panel** opens the full editor
+  (one note).
+- **Suspend**, **Unsuspend**, **Bury**, and **Unbury** (an action is disabled when it would
+  change nothing), **Reset cards…** (confirms first), **Set due date…** (days or a date;
+  disabled when every selected card is new), **Flag** (a submenu listing each flag; the
+  shared flag is checked, none when the selection is mixed), and **Card info** (read-only
+  facts for one card).
+- **Mark notes** / **Unmark notes** and **Create copy** (one note).
+- **Export** (JSON, CSV full, CSV simple), **Find related notes**, and **Ask assistant**.
+- **Delete notes…**, which asks first.
+
+The menu also opens from the keyboard with Shift+F10 or the Menu key, and arrow keys,
+Enter, Left, and Right navigate it. Escape, or running an action, returns focus to the row;
+clicking elsewhere or scrolling closes it.
 
 ## The card editor pane
 
@@ -129,6 +196,34 @@ The bar below the table acts on every selected card:
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and priority.
+
+## Dragging cards
+
+Drag a row that is part of the selection — or any unselected row on its own — onto a
+sidebar row to update the whole selection:
+
+- **Flags** sets that flag on every dragged card. Dropping on **No flag** clears it.
+- **Decks** moves the affected notes to that exact deck, not its subdecks.
+- **Tags** adds that exact tag to every affected note. Notes that already carry it are
+  left unchanged, and nothing is removed. A parent row that only groups child tags
+  (`Parent::Child`) is not a target.
+
+Flags apply per card; deck and tags belong to the note, so every card of the affected
+notes changes too. Dropping on **Today**, **Card State**, **Note Types**, **Saved
+Searches**, a section title, or anywhere else does nothing.
+
+By default a deck move asks first when it affects 10 or more cards: **Move 20 cards
+(12 notes) to “Embriology”?** Choose **Move cards** to apply or **Cancel** to leave
+everything unchanged. The Settings panel's **Drag and drop** section changes which drops
+ask (deck moves, tag adds, flag changes) and the minimum number of cards. Drops that would
+change nothing are skipped without a request.
+
+Every drag update can be undone. The Browse toolbar's **Undo** and **Redo** buttons sit
+next to the search controls, and the message after a drop carries an **Undo** link; after
+an undo it carries **Redo**. Ctrl+Z undoes and Ctrl+Shift+Z (or Ctrl+Y) redoes while the
+table has focus. The history keeps the last 50 drag updates in memory, so reloading the
+window or replacing the panel clears it. It covers drag drops only, not the action bar or
+the editor.
 
 ## Paging
 

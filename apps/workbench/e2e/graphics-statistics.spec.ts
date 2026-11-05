@@ -1,6 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+import { openActivityPanel, selectActivity } from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+async function endActiveSession(
+  request: import("@playwright/test").APIRequestContext,
+) {
+  const response = await request.get(`${API}/v1/sessions/active`);
+  if (!response.ok()) {
+    return;
+  }
+  const active = (await response.json()) as {
+    session: { session_id: string; status: string };
+  } | null;
+  if (active?.session?.status === "active") {
+    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+}
 
 const TABS = [
   { id: "calendar", title: "Calendar", graphs: ["calendar"] },
@@ -20,8 +39,23 @@ const TABS = [
 ] as const;
 
 async function seedReviewedCard(request: import("@playwright/test").APIRequestContext) {
+  await endActiveSession(request);
   const decks = await (await request.get(`${API}/v1/decks`)).json();
   const deck = decks[0];
+  // Earlier specs can consume the shared profile's daily allowance.
+  const presets = (await (
+    await request.get(`${API}/v1/presets`)
+  ).json()) as Array<{ preset_id: string; version: number }>;
+  const preset = presets.find((candidate) => candidate.preset_id === deck.preset_id);
+  if (preset) {
+    await request.patch(`${API}/v1/presets/${preset.preset_id}`, {
+      data: {
+        version: preset.version,
+        new_per_day: 1000,
+        reviews_per_day: 1000,
+      },
+    });
+  }
   const created = await request.post(`${API}/v1/notes`, {
     data: {
       note_type: "basic",
@@ -54,10 +88,7 @@ test("graphics statistics groups graphs into six tabs and remembers order", asyn
 }) => {
   await seedReviewedCard(request);
   await page.goto("/");
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Graphics statistics" })
-    .click();
+  await openActivityPanel(page, "Graphics statistics", "Graphics Statistics");
 
   const panel = page.getByTestId("graphics-statistics-panel");
   await expect(panel).toBeVisible();
@@ -114,10 +145,7 @@ test("graphics statistics groups graphs into six tabs and remembers order", asyn
     .click();
   const settings = page.getByTestId("settings-panel");
   await settings.getByRole("checkbox", { name: "Calendar" }).uncheck();
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Graphics statistics" })
-    .click();
+  await openActivityPanel(page, "Graphics statistics", "Graphics Statistics");
   await panel.getByTestId("statistics-tab-calendar").click();
   await expect(panel.getByTestId("graph-calendar")).toHaveCount(0);
   await expect(panel.getByText("No graphs are visible on this tab")).toBeVisible();
@@ -134,9 +162,7 @@ test("graphics statistics groups graphs into six tabs and remembers order", asyn
   await expect(reloaded.getByTestId("graph-slot-today")).toHaveCSS("order", "0");
 
   // Restore every graph so the suite leaves no surprising preference behind.
-  await page
-    .getByRole("button", { name: "Toggle primary sidebar" })
-    .click();
+  await selectActivity(page, "Graphics statistics");
   await page
     .getByTestId("contextual-sidebar")
     .getByRole("button", { name: "Settings", exact: true })
@@ -145,10 +171,7 @@ test("graphics statistics groups graphs into six tabs and remembers order", asyn
     .getByTestId("settings-panel")
     .getByRole("button", { name: "Show all graphs" })
     .click();
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Graphics statistics" })
-    .click();
+  await openActivityPanel(page, "Graphics statistics", "Graphics Statistics");
   await reloaded.getByTestId("statistics-tab-calendar").click();
   await expect(reloaded.getByTestId("graph-calendar")).toBeVisible();
 });
@@ -159,10 +182,7 @@ test("statistics search narrows the report and clears cleanly", async ({
 }) => {
   await seedReviewedCard(request);
   await page.goto("/");
-  await page
-    .getByTestId("activity-bar")
-    .getByRole("button", { name: "Graphics statistics" })
-    .click();
+  await openActivityPanel(page, "Graphics statistics", "Graphics Statistics");
   const panel = page.getByTestId("graphics-statistics-panel");
   await panel.getByTestId("statistics-tab-collection").click();
   await expect(panel.getByTestId("graph-card-counts")).toBeVisible();

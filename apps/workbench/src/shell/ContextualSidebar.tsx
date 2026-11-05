@@ -2,10 +2,19 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ACTIVITY_PANEL, ACTIVITY_TITLE } from "./activities";
 import { columnHiddenByWidth, effectiveDeckColumns } from "./deckColumns";
-import { DeckTree } from "./DeckTree";
+import { PANEL_REGISTRY } from "./panelRegistry";
+import { DecksPane } from "./deckTree/DecksPane";
+import { DeckTreeProvider } from "./deckTree/DeckTreeProvider";
+import { PinnedDecksPane } from "./deckTree/PinnedDecksPane";
+import { PinnedSectionMenuButton } from "./deckTree/PinnedSectionMenuButton";
 import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
 import type { ActivityId, DeckColumns } from "./layout/schema";
 import { useServices } from "./PanelServicesContext";
+import { SidebarActions } from "./sidebar/SidebarActions";
+import { SidebarStack } from "./sidebar/SidebarStack";
+import { StudyModeHeader } from "./sidebar/StudyModeHeader";
+import { TagsSection } from "./sidebar/TagsSection";
+import { TodaySection } from "./sidebar/TodaySection";
 import type { PanelType } from "./types";
 import styles from "./ContextualSidebar.module.css";
 
@@ -15,7 +24,7 @@ export function ContextualSidebar({
   width,
   deckColumns,
   onDeckColumnsChange,
-  onAddPanel,
+  onOpenPanel,
   onOpenPalette,
 }: {
   activity: ActivityId;
@@ -23,7 +32,7 @@ export function ContextualSidebar({
   width: number;
   deckColumns: DeckColumns;
   onDeckColumnsChange: (next: DeckColumns) => void;
-  onAddPanel: (type: PanelType) => void;
+  onOpenPanel: (type: PanelType) => void;
   onOpenPalette: () => void;
 }) {
   const panelType = ACTIVITY_PANEL[activity];
@@ -144,103 +153,126 @@ export function ContextualSidebar({
       style={{ width, flexBasis: width }}
       aria-label="Context"
       data-testid="contextual-sidebar"
+      data-activity={activity}
       hidden={hidden}
     >
       {activity === "decks" ? (
-        <section className={styles.section} aria-label="Decks">
-          <div className={styles.sectionHeader}>
-            <button
-              type="button"
-              className={styles.overviewLink}
-              onClick={() => onAddPanel("overview")}
-            >
-              Overview
-            </button>
-            <div className={styles.menuWrap} ref={deckMenuRef}>
-              <button
-                type="button"
-                className={styles.menuButton}
-                aria-label="Deck options"
-                aria-haspopup="menu"
-                aria-expanded={deckMenuOpen}
-                onClick={() => setDeckMenuOpen((open) => !open)}
-              >
-                ⋯
-              </button>
-              {deckMenuOpen ? (
-                <div className={styles.menu} role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.menuItem}
-                    onClick={openNewDeck}
-                  >
-                    <span>New deck</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={organizeDecks}
-                    className={styles.menuItem}
-                    onClick={() => {
-                      setOrganizeDecks((value) => !value);
-                      setDeckMenuOpen(false);
-                    }}
-                  >
-                    <span>Organize deck</span>
-                    <span className={styles.menuState}>
-                      {organizeDecks ? "On" : "Off"}
-                    </span>
-                  </button>
-                  {(["new", "learn", "due"] as const).map((column) => (
+        <section
+          className={`${styles.section} ${styles.decksSection}`}
+          aria-label="Deck navigation"
+        >
+          <StudyModeHeader
+            deckMenu={
+              <div className={styles.menuWrap} ref={deckMenuRef}>
+                <button
+                  type="button"
+                  className={styles.menuButton}
+                  aria-label="Deck options"
+                  aria-haspopup="menu"
+                  aria-expanded={deckMenuOpen}
+                  onClick={() => setDeckMenuOpen((open) => !open)}
+                >
+                  ⋯
+                </button>
+                {deckMenuOpen ? (
+                  <div className={styles.menu} role="menu">
                     <button
-                      key={column}
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      data-testid="deck-menu-open-overview"
+                      onClick={() => {
+                        setDeckMenuOpen(false);
+                        onOpenPanel("overview");
+                      }}
+                    >
+                      <span>Open Overview panel</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={openNewDeck}
+                    >
+                      <span>New deck</span>
+                    </button>
+                    <button
                       type="button"
                       role="menuitemcheckbox"
-                      aria-checked={deckColumns[column]}
+                      aria-checked={organizeDecks}
                       className={styles.menuItem}
-                      title={
-                        columnHiddenByWidth(
-                          deckColumns,
-                          effectiveColumns,
-                          column,
-                        )
-                          ? "Hidden while the sidebar is narrow; it returns as it widens."
-                          : undefined
-                      }
-                      onClick={() =>
-                        onDeckColumnsChange({
-                          ...deckColumns,
-                          [column]: !deckColumns[column],
-                        })
-                      }
+                      onClick={() => {
+                        setOrganizeDecks((value) => !value);
+                        setDeckMenuOpen(false);
+                      }}
                     >
-                      <span>
-                        {column === "new"
-                          ? "New column"
-                          : column === "learn"
-                            ? "Learn column"
-                            : "Due column"}
-                      </span>
+                      <span>Organize deck</span>
                       <span className={styles.menuState}>
-                        {deckColumns[column]
-                          ? effectiveColumns[column]
-                            ? "On"
-                            : "On · hidden"
-                          : "Off"}
+                        {organizeDecks ? "On" : "Off"}
                       </span>
                     </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-          <DeckTree
+                    {(["new", "learn", "due"] as const).map((column) => (
+                      <button
+                        key={column}
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={deckColumns[column]}
+                        className={styles.menuItem}
+                        title={
+                          columnHiddenByWidth(
+                            deckColumns,
+                            effectiveColumns,
+                            column,
+                          )
+                            ? "Hidden while the sidebar is narrow; it returns as it widens."
+                            : undefined
+                        }
+                        onClick={() =>
+                          onDeckColumnsChange({
+                            ...deckColumns,
+                            [column]: !deckColumns[column],
+                          })
+                        }
+                      >
+                        <span>
+                          {column === "new"
+                            ? "New column"
+                            : column === "learn"
+                              ? "Learn column"
+                              : "Due column"}
+                        </span>
+                        <span className={styles.menuState}>
+                          {deckColumns[column]
+                            ? effectiveColumns[column]
+                              ? "On"
+                              : "On · hidden"
+                            : "Off"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            }
+          />
+          <SidebarActions />
+          <DeckTreeProvider
             organize={organizeDecks}
             columns={deckColumns}
             width={width}
             onColumnsChange={onDeckColumnsChange}
-          />
+          >
+            <SidebarStack
+              hidden={organizeDecks ? ["pinned"] : []}
+              panes={{
+                pinned: <PinnedDecksPane />,
+                decks: <DecksPane />,
+                tags: <TagsSection />,
+                today: <TodaySection />,
+              }}
+              menus={{ pinned: <PinnedSectionMenuButton /> }}
+            />
+          </DeckTreeProvider>
         </section>
       ) : panelType ? (
         <section className={styles.section}>
@@ -248,32 +280,27 @@ export function ContextualSidebar({
           <button
             className={styles.action}
             type="button"
-            onClick={() => onAddPanel(panelType)}
+            data-testid="activity-open-panel"
+            onClick={() => onOpenPanel(panelType)}
           >
-            Open{" "}
-            {panelType === "notes"
-              ? "Notes"
-              : panelType === "graphics-statistics"
-                ? "graphics statistics"
-                : panelType}{" "}
-            panel
+            Open {PANEL_REGISTRY[panelType].title} panel
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("browser")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("browser")}>
 Start a session
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("history")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("history")}>
             Session history
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("weighted")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("weighted")}>
             Weighted review
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("planner")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("planner")}>
             Exam planner
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("settings")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("settings")}>
             Settings
           </button>
-          <button className={styles.action} type="button" onClick={() => onAddPanel("transfer")}>
+          <button className={styles.action} type="button" onClick={() => onOpenPanel("transfer")}>
             Import / export
           </button>
           <button className={styles.action} type="button" onClick={onOpenPalette}>

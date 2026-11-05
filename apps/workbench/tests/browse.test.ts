@@ -20,6 +20,40 @@ import {
   visibleColumns,
 } from "../src/panels/browse/browseUtils";
 import {
+  BROWSE_CARD_DRAG_TYPE,
+  dragPayloadForRow,
+  dragPayloadForRows,
+  dragRowsFor,
+  isCardDrag,
+  planDeckDrop,
+  planFlagDrop,
+  planTagDrop,
+  readCardDrag,
+  writeCardDrag,
+} from "../src/panels/browse/cardDrag";
+import {
+  EMPTY_DRAG_HISTORY,
+  MAX_DRAG_HISTORY,
+  commitRedo,
+  commitUndo,
+  deckActionFrom,
+  flagActionFrom,
+  forwardRequest,
+  inverseRequest,
+  peekRedo,
+  peekUndo,
+  recordDragAction,
+  tagActionFrom,
+  type DragAction,
+} from "../src/panels/browse/dragHistory";
+import {
+  DEFAULT_DRAG_CONFIRM,
+  loadDragConfirmSettings,
+  normalizeDragConfirmSettings,
+  saveDragConfirmSettings,
+  shouldConfirmDrag,
+} from "../src/shell/dragConfirm";
+import {
   DEFAULT_EDITOR_PANE,
   MAX_EDITOR_SIZE,
   MIN_EDITOR_SIZE,
@@ -34,6 +68,11 @@ import {
   normalizeLiveSearch,
   saveLiveSearch,
 } from "../src/panels/browse/liveSearch";
+import {
+  loadSemanticSearch,
+  normalizeSemanticSearch,
+  saveSemanticSearch,
+} from "../src/panels/browse/semanticSearch";
 import {
   addSavedSearch,
   loadSavedSearches,
@@ -134,6 +173,39 @@ describe("browse live search preference", () => {
     const storage = memoryStorage();
     storage.setItem("fsrs-cards.browse.live-search.v1", "{not json");
     expect(loadLiveSearch(storage)).toBe(false);
+  });
+});
+
+describe("browse semantic search preference", () => {
+  it("is off by default and accepts only an explicit true", () => {
+    expect(loadSemanticSearch(memoryStorage())).toBe(false);
+    expect(loadSemanticSearch(null as unknown as Storage)).toBe(false);
+    expect(normalizeSemanticSearch(true)).toBe(true);
+    expect(normalizeSemanticSearch(false)).toBe(false);
+    expect(normalizeSemanticSearch("true")).toBe(false);
+    expect(normalizeSemanticSearch(1)).toBe(false);
+    expect(normalizeSemanticSearch(null)).toBe(false);
+  });
+
+  it("round-trips through the browser profile key", () => {
+    const storage = memoryStorage();
+    saveSemanticSearch(true, storage);
+    expect(storage.getItem("fsrs-cards.browse.semantic-search.v1")).toBe(
+      "true",
+    );
+    expect(loadSemanticSearch(storage)).toBe(true);
+
+    saveSemanticSearch(false, storage);
+    expect(storage.getItem("fsrs-cards.browse.semantic-search.v1")).toBe(
+      "false",
+    );
+    expect(loadSemanticSearch(storage)).toBe(false);
+  });
+
+  it("falls back to off for malformed data", () => {
+    const storage = memoryStorage();
+    storage.setItem("fsrs-cards.browse.semantic-search.v1", "{not json");
+    expect(loadSemanticSearch(storage)).toBe(false);
   });
 });
 
@@ -405,5 +477,323 @@ describe("browse saved searches and columns", () => {
     storage.setItem("fsrs-cards.browse.saved-searches", "{not json");
     expect(loadSavedSearches(storage)).toEqual([]);
     expect(normalizeColumns([])).toEqual(DEFAULT_VISIBLE_COLUMNS);
+  });
+});
+
+describe("browse card drag payloads", () => {
+  const row = (cardId: string, noteId: string) => ({
+    card_id: cardId,
+    note_id: noteId,
+  });
+
+  it("drags the selection only when the pressed row is part of it", () => {
+    const rows = [row("c1", "n1"), row("c2", "n1"), row("c3", "n2")];
+
+    expect(dragRowsFor(rows[0]!, rows)).toHaveLength(3);
+    expect(dragPayloadForRow(rows[0]!, rows)).toEqual({
+      cardIds: ["c1", "c2", "c3"],
+      noteIds: ["n1", "n2"],
+    });
+    expect(dragPayloadForRow(row("c9", "n9"), rows)).toEqual({
+      cardIds: ["c9"],
+      noteIds: ["n9"],
+    });
+  });
+
+  it("dedupes sibling cards down to one note id", () => {
+    expect(
+      dragPayloadForRows([row("c1", "n1"), row("c2", "n1"), row("c3", "n1")]),
+    ).toEqual({ cardIds: ["c1", "c2", "c3"], noteIds: ["n1"] });
+  });
+
+  it("round-trips through the custom MIME and rejects malformed payloads", () => {
+    const transfer = fakeTransfer();
+    writeCardDrag(transfer, { cardIds: ["c1", "c2"], noteIds: ["n1"] });
+
+    expect(isCardDrag(transfer)).toBe(true);
+    expect(readCardDrag(transfer)).toEqual({
+      cardIds: ["c1", "c2"],
+      noteIds: ["n1"],
+    });
+
+    expect(isCardDrag(fakeTransfer())).toBe(false);
+    expect(readCardDrag(fakeTransfer())).toBeNull();
+    expect(readCardDrag(null)).toBeNull();
+    expect(
+      readCardDrag(fakeTransfer({ [BROWSE_CARD_DRAG_TYPE]: "not json" })),
+    ).toBeNull();
+    expect(
+      readCardDrag(
+        fakeTransfer({
+          [BROWSE_CARD_DRAG_TYPE]: JSON.stringify({
+            cardIds: [],
+            noteIds: ["n1"],
+          }),
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      readCardDrag(
+        fakeTransfer({
+          [BROWSE_CARD_DRAG_TYPE]: JSON.stringify({
+            cardIds: ["c1", "c1", ""],
+            noteIds: ["n1", "n1"],
+          }),
+        }),
+      ),
+    ).toEqual({ cardIds: ["c1"], noteIds: ["n1"] });
+  });
+});
+
+function fakeTransfer(initial: Record<string, string> = {}): DataTransfer {
+  const data = new Map(Object.entries(initial));
+  return {
+    get types() {
+      return Array.from(data.keys());
+    },
+    setData(format: string, value: string) {
+      data.set(format, value);
+    },
+    getData(format: string) {
+      return data.get(format) ?? "";
+    },
+  } as unknown as DataTransfer;
+}
+
+describe("drag confirmation preferences", () => {
+  it("starts with deck moves only, at ten cards", () => {
+    expect(DEFAULT_DRAG_CONFIRM).toEqual({
+      deck: true,
+      tags: false,
+      flags: false,
+      minCards: 10,
+    });
+    const settings = DEFAULT_DRAG_CONFIRM;
+    expect(shouldConfirmDrag("deck", 9, settings)).toBe(false);
+    expect(shouldConfirmDrag("deck", 10, settings)).toBe(true);
+    expect(shouldConfirmDrag("tags", 100, settings)).toBe(false);
+    expect(shouldConfirmDrag("flags", 100, settings)).toBe(false);
+    expect(
+      shouldConfirmDrag("tags", 1, { ...settings, tags: true, minCards: 1 }),
+    ).toBe(true);
+  });
+
+  it("repairs partial and malformed values", () => {
+    expect(normalizeDragConfirmSettings(null)).toEqual(DEFAULT_DRAG_CONFIRM);
+    expect(normalizeDragConfirmSettings({ deck: false })).toEqual({
+      ...DEFAULT_DRAG_CONFIRM,
+      deck: false,
+    });
+    expect(
+      normalizeDragConfirmSettings({
+        deck: "yes",
+        tags: true,
+        minCards: 0,
+      }),
+    ).toEqual({ ...DEFAULT_DRAG_CONFIRM, tags: true, minCards: 1 });
+    expect(
+      normalizeDragConfirmSettings({ minCards: 9999 }).minCards,
+    ).toBe(500);
+    expect(
+      normalizeDragConfirmSettings({ minCards: 12.6 }).minCards,
+    ).toBe(13);
+  });
+
+  it("round-trips through the browser profile key", () => {
+    const storage = memoryStorage();
+    const settings = {
+      deck: false,
+      tags: true,
+      flags: true,
+      minCards: 25,
+    };
+    saveDragConfirmSettings(settings, storage);
+    expect(loadDragConfirmSettings(storage)).toEqual(settings);
+    storage.setItem("fsrs-cards.drag-confirm.v1", "not json");
+    expect(loadDragConfirmSettings(storage)).toEqual(DEFAULT_DRAG_CONFIRM);
+  });
+});
+
+describe("browse drag history", () => {
+  const action = (label: string): DragAction => ({
+    kind: "flag",
+    label,
+    flag: 4,
+    flagLabel: "Blue",
+    changes: [{ card_id: "c1", previous_flag: 0 }],
+  });
+
+  it("records actions, clears redo, and peeks the newest", () => {
+    let history = EMPTY_DRAG_HISTORY;
+    expect(peekUndo(history)).toBeNull();
+    expect(peekRedo(history)).toBeNull();
+
+    history = recordDragAction(history, action("first"));
+    history = recordDragAction(history, action("second"));
+    expect(peekUndo(history)?.label).toBe("second");
+    expect(history.undo).toHaveLength(2);
+    expect(history.redo).toHaveLength(0);
+
+    const undone = commitUndo(history, action("second"));
+    expect(undone.undo.map((item) => item.label)).toEqual(["first"]);
+    expect(undone.redo.map((item) => item.label)).toEqual(["second"]);
+    expect(peekRedo(undone)?.label).toBe("second");
+
+    const redone = commitRedo(undone, action("second"));
+    expect(redone.undo.map((item) => item.label)).toEqual(["first", "second"]);
+    expect(redone.redo).toHaveLength(0);
+
+    const fresh = recordDragAction(redone, action("third"));
+    expect(fresh.undo.map((item) => item.label)).toEqual([
+      "first",
+      "second",
+      "third",
+    ]);
+    expect(fresh.redo).toHaveLength(0);
+  });
+
+  it("caps the stacks at fifty entries", () => {
+    let history = EMPTY_DRAG_HISTORY;
+    for (let index = 0; index < MAX_DRAG_HISTORY + 5; index += 1) {
+      history = recordDragAction(history, action(`action-${index}`));
+    }
+    expect(history.undo).toHaveLength(MAX_DRAG_HISTORY);
+    expect(history.undo[0]?.label).toBe("action-5");
+    expect(peekUndo(history)?.label).toBe(
+      `action-${MAX_DRAG_HISTORY + 4}`,
+    );
+  });
+});
+
+describe("browse drag drop planning", () => {
+  const dragRow = (
+    cardId: string,
+    noteId: string,
+    overrides: Partial<BrowserRowOut> = {},
+  ): BrowserRowOut =>
+    ({
+      card_id: cardId,
+      note_id: noteId,
+      flag: 0,
+      deck_id: "deck-a",
+      tags: [],
+      ...overrides,
+    }) as BrowserRowOut;
+  const payload = (cardIds: string[], noteIds: string[]) => ({
+    cardIds,
+    noteIds,
+  });
+
+  it("skips cards that already have the flag", () => {
+    const rows = [
+      dragRow("c1", "n1", { flag: 4 }),
+      dragRow("c2", "n1"),
+    ];
+    expect(planFlagDrop(rows, payload(["c1", "c2"], ["n1"]), 4)).toEqual({
+      cardIds: ["c2"],
+      noteIds: ["n1"],
+      cardCount: 1,
+      noteCount: 1,
+    });
+    expect(planFlagDrop(rows, payload(["c1"], ["n1"]), 4)).toEqual({
+      cardIds: [],
+      noteIds: [],
+      cardCount: 0,
+      noteCount: 0,
+    });
+  });
+
+  it("skips notes already in the target deck and counts dragged cards", () => {
+    const rows = [
+      dragRow("c1", "n1", { deck_id: "deck-a" }),
+      dragRow("c2", "n2", { deck_id: "deck-b" }),
+      dragRow("c3", "n2", { deck_id: "deck-b" }),
+    ];
+    expect(
+      planDeckDrop(rows, payload(["c1", "c2", "c3"], ["n1", "n2"]), "deck-b"),
+    ).toEqual({
+      cardIds: ["c1"],
+      noteIds: ["n1"],
+      cardCount: 1,
+      noteCount: 1,
+    });
+    expect(
+      planDeckDrop(rows, payload(["c1", "c2", "c3"], ["n1", "n2"]), "deck-c"),
+    ).toEqual({
+      cardIds: ["c1", "c2", "c3"],
+      noteIds: ["n1", "n2"],
+      cardCount: 3,
+      noteCount: 2,
+    });
+  });
+
+  it("skips notes that already carry the tag, case-insensitively", () => {
+    const rows = [
+      dragRow("c1", "n1", { tags: ["Basic"] }),
+      dragRow("c2", "n2", { tags: [] }),
+    ];
+    expect(planTagDrop(rows, payload(["c1", "c2"], ["n1", "n2"]), "basic")).toEqual(
+      {
+        cardIds: ["c2"],
+        noteIds: ["n2"],
+        cardCount: 1,
+        noteCount: 1,
+      },
+    );
+  });
+
+  it("drops stale note ids that are no longer on the page", () => {
+    const rows = [dragRow("c1", "n1")];
+    expect(planDeckDrop(rows, payload(["c1"], ["n1", "n9"]), "deck-b")).toEqual({
+      cardIds: ["c1"],
+      noteIds: ["n1"],
+      cardCount: 1,
+      noteCount: 1,
+    });
+  });
+});
+
+describe("browse drag action builders", () => {
+  it("builds labels and inverse/forward requests", () => {
+    const flag = flagActionFrom(4, "Blue", [
+      { card_id: "c1", previous_flag: 1 },
+    ]);
+    expect(flag?.label).toBe("Set the Blue flag on 1 card");
+    expect(flag && inverseRequest(flag)).toEqual({
+      kind: "flag",
+      body: { items: [{ card_id: "c1", flag: 1 }] },
+    });
+    expect(flag && forwardRequest(flag)).toEqual({
+      kind: "flag",
+      body: { card_ids: ["c1"], flag: 4 },
+    });
+    expect(flagActionFrom(0, "No flag", [])).toBeNull();
+
+    const deck = deckActionFrom("deck-b", "Parent::B", [
+      { note_id: "n1", previous_deck_id: "deck-a" },
+    ]);
+    expect(deck?.label).toBe("Move 1 note to Parent::B");
+    expect(deck && inverseRequest(deck)).toEqual({
+      kind: "deck",
+      body: { items: [{ note_id: "n1", deck_id: "deck-a" }] },
+    });
+    expect(deck && forwardRequest(deck)).toEqual({
+      kind: "deck",
+      body: { note_ids: ["n1"], deck_id: "deck-b" },
+    });
+
+    const tag = tagActionFrom(["basic"], [
+      { note_id: "n1", added: ["basic"] },
+    ]);
+    expect(tag?.label).toBe("Add “basic” to 1 note");
+    expect(tag && inverseRequest(tag)).toEqual({
+      kind: "tag",
+      body: { items: [{ note_id: "n1", tags: ["basic"] }] },
+    });
+    expect(tag && forwardRequest(tag)).toEqual({
+      kind: "tag",
+      body: { note_ids: ["n1"], tags: ["basic"] },
+    });
+    expect(tagActionFrom(["basic"], [])).toBeNull();
   });
 });

@@ -112,19 +112,6 @@
   outline: none;
 }
 
-.columnNote {
-  font-size: 10px;
-  color: var(--text-muted);
-}
-
-.columnHint {
-  padding: 0 8px;
-  margin: 2px 0 4px;
-  font-size: 10px;
-  line-height: 1.35;
-  color: var(--text-muted);
-}
-
 .tableHeader {
   display: grid;
   gap: 2px;
@@ -133,35 +120,15 @@
   border-bottom: 1px solid var(--border);
 }
 
-.headerDeck {
-  justify-self: start;
-  padding: 0;
-  font: inherit;
-  font-size: 1.2em;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.headerDeck:hover {
-  color: var(--text-primary);
-}
-
-.headerDeck:focus-visible {
-  outline: 1px solid var(--focus);
-}
-
-/* No deck is selected: the table is showing the whole collection. */
-.headerDeck[data-active="true"] {
-  color: var(--text-primary);
+.stickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sidebar-bg);
 }
 
 .headerCount {
-  font-size: 1.2em;
+  font-size: 11px;
   color: var(--text-muted);
   text-align: right;
 }
@@ -251,7 +218,8 @@
   padding: 1px 2px;
   overflow: hidden;
   font: inherit;
-  font-size: 1.2em;
+  font-size: 13px;
+  font-weight: 400;
   color: inherit;
   text-align: left;
   text-overflow: ellipsis;
@@ -268,10 +236,6 @@
 
 .name:focus-visible {
   outline: 1px solid var(--focus);
-}
-
-.rootName {
-  font-weight: 600;
 }
 
 .dragGrip {
@@ -302,7 +266,7 @@
 }
 
 .count {
-  font-size: 1.2em;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -323,40 +287,10 @@
   color: var(--success);
 }
 
-.gearCell {
+.pinCell {
   position: relative;
   display: flex;
   justify-content: flex-end;
-}
-
-.gearButton {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-muted);
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  opacity: 0;
-}
-
-.deckRow:hover .gearButton,
-.deckRow:focus-within .gearButton,
-.gearButton.gearOpen {
-  opacity: 1;
-}
-
-.gearButton:hover {
-  color: var(--text-primary);
-  background: var(--surface-2);
-}
-
-.gearButton:focus-visible {
-  outline: 1px solid var(--focus);
-  opacity: 1;
 }
 
 .popover {
@@ -370,6 +304,20 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   box-shadow: 0 8px 22px rgb(0 0 0 / 30%);
+}
+
+/* The popover is portaled out of the scrolling section body. */
+.popoverLayer {
+  position: fixed;
+  z-index: 60;
+  width: 180px;
+}
+
+.popoverLayer .popover {
+  position: static;
+  top: auto;
+  right: auto;
+  width: 100%;
 }
 
 .menuItem {
@@ -399,40 +347,6 @@
 
 .dangerItem {
   color: var(--danger);
-}
-
-.popoverHeading {
-  padding: 4px 8px;
-  margin: 0 0 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.popoverLabel {
-  padding: 0 8px;
-  margin: 4px 0 2px;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.columnOption {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.columnOption input {
-  width: auto;
-  padding: 0;
 }
 
 .organizeRow {

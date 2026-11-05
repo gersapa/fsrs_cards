@@ -122,6 +122,22 @@ def test_csv_adds_updates_and_is_idempotent(
     assert first.tags == ("t1",)  # unmapped tags are preserved
 
 
+def test_csv_imports_a_basic_note_without_an_answer(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv("front,back\nQuestion only,\n", deck.id),
+    )
+    assert (report.added, report.errors) == (1, ())
+    note = _notes(content, user, deck.id)[0]
+    assert note.note.fields == {"front": "Question only", "back": ""}
+    assert len(note.cards) == 1
+
+
 def test_csv_without_guid_uses_first_field_and_modes(
     content: ContentService,
     user: object,
@@ -260,7 +276,7 @@ def test_csv_column_errors_and_mapping_validation(
     report = transfer.import_csv(
         user,  # type: ignore[arg-type]
         _csv(
-            "front,back\nGood,Answer\nBroken,row,extra\nShort\n",
+            "front,back\nGood,Answer\nBroken,row,extra\n  ,Answer\n",
             deck.id,
         ),
     )
@@ -752,7 +768,7 @@ def test_library_json_rejections(
             tag_updated=(),
         )
     newer = json.loads(json.dumps(payload))
-    newer["schema_version"] = 23
+    newer["schema_version"] = 27
     with pytest.raises(UnsupportedLibrarySchema):
         transfer.import_library_json(
             user,  # type: ignore[arg-type]
@@ -815,7 +831,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 22
+    assert payload["schema_version"] == 26
     exported = payload["notes"][0]
     assert exported["guid"] == note.note.guid
     assert exported["revision"] == note.note.revision

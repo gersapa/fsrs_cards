@@ -1,7 +1,7 @@
 # 0036 — Card browser and its search syntax
 
 - **Status:** Accepted; superseded in part by ADR 0039 (the read-only detail pane became
-  an embedded card editor).
+  an embedded card editor). Amended by ADR 0072 (optional `note_ids` filter).
 - **Date:** 2026-11-01
 - **Vocabulary:** follows ADR 0031.
 
@@ -41,6 +41,9 @@ parse unchanged.
   `difficulty`, `stability`, `priority`, `flag`, `added`, `edited`, or `tags`
 - `direction` — `asc` or `desc`
 - `limit` (1–500, default 100) and `offset`
+- `note_ids` — optional repeated UUID filter used by semantic mode to project note-level
+  retrieval hits onto their cards (ADR 0072); absent means unfiltered, an empty set matches
+  nothing
 
 It returns `BrowserPageOut`: `total`, `offset`, `limit`, and `items`. Each
 `BrowserRowOut` is one card: card and note IDs, note type key/name, template key/name and

@@ -468,7 +468,6 @@
 .previewQuestion {
   margin: 0;
   font-size: 14pt;
-  white-space: pre-wrap;
 }
 
 .previewAnswer {
@@ -476,7 +475,6 @@
   flex-direction: column;
   gap: 4px;
   font-size: 13px;
-  white-space: pre-wrap;
 }
 
 .answerLabel {

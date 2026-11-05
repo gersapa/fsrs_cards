@@ -201,7 +201,7 @@ test("the note type manager adds, renames, and configures a note type", async ({
   await expect(picker).toHaveCount(0);
 });
 
-test("the editor toolbar previews, collapses fields, and inserts plain text", async ({
+test("the editor toolbar previews, collapses fields, and formats text", async ({
   page,
 }) => {
   await page.goto("/");
@@ -228,13 +228,21 @@ test("the editor toolbar previews, collapses fields, and inserts plain text", as
   await preview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(preview).toHaveCount(0);
 
-  await expect(notes.getByRole("button", { name: "Bold" })).toBeDisabled();
-  await expect(notes.getByRole("button", { name: "Insert image" })).toBeDisabled();
+  await expect(notes.getByRole("button", { name: "Bold" })).toBeEnabled();
+  await expect(notes.getByRole("button", { name: "Insert image" })).toBeEnabled();
   await front.click();
+  await front.press("Control+a");
+  await notes.getByRole("button", { name: "Bold" }).click();
+  await expect(front).toHaveValue("**toolbar question**");
   await notes.getByRole("button", { name: "Bulleted list" }).click();
-  await expect(front).toHaveValue("• toolbar question");
+  await expect(front).toHaveValue("- **toolbar question**");
   await notes.getByRole("button", { name: "Trademark" }).click();
   await expect(front).toHaveValue(/™/);
+
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const formattedPreview = page.getByRole("dialog", { name: "Preview" });
+  await expect(formattedPreview.locator("strong")).toHaveText("toolbar question");
+  await formattedPreview.getByRole("button", { name: "Close", exact: true }).click();
 
   await notes.getByRole("button", { name: "Toggle front field" }).click();
   await expect(notes.getByRole("textbox", { name: /front/i })).toHaveCount(0);

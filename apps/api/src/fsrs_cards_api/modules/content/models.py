@@ -291,6 +291,30 @@ class TagSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class CardFlagBulkResult:
+    """A bulk flag write plus each card's flag before the write."""
+
+    cards: int
+    changes: tuple[tuple[UUID, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoteDeckBulkResult:
+    """A bulk deck move plus each moved note's previous deck."""
+
+    notes: int
+    changes: tuple[tuple[UUID, UUID], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTagsBulkResult:
+    """A bulk tag add plus the canonical tags each changed note gained."""
+
+    notes: int
+    changes: tuple[tuple[UUID, tuple[str, ...]], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PriorityLabel:
     priority: int
     label: str
@@ -516,6 +540,10 @@ class CardFilter:
     tag: str | None = None
     group_id: UUID | None = None
     card_ids: tuple[CardId, ...] = ()
+    # A Browser search expression (the same grammar as the Browser panel),
+    # intersected with the other selectors. Tag scopes use this rather than
+    # ``tag`` so a parent tag also selects its descendants.
+    query: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -587,6 +615,32 @@ class CreateNoteCommand:
     # Imports carry a stable external identity; editor-created notes omit it and
     # receive a generated one.
     guid: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteIndexDocument:
+    """The text and identity the retrieval index needs for one note."""
+
+    note_id: UUID
+    note_type_key: str
+    deck_id: UUID
+    fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    content_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class NoteProposalPreview:
+    """A validated note draft, before any row is written."""
+
+    note_type_id: UUID
+    note_type_key: str
+    deck_id: UUID
+    fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    content_hash: str
+    card_count: int
+    duplicate_note_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -131,6 +131,9 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
+| Assistant proposals | `assistant_proposal_batches` (user, client request id, kind, status, title, source provider/model, timestamps), `assistant_proposal_items` (ordinal, kind, status, target note/deck/note-type ids, payload, validation, before/result JSON, content hash), `assistant_proposal_events` (insert-only audit: event, item, actor detail, timestamp). Migration `0023_assistant_proposals`; the AI Inbox reads these tables, and approval applies notes through the content service in the same transaction. Tag proposals reuse the same tables: the item payload carries the resolved note ids, mode, and uniform tags; approval writes tags, hashes, and revisions in one transaction and stores before/after tag maps for undo. |
+| Retrieval index | Desktop: a derived sidecar beside the library, `<library>.assistant-index.sqlite`, with one row per note (`user_id`, `note_id`, `model_id`, `content_hash`, float32 vector, updated time). It is a rebuildable cache, not canonical data, and backups do not include it. Hosted: `retrieval_documents` in the library (migration `0024_retrieval_documents`, PostgreSQL only), user-scoped with a portable `LargeBinary` vector. |
+| Automation tokens | `automation_tokens` (hashed raw token, prefix, name, comma-separated `read`/`propose` scopes, expiry, last-used, revoked), `automation_token_events` (append-only `created`/`call`/`denied`/`revoked` audit with endpoint and detail). Migration `0025_automation_tokens`; the external bridge accepts only these tokens, never API/session or desktop launch tokens. |
 | Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
 | Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, and the five display-order values). Migration `0010_preset_options_and_suspensions`. |
 | Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
@@ -202,7 +205,7 @@ Rules enforced by the module:
   `claim_daily_slot`; normal/weighted claims exclude logs whose session item kind is
   `ahead`/`filtered` through `NOT EXISTS`, so early/filtered work never consumes the normal
   allowance.
-- Filtered sessions replace the active session (`abandoned`/`replaced`) and cover every
+- Starting a filtered session pauses the active session; filtered sessions cover every
   matching card except NEW by default. Ahead eligibility is `now < due < end_of_local_day`
   and never includes overdue cards.
 
@@ -404,11 +407,18 @@ virtual-token front/back (and untouched user copies) and bumps to **19**.
 `0021_note_content_hash` adds `content_hash` and `revision`, backfills every note with its canonical
 hash at revision 1, and bumps to **21**. `0022_mc_explanation` inserts the built-in Multiple
 Choice `explanation` field and updates only the shared built-in template answer to the
-labelled form (idempotent; clones untouched), and bumps to **22**. Each downgrade reverses
-its changes and restores the previous version. All revisions round-trip through
-`upgrade head → downgrade base → upgrade head`
+labelled form (idempotent; clones untouched), and bumps to **22**.
+`0023_assistant_proposals` adds the assistant proposal batches, items, and append-only
+events (schema 23); it changes no existing table. `0024_retrieval_documents` adds the
+hosted `retrieval_documents` table on PostgreSQL and bumps the schema to **24** on every
+dialect; SQLite keeps its vectors in the derived sidecar. `0025_automation_tokens` adds the
+scoped automation token and append-only event tables and bumps to **25**.
+`0026_optional_basic_back` clears the required flag on the shared built-in basic types'
+`back` field (user-owned copies keep their own flags) and bumps to **26** (ADR 0074).
+Each downgrade reverses its changes and restores the previous version. All revisions
+round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 22);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 26);
 that constant must be bumped with each schema version.
 
 ## PostgreSQL portability

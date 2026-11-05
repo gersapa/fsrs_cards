@@ -1,37 +1,37 @@
 import type { DeckOut } from "@fsrs-cards/api-client";
+import { createPortal } from "react-dom";
 import {
   Fragment,
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type DragEvent,
+  type Dispatch,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type SetStateAction,
 } from "react";
 
 import {
   loadExpandedDecks,
   reconcileExpandedDecks,
   saveExpandedDecks,
-} from "./deckExpansion";
-import { useServices } from "./PanelServicesContext";
-import { createDeckPath, deckPathLabel, parseDeckPath } from "./deckPath";
+} from "../deckExpansion";
+import { useServices } from "../PanelServicesContext";
+import { createDeckPath, deckPathLabel, parseDeckPath } from "../deckPath";
+import { deckSearch } from "../searchSyntax";
+import { effectiveDeckColumns } from "../deckColumns";
 import {
-  columnHiddenByWidth,
-  effectiveDeckColumns,
-} from "./deckColumns";
-import {
-  cyclePinnedSection,
   loadDeckPins,
-  PINNED_COMPACT_LIMIT,
   reconcileDeckPins,
   saveDeckPins,
   toggleDeckPin,
-  visiblePinnedDeckIds,
   type DeckPins,
-} from "./deckPins";
+} from "../deckPins";
 import {
   buildDeckTree,
   canMoveDeck,
@@ -39,9 +39,9 @@ import {
   rollUpDeckCounts,
   type DeckCount,
   type DeckTreeNode,
-} from "./deckTreeBuilder";
-import type { DeckColumns } from "./layout/schema";
-import styles from "./DeckTree.module.css";
+} from "../deckTreeBuilder";
+import type { DeckColumns } from "../layout/schema";
+import styles from "../DeckTree.module.css";
 
 type DropTarget = string | "root" | null;
 
@@ -50,7 +50,12 @@ interface InsertTarget {
   index: number;
 }
 
-type DeckPopover = { deckId: string; kind: "menu" | "options" } | null;
+interface DeckPoint {
+  x: number;
+  y: number;
+}
+
+type DeckPopover = { deckId: string; point: DeckPoint } | null;
 
 const ZERO_COUNTS: DeckCount = {
   new: 0,
@@ -63,28 +68,47 @@ const ZERO_COUNTS: DeckCount = {
 
 interface DeckTreeContextValue {
   organize: boolean;
+  status: "loading" | "ready" | "error";
+  error: string | null;
+  actionError: string | null;
+  moveError: string | null;
   /** The columns the user switched on in the ⋯ menu. */
   columns: DeckColumns;
   /** Those columns that also fit the current sidebar width. */
   effectiveColumns: DeckColumns;
   onColumnsChange: (next: DeckColumns) => void;
   counts: Map<string, DeckCount>;
+  roots: DeckTreeNode[];
+  deckById: Map<string, DeckOut>;
+  pinnedRows: DeckOut[];
+  gridTemplate: string;
   expanded: Set<string>;
   toggle: (deckId: string) => void;
   pinnedIds: Set<string>;
   togglePin: (deckId: string) => void;
+  canUndoPin: boolean;
+  canRedoPin: boolean;
+  undoPin: () => void;
+  redoPin: () => void;
   selectedDeckIds: Set<string>;
   selectedDeckId: string | null;
   firstLevelAncestorId: string | null;
   activateDeck: (deckId: string, event: ReactMouseEvent) => void;
   popover: DeckPopover;
   setPopover: (next: DeckPopover) => void;
+  openPopover: (deckId: string, point: DeckPoint) => void;
   renameDeck: (deck: DeckOut) => void;
   exportDeck: (deck: DeckOut) => void;
   importDeck: (deck: DeckOut) => void;
   deleteDeck: (deck: DeckOut) => void;
+  canUndo: boolean;
+  undoBusy: boolean;
+  undoLastMove: () => void;
   draggingIds: Set<string>;
   dropTarget: DropTarget;
+  setDropTarget: Dispatch<SetStateAction<DropTarget>>;
+  dragOverRoot: (event: DragEvent) => void;
+  dropOnRoot: (event: DragEvent) => void;
   insertTarget: InsertTarget | null;
   startDrag: (event: DragEvent, deckId: string) => void;
   endDrag: () => void;
@@ -104,9 +128,9 @@ interface DeckTreeContextValue {
   ) => void;
 }
 
-const DeckTreeContext = createContext<DeckTreeContextValue | null>(null);
+export const DeckTreeContext = createContext<DeckTreeContextValue | null>(null);
 
-function useDeckTree(): DeckTreeContextValue {
+export function useDeckTree(): DeckTreeContextValue {
   const value = useContext(DeckTreeContext);
   if (!value) {
     throw new Error("Deck tree context is not available.");
@@ -114,16 +138,18 @@ function useDeckTree(): DeckTreeContextValue {
   return value;
 }
 
-export function DeckTree({
+export function DeckTreeProvider({
   organize,
   columns,
   width,
   onColumnsChange,
+  children,
 }: {
   organize: boolean;
   columns: DeckColumns;
   width: number;
   onColumnsChange: (next: DeckColumns) => void;
+  children: ReactNode;
 }) {
   const { client, events } = useServices();
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -134,6 +160,8 @@ export function DeckTree({
     loadExpandedDecks(),
   );
   const [pins, setPins] = useState<DeckPins>(() => loadDeckPins());
+  const [pinUndoStack, setPinUndoStack] = useState<DeckPins[]>([]);
+  const [pinRedoStack, setPinRedoStack] = useState<DeckPins[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
@@ -293,10 +321,10 @@ export function DeckTree({
   }, [decks, selectedDeckId, selectedDeckIds, selectionAnchor]);
 
   useEffect(() => {
-    // The Decks header and the Overview's "← All Decks" shortcut both ask for
+    // The All decks action and the Overview's "← All Decks" shortcut both ask for
     // the whole-collection summary through this event. Clearing the highlight
     // here keeps the table in step with the window, whichever one was used.
-    return events.on("overview.deckRequested", ({ deckId }) => {
+    return events.on("overview.scopeRequested", ({ deckId }) => {
       if (deckId !== null) {
         return;
       }
@@ -388,15 +416,36 @@ export function DeckTree({
   }
 
   function togglePin(deckId: string) {
+    setPinUndoStack((stack) => [...stack.slice(-49), pins]);
+    setPinRedoStack([]);
     updatePins(toggleDeckPin(pins, deckId));
   }
 
-  function cyclePins() {
-    updatePins({ ...pins, section: cyclePinnedSection(pins.section) });
+  function undoPin() {
+    const previous = pinUndoStack[pinUndoStack.length - 1];
+    if (!previous) {
+      return;
+    }
+    setPinUndoStack((stack) => stack.slice(0, -1));
+    setPinRedoStack((stack) => [...stack.slice(-49), pins]);
+    updatePins(previous);
   }
 
-  function selectSingleDeck(deckId: string) {
-    setSelectedDeckIds(new Set([deckId]));
+  function redoPin() {
+    const next = pinRedoStack[pinRedoStack.length - 1];
+    if (!next) {
+      return;
+    }
+    setPinRedoStack((stack) => stack.slice(0, -1));
+    setPinUndoStack((stack) => [...stack.slice(-49), pins]);
+    updatePins(next);
+  }
+
+  function openPopover(deckId: string, point: DeckPoint) {
+    setPopover({ deckId, point });
+  }
+
+  function selectSingleDeck(deckId: string) {    setSelectedDeckIds(new Set([deckId]));
     setSelectedDeckId(deckId);
     setSelectionAnchor(deckId);
     setPopover(null);
@@ -471,7 +520,11 @@ export function DeckTree({
       return;
     }
     selectSingleDeck(deckId);
-    events.emit("overview.deckRequested", { deckId });
+    events.emit("overview.scopeRequested", {
+      deckId,
+      query: "",
+      label: null,
+    });
   }
 
   const DRAG_TYPE = "application/x-fsrs-decks";
@@ -859,45 +912,59 @@ export function DeckTree({
       );
   }
 
-  if (status === "loading") {
-    return <p className={styles.hint}>Loading decks…</p>;
-  }
-  if (status === "error") {
-    return <p className={styles.error}>{error}</p>;
-  }
-  if (roots.length === 0) {
-    return <p className={styles.hint}>No decks yet.</p>;
-  }
-
   const gridTemplate = [
     "minmax(0, 1fr)",
     ...(effectiveColumns.new ? ["40px"] : []),
     ...(effectiveColumns.learn ? ["40px"] : []),
     ...(effectiveColumns.due ? ["40px"] : []),
-    "20px",
   ].join(" ");
-  const contextValue: DeckTreeContextValue = {
-    organize,
+
+  // A pinned deck can be missing for one render before the reconcile effect
+  // prunes it, so rows resolve through the current deck map.
+  const pinnedRows = pins.deckIds
+    .map((deckId) => deckById.get(deckId))
+    .filter((deck): deck is DeckOut => deck !== undefined);
+
+  const contextValue: DeckTreeContextValue = {    organize,
+    status,
+    error,
+    actionError,
+    moveError,
     columns,
     effectiveColumns,
     onColumnsChange,
     counts,
+    roots,
+    deckById,
+    pinnedRows,
+    gridTemplate,
     expanded,
     toggle,
     pinnedIds,
     togglePin,
+    canUndoPin: pinUndoStack.length > 0,
+    canRedoPin: pinRedoStack.length > 0,
+    undoPin,
+    redoPin,
     selectedDeckIds,
     selectedDeckId,
     firstLevelAncestorId,
     activateDeck,
     popover,
     setPopover,
+    openPopover,
     renameDeck,
     exportDeck,
     importDeck,
     deleteDeck,
+    canUndo: undoStack.length > 0 && !undoBusy,
+    undoBusy,
+    undoLastMove,
     draggingIds,
     dropTarget,
+    setDropTarget,
+    dragOverRoot,
+    dropOnRoot,
     insertTarget,
     startDrag,
     endDrag: clearDrag,
@@ -915,279 +982,137 @@ export function DeckTree({
     dropOnInsert,
   };
 
-  // A pinned deck can be missing for one render before the reconcile effect
-  // prunes it, so rows resolve through the current deck map.
-  const pinnedRows = visiblePinnedDeckIds(pins)
-    .map((deckId) => deckById.get(deckId))
-    .filter((deck): deck is DeckOut => deck !== undefined);
-  const pinnedSectionLabel =
-    pins.section === "collapsed"
-      ? "Show pinned decks"
-      : pins.section === "compact"
-        ? "Show all pinned decks"
-        : "Collapse pinned decks";
+  const popoverDeck = popover ? deckById.get(popover.deckId) : null;
 
   return (
     <DeckTreeContext.Provider value={contextValue}>
-      <div className={styles.treeWrap}>
-        {organize ? (
-          <div className={styles.organizeRow}>
-            <div
-              className={`${styles.rootDrop} ${
-                dropTarget === "root" ? styles.dropActive : ""
-              }`}
-              data-testid="deck-root-drop"
-              onDragOver={dragOverRoot}
-              onDragLeave={() =>
-                setDropTarget((current) =>
-                  current === "root" ? null : current,
-                )
-              }
-              onDrop={dropOnRoot}
-            >
-              Top level
+      {children}
+      {popover && popoverDeck ? (
+        <DeckPopover
+          deck={popoverDeck}
+          point={popover.point}
+          onClose={() => setPopover(null)}
+        />
+      ) : null}
+      {renameTarget ? (
+        <div className={styles.modalBackdrop}>
+          <form
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Rename Deck"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitRename();
+            }}
+          >
+            <h2 className={styles.modalTitle}>Rename Deck</h2>
+            <label className={styles.modalLabel}>
+              Deck name:
+              <input
+                className={styles.modalInput}
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                autoFocus
+              />
+            </label>
+            <p className={styles.hint}>
+              Use Parent::Child to move the deck under a nested path; missing
+              ancestors are created.
+            </p>
+            <div className={styles.modalActions}>
+              <button type="button" onClick={closeRename}>
+                Cancel
+              </button>
+              <button type="submit" className={styles.modalPrimary}>
+                OK
+              </button>
             </div>
-            <button
-              type="button"
-              className={styles.undoButton}
-              aria-label="Undo last deck move"
-              title="Undo last deck move"
-              data-testid="deck-undo"
-              disabled={undoStack.length === 0 || undoBusy}
-              onClick={() => void undoLastMove()}
-            >
-              <UndoIcon />
-            </button>
-          </div>
-        ) : null}
-        {actionError ? (
-          <p className={styles.error} role="alert">
-            {actionError}
-          </p>
-        ) : null}
-        {moveError ? (
-          <p className={styles.error} role="alert">
-            {moveError}
-          </p>
-        ) : null}
-        {organize ? null : (
-          <section
-            className={styles.pinnedSection}
-            aria-label="Pinned decks"
-            data-testid="pinned-decks"
-          >
-            <button
-              type="button"
-              className={styles.pinnedTitle}
-              aria-expanded={pins.section !== "collapsed"}
-              title={pinnedSectionLabel}
-              data-testid="pinned-decks-toggle"
-              onClick={cyclePins}
-            >
-              <span className={styles.pinnedCaret} aria-hidden="true">
-                {pins.section === "collapsed" ? "▸" : "▾"}
-              </span>
-              Pinned Decks
-            </button>
-            {pins.deckIds.length === 0 ? (
-              <p className={styles.pinnedHint}>
-                Pin a deck from its ⋯ menu to keep it here.
-              </p>
-            ) : (
-              <>
-                {pinnedRows.length > 0 ? (
-                  <ul className={styles.pinnedList}>
-                    {pinnedRows.map((deck) => {
-                      const count = counts.get(deck.deck_id) ?? ZERO_COUNTS;
-                      const path = deckPathLabel(deck, deckById);
-                      return (
-                        <li key={deck.deck_id}>
-                          <div
-                            className={`${styles.deckRow} ${
-                              selectedDeckIds.has(deck.deck_id)
-                                ? styles.selectedRow
-                                : ""
-                            }`}
-                            style={{ gridTemplateColumns: gridTemplate }}
-                            data-pinned-deck={deck.deck_id}
-                            onClick={(event) => {
-                              if ((event.target as Element).closest("button")) {
-                                return;
-                              }
-                              activateDeck(deck.deck_id, event);
-                            }}
-                          >
-                            <div className={styles.deckCell}>
-                              <span className={styles.disclosureSpacer} />
-                              <button
-                                type="button"
-                                className={styles.name}
-                                title={path}
-                                onClick={(event) =>
-                                  activateDeck(deck.deck_id, event)
-                                }
-                              >
-                                {deck.name}
-                              </button>
-                            </div>
-                            {effectiveColumns.new ? (
-                              <span
-                                className={`${styles.count} ${styles.countNew}`}
-                                data-zero={count.new === 0 ? "true" : undefined}
-                              >
-                                {count.new}
-                              </span>
-                            ) : null}
-                            {effectiveColumns.learn ? (
-                              <span
-                                className={`${styles.count} ${styles.countLearn}`}
-                                data-zero={
-                                  count.learn === 0 ? "true" : undefined
-                                }
-                              >
-                                {count.learn}
-                              </span>
-                            ) : null}
-                            {effectiveColumns.due ? (
-                              <span
-                                className={`${styles.count} ${styles.countDue}`}
-                                data-zero={count.due === 0 ? "true" : undefined}
-                              >
-                                {count.due}
-                              </span>
-                            ) : null}
-                            <div className={styles.gearCell}>
-                              <button
-                                type="button"
-                                className={styles.pinButton}
-                                aria-label={`Unpin ${path}`}
-                                title={`Unpin ${path}`}
-                                onClick={() => togglePin(deck.deck_id)}
-                              >
-                                <PinIcon />
-                              </button>
-                            </div>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-                {pins.section === "compact" &&
-                pins.deckIds.length > PINNED_COMPACT_LIMIT ? (
-                  <button
-                    type="button"
-                    className={styles.morePins}
-                    data-testid="pinned-decks-more"
-                    onClick={() => updatePins({ ...pins, section: "full" })}
-                  >
-                    more…
-                  </button>
-                ) : null}
-              </>
-            )}
-          </section>
-        )}
-        <div
-          className={styles.tableHeader}
-          style={{ gridTemplateColumns: gridTemplate }}
-          role="row"
-          data-testid="deck-table-header"
-        >
-          <button
-            type="button"
-            className={styles.headerDeck}
-            data-active={selectedDeckIds.size === 0 ? "true" : undefined}
-            aria-pressed={selectedDeckIds.size === 0}
-            title="Show all decks"
-            data-testid="deck-all"
-            onClick={() =>
-              events.emit("overview.deckRequested", { deckId: null })
-            }
-          >
-            Decks
-          </button>
-          {effectiveColumns.new ? (
-            <span className={styles.headerCount}>New</span>
-          ) : null}
-          {effectiveColumns.learn ? (
-            <span className={styles.headerCount}>Learn</span>
-          ) : null}
-          {effectiveColumns.due ? (
-            <span className={styles.headerCount}>Due</span>
-          ) : null}
-          <span />
+          </form>
         </div>
-        <ul className={styles.tree} aria-label="Decks">
-          {roots.map((node, index) => (
-            <Fragment key={node.deck.deck_id}>
-              {organize ? (
-                <InsertZone
-                  parentId={null}
-                  index={index}
-                  testId={`deck-insert-before-${node.deck.deck_id}`}
-                />
-              ) : null}
-              <DeckNode node={node} depth={0} />
-            </Fragment>
-          ))}
-          {organize ? (
-            <InsertZone
-              parentId={null}
-              index={roots.length}
-              testId="deck-insert-end-root"
-            />
-          ) : null}
-        </ul>
-        {organize ? (
-          <p className={styles.hint}>
-            Organize mode: double-click a deck to grab it, drag onto a deck to
-            nest, between lines to reorder, or onto Top level to move out.
-          </p>
-        ) : null}
-        {renameTarget ? (
-          <div className={styles.modalBackdrop}>
-            <form
-              className={styles.modal}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Rename Deck"
-              onSubmit={(event) => {
-                event.preventDefault();
-                submitRename();
-              }}
-            >
-              <h2 className={styles.modalTitle}>Rename Deck</h2>
-              <label className={styles.modalLabel}>
-                Deck name:
-                <input
-                  className={styles.modalInput}
-                  value={renameValue}
-                  onChange={(event) => setRenameValue(event.target.value)}
-                  autoFocus
-                />
-              </label>
-              <p className={styles.hint}>
-                Use Parent::Child to move the deck under a nested path; missing
-                ancestors are created.
-              </p>
-              <div className={styles.modalActions}>
-                <button type="button" onClick={closeRename}>
-                  Cancel
-                </button>
-                <button type="submit" className={styles.modalPrimary}>
-                  OK
-                </button>
-              </div>
-            </form>
-          </div>
-        ) : null}
-      </div>
+      ) : null}
     </DeckTreeContext.Provider>
   );
 }
 
-function InsertZone({
+function DeckPopover({
+  deck,
+  point,
+  onClose,
+}: {
+  deck: DeckOut;
+  point: DeckPoint;
+  onClose: () => void;
+}) {
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const openedAtRef = useRef(Date.now());
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    openedAtRef.current = Date.now();
+  }, [deck.deck_id, point.x, point.y]);
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const width = 180;
+      const margin = 8;
+      const height = layerRef.current?.offsetHeight ?? 260;
+      const left = Math.min(
+        Math.max(margin, point.x),
+        Math.max(margin, window.innerWidth - width - margin),
+      );
+      const top = Math.min(
+        Math.max(margin, point.y),
+        Math.max(margin, window.innerHeight - height - margin),
+      );
+      setPosition({ top, left });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [point.x, point.y]);
+
+  useEffect(() => {
+    const first = layerRef.current?.querySelector<HTMLElement>("button");
+    first?.focus({ preventScroll: true });
+    const onScroll = (event: Event) => {
+      // A click that scrolls the row into view can deliver its scroll event
+      // just after the popover opens; ignore that initial settle.
+      if (Date.now() - openedAtRef.current < 300) {
+        return;
+      }
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-deck-popover]")
+      ) {
+        return;
+      }
+      onClose();
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      ref={layerRef}
+      className={styles.popoverLayer}
+      data-deck-popover
+      style={
+        position
+          ? { top: position.top, left: position.left }
+          : { visibility: "hidden" }
+      }
+    >
+      <DeckMenu deck={deck} />
+    </div>,
+    document.body,
+  );
+}
+
+export function InsertZone({
   parentId,
   index,
   testId,
@@ -1213,7 +1138,7 @@ function InsertZone({
   );
 }
 
-function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
+export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
   const {
     organize,
     effectiveColumns,
@@ -1224,8 +1149,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
     selectedDeckId,
     firstLevelAncestorId,
     activateDeck,
-    popover,
-    setPopover,
+    openPopover,
     draggingIds,
     dropTarget,
     startDrag,
@@ -1266,21 +1190,12 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
   ]
     .filter(Boolean)
     .join(" ");
-  const nameClass = [
-    styles.name,
-    depth === 0 ? styles.rootName : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
   const gridTemplate = [
     "minmax(0, 1fr)",
     ...(effectiveColumns.new ? ["40px"] : []),
     ...(effectiveColumns.learn ? ["40px"] : []),
     ...(effectiveColumns.due ? ["40px"] : []),
-    "20px",
   ].join(" ");
-  const popoverOpen = popover?.deckId === node.deck.deck_id;
-
   return (
     <li>
       <div
@@ -1295,6 +1210,13 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
             return;
           }
           activateDeck(node.deck.deck_id, event);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          openPopover(node.deck.deck_id, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
         {...dragProps}
       >
@@ -1320,7 +1242,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
           )}
           <button
             type="button"
-            className={nameClass}
+            className={styles.name}
             aria-current={selected ? "page" : undefined}
             title={node.deck.name}
             onClick={(event) => {
@@ -1375,34 +1297,6 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
             {count.due}
           </span>
         ) : null}
-        <div className={styles.gearCell} data-deck-popover>
-          <button
-            type="button"
-            className={`${styles.gearButton} ${
-              popoverOpen ? styles.gearOpen : ""
-            }`}
-            aria-label={`Deck actions for ${node.deck.name}`}
-            aria-haspopup="menu"
-            aria-expanded={popoverOpen}
-            onClick={(event) => {
-              event.stopPropagation();
-              setPopover(
-                popoverOpen && popover?.kind === "menu"
-                  ? null
-                  : { deckId: node.deck.deck_id, kind: "menu" },
-              );
-            }}
-          >
-            <GearIcon />
-          </button>
-          {popoverOpen ? (
-            popover?.kind === "options" ? (
-              <DeckOptions deck={node.deck} />
-            ) : (
-              <DeckMenu deck={node.deck} />
-            )
-          ) : null}
-        </div>
       </div>
       {hasChildren && isOpen ? (
         <ul className={styles.group}>
@@ -1434,6 +1328,7 @@ function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number }) {
 function DeckMenu({ deck }: { deck: DeckOut }) {
   const { events } = useServices();
   const {
+    deckById,
     setPopover,
     pinnedIds,
     togglePin,
@@ -1484,6 +1379,30 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
         className={styles.menuItem}
         onClick={() => {
           setPopover(null);
+          events.emit("browse.searchRequested", {
+            query: deckSearch(deckPathLabel(deck, deckById)),
+          });
+        }}
+      >
+        Open in Browser
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.menuItem}
+        onClick={() => {
+          setPopover(null);
+          events.emit("deck.summaryRequested", { deckId: deck.deck_id });
+        }}
+      >
+        Open deck summary
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={styles.menuItem}
+        onClick={() => {
+          setPopover(null);
           exportDeck(deck);
         }}
       >
@@ -1521,98 +1440,5 @@ function DeckMenu({ deck }: { deck: DeckOut }) {
         Reset deck
       </button>
     </div>
-  );
-}
-
-function DeckOptions({ deck }: { deck: DeckOut }) {
-  const { columns, effectiveColumns, onColumnsChange, setPopover } =
-    useDeckTree();
-  const suppressed = (["new", "learn", "due"] as const).some((key) =>
-    columnHiddenByWidth(columns, effectiveColumns, key),
-  );
-  return (
-    <div
-      className={styles.popover}
-      role="dialog"
-      aria-label={`Deck options for ${deck.name}`}
-    >
-      <h3 className={styles.popoverHeading}>Deck options</h3>
-      <p className={styles.popoverLabel}>Columns</p>
-      {(["new", "learn", "due"] as const).map((key) => (
-        <label key={key} className={styles.columnOption}>
-          <input
-            type="checkbox"
-            checked={columns[key]}
-            onChange={() =>
-              onColumnsChange({ ...columns, [key]: !columns[key] })
-            }
-          />
-          {key === "new" ? "New" : key === "learn" ? "Learn" : "Due"}
-          {columnHiddenByWidth(columns, effectiveColumns, key) ? (
-            <span className={styles.columnNote}>(hidden)</span>
-          ) : null}
-        </label>
-      ))}
-      {suppressed ? (
-        <p className={styles.columnHint}>
-          Hidden while the sidebar is narrow. Columns reappear as it widens.
-        </p>
-      ) : null}
-      <button
-        type="button"
-        className={styles.menuItem}
-        onClick={() => setPopover({ deckId: deck.deck_id, kind: "menu" })}
-      >
-        Back
-      </button>
-    </div>
-  );
-}
-
-function UndoIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M9 7H14a5 5 0 0 1 0 10h-4m-1-10 3-3m-3 3 3 3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function GearIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 4-2.1-.7a7 7 0 0 0-.6-1.5l1-1.9-2.1-2.1-1.9 1a7 7 0 0 0-1.5-.6L13 4h-2l-.7 2.1a7 7 0 0 0-1.5.6l-1.9-1-2.1 2.1 1 1.9a7 7 0 0 0-.6 1.5L3 12v2l2.1.7c.1.5.3 1 .6 1.5l-1 1.9 2.1 2.1 1.9-1c.5.3 1 .5 1.5.6L11 22h2l.7-2.1c.5-.1 1-.3 1.5-.6l1.9 1 2.1-2.1-1-1.9c.3-.5.5-1 .6-1.5L21 14v-2Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function PinIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5Z" />
-      <path d="M12 14v6" />
-    </svg>
   );
 }

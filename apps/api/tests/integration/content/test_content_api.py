@@ -84,6 +84,39 @@ def test_note_authoring_flow(client: TestClient) -> None:
     assert client.get(f"/v1/notes/{note['note_id']}").status_code == 404
 
 
+def test_basic_note_may_omit_and_later_clear_its_answer(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "What is FSRS?"},
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert note["fields"] == {"front": "What is FSRS?", "back": ""}
+    assert len(note["cards"]) == 1
+
+    answered = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"fields": {"front": "What is FSRS?", "back": "A scheduler"}},
+    )
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["fields"]["back"] == "A scheduler"
+
+    cleared = client.patch(
+        f"/v1/notes/{note['note_id']}",
+        json={"fields": {"front": "What is FSRS?", "back": ""}},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["fields"]["back"] == ""
+
+
 def test_delete_card_api_keeps_the_note(client: TestClient) -> None:
     deck = client.get("/v1/decks").json()[0]
     created = client.post(
@@ -437,3 +470,210 @@ def test_note_retention_override_round_trip(client: TestClient) -> None:
     mixed = client.get(f"/v1/notes/{note_id}").json()
     assert mixed["retention_override"] is None
     assert mixed["retention_mixed"] is True
+
+
+def test_bulk_card_actions_api(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    target = client.post(
+        "/v1/decks",
+        json={"name": "Bulk target", "preset_id": deck["preset_id"]},
+    )
+    assert target.status_code == 201, target.text
+    target_id = target.json()["deck_id"]
+
+    notes = []
+    for index in range(2):
+        created = client.post(
+            "/v1/notes",
+            json={
+                "note_type": "basic",
+                "deck_id": deck["deck_id"],
+                "fields": {"front": f"Bulk {index}", "back": "A"},
+                "tags": ["keep"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        notes.append(created.json())
+    card_ids = [note["cards"][0]["card_id"] for note in notes]
+    note_ids = [note["note_id"] for note in notes]
+
+    flagged = client.post(
+        "/v1/cards/bulk/flag",
+        json={"card_ids": [*card_ids, card_ids[0]], "flag": 4},
+    )
+    assert flagged.status_code == 200, flagged.text
+    assert flagged.json()["cards"] == 2
+    assert flagged.json()["changes"] == [
+        {"card_id": card_ids[0], "previous_flag": 0},
+        {"card_id": card_ids[1], "previous_flag": 0},
+    ]
+    assert [
+        client.get(f"/v1/cards/{card_id}/flag").json()["flag"]
+        for card_id in card_ids
+    ] == [4, 4]
+
+    moved = client.post(
+        "/v1/notes/bulk/deck",
+        json={"note_ids": [*note_ids, note_ids[0]], "deck_id": target_id},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["notes"] == 2
+    assert moved.json()["changes"] == [
+        {"note_id": note_ids[0], "previous_deck_id": deck["deck_id"]},
+        {"note_id": note_ids[1], "previous_deck_id": deck["deck_id"]},
+    ]
+    assert all(
+        client.get(f"/v1/notes/{note_id}").json()["deck_id"] == target_id
+        for note_id in note_ids
+    )
+
+    tagged = client.post(
+        "/v1/notes/bulk/tags",
+        json={"note_ids": note_ids, "tags": ["Bulk-Tag"]},
+    )
+    assert tagged.status_code == 200, tagged.text
+    assert tagged.json()["notes"] == 2
+    assert tagged.json()["changes"] == [
+        {"note_id": note_ids[0], "added": ["bulk-tag"]},
+        {"note_id": note_ids[1], "added": ["bulk-tag"]},
+    ]
+    assert all(
+        "bulk-tag" in client.get(f"/v1/notes/{note_id}").json()["tags"]
+        for note_id in note_ids
+    )
+
+    repeated = client.post(
+        "/v1/notes/bulk/tags",
+        json={"note_ids": note_ids, "tags": ["bulk-tag"]},
+    )
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json() == {"notes": 0, "changes": []}
+
+    restored_tags = client.post(
+        "/v1/notes/bulk/tags/remove",
+        json={
+            "items": [
+                {"note_id": item["note_id"], "tags": item["added"]}
+                for item in tagged.json()["changes"]
+            ]
+        },
+    )
+    assert restored_tags.status_code == 200, restored_tags.text
+    assert restored_tags.json() == {"notes": 2}
+    assert all(
+        client.get(f"/v1/notes/{note_id}").json()["tags"] == ["keep"]
+        for note_id in note_ids
+    )
+
+    restored_decks = client.post(
+        "/v1/notes/bulk/deck/restore",
+        json={
+            "items": [
+                {
+                    "note_id": item["note_id"],
+                    "deck_id": item["previous_deck_id"],
+                }
+                for item in moved.json()["changes"]
+            ]
+        },
+    )
+    assert restored_decks.status_code == 200, restored_decks.text
+    assert restored_decks.json() == {"notes": 2}
+    assert all(
+        client.get(f"/v1/notes/{note_id}").json()["deck_id"] == deck["deck_id"]
+        for note_id in note_ids
+    )
+
+    restored_flags = client.post(
+        "/v1/cards/bulk/flag/restore",
+        json={
+            "items": [
+                {"card_id": card_id, "flag": 0} for card_id in card_ids
+            ]
+        },
+    )
+    assert restored_flags.status_code == 200, restored_flags.text
+    assert restored_flags.json() == {"cards": 2}
+    assert [
+        client.get(f"/v1/cards/{card_id}/flag").json()["flag"]
+        for card_id in card_ids
+    ] == [0, 0]
+
+
+def test_bulk_card_actions_validate_and_scope(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Q", "back": "A"},
+        },
+    ).json()
+    card_id = note["cards"][0]["card_id"]
+    note_id = note["note_id"]
+
+    assert (
+        client.post(
+            "/v1/cards/bulk/flag",
+            json={"card_ids": [], "flag": 2},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/v1/cards/bulk/flag",
+            json={"card_ids": [card_id], "flag": 8},
+        ).status_code
+        == 422
+    )
+    missing = client.post(
+        "/v1/cards/bulk/flag",
+        json={"card_ids": [str(uuid4())], "flag": 2},
+    )
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"
+
+    unknown_deck = client.post(
+        "/v1/notes/bulk/deck",
+        json={"note_ids": [note_id], "deck_id": str(uuid4())},
+    )
+    assert unknown_deck.status_code == 404
+
+    assert (
+        client.post(
+            "/v1/notes/bulk/tags",
+            json={"note_ids": [note_id], "tags": []},
+        ).status_code
+        == 422
+    )
+
+    assert (
+        client.post(
+            "/v1/cards/bulk/flag/restore",
+            json={"items": []},
+        ).status_code
+        == 422
+    )
+    missing_restore = client.post(
+        "/v1/cards/bulk/flag/restore",
+        json={"items": [{"card_id": str(uuid4()), "flag": 0}]},
+    )
+    assert missing_restore.status_code == 404
+    assert missing_restore.json()["error"]["code"] == "not_found"
+
+    unknown_deck_restore = client.post(
+        "/v1/notes/bulk/deck/restore",
+        json={
+            "items": [{"note_id": note_id, "deck_id": str(uuid4())}]
+        },
+    )
+    assert unknown_deck_restore.status_code == 404
+
+    assert (
+        client.post(
+            "/v1/notes/bulk/tags/remove",
+            json={"items": [{"note_id": note_id, "tags": []}]},
+        ).status_code
+        == 422
+    )

@@ -1,6 +1,11 @@
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
-import type { CardSegment, ChoiceRow } from "./cardSegments";
+import { CardMarkdown } from "./CardMarkdown";
+import {
+  groupSegments,
+  type CardSegment,
+  type ChoiceRow,
+} from "./cardSegments";
 import styles from "./TemplateSegments.module.css";
 
 export interface TemplateSegmentsProps {
@@ -49,6 +54,10 @@ export function TemplateSegments({
 }: TemplateSegmentsProps) {
   const groupName = useId();
   const selected = new Set(selectedKeys);
+  const groups = useMemo(
+    () => groupSegments(segments, correctAnswers),
+    [correctAnswers, segments],
+  );
 
   function choose(key: string) {
     if (!onSelectionChange || disabled) {
@@ -71,24 +80,43 @@ export function TemplateSegments({
     <div
       className={[styles.segments, className].filter(Boolean).join(" ")}
     >
-      {segments.map((segment, index) => {
-        if (segment.kind === "text") {
+      {groups.map((group, index) => {
+        if (group.kind === "markdown") {
           return (
-            <span key={index} className={styles.text} data-segment-kind="text">
-              {segment.text}
-            </span>
-          );
-        }
-        if (segment.kind === "correct_answers") {
-          const text = segment.text || correctAnswers;
-          return (
-            <span
+            <div
               key={index}
-              className={styles.correctAnswers}
-              data-testid="correct-answers"
+              className={styles.text}
+              data-segment-kind="text"
             >
-              {text}
-            </span>
+              {group.parts.map((part, partIndex) => {
+                if (part.kind === "correct_answers") {
+                  return (
+                    <span
+                      key={partIndex}
+                      className={styles.correctAnswers}
+                      data-testid="correct-answers"
+                    >
+                      {part.text}
+                    </span>
+                  );
+                }
+                const inline =
+                  group.parts[partIndex + 1]?.kind === "correct_answers";
+                // Markdown trims trailing spaces; keep the gap before an
+                // inline "Correct answer(s): c)" marker visible.
+                const content =
+                  inline && !part.text.endsWith("\n")
+                    ? `${part.text.replace(/[ \t]+$/, "")} `
+                    : part.text;
+                return (
+                  <CardMarkdown
+                    key={partIndex}
+                    content={content}
+                    inline={inline}
+                  />
+                );
+              })}
+            </div>
           );
         }
         if (pending) {
@@ -136,7 +164,9 @@ export function TemplateSegments({
                         />
                       </span>
                       <span className={styles.letter}>{row.letter}</span>
-                      <span className={styles.choiceText}>{row.text}</span>
+                      <span className={styles.choiceText}>
+                        <CardMarkdown content={row.text} inline />
+                      </span>
                     </label>
                   </li>
                 );
@@ -162,7 +192,9 @@ export function TemplateSegments({
                     }`}
                   >
                     <span className={styles.letter}>{row.letter}</span>
-                    <span className={styles.choiceText}>{row.text}</span>
+                    <span className={styles.choiceText}>
+                      <CardMarkdown content={row.text} inline />
+                    </span>
                   </div>
                 </li>
               );

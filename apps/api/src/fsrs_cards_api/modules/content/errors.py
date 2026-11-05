@@ -132,3 +132,21 @@ class InvalidSettings(ContentError, ValueError):
 
 class InvalidSearch(ContentError, ValueError):
     """A card-browser search expression is malformed."""
+
+
+class ContentEditConflict(ContentError, ValueError):
+    """A note changed after a field rewrite proposal was created."""
+
+    def __init__(self, note_id: object) -> None:
+        super().__init__(
+            f"Note {note_id} changed after the rewrite proposal was created"
+        )
+        self.note_id = note_id
+
+
+class TagChangeConflict(ContentError, ValueError):
+    """A note's tags changed after a tag proposal was applied."""
+
+    def __init__(self, note_id: object) -> None:
+        super().__init__(f"Note {note_id} changed after the tag batch was applied")
+        self.note_id = note_id

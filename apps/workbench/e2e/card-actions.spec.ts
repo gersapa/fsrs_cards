@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { openActivityPanel } from "./support/activity";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("review card-actions menu flags, marks, shows info, and buries", async ({
@@ -48,7 +50,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
   try {
     await page.goto("/");
     await expect(page.getByTestId("welcome-panel")).toBeVisible();
-    await page.getByTestId("activity-bar").getByRole("button", { name: "Review" }).click();
+    await openActivityPanel(page, "Review", "Review");
     const review = page.getByTestId("review-panel");
     await expect(review).toBeVisible();
     await expect(review.getByText("First action card?")).toBeVisible();

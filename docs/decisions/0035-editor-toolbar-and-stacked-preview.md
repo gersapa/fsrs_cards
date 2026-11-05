@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-11-04 — fields render Markdown and a sanitized safe-HTML subset, and the
+  formatting toolbar is active (ADR 0058); the plain-text limitation and follow-up are
+  superseded.
 - **Vocabulary:** follows ADR 0031.
 
 ## Context

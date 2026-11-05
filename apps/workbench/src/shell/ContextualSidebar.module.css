@@ -14,6 +14,18 @@
   display: none;
 }
 
+/* The Decks activity fills the sidebar and lets each section own its scroll. */
+.sidebar[data-activity="decks"] {
+  gap: 0;
+  overflow: hidden;
+}
+
+.decksSection {
+  flex: 1 1 auto;
+  gap: 4px;
+  min-height: 0;
+}
+
 .section {
   display: flex;
   flex-direction: column;

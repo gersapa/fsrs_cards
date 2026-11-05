@@ -1,3 +1,4 @@
+import { AssistantInboxPanel } from "../panels/assistantInbox/AssistantInboxPanel";
 import { BrowsePanel } from "../panels/browse/BrowsePanel";
 import { BrowserPanel } from "../panels/browser/BrowserPanel";
 import { DeckOptionsPanel } from "../panels/deckOptions/DeckOptionsPanel";
@@ -6,6 +7,8 @@ import { HistoryPanel } from "../panels/history/HistoryPanel";
 import { NoteTypesPanel } from "../panels/noteTypes/NoteTypesPanel";
 import { NotesPanel } from "../panels/notes/NotesPanel";
 import { OverviewPanel } from "../panels/overview/OverviewPanel";
+import { QuickSearchPanel } from "../panels/quickSearch/QuickSearchPanel";
+import { RelatedNotesPanel } from "../panels/related/RelatedNotesPanel";
 import { PlannerPanel } from "../panels/planner/PlannerPanel";
 import { ReviewPanel } from "../panels/review/ReviewPanel";
 import { SettingsPanel } from "../panels/settings/SettingsPanel";
@@ -117,6 +120,24 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     title: "Overview",
     defaultConfig: { kind: "overview" },
     component: OverviewPanel,
+  },
+  "assistant-inbox": {
+    type: "assistant-inbox",
+    title: "AI Inbox",
+    defaultConfig: { kind: "assistant-inbox" },
+    component: AssistantInboxPanel,
+  },
+  "related-notes": {
+    type: "related-notes",
+    title: "Related Notes",
+    defaultConfig: { kind: "related-notes" },
+    component: RelatedNotesPanel,
+  },
+  "quick-search": {
+    type: "quick-search",
+    title: "Quick Search",
+    defaultConfig: { kind: "quick-search" },
+    component: QuickSearchPanel,
   },
 };
 

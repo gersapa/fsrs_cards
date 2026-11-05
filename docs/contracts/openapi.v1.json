@@ -221,6 +221,186 @@
         "title": "AuthTokenOut",
         "type": "object"
       },
+      "AutomationTokenCreateSchema": {
+        "properties": {
+          "expires_in_hours": {
+            "default": 24,
+            "maximum": 720.0,
+            "minimum": 1.0,
+            "title": "Expires In Hours",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "enum": [
+                "read",
+                "propose"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "AutomationTokenCreateSchema",
+        "type": "object"
+      },
+      "AutomationTokenCreatedOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "token_id": {
+            "format": "uuid",
+            "title": "Token Id",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token_id",
+          "name",
+          "token_prefix",
+          "scopes",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "token"
+        ],
+        "title": "AutomationTokenCreatedOut",
+        "type": "object"
+      },
+      "AutomationTokenOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "token_id": {
+            "format": "uuid",
+            "title": "Token Id",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token_id",
+          "name",
+          "token_prefix",
+          "scopes",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "AutomationTokenOut",
+        "type": "object"
+      },
       "BackupListOut": {
         "properties": {
           "backup_dir": {
@@ -312,6 +492,663 @@
           "schema_version"
         ],
         "title": "BackupOut",
+        "type": "object"
+      },
+      "BridgeCardOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "deck_path": {
+            "title": "Deck Path",
+            "type": "string"
+          },
+          "field_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Field Names",
+            "type": "array"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type": {
+            "title": "Note Type",
+            "type": "string"
+          },
+          "sort_field": {
+            "title": "Sort Field",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "note_id",
+          "deck_id",
+          "deck_path",
+          "note_type",
+          "template_name",
+          "fields",
+          "field_names",
+          "tags",
+          "sort_field"
+        ],
+        "title": "BridgeCardOut",
+        "type": "object"
+      },
+      "BridgeCardRefOut": {
+        "properties": {
+          "card_definition_id": {
+            "format": "uuid",
+            "title": "Card Definition Id",
+            "type": "string"
+          },
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "template": {
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "card_definition_id",
+          "template",
+          "ordinal"
+        ],
+        "title": "BridgeCardRefOut",
+        "type": "object"
+      },
+      "BridgeDeckOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deck_id",
+          "name",
+          "parent_id",
+          "position"
+        ],
+        "title": "BridgeDeckOut",
+        "type": "object"
+      },
+      "BridgeDeckProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeNewDeckSchema"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Decks",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "decks"
+        ],
+        "title": "BridgeDeckProposalSchema",
+        "type": "object"
+      },
+      "BridgeFieldOut": {
+        "properties": {
+          "exclude_from_search": {
+            "title": "Exclude From Search",
+            "type": "boolean"
+          },
+          "field_type": {
+            "title": "Field Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "required",
+          "field_type",
+          "ordinal",
+          "exclude_from_search"
+        ],
+        "title": "BridgeFieldOut",
+        "type": "object"
+      },
+      "BridgeFindRelatedOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalHitOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "indexed",
+          "total",
+          "coverage"
+        ],
+        "title": "BridgeFindRelatedOut",
+        "type": "object"
+      },
+      "BridgeFindRelatedSchema": {
+        "properties": {
+          "filter": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Filter",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          }
+        },
+        "title": "BridgeFindRelatedSchema",
+        "type": "object"
+      },
+      "BridgeMoveProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "note_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "deck_id"
+        ],
+        "title": "BridgeMoveProposalSchema",
+        "type": "object"
+      },
+      "BridgeNewDeckSchema": {
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "parent_key": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Key"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "BridgeNewDeckSchema",
+        "type": "object"
+      },
+      "BridgeNoteOut": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeCardRefOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type": {
+            "title": "Note Type",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_id",
+          "note_type",
+          "deck_id",
+          "fields",
+          "tags",
+          "content_hash",
+          "revision",
+          "cards"
+        ],
+        "title": "BridgeNoteOut",
+        "type": "object"
+      },
+      "BridgeNoteSchema": {
+        "properties": {
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id"
+        ],
+        "title": "BridgeNoteSchema",
+        "type": "object"
+      },
+      "BridgeNoteTypeOut": {
+        "properties": {
+          "allows_multiple_correct": {
+            "title": "Allows Multiple Correct",
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note_type_id": {
+            "format": "uuid",
+            "title": "Note Type Id",
+            "type": "string"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeTemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_type_id",
+          "key",
+          "name",
+          "kind",
+          "allows_multiple_correct",
+          "fields",
+          "templates"
+        ],
+        "title": "BridgeNoteTypeOut",
+        "type": "object"
+      },
+      "BridgeNoteTypeSchema": {
+        "properties": {
+          "note_type": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Note Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_type"
+        ],
+        "title": "BridgeNoteTypeSchema",
+        "type": "object"
+      },
+      "BridgePresetOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preset_id": {
+            "format": "uuid",
+            "title": "Preset Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset_id",
+          "name"
+        ],
+        "title": "BridgePresetOut",
+        "type": "object"
+      },
+      "BridgeSearchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BridgeCardOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "BridgeSearchOut",
+        "type": "object"
+      },
+      "BridgeSearchSchema": {
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "BridgeSearchSchema",
+        "type": "object"
+      },
+      "BridgeTagOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "note_count"
+        ],
+        "title": "BridgeTagOut",
+        "type": "object"
+      },
+      "BridgeTemplateOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "render": {
+            "additionalProperties": true,
+            "title": "Render",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "ordinal",
+          "render"
+        ],
+        "title": "BridgeTemplateOut",
         "type": "object"
       },
       "BrowserCountsOut": {
@@ -699,6 +1536,40 @@
         "title": "CapacityOut",
         "type": "object"
       },
+      "CardBulkFlagOut": {
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CardFlagChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards",
+          "changes"
+        ],
+        "title": "CardBulkFlagOut",
+        "type": "object"
+      },
+      "CardBulkUpdateOut": {
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "title": "CardBulkUpdateOut",
+        "type": "object"
+      },
       "CardBurialOut": {
         "properties": {
           "buried": {
@@ -828,6 +1699,51 @@
         "title": "CardDueDateSchema",
         "type": "object"
       },
+      "CardFlagBulkUpdateSchema": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Ids",
+            "type": "array"
+          },
+          "flag": {
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Flag",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_ids",
+          "flag"
+        ],
+        "title": "CardFlagBulkUpdateSchema",
+        "type": "object"
+      },
+      "CardFlagChangeOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "previous_flag": {
+            "title": "Previous Flag",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "previous_flag"
+        ],
+        "title": "CardFlagChangeOut",
+        "type": "object"
+      },
       "CardFlagOut": {
         "properties": {
           "card_id": {
@@ -845,6 +1761,45 @@
           "flag"
         ],
         "title": "CardFlagOut",
+        "type": "object"
+      },
+      "CardFlagRestoreItemSchema": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "flag": {
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Flag",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card_id",
+          "flag"
+        ],
+        "title": "CardFlagRestoreItemSchema",
+        "type": "object"
+      },
+      "CardFlagRestoreSchema": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardFlagRestoreItemSchema"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CardFlagRestoreSchema",
         "type": "object"
       },
       "CardFlagUpdateSchema": {
@@ -1147,6 +2102,182 @@
         "title": "CreateBackupSchema",
         "type": "object"
       },
+      "CreateDeckProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/NewDeckSchema"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Decks",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "decks"
+        ],
+        "title": "CreateDeckProposalSchema",
+        "type": "object"
+      },
+      "CreateMoveProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "note_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectionScopeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "deck_id"
+        ],
+        "title": "CreateMoveProposalSchema",
+        "type": "object"
+      },
+      "CreateNoteProposalSchema": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "note_type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Note Type",
+            "type": "string"
+          },
+          "priority": {
+            "default": 3,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "retention_override": {
+            "anyOf": [
+              {
+                "maximum": 0.97,
+                "minimum": 0.8,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Override"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deck_id",
+          "note_type",
+          "fields"
+        ],
+        "title": "CreateNoteProposalSchema",
+        "type": "object"
+      },
       "CreatePlanSchema": {
         "properties": {
           "allow_second_pass": {
@@ -1268,6 +2399,222 @@
           "target_timezone"
         ],
         "title": "CreatePlanSchema",
+        "type": "object"
+      },
+      "CreateProposalBatchSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "context_hash": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Hash"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CreateNoteProposalSchema"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "create_notes",
+            "default": "create_notes",
+            "title": "Kind",
+            "type": "string"
+          },
+          "provenance_tag": {
+            "default": true,
+            "title": "Provenance Tag",
+            "type": "boolean"
+          },
+          "source_model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Model"
+          },
+          "source_provider": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Provider"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "items"
+        ],
+        "title": "CreateProposalBatchSchema",
+        "type": "object"
+      },
+      "CreateTagProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "add",
+              "remove",
+              "replace"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "note_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectionScopeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Tags",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "mode",
+          "tags"
+        ],
+        "title": "CreateTagProposalSchema",
+        "type": "object"
+      },
+      "CreateUpdateProposalSchema": {
+        "properties": {
+          "client_request_id": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FieldRewriteSchema"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SelectionScopeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "items"
+        ],
+        "title": "CreateUpdateProposalSchema",
         "type": "object"
       },
       "CsvImportSchema": {
@@ -1973,6 +3320,40 @@
         "title": "ExportJsonRequest",
         "type": "object"
       },
+      "FieldRewriteSchema": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "note_id",
+          "fields"
+        ],
+        "title": "FieldRewriteSchema",
+        "type": "object"
+      },
       "ForecastDayOut": {
         "properties": {
           "due_count": {
@@ -2676,6 +4057,85 @@
         "title": "ImportReportOut",
         "type": "object"
       },
+      "InboxDeckOut": {
+        "properties": {
+          "batch_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Batch Ids",
+            "type": "array"
+          },
+          "deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
+          "deck_name": {
+            "title": "Deck Name",
+            "type": "string"
+          },
+          "deck_path": {
+            "title": "Deck Path",
+            "type": "string"
+          },
+          "pending_items": {
+            "title": "Pending Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deck_id",
+          "deck_name",
+          "deck_path",
+          "pending_items",
+          "batch_ids"
+        ],
+        "title": "InboxDeckOut",
+        "type": "object"
+      },
+      "InboxSummaryOut": {
+        "properties": {
+          "by_deck": {
+            "items": {
+              "$ref": "#/components/schemas/InboxDeckOut"
+            },
+            "title": "By Deck",
+            "type": "array"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Kind",
+            "type": "object"
+          },
+          "pending_batches": {
+            "title": "Pending Batches",
+            "type": "integer"
+          },
+          "pending_items": {
+            "title": "Pending Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending_batches",
+          "pending_items",
+          "by_deck",
+          "by_kind"
+        ],
+        "title": "InboxSummaryOut",
+        "type": "object"
+      },
       "InspectColumnOut": {
         "properties": {
           "index": {
@@ -3033,6 +4493,119 @@
         "title": "LoginSchema",
         "type": "object"
       },
+      "NewDeckSchema": {
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "parent_key": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Key"
+          },
+          "preset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset Id"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "NewDeckSchema",
+        "type": "object"
+      },
+      "NoteBulkDeckOut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteDeckChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes",
+          "changes"
+        ],
+        "title": "NoteBulkDeckOut",
+        "type": "object"
+      },
+      "NoteBulkTagsOut": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTagsChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes",
+          "changes"
+        ],
+        "title": "NoteBulkTagsOut",
+        "type": "object"
+      },
+      "NoteBulkUpdateOut": {
+        "properties": {
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes"
+        ],
+        "title": "NoteBulkUpdateOut",
+        "type": "object"
+      },
       "NoteCreateSchema": {
         "properties": {
           "deck_id": {
@@ -3094,6 +4667,89 @@
           "fields"
         ],
         "title": "NoteCreateSchema",
+        "type": "object"
+      },
+      "NoteDeckBulkUpdateSchema": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Note Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_ids",
+          "deck_id"
+        ],
+        "title": "NoteDeckBulkUpdateSchema",
+        "type": "object"
+      },
+      "NoteDeckChangeOut": {
+        "properties": {
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "previous_deck_id": {
+            "format": "uuid",
+            "title": "Previous Deck Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "previous_deck_id"
+        ],
+        "title": "NoteDeckChangeOut",
+        "type": "object"
+      },
+      "NoteDeckRestoreItemSchema": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "deck_id"
+        ],
+        "title": "NoteDeckRestoreItemSchema",
+        "type": "object"
+      },
+      "NoteDeckRestoreSchema": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NoteDeckRestoreItemSchema"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NoteDeckRestoreSchema",
         "type": "object"
       },
       "NoteMarkedUpdateSchema": {
@@ -3268,6 +4924,57 @@
         "title": "NotePageOut",
         "type": "object"
       },
+      "NoteTagsBulkUpdateSchema": {
+        "properties": {
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Note Ids",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_ids",
+          "tags"
+        ],
+        "title": "NoteTagsBulkUpdateSchema",
+        "type": "object"
+      },
+      "NoteTagsChangeOut": {
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "added"
+        ],
+        "title": "NoteTagsChangeOut",
+        "type": "object"
+      },
       "NoteTagsOut": {
         "properties": {
           "note_id": {
@@ -3288,6 +4995,48 @@
           "tags"
         ],
         "title": "NoteTagsOut",
+        "type": "object"
+      },
+      "NoteTagsRemoveItemSchema": {
+        "properties": {
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_id",
+          "tags"
+        ],
+        "title": "NoteTagsRemoveItemSchema",
+        "type": "object"
+      },
+      "NoteTagsRemoveSchema": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTagsRemoveItemSchema"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NoteTagsRemoveSchema",
         "type": "object"
       },
       "NoteTypeCreateSchema": {
@@ -4194,7 +5943,7 @@
         "type": "object"
       },
       "OverviewStatsOut": {
-        "description": "The collection or deck overview shown by the Overview panel widgets.",
+        "description": "The collection, deck, or query overview shown by the Overview panel.",
         "properties": {
           "cards_per_minute": {
             "title": "Cards Per Minute",
@@ -4253,6 +6002,11 @@
           "past_week_time_ms": {
             "title": "Past Week Time Ms",
             "type": "integer"
+          },
+          "query": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
           },
           "seconds_per_card": {
             "title": "Seconds Per Card",
@@ -6008,6 +7762,256 @@
         "title": "PriorityLabelsUpdateSchema",
         "type": "object"
       },
+      "ProposalBatchOut": {
+        "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "source_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Model"
+          },
+          "source_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Provider"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "kind",
+          "status",
+          "title",
+          "source_provider",
+          "source_model",
+          "created_at",
+          "decided_at",
+          "applied_at",
+          "error",
+          "counts",
+          "items"
+        ],
+        "title": "ProposalBatchOut",
+        "type": "object"
+      },
+      "ProposalItemOut": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Deck Id"
+          },
+          "target_note_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Note Id"
+          },
+          "target_note_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Note Type Id"
+          },
+          "validation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation"
+          }
+        },
+        "required": [
+          "item_id",
+          "ordinal",
+          "kind",
+          "status",
+          "label",
+          "target_note_id",
+          "target_deck_id",
+          "target_note_type_id",
+          "content_hash",
+          "payload",
+          "validation",
+          "before",
+          "result"
+        ],
+        "title": "ProposalItemOut",
+        "type": "object"
+      },
       "RegisterSchema": {
         "properties": {
           "display_name": {
@@ -6146,6 +8150,344 @@
           "notes"
         ],
         "title": "RetrievabilityDistributionOut",
+        "type": "object"
+      },
+      "RetrievalHitOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type": {
+            "title": "Note Type",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_id",
+          "deck_id",
+          "note_type",
+          "fields",
+          "tags",
+          "score"
+        ],
+        "title": "RetrievalHitOut",
+        "type": "object"
+      },
+      "RetrievalIndexOut": {
+        "properties": {
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          },
+          "remaining": {
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "processed",
+          "indexed",
+          "total",
+          "remaining",
+          "model_id"
+        ],
+        "title": "RetrievalIndexOut",
+        "type": "object"
+      },
+      "RetrievalIndexSchema": {
+        "properties": {
+          "limit": {
+            "default": 100,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "RetrievalIndexSchema",
+        "type": "object"
+      },
+      "RetrievalSearchOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalHitOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "indexed",
+          "total",
+          "coverage"
+        ],
+        "title": "RetrievalSearchOut",
+        "type": "object"
+      },
+      "RetrievalSearchSchema": {
+        "properties": {
+          "filter": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Filter",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          }
+        },
+        "title": "RetrievalSearchSchema",
+        "type": "object"
+      },
+      "RetrievalStatusOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "dimension": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimension"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "model_id",
+          "dimension",
+          "indexed",
+          "total",
+          "stale",
+          "coverage"
+        ],
+        "title": "RetrievalStatusOut",
+        "type": "object"
+      },
+      "RetrievalSuggestOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "decks": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalSuggestedDeckOut"
+            },
+            "title": "Decks",
+            "type": "array"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalSuggestedTagOut"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tags",
+          "decks",
+          "indexed",
+          "total",
+          "coverage"
+        ],
+        "title": "RetrievalSuggestOut",
+        "type": "object"
+      },
+      "RetrievalSuggestSchema": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "limit": {
+            "default": 12,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "note_type": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Note Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_type"
+        ],
+        "title": "RetrievalSuggestSchema",
+        "type": "object"
+      },
+      "RetrievalSuggestedDeckOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deck_id",
+          "score",
+          "support"
+        ],
+        "title": "RetrievalSuggestedDeckOut",
+        "type": "object"
+      },
+      "RetrievalSuggestedTagOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "score",
+          "support"
+        ],
+        "title": "RetrievalSuggestedTagOut",
         "type": "object"
       },
       "ReviewCardOut": {
@@ -6573,6 +8915,18 @@
             "title": "Include Subdecks",
             "type": "boolean"
           },
+          "query": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
           "tag": {
             "anyOf": [
               {
@@ -6605,6 +8959,126 @@
           "kind"
         ],
         "title": "SearchScope",
+        "type": "object"
+      },
+      "SelectionNoteOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type": {
+            "title": "Note Type",
+            "type": "string"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_id",
+          "note_type",
+          "deck_id",
+          "preview",
+          "tags"
+        ],
+        "title": "SelectionNoteOut",
+        "type": "object"
+      },
+      "SelectionPageOut": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SelectionNoteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "limit",
+          "has_more",
+          "items"
+        ],
+        "title": "SelectionPageOut",
+        "type": "object"
+      },
+      "SelectionRequestSchema": {
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SelectionScopeSchema"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "SelectionRequestSchema",
+        "type": "object"
+      },
+      "SelectionScopeSchema": {
+        "properties": {
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Note Ids",
+            "type": "array"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "title": "SelectionScopeSchema",
         "type": "object"
       },
       "ServePresentationSchema": {
@@ -7907,6 +10381,593 @@
         ]
       }
     },
+    "/v1/assistant/deck-proposals": {
+      "post": {
+        "operationId": "create_deck_proposal_v1_assistant_deck_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeckProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Deck Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/inbox/summary": {
+      "get": {
+        "operationId": "inbox_summary_v1_assistant_inbox_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inbox Summary",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/move-proposals": {
+      "post": {
+        "operationId": "create_move_proposal_v1_assistant_move_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMoveProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Move Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/proposals": {
+      "get": {
+        "operationId": "list_proposals_v1_assistant_proposals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "needs_fix",
+                    "applied",
+                    "rejected",
+                    "undone",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deck_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deck Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProposalBatchOut"
+                  },
+                  "title": "Response List Proposals V1 Assistant Proposals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Proposals",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "post": {
+        "operationId": "create_proposal_v1_assistant_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposalBatchSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/proposals/{batch_id}": {
+      "get": {
+        "operationId": "get_proposal_v1_assistant_proposals__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/proposals/{batch_id}/approve": {
+      "post": {
+        "operationId": "approve_proposal_v1_assistant_proposals__batch_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Approve Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/proposals/{batch_id}/reject": {
+      "post": {
+        "operationId": "reject_proposal_v1_assistant_proposals__batch_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reject Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/proposals/{batch_id}/undo": {
+      "post": {
+        "operationId": "undo_proposal_v1_assistant_proposals__batch_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Undo Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/selection": {
+      "post": {
+        "operationId": "get_selection_v1_assistant_selection_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Selection",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/tag-proposals": {
+      "post": {
+        "operationId": "create_tag_proposal_v1_assistant_tag_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTagProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Tag Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/assistant/update-proposals": {
+      "post": {
+        "operationId": "create_update_proposal_v1_assistant_update_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUpdateProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Update Proposal",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/v1/auth/config": {
       "get": {
         "operationId": "auth_config_v1_auth_config_get",
@@ -8055,6 +11116,727 @@
         ]
       }
     },
+    "/v1/automation-tokens": {
+      "get": {
+        "operationId": "list_tokens_v1_automation_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationTokenOut"
+                  },
+                  "title": "Response List Tokens V1 Automation Tokens Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Tokens",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "post": {
+        "operationId": "create_token_v1_automation_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationTokenCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationTokenCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Token",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/automation-tokens/{token_id}": {
+      "delete": {
+        "operationId": "revoke_token_v1_automation_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Revoke Token",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/v1/bridge/deck-proposals": {
+      "post": {
+        "operationId": "create_deck_proposal_v1_bridge_deck_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeDeckProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Deck Proposal",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/decks": {
+      "get": {
+        "operationId": "list_decks_v1_bridge_decks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BridgeDeckOut"
+                  },
+                  "title": "Response List Decks V1 Bridge Decks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Decks",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/find-related": {
+      "post": {
+        "operationId": "find_related_v1_bridge_find_related_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeFindRelatedSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeFindRelatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Find Related",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/get-note": {
+      "post": {
+        "operationId": "get_note_v1_bridge_get_note_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeNoteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeNoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Note",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/inbox-summary": {
+      "get": {
+        "operationId": "inbox_summary_v1_bridge_inbox_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inbox Summary",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/move-proposals": {
+      "post": {
+        "operationId": "create_move_proposal_v1_bridge_move_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeMoveProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Move Proposal",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/note-type": {
+      "post": {
+        "operationId": "get_note_type_v1_bridge_note_type_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeNoteTypeSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeNoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Note Type",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/note-types": {
+      "get": {
+        "operationId": "list_note_types_v1_bridge_note_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BridgeNoteTypeOut"
+                  },
+                  "title": "Response List Note Types V1 Bridge Note Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Note Types",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/presets": {
+      "get": {
+        "operationId": "list_presets_v1_bridge_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BridgePresetOut"
+                  },
+                  "title": "Response List Presets V1 Bridge Presets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Presets",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/proposals": {
+      "post": {
+        "operationId": "create_proposal_v1_bridge_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposalBatchSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Proposal",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/search-cards": {
+      "post": {
+        "operationId": "search_cards_v1_bridge_search_cards_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BridgeSearchSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeSearchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Search Cards",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/selection": {
+      "post": {
+        "operationId": "get_selection_v1_bridge_selection_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Selection",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/tag-proposals": {
+      "post": {
+        "operationId": "create_tag_proposal_v1_bridge_tag_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTagProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Tag Proposal",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/tags": {
+      "get": {
+        "operationId": "list_tags_v1_bridge_tags_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BridgeTagOut"
+                  },
+                  "title": "Response List Tags V1 Bridge Tags Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Tags",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
+    "/v1/bridge/update-proposals": {
+      "post": {
+        "operationId": "create_update_proposal_v1_bridge_update_proposals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUpdateProposalSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalBatchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create Update Proposal",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
     "/v1/browser/cards": {
       "get": {
         "operationId": "browse_cards_v1_browser_cards_get",
@@ -8114,6 +11896,27 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note Ids"
             }
           }
         ],
@@ -8212,6 +12015,98 @@
           }
         ],
         "summary": "Delete Card Definition",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/bulk/flag": {
+      "post": {
+        "operationId": "set_cards_flag_v1_cards_bulk_flag_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardFlagBulkUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBulkFlagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Cards Flag",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/bulk/flag/restore": {
+      "post": {
+        "operationId": "restore_cards_flag_v1_cards_bulk_flag_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardFlagRestoreSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardBulkUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Cards Flag",
         "tags": [
           "content"
         ]
@@ -10461,6 +14356,190 @@
         ]
       }
     },
+    "/v1/notes/bulk/deck": {
+      "post": {
+        "operationId": "move_notes_to_deck_v1_notes_bulk_deck_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDeckBulkUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBulkDeckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Move Notes To Deck",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/bulk/deck/restore": {
+      "post": {
+        "operationId": "restore_notes_deck_v1_notes_bulk_deck_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDeckRestoreSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBulkUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Notes Deck",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/bulk/tags": {
+      "post": {
+        "operationId": "add_tags_to_notes_v1_notes_bulk_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTagsBulkUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBulkTagsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Add Tags To Notes",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/notes/bulk/tags/remove": {
+      "post": {
+        "operationId": "remove_tags_from_notes_v1_notes_bulk_tags_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTagsRemoveSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteBulkUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Remove Tags From Notes",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/notes/{note_id}": {
       "delete": {
         "operationId": "delete_note_v1_notes__note_id__delete",
@@ -11734,6 +15813,196 @@
         ]
       }
     },
+    "/v1/retrieval/index": {
+      "post": {
+        "operationId": "retrieval_index_v1_retrieval_index_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalIndexSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalIndexOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Index",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
+    "/v1/retrieval/rebuild": {
+      "post": {
+        "operationId": "retrieval_rebuild_v1_retrieval_rebuild_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Rebuild",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
+    "/v1/retrieval/search": {
+      "post": {
+        "operationId": "retrieval_search_v1_retrieval_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalSearchSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalSearchOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Search",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
+    "/v1/retrieval/status": {
+      "get": {
+        "operationId": "retrieval_status_v1_retrieval_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Status",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
+    "/v1/retrieval/suggest": {
+      "post": {
+        "operationId": "retrieval_suggest_v1_retrieval_suggest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrievalSuggestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalSuggestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retrieval Suggest",
+        "tags": [
+          "retrieval"
+        ]
+      }
+    },
     "/v1/review/queue": {
       "get": {
         "operationId": "review_queue_v1_review_queue_get",
@@ -12635,6 +16904,16 @@
                 }
               ],
               "title": "Deck Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
             }
           }
         ],

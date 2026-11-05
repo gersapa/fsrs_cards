@@ -131,6 +131,20 @@ const overviewPanelConfigSchema = z.strictObject({
   kind: z.literal("overview").optional(),
 });
 
+const assistantInboxPanelConfigSchema = z.strictObject({
+  kind: z.literal("assistant-inbox").optional(),
+  batchId: z.string().uuid().nullable().optional(),
+});
+
+const relatedNotesPanelConfigSchema = z.strictObject({
+  kind: z.literal("related-notes").optional(),
+  noteId: z.string().uuid().nullable().optional(),
+});
+
+const quickSearchPanelConfigSchema = z.strictObject({
+  kind: z.literal("quick-search").optional(),
+});
+
 const panelBase = {
   id: z.string().min(1),
   title: z.string().min(1),
@@ -216,6 +230,21 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("overview"),
     config: overviewPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("assistant-inbox"),
+    config: assistantInboxPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("related-notes"),
+    config: relatedNotesPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("quick-search"),
+    config: quickSearchPanelConfigSchema,
   }),
 ]);
 

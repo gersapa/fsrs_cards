@@ -6,6 +6,253 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **AI assistant (2026-11-04):** the capability plan is in
+  [ai-assistant-roadmap.md](ai-assistant-roadmap.md). Phase 0 is complete (brief revision,
+  ADRs 0059–0062, `docs/architecture/assistant.md`). **Slice A1 is delivered:** the context
+  bridge and **Explain this card** are implemented. `shell/assistantContext.ts` defines a
+  review-card or browse-selection context with bounds and a provider prompt block; panels
+  emit `assistant.openRequested`; the shell opens the secondary sidebar and the assistant
+  shows a removable chip, fetches the note by ID at send time under the library-read
+  consent, stores the context on the chat turn, and renders it in the transcript. Browse
+  adds **Ask assistant** with the active query; Assistant settings gains a help link. No
+  backend, OpenAPI, schema, or migration change; Vitest 249/249 and three new Playwright
+  context flows pass. **Slice A2 is delivered:** schema 23 adds user-scoped proposal
+  batches, items, and append-only events; `modules/assistant/` validates note drafts
+  against the live note type and deck, stores them in the AI Inbox, and applies an approved
+  batch through `ContentService` in one transaction with deterministic GUIDs, duplicate
+  skipping, reject, and undo. Assistant settings adds per-provider **Propose changes**
+  consent and the provenance toggle; the assistant gains `get_note_type`, `propose_notes`,
+  and `get_inbox_summary`; proposal receipts open the new AI Inbox panel, which groups by
+  deck and offers Approve/Reject/Undo/Edit the created note. Pre-approval prefilled editing
+  is deferred to A5. `pnpm ci:backend` passes 403 with 7 PostgreSQL skipped (including the
+  migration round-trip), `pnpm ci:frontend` passes with 252 workbench tests, and the four
+  assistant Playwright flows pass. The full local Playwright suite is 91/93; the two
+  remaining scoped-session tests pass alone and fail only in the shared-library full run
+  (ordering/capacity in the shared test library).
+  **Slice A3 is delivered:** schema 24 adds the hosted `retrieval_documents` table, while
+  SQLite uses the derived sidecar `<library>.assistant-index.sqlite`. `modules/retrieval/`
+  indexes notes in bounded batches by `content_hash` with a local ONNX embedder (English
+  `all-MiniLM-L6-v2` originally; multilingual `paraphrase-multilingual-MiniLM-L12-v2`
+  since 2026-11-05, ADR 0070) or a deterministic test embedder, ranks by cosine similarity,
+  and supports browser-grammar filters, status, index, and rebuild. The assistant gains
+  `find_related`; Browse gains **Related** for one selected note and opens the
+  `related-notes` panel with coverage, indexing progress, hits, and **Open note**. The model
+  download script pins both files and SHA-256; PyInstaller collects the runtime and
+  `pnpm desktop:smoke` verifies the frozen backend reports retrieval available with the
+  model present and unavailable without it. `pnpm ci:backend` passes 420 with 7 PostgreSQL
+  skipped, `pnpm ci:frontend` passes with 256 workbench tests, and the full local
+  Playwright suite is 93/95 with the related-notes flow passing and the two remaining
+  scoped-session tests passing alone (shared-library ordering/capacity). A 1,000-note
+  benchmark was delivered in A9; int8 quantization remains deferred.
+  **Slice A8 is delivered:** schema 25 adds hashed, expiring, revocable `automation_tokens`
+  and append-only `automation_token_events`; a separate `/v1/bridge/*` surface accepts only
+  those tokens and exposes search, note/note-type/deck/tag reads, related search, proposal
+  creation, and inbox counts — never approval, deletion, settings, scheduling, or token
+  management. Read tokens cannot propose; propose tokens have no approve route; calls are
+  rate-limited and audited. Settings gains an **External assistant** section that creates a
+  token once, copies an MCP configuration, lists usage, and revokes it. The stdio MCP server
+  (`apps/api/scripts/assistant_mcp.py`, MCP 2.x) exposes nine read/propose tools and no
+  approval tool; it runs via `uv run` and fails closed when the app is closed. `pnpm
+  ci:backend` passes 428 with 7 PostgreSQL skipped, `pnpm ci:frontend` passes, and the full
+  local Playwright suite is 94/96 with the Settings token flow passing and the two remaining
+  scoped-session tests passing alone.
+  **Slice A4 is delivered:** Browse **Ask assistant** works with selected notes or the
+  active filter; `get_selection` pages a selection or query (≤50 notes, 600-character
+  previews); `propose_tags` drafts uniform add/remove/replace changes over the selection or
+  a query scope (≤2,000 notes, ≤20 tags, 64 characters), intersecting explicit note IDs
+  with the active selection. Approval applies tags, canonical hashes, and revisions in one
+  transaction, preserves `marked`, and stores before/after tags for undo; undo conflicts
+  after a manual tag edit. The AI Inbox renders tag proposals with mode, tag chips, count,
+  and sample. The bridge exposes the same selection/tag endpoints with read/propose scopes.
+  No schema migration. `pnpm ci:backend` passes 439 with 7 PostgreSQL skipped,
+  `pnpm ci:frontend` passes with 259 workbench tests, and the Browse-filter → tag-proposal
+  → approval Playwright flow passes. The full local Playwright run overlapped concurrent
+  Browse drag/quick-search edits; the A4 flow and the affected Browse/scoped-session tests
+  pass when run alone. The owner asked to **pause before A5** (rewrite and explanation
+  proposals).
+  **Slice A5 is delivered:** `propose_updates` drafts changed field values for existing
+  notes (≤20 items; changed values only, merged into the current full field map on
+  approval), and Review's ⋯ menu has **Rewrite for clarity**. `POST
+  /v1/assistant/update-proposals` stores the changed values, the full before map, and the
+  pre-proposal `content_hash`; approval revalidates every item, writes in one transaction
+  with a compare-and-set, and reports `proposal_conflict` when the note was edited after
+  the proposal. A Browse turn confines the rewrite to the active selection; a review card
+  carries no selection. The AI Inbox renders a before/after diff of the changed fields and
+  the model's reason; undo restores the before values while the note is unchanged. Field
+  edits preserve every card's FSRS state, tags, and `marked`. The bridge exposes the same
+  endpoint under `propose` scope. No schema migration. `pnpm ci:backend` passes 446 with 7
+  PostgreSQL skipped, and the focused rewrite → approve → review Playwright flow passes
+  with the updated note and an unchanged due date. `pnpm ci:frontend` could not complete
+  because a concurrent workstream was mid-edit on the untracked
+  `panels/browse/{BrowseRowMenu.tsx,BrowseRowMenu.ts,BrowseRowMenu.module.css}` files; the
+  284 workbench tests and client typecheck/tests pass, while the workbench typecheck fails
+  only in those files and `BrowsePanel.tsx`. The documentation integrity test passes.
+  **Slice A6 is delivered:** the assistant gains `list_presets`, `propose_decks`, and
+  `propose_moves`. A deck proposal is a client-keyed tree validated against live decks and
+  presets; duplicate sibling names, unknown parents, cycles, and missing presets are
+  rejected or shown as `needs_fix`, and approval creates every deck parents-first in one
+  transaction. A move proposal covers an explicit note set, a query, or the active
+  selection (≤2,000 notes) and previews the destination path, note count, sample, and a
+  warning that the destination preset applies; approval changes only `notes.deck_id` and
+  the cards' `preset_id`. Undo deletes created decks only while empty and returns each
+  moved note while it is still in the destination. The bridge exposes `/v1/bridge/presets`
+  and both proposal endpoints, and the MCP server now also exposes the selection, tag, and
+  rewrite tools for surface parity. No schema migration. `pnpm ci:backend` passes 454 with
+  7 PostgreSQL skipped; `pnpm ci:frontend` passes with 301 workbench tests, both
+  typechecks, and the Vite build; the focused deck-proposal → approve → deck-sidebar
+  Playwright flow passes; the documentation integrity test passes.
+  **Slice A7 is delivered:** Browse's **Bulk assistant** hands the selection or active
+  filter to a setup card in the assistant, which resolves up to 2,000 note ids once and
+  walks them in batches of 5–50, one provider turn per batch. Each turn drafts a tag
+  proposal for exactly that batch; the job card shows a progress bar, the created proposal
+  batches, estimated provider calls before starting, and Pause/Resume/Cancel job. The job
+  record (instruction, cursor, receipts, status) persists in the browser profile, so a
+  reload pauses it and Resume continues at the next batch; closing the panel stops the loop
+  between batches. Nothing is applied without approval. The server now caps proposal
+  creation at 60 batches per user per hour (429 `rate_limited`), on top of the bridge's
+  per-token limit. No schema migration. `pnpm ci:backend` passes 456 with 7 PostgreSQL
+  skipped; `pnpm ci:frontend` passes with 309 workbench tests, both typechecks, and the
+  Vite build; the focused seven-note/two-batch Playwright job passes and the documentation
+  integrity test passes.
+  **Slice A9 is delivered:** a golden retrieval fixture (12 notes, 12 queries) gates
+  recall@1 ≥ 0.90, recall@3 = 1.00, and MRR ≥ 0.93 on the deterministic hashing embedder
+  (current: 1.00/1.00/1.00); prompt-injection fixtures prove injected note text stays data,
+  no bridge approval route exists, and reading never applies a proposal; 19 malformed
+  payloads plus invalid path/query parameters return 4xx envelopes instead of 500s;
+  `scripts/benchmark_retrieval.py` records ranking latency (10k notes p95 ≈ 0.37 s, 50k p95
+  ≈ 1.95 s with in-memory vectors); and `TextEmbedder` now documents its L2-normalization
+  contract, so search no longer renormalizes stored vectors per query. The privacy review
+  is recorded in `assistant.md` §12. No schema migration; the desktop build/smoke/bundle and
+  both full E2E suites remain release-checklist items.
+- **Post-slice refinement (2026-11-05, Browse semantic mode — ADR 0072):** the Browse
+  toolbar gains a sparkle **Semantic search** icon beside Live; Search and Clear stay text
+  buttons and all four controls carry short tooltips. Semantic mode ranks notes through
+  `POST /v1/retrieval/search` (up to 30) and projects the note ids onto the card table via
+  the new optional `note_ids` filter on `GET /v1/browser/cards`, so columns, sorting,
+  paging, selection, drag/drop, and the embedded editor are unchanged. The preference is
+  profile-local under `fsrs-cards.browse.semantic-search.v1`; the icon is enabled only when
+  retrieval status is available. While semantic mode is on the filter sidebar is inert
+  (`aria-disabled`) with a short notice and save-search is disabled; a Decks-sidebar query
+  intent turns semantic mode off first. An incomplete index shows `Semantic index: X/Y`
+  with **Index now** batches. OpenAPI/client types regenerated; no schema migration or
+  FSRS change.
+  Traceability: `panels/browse/{BrowsePanel.tsx,semanticSearch.ts}`,
+  `shell/searchIcons.tsx`, `modules/content/{api.py,service.py}`,
+  `packages/api-client/src/client.ts` →
+  `apps/api/tests/integration/content/test_browser_api.py`,
+  `apps/workbench/tests/browse.test.ts`, `e2e/browse.spec.ts`; docs
+  `docs/architecture/workbench.md`, `docs/help/browse.md`, ADR 0072.
+  Evidence (2026-11-05): workbench typecheck clean, Vitest 334/334, client 23/23,
+  backend 496 passed/7 skipped, `e2e/browse.spec.ts` 8/8 on isolated ports 8023/5193.
+- **Post-slice refinement (2026-11-05, Browse Review set now):** the Browse row menu's
+  first entry is **Review set now**. It starts a filtered set over the selected cards
+  through the existing `POST /v1/sessions` filtered path and emits `session.started`, so
+  the shell focuses Review on that block (ADR 0045); the set is real session state and
+  therefore appears in Review's paused list if it is left. Suspended and buried cards are
+  skipped by the backend, and a selection made only of them reports that there is nothing
+  to review instead of starting an empty set. The entry is disabled with no selection or
+  while a bulk action runs; the rest of the menu keeps ADR 0066's order. Frontend only; no
+  schema, OpenAPI, migration, or layout change.
+  Traceability: `panels/browse/{rowMenuModel.ts,BrowsePanel.tsx}` →
+  `apps/workbench/tests/browseInteraction.test.ts`, `e2e/browse-interaction.spec.ts`; docs
+  `docs/architecture/workbench.md` and `docs/help/browse.md`.
+  Evidence (2026-11-05): workbench typecheck clean, Vitest 310/310, and
+  `e2e/browse-interaction.spec.ts` 6/6 on isolated ports 8020/5190, including the new
+  selection → Review set flow.
+- **Post-slice refinement (2026-11-05, Fast Add capture and semantic suggestions —
+  ADRs 0073–0075):** the activity-bar **+**, `Ctrl/Cmd+Alt+N`, and the command palette open
+  a shell-owned Fast Add modal: two auto-growing question/answer textareas, a deck select,
+  and comma-separated tags. Values map to the first compatible basic note type by field
+  ordinal; the deck resolves from the active pane context → last Fast Add deck → root
+  `Default` → first deck. `Ctrl/Cmd+Enter` (or Enter on Save/in tags) saves from anywhere,
+  including a question with no answer; the dialog clears and refocuses the question for
+  the next capture. Escape closes, restores the prior focus target, and keeps the draft in
+  memory per profile. The full editor is still the Note Editor shortcut.
+  `back` is now optional on all four built-in basic types for every write path (schema 26,
+  `0026_optional_basic_back`); question-only notes create their normal cards. A new
+  read-only `POST /v1/retrieval/suggest` embeds the draft and returns a score-weighted
+  projection of neighbouring tags and decks (no note text). Fast Add shows suggested tags
+  as included removable chips while the Tags field is untouched (opt-in once the user
+  types), shows a suggested deck as a mouse-only **Use** hint, debounces 650 ms, keeps one
+  request in flight, and hides suggestions below 5 indexed notes or 50% coverage.
+  Traceability: ADR 0073–0075 →
+  `apps/workbench/src/shell/fastAdd/`, `shell/{Workbench,ActivityBar}.tsx`,
+  `modules/retrieval/{api,schemas,service,suggestions}.py`,
+  `modules/content/note_types.py`, `migrations/versions/0026_optional_basic_back.py` →
+  `apps/workbench/tests/fastAdd*.test.ts`, `e2e/fast-add.spec.ts`,
+  `apps/api/tests/unit/retrieval/test_suggestions.py`,
+  `apps/api/tests/integration/retrieval/test_retrieval_api.py`; docs
+  `docs/architecture/{workbench,domain-model,database,assistant}.md`, `docs/testing.md`.
+  Evidence (2026-11-05): `pnpm ci:backend` passes 496 with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean), including the OpenAPI snapshot, migration round-trip,
+  optional-answer create/update/import tests, and the suggestion unit/integration
+  contracts. `pnpm ci:frontend` passes with 23 client tests, 334 workbench tests, both
+  typechecks, and the Vite build. On isolated ports 8020/5190,
+  `e2e/fast-add.spec.ts` passes 9/9 and the updated activity-bar entry and review-context
+  shell flows pass. The full local Playwright run is 126/128; the two known shared-library
+  scoped-session tests (`clicking a deck scopes…`, `a scoped session…`) fail in the shared
+  run and pass alone, as in previous slices. (An earlier run also saw a one-off
+  organize-mode multi-select flake that passed on retry.) PostgreSQL, hosted E2E,
+  desktop/Rust, and packaging checks were not re-run; no auth, desktop, or packaging
+  contract changed.
+- **Post-slice refinement (2026-11-04, browser card drag updates — ADR 0063):** selected
+  Browse rows can be dragged onto the filter sidebar. Dragging keeps the whole visible
+  selection when the pressed row is part of it; an unselected row drags alone. **Flags**
+  rows set that flag on every dragged card (**No flag** clears it); **Decks** rows move the
+  affected notes to that exact deck; **Tags** rows add that exact tag to every affected
+  note, leaving notes that already carry it unchanged and ignoring synthetic `::` parent
+  rows. Today, Card State, Note Types, Saved Searches, section headers, and the rest of the
+  panel reject the drop. Three all-or-nothing bulk commands landed
+  (`POST /v1/cards/bulk/flag`, `/v1/notes/bulk/deck`, `/v1/notes/bulk/tags`), each one
+  unit of work. Deck moves change only `notes.deck_id` and the cards' `preset_id`, never
+  content hashes, revisions, or FSRS state; tag adds union the note's tags and bump the
+  revision only when the canonical hash changes. The UI shows the usual inline message,
+  emits `cards.changed`, clears the selection, and reloads. No schema or migration change
+  (schema 24); the OpenAPI snapshot and generated client were regenerated.
+  Traceability: ADR 0063 → `modules/content/{schemas,service,api}.py`,
+  `packages/api-client/src/client.ts`, `panels/browse/{BrowsePanel.tsx,cardDrag.ts}`,
+  `BrowsePanel.module.css` → `tests/integration/content/{test_content_service,test_content_api}.py`,
+  `packages/api-client/tests/client.test.ts`, `apps/workbench/tests/browse.test.ts`, and
+  `e2e/browse.spec.ts`; docs `docs/architecture/workbench.md` and `docs/help/browse.md`.
+  Evidence (2026-11-04): `pnpm ci:backend` passes 418 with 7 PostgreSQL skipped; client
+  typecheck with 22 tests; workbench typecheck with 255 tests and the Vite build
+  (`pnpm ci:frontend`); the OpenAPI snapshot and documentation gates pass. On isolated
+  ports 8010/5180, `e2e/browse.spec.ts` passes 5/5, including the unselected-row, flag,
+  deck, tag-idempotence, and rejected-target drag flows. The full local suite ran 95
+  tests: 93 passed, and only the two documented shared-library scoped-session tests
+  failed in the shared run; both pass when run alone.
+- **Post-slice refinement (2026-11-04, browse drag confirmation and undo/redo — ADR 0065):**
+  drag drops now record their previous state and can be reversed. Forward bulk responses
+  carry `changes` (only the items that changed); three atomic inverse commands
+  (`/v1/cards/bulk/flag/restore`, `/v1/notes/bulk/deck/restore`,
+  `/v1/notes/bulk/tags/remove`) undo a drop, and redo reissues the forward command over
+  the changed items. Flag writes report only cards whose flag differed; tag undo uses the
+  stored tag ids, removes only the tags the drag added, and recomputes the hash while
+  revisions stay monotonic; deck undo validates the previous deck (a deleted deck fails
+  with 404) and retargets cards to that deck's current preset. The Browse panel keeps a
+  50-entry in-memory undo/redo history for drag updates, with toolbar Undo/Redo buttons,
+  inline Undo/Redo links in the success message, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and
+  Ctrl/Cmd+Y while the table has focus. Settings → **Drag and drop** adds
+  per-browser-profile confirmation toggles (deck moves on, tags/flags off) and a shared
+  minimum card count (10 by default); drops that change nothing skip the request.
+  Confirmation dialogs show exact card/note counts and the full deck path and can be
+  cancelled. No schema or migration change (schema 25); the OpenAPI snapshot and generated
+  client were regenerated.
+  Traceability: ADR 0065 (amends 0063) → `modules/content/{schemas,service,api}.py`,
+  `infrastructure/content/{ports,repositories}.py`, `packages/api-client/src/client.ts`,
+  `panels/browse/{BrowsePanel.tsx,cardDrag.ts,dragHistory.ts}`,
+  `shell/dragConfirm.ts`, `panels/settings/SettingsPanel.tsx`,
+  `BrowsePanel.module.css` → backend content tests, client tests,
+  `apps/workbench/tests/browse.test.ts`, and `e2e/browse.spec.ts`; docs
+  `docs/architecture/workbench.md` and `docs/help/browse.md`.
+  Evidence (2026-11-04): content service/API tests pass (including mixed prior flags,
+  heterogeneous deck restore, deleted-deck 404, tag hash/revision monotonicity, duplicate
+  conflicts, and user scoping); client typecheck and 22 tests; workbench typecheck with
+  281 tests; the Vite build; and `e2e/browse.spec.ts` 6/6 on isolated ports 8012/5182,
+  including confirmation Cancel/Continue, deck undo/redo, mixed-flag undo/redo, tag
+  undo/redo, keyboard history, and the reload reset. The full local suite ran 103 tests:
+  101 passed, and only the two documented shared-library scoped-session tests failed in the
+  shared run; both pass when run alone.
 - **Post-slice refinements (2026-11-03, MC editor field layout):** Multiple Choice choice
   slots render as ordinary stacked fields like every other note type, and the editor hides
   the derived `correct` field. Each field header now starts with a correct-answer radio
@@ -40,6 +287,73 @@
   and family, and can be restyled through the template CSS (`ul`/`label`). The default
   question text is 14pt, and the Preview window's Show answer reveals the back without
   requiring a selection.
+- **Post-slice refinements (2026-11-04, Quick Search and deck typography):** deck names
+  and pinned names now use the action-row typography (13px regular secondary) and the
+  duplicate clickable **Decks** table title is retired; the header keeps only the
+  New/Learn/Due labels and the All decks action remains the whole-collection control.
+  The sidebar Search action now focuses or opens a new middle-pane **Quick Search** panel
+  (no Browser filter tree) with a wide search box, Browser-grammar type-ahead, and a
+  configurable 2-row default (1–4) showing only the main/sort and back fields. Click
+  selects, Shift+click/Shift+Arrow selects a block, and Enter or right-click **Review**
+  starts a filtered session over the selected cards; semantic results are note-level and
+  are resolved to card ids through `getNote` before Review. Sessions stay durable: an
+  unfinished block remains active in the Review panel or in its Resume list. Hovering a
+  result for the configured delay (500 ms default, 0 off) shows a temporary front-card
+  thumbnail over the rows, right-aligned to the search box's right border (300 px default,
+  200–400), rendered through the shared preview pipeline and dismissed on leave. The semantic icon wires to ADR 0061's retrieval API, enabled only
+  when status is available, with an Index-now batch loop for incomplete indexes. A new
+  **Quick search tool** Settings section persists rows/delay/thumbnail/semantic in
+  `fsrs-cards.quick-search.v1`; no backend settings, schema, or migration change.
+  New ADR 0064. A dedicated sessions list, automatic retrieval-index maintenance, and
+  additional preview-size controls are deferred.
+- **Post-slice refinements (2026-11-04, Decks sidebar Study Mode and sections):** the
+  Decks activity sidebar is now a Study Mode header, a ChatGPT-style action list, and four
+  sections in a vertical resizable accordion. The header shows the active mode (SRS
+  optimized by default; Exam optimized once `GET /v1/plans/latest` returns a plan) and
+  opens a STUDY MODE menu; the choice persists under `fsrs-cards.study-mode.v1`. Exam mode
+  is dormant — it changes no queue or scheduling (ADR 0056; plan-first remains ADR 0020 /
+  G-001/G-002). Actions are All decks, Browser, Search, and a disabled placeholder;
+  Browser/Search use a new take-once `browse.searchRequested`/`browse.searchIntent` route
+  that focuses or opens the Browser and can focus its search box. The shared Overview
+  event is now `overview.scopeRequested` (empty = All Decks; a query = a filtered
+  summary), and the old deck-only `overview.deckRequested` is retired. Sections are
+  Pinned and Decks (mandatory) plus Tags and Today (on by default); Pinned starts
+  collapsed, Decks expanded, Tags/Today collapsed. Every header has a rotating `>` and a
+  hover-revealed menu icon: Pinned's ⋯ menu offers Undo/Redo for pin changes (session
+  history, also on pinned row menus), while other sections keep a disabled placeholder.
+  Expanded bodies share the stack, scroll internally, and are
+  resized by splitters between adjacent expanded sections; one expanded section fills the
+  stack, at least one stays open, Today is capped at 40% (min 20%) with another section
+  open, and Tags at 65% while Decks is expanded. Collapsed states and fractions persist
+  under `fsrs-cards.deck-sidebar.sections.v1`; organize mode hides and restores Pinned.
+  Row action menus are right-click context menus portaled at the pointer; deck rows no
+  longer carry a cog.
+  Tags builds the `::` tree from `GET /v1/tags` (note counts); clicking a tag scopes the
+  Overview to the Browser-grammar query `tag:<path>` (descendants included), highlights
+  the row, hides Add, and its Study Now starts a filtered session with New cards included.
+  Today reuses the Browse buckets and `GET /v1/browser/counts`; clicking a row scopes the
+  Overview to the bucket query with a `Today: <bucket>` title, highlights the row, and its
+  Study Now starts a filtered session (counts cover today and the previous study day).
+  Deck, pinned, tag, and Today row context menus offer **Open in Browser** with
+  `deck:<path>`, `tag:<path>`, or the bucket query respectively. Backend:
+  `GET /v1/stats/overview` accepts `query`;
+  `CardFilter.query`, `SessionScope.query`, and `ScopeSchema.query` are resolved by
+  `search_card_ids` and intersected with the active scope (ADR 0057/0067). Section on/off
+  menus, additional Browse-derived sections, section reordering, and generic query
+  summaries remain deferred. Frontend plus additive API; no schema migration and no layout
+  version change.
+- **Post-slice refinement (2026-11-05, sidebar-only activity icons):** activity icons now
+  only select a sidebar or collapse/expand it; they never open, focus, replace, or
+  re-scope a middle pane. The active icon keeps `aria-current="page"`/its highlight while
+  collapsed, and `aria-expanded` reports visibility. Decks no longer resets the Overview
+  scope; Review no longer resets its scope; the Notes shortcut uses `aria-pressed`.
+  `openPanelOfType` focuses a live same-type panel or adds one, used by the sidebar's
+  **Open <panel> panel** actions (Decks gets **Open Overview panel** in its `⋯` menu) and
+  singleton palette commands (relabelled Open). The audit found the pre-existing
+  `deck-summary` orphan and wires **Open deck summary** into the deck context menu via
+  `deck.summaryRequested`. No schema/layout-version or API change; ADR 0071 partially
+  supersedes ADR 0038's re-open clause. Tests: `activity.test.ts`, `layout.test.ts`,
+  `e2e/support/activity.ts`, and the migrated Playwright specs.
 - **Post-slice refinement (2026-11-04, labelled MC answer and explanation):** the phrase
   introducing the correct letters is now ordinary template text, not generated output. The
   built-in back is `{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}`;
@@ -223,6 +537,36 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Browser row keyboard navigation and context menu (ADR 0066)
+
+- **Status:** complete; frontend only, no schema, OpenAPI, or layout change.
+- **Delivered:** the Browse table is an ARIA grid with a single roving tab stop. One
+  keydown handler implements Up/Down (select), Shift+Up/Down (extend from the anchor),
+  Ctrl/Cmd+Up/Down (focus only), Home/End, PageUp/PageDown by the visible page step, Space
+  (toggle), Enter (open in the embedded editor), Escape (clear), Ctrl/Cmd+A (select page),
+  Delete (delete with confirmation), and Shift+F10 / Menu (row menu). Keyboard selection
+  debounces the embedded editor swap by 250 ms so arrow browsing does not remount it, and
+  modifier-clicks never start a drag, fixing Ctrl-click on separated rows. Right-click opens
+  a portaled, viewport-clamped row menu with sections Open / Cards / Notes / Output /
+  Delete: edit (embedded and Notes panel), suspend, unsuspend, bury, unbury, reset, set due
+  date, flag submenu with the shared flag checked, card info, mark/unmark, create copy,
+  export submenu, related notes, ask assistant, and delete. Inapplicable entries are
+  disabled with hints; submenus are in-menu views; arrows/Home/End/Right/Left/Enter/Escape
+  navigate; Escape or an in-browser action restores focus to the row. Pure logic lives in
+  `browseNavigation.ts` and `rowMenuModel.ts`.
+- **Traceability:** ADR 0066 → `panels/browse/{BrowsePanel,BrowseRowMenu,BrowseCardInfoDialog}.*`,
+  `panels/browse/{browseNavigation,rowMenuModel}.ts`, `BrowsePanel.module.css` → tests
+  `tests/browseInteraction.test.ts`, `e2e/browse-interaction.spec.ts`, and help
+  `docs/help/browse.md`.
+- **Verification (2026-11-04):** `pnpm ci:frontend` passes (22 api-client tests, 301
+  workbench tests, both typechecks, build). The new Playwright spec passes 5/5, existing
+  `browse.spec.ts` and `import-review.spec.ts` pass 7/7, and the full local suite ran 108
+  passed with 2 failures in `graphics-statistics.spec.ts` whose API seeding (`seedReviewedCard`
+  review submission) fails before the UI is involved — outside this change.
+  `tests/architecture/test_documentation.py` passes 5/5.
+- **Following task:** none required; optional follow-ups are cross-page range selection and
+  an explicit "move to deck" entry in the row menu.
 
 ## Review stream, sets, and sessions (ADR 0045)
 
@@ -683,7 +1027,8 @@
 - **Status:** complete; layout schema 8, no database change.
 - **Delivered:** the central workspace no longer shows Dockview tabs. Each group holds one
   panel, opening any panel replaces the active one (same-type panels are focused), and
-  clicking an activity whose pane was replaced brings that pane back. A workspace bar at
+  clicking an activity whose pane was replaced brings that pane back (superseded by
+  ADR 0071: icons no longer re-open panes). A workspace bar at
   the top right splits the active pane vertically or horizontally, detaches the active
   group into its own same-origin popout window (`apps/workbench/public/popout.html`), or
   closes it. Layout migration v6 → v7 keeps only the active panel and rebuilds the tree
@@ -803,9 +1148,28 @@
   with card tabs and Close.
 - **Traceability:** ADR 0035 → `panels/notes/NotesPanel.tsx`,
   `panels/notes/NotesPanel.module.css` → tests `apps/workbench/e2e/notes-editor.spec.ts`.
-- **Following task:** the rich-text decision; the recommended path is a Markdown subset
-  with `react-markdown` rendering (no raw HTML), making bold/italic/strike/lists/links and
-  image-by-URL functional.
+- **Following task:** completed by ADR 0058.
+
+## Markdown and safe HTML card formatting (ADR 0058)
+
+- **Status:** complete; no schema, API, or export change.
+- **Delivered:** `CardMarkdown` renders GFM Markdown plus a sanitized `u`/`mark`/colour/
+  alignment subset on every card face (preview, review, Preview window, template editor).
+  `rehype-raw` + `rehype-sanitize` allow only the documented tags and semantic classes;
+  links open through `src/platform`, images require an absolute `https:` URL. The editor
+  toolbar now inserts bold, italic, strikethrough, underline, highlight, colour, alignment,
+  Markdown bullets, links and images. Typed-answer comparison ignores formatting markers.
+  Storage, CSV/Library JSON and the content hash still see raw text.
+- **Traceability:** ADR 0058 → `src/noteTypes/{CardMarkdown.tsx,CardMarkdown.module.css,
+  cardMarkdownPolicy.ts,TemplateSegments.tsx,cardSegments.ts}`,
+  `src/noteEditor/NoteEditor.tsx`, `src/panels/review/{ReviewPanel.tsx,typedAnswer.ts}`,
+  `src/platform` → tests `apps/workbench/tests/{cardMarkdown,cardMarkdownPolicy,
+  templateSegments,cardSegments,typedAnswer}.test.ts` and
+  `apps/workbench/e2e/notes-editor.spec.ts`; docs help and workbench/domain-model updated.
+- **Known limits:** Markdown cannot span a `{{choices}}` or `{{correct_answers}}` marker;
+  existing plain text containing `*`/`_`/`#`/list markers or indentation may render
+  differently; media, math, abbreviation, WYSIWYG editing and a per-field plain-text switch
+  remain follow-ups.
 
 ## Note-type conversion and the Note Types panel (ADR 0034)
 
@@ -930,7 +1294,10 @@
 - **Behavior:** clicking an activity icon opens or switches the contextual sidebar to that
   area; clicking the already-active icon while the sidebar is open closes it. The active
   icon is highlighted only while the sidebar is open. Selecting an activity still focuses
-  or opens its dockview panel. The sidebar is resizable by dragging its right edge or with
+  or opens its dockview panel. **Superseded by the 2026-11-05 sidebar-only refinement and
+  ADR 0071:** icons now only toggle the sidebar, stay selected while collapsed, and open
+  panels only through explicit sidebar actions. The sidebar is resizable by dragging its
+  right edge or with
   Arrow/Home/End on the separator (200–600px, default 260px); the width is saved in the
   layout and restored on reload.
 - **Traceability:** `REQ-SHELL-001`/`REQ-SHELL-002` (`docs/product/PROJECT_BRIEF.md` §8) →
@@ -1263,9 +1630,8 @@
   Focus field); Cards… opens an Anki-style Card Types inspector (Card Type selector,
   Options, Front/Back/Styling tabs, read-only templates, Front/Back preview with card
   selector, saved-card delete actions). Cloze wraps the current selection in `{{cN::…}}`
-  with a 1–9 ordinal; Clear field and a character count complete the plain-text toolbar.
-  Rich-text formatting and note-type/template editing are excluded by ADR 0004/the
-  plain-text field model.
+  with a 1–9 ordinal; Clear field and a character count complete the toolbar. Later slices
+  added Markdown/safe-HTML formatting (ADR 0058) and editable note types/templates.
 - **Card options:** Retention and Priority chips open small popovers; the retention menu
   lists Inherit plus the user's configured choices (ADR 0028), the priority menu lists the
   labels highest first, and the chosen value is highlighted. Both apply to every card the
@@ -1289,7 +1655,7 @@ Read, in this order:
 4. This file — current slice and next steps.
 5. `docs/README.md` — complete documentation index; then the routed architecture documents
    (`overview`, `domain-model`, `database`, `scheduling`, `synchronization`, `workbench`).
-6. `docs/decisions/0001`–`0055` — accepted decisions; do not re-litigate them (0020 settles
+6. `docs/decisions/0001`–`0062` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
    identity; 0024 settles local backups/restore). Index: `docs/decisions/README.md`.
 7. `git log --oneline` — what was actually delivered.
@@ -1608,8 +1974,9 @@ The desktop packaging verification (2026-10-31):
   with 173 workbench tests; 69 local Playwright tests (including the updated MC, note-type
   panel, and typed-answer flows); OpenAPI/client regenerated; migration round-trip and the
   legacy-conversion unit tests; `pnpm workbench:build`.
-- **Known limits:** Cloze Back Extra is deferred; rich text, media, math, and HTML source
-  remain disabled; legacy custom MC clones keep the old `prompt` + `note_options` editor;
+- **Known limits:** Cloze Back Extra is deferred; media, math, abbreviation and WYSIWYG
+  editing remain out of scope (Markdown/safe HTML arrived in ADR 0058); legacy custom MC
+  clones keep the old `prompt` + `note_options` editor;
   images in typed content are not preserved because media is still out of scope.
 - **Sequencing:** this work takes the slice-14 number. The separate slice-14 plan in the
   other session should be renumbered to 15 (or the then-current free number) after this
@@ -1723,6 +2090,26 @@ The desktop packaging verification (2026-10-31):
   account-deactivation UI.
 - Per-user browser layout scoping (accounts on one browser currently share the layout key).
 - Opening an arbitrary library file and restoring from the browser/hosted client.
+- **Fast Add follow-ups (proposed, unscheduled; ADR 0073/0075).** Deliberately outside the
+  delivered slice:
+  - An OS-level global hotkey through Tauri, so a capture can start while the window is
+    unfocused. The delivered `Ctrl/Cmd+Alt+N` is application-scoped.
+  - More entry points that pass their context deck: the Overview **Add note** action,
+    Browse and Review toolbar actions, and a deck-row **Add note here** context-menu item.
+  - A one-step undo after a save, using the existing soft-delete note path and a transient
+    inline or status-bar action.
+  - A compatible note-type chip/picker inside Fast Add, plus a profile preference for the
+    default capture type; today it always takes the first basic type.
+  - A duplicate hint before saving. `ContentService.preview_note` already computes
+    `duplicate_note_id`, but no HTTP route exposes it.
+  - Tag autocomplete in the Tags field from `GET /v1/tags` (the dialog currently accepts
+    free-form comma-separated tags only).
+  - A searchable deck combobox for very large deck trees; the native selector is fine for
+    normal libraries.
+  - Index refresh after save, or background indexing, so suggestions learn from recent
+    notes. Today suggestions use only explicitly indexed notes.
+  - Reusing `POST /v1/retrieval/suggest` in the full Note Editor and other capture
+    surfaces.
 - Other product-driven items remain in Open decisions.
 
 ## Open decisions

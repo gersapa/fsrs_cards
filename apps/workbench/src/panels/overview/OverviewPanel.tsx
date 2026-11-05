@@ -8,8 +8,9 @@ import {
 } from "react";
 
 import {
-  getOverviewDeck,
-  subscribeOverviewDeck,
+  getOverviewScope,
+  subscribeOverviewScope,
+  type OverviewScope,
 } from "../../shell/overviewScope";
 import { displayDeckPath } from "../../shell/deckPath";
 import { useServices } from "../../shell/PanelServicesContext";
@@ -60,20 +61,20 @@ export function OverviewPanel({ instance }: PanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [deckScope, setDeckScope] = useState<string | null>(() =>
-    getOverviewDeck(),
-  );
+  const [scope, setScope] = useState<OverviewScope>(() => getOverviewScope());
 
   useEffect(() => {
-    return subscribeOverviewDeck(() => {
-      setDeckScope(getOverviewDeck());
+    return subscribeOverviewScope(() => {
+      setScope(getOverviewScope());
       setStatus("loading");
     });
   }, []);
 
   const load = useCallback(async () => {
     try {
-      setReport(await client.getOverviewStats(deckScope));
+      setReport(
+        await client.getOverviewStats(scope.deckId, scope.query),
+      );
       setStatus("ready");
       setError(null);
     } catch (caught) {
@@ -84,7 +85,7 @@ export function OverviewPanel({ instance }: PanelProps) {
           : "Could not load the overview.",
       );
     }
-  }, [client, deckScope]);
+  }, [client, scope.deckId, scope.query]);
 
   useEffect(() => {
     void load();
@@ -99,9 +100,13 @@ export function OverviewPanel({ instance }: PanelProps) {
   }, [events, load]);
 
   const showAllDecks = useCallback(() => {
-    // Same request the Decks table header sends: scope the window to the whole
-    // collection and clear the deck tree's row highlight.
-    events.emit("overview.deckRequested", { deckId: null });
+    // Same request the All decks action sends: scope the window to the whole
+    // collection and clear the deck/tag tree highlight.
+    events.emit("overview.scopeRequested", {
+      deckId: null,
+      query: "",
+      label: null,
+    });
   }, [events]);
 
   async function studyNow() {
@@ -110,18 +115,45 @@ export function OverviewPanel({ instance }: PanelProps) {
     try {
       const active = await client.getActiveSession();
       if (active) {
-        setActionError("End or pause the active session to study this deck.");
+        setActionError("End or pause the active session to study this scope.");
+        return;
+      }
+      if (scope.query) {
+        // A filtered summary reviews every matching learning/review card and,
+        // by explicit choice, NEW cards too. Filtered sets bypass the normal
+        // daily allowances; the Review panel shows the active session.
+        const state = await client.startSession({
+          filtered: true,
+          allow_ahead: false,
+          start_ahead: false,
+          ahead_horizon_days: 1,
+          ahead_target_count: null,
+          scope: {
+            deck_ids: [],
+            include_subdecks: false,
+            tag: null,
+            group_id: null,
+            card_ids: [],
+            include_new: true,
+            query: scope.query,
+          },
+        });
+        events.emit("session.started", {
+          sessionId: state.session.session_id,
+        });
         return;
       }
       events.emit("review.scopeRequested", {
-        deckId: deckScope,
-        label: deckScope && report ? displayDeckPath(report.title) : "All decks",
+        deckId: scope.deckId,
+        label: scope.deckId && report ? displayDeckPath(report.title) : "All decks",
       });
     } catch (caught) {
+      const message =
+        caught instanceof Error ? caught.message : "Could not open the review.";
       setActionError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not open the deck review.",
+        message.includes("empty_session") || message.includes("No cards")
+          ? "No cards match this filter."
+          : message,
       );
     } finally {
       setBusy(false);
@@ -146,7 +178,7 @@ export function OverviewPanel({ instance }: PanelProps) {
     return (
       <section className={styles.panel} data-testid="overview-panel">
         <p className={styles.error}>{error ?? "Overview unavailable."}</p>
-        {deckScope ? (
+        {scope.deckId || scope.query ? (
           <button
             type="button"
             className={styles.scopeButton}
@@ -236,7 +268,7 @@ export function OverviewPanel({ instance }: PanelProps) {
       <div className={styles.panelHeader}>
         <div className={styles.headerLeft}>
           <p className={styles.eyebrow}>{instance.title}</p>
-          {report.deck_id ? (
+          {scope.deckId || scope.query ? (
             <button
               type="button"
               className={styles.scopeButton}
@@ -247,19 +279,21 @@ export function OverviewPanel({ instance }: PanelProps) {
           ) : null}
         </div>
         <div className={styles.headerActions}>
-          <button
-            type="button"
-            className={styles.addButton}
-            title="Add note"
-            data-testid="overview-add"
-            onClick={() =>
-              events.emit("note.addRequested", {
-                deckId: report.deck_id ?? null,
-              })
-            }
-          >
-            Add
-          </button>
+          {scope.query ? null : (
+            <button
+              type="button"
+              className={styles.addButton}
+              title="Add note"
+              data-testid="overview-add"
+              onClick={() =>
+                events.emit("note.addRequested", {
+                  deckId: report.deck_id ?? null,
+                })
+              }
+            >
+              Add
+            </button>
+          )}
           <button
             type="button"
             className={styles.studyButton}
@@ -278,7 +312,7 @@ export function OverviewPanel({ instance }: PanelProps) {
       >
         <div className={styles.summaryBody}>
           <h1 className={styles.summaryTitle}>
-            {displayDeckPath(report.title)}
+            {displayDeckPath(scope.label ?? report.title)}
           </h1>
           {summarySections.map((section) => (
             <div key={section.key} className={styles.summarySection}>

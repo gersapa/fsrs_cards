@@ -1,0 +1,50 @@
+"""Ports for text embedding and vector storage."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Protocol
+from uuid import UUID
+
+from fsrs_core.kernel.ids import UserId
+
+from .models import StoredVector
+
+
+class TextEmbedder(Protocol):
+    """A deterministic, local text embedder.
+
+    Implementations must return L2-normalized vectors: retrieval ranks with a
+    plain dot product and does not renormalize stored vectors.
+    """
+
+    model_id: str
+    dimension: int
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class RetrievalStore(Protocol):
+    """Derived vector storage; never canonical note data."""
+
+    def vectors(
+        self,
+        user_id: UserId,
+        model_id: str,
+    ) -> Mapping[UUID, StoredVector]: ...
+
+    def upsert(
+        self,
+        user_id: UserId,
+        vectors: Sequence[StoredVector],
+    ) -> None: ...
+
+    def clear(self, user_id: UserId) -> None: ...
+
+    def count(self, user_id: UserId, model_id: str) -> int: ...
+
+    def prune_other_models(
+        self,
+        user_id: UserId,
+        keep_model_id: str,
+    ) -> int: ...

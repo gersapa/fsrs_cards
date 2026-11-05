@@ -178,6 +178,19 @@ class NoteRepository(Protocol):
 
     def get_by_guid(self, user_id: UserId, guid: str) -> Note | None: ...
 
+    def list_hashes(self, user_id: UserId) -> Mapping[UUID, str]:
+        """Every active note's id and canonical content hash."""
+        ...
+
+    def find_by_content_hash(
+        self,
+        user_id: UserId,
+        note_type_key: str,
+        content_hash: str,
+    ) -> Note | None:
+        """The oldest active note with this canonical content, if any."""
+        ...
+
     def reassign_note_type(
         self,
         user_id: UserId,
@@ -188,6 +201,15 @@ class NoteRepository(Protocol):
     def add(self, user_id: UserId, note: Note) -> None: ...
 
     def save(self, user_id: UserId, note: Note) -> None: ...
+
+    def save_if_hash(
+        self,
+        user_id: UserId,
+        note: Note,
+        expected_hash: str,
+    ) -> bool:
+        """Update only when the stored content hash still matches."""
+        ...
 
 
 class NoteOptionRepository(Protocol):
@@ -225,6 +247,14 @@ class TagRepository(Protocol):
     ) -> None: ...
 
     def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]: ...
+
+    def list_pairs_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> tuple[tuple[str, UUID], ...]:
+        """The note's tags as stored, with ids, so a caller can keep them as-is."""
+        ...
 
     def list_for_user(self, user_id: UserId) -> Sequence[TagSummary]: ...
 

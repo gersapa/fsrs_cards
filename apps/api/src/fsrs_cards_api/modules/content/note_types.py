@@ -94,7 +94,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         name="Basic",
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -112,7 +112,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         name="Basic (and reversed card)",
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -137,7 +137,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         name="Basic (optional reversed card)",
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
             BuiltinField(OPTIONAL_REVERSE_FIELD, "text", False),
         ),
         templates=(
@@ -168,7 +168,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         name="Basic (type in the answer)",
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
         ),
         templates=(
             BuiltinTemplate(

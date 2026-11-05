@@ -26,7 +26,8 @@
   color: var(--text-primary);
 }
 
-.item[aria-current="page"] {
+.item[aria-current="page"],
+.item[aria-pressed="true"] {
   color: var(--text-primary);
   border-left-color: var(--accent);
   background: var(--surface-1);

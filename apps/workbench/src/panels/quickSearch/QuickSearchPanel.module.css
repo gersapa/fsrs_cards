@@ -1,0 +1,231 @@
+.panel {
+  height: 100%;
+  padding: 24px 16px;
+  overflow: auto;
+  background: var(--surface-0, var(--surface-1));
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 920px);
+  margin: 0 auto;
+}
+
+.searchBar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.searchBar:focus-within {
+  border-color: var(--focus);
+}
+
+.searchInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 2px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
+}
+
+.iconButton {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.iconButton:hover:not(:disabled),
+.iconButton:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.iconButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.semanticOn {
+  color: var(--accent);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  cursor: default;
+  background: var(--surface-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.result:hover,
+.resultActive {
+  background: var(--surface-2);
+}
+
+.resultSelected {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.primary,
+.secondary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.primary {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.secondary {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hint,
+.footerHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.footerHint {
+  padding: 2px 2px 0;
+  font-size: 11px;
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.semanticHint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.indexButton {
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.indexButton:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.indexButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.contextMenu {
+  position: fixed;
+  z-index: 80;
+  min-width: 130px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-overlay);
+}
+
+.contextMenuItem {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.contextMenuItem:hover,
+.contextMenuItem:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  outline: none;
+}
+
+/* Floating card-front thumbnail (portaled). */
+.preview {
+  position: fixed;
+  z-index: 70;
+  max-height: min(360px, 60vh);
+  padding: 10px;
+  overflow: hidden;
+  color: var(--text-primary);
+  pointer-events: none;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  contain: layout paint;
+}
+
+.previewFallback {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}

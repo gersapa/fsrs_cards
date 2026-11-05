@@ -9,6 +9,11 @@
 - **Revision:** 2026-11-02 — the assistant gains an opt-in, read-only view of the
   learner's notes and cards (REQ-ASSIST-002, ADR 0042). Assistant writes, assistant code
   changes, and AI-generated cards remain out of scope until an explicit later revision.
+- **Revision:** 2026-11-04 — the assistant gains proposal-based authoring, local semantic
+  retrieval, selection-scoped tag/rewrite/organization proposals, and a scoped external MCP
+  bridge (REQ-ASSIST-003…011, ADRs 0059–0062). Direct writes, deletion, note-type/schema,
+  scheduling, settings, code, and filesystem changes remain out of scope. The 2026-11-02
+  write prohibition is superseded only by the proposal/approval boundary defined here.
 
 ## 1. Product
 
@@ -36,16 +41,19 @@ In scope:
   use, and — only when the learner explicitly enables the library-read scope — look up
   the learner's own notes and cards. The user supplies their own provider key (Anthropic,
   OpenAI, or DeepSeek); the workbench calls the provider directly from the webview, and
-  keys and conversations stay in that browser profile. The assistant never modifies the
-  library. It may use the selected provider's server-side web search when the model
+  keys and conversations stay in that browser profile. The assistant never writes directly;
+  it may propose note, tag, and deck changes that the learner approves in the AI Inbox
+  (REQ-ASSIST-004…006). It may use the selected provider's server-side web search when the model
   decides a search is needed; the browser sends that request directly to the provider and
   the app stores no search index. Acceptance: chat, conversation history (create, pin, rename, delete), settings
   (per-provider key, default model, and a panel-only text size), and the app's own zoom
   remain independent; with the library-read scope off, nothing requires a backend call,
-  no note, card, review, or plan data is transmitted, and the capability adds nothing to
-  the API contract; with the scope on, read tools use the existing authenticated API under
+  no note, card, review, or plan data is transmitted, and the chat itself adds nothing to
+  the API contract (proposal and retrieval capabilities add their own scoped endpoints and
+  tables); with the scope on, read tools use the existing authenticated API under
   the learner's own identity, library content sent to the provider is disclosed and
-  consented to, and no API, schema, or migration change is introduced.
+  consented to, and the read capability itself introduces no API, schema, or migration
+  change.
 
 - **REQ-ASSIST-002 — Assistant library read tools** (ADR 0042). When the learner enables
   the library-read scope for a provider, the assistant may call read-only tools over the
@@ -57,18 +65,115 @@ In scope:
   transmitted; with it on the assistant can answer questions about the learner's notes and
   cards and the chat shows which lookup produced the answer; disabling the scope takes
   effect on the next message; and no write endpoint is ever called. Assistant creation or
-  editing of notes and cards is a later, explicitly scoped slice.
+  editing of notes and cards is governed by REQ-ASSIST-003…006 and requires proposal
+  approval.
+
+- **REQ-ASSIST-003 — Assistant context and explanation** (ADR 0059). The learner can attach
+  the current review card, browse selection, or active filter to a message without
+  copy-paste. The attachment is visible and removable, carries IDs and a label rather than
+  stored content, and is fetched fresh under the read consent when the message is sent. An
+  **Explain with assistant** action opens the assistant from the review card; **Ask about
+  selection** does the same from Browse. Acceptance: with read consent on, the action opens
+  the secondary sidebar with a prompt and the context chip; the note content is fetched by
+  ID and shown in a receipt; with consent off the action explains how to enable it and sends
+  nothing; removing the chip excludes the context; a reload preserves the context on a
+  stored turn.
+
+- **REQ-ASSIST-004 — Proposal-based authoring** (ADRs 0059, 0060). The assistant may draft
+  notes, field edits, tag changes, and deck moves, but every draft is a persisted proposal
+  that is inert until a human approves it. A separate per-provider propose consent, default
+  off and requiring read consent, governs the propose tools. There is no direct write tool
+  and no "allow writes" switch. Acceptance: a propose tool creates a pending proposal and
+  returns a receipt; no note, card, tag, deck, or scheduling row changes before approval;
+  approve applies the batch, reject discards it, and undo reverses it while the target is
+  unchanged; no write endpoint is reachable by the model.
+
+- **REQ-ASSIST-005 — Schema-aware note proposals** (ADR 0060). Proposals use the target
+  note type's real field keys discovered at write time, not a hardcoded `front`/`back`/
+  `text`, and are validated against required fields, template card generation, Cloze syntax,
+  Multiple Choice rules, deck ownership, and duplicate content hashes. Validation is
+  repeated at approval. Acceptance: a renamed or cloned note type works; an unknown field,
+  an empty required field, a zero-card note, invalid Cloze, invalid Multiple Choice, a
+  missing deck/type, and a duplicate are each reported without writing; the assistant
+  cannot create or edit note types, fields, or templates; legacy option-row Multiple Choice
+  is rejected in v1.
+
+- **REQ-ASSIST-006 — AI Inbox** (ADR 0060). Pending proposals are grouped by target deck in
+  a persisted AI Inbox and are not notes or cards. Approve writes the batch atomically;
+  Edit & approve opens the real Notes editor prefilled; Reject and Undo are available. An
+  optional setting may route approved notes through a real `AI Inbox::<Deck>` staging deck;
+  it is off by default. Acceptance: the deck row shows a pending count; a create proposal
+  renders the card preview before approval; a batch is all-or-nothing; a stale target is a
+  conflict and is never overwritten; undo reverses creates, edits, tags, and moves while
+  unchanged.
+
+- **REQ-ASSIST-007 — Local semantic retrieval** (ADRs 0061, 0070). The assistant can find
+  notes closest to a concept, using a local multilingual embedding index for ranking and
+  the existing browser search grammar for filters. Indexing is local, bounded, resumable,
+  and never sends note text to a provider. Acceptance: related notes are returned for
+  English, Spanish, and Portuguese queries, including paraphrases and cross-language
+  queries; exact terms, tags, and fields still work; an edited note is re-indexed and a
+  deleted note disappears; status reports coverage; the index can be rebuilt from notes;
+  no background worker runs.
+
+- **REQ-ASSIST-008 — Selection-scoped operations** (ADRs 0059, 0060). The assistant works on
+  an explicit browser selection, active filter, saved search, note type, or deck subtree,
+  never the whole collection by default. Acceptance: a browser selection is bounded to the
+  current page and passed as note IDs; a filtered-set operation resolves the query on the
+  server, reports `M of N`, and respects a hard cap; a note outside the scope is rejected;
+  the assistant can page through a bounded sample.
+
+- **REQ-ASSIST-009 — Tag and rewrite proposals** (ADR 0060). The assistant can propose tag
+  sets and field rewrites for a bounded selection, with a diff and the same approval rules.
+  Tag changes preserve the reserved `marked` tag; rewrites merge into the current field map
+  and compare the note's content hash so a later manual edit is not overwritten. Acceptance:
+  the Inbox shows added/removed tags or a field-by-field diff; applying a tag batch
+  normalizes and caps tags; applying a rewrite leaves FSRS state untouched; a note changed
+  after proposal creation conflicts; undo restores the previous tags or fields while
+  unchanged.
+
+- **REQ-ASSIST-010 — Organization proposals** (ADR 0060). The assistant can propose new
+  decks and note moves. It cannot delete or merge decks or notes. Acceptance: a proposed
+  structure is a reviewable tree; no move happens before approval; a move warns that the
+  destination deck's preset now governs the cards; a cycle or missing parent is rejected;
+  undo moves notes back while the target is unchanged and removes a created deck only when
+  it is empty.
+
+- **REQ-ASSIST-011 — External assistant bridge** (ADR 0062). An external MCP client can
+  read and propose through a local stdio bridge using a scoped, expiring, revocable token.
+  The token may carry `read` and `propose`; it cannot approve, reject, undo, delete, change
+  settings, or reach the database or filesystem. Acceptance: a `read` token cannot create a
+  proposal; a `propose` token cannot approve; revocation is immediate; the app is the only
+  approval surface; the bridge logs no token; the bridge fails closed when the desktop app
+  is not running.
+
+- **NFR-ASSIST-001 — No direct writes.** No assistant tool, built-in or external, may write
+  directly. Approval is a human action and is audited. A change to this rule requires a new
+  ADR superseding ADR 0059.
+
+- **NFR-ASSIST-002 — Bounded and atomic.** Every operation has a hard batch/result cap,
+  retry-safe idempotency where applicable, and all-or-nothing application per batch. A
+  partial write is never reported as success.
+
+- **NFR-ASSIST-003 — Local indexing and consented egress.** Embeddings and vectors are
+  computed and stored locally and are never sent to a provider. Note content leaves the
+  device only through a read/propose tool or context attachment covered by the
+  per-provider consent and a visible receipt.
+
+- **NFR-ASSIST-004 — Deterministic validation.** Proposal validation uses the existing
+  server validators, is repeated at approval, and never overwrites a target that changed
+  since the proposal was created; the conflict is reported to the learner.
 
 Out of scope, permanently or until an explicit later decision:
 
 - Incremental reading, articles, extracts, and reading schedules. This is a card-only
   product; the SuperMemo distinction that matters here is that an article is not a note.
-- Knowledge graphs, gap finders, autonomous study agents, AI-generated cards or schedules,
-  and any AI feature that modifies the library or the application code. The built-in study
-  assistant in scope above is the only AI capability; it is a browser-local chat using a
-  user-supplied key. Assistant library access is limited to the read tools of
-  REQ-ASSIST-002; assistant writes, app-code edits, and filesystem access remain out of
-  scope until a later revision.
+- Knowledge graphs, gap finders, autonomous study agents, AI-generated schedules, and any AI
+  feature that bypasses the proposal/approval boundary or modifies the application code.
+  The built-in assistant and the scoped external bridge are the only AI interfaces; both are
+  limited to the read/propose tools of REQ-ASSIST-002…011. Direct writes, deletions,
+  note-type/schema edits, scheduling/settings changes, code and filesystem access remain out
+  of scope.
 - Mobile applications.
 - Anki `.apkg`/`.colpkg` import/export in v1.
 - Server sync. Hosted multi-user accounts were added after v1 (slice 11); the desktop
@@ -167,16 +272,17 @@ type, rename it, delete it when no note uses it, and set its LaTeX header/footer
 dvisvgm flag.
 
 Fields are editable (ADR 0032): add, delete, rename, and reorder them, and set each
-field's description, editing font and size, sort field, RTL, HTML-editor, collapse, and
-search-exclusion flags. Renames migrate note values and template references; deletions
+field's description, editing font and size, sort field, RTL, legacy HTML-editor, collapse,
+and search-exclusion flags. Renames migrate note values and template references; deletions
 remove both. Editing a built-in type copies it into the profile and moves the profile's
 notes to the copy, so one user's changes never touch another's. Image occlusion is out
 of scope.
 
 The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
 card as stacked “Front of the Card” / “Back of the Card” panels with no front/back toggle.
-Plain-text insertions work; rich-text, media, math, and HTML actions are present but
-disabled until a rich-text decision.
+Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links and
+image URLs work (ADR 0058); media files, math and a WYSIWYG editor remain out of scope.
+Fields are stored and exported as raw text.
 
 Changing a note's type is supported (ADR 0047): fields map **positionally** (target field
 *i* takes source field *i*), the editor keeps a per-type draft so switching away and back
@@ -186,7 +292,8 @@ about the positional map), but not from Multiple Choice to a non-Multiple-Choice
 single-answer MC note may change to a multi-answer clone, but not the reverse. Refused
 directions return 422 and are disabled in the type picker. A target that generates no card,
 or leaves a required/MC field invalid, is refused without changing the note. Note types are
-also reachable from the activity bar's **Note types** item.
+also reachable by selecting the **Note types** activity and choosing **Open Note Types
+panel** in its sidebar.
 
 Card templates are editable (ADR 0033): add a card type by copying the selected template,
 rename, remove (with confirmation; its cards are soft-deleted), reposition, edit the
@@ -360,9 +467,14 @@ Requirements:
   panes, status bar, and `Ctrl/Cmd+K` command palette.
 - **REQ-SHELL-001 — Activity bar toggles the primary sidebar.** Clicking an activity icon
   opens the contextual sidebar for that area or switches to it; clicking the already-active
-  icon while the sidebar is open closes it. The active icon is highlighted only while the
-  sidebar is open. Acceptance: closed → open; open A → click A closes; open A → click B
-  switches; selecting an activity still focuses or opens its dockview panel.
+  icon while the sidebar is open collapses it. Activity icons never open, focus, replace,
+  or re-scope a middle pane. The active icon stays highlighted (and `aria-current`) while
+  the sidebar is collapsed, with `aria-expanded="false"`; clicking it again only reopens the
+  same sidebar. Every activity sidebar provides an explicit **Open <panel> panel** action
+  for its companion pane (Decks: **Open Overview panel** in its `⋯` menu). Acceptance:
+  closed → open; open A → click A collapses; open A → click B switches; the middle pane is
+  unchanged by every icon click; the active icon remains selected while collapsed; the
+  sidebar's explicit opener is the only activity-related action that changes the pane.
 - **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
   separator or with Arrow/Home/End keys, clamped to 220–600px (default 350px). At the
   220px minimum only the deck-name column fits; the table's count columns hide as the
@@ -376,23 +488,82 @@ Requirements:
   Decks entry; its primary-sidebar area lists decks and subdecks as a nested tree. Parent
   rows expand/collapse on click (Acrobat-bookmark style); leaves show without a disclosure
   control. Acceptance: parent/child decks render nested; collapsing hides descendants;
-  deck changes refresh the tree; opening Decks does not open a dockview panel.
+  deck changes refresh the tree; selecting the Decks activity does not open a dockview
+  panel (its `⋯` menu's **Open Overview panel** does).
 - **REQ-SHELL-004 — Header workspace controls and secondary sidebar.** Commands sits on
-  the left of the header; the right side has four icon slots: two disabled placeholders,
-  a primary-sidebar toggle, and a secondary-sidebar toggle. The secondary sidebar is a
+  the left of the header; the right side has six icon slots: notifications and help
+  placeholders, Previous/Next pane, a primary-sidebar toggle, and a secondary-sidebar
+  toggle. The secondary sidebar is a
   right-side auxiliary region, resizable from 200–600px (default 280px), with its open
   state and width persisted in the layout. Acceptance: both toggles work and reflect state;
   the secondary sidebar drags and restores after reload; v2 layouts migrate to v3.
-- **REQ-SHELL-005 — Pinned decks.** The Decks sidebar shows a PINNED DECKS section above
-  the deck table. Decks are pinned and unpinned explicitly from a deck row's ⋯ menu and
-  are listed in pin order; the section is collapsed by default, and clicking its title
-  cycles collapsed → a compact list of three pins plus a `more…` row → the fully expanded
-  list → collapsed. The state and pins persist in the browser profile, and pins for
-  deleted decks are removed. Pinned rows show the deck name with its full path as a
-  tooltip and keep the table's counts and Overview scoping.
-  Acceptance: pinning a deck shows it in the section; `more…` expands lists longer than
-  three; reload restores the pins and section state; unpinning or deleting a deck removes
-  its row.
+- **REQ-SHELL-005 — Pinned decks section.** The Decks sidebar's first mandatory section
+  is Pinned. Decks are pinned and unpinned explicitly from a deck row's right-click menu
+  and are listed in pin order; the section is collapsed by default and expands/collapses
+  from its header. Pins persist in the browser profile, and pins for deleted decks are
+  removed. Pinned rows show the deck name with its full path as a tooltip and keep the
+  table's counts and Overview scoping. Pin and unpin changes are undoable and redoable
+  (session-local history) from the pinned row menu and from the Pinned section's ⋯ menu,
+  so an accidental unpin is recoverable even when no pinned row remains.
+  Acceptance: pinning a deck shows it in the section; expanding shows every pin;
+  reload restores pins and the expanded state; unpinning or deleting a deck removes its
+  row; Undo restores an accidental unpin and Redo removes it again.
+- **REQ-SHELL-006 — Study Mode selector.** The Decks sidebar header shows the active
+  Study Mode and opens a menu headed STUDY MODE with **SRS optimized** (default, always
+  available) and **Exam optimized** (available once a plan has been set). The selection
+  persists in the browser profile. Exam mode is dormant: choosing it does not change
+  queues or scheduling until the plan-first slice lands, and the UI says so.
+  Acceptance: SRS is the default; Exam is disabled without a plan and enabled with one;
+  reload restores the selection; selecting Exam leaves review behavior unchanged.
+- **REQ-SHELL-007 — Decks action list and resizable sections.** The Decks sidebar presents
+  **All decks**, **Browser**, **Search**, and a disabled placeholder, followed by four
+  vertically stacked sections: Pinned and Decks (mandatory), Tags and Today (configurable,
+  on by default). **Search opens the compact Quick Search panel** (REQ-SHELL-009). Deck
+  names and pinned names use the same 13px regular type as the action rows; the Decks
+  section header carries no duplicate clickable title, only the New/Learn/Due labels. Each
+  header has a rotating `>` disclosure and a hover-revealed menu icon: Pinned's ⋯ menu
+  offers Undo/Redo for pin changes, and other sections keep a disabled placeholder.
+  Expanded
+  sections share the sidebar height; draggable splitters between adjacent expanded sections
+  resize only those two; a single expanded section fills the stack; collapsed sections show
+  only their headers; each body scrolls independently. Today is capped at 40% (minimum
+  20%) while another section is expanded, and Tags at 65% while Decks is expanded. Section
+  states and sizes persist in the browser profile; organize mode hides Pinned and restores
+  it afterward.
+  Acceptance: every section expands/collapses; splitter drags and Arrow keys resize;
+  reload restores states and sizes; the stack never collapses below one open section.
+- **REQ-SHELL-008 — Tags and Today rows.** The Tags section mirrors the Browser tag tree
+  with rolled-up note counts. Clicking a tag opens a filtered Overview summary for the
+  same Browser query (including descendant tags) with the normal summary, study, and
+  heatmap widgets and its Add action hidden; its Study Now starts a filtered session over
+  that query with New cards included. The Today section mirrors the Browser's Today
+  buckets and counts; clicking a row opens the same filtered Overview summary with a
+  `Today: <bucket>` title and highlights the row, and its Study Now starts a filtered
+  session over that query. Today counts cover today and the previous study day, and the
+  row count can differ from the summary card total (Studied counts review logs). Deck,
+  pinned, tag, and Today rows offer **Open in Browser** in a right-click context menu: the
+  deck/pinned rows use `deck:<path>`, tags use `tag:<path>`, and Today rows use the bucket
+  query. Deck rows use that context menu as their only row action surface (no per-row cog).
+  Acceptance: a tag or Today row highlights and opens the filtered summary; Study Now
+  reviews only matching cards; every row kind's Open in Browser opens the full Browser
+  scoped to its deck, tag, or bucket query.
+- **REQ-SHELL-009 — Quick Search panel.** The sidebar Search action opens or focuses one
+  compact middle-pane panel with no Browser filter tree or pagination: a wide search box
+  and 2 result rows by default (configurable 1–4), showing only the main/sort field and the
+  back field. It searches as you type with the full Browser grammar. Click selects,
+  Shift+click/Shift+Arrow selects a block, and Enter or right-click **Review** starts a
+  filtered session over the selected cards; leaving it unfinished keeps it available in
+  the Review panel's active/Resume list. A semantic icon is enabled only when the retrieval
+  status is available, searches semantic notes, and resolves their cards for Review; an
+  incomplete index offers Index now. A result hovered for the configured delay (500 ms by
+  default, 0 disables) shows a temporary front-card thumbnail over the result rows,
+  right-aligned to the search box's right border and sized 300 px by default (200–400),
+  disappearing when the hover leaves. These preferences live in the Settings
+  panel's **Quick search tool** section and persist in the browser profile.
+  Acceptance: Search opens/focuses the panel without the Browser tree; type-ahead results
+  honor the row setting; select/block/Enter/right-click Review produce a filtered session;
+  hover respects the delay/size/off setting; semantic availability and indexing are handled.
+  A dedicated sessions list is deferred; the Review panel is the sessions list.
 - Typed panel instances addressable by id; opening a panel whose type is already active
   focuses the existing instance rather than duplicating it. Panel config contains
   references, never note or card content.

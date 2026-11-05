@@ -15,9 +15,10 @@ family, or multi- to single-answer MC) are disabled with a reason.
 
 ## The Note types activity
 
-The activity bar's **Note types** item opens a dedicated panel: a filterable list of
-note types with New…, Rename…, and Delete, and Fields / Templates / Options tabs for the
-selected type. It is the same editing surface as the dialogs in the Notes panel.
+The activity bar's **Note types** item opens its sidebar; choose **Open Note Types panel**
+for a filterable list of note types with New…, Rename…, and Delete, and Fields / Templates
+/ Options tabs for the selected type. It is the same editing surface as the dialogs in the
+Notes panel.
 
 ## Manage note types
 
@@ -40,8 +41,9 @@ you can move, resize, and detach. The left pane lists the fields with Add, Delet
 Delete twice), and Rename along the bottom. Turn on **Organize fields** in the ☰ menu, then
 drag rows to reorder them; the same menu sets one Font and Size for every field of the note
 type. Select a field to edit its description, the browser sort field, right-to-left text,
-the HTML editor default, collapsing, and exclusion from unqualified searches. The divider
-between the two panes is draggable.
+the legacy HTML-editor flag (kept for compatibility; fields render Markdown and safe HTML),
+collapsing, and exclusion from unqualified searches. The divider between the two panes is
+draggable.
 
 Renaming a field moves every note's content to the new name and updates the card
 templates that use it. Deleting a field removes its content from notes and its references

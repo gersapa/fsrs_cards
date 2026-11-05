@@ -91,12 +91,19 @@ A **session** is an explicit bounded block: a scope, composable set axes, settin
 seed. It is not a deck. Ordinary review does not create one; it uses the review stream.
 ADR 0045 replaces the `mode` enum with four independent axes:
 
-- **scope** — the shared filter grammar (deck subtree, tag, saved group, explicit cards);
+- **scope** — the shared filter grammar (deck subtree, tag, saved group, explicit cards,
+  or a Browser search query);
 - **weights** — optional deck weights from a profile and/or per-deck overrides. A set with
   weights is a weighted allocation and requires a positive target;
 - **ahead** — optional ahead horizon/target on a set that selects due cards;
 - **target** — an optional quantity bound. For a weighted set it drives the allocation;
   for any set it caps the planned items.
+
+A scope may also carry a **query** in the Browser grammar. It is resolved server-side by
+`ContentService.search_card_ids` and intersected with the other selectors, so a parent
+`tag:` includes descendants (unlike the exact `tag` field), and active-deck, suspension,
+and soft-delete rules still apply. The query is additive in the stored scope JSON; older
+sessions load it as absent (ADR 0057).
 
 **Filtered** is the scope's universe flag: `filtered: true` selects every matching card
 (learning/relearning, review, and new only when `include_new` is explicitly enabled; an
@@ -125,7 +132,9 @@ Ordinary review is sessionless:
 - `POST /v1/presentations` accepts `session_id: null`; the presentation links to the review
   log atomically through the same commit hook used by sessions.
 - Sessions remain for filtered, weighted, ahead, and explicit scoped sets (the Start
-  Session launcher). Study Now scopes the stream to a deck and does not create a session.
+  Session launcher). Study Now scopes the stream to a deck and does not create a session;
+  a query-scoped Study Now (a tag summary) starts a filtered session over the query with
+  New cards included and focuses Review (ADR 0057).
 - A paused session is not the default Review screen; the stream shows a Resume action.
 
 ### Sets and session lifecycle (Slice 15, ADR 0045)
@@ -159,6 +168,8 @@ Ordinary review is sessionless:
   the ordering settings. Older schema-1 rows remain readable.
 
 Still pending: group/session retention precedence and plan-aware daily session shaping.
+The Decks sidebar's **Exam optimized** Study Mode is a stored selector only; it does not
+shape queues or scheduling until that plan-aware slice lands (ADR 0056).
 
 ### Weighted review (slice 5)
 

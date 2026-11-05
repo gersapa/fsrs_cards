@@ -191,3 +191,66 @@ def test_overview_scopes_to_a_deck_and_reports_its_title(
 
     # Keep the default deck referenced so the test documents both scopes.
     assert default_deck["deck_id"] != deck["deck_id"]
+
+
+def test_overview_scopes_to_a_browser_query(client: TestClient) -> None:
+    default_deck = client.get("/v1/decks").json()[0]
+
+    def create(front: str, tags: list[str]) -> dict:
+        response = client.post(
+            "/v1/notes",
+            json={
+                "note_type": "basic",
+                "deck_id": default_deck["deck_id"],
+                "fields": {"front": front, "back": "Answer"},
+                "tags": tags,
+                "priority": 3,
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    parent = create("Parent question", ["physiology"])
+    child = create("Child question", ["physiology::cardio"])
+    other = create("Other question", ["other"])
+    _review(client, parent["cards"][0]["card_id"], duration_ms=1000)
+    _review(client, child["cards"][0]["card_id"], duration_ms=3000)
+    _review(client, other["cards"][0]["card_id"], duration_ms=7000)
+
+    response = client.get(
+        "/v1/stats/overview",
+        params={"query": "tag:physiology"},
+    )
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["deck_id"] is None
+    assert report["query"] == "tag:physiology"
+    # The tag search includes descendant tags, matching the Browser tree.
+    assert report["title"] == "physiology"
+    assert report["counts"]["cards"] == 2
+    assert report["studied_cards"] == 2
+    assert report["studied_time_ms"] == 4000
+    assert report["total_time_ms"] == 4000
+    assert report["heatmap"]["days"] == [
+        {"day": report["today"], "count": 2}
+    ]
+    assert report["done_in_days"] is not None
+
+    collection = client.get("/v1/stats/overview").json()
+    assert collection["query"] == ""
+    assert collection["counts"]["cards"] == 3
+
+    empty = client.get(
+        "/v1/stats/overview",
+        params={"query": "tag:missing"},
+    ).json()
+    assert empty["counts"]["cards"] == 0
+    assert empty["done_in_days"] == 0
+    assert empty["done_on"] == empty["today"]
+
+    invalid = client.get(
+        "/v1/stats/overview",
+        params={"query": "("},
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "content_error"
