@@ -41,7 +41,9 @@ class RetrievalSearchOut(BaseModel):
 class RetrievalSuggestSchema(BaseModel):
     note_type: str = Field(min_length=1, max_length=40)
     fields: dict[str, str] = Field(default_factory=dict)
-    limit: int = Field(default=12, ge=1, le=30)
+    limit: int = Field(
+        default=RETRIEVAL_MAX_LIMIT, ge=1, le=RETRIEVAL_MAX_LIMIT
+    )
 
     @field_validator("fields")
     @classmethod

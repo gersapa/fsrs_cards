@@ -329,10 +329,11 @@ class CardDefinitionRepository(Protocol):
         self,
         user_id: UserId,
         *,
-        now_utc: datetime,
+        due_before: datetime,
     ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
-        """Own per-deck (new, learning/relearning, due review, total, mature,
-        young) counts. Mature means review stability of at least 21 days."""
+        """Own per-deck (new, due learning/relearning, due review, total,
+        mature, young) counts. Due means before the next study-day start;
+        mature means review stability of at least 21 days."""
         ...
 
     def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None: ...

@@ -153,6 +153,62 @@ def test_stream_matches_normal_session_candidates(
     )
 
 
+def _later_today() -> datetime:
+    """An instant between now and the next UTC study-day start."""
+    now = datetime.now(UTC)
+    tomorrow = datetime(
+        now.year,
+        now.month,
+        now.day,
+        tzinfo=UTC,
+    ) + timedelta(days=1)
+    return now + (tomorrow - now) / 2
+
+
+def test_stream_includes_review_cards_due_later_today(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    # REVIEW availability covers the whole study day: fsrs-core keeps the
+    # review's original time of day, but the scheduler's unit is the study day.
+    card_id = _as_review(
+        context,
+        content,
+        user,
+        front="later today",
+        due=_later_today(),
+    )
+
+    stream = sessions.stream_queue(user, SessionScope())  # type: ignore[arg-type]
+
+    assert [item.card.id for item in stream.items] == [card_id]
+    assert stream.counts.review == 1
+    assert stream.counts.total == 1
+
+
+def test_stream_waits_for_a_learning_step_due_later_today(
+    context: AppContext,
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    # LEARNING steps stay minute-level; only REVIEW widens to the study day.
+    card_id = _as_learning(
+        context,
+        content,
+        user,
+        front="learning later",
+        due=_later_today(),
+    )
+
+    stream = sessions.stream_queue(user, SessionScope())  # type: ignore[arg-type]
+
+    assert all(item.card.id != card_id for item in stream.items)
+    assert stream.counts.total == 0
+
+
 def test_stream_is_read_only_and_stable(
     context: AppContext,
     content: ContentService,

@@ -7,6 +7,7 @@ import {
   FLAG_LABELS,
   cardLabel,
   cellText,
+  combineFilters,
   deckSearch,
   dueLabel,
   filterModeFor,
@@ -314,6 +315,20 @@ describe("browse search helpers", () => {
     expect(mergeFilter("", bucket, "not")).toBe(`-(${bucket})`);
     expect(mergeFilter("deck:Default", bucket, "not")).toBe(
       `deck:Default -(${bucket})`,
+    );
+  });
+
+  it("combines a pinned scope with the typed text", () => {
+    expect(combineFilters("", "tag:ecg")).toBe("tag:ecg");
+    expect(combineFilters("deck:Cardiology", "")).toBe("deck:Cardiology");
+    expect(combineFilters("deck:Cardiology", "tag:ecg")).toBe(
+      "(deck:Cardiology) (tag:ecg)",
+    );
+    expect(combineFilters("deck:A or deck:B", "tag:ecg")).toBe(
+      "(deck:A or deck:B) (tag:ecg)",
+    );
+    expect(combineFilters("-is:suspended", "tag:ecg")).toBe(
+      "(-is:suspended) (tag:ecg)",
     );
   });
 

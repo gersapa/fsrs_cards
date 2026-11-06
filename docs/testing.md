@@ -89,7 +89,11 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   subscription, the retrieval limit 100 and `min_score` contract, relevance ordering over
   ordered `note_ids` (SQL and Python paths), the Match column, semantic scope and minimum
   similarity in Playwright, the browser-search Settings fields, and the Quick Search full
-  list handoff.
+  list handoff. The pinned filter covers its profile preference normalization/subscription,
+  `combineFilters` grouping with OR/negation, the menu Pin/Unpin state, and Playwright flows
+  for pin → clear → rows stay, text typed inside the pin, unpin back to the box, reload
+  persistence, a sidebar click changing the pin, and semantic search carrying the pin as the
+  retrieval filter.
 - **Browse menu:** pure menu-model tests for category order, selection/count-driven
   enabled states, checked search/view/editor states, planned `soon` items, submenu
   contents (flags, priority, retention, columns, sort, saved searches, layout, export), and
@@ -106,19 +110,22 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   cloze-deletion validation, cloze ordinal/insertion helpers, tag parsing/merge/removal,
   deck precedence and stale ids, the exact create payload, keyboard action mapping
   (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr), per-profile draft isolation,
-  the user-scoped last-deck and last-type keys, and suggestion gating. Playwright
+  the user-scoped last-deck and last-type keys, the 100-neighbour suggestion request,
+  and suggestion gating. Playwright
   `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only saves,
   clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
   question errors, double-submit protection, the Basic/Cloze selector and remembered type,
-  braces-button cloze insertion, missing-deletion errors, auto-included semantic tags, and
-  opt-in chips after typing a tag. `zz-note-types-panel.spec.ts` covers the options
+  braces-button cloze insertion, missing-deletion errors, auto-included semantic tags,
+  opt-in chips after typing a tag, the restored included state after clearing the tags
+  field, and the muted diagnostics for a thin index or unavailable search. `zz-note-types-panel.spec.ts` covers the options
   checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
   type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
   `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
   includes Basic create/update with a blank `back`, CSV import of a question-only row, the
   quick-add defaults and per-user overrides, materialization/clone behavior, migration
   0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
-  short-draft, thin-index, and unavailable-model cases.
+  short-draft, thin-index, unavailable-model, seven-tag cap, and 100-neighbour-window
+  cases.
 - **AI assistant and retrieval:** proposal creation/approval/undo for note drafts, tags,
   field rewrites, deck trees, and note moves; selection confinement; `content_hash`
   compare-and-set conflicts; the hourly proposal cap; prompt-injection fixtures proving

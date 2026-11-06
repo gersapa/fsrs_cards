@@ -5,13 +5,14 @@ from __future__ import annotations
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from fsrs_core.domain.card import Card
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
 
 from fsrs_cards_api.modules.content.errors import DeckNotFound
@@ -78,6 +79,15 @@ def _with_branch_weights(
         )
         for candidate in candidates
     ]
+
+
+def _review_due_before(calendar: StudyCalendar, day: StudyDay) -> datetime:
+    """The last instant of ``day``, the availability bound for REVIEW cards.
+
+    ``list_due_cards`` is inclusive, so subtract a microsecond from the next
+    study day's start rather than admitting a card due at tomorrow's midnight.
+    """
+    return calendar.day_start(day.add_days(1)) - timedelta(microseconds=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +191,7 @@ class SessionService:
         *,
         now: datetime,
         day: StudyDay,
+        review_due_before: datetime,
         inputs: _PlanInputs,
     ) -> list[QueueCandidate]:
         candidates: list[QueueCandidate] = []
@@ -224,9 +235,14 @@ class SessionService:
             )
 
             if review_cap > 0:
+                # REVIEW cards are due for their whole study day: fsrs-core
+                # keeps the review's original time of day, but the scheduler's
+                # unit is the study day (apply_due_policy clamps to it) and a
+                # same-day review uses the same elapsed study days. LEARNING
+                # and RELEARNING steps stay minute-level and use ``now``.
                 reviews = uow.cards.list_due_cards(
                     user_id,
-                    now_utc=now,
+                    now_utc=review_due_before,
                     states=(State.REVIEW,),
                     preset_id=preset.id,
                     limit=_QUEUE_FETCH_LIMIT,
@@ -286,6 +302,7 @@ class SessionService:
                 raise SessionNotActive("user settings are missing")
             calendar = user_settings.calendar
             day = calendar.study_day(now)
+            review_due_before = _review_due_before(calendar, day)
             candidates = self._due_candidates(
                 uow,
                 user_id,
@@ -293,6 +310,7 @@ class SessionService:
                 settings,
                 now=now,
                 day=day,
+                review_due_before=review_due_before,
                 inputs=inputs,
             )
             ahead_candidates: list[QueueCandidate] = []
@@ -358,6 +376,10 @@ class SessionService:
                 settings,
                 now=now,
                 day=day,
+                review_due_before=_review_due_before(
+                    user_settings.calendar,
+                    day,
+                ),
                 inputs=inputs,
             )
         return candidates, day
@@ -785,6 +807,10 @@ class SessionService:
             if user_settings is None:
                 raise SessionNotActive("user settings are missing")
             day = user_settings.calendar.study_day(now)
+            review_due_before = _review_due_before(
+                user_settings.calendar,
+                day,
+            )
             presets = list(uow.presets.list_for_user(user_id))
             allowances: dict[UUID, int] = {}
             due_by_bucket: dict[UUID, dict[UUID, list[Card]]] = {
@@ -812,7 +838,7 @@ class SessionService:
                 )
                 reviews = uow.cards.list_due_cards(
                     user_id,
-                    now_utc=now,
+                    now_utc=review_due_before,
                     states=(State.REVIEW,),
                     preset_id=preset.id,
                     limit=_QUEUE_FETCH_LIMIT,
@@ -1373,6 +1399,14 @@ class SessionService:
             session = uow.sessions.get(user_id, session_id)
             if session is None or session.status not in statuses:
                 return
+            user_settings = uow.settings.get(user_id)
+            review_due_before = now
+            if user_settings is not None:
+                calendar = user_settings.calendar
+                review_due_before = _review_due_before(
+                    calendar,
+                    calendar.study_day(now),
+                )
             items = [
                 item
                 for item in uow.session_items.list_for_session(
@@ -1399,6 +1433,7 @@ class SessionService:
             items,
             cards,
             now=now,
+            review_due_before=review_due_before,
             queue_as_of=session.queue_as_of,
             active_card_ids=active_card_ids,
             suspended_card_ids=suspended_ids,

@@ -532,6 +532,35 @@ def test_deck_state_counts_are_owned_per_deck(
     assert (b.total, b.mature, b.young) == (1, 0, 0)
 
 
+def test_deck_counts_treat_review_due_later_today_as_due(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = content.list_decks(user)[0]
+    note = _basic(content, user, deck_id=deck.id)
+    card_id = note.cards[0].card.id
+    now = datetime.now(UTC)
+    tomorrow = datetime(
+        now.year,
+        now.month,
+        now.day,
+        tzinfo=UTC,
+    ) + timedelta(days=1)
+    due = now + (tomorrow - now) / 2
+
+    with context.session_factory() as session:
+        session.execute(
+            update(cards)
+            .where(cards.c.user_id == user, cards.c.card_id == card_id)
+            .values(state=State.REVIEW.value, due=due, stability=5.0)
+        )
+        session.commit()
+
+    counts = {entry.deck_id: entry for entry in content.deck_counts(user)}
+    assert counts[deck.id].due == 1
+
+
 def test_deck_rules_and_moves(content: ContentService, user: UserId) -> None:
     default_deck = content.list_decks(user)[0]
     preset_id = default_deck.preset_id

@@ -1,7 +1,7 @@
 # 0080 — Search settings, semantic ranking display, and scope
 
 - **Status:** Accepted; amended by ADR 0084 (Quick Search rows 1–20 with exact totals and
-  expansion; semantic default 40).
+  expansion; semantic default 40) and ADR 0089 (the Scope is the persisted pinned filter).
 - **Date:** 2026-11-05
 - **Related:** ADR 0036 (card browser), ADR 0064 (Quick Search), ADR 0072 (semantic
   mode), ADR 0076 (browser search read model), ADR 0077 (card projection),

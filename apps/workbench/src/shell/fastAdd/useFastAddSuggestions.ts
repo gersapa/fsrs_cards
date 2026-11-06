@@ -10,6 +10,10 @@ export const SUGGESTION_DEBOUNCE_MS = 650;
 export const SUGGESTION_MIN_DRAFT_CHARS = 8;
 export const SUGGESTION_MIN_INDEXED = 5;
 export const SUGGESTION_MIN_COVERAGE = 0.5;
+// Tags are aggregated over the considered neighbours; a small window can hide a
+// tag whose supporting notes rank just below it. The API ceiling is 100 and the
+// response still returns only the strongest 7 tags and 3 decks.
+export const SUGGESTION_NEIGHBOUR_LIMIT = 100;
 
 export interface FastAddSuggestionState {
   tags: RetrievalSuggestedTagOut[];
@@ -20,6 +24,8 @@ export interface FastAddSuggestionState {
   unavailable: boolean;
   /** The index is too thin for the suggestion to be meaningful. */
   suppressed: boolean;
+  /** A non-latching request failure; shown as a muted diagnostic. */
+  failed: boolean;
 }
 
 export const EMPTY_SUGGESTIONS: FastAddSuggestionState = {
@@ -29,6 +35,7 @@ export const EMPTY_SUGGESTIONS: FastAddSuggestionState = {
   pending: false,
   unavailable: false,
   suppressed: false,
+  failed: false,
 };
 
 export function draftTextLength(fields: Record<string, string>): number {
@@ -51,6 +58,17 @@ export function suggestionSignature(
 
 export function suggestionsAreUseful(indexed: number, coverage: number): boolean {
   return indexed >= SUGGESTION_MIN_INDEXED && coverage >= SUGGESTION_MIN_COVERAGE;
+}
+
+export function buildSuggestionRequest(
+  noteType: string,
+  fields: Record<string, string>,
+) {
+  return {
+    note_type: noteType,
+    fields,
+    limit: SUGGESTION_NEIGHBOUR_LIMIT,
+  };
 }
 
 interface Request {
@@ -108,11 +126,9 @@ export function useFastAddSuggestions({
       inFlightRef.current = true;
       setState((current) => ({ ...current, pending: true }));
       try {
-        const result = await client.suggestRetrieval({
-          note_type: request.noteType,
-          fields: request.fields,
-          limit: 12,
-        });
+        const result = await client.suggestRetrieval(
+          buildSuggestionRequest(request.noteType, request.fields),
+        );
         if (!mountedRef.current || latestRef.current?.signature !== request.signature) {
           return;
         }
@@ -124,6 +140,7 @@ export function useFastAddSuggestions({
           pending: false,
           unavailable: false,
           suppressed: !useful,
+          failed: false,
         });
       } catch (error) {
         if (!mountedRef.current) {
@@ -137,9 +154,14 @@ export function useFastAddSuggestions({
             deckId: null,
             pending: false,
             unavailable: true,
+            failed: false,
           }));
         } else {
-          setState((current) => ({ ...current, pending: false }));
+          setState((current) => ({
+            ...current,
+            pending: false,
+            failed: true,
+          }));
         }
       } finally {
         inFlightRef.current = false;
@@ -169,6 +191,7 @@ export function useFastAddSuggestions({
               tags: [],
               deckId: null,
               pending: false,
+              failed: false,
             },
       );
       return;

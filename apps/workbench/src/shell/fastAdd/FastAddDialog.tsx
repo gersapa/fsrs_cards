@@ -713,8 +713,9 @@ export function FastAddDialog({
                   placeholder="Tags, comma separated"
                   value={tagsText}
                   onChange={(event) => {
-                    setTagsText(event.target.value);
-                    setTagsTouched(true);
+                    const value = event.target.value;
+                    setTagsText(value);
+                    setTagsTouched(value.trim().length > 0);
                     if (error?.field === "tags") {
                       setError(null);
                     }
@@ -770,6 +771,19 @@ export function FastAddDialog({
                   ))}
                 </span>
               </div>
+            ) : null}
+
+            {visibleSuggestions.length === 0 &&
+            (suggestions.suppressed ||
+              suggestions.unavailable ||
+              suggestions.failed) ? (
+              <p className={styles.suggestionHint}>
+                {suggestions.unavailable
+                  ? "Local search is unavailable."
+                  : suggestions.suppressed
+                    ? "Tag suggestions need a more complete search index."
+                    : "Tag suggestions are unavailable right now."}
+              </p>
             ) : null}
 
             {error ? (

@@ -296,6 +296,48 @@ def test_suggest_returns_weighted_tags_and_deck_for_a_draft(
     assert "fields" not in body
 
 
+def test_suggest_considers_a_wide_neighbour_window(
+    client: TestClient,
+) -> None:
+    deck_id = _deck(client)
+    base = "windowtoken alpha beta gamma"
+    for _ in range(14):
+        _note(client, deck_id=deck_id, front=base, back="")
+    for _ in range(2):
+        _note(
+            client,
+            deck_id=deck_id,
+            front=f"{base} tagged",
+            back="",
+            tags=["windowtag"],
+        )
+    _index(client)
+
+    payload = {
+        "note_type": "basic",
+        "fields": {"front": base, "back": ""},
+    }
+    narrow = client.post(
+        "/v1/retrieval/suggest",
+        json={**payload, "limit": 12},
+    )
+    assert narrow.status_code == 200, narrow.text
+    assert narrow.json()["tags"] == []
+
+    wide = client.post(
+        "/v1/retrieval/suggest",
+        json={**payload, "limit": 100},
+    )
+    assert wide.status_code == 200, wide.text
+    assert [tag["name"] for tag in wide.json()["tags"]] == ["windowtag"]
+
+    rejected = client.post(
+        "/v1/retrieval/suggest",
+        json={**payload, "limit": 101},
+    )
+    assert rejected.status_code == 422
+
+
 def test_suggest_returns_nothing_for_a_short_draft(client: TestClient) -> None:
     _seed(client)
     _index(client)

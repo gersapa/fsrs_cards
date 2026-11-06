@@ -1215,7 +1215,7 @@ test("semantic mode ranks matches and applies the configured limit and scope", a
 
   await browse.getByTestId("browse-semantic-scope").click();
   await browse.getByRole("menuitem", { name: "Default", exact: true }).click();
-  await expect(browse).toContainText("Scope:");
+  await expect(browse).toContainText("Pinned:");
   await expect.poll(() => bodies.at(-1)?.filter).toBe("deck:Default");
 });
 
@@ -1316,4 +1316,123 @@ test("minimum similarity hides weak semantic matches", async ({
   await expect(rows.first()).toContainText(strongFront);
   await expect(rows.first()).toContainText("#1 · 90%");
   expect(lastBody.min_score).toBe(0.5);
+});
+
+test("a pinned filter survives clearing and scopes the next search", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const tag = `pinned-${stamp}`;
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const deckId = decks[0]!.deck_id;
+  const createNote = async (front: string, noteTag: string) => {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: deckId,
+        fields: { front, back: `Answer ${front}` },
+        tags: [noteTag],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+  };
+  const matchedFront = `Pinned alpha ${stamp}`;
+  const otherFront = `Pinned beta ${stamp}`;
+  await createNote(matchedFront, tag);
+  await createNote(otherFront, `other-${stamp}`);
+
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+
+  await search.fill(`tag:${tag}`);
+  await search.press("Enter");
+  await expect(browse.locator("tbody tr", { hasText: matchedFront })).toHaveCount(
+    1,
+  );
+  await browse.getByTestId("browse-pin-filter").click();
+  await expect(browse.getByTestId("browse-pin-filter")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(search).toHaveValue("");
+  await expect(browse.getByTestId("browse-pin-bar")).toContainText("Pinned:");
+  await expect(browse.getByTestId("browse-pin-bar")).toContainText(
+    `tag:${tag}`,
+  );
+  await expect(browse.locator("tbody tr", { hasText: matchedFront })).toHaveCount(
+    1,
+  );
+  await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
+    0,
+  );
+
+  // Text typed while pinned is ANDed with the pin.
+  await search.fill("Pinned alpha");
+  await search.press("Enter");
+  await expect(browse.locator("tbody tr", { hasText: matchedFront })).toHaveCount(
+    1,
+  );
+
+  // Clear removes only the text; the pinned rows stay.
+  await browse.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(browse.locator("tbody tr", { hasText: matchedFront })).toHaveCount(
+    1,
+  );
+
+  // The pin is remembered across a reload.
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded).toBeVisible();
+  await expect(reloaded.getByTestId("browse-pin-bar")).toContainText(
+    `tag:${tag}`,
+  );
+  await expect(
+    reloaded.locator("tbody tr", { hasText: matchedFront }),
+  ).toHaveCount(1);
+
+  // Unpin returns the filter to the box; a second Clear widens to all cards.
+  await reloaded.getByTestId("browse-pin-filter").click();
+  await expect(
+    reloaded.getByRole("searchbox", { name: "Search cards" }),
+  ).toHaveValue(`tag:${tag}`);
+  await expect(
+    reloaded.locator("tbody tr", { hasText: matchedFront }),
+  ).toHaveCount(1);
+  await reloaded.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(
+    reloaded.locator("tbody tr", { hasText: matchedFront }),
+  ).toHaveCount(1);
+  await expect(
+    reloaded.locator("tbody tr", { hasText: otherFront }),
+  ).toHaveCount(1);
+
+  // A sidebar click while pinned changes the pin, not the search box.
+  const reloadedSearch = reloaded.getByRole("searchbox", {
+    name: "Search cards",
+  });
+  await reloadedSearch.fill(`tag:${tag}`);
+  await reloadedSearch.press("Enter");
+  await reloaded.getByTestId("browse-pin-filter").click();
+  await expect(reloadedSearch).toHaveValue("");
+  await reloaded
+    .getByRole("button", { name: /^Default \(/ })
+    .first()
+    .click();
+  await expect(reloaded.getByTestId("browse-pin-bar")).toContainText(
+    "deck:Default",
+  );
+  await expect(reloadedSearch).toHaveValue("");
+  await expect(
+    reloaded.locator("tbody tr", { hasText: otherFront }),
+  ).toHaveCount(1);
 });

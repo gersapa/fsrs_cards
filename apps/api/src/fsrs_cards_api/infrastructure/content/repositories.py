@@ -1474,7 +1474,7 @@ class SqlCardDefinitionRepository:
         self,
         user_id: UserId,
         *,
-        now_utc: datetime,
+        due_before: datetime,
     ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
         new_state = State.NEW.value
         learning_states = (State.LEARNING.value, State.RELEARNING.value)
@@ -1487,14 +1487,23 @@ class SqlCardDefinitionRepository:
                     case((cards.c.state == new_state, 1), else_=0)
                 ).label("new_count"),
                 func.sum(
-                    case((cards.c.state.in_(learning_states), 1), else_=0)
+                    case(
+                        (
+                            and_(
+                                cards.c.state.in_(learning_states),
+                                cards.c.due < due_before,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
                 ).label("learn_count"),
                 func.sum(
                     case(
                         (
                             and_(
                                 cards.c.state == review_state,
-                                cards.c.due <= now_utc,
+                                cards.c.due < due_before,
                             ),
                             1,
                         ),

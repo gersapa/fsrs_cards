@@ -114,13 +114,36 @@ of results. The number of notes to return (1–100, default 40), the minimum sim
 per page, and the index batch size are in Settings → **Browser search**.
 
 While the icon is on, the left filter sidebar is off: its rows dim and do not change the
-query, and **Save search…** is disabled. Use **Scope** instead. Turn the icon off to filter,
-save a keyword search, or use the deck/tag/Today rows again. An **Open in Browser** action
-from the Decks sidebar also turns semantic mode off because it carries a keyword query.
+query, and **Save search…** is disabled. Use **Scope** or the pinned chip instead. Turn the
+icon off to filter, save a keyword search, or use the deck/tag/Today rows again. An **Open
+in Browser** action from the Decks sidebar also turns semantic mode off because it carries a
+keyword query.
 
 If the semantic index is incomplete, a bar below the toolbar shows
 `Semantic index: indexed/total` with **Index now**; it indexes the library in batches until
 every note is covered. An empty search box lists every card, as in keyword mode.
+
+## Pinned filter
+
+The pin icon keeps a filter independently of the search box. Click a deck or tag (or type a
+query), then press the pin. The filter moves into a **Pinned:** chip and the search box
+clears; the rows stay filtered.
+
+While a filter is pinned:
+
+- Typing searches inside the pin.
+- Clicking another sidebar filter changes the pinned scope; the search box stays free text.
+- **Clear** empties only the search text; the pinned rows stay.
+- The pin icon or the chip’s × unpins and returns the filter to the search box, so the rows
+  do not jump; a second **Clear** widens to all cards.
+- **Semantic search** uses the pinned group as its candidate set. Turn on the sparkle icon
+  and type a description, and only notes inside the pin are ranked. Clearing the description
+  shows the pinned rows.
+- **Scope** edits the same pin, including a custom keyword filter.
+
+The pin is remembered in this browser profile. An **Open in Browser** request from the Decks
+sidebar starts fresh and clears the pin so its deck, tag, or Today query is not silently
+combined with an old scope.
 
 ## Quick Search
 
@@ -147,6 +170,8 @@ row shows how many cards it selects; deck totals include their subdecks.
   profile only and can be removed with the × beside each entry.
 - **Today** has All due, Due today, Overdue, Added, Edited, and Studied. All due covers
   due today plus overdue; the due buckets leave out new, suspended, and buried cards.
+  A review card counts as due for its whole study day, even before its scheduled time, so
+  the bucket, the deck's Due count, and the Review screen agree.
 - **Flags** lists the six colors (red, orange, green, blue, yellow, white) plus No flag.
 - **Card State** lists New, Learning, Review, Suspended, and Buried.
 - **Decks**, **Note Types**, and **Tags** list the library's own values. Decks and tags

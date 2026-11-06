@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildSuggestionRequest,
   draftTextLength,
+  SUGGESTION_NEIGHBOUR_LIMIT,
   suggestionSignature,
   suggestionsAreUseful,
 } from "../src/shell/fastAdd/useFastAddSuggestions";
@@ -28,3 +30,16 @@ describe("Fast Add suggestion gating", () => {
     expect(suggestionsAreUseful(100, 1)).toBe(true);
   });
 });
+
+describe("Fast Add suggestion request", () => {
+  it("considers the full 100-neighbour window", () => {
+    const fields = { front: "Q", back: "A" };
+    expect(buildSuggestionRequest("basic", fields)).toEqual({
+      note_type: "basic",
+      fields,
+      limit: 100,
+    });
+    expect(SUGGESTION_NEIGHBOUR_LIMIT).toBe(100);
+  });
+});
+

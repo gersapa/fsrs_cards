@@ -124,6 +124,23 @@
   contract, so search no longer renormalizes stored vectors per query. The privacy review
   is recorded in `assistant.md` §12. No schema migration; the desktop build/smoke/bundle and
   both full E2E suites remain release-checklist items.
+- **Post-slice refinement (2026-11-06, pinned Browse filter — ADR 0089):** a pin icon keeps
+  a live grammar filter independent of the search box, persisted under
+  `fsrs-cards.browse.pinned-filter.v1` and shared by mounted panels. Pinning moves the
+  committed query into a chip and clears the box; sidebar/saved-search clicks edit the pin,
+  Clear clears only the text, and unpinning returns the pin to the box. Keyword rows use
+  `(pin) (text)`; semantic retrieval uses the pin as `filter` and the typed text as its
+  query, and the projection passes the pin as `query` alongside `note_ids`. The existing
+  Scope popover edits the same pin and gains a custom-filter field. External Browse search
+  intents clear the pin. No backend, API, or schema change.
+  Traceability: `panels/browse/{BrowsePanel.tsx,pinnedFilter.ts,browseUtils.ts,BrowsePanel.module.css,browseMenuModel.ts}`,
+  `panels/browse/BrowseMenuBar.tsx` →
+  `apps/workbench/tests/{pinnedFilter.test.ts,browse.test.ts,browseMenuModel.test.ts}`,
+  `e2e/browse.spec.ts`; docs ADR 0089, `docs/architecture/workbench.md`,
+  `docs/help/browse.md`, `docs/testing.md`.
+  Evidence (2026-11-05/06): workbench typecheck clean, Vitest 402/402,
+  `e2e/browse.spec.ts` 11/11 and `e2e/browse-menu.spec.ts` 8/8 on isolated ports 8023/5193;
+  documentation gate 5/5.
 - **Post-slice refinement (2026-11-05, Quick Search totals and expansion — ADR 0084):**
   Quick Search rows are 1–20 with a default of 10. The panel states the exact match total
   (`Showing 10 of 47 matches`); keyword mode uses the browser page total and semantic mode
@@ -188,7 +205,11 @@
   a braces button that wraps the selection in `{{cN::…}}` at the next ordinal (or inserts
   `{{cN::text}}` and selects it); a cloze note with no deletion is rejected locally. Library
   JSON export/import carries the flag for custom types and per-user overrides.
-  Traceability: ADR 0082 →
+  Semantic tag suggestions now consider up to 100 neighbours and return at most 7 tags;
+  a muted line explains a thin or unavailable index, clearing the Tags field restores
+  included chips, and the deck hint remains an advisory, mouse-only suggestion that never
+  applies itself (ADR 0088).
+  Traceability: ADRs 0082/0088 →
   `migrations/versions/{0029_quick_add_note_types,0031_quick_add_materialized_defaults,0032_optional_basic_copy_back}.py`,
   `infrastructure/content/{models,repositories,mappers}.py`,
   `modules/content/{models,note_types,schemas,service,api}.py`,
@@ -196,21 +217,24 @@
   `modules/import_export/library_json.py`,
   `apps/workbench/src/noteTypes/{quickAdd,OptionsForm}.ts(x)`,
   `apps/workbench/src/noteEditor/NoteTypeDialogs.tsx`,
-  `apps/workbench/src/shell/fastAdd/` →
+  `apps/workbench/src/shell/fastAdd/`,
+  `modules/retrieval/{schemas,suggestions,service}.py`,
   `tests/integration/content/{test_note_type_api,test_content_service}.py`,
   `tests/integration/{test_migration_0029,test_migration_0031,test_migration_0032}.py`,
   `tests/integration/transfer/test_transfer.py`,
-  `apps/workbench/tests/{quickAdd,fastAdd,fastAddPreferences}.test.ts`,
+  `apps/workbench/tests/{quickAdd,fastAdd,fastAddPreferences,fastAddSuggestions}.test.ts`,
+  `tests/unit/retrieval/test_suggestions.py`, `tests/integration/retrieval/test_retrieval_api.py`,
   `e2e/{fast-add,zz-note-types-panel,notes-editor}.spec.ts`; docs
   `docs/architecture/{workbench,domain-model,database}.md`, `docs/help/note-types.md`,
   `docs/testing.md`.
-  Evidence (2026-11-05): `pnpm ci:backend` passes 528 with 7 PostgreSQL tests skipped
+  Evidence (2026-11-06): `pnpm ci:backend` passes 535 with 7 PostgreSQL tests skipped
   (ruff and strict mypy clean), including migrations 0029/0031/0032 and the round-trip; `pnpm
-  ci:frontend` passes with client 26, workbench 395, both typechecks, and the Vite build.
+  ci:frontend` passes with client 26, workbench 402, both typechecks, and the Vite build.
   On a copy of the development library (whose Basic was materialized before this
   feature), the upgrade applied 0030/0031 and marked the user's Basic copy and Cloze while
   leaving the other built-ins unmarked. On isolated ports 8020/5190,
-  `e2e/fast-add.spec.ts` passes 12/12,
+  `e2e/fast-add.spec.ts` passes 13/13 (including the 100-neighbour request, the muted
+  thin-index diagnostic, and clearing the tags field),
   `e2e/zz-note-types-panel.spec.ts` 2/2, and the Manage Options case in
   `e2e/notes-editor.spec.ts` passes. The full local Playwright suite was not re-run in
   this pass; the working tree also carries concurrent session-history changes.
@@ -540,6 +564,15 @@
   `deck.summaryRequested`. No schema/layout-version or API change; ADR 0071 partially
   supersedes ADR 0038's re-open clause. Tests: `activity.test.ts`, `layout.test.ts`,
   `e2e/support/activity.ts`, and the migrated Playwright specs.
+- **Post-slice refinement (2026-11-05, one due definition):** the Review header, deck
+  table, Overview counters, and Today buckets now share the study-day availability rule
+  (ADR 0087). REVIEW cards are due for their whole study day (`due < next study-day
+  start`), and that bound drives normal/weighted/stream composition, reconciliation's
+  `not_due` check, `GET /v1/decks/counts`, and the Overview's Learning/Review/Due/Total.
+  LEARNING/RELEARNING stay minute-level. The Review header's due figure is learning +
+  review, so new cards are no longer counted as due. Backend session/stream/deck/overview
+  tests plus the review-stream Vitest case cover a review card due later today; no schema,
+  OpenAPI, generated-client, or `fsrs_core` change.
 - **Post-slice refinement (2026-11-04, labelled MC answer and explanation):** the phrase
   introducing the correct letters is now ordinary template text, not generated output. The
   built-in back is `{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}`;

@@ -70,6 +70,19 @@ export function mergeFilter(
   return `${current} ${negateTerm(term)}`;
 }
 
+/** AND two complete expressions without letting `or`/negation leak across them. */
+export function combineFilters(scope: string, text: string): string {
+  const pinned = scope.trim();
+  const typed = text.trim();
+  if (pinned === "") {
+    return typed;
+  }
+  if (typed === "") {
+    return pinned;
+  }
+  return `(${pinned}) (${typed})`;
+}
+
 /** Row accent color, in Anki's precedence: flag, suspended, marked. */
 export function rowAccent(row: {
   flag: number;

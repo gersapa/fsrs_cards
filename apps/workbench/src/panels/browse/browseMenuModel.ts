@@ -53,6 +53,7 @@ export type BrowseMenuActionId =
   | "filters-toggle"
   | "live-toggle"
   | "match-case-toggle"
+  | "filter-pin"
   | "semantic-toggle"
   | "semantic-index"
   | "search-save"
@@ -173,6 +174,7 @@ export interface BrowseMenuContext {
   hasQuery: boolean;
   liveSearch: boolean;
   matchCase: boolean;
+  pinnedFilter: string;
   semanticActive: boolean;
   semanticAvailable: boolean;
   semanticIndexed: number;
@@ -306,6 +308,10 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         item("live-toggle", "Live Search", { checked: context.liveSearch }),
         item("match-case-toggle", "Match Case", {
           checked: context.matchCase,
+        }),
+        item("filter-pin", context.pinnedFilter ? "Unpin Filter" : "Pin Filter", {
+          checked: context.pinnedFilter !== "",
+          disabled: context.pinnedFilter === "" && !context.hasQuery,
         }),
         item("semantic-toggle", "Semantic Search", {
           checked: context.semanticActive,

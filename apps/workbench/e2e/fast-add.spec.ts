@@ -259,6 +259,9 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
   await expect(dialog.getByText("Suggested tags (click to add)")).toBeVisible({
     timeout: 20_000,
   });
+  await tags.fill("");
+  await expect(dialog.getByText("Suggested tags (included)")).toBeVisible();
+  await tags.fill("mytag");
 
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
@@ -270,6 +273,31 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
     items: Array<{ tags: string[] }>;
   };
   expect(body.items[0]!.tags).toEqual(["mytag"]);
+});
+
+test("Fast Add explains when tag suggestions are suppressed", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/retrieval/suggest", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        tags: [],
+        decks: [],
+        indexed: 0,
+        total: 0,
+        coverage: 0,
+      }),
+    });
+  });
+
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await question.fill("A question long enough to request suggestions");
+  await expect(
+    dialog.getByText("Tag suggestions need a more complete search index."),
+  ).toBeVisible({ timeout: 20_000 });
 });
 
 test("Fast Add offers Basic and Cloze and remembers the chosen type", async ({

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
-from uuid import uuid4
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from fsrs_core.kernel.enums import State
+from sqlalchemy import update
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 
 
 def _create_basic(client: TestClient, front: str) -> dict:
@@ -73,8 +78,8 @@ def test_overview_reports_today_study_time_and_counts(
     assert report["past_week_time_ms"] == 6000
 
     counts = report["counts"]
-    assert counts["total"] == 2
     assert counts["new"] == 1
+    assert counts["total"] == counts["new"] + counts["due"]
     assert counts["due"] == counts["learn"] + counts["review"]
     assert counts["mature"] == 0
     assert counts["young"] == 0
@@ -93,6 +98,44 @@ def test_overview_reports_today_study_time_and_counts(
     assert heatmap["longest_streak"] == 1
     assert heatmap["current_streak"] == 1
     assert heatmap["days"] == [{"day": report["today"], "count": 1}]
+
+
+def test_overview_counts_review_cards_due_later_today(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    note = _create_basic(client, "Due later today")
+    card_id = UUID(note["cards"][0]["card_id"])
+    now = datetime.now(UTC)
+    tomorrow = datetime(
+        now.year,
+        now.month,
+        now.day,
+        tzinfo=UTC,
+    ) + timedelta(days=1)
+    due = now + (tomorrow - now) / 2
+
+    with context.session_factory() as session:
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == card_id)
+            .values(state=State.REVIEW.value, due=due, stability=5.0)
+        )
+        session.commit()
+
+    report = client.get("/v1/stats/overview").json()
+
+    counts = report["counts"]
+    assert (counts["new"], counts["learn"], counts["review"]) == (0, 0, 1)
+    assert (counts["due"], counts["total"]) == (1, 1)
+    assert counts["cards"] == 1
+
+    due_scope = client.get(
+        "/v1/stats/overview",
+        params={"query": "prop:due=0 -is:new -is:suspended -is:buried"},
+    ).json()["counts"]
+    assert (due_scope["learn"], due_scope["review"]) == (0, 1)
+    assert (due_scope["due"], due_scope["total"]) == (1, 1)
 
 
 def test_overview_handles_an_empty_library(client: TestClient) -> None:

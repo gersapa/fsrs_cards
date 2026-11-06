@@ -162,7 +162,9 @@ class GraphicsStatisticsService:
         query = query.strip()
         now = self._clock.now_utc()
         settings = self._content.get_settings(user_id)
-        today = settings.calendar.study_day(now).value
+        study_day = settings.calendar.study_day(now)
+        today = study_day.value
+        due_before = settings.calendar.day_start(study_day.add_days(1))
         decks = tuple(self._content.list_decks(user_id))
         deck_by_id = {deck.id: deck for deck in decks}
         if deck_id is None:
@@ -201,7 +203,7 @@ class GraphicsStatisticsService:
         cards_per_minute = (
             studied_cards / studied_seconds * 60 if studied_seconds > 0 else 0.0
         )
-        counts = _overview_counts(rows, now)
+        counts = _overview_counts(rows, due_before)
         done_in_days, done_on = _collection_done(
             counts,
             today,
@@ -285,13 +287,25 @@ def _query_title(query: str) -> str:
 
 def _overview_counts(
     rows: Sequence[BrowserRow],
-    now: datetime,
+    due_before: datetime,
 ) -> OverviewCountsOut:
+    """Count active cards by today's workload.
+
+    REVIEW cards are due for their whole study day, matching the Today
+    buckets, the deck list, and the review queue; LEARNING steps remain
+    minute-level. ``due_before`` is the exclusive start of the next study day.
+    """
     active = [row for row in rows if not row.suspended and not row.buried]
     new = sum(1 for row in active if row.state == 0)
-    learn = sum(1 for row in active if row.state in (1, 3))
+    learn = sum(
+        1
+        for row in active
+        if row.state in (1, 3) and row.due < due_before
+    )
     review = sum(
-        1 for row in active if row.state == 2 and row.due <= now
+        1
+        for row in active
+        if row.state == 2 and row.due < due_before
     )
     review_cards = [row for row in active if row.state == 2]
     mature = sum(

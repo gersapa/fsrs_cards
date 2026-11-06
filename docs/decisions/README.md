@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 86 accepted records, numbered 0001–0086; this page indexes every ADR.
+- **Status:** 89 accepted records, numbered 0001–0089; this page indexes every ADR.
 - **Date:** 2026-11-05
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -97,6 +97,9 @@ authority for its decision, status, and supersession history.
 | 0084 | [Quick Search totals and expansion; semantic default 40](0084-quick-search-totals-and-expansion.md) |
 | 0085 | [Ctrl/Cmd+N opens Fast Add (superseded by 0086)](0085-ctrl-n-fast-add.md) |
 | 0086 | [Fast Add uses Ctrl/Cmd+Alt+N](0086-fast-add-shortcut.md) |
+| 0087 | [Review cards are due for their whole study day](0087-review-due-for-whole-study-day.md) |
+| 0088 | [Suggestion neighbourhood, seven tags, and the advisory deck hint](0088-suggestion-neighbourhood-and-diagnostics.md) |
+| 0089 | [Pinned live Browse filter and unified semantic scope](0089-pinned-browse-filter.md) |
 
 ## Adding a decision
 

@@ -15,7 +15,7 @@ portable SQLite library file (PostgreSQL when hosted).
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, post-slice refinements, and the browser search read model are
-complete; schema 30; ADRs 0001–0086; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md)
+complete; schema 30; ADRs 0001–0088; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md)
 is the handoff.
 
 ## Read before you work

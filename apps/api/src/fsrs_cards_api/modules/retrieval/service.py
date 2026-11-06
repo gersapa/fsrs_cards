@@ -30,6 +30,7 @@ from .models import (
 from .ports import RetrievalStore, TextEmbedder
 from .schemas import RETRIEVAL_MAX_LIMIT
 from .suggestions import (
+    MAX_SUGGEST_NEIGHBOURS,
     MIN_DRAFT_CHARS,
     Neighbor,
     aggregate_suggestions,
@@ -333,7 +334,7 @@ class RetrievalService:
             )
         ranked = _rank(query_vector, vectors, set(hashes))
         neighbors: list[Neighbor] = []
-        for score, candidate in ranked[: max(1, min(limit, 30))]:
+        for score, candidate in ranked[: max(1, min(limit, MAX_SUGGEST_NEIGHBOURS))]:
             try:
                 doc = self._content.get_index_document(user_id, candidate)
             except ContentError:

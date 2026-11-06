@@ -14,6 +14,9 @@ from fsrs_cards_api.modules.sessions.models import SessionItem
 from fsrs_cards_api.modules.sessions.reconcile import resolve_pending_items
 
 NOW = datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
+REVIEW_DUE_BEFORE = datetime(2026, 11, 4, tzinfo=UTC) - timedelta(
+    microseconds=1
+)
 QUEUE_AS_OF = NOW - timedelta(hours=1)
 USER = UserId(UUID(int=1))
 PRESET = PresetId(UUID(int=2))
@@ -84,6 +87,7 @@ def _resolve(
         items,
         cards_by_id,
         now=NOW,
+        review_due_before=REVIEW_DUE_BEFORE,
         queue_as_of=QUEUE_AS_OF,
         active_card_ids=active_ids,
         suspended_card_ids=suspended,
@@ -93,14 +97,29 @@ def _resolve(
 
 def test_due_driven_member_stays_while_due_and_drops_when_no_longer_due() -> None:
     due_now = _card(1, due=NOW - timedelta(minutes=1))
-    not_due = _card(2, due=NOW + timedelta(hours=1))
-    items = [_item(due_now), _item(not_due)]
+    due_later_today = _card(2, due=NOW + timedelta(hours=1))
+    not_due = _card(3, due=NOW + timedelta(days=1))
+    items = [_item(due_now), _item(due_later_today), _item(not_due)]
 
-    resolutions = _resolve(items, [due_now, not_due])
+    resolutions = _resolve(items, [due_now, due_later_today, not_due])
 
     assert [(item.item_id, item.reason) for item in resolutions] == [
-        (items[1].id, "not_due")
+        (items[2].id, "not_due")
     ]
+
+
+def test_learning_member_drops_when_its_step_is_not_yet_due() -> None:
+    # REVIEW availability covers the study day; LEARNING stays minute-level.
+    card = _card(
+        1,
+        state=State.LEARNING,
+        due=NOW + timedelta(minutes=10),
+        last_review=NOW - timedelta(minutes=5),
+    )
+
+    resolutions = _resolve([_item(card)], [card])
+
+    assert [resolution.reason for resolution in resolutions] == ["not_due"]
 
 
 def test_a_card_due_exactly_now_is_still_due() -> None:

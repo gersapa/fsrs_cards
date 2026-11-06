@@ -84,7 +84,10 @@ export function streamDisplayKey(item: ReviewStreamItemOut): string {
 }
 
 export function describeStreamCounts(counts: ReviewStreamOut["counts"]): string {
-  return `${counts.total} due · ${counts.learning} learning · ${counts.review} review · ${counts.new} new`;
+  // "due" is what a study session can claim (learning + review). New cards are
+  // listed separately by intent; ``total`` also counts them, so it is not due.
+  const due = counts.learning + counts.review;
+  return `${due} due · ${counts.learning} learning · ${counts.review} review · ${counts.new} new`;
 }
 
 /**

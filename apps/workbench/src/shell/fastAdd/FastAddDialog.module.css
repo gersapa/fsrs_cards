@@ -203,7 +203,9 @@
   gap: 6px;
 }
 
-.suggestLabel {
+.suggestLabel,
+.suggestionHint {
+  margin: 0;
   font-size: 11px;
   color: var(--text-muted);
 }

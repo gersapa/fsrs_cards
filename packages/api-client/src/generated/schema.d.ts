@@ -5154,7 +5154,7 @@ export interface components {
             };
             /**
              * Limit
-             * @default 12
+             * @default 100
              */
             limit: number;
             /** Note Type */

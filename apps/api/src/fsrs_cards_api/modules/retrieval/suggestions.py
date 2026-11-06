@@ -24,7 +24,10 @@ SMALL_NEIGHBOURHOOD = 3
 # A deck suggestion must be dominant, never a minority guess.
 MIN_DECK_SUPPORT = 2
 MIN_DECK_SHARE = 0.5
-MAX_TAGS = 5
+# The suggestion request considers a wide neighbourhood so tag support is not lost
+# just below a smaller window; the response still returns only the strongest tags.
+MAX_SUGGEST_NEIGHBOURS = 100
+MAX_TAGS = 7
 MAX_DECKS = 3
 
 

@@ -1454,9 +1454,11 @@ class ContentService:
     def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
         now = self._clock.now_utc()
         with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            calendar = settings.calendar if settings is not None else None
             rows = uow.card_definitions.deck_state_counts(
                 user_id,
-                now_utc=now,
+                due_before=_study_day_start(calendar, now, 1),
             )
         return tuple(
             DeckCounts(

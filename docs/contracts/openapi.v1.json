@@ -8463,8 +8463,8 @@
             "type": "object"
           },
           "limit": {
-            "default": 12,
-            "maximum": 30.0,
+            "default": 100,
+            "maximum": 100.0,
             "minimum": 1.0,
             "title": "Limit",
             "type": "integer"

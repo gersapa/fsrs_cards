@@ -92,9 +92,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   **exclude from search** (ADR 0083); a field-metadata change alters the derived index hash
   and marks the affected vectors stale. The request asks for the **Semantic results**
   setting (1–100 notes, default 40), may carry the **Minimum similarity** threshold, and
-  passes the **Scope** popover's grammar filter. The note hits are projected onto the card
-  table through the `note_ids` filter on `GET /v1/browser/cards`, so columns, paging,
-  selection, drag/drop, and the editor stay unchanged. Semantic mode defaults to
+  passes the **pinned filter / Scope** grammar scope (ADR 0089). The note hits are projected
+  onto the card table through the `note_ids` filter on `GET /v1/browser/cards`, so columns,
+  paging, selection, drag/drop, and the editor stay unchanged. Semantic mode defaults to
   `sort=relevance` (valid only with ordered note ids) and renders a **Match** column with
   each note's rank and similarity percentage; the ranking is cached per committed query,
   settings, scope, and library refresh. While semantic mode is on the filter sidebar is
@@ -104,6 +104,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Search preferences (semantic result count, minimum similarity, cards per page, index
   batch size) persist under `fsrs-cards.search.v1` and are edited in Settings → **Browser
   search**.
+  A **pinned filter** (pin icon; persisted under `fsrs-cards.browse.pinned-filter.v1`) is a
+  live grammar scope independent of the search box. Pinning moves the committed query into a
+  chip and clears the box; while pinned, sidebar and saved-search clicks edit the pin, Clear
+  clears only the text, and unpinning returns the pin to the box. Keyword rows are
+  `(pin) (text)`; semantic retrieval uses the pin as `filter` and the typed text as the
+  query, and the projection also passes the pin as `query` alongside `note_ids`. The Scope
+  popover edits the same pin, including a custom-filter field, and the chip is shown in both
+  modes. An external Browse search intent clears the pin before applying its query.
+  Saved searches store the effective `(pin) (text)` query; applying one while pinned
+  replaces the pin.
   Keyword search reads the derived `browser_cards` projection (schema 28, ADRs 0076 and
   0077) and compiles the parsed grammar to portable SQL; only the returned page is
   materialised. The Python evaluator remains the semantic oracle and fallback, selectable
@@ -369,7 +379,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - **Review stream (Slice 13, ADR 0045):** with no active session the Review panel renders
   `GET /v1/review/queue` instead of requiring a Start action. The queue is recomputed on
   every load and after each rating, so stopping needs no End. The header shows the stream
-  counts and a scope chip (`All decks` or the deck chosen by Study Now, with **Show all**);
+  counts (`<due> due · <n> learning · <n> review · <n> new`, where due is learning +
+  review, so new cards are never counted as due) and a scope chip (`All decks` or the
+  deck chosen by Study Now, with **Show all**);
   paused sets appear as **Resume** actions. An empty queue reads “Nothing is due today”
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
@@ -455,8 +467,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   the summary border; the summary card below spans the column while its content keeps the
   Deck Summary's 420px layout (`All Decks` New/Learning/Review, Mature/Young,
   Learned/Unseen, Total with percentages, Done in/on); the study widget and heatmap widget
-  share the column width. The study widget shows today's studied cards/time, seconds per
-  card, cards per minute,
+  share the column width. Learning, Review, and Due count cards due before the next
+  study-day start (ADR 0087), so a scoped Today bucket shows the same Review figure in its
+  workload rows as its Total. The study widget shows today's studied cards/time, seconds
+  per card, cards per minute,
   estimated minutes remaining, the New/Learn/Reviews/Due/Total counters, and
   total/past-week study time. The heatmap widget renders the last 365 study days as a
   Sunday-first week grid (levels scaled to the year's maximum) with daily average, days
@@ -633,7 +647,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   rows show the leaf name with the full `::` path as their tooltip, share the table's
   rolled-up counts and selection/Overview behavior, and unpin from their pin icon. The Decks section
   is the Anki-style table (Decks | New | Learn | Due) over `listDecks` plus per-deck own
-  counts from `GET /v1/decks/counts`; the table header now carries only the column labels
+  counts from `GET /v1/decks/counts`; Learn and Due count cards due before the next
+  study-day start, so Due matches the Today bucket and the Overview (ADR 0087), and the
+  table header now carries only the column labels
   (no duplicate clickable Decks title), and the sidebar's **All decks** action clears any
   selected row and scopes the Overview to the whole collection. Counts roll up through
   every descendant and are colored (New accent, Learn warning, Due success). Parent rows
@@ -682,8 +698,10 @@ land. Event payloads carry IDs; panels fetch through their services.
   Overdue; the three due buckets count active cards (non-new, non-suspended, non-buried)
   by whole study day, so a card scheduled later today is already Due today. Added, Edited,
   and Studied cover today and the previous study day. The All due row carries the
-  "Due today + overdue" tooltip. Row counts (browser counts) can differ from the summary's
-  card total (for example, Studied counts review logs). Tag and Today rows also
+  "Due today + overdue" tooltip. The due buckets, the deck table's Due column, the
+  Overview's Learning/Review/Due/Total counters, and the Review header's due figure use
+  the same whole-study-day availability rule (ADR 0087); only non-due counts differ (for
+  example, Studied counts review logs). Tag and Today rows also
   have a right-click **Open in Browser** action, which opens the full Browser on the same
   `tag:<path>` or bucket query instead of the filtered Overview summary.
 - Quick Search panel: the Decks sidebar's **Search** action focuses or opens one
@@ -930,13 +948,18 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   localStorage, and cleared after a successful save. The dialog is keyed by user id so a
   shared browser profile cannot show another account's draft.
 - **Suggestions.** A 650 ms idle debounce calls `POST /v1/retrieval/suggest` (ADR 0075)
-  with the current fields, one in-flight at a time, latest-draft coalescing, and stale
-  responses ignored. Suggestions are hidden while the model is unavailable, below five
-  indexed notes, or below 50% coverage. While the Tags input is untouched, suggested tags
-  appear as included chips and are added on save (remove with `×` or Backspace); once the
-  user types a tag they become optional “click to add” chips. A suggested deck is shown
-  as a muted line with a mouse-only **Use** action and is never applied automatically.
-  Nothing about a pending request delays Save.
+  with the current fields and considers up to **100 neighbours** (the API ceiling), one
+  in-flight at a time, latest-draft coalescing, and stale responses ignored. The response
+  contains at most **7 tags** and 3 decks. Suggestions are hidden while the model is
+  unavailable, below five indexed notes, or below 50% coverage; in those cases a muted
+  line explains that the search index is incomplete or unavailable instead of silently
+  showing nothing. While the Tags input is untouched, suggested tags appear as included
+  chips and are added on save (remove with `×` or Backspace); once the user types a tag
+  they become optional “click to add” chips, and clearing the field restores the included
+  behavior. A suggested deck is an advisory, mouse-only hint (“Similar notes use … ·
+  Use”) and is never applied automatically; the deck determines the note’s preset and
+  scheduling context, so accepting it is always an explicit click. Nothing about a
+  pending request delays Save.
 - **Future work.** Proposed, unscheduled follow-ups are tracked in the
   [slice roadmap](../tasks/slice-roadmap.md#deferred-to-later-slices): an OS-level hotkey,
   extra entry points with context decks, post-save undo, a full note-type picker beyond

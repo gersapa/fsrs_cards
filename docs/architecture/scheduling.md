@@ -125,6 +125,10 @@ Ordinary review is sessionless:
   `_due_candidates`) and orders them with `order_candidates` under the default
   `SessionSettings`, seeded by `stream_seed(user_id, study_day)` so reloads are stable
   within a study day. It loads rendered content once and writes nothing.
+- REVIEW cards are due for their whole study day (`due < next study-day start`, ADR 0087),
+  matching the Today buckets and the deck list; LEARNING and RELEARNING stay instant-based
+  because their steps are minute-level. The header's "due" figure is learning + review,
+  while new cards are listed separately.
 - `POST /v1/reviews` accepts `session_id: null`. The card must be active content and not
   suspended; the review goes through `ReviewService` with normal daily-slot claims, writes
   no `review_session_items` row, and returns `session: null`. Statistics report the log as
@@ -160,9 +164,11 @@ Ordinary review is sessionless:
   history does not mutate a paused set). Missing/soft-deleted, suspended, or buried cards
   resolve the item. An `ahead` or `filtered` item resolves when
   `last_review > queue_as_of` (reviewed outside the set).
-  Any other item resolves when the card is no longer due now; a card that is due again —
-  including a same-day learning repetition — stays pending. Resolved items are stored as
-  skipped, progress is reported as **remaining**, and a set with no pending item completes.
+  Any other item resolves when the card is no longer due: REVIEW members stay due through
+  their study day (ADR 0087), while a LEARNING/RELEARNING member resolves when its
+  minute-level step is not yet due. A card that is due again — including a same-day
+  learning repetition — stays pending. Resolved items are stored as skipped, progress is
+  reported as **remaining**, and a set with no pending item completes.
 - `SETTINGS_SCHEMA_VERSION` is 2; the session settings JSON carries the resolved
   composition (`filtered`, `weighted`, `target_count`, `weights`, ahead, profile) alongside
   the ordering settings. Older schema-1 rows remain readable.

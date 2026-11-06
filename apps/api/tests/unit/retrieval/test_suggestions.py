@@ -87,3 +87,11 @@ def test_deck_share_must_reach_half_the_weight() -> None:
     assert result.decks[0].deck_id == DECK_A
     assert result.decks[0].score >= 0.5
     assert result.decks[0].support == 2
+
+def test_at_most_seven_tags_are_returned() -> None:
+    tags = tuple(f"tag{index}" for index in range(10))
+    result = aggregate_suggestions(
+        [_neighbor(0.90, tags), _neighbor(0.88, tags)]
+    )
+    assert len(result.tags) == 7
+

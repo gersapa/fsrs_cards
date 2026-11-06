@@ -120,7 +120,7 @@ describe("review stream view models", () => {
   it("describes the stream counts", () => {
     expect(
       describeStreamCounts({ learning: 2, review: 8, new: 1, total: 11 }),
-    ).toBe("11 due · 2 learning · 8 review · 1 new");
+    ).toBe("10 due · 2 learning · 8 review · 1 new");
   });
 
   it("describes session progress by what remains", () => {

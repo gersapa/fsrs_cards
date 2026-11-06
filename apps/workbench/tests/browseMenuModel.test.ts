@@ -43,6 +43,7 @@ function context(patch: Partial<BrowseMenuContext> = {}): BrowseMenuContext {
     hasQuery: true,
     liveSearch: false,
     matchCase: false,
+    pinnedFilter: "",
     semanticActive: false,
     semanticAvailable: true,
     semanticIndexed: 10,
@@ -231,6 +232,7 @@ describe("browse menu model", () => {
     const state = context({
       liveSearch: true,
       matchCase: true,
+      pinnedFilter: "deck:Cardiology",
       semanticActive: true,
       filtersVisible: false,
       editorOpen: false,
@@ -241,12 +243,18 @@ describe("browse menu model", () => {
     expect(findItem(view, "match-case-toggle")).toMatchObject({
       checked: true,
     });
+    expect(findItem(view, "filter-pin")).toMatchObject({ checked: true });
     expect(findItem(view, "semantic-toggle")).toMatchObject({ checked: true });
     expect(findItem(view, "filters-toggle")).toMatchObject({ checked: false });
     expect(findItem(view, "editor-toggle")).toMatchObject({ checked: false });
     expect(
       findItem(buildSubmenuEntries("layout", state), "editor-right"),
     ).toMatchObject({ checked: true });
+  });
+
+  it("disables pin when there is nothing to pin", () => {
+    const view = entriesOf("view", context({ hasQuery: false }));
+    expect(findItem(view, "filter-pin")).toMatchObject({ disabled: true });
   });
 
   it("disables semantic search when retrieval is unavailable", () => {
