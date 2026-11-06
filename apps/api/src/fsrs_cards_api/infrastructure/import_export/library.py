@@ -90,7 +90,7 @@ from fsrs_cards_api.modules.import_export.errors import (
 )
 
 FORMAT_VERSION = 1
-LIBRARY_SCHEMA_VERSION = 8
+LIBRARY_SCHEMA_VERSION = 9
 
 
 def _instant(value: datetime | None) -> str | None:
@@ -344,6 +344,7 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
         "latex_svg": note_type.latex_svg,
         "sort_field_ordinal": note_type.sort_field_ordinal,
         "allows_multiple_correct": note_type.allows_multiple_correct,
+        "quick_add": note_type.quick_add,
         "fields": [
             {
                 "name": field.name,
@@ -395,6 +396,7 @@ def _insert_imported_note_type(
             allows_multiple_correct=bool(
                 data.get("allows_multiple_correct", False)
             ),
+            quick_add=bool(data.get("quick_add", False)),
             created_at=now,
             updated_at=now,
         )
@@ -662,6 +664,7 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
                 "created_at": _instant(session.created_at),
                 "updated_at": _instant(session.updated_at),
                 "ended_at": _instant(session.ended_at),
+                "deleted_at": _instant(session.deleted_at),
             }
             for session in session_values
         ],
@@ -888,6 +891,7 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
             "latex_footer": pref.get("latex_footer"),
             "latex_svg": pref.get("latex_svg"),
             "allows_multiple_correct": pref.get("allows_multiple_correct"),
+            "quick_add": pref.get("quick_add"),
             "hidden": bool(pref.get("hidden", False)),
             "updated_at": prefs_now,
         }
@@ -1139,6 +1143,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                 )
 
         for data in payload.get("sessions", []):
+            deleted_at = _parse_instant(data.get("deleted_at"))
+            status = data["status"]
+            if deleted_at is not None and status == "active":
+                # A deleted session must never hold the one-active slot. Older
+                # or hand-edited payloads may carry this combination.
+                status = "paused"
             session.execute(
                 insert(review_sessions).values(
                     session_id=_uuid(data["session_id"]),
@@ -1153,11 +1163,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     target_count=data.get("target_count"),
                     coverage_json=dict(data["coverage_json"]),
                     queue_as_of=_parse_instant(data["queue_as_of"]),
-                    status=data["status"],
+                    status=status,
                     ended_reason=data.get("ended_reason"),
                     created_at=_parse_instant(data["created_at"]),
                     updated_at=_parse_instant(data["updated_at"]),
                     ended_at=_parse_instant(data.get("ended_at")),
+                    deleted_at=deleted_at,
                 )
             )
             counts["sessions"] = counts.get("sessions", 0) + 1

@@ -26,6 +26,7 @@ from .errors import (
     SessionItemNotFound,
     SessionItemNotPlanned,
     SessionNotActive,
+    SessionNotDeleted,
     SessionNotFound,
 )
 from .horizon import ahead_eligible, local_day_end, order_ahead
@@ -1420,10 +1421,23 @@ class SessionService:
                 self._complete_session(uow, session, now)
             uow.commit()
 
-    def get_session_state(self, user_id: UserId, session_id: UUID) -> SessionState:
-        self._reconcile(user_id, session_id)
+    def get_session_state(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> SessionState:
+        # Deleted sessions are frozen: the recycle bin reads their counts, but
+        # browsing the bin must not reconcile or otherwise mutate them.
+        if not include_deleted:
+            self._reconcile(user_id, session_id)
         with self._uow() as uow:
-            session = uow.sessions.get(user_id, session_id)
+            session = uow.sessions.get(
+                user_id,
+                session_id,
+                include_deleted=include_deleted,
+            )
             if session is None:
                 raise SessionNotFound(session_id)
             items = tuple(uow.session_items.list_for_session(user_id, session_id))
@@ -1683,9 +1697,86 @@ class SessionService:
         user_id: UserId,
         *,
         limit: int = 20,
+        deleted: bool = False,
     ) -> Sequence[ReviewSession]:
         with self._uow() as uow:
-            return tuple(uow.sessions.list_for_user(user_id, limit=limit))
+            return tuple(
+                uow.sessions.list_for_user(
+                    user_id,
+                    limit=limit,
+                    deleted=deleted,
+                )
+            )
+
+    def delete_session(self, user_id: UserId, session_id: UUID) -> None:
+        """Move a session to the recycle bin.
+
+        An active set is paused first so the one-active-session index is
+        released; every other status is preserved. Items and logs stay put,
+        which keeps ahead/filtered allowance tags and statistics intact.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(
+                user_id,
+                session_id,
+                include_deleted=True,
+            )
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.deleted_at is not None:
+                return
+            if session.status == "active":
+                session = replace(
+                    session,
+                    status="paused",
+                    ended_reason=None,
+                    updated_at=now,
+                )
+            uow.sessions.save(
+                user_id,
+                replace(session, deleted_at=now, updated_at=now),
+            )
+            uow.commit()
+
+    def restore_session(self, user_id: UserId, session_id: UUID) -> None:
+        """Return a recycle-bin session to history without changing status."""
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            session = uow.sessions.get(
+                user_id,
+                session_id,
+                include_deleted=True,
+                for_update=True,
+            )
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.deleted_at is None:
+                raise SessionNotDeleted(session_id)
+            uow.sessions.save(
+                user_id,
+                replace(session, deleted_at=None, updated_at=now),
+            )
+            uow.commit()
+
+    def purge_session(self, user_id: UserId, session_id: UUID) -> None:
+        """Permanently remove a recycle-bin session and its item rows.
+
+        Review logs are append-only and are deliberately left untouched.
+        """
+        with self._uow() as uow:
+            session = uow.sessions.get(
+                user_id,
+                session_id,
+                include_deleted=True,
+                for_update=True,
+            )
+            if session is None:
+                raise SessionNotFound(session_id)
+            if session.deleted_at is None:
+                raise SessionNotDeleted(session_id)
+            uow.sessions.purge(user_id, session_id)
+            uow.commit()
 
     def end_session(
         self,

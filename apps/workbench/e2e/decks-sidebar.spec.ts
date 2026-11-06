@@ -336,9 +336,19 @@ test("Today rows open a filtered summary and review", async ({
   await sidebar.getByTestId("deck-section-today").click();
   const today = sidebar.getByRole("region", { name: "Today" });
   const added = today.locator('[data-today-query="added:1"]');
-  await added.click();
+  const allDue = today.locator('[data-today-query^="prop:due<=0"]');
+  await expect(today.getByRole("button").first()).toContainText("All due");
+  await expect(allDue).toHaveAttribute("title", "Due today + overdue");
 
   const overview = page.getByTestId("overview-panel");
+  await allDue.click();
+  await expect(
+    overview.getByTestId("overview-summary").getByRole("heading", {
+      name: "Today: All due",
+    }),
+  ).toBeVisible();
+
+  await added.click();
   await expect(
     overview.getByTestId("overview-summary").getByRole("heading", {
       name: "Today: Added",

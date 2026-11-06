@@ -2,7 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-04
-- **Amended by:** ADR 0069 (preview placement and default width).
+- **Amended by:** ADR 0069 (preview placement and default width), ADR 0080 (rows 1–10
+  and the full-list Browser handoff), ADR 0084 (rows 1–20, default 10, exact totals, and
+  optional expansion).
 - **Related:** ADR 0036, ADR 0045, ADR 0061, ADR 0063,
   `docs/architecture/workbench.md`, `docs/architecture/scheduling.md`.
 

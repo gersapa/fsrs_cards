@@ -146,6 +146,9 @@ class SqlNoteTypeRepository:
                     pref.c.allows_multiple_correct,
                     note_types.c.allows_multiple_correct,
                 ).label("allows_multiple_correct"),
+                func.coalesce(
+                    pref.c.quick_add, note_types.c.quick_add
+                ).label("quick_add"),
                 note_types.c.sort_field_ordinal,
             )
             .outerjoin(
@@ -266,6 +269,7 @@ class SqlNoteTypeRepository:
                 latex_svg=note_type.latex_svg,
                 sort_field_ordinal=note_type.sort_field_ordinal,
                 allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
                 created_at=now,
                 updated_at=now,
             )
@@ -317,6 +321,7 @@ class SqlNoteTypeRepository:
                 latex_footer=note_type.latex_footer,
                 latex_svg=note_type.latex_svg,
                 allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
             )
             return
         self._session.execute(
@@ -329,6 +334,7 @@ class SqlNoteTypeRepository:
                 latex_svg=note_type.latex_svg,
                 sort_field_ordinal=note_type.sort_field_ordinal,
                 allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
                 updated_at=now,
             )
         )
@@ -1012,6 +1018,22 @@ class SqlNoteRepository:
             )
         ).all()
         return {row[0]: str(row[1]) for row in rows}
+
+    def list_retrieval_sources(
+        self,
+        user_id: UserId,
+    ) -> dict[UUID, tuple[UUID, str]]:
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.note_type_id,
+                notes.c.content_hash,
+            ).where(
+                notes.c.user_id == user_id,
+                notes.c.deleted_at.is_(None),
+            )
+        ).all()
+        return {row[0]: (row[1], str(row[2])) for row in rows}
 
     def find_by_content_hash(
         self,
@@ -2517,6 +2539,7 @@ class SqlBrowserRepository:
         limit: int,
         offset: int,
         note_ids: frozenset[UUID] | None = None,
+        relevance_order: Sequence[UUID] | None = None,
     ) -> BrowserSearchPage | None:
         predicate = compile_search(expression, context)
         if predicate is None:
@@ -2531,7 +2554,15 @@ class SqlBrowserRepository:
             )
             .select_from(from_clause)
             .where(*conditions)
-            .order_by(*compile_order(sort, direction, context, dialect))
+            .order_by(
+                *compile_order(
+                    sort,
+                    direction,
+                    context,
+                    dialect,
+                    relevance_order,
+                )
+            )
             .limit(limit)
             .offset(offset)
         ).all()
@@ -2590,9 +2621,9 @@ class SqlBrowserRepository:
         self,
         user_id: UserId,
         *,
-        now: datetime,
         today: date,
         today_start: datetime,
+        tomorrow_start: datetime,
         yesterday_start: datetime,
     ) -> BrowserAggregateCounts:
         today_iso = today.isoformat()
@@ -2617,12 +2648,18 @@ class SqlBrowserRepository:
             base.c.until_day.is_not(None),
             base.c.until_day > today_iso,
         )
-        due_now = and_(
+        active = and_(
             base.c.state != State.NEW.value,
-            base.c.due <= now,
             ~suspended,
             ~buried,
         )
+        all_due = and_(active, base.c.due < tomorrow_start)
+        due_today = and_(
+            active,
+            base.c.due >= today_start,
+            base.c.due < tomorrow_start,
+        )
+        overdue = and_(active, base.c.due < today_start)
         studied = and_(
             base.c.last_review.is_not(None),
             base.c.last_review >= yesterday_start,
@@ -2648,11 +2685,12 @@ class SqlBrowserRepository:
                 func.sum(case((base.c.state == State.REVIEW.value, 1), else_=0)),
                 func.sum(case((suspended, 1), else_=0)),
                 func.sum(case((buried, 1), else_=0)),
-                func.sum(case((due_now, 1), else_=0)),
+                func.sum(case((all_due, 1), else_=0)),
+                func.sum(case((due_today, 1), else_=0)),
                 func.sum(case((base.c.created_at >= yesterday_start, 1), else_=0)),
                 func.sum(case((base.c.updated_at >= yesterday_start, 1), else_=0)),
                 func.sum(case((studied, 1), else_=0)),
-                func.sum(case((base.c.due < today_start, 1), else_=0)),
+                func.sum(case((overdue, 1), else_=0)),
             )
             .select_from(base)
             .group_by(base.c.flag, base.c.deck_id, base.c.note_type_id)
@@ -2668,7 +2706,8 @@ class SqlBrowserRepository:
             "buried": 0,
         }
         today_counts = {
-            "due": 0,
+            "all_due": 0,
+            "due_today": 0,
             "added": 0,
             "edited": 0,
             "studied": 0,
@@ -2686,11 +2725,12 @@ class SqlBrowserRepository:
             states["review"] += int(row[6])
             states["suspended"] += int(row[7])
             states["buried"] += int(row[8])
-            today_counts["due"] += int(row[9])
-            today_counts["added"] += int(row[10])
-            today_counts["edited"] += int(row[11])
-            today_counts["studied"] += int(row[12])
-            today_counts["overdue"] += int(row[13])
+            today_counts["all_due"] += int(row[9])
+            today_counts["due_today"] += int(row[10])
+            today_counts["added"] += int(row[11])
+            today_counts["edited"] += int(row[12])
+            today_counts["studied"] += int(row[13])
+            today_counts["overdue"] += int(row[14])
         return BrowserAggregateCounts(
             flags=flags,
             states=states,

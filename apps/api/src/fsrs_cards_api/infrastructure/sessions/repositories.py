@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -39,13 +39,26 @@ class SqlSessionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def get(self, user_id: UserId, session_id: UUID) -> ReviewSession | None:
-        row = self._session.execute(
-            select(review_sessions).where(
-                review_sessions.c.user_id == user_id,
-                review_sessions.c.session_id == session_id,
-            )
-        ).mappings().first()
+    def get(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        *,
+        include_deleted: bool = False,
+        for_update: bool = False,
+    ) -> ReviewSession | None:
+        conditions = [
+            review_sessions.c.user_id == user_id,
+            review_sessions.c.session_id == session_id,
+        ]
+        if not include_deleted:
+            conditions.append(review_sessions.c.deleted_at.is_(None))
+        statement = select(review_sessions).where(*conditions)
+        if for_update:
+            # PostgreSQL serializes restore/purge; SQLite already serializes
+            # writes and ignores FOR UPDATE.
+            statement = statement.with_for_update()
+        row = self._session.execute(statement).mappings().first()
         return session_from_row(row) if row is not None else None
 
     def get_active(self, user_id: UserId) -> ReviewSession | None:
@@ -53,6 +66,7 @@ class SqlSessionRepository:
             select(review_sessions).where(
                 review_sessions.c.user_id == user_id,
                 review_sessions.c.status == "active",
+                review_sessions.c.deleted_at.is_(None),
             )
         ).mappings().first()
         return session_from_row(row) if row is not None else None
@@ -62,13 +76,25 @@ class SqlSessionRepository:
         user_id: UserId,
         *,
         limit: int,
+        deleted: bool = False,
     ) -> Sequence[ReviewSession]:
         if limit <= 0:
             return ()
+        conditions = [review_sessions.c.user_id == user_id]
+        order: tuple[Any, ...]
+        if deleted:
+            conditions.append(review_sessions.c.deleted_at.is_not(None))
+            order = (
+                review_sessions.c.deleted_at.desc(),
+                review_sessions.c.created_at.desc(),
+            )
+        else:
+            conditions.append(review_sessions.c.deleted_at.is_(None))
+            order = (review_sessions.c.created_at.desc(),)
         rows = self._session.execute(
             select(review_sessions)
-            .where(review_sessions.c.user_id == user_id)
-            .order_by(review_sessions.c.created_at.desc())
+            .where(*conditions)
+            .order_by(*order)
             .limit(limit)
         ).mappings()
         return tuple(session_from_row(row) for row in rows)
@@ -99,6 +125,22 @@ class SqlSessionRepository:
                 review_sessions.c.session_id == session.id,
             )
             .values(**session_to_values(session))
+        )
+
+    def purge(self, user_id: UserId, session_id: UUID) -> None:
+        # Items carry the only RESTRICT reference to the session row. Review
+        # logs stay untouched: purge removes the planned-card record only.
+        self._session.execute(
+            delete(review_session_items).where(
+                review_session_items.c.user_id == user_id,
+                review_session_items.c.session_id == session_id,
+            )
+        )
+        self._session.execute(
+            delete(review_sessions).where(
+                review_sessions.c.user_id == user_id,
+                review_sessions.c.session_id == session_id,
+            )
         )
 
 

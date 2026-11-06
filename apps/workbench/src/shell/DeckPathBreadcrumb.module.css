@@ -1,0 +1,18 @@
+.breadcrumb {
+  display: inline;
+}
+
+.ancestor {
+  color: var(--text-secondary);
+}
+
+.leaf {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.separator {
+  padding: 0 4px;
+  color: var(--text-muted);
+  user-select: none;
+}

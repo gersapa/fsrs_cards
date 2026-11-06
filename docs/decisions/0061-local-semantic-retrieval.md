@@ -2,8 +2,10 @@
 
 - **Status:** Accepted (2026-11-04); implementation follows slice A3. The
   English-only model choice is superseded in part by
-  [ADR 0070](0070-multilingual-embedding-model.md); the storage, lifecycle, API,
-  privacy, and no-schema-change decisions remain in force.
+  [ADR 0070](0070-multilingual-embedding-model.md); the "sees every note field" statement
+  is amended by [ADR 0083](0083-exclude-from-search-semantic.md) (fields marked exclude
+  from search are no longer embedded). The storage, lifecycle, API, privacy, and
+  no-schema-change decisions remain in force.
 - **Related:** ADR 0036 (browser search grammar), ADR 0053 (content hashing), ADR 0059
   (assistant broker), `REQ-ASSIST-007`, `NFR-ASSIST-003`.
 - **Schema:** hosted table only; the desktop index is a derived sidecar.

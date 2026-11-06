@@ -15,6 +15,8 @@ export function BrowserEditCard({
   hidePaneToggle = false,
   onClose,
   browserControls,
+  elevatedOverlays = false,
+  closeRequestRef,
 }: {
   noteId: string | null;
   /** Docked right stacks fields above the front/back preview. */
@@ -31,6 +33,10 @@ export function BrowserEditCard({
     onHide: () => void;
     onFloat: () => void;
   };
+  /** Floating host: elevate the editor's portaled dialogs above its layer. */
+  elevatedOverlays?: boolean;
+  /** Floating host: run the editor's close path from the window chrome. */
+  closeRequestRef?: { current: (() => void) | null };
 }) {
   return (
     <NoteEditor
@@ -43,6 +49,8 @@ export function BrowserEditCard({
       hidePaneToggle={hidePaneToggle}
       onClose={onClose}
       browserControls={browserControls}
+      elevatedOverlays={elevatedOverlays}
+      closeRequestRef={closeRequestRef}
     />
   );
 }

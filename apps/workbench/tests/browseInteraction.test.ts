@@ -6,7 +6,7 @@ import {
   pageStep,
   rangeIds,
   toggleId,
-} from "../src/panels/browse/browseNavigation";
+} from "../src/shell/rowSelection";
 import {
   buildRowMenuItems,
   clampMenuPosition,

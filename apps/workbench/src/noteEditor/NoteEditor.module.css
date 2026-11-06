@@ -83,6 +83,31 @@
   align-self: center;
 }
 
+/*
+ * Browser editor: the open-in-window icon rests in the free space between the
+ * field controls and the divider, so it stays visible when the pane is narrow.
+ */
+.floatIcon {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.floatIcon:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
 .embeddedPanel .fieldToggle {
   font-size: 10px;
 }
@@ -1038,6 +1063,16 @@
   position: fixed;
   inset: 0;
   z-index: 89;
+}
+
+/*
+ * Hosted in the floating browser card editor: its two portaled dialogs must
+ * cover the window layer (160), unlike in the Notes panel where the command
+ * palette (100) stays above them.
+ */
+.cardsBackdrop.elevatedDialog,
+.fieldsBackdrop.elevatedDialog {
+  z-index: var(--z-floating-dialog, 170);
 }
 
 /* Drag the title bar to move the floating window; its corner resizes it. */

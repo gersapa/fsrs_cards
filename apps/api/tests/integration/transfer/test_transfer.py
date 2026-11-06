@@ -768,7 +768,7 @@ def test_library_json_rejections(
             tag_updated=(),
         )
     newer = json.loads(json.dumps(payload))
-    newer["schema_version"] = 29
+    newer["schema_version"] = 31
     with pytest.raises(UnsupportedLibrarySchema):
         transfer.import_library_json(
             user,  # type: ignore[arg-type]
@@ -827,11 +827,14 @@ def test_library_json_export_round_trip(
             rating=3,
         ),
     )
+    sessions.delete_session(user, state.session.id)  # type: ignore[attr-defined]
 
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 28
+    assert payload["schema_version"] == 30
+    exported_session = payload["sessions"][0]
+    assert exported_session["deleted_at"] is not None
     exported = payload["notes"][0]
     assert exported["guid"] == note.note.guid
     assert exported["revision"] == note.note.revision
@@ -866,6 +869,99 @@ def test_library_json_export_round_trip(
         assert target.review_service.history(
             target_user, restored[0].cards[0].card.id
         )
+        # The recycle-bin state survives the round trip: the restored session
+        # is absent from history but present in the bin.
+        assert all(
+            session.id != state.session.id
+            for session in target.session_service.list_sessions(target_user)
+        )
+        assert any(
+            session.id == state.session.id
+            for session in target.session_service.list_sessions(
+                target_user,
+                deleted=True,
+            )
+        )
+    finally:
+        target.dispose()
+
+
+def test_library_json_carries_the_quick_add_option(
+    tmp_path: Path,
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "Quick add export")
+    basic = next(
+        note_type
+        for note_type in content.list_note_types(user)  # type: ignore[arg-type]
+        if note_type.key == "basic"
+    )
+    content.update_note_type_options(
+        user,  # type: ignore[arg-type]
+        basic.id,
+        latex_header=basic.latex_header,
+        latex_footer=basic.latex_footer,
+        latex_svg=False,
+        quick_add=False,
+    )
+    custom = content.create_note_type(
+        user,  # type: ignore[arg-type]
+        "Quick custom",
+        "basic",
+    )
+    content.update_note_type_options(
+        user,  # type: ignore[arg-type]
+        custom.id,
+        latex_header=custom.latex_header,
+        latex_footer=custom.latex_footer,
+        latex_svg=False,
+        quick_add=True,
+    )
+    content.create_note(
+        user,  # type: ignore[arg-type]
+        CreateNoteCommand(
+            note_type_key=custom.key,
+            deck_id=deck.id,
+            fields={"front": "Quick Q", "back": "Quick A"},
+        ),
+    )
+
+    payload = transfer.export_json(user)  # type: ignore[arg-type]
+    basic_pref = next(
+        pref for pref in payload["note_type_prefs"] if pref["key"] == "basic"
+    )
+    assert basic_pref["quick_add"] is False
+    exported_custom = next(
+        note_type
+        for note_type in payload["note_types"]
+        if note_type["key"] == custom.key
+    )
+    assert exported_custom["quick_add"] is True
+
+    path = tmp_path / "quick-target.sqlite"
+    url = sqlite_url(path)
+    upgrade(url)
+    target = create_app_context(database_url=url, environment="test")
+    try:
+        target_user = target.local_profile_id()
+        target.content_service.ensure_defaults(target_user)
+        target.transfer_service.import_library_json(
+            target_user,
+            content=json.dumps(payload),
+            mode="restore",
+            existing_notes="update",
+            match_scope="notetype",
+            tag_all=(),
+            tag_updated=(),
+        )
+        restored = {
+            note_type.key: note_type
+            for note_type in target.content_service.list_note_types(target_user)
+        }
+        assert restored["basic"].quick_add is False
+        assert restored[custom.key].quick_add is True
     finally:
         target.dispose()
 

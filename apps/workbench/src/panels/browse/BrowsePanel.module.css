@@ -107,6 +107,107 @@
   border-bottom: 1px solid var(--border);
 }
 
+.scopeWrap {
+  position: relative;
+}
+
+.scopeMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 250px;
+  max-height: 60vh;
+  padding: 5px;
+  overflow: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.scopeFilter {
+  padding: 4px 6px;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.scopeGroup {
+  display: block;
+  padding: 5px 6px 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.scopeItem {
+  display: block;
+  width: 100%;
+  padding: 3px 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.scopeItem:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.scopeActive {
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.scopeChip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+
+.scopeChip code {
+  overflow: hidden;
+  max-width: 46ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scopeClear {
+  padding: 0 3px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.scopeClear:hover {
+  color: var(--text-primary);
+}
+
+.matchColumn {
+  width: 90px;
+  white-space: nowrap;
+}
+
 .indexButton {
   padding: 3px 8px;
   font: inherit;
@@ -222,7 +323,7 @@
 .windowLayer {
   position: fixed;
   inset: 0;
-  z-index: 160;
+  z-index: var(--z-floating-window, 160);
   pointer-events: none;
 }
 
@@ -1016,4 +1117,32 @@
 .messageAction:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+.shortcutTable {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+
+.shortcutTable th {
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: left;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcutTable td {
+  padding: 3px 6px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcutTable code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-primary);
 }

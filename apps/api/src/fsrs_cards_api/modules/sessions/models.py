@@ -148,6 +148,9 @@ class ReviewSession:
     created_at: datetime
     updated_at: datetime
     ended_at: datetime | None = None
+    # Soft-deleted sessions stay in storage (and keep tagging their review logs
+    # for allowances and statistics) but disappear from every normal read.
+    deleted_at: datetime | None = None
 
     @property
     def scope(self) -> SessionScope:

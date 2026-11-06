@@ -195,6 +195,13 @@ class NoteRepository(Protocol):
         """Every active note's id and canonical content hash."""
         ...
 
+    def list_retrieval_sources(
+        self,
+        user_id: UserId,
+    ) -> Mapping[UUID, tuple[UUID, str]]:
+        """Every active note's id, note type id, and canonical content hash."""
+        ...
+
     def find_by_content_hash(
         self,
         user_id: UserId,
@@ -501,6 +508,7 @@ class BrowserRepository(Protocol):
         limit: int,
         offset: int,
         note_ids: frozenset[UUID] | None = None,
+        relevance_order: Sequence[UUID] | None = None,
     ) -> BrowserSearchPage | None:
         """One page from the compiled SQL path, or None to use the fallback."""
         ...
@@ -523,9 +531,9 @@ class BrowserRepository(Protocol):
         self,
         user_id: UserId,
         *,
-        now: datetime,
         today: date,
         today_start: datetime,
+        tomorrow_start: datetime,
         yesterday_start: datetime,
     ) -> BrowserAggregateCounts:
         """Grouped totals for the filter sidebar without materialising rows."""

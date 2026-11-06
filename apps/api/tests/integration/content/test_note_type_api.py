@@ -34,6 +34,12 @@ def test_default_note_types_carry_fields_options_and_counts(client: TestClient) 
         assert note_type["latex_header"].startswith("\\documentclass")
         assert note_type["latex_footer"] == "\\end{document}"
         assert note_type["latex_svg"] is False
+    assert types["basic"]["quick_add"] is True
+    assert types["cloze"]["quick_add"] is True
+    assert all(
+        types[key]["quick_add"] is False
+        for key in DEFAULT_KEYS - {"basic", "cloze"}
+    )
     assert [field["name"] for field in types["basic_optional_reversed"]["fields"]] == [
         "front",
         "back",
@@ -55,7 +61,24 @@ def test_custom_note_type_clones_a_builtin_and_authors_notes(
     assert clone["is_builtin"] is False
     assert clone["name"] == "Vocabulary"
     assert clone["key"] != "basic"
+    assert clone["quick_add"] is False
     assert [field["name"] for field in clone["fields"]] == ["front", "back"]
+
+    marked = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/options",
+        json={
+            "latex_header": clone["latex_header"],
+            "latex_footer": clone["latex_footer"],
+            "latex_svg": False,
+            "quick_add": True,
+        },
+    )
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["quick_add"] is True
+    assert next(
+        item for item in client.get("/v1/note-types").json()
+        if item["key"] == clone["key"]
+    )["quick_add"] is True
 
     duplicate = client.post(
         "/v1/note-types",
@@ -130,6 +153,7 @@ def test_note_type_options_are_per_user(
     assert updated.status_code == 200, updated.text
     assert updated.json()["latex_svg"] is True
     assert updated.json()["latex_header"] == "\\begin{document}"
+    assert updated.json()["quick_add"] is True
 
     other = UserId(uuid4())
     other_types = {
@@ -137,6 +161,48 @@ def test_note_type_options_are_per_user(
     }
     assert other_types["cloze"].latex_header.startswith("\\documentclass")
     assert other_types["cloze"].latex_svg is False
+
+
+def test_quick_add_is_per_user_and_any_type_can_be_marked(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    types = _by_key(client)
+    basic = types["basic"]
+
+    unmarked = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/options",
+        json={
+            "latex_header": basic["latex_header"],
+            "latex_footer": basic["latex_footer"],
+            "latex_svg": False,
+            "quick_add": False,
+        },
+    )
+    assert unmarked.status_code == 200, unmarked.text
+    assert unmarked.json()["quick_add"] is False
+    assert _by_key(client)["basic"]["quick_add"] is False
+
+    other = UserId(uuid4())
+    other_types = {
+        note_type.key: note_type for note_type in content.list_note_types(other)
+    }
+    assert other_types["basic"].quick_add is True
+
+    # Any note type may be marked; Fast Add filters what it cannot author.
+    multiple_choice = types["multiple_choice"]
+    marked = client.put(
+        f"/v1/note-types/{multiple_choice['note_type_id']}/options",
+        json={
+            "latex_header": multiple_choice["latex_header"],
+            "latex_footer": multiple_choice["latex_footer"],
+            "latex_svg": False,
+            "quick_add": True,
+        },
+    )
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["quick_add"] is True
 
 
 def test_optional_reverse_and_typed_answer_note_types(
@@ -238,6 +304,7 @@ def test_editing_a_builtin_materializes_it_and_rewrites_notes_and_templates(
     assert updated["is_builtin"] is False
     assert updated["key"] != "basic"
     assert updated["name"] == "Basic"
+    assert updated["quick_add"] is True
     assert [field["name"] for field in updated["fields"]] == [
         "front",
         "back",

@@ -122,6 +122,7 @@ def _note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
         latex_footer=note_type.latex_footer,
         latex_svg=note_type.latex_svg,
         allows_multiple_correct=note_type.allows_multiple_correct,
+        quick_add=note_type.quick_add,
         fields=[
             NoteTypeFieldOut(
                 name=field.name,
@@ -429,6 +430,7 @@ def update_note_type_options(
         latex_footer=payload.latex_footer,
         latex_svg=payload.latex_svg,
         allows_multiple_correct=payload.allows_multiple_correct,
+        quick_add=payload.quick_add,
     )
     counts = service.note_type_note_counts(user)
     return _note_type_out(note_type, counts.get(note_type.id, 0))
@@ -641,7 +643,11 @@ def browse_cards(
         direction=direction,
         limit=limit,
         offset=offset,
-        note_ids=None if note_ids is None else frozenset(note_ids),
+        note_ids=(
+            None
+            if note_ids is None
+            else tuple(dict.fromkeys(note_ids))
+        ),
         case_sensitive=case_sensitive,
     )
     return _browser_page_out(page)

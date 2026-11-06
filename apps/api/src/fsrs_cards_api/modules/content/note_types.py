@@ -85,6 +85,7 @@ class BuiltinNoteType:
     latex_footer: str = DEFAULT_LATEX_FOOTER
     latex_svg: bool = False
     allows_multiple_correct: bool = False
+    quick_add: bool = False
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -92,6 +93,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=BASIC_NOTE_TYPE_ID,
         key="basic",
         name="Basic",
+        quick_add=True,
         fields=(
             BuiltinField("front", "text", True),
             BuiltinField("back", "text", False),
@@ -189,6 +191,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=CLOZE_NOTE_TYPE_ID,
         key="cloze",
         name="Cloze",
+        quick_add=True,
         fields=(BuiltinField("text", "text", True),),
         templates=(
             BuiltinTemplate(

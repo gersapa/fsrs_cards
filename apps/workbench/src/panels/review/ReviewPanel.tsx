@@ -224,7 +224,10 @@ export function ReviewPanel({ instance }: PanelProps) {
     void load();
     const offs = [
       events.on("session.started", () => void load()),
+      events.on("session.paused", () => void load()),
       events.on("session.ended", () => void load()),
+      events.on("session.deleted", () => void load()),
+      events.on("session.restored", () => void load()),
       events.on("review.scopeRequested", () => void load()),
       events.on("cards.changed", () => void load()),
       events.on("library.changed", () => void load()),
@@ -799,6 +802,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       const currentId = state.session.session_id;
       if (action === "pause") {
         await client.pauseSession(currentId);
+        events.emit("session.paused", { sessionId: currentId });
       } else {
         const next = await client.endSession(currentId, { reason: "manual" });
         events.emit("session.ended", {

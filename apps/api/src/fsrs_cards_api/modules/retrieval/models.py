@@ -41,6 +41,7 @@ class RetrievalHit:
 @dataclass(frozen=True, slots=True)
 class SearchResult:
     items: tuple[RetrievalHit, ...]
+    matched: int
     indexed: int
     total: int
     coverage: float

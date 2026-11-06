@@ -268,7 +268,13 @@ describe("browse search helpers", () => {
     const card = row();
     expect(cellText(card, "sort_field")).toBe("Hola");
     expect(cellText(card, "answer")).toBe("Hello");
-    expect(cellText(card, "deck")).toBe("Default::Spanish");
+    expect(cellText(card, "deck")).toBe("Default > Spanish");
+    expect(
+      cellText(
+        row({ deck_path: "Country::Estate::County::City::Ward" }),
+        "deck",
+      ),
+    ).toBe("Country > Estate > County > … > Ward");
     expect(cellText(card, "tags")).toBe("greeting");
     expect(cellText(card, "reps")).toBe("3");
     expect(cellText(card, "lapses")).toBe("1");
@@ -303,6 +309,11 @@ describe("browse search helpers", () => {
     );
     expect(mergeFilter("deck:Default", "is:new", "not")).toBe(
       "deck:Default -is:new",
+    );
+    const bucket = "prop:due<=0 -is:new -is:suspended -is:buried";
+    expect(mergeFilter("", bucket, "not")).toBe(`-(${bucket})`);
+    expect(mergeFilter("deck:Default", bucket, "not")).toBe(
+      `deck:Default -(${bucket})`,
     );
   });
 

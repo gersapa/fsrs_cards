@@ -30,7 +30,7 @@ export function QuickSearchSettingsSection() {
           <input
             type="number"
             min={1}
-            max={4}
+            max={20}
             value={prefs.rowsShown}
             onChange={(event) =>
               update({ rowsShown: Number(event.target.value) })
@@ -65,8 +65,8 @@ export function QuickSearchSettingsSection() {
         </label>
       </div>
       <p className={styles.hint}>
-        Rows shown is 1–4. A hover delay of 0 turns the front-card preview off.
-        Changes save immediately.
+        Rows shown is 1–20 and defaults to 10. A hover delay of 0 turns the
+        front-card preview off. Changes save immediately.
       </p>
     </section>
   );

@@ -8,6 +8,7 @@ it cannot represent returns ``None`` so the caller can fall back to Python.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
@@ -475,8 +476,24 @@ def compile_order(
     direction: str,
     context: BrowserSearchContext,
     dialect: str,
+    relevance_order: Sequence[UUID] | None = None,
 ) -> list[ColumnElement[Any]]:
     """The SQL equivalent of ``_browser_sort_key``, including tie-breakers."""
+    if sort == "relevance" and relevance_order is not None:
+        rank = case(
+            *(
+                (browser_cards.c.note_id == note_id, index)
+                for index, note_id in enumerate(relevance_order)
+            ),
+            else_=len(relevance_order),
+        )
+        relevance_keys = [
+            rank,
+            *compile_order("sort_field", "asc", context, dialect),
+        ]
+        if direction == "desc":
+            return [key.desc() for key in relevance_keys]
+        return relevance_keys
     if sort == "answer":
         keys: list[ColumnElement[Any]] = [
             _collated(browser_cards.c.answer_prefix, dialect),

@@ -64,15 +64,18 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   log/heatmap scoping, no-match and invalid-query cases; descendant-tag filtered sessions
   versus exact `scope.tag`; and Playwright coverage for the action list/focus, section
   collapse and splitter drag/reload, portaled deck menus, tag filtered summary plus
-  filtered Study Now, Today's filtered summary/session path, and deck/pinned/tag/Today
-  right-click **Open in Browser** actions, pin undo/redo from the row and section menus,
-  and the retired deck cog.
+  filtered Study Now, Today's filtered summary/session path, the All due / Due today /
+  Overdue partition (counts match the three queries; `all_due = due_today + overdue`;
+  new, suspended, and buried cards excluded), the All due tooltip, and
+  deck/pinned/tag/Today right-click **Open in Browser** actions, pin undo/redo from the
+  row and section menus, and the retired deck cog.
 - **Quick Search:** the new `quick-search` panel type and layout acceptance, preference
-  defaults/clamps/subscription, card and semantic row normalization, range selection and
-  card-id de-dupe, retrieval adapter capability/error handling, type-ahead Browser search,
-  filtered Review from selected cards, hover delay/size/0-off behavior, the preview's
-  right-edge alignment with the search box, semantic
-  availability and Index-now progress, and the deck typography/no-duplicate-header checks.
+  defaults/clamps/subscription (rows 1–20, default 10), card and semantic row normalization,
+  range selection and card-id de-dupe, retrieval adapter capability/error handling,
+  type-ahead Browser search, exact match totals with **Show more** expansion and the Browser
+  handoff, filtered Review from selected cards, hover delay/size/0-off behavior, the
+  preview's right-edge alignment with the search box, semantic availability and Index-now
+  progress, and the deck typography/no-duplicate-header checks.
 - **Browse drag updates:** drag planning and no-op pruning, confirmation defaults,
   clamping, and threshold rules, the 50-entry undo/redo history transitions, forward and
   inverse request bodies, atomic flag/deck restore with mixed prior state, tag removal
@@ -82,25 +85,49 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the profile preference normalization test, and Playwright coverage that gates the icon on
   retrieval availability, checks the four toolbar tooltips, indexes on demand, projects a
   semantic note hit onto its card rows, and confirms the sidebar is inert until semantic
-  mode is turned off.
-- **Fast Add:** pure model tests for compatible-type resolution (skips cloze,
-  multiple-choice, and three-field types), ordinal field mapping, question-only validation,
-  tag parsing/merge/removal, deck precedence and stale ids, the exact create payload,
-  keyboard action mapping (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr),
-  per-profile draft isolation, the user-scoped last-deck key, and suggestion gating.
-  Playwright `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only
-  saves, clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
-  question errors, double-submit protection, auto-included semantic tags, and opt-in chips
-  after typing a tag. `shell.spec.ts` covers the activity-bar entry and context decks.
-  Backend coverage includes Basic create/update with a blank `back`, CSV import of a
-  question-only row, and the `POST /v1/retrieval/suggest` contract, aggregation, short-draft,
-  thin-index, and unavailable-model cases.
+  mode is turned off. Search settings cover the `fsrs-cards.search.v1` defaults/clamps/
+  subscription, the retrieval limit 100 and `min_score` contract, relevance ordering over
+  ordered `note_ids` (SQL and Python paths), the Match column, semantic scope and minimum
+  similarity in Playwright, the browser-search Settings fields, and the Quick Search full
+  list handoff.
+- **Browse menu:** pure menu-model tests for category order, selection/count-driven
+  enabled states, checked search/view/editor states, planned `soon` items, submenu
+  contents (flags, priority, retention, columns, sort, saved searches, layout, export), and
+  focus navigation; shortcut-resolver tests for the Alt-safe chords, browser-reserved
+  keys, editable targets, AltGr, and repeats; filter-sidebar preference normalization.
+  Playwright `e2e/browse-menu.spec.ts` covers opening and keyboard traversal, select/invert,
+  sidebar and column toggles, sort and editor layout, tag and deck dialogs with API checks,
+  mark, card info, disabled planned items, Go navigation, shortcuts, and a detached popout
+  that keeps its menu and row menu in the popup window.
+- **Fast Add:** pure model tests for eligible-type resolution (basic types with optional
+  extra fields and single-field cloze; skips Multiple Choice and types with required
+  extra fields), the marked-type selector
+  and its all-compatible fallback, ordinal and template-field mapping, question-only and
+  cloze-deletion validation, cloze ordinal/insertion helpers, tag parsing/merge/removal,
+  deck precedence and stale ids, the exact create payload, keyboard action mapping
+  (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr), per-profile draft isolation,
+  the user-scoped last-deck and last-type keys, and suggestion gating. Playwright
+  `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only saves,
+  clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
+  question errors, double-submit protection, the Basic/Cloze selector and remembered type,
+  braces-button cloze insertion, missing-deletion errors, auto-included semantic tags, and
+  opt-in chips after typing a tag. `zz-note-types-panel.spec.ts` covers the options
+  checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
+  type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
+  `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
+  includes Basic create/update with a blank `back`, CSV import of a question-only row, the
+  quick-add defaults and per-user overrides, materialization/clone behavior, migration
+  0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
+  short-draft, thin-index, and unavailable-model cases.
 - **AI assistant and retrieval:** proposal creation/approval/undo for note drafts, tags,
   field rewrites, deck trees, and note moves; selection confinement; `content_hash`
   compare-and-set conflicts; the hourly proposal cap; prompt-injection fixtures proving
   injected note text stays data and the bridge has no approval route; malformed-payload
   fuzzing across every proposal endpoint; the retrieval golden set (recall@1/@3 and MRR on
   the deterministic hashing embedder); retrieval index/status/rebuild and filter plumbing;
+  exclude-from-search fields omitted from the embedded text and marking the index stale
+  when the flag changes (ADR 0083); the search response's exact `matched` count before the
+  limit (ADR 0084);
   bulk-job cursor, sizing, persistence, and cancellation boundaries; and Playwright flows
   for Explain, Ask assistant, Related, rewrite → approve, deck proposal → approve, and a
   multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and

@@ -11,6 +11,8 @@
 export interface BrowseSearchIntent {
   /** When present, replace the Browser's current query. */
   query?: string;
+  /** Ask for semantic mode when the query is applied. */
+  semantic?: boolean;
   /** Put the caret in the Browser's search box. */
   focusSearch?: boolean;
 }

@@ -200,6 +200,7 @@ class NoteTypeOut(BaseModel):
     latex_footer: str | None
     latex_svg: bool
     allows_multiple_correct: bool = False
+    quick_add: bool = False
     fields: list[NoteTypeFieldOut]
     templates: list[CardTemplateOut]
 
@@ -218,6 +219,7 @@ class NoteTypeOptionsUpdateSchema(BaseModel):
     latex_footer: str | None = None
     latex_svg: bool = False
     allows_multiple_correct: bool | None = None
+    quick_add: bool | None = None
 
 
 class DeckOut(BaseModel):

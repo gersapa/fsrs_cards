@@ -1,6 +1,7 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import { useEffect, useMemo, useState } from "react";
 
+import { isQuickAddCompatible } from "../noteTypes/quickAdd";
 import { HelpButton } from "../shell/HelpButton";
 import { useServices } from "../shell/PanelServicesContext";
 import styles from "./NoteTypeDialogs.module.css";
@@ -528,6 +529,7 @@ export function NoteTypeOptionsDialog({
   const [header, setHeader] = useState(noteType.latex_header ?? "");
   const [footer, setFooter] = useState(noteType.latex_footer ?? "");
   const [svg, setSvg] = useState(noteType.latex_svg);
+  const [quickAdd, setQuickAdd] = useState(noteType.quick_add);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -535,10 +537,24 @@ export function NoteTypeOptionsDialog({
     <Frame
       title={`Options for ${noteType.name}`}
       subject={`options for ${noteType.name}`}
-      hint="LaTeX settings for this note type. Cards do not render math yet; the values are stored for later."
+      hint="Fast Add availability and LaTeX settings for this note type. Cards do not render math yet; the LaTeX values are stored for later."
       className={styles.optionsWindow}
       onClose={onCancel}
     >
+      <div className={styles.latexBadge}>Fast Add</div>
+      <label className={styles.checkbox}>
+        <input
+          type="checkbox"
+          checked={quickAdd}
+          onChange={(event) => setQuickAdd(event.target.checked)}
+        />
+        Include in quick note type selector
+      </label>
+      {!isQuickAddCompatible(noteType) ? (
+        <p className={styles.note}>
+          Fast Add cannot author this note type; it will be hidden there.
+        </p>
+      ) : null}
       <div className={styles.latexBadge}>LaTeX</div>
       <label className={styles.checkbox}>
         <input
@@ -585,6 +601,7 @@ export function NoteTypeOptionsDialog({
                 latex_header: header,
                 latex_footer: footer,
                 latex_svg: svg,
+                quick_add: quickAdd,
               })
               .then(() => onSaved())
               .catch((caught: unknown) => {

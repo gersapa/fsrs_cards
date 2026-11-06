@@ -1844,7 +1844,8 @@ export interface paths {
         get: operations["get_session_v1_sessions__session_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Session */
+        delete: operations["delete_session_v1_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1895,6 +1896,40 @@ export interface paths {
         put?: never;
         /** Pause Session */
         post: operations["pause_session_v1_sessions__session_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Purge Session */
+        delete: operations["purge_session_v1_sessions__session_id__purge_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/{session_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Session */
+        post: operations["restore_session_v1_sessions__session_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2329,6 +2364,8 @@ export interface components {
             indexed: number;
             /** Items */
             items: components["schemas"]["RetrievalHitOut"][];
+            /** Matched */
+            matched: number;
             /** Total */
             total: number;
         };
@@ -4027,6 +4064,8 @@ export interface components {
              * @default false
              */
             latex_svg: boolean;
+            /** Quick Add */
+            quick_add?: boolean | null;
         };
         /** NoteTypeOut */
         NoteTypeOut: {
@@ -4058,6 +4097,11 @@ export interface components {
              * Format: uuid
              */
             note_type_id: string;
+            /**
+             * Quick Add
+             * @default false
+             */
+            quick_add: boolean;
             /** Templates */
             templates: components["schemas"]["CardTemplateOut"][];
         };
@@ -5048,6 +5092,8 @@ export interface components {
             indexed: number;
             /** Items */
             items: components["schemas"]["RetrievalHitOut"][];
+            /** Matched */
+            matched: number;
             /** Total */
             total: number;
         };
@@ -5063,6 +5109,8 @@ export interface components {
              * @default 10
              */
             limit: number;
+            /** Min Score */
+            min_score?: number | null;
             /** Note Id */
             note_id?: string | null;
             /** Query */
@@ -5574,6 +5622,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Deleted At */
+            deleted_at?: string | null;
             /** Ended At */
             ended_at: string | null;
             /** Ended Reason */
@@ -9783,6 +9833,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -9865,7 +9916,9 @@ export interface operations {
     };
     get_session_v1_sessions__session_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_deleted?: boolean;
+            };
             header?: never;
             path: {
                 session_id: string;
@@ -9882,6 +9935,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionStateOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_session_v1_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -9983,6 +10065,64 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionStateOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_session_v1_sessions__session_id__purge_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_session_v1_sessions__session_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

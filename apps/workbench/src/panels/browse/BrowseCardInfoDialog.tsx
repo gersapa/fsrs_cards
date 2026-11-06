@@ -1,5 +1,7 @@
 import type { BrowserRowOut } from "@fsrs-cards/api-client";
+import type { ReactNode } from "react";
 
+import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import {
   FLAG_LABELS,
   cardLabel,
@@ -21,10 +23,10 @@ export function BrowseCardInfoDialog({
   row: BrowserRowOut;
   onClose: () => void;
 }) {
-  const facts: Array<[string, string]> = [
+  const facts: Array<[string, ReactNode]> = [
     ["Note type", row.note_type_name || row.note_type],
     ["Card type", cardLabel(row)],
-    ["Deck", row.deck_path],
+    ["Deck", <DeckPathBreadcrumb path={row.deck_path} />],
     ["State", stateLabel(row.state)],
     ["Due", `${dueLabel(row)} · ${formatTimestamp(row.due)}`],
     ["Reviews", String(row.reps)],

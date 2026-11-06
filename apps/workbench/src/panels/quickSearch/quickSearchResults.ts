@@ -30,6 +30,7 @@ export type QuickResult =
       primary: string;
       secondary: string;
       hit: SemanticHit;
+      match: { rank: number; score: number };
     };
 
 export function browserRowToResult(row: BrowserRowOut): QuickResult {
@@ -80,6 +81,7 @@ export function semanticFieldPair(
 export function semanticHitToResult(
   hit: SemanticHit,
   noteTypes: Map<string, NoteTypeOut>,
+  rank = 1,
 ): QuickResult {
   const { primary, secondary } = semanticFieldPair(hit, noteTypes);
   return {
@@ -89,6 +91,7 @@ export function semanticHitToResult(
     primary,
     secondary,
     hit,
+    match: { rank, score: hit.score },
   };
 }
 

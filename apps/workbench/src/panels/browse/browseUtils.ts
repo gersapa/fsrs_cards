@@ -1,5 +1,7 @@
 import type { BrowserRowOut } from "@fsrs-cards/api-client";
 
+import { displayDeckPath } from "../../shell/deckPath";
+
 export {
   deckSearch,
   noteTypeSearch,
@@ -45,6 +47,11 @@ export function filterModeFor(event: {
   return "replace";
 }
 
+/** Negate a term, parenthesising a multi-term bucket so the whole set flips. */
+function negateTerm(term: string): string {
+  return /\s/.test(term) ? `-(${term})` : `-${term}`;
+}
+
 export function mergeFilter(
   query: string,
   term: string,
@@ -52,7 +59,7 @@ export function mergeFilter(
 ): string {
   const current = query.trim();
   if (mode === "replace" || current === "") {
-    return mode === "not" ? `-${term}` : term;
+    return mode === "not" ? negateTerm(term) : term;
   }
   if (mode === "and") {
     return `${current} ${term}`;
@@ -60,7 +67,7 @@ export function mergeFilter(
   if (mode === "or") {
     return `(${current} or ${term})`;
   }
-  return `${current} -${term}`;
+  return `${current} ${negateTerm(term)}`;
 }
 
 /** Row accent color, in Anki's precedence: flag, suspended, marked. */
@@ -220,7 +227,7 @@ export function cellText(row: BrowserRowOut, column: BrowseColumnId): string {
     case "card":
       return cardLabel(row);
     case "deck":
-      return row.deck_path;
+      return displayDeckPath(row.deck_path);
     case "due":
       return dueLabel(row);
     case "state":

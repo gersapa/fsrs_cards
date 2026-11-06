@@ -27,11 +27,11 @@ describe("quick search preferences", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to two rows, a 500 ms preview, and 300 px", () => {
+  it("defaults to ten rows, a 500 ms preview, and 300 px", () => {
     vi.stubGlobal("localStorage", fakeStorage());
     expect(loadQuickSearchPrefs()).toEqual(DEFAULT_QUICK_SEARCH_PREFS);
     expect(DEFAULT_QUICK_SEARCH_PREFS).toEqual({
-      rowsShown: 2,
+      rowsShown: 10,
       hoverDelayMs: 500,
       thumbnailWidth: 300,
       semantic: false,
@@ -70,11 +70,13 @@ describe("quick search preferences", () => {
         semantic: "yes",
       }),
     ).toEqual({
-      rowsShown: 4,
+      rowsShown: 9,
       hoverDelayMs: 0,
       thumbnailWidth: 400,
       semantic: false,
     });
+    expect(normalizeQuickSearchPrefs({ rowsShown: 11 }).rowsShown).toBe(11);
+    expect(normalizeQuickSearchPrefs({ rowsShown: 25 }).rowsShown).toBe(20);
     expect(
       normalizeQuickSearchPrefs({
         rowsShown: 2.7,
@@ -111,7 +113,7 @@ describe("quick search preferences", () => {
     });
     expect(loadQuickSearchPrefs()).toEqual(DEFAULT_QUICK_SEARCH_PREFS);
     expect(
-      saveQuickSearchPrefs({ ...DEFAULT_QUICK_SEARCH_PREFS, rowsShown: 2 }),
+      saveQuickSearchPrefs({ ...DEFAULT_QUICK_SEARCH_PREFS, rowsShown: 10 }),
     ).toEqual(DEFAULT_QUICK_SEARCH_PREFS);
   });
 });

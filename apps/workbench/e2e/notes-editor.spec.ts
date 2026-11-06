@@ -187,6 +187,9 @@ test("the note type manager adds, renames, and configures a note type", async ({
   const options = notes.getByRole("dialog", {
     name: new RegExp(`Options for Renamed ${suffix}`),
   });
+  await expect(
+    options.getByLabel("Include in quick note type selector"),
+  ).toBeVisible();
   await expect(options.getByLabel("LaTeX header")).toHaveValue(/documentclass/);
   await options.getByLabel("LaTeX header").fill("\begin{document}");
   await options.getByRole("button", { name: "Save", exact: true }).click();

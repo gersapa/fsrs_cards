@@ -51,6 +51,7 @@ review_sessions = Table(
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     Column("ended_at", UtcDateTime(), nullable=True),
+    Column("deleted_at", UtcDateTime(), nullable=True),
     UniqueConstraint(
         "user_id",
         "session_id",
@@ -78,6 +79,11 @@ Index(
     "ix_review_sessions_user_id_created_at",
     review_sessions.c.user_id,
     review_sessions.c.created_at,
+)
+Index(
+    "ix_review_sessions_user_id_deleted_at",
+    review_sessions.c.user_id,
+    review_sessions.c.deleted_at,
 )
 Index(
     "uq_review_sessions_active_user",

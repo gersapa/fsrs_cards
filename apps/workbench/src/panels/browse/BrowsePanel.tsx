@@ -6,6 +6,7 @@ import type {
   CardDueDate,
   DeckOut,
   NoteTypeOut,
+  RetrievalHitOut,
   RetrievalStatusOut,
   TagOut,
 } from "@fsrs-cards/api-client";
@@ -23,6 +24,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import { deckPathLabel } from "../../shell/deckPath";
 import {
   getMatchCase,
@@ -31,12 +33,23 @@ import {
 } from "../../shell/matchCase";
 import { LiveIcon, SparkleIcon } from "../../shell/searchIcons";
 import {
+  formatSemanticMatch,
+  semanticMatchTitle,
+} from "../../shell/semanticMatch";
+import {
+  getSearchPrefs,
+  subscribeSearchPrefs,
+  type SearchPrefs,
+} from "../../shell/searchPreferences";
+import {
   takePendingBrowseSearchIntent,
   type BrowseSearchIntent,
 } from "../../shell/browseSearchIntent";
 import { ExportMenu, type ExportFormat } from "../../shell/ExportMenu";
 import { HelpButton } from "../../shell/HelpButton";
-import { useServices } from "../../shell/PanelServicesContext";
+import { usePlatform, useServices } from "../../shell/PanelServicesContext";
+import { helpUrl } from "../../shell/help";
+import { ownerWindowOf } from "../../shell/portalTarget";
 import { setBrowseSelection } from "../../shell/browseSelection";
 import {
   loadDragConfirmSettings,
@@ -65,6 +78,15 @@ import {
   type BrowseColumnId,
 } from "./browseUtils";
 import { BrowseCardInfoDialog } from "./BrowseCardInfoDialog";
+import { BrowseMenuBar } from "./BrowseMenuBar";
+import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
+import { BrowseShortcutsDialog } from "./BrowseShortcutsDialog";
+import {
+  type BrowseMenuActionId,
+  type BrowseMenuContext,
+} from "./browseMenuModel";
+import { resolveBrowseShortcut } from "./browseShortcuts";
+import { loadFiltersVisible, saveFiltersVisible } from "./browseViewPrefs";
 import { BrowserEditCard } from "./BrowserEditCard";
 import { BrowseRowMenu, type RowMenuCloseReason } from "./BrowseRowMenu";
 import {
@@ -140,7 +162,14 @@ import {
 } from "./sidebarSections";
 import styles from "./BrowsePanel.module.css";
 
-const PAGE_SIZE = 100;
+const DEFAULT_BROWSE_PRIORITY_LABELS = [
+  { priority: 1, label: "Very low" },
+  { priority: 2, label: "Low" },
+  { priority: 3, label: "Normal" },
+  { priority: 4, label: "High" },
+  { priority: 5, label: "Very high" },
+];
+const DEFAULT_BROWSE_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
 /** Keyboard browsing previews rows without remounting the editor per key. */
 const EDITOR_PREVIEW_DELAY_MS = 250;
@@ -184,6 +213,40 @@ function countSuffix(count: number | undefined): string {
   return count === undefined ? "" : ` (${count})`;
 }
 
+/** 1-based semantic rank and cosine similarity per note, in hit order. */
+function semanticRankMap(
+  hits: readonly RetrievalHitOut[],
+): Map<string, { rank: number; score: number }> {
+  const ranks = new Map<string, { rank: number; score: number }>();
+  for (const hit of hits) {
+    if (!ranks.has(hit.note_id)) {
+      ranks.set(hit.note_id, {
+        rank: ranks.size + 1,
+        score: hit.score,
+      });
+    }
+  }
+  return ranks;
+}
+
+function semanticMatchLabel(
+  match: { rank: number; score: number } | undefined,
+): string {
+  return match ? formatSemanticMatch(match.rank, match.score) : "—";
+}
+
+function SemanticMatchCell({
+  match,
+}: {
+  match?: { rank: number; score: number };
+}) {
+  return (
+    <span title={match ? semanticMatchTitle(match.score) : undefined}>
+      {semanticMatchLabel(match)}
+    </span>
+  );
+}
+
 const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
   { label: "No flag", query: "flag:0" },
   { label: "Red", query: "flag:1" },
@@ -208,6 +271,7 @@ const SECTION_META: Record<
 
 export function BrowsePanel({ instance }: PanelProps) {
   const { client, events } = useServices();
+  const platform = usePlatform();
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [tags, setTags] = useState<TagOut[]>([]);
@@ -218,6 +282,15 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [semanticSearch, setSemanticSearch] = useState(() =>
     loadSemanticSearch(),
   );
+  const [searchPrefs, setSearchPrefs] = useState<SearchPrefs>(() =>
+    getSearchPrefs(),
+  );
+  const [semanticScope, setSemanticScope] = useState("");
+  const [semanticMatches, setSemanticMatches] = useState<
+    Map<string, { rank: number; score: number }>
+  >(new Map());
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState("");
   const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusOut | null>(null);
   const [indexing, setIndexing] = useState(false);
@@ -253,13 +326,23 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [cardInfo, setCardInfo] = useState<BrowserRowOut | null>(null);
   const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestGenerationRef = useRef(0);
-  /** Note ids for the committed semantic query, reused across sort/page changes. */
+  /** Note ids and hits for the committed semantic query, reused across sort/page changes. */
   const semanticCacheRef = useRef<{
     query: string;
     refreshToken: number;
+    limit: number;
+    minScore: number;
+    scope: string;
     noteIds: string[];
+    hits: RetrievalHitOut[];
   } | null>(null);
   const semanticActiveRef = useRef(false);
+  const retrievalRef = useRef<RetrievalStatusOut | null>(null);
+  const keywordSortRef = useRef<{
+    sort: BrowserSort;
+    direction: "asc" | "desc";
+  }>({ sort: "sort_field", direction: "asc" });
+  const scopeRef = useRef<HTMLDivElement | null>(null);
   const [columns, setColumns] = useState<BrowseColumnId[]>(() =>
     loadVisibleColumns(),
   );
@@ -272,6 +355,19 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
+  const [filtersVisible, setFiltersVisible] = useState(loadFiltersVisible);
+  const sidebarFilterRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [priorityLabels, setPriorityLabels] = useState<
+    Array<{ priority: number; label: string }>
+  >(DEFAULT_BROWSE_PRIORITY_LABELS);
+  const [retentionOptions, setRetentionOptions] = useState<number[]>(
+    DEFAULT_BROWSE_RETENTION_OPTIONS,
+  );
+  const [activeRetention, setActiveRetention] = useState<number | null>(null);
+  const [tagsDialog, setTagsDialog] = useState<"add" | "remove" | null>(null);
+  const [deckDialog, setDeckDialog] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   /** Needle committed with Enter: opens matching sections and tree ancestors. */
   const [sidebarReveal, setSidebarReveal] = useState("");
   /** Bumped on every Enter so re-pressing it re-centers the match. */
@@ -329,10 +425,101 @@ export function BrowsePanel({ instance }: PanelProps) {
     [deckPaths],
   );
 
+  const scopeOptions = useMemo(() => {
+    const options: Array<{
+      key: string;
+      label: string;
+      value: string;
+      group: string;
+    }> = [];
+    for (const deck of deckPaths) {
+      options.push({
+        key: `deck:${deck.path}`,
+        label: deck.path,
+        value: deckSearch(deck.path),
+        group: "Decks",
+      });
+    }
+    for (const tag of tags.slice(0, 300)) {
+      options.push({
+        key: `tag:${tag.name}`,
+        label: tag.name,
+        value: tagSearch(tag.name),
+        group: "Tags",
+      });
+    }
+    for (const noteType of noteTypes) {
+      options.push({
+        key: `note:${noteType.key}`,
+        label: noteType.name,
+        value: noteTypeSearch(noteType.name),
+        group: "Note types",
+      });
+    }
+    for (const state of CARD_STATES) {
+      options.push({
+        key: state.query,
+        label: state.label,
+        value: state.query,
+        group: "Card state",
+      });
+    }
+    for (const flag of FLAG_SEARCHES) {
+      options.push({
+        key: flag.query,
+        label: flag.label,
+        value: flag.query,
+        group: "Flags",
+      });
+    }
+    return options;
+  }, [deckPaths, noteTypes, tags]);
+
   const semanticActive = semanticSearch && retrieval?.available === true;
   const showSemanticIndex =
     semanticActive && retrieval !== null && retrieval.indexed < retrieval.total;
   semanticActiveRef.current = semanticActive;
+  retrievalRef.current = retrieval;
+  const pageSize = searchPrefs.pageSize;
+  const hasSemanticQuery = semanticActive && query.trim() !== "";
+  const showMatchColumn = hasSemanticQuery && semanticMatches.size > 0;
+  const scopeNeedle = scopeFilter.trim().toLowerCase();
+  const visibleScopeOptions = scopeOptions.filter(
+    (option) =>
+      scopeNeedle === "" ||
+      option.group.toLowerCase().includes(scopeNeedle) ||
+      option.label.toLowerCase().includes(scopeNeedle),
+  );
+
+  useEffect(
+    () => subscribeSearchPrefs(() => setSearchPrefs(getSearchPrefs())),
+    [],
+  );
+
+  const wasSemanticQueryRef = useRef(false);
+  useEffect(() => {
+    if (hasSemanticQuery && !wasSemanticQueryRef.current) {
+      if (sort !== "relevance") {
+        keywordSortRef.current = { sort, direction };
+        setSort("relevance");
+        setDirection("asc");
+      }
+    } else if (!hasSemanticQuery && wasSemanticQueryRef.current) {
+      if (sort === "relevance") {
+        setSort(keywordSortRef.current.sort);
+        setDirection(keywordSortRef.current.direction);
+      }
+    }
+    wasSemanticQueryRef.current = hasSemanticQuery;
+  }, [hasSemanticQuery, sort, direction]);
+
+  const previousPageSizeRef = useRef(pageSize);
+  useEffect(() => {
+    if (previousPageSizeRef.current !== pageSize) {
+      previousPageSizeRef.current = pageSize;
+      setOffset(0);
+    }
+  }, [pageSize]);
 
   const refreshRetrieval = useCallback(async () => {
     try {
@@ -382,59 +569,97 @@ export function BrowsePanel({ instance }: PanelProps) {
     setLoading(true);
     const run = async () => {
       let noteIds: string[] | undefined;
+      const minScore = searchPrefs.minSimilarity / 100;
       if (semanticActive && query.trim() !== "") {
         const cached = semanticCacheRef.current;
         if (
           cached !== null &&
           cached.query === query &&
-          cached.refreshToken === refreshToken
+          cached.refreshToken === refreshToken &&
+          cached.limit === searchPrefs.semanticLimit &&
+          cached.minScore === minScore &&
+          cached.scope === semanticScope
         ) {
           noteIds = cached.noteIds;
+          setSemanticMatches(semanticRankMap(cached.hits));
         } else {
-          let resolved: string[];
+          let hits: RetrievalHitOut[];
           try {
             const result = await client.searchRetrieval(
               {
                 query,
-                filter: "",
-                limit: 30,
+                filter: semanticScope,
+                limit: searchPrefs.semanticLimit,
+                min_score: minScore > 0 ? minScore : undefined,
               },
               { signal: controller.signal },
             );
-            resolved = [...new Set(result.items.map((hit) => hit.note_id))];
-          } catch {
+            hits = result.items;
+          } catch (caught) {
             if (controller.signal.aborted) {
               return;
             }
-            await refreshRetrieval();
-            if (!mounted || generation !== requestGenerationRef.current) {
-              return;
+            if (
+              caught instanceof FsrsCardsApiError &&
+              caught.status === 503
+            ) {
+              await refreshRetrieval();
+              if (!mounted || generation !== requestGenerationRef.current) {
+                return;
+              }
+              setPage(null);
+              setError("Semantic search is unavailable right now.");
+            } else if (
+              mounted &&
+              generation === requestGenerationRef.current
+            ) {
+              setPage(null);
+              setError(
+                caught instanceof Error
+                  ? caught.message
+                  : "Semantic search failed.",
+              );
             }
-            setPage(null);
-            setError("Semantic search is unavailable right now.");
             return;
           }
           if (!mounted || generation !== requestGenerationRef.current) {
             return;
           }
-          noteIds = resolved;
-          semanticCacheRef.current = { query, refreshToken, noteIds };
+          noteIds = [...new Set(hits.map((hit) => hit.note_id))];
+          semanticCacheRef.current = {
+            query,
+            refreshToken,
+            limit: searchPrefs.semanticLimit,
+            minScore,
+            scope: semanticScope,
+            noteIds,
+            hits,
+          };
+          setSemanticMatches(semanticRankMap(hits));
         }
         if (!mounted || generation !== requestGenerationRef.current) {
           return;
         }
         if (noteIds.length === 0) {
-          setPage({ total: 0, offset, limit: PAGE_SIZE, items: [] });
+          setPage({ total: 0, offset, limit: pageSize, items: [] });
           setError(null);
           return;
         }
+      } else {
+        setSemanticMatches(new Map());
       }
+      const effectiveSort =
+        noteIds && noteIds.length > 0
+          ? sort
+          : sort === "relevance"
+            ? "sort_field"
+            : sort;
       const result = await client.searchBrowserCards({
         query: semanticActive ? "" : query,
         noteIds,
-        sort,
+        sort: effectiveSort,
         direction,
-        limit: PAGE_SIZE,
+        limit: pageSize,
         offset,
         caseSensitive: matchCase,
         signal: controller.signal,
@@ -474,6 +699,10 @@ export function BrowsePanel({ instance }: PanelProps) {
     semanticActive,
     refreshRetrieval,
     matchCase,
+    pageSize,
+    searchPrefs.semanticLimit,
+    searchPrefs.minSimilarity,
+    semanticScope,
   ]);
 
   useEffect(() => {
@@ -541,6 +770,28 @@ export function BrowsePanel({ instance }: PanelProps) {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [columnsOpen]);
+
+  useEffect(() => {
+    if (!scopeOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!scopeRef.current?.contains(event.target as Node)) {
+        setScopeOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setScopeOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [scopeOpen]);
 
   useEffect(() => {
     return () => {
@@ -636,7 +887,9 @@ export function BrowsePanel({ instance }: PanelProps) {
     try {
       let remaining = Math.max(1, retrieval?.total ?? 1);
       while (remaining > 0) {
-        const batch = await client.indexRetrievalBatch(100);
+        const batch = await client.indexRetrievalBatch(
+          searchPrefs.indexBatchSize,
+        );
         setRetrieval((current) =>
           current
             ? {
@@ -687,7 +940,18 @@ export function BrowsePanel({ instance }: PanelProps) {
   useEffect(() => {
     const applyIntent = (intent: BrowseSearchIntent) => {
       if (intent.query !== undefined) {
-        if (semanticActiveRef.current) {
+        if (intent.semantic === true) {
+          if (retrievalRef.current?.available === true) {
+            setSemanticSearch(true);
+            saveSemanticSearch(true);
+          } else {
+            setSemanticSearch(false);
+            saveSemanticSearch(false);
+            showMessage(
+              "Semantic search is unavailable; showing keyword results.",
+            );
+          }
+        } else if (semanticActiveRef.current) {
           setSemanticSearch(false);
           saveSemanticSearch(false);
         }
@@ -1103,6 +1367,16 @@ export function BrowsePanel({ instance }: PanelProps) {
     setOffset(0);
   }
 
+  function toggleMatchSort() {
+    if (sort === "relevance") {
+      setDirection((current) => (current === "asc" ? "desc" : "asc"));
+    } else {
+      setSort("relevance");
+      setDirection("asc");
+    }
+    setOffset(0);
+  }
+
   /**
    * Keyboard browsing previews rows without remounting the editor on every key:
    * the swap waits for the selection to settle. Clicks and Enter are immediate.
@@ -1415,6 +1689,85 @@ export function BrowsePanel({ instance }: PanelProps) {
     [selectedRows, selectedNoteIds, busy],
   );
 
+  const focusIndex = focusedCardId
+    ? (page?.items ?? []).findIndex((row) => row.card_id === focusedCardId)
+    : -1;
+  const rowCount = page?.items.length ?? 0;
+
+  const menuContext: BrowseMenuContext = useMemo(
+    () => ({
+      busy,
+      canUndo: peekUndo(history) !== null,
+      canRedo: peekRedo(history) !== null,
+      undoLabel: peekUndo(history)?.label ?? null,
+      redoLabel: peekRedo(history)?.label ?? null,
+      rowCount,
+      total: page?.total ?? 0,
+      cardCount: selectedRows.length,
+      noteCount: selectedNoteIds.length,
+      allSelected,
+      allSuspended: rowMenuContext.allSuspended,
+      anySuspended: rowMenuContext.anySuspended,
+      allBuried: rowMenuContext.allBuried,
+      anyBuried: rowMenuContext.anyBuried,
+      allMarked: rowMenuContext.allMarked,
+      commonFlag: rowMenuContext.commonFlag,
+      anyNonNew: rowMenuContext.anyNonNew,
+      hasQuery: query.trim() !== "",
+      liveSearch,
+      matchCase,
+      semanticActive,
+      semanticAvailable: retrieval?.available === true,
+      semanticIndexed: retrieval?.indexed ?? 0,
+      semanticTotal: retrieval?.total ?? 0,
+      indexing,
+      filtersVisible,
+      editorOpen: editorPane.open,
+      editorDock: editorPane.dock,
+      editorNoteId,
+      sort,
+      direction,
+      columns,
+      savedSearches,
+      priorityLabels,
+      retentionOptions,
+      activePriority: activeRow?.priority ?? null,
+      activeRetention,
+      hasFocusRow: focusIndex >= 0,
+      focusAtStart: focusIndex <= 0,
+      focusAtEnd: focusIndex < 0 || focusIndex >= rowCount - 1,
+    }),
+    [
+      activeRetention,
+      activeRow,
+      allSelected,
+      busy,
+      columns,
+      direction,
+      editorNoteId,
+      editorPane.dock,
+      editorPane.open,
+      filtersVisible,
+      focusIndex,
+      history,
+      indexing,
+      liveSearch,
+      matchCase,
+      page?.total,
+      priorityLabels,
+      query,
+      retentionOptions,
+      retrieval,
+      rowCount,
+      rowMenuContext,
+      savedSearches,
+      selectedNoteIds.length,
+      selectedRows.length,
+      semanticActive,
+      sort,
+    ],
+  );
+
   useEffect(() => {
     setBrowseSelection(selectedNoteIds);
     events.emit("browse.selectionChanged", { noteIds: selectedNoteIds });
@@ -1484,7 +1837,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
     const count = selectedRows.length;
     if (
-      !window.confirm(
+      !ownerWindowOf(panelRef.current).confirm(
         `Reset ${count} card${count === 1 ? "" : "s"}? Their scheduling progress is cleared.`,
       )
     ) {
@@ -1670,6 +2023,497 @@ export function BrowsePanel({ instance }: PanelProps) {
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  function setFiltersVisiblePersisted(next: boolean) {
+    setFiltersVisible(next);
+    saveFiltersVisible(next);
+  }
+
+  function focusSearchBox() {
+    searchInputRef.current?.focus();
+  }
+
+  function focusFilterBox() {
+    setFiltersVisiblePersisted(true);
+    window.requestAnimationFrame(() => sidebarFilterRef.current?.focus());
+  }
+
+  function focusCardList() {
+    const id = rovingCardId ?? page?.items[0]?.card_id ?? null;
+    if (id === null) {
+      return;
+    }
+    setFocusedCardId(id);
+    window.requestAnimationFrame(() => focusRow(id));
+  }
+
+  function setSelectionForPage(mode: "all" | "none" | "invert") {
+    const items = page?.items ?? [];
+    if (items.length === 0) {
+      return;
+    }
+    if (mode === "none") {
+      setSelected([]);
+      anchorRef.current = null;
+      return;
+    }
+    if (mode === "all") {
+      const ids = items.map((row) => row.card_id);
+      setSelected(ids);
+      anchorRef.current = ids[0] ?? null;
+      return;
+    }
+    const next = items
+      .map((row) => row.card_id)
+      .filter((id) => !selected.includes(id));
+    setSelected(next);
+    anchorRef.current = next[0] ?? null;
+  }
+
+  function goToRow(kind: "first" | "prev" | "next" | "last") {
+    const items = page?.items ?? [];
+    if (items.length === 0) {
+      return;
+    }
+    const index = focusedCardId
+      ? items.findIndex((row) => row.card_id === focusedCardId)
+      : -1;
+    let target: number;
+    if (kind === "first") {
+      target = 0;
+    } else if (kind === "last") {
+      target = items.length - 1;
+    } else if (index < 0) {
+      target = 0;
+    } else {
+      target = Math.min(
+        items.length - 1,
+        Math.max(0, index + (kind === "next" ? 1 : -1)),
+      );
+    }
+    const row = items[target];
+    if (row) {
+      selectRow(row, "single", { deferEditor: true, focus: true });
+    }
+  }
+
+  function toggleSuspendAction() {
+    void runCardAction(rowMenuContext.allSuspended ? "unsuspend" : "suspend");
+  }
+
+  function toggleBuryAction() {
+    void runCardAction(rowMenuContext.allBuried ? "unbury" : "bury");
+  }
+
+  async function setPriorityForSelection(priority: number) {
+    if (selectedRows.length !== 1) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.setCardPriority(selectedRows[0]!.card_id, { priority });
+      showMessage(`Priority set to ${priority}.`);
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not set the priority.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setRetentionForSelection(retention: number | null) {
+    if (selectedRows.length !== 1) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.setCardRetention(selectedRows[0]!.card_id, { retention });
+      setActiveRetention(retention);
+      showMessage(
+        retention === null
+          ? "Retention follows the deck and preset."
+          : `Retention set to ${Math.round(retention * 100)}%.`,
+      );
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not set the retention.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setNoteState(action: "suspend" | "unsuspend" | "bury") {
+    if (selectedNoteIds.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      for (const noteId of selectedNoteIds) {
+        if (action === "suspend") {
+          await client.suspendNote(noteId);
+        } else if (action === "unsuspend") {
+          await client.unsuspendNote(noteId);
+        } else {
+          await client.buryNote(noteId);
+        }
+      }
+      showMessage(
+        `${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"} updated.`,
+      );
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not update the notes.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeDeck(deckId: string) {
+    if (selectedNoteIds.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.moveNotesToDeck({
+        note_ids: selectedNoteIds,
+        deck_id: deckId,
+      });
+      setDeckDialog(false);
+      showMessage(
+        `Moved ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}.`,
+      );
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not move the notes.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addTagsToSelection(tags: string[]) {
+    if (selectedNoteIds.length === 0 || tags.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.addTagsToNotes({ note_ids: selectedNoteIds, tags });
+      setTagsDialog(null);
+      showMessage(
+        `Added ${tags.length} tag${tags.length === 1 ? "" : "s"} to ${selectedNoteIds.length} note${
+          selectedNoteIds.length === 1 ? "" : "s"
+        }.`,
+      );
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not add the tags.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeTagsFromSelection(tags: string[]) {
+    if (selectedNoteIds.length === 0 || tags.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.removeTagsFromNotes({
+        items: selectedNoteIds.map((noteId) => ({ note_id: noteId, tags })),
+      });
+      setTagsDialog(null);
+      showMessage(
+        `Removed ${tags.length} tag${tags.length === 1 ? "" : "s"} from ${selectedNoteIds.length} note${
+          selectedNoteIds.length === 1 ? "" : "s"
+        }.`,
+      );
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not remove the tags.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function prepareMenu() {
+    void client
+      .listPriorityLabels()
+      .then((labels) => {
+        if (labels.length > 0) {
+          setPriorityLabels(labels);
+        }
+      })
+      .catch(() => undefined);
+    void client
+      .getSettings()
+      .then((settings) => {
+        if (settings.retention_options.length > 0) {
+          setRetentionOptions(settings.retention_options);
+        }
+      })
+      .catch(() => undefined);
+    if (selectedRows.length === 1) {
+      const cardId = selectedRows[0]!.card_id;
+      void client
+        .getCardRetention(cardId)
+        .then((result) => {
+          setActiveRetention(result.source === "card" ? result.retention : null);
+        })
+        .catch(() => setActiveRetention(null));
+    } else {
+      setActiveRetention(null);
+    }
+  }
+
+  function handleMenuAction(id: BrowseMenuActionId) {
+    if (id.startsWith("flag:")) {
+      void applyFlag(Number(id.slice("flag:".length)));
+      return;
+    }
+    if (id.startsWith("priority:")) {
+      void setPriorityForSelection(Number(id.slice("priority:".length)));
+      return;
+    }
+    if (id.startsWith("retention:")) {
+      const value = id.slice("retention:".length);
+      void setRetentionForSelection(value === "inherit" ? null : Number(value));
+      return;
+    }
+    if (id.startsWith("column:")) {
+      toggleColumn(id.slice("column:".length) as BrowseColumnId);
+      return;
+    }
+    if (id.startsWith("sort:")) {
+      const key = id.slice("sort:".length);
+      if (key === "relevance") {
+        setSort("relevance");
+        setDirection("asc");
+        setOffset(0);
+        return;
+      }
+      const column = BROWSE_COLUMNS.find((candidate) => candidate.sort === key);
+      if (column) {
+        toggleSort(column);
+      }
+      return;
+    }
+    if (id.startsWith("saved:")) {
+      const name = id.slice("saved:".length);
+      const search = savedSearches.find((candidate) => candidate.name === name);
+      if (search) {
+        applySearch(search.query);
+      }
+      return;
+    }
+
+    switch (id) {
+      case "undo":
+        undoLast();
+        return;
+      case "redo":
+        redoLast();
+        return;
+      case "select-all":
+        setSelectionForPage("all");
+        return;
+      case "select-none":
+        setSelectionForPage("none");
+        return;
+      case "invert-selection":
+        setSelectionForPage("invert");
+        return;
+      case "close-pane":
+        events.emit("pane.closeRequested", { panelId: instance.id });
+        return;
+      case "filters-toggle":
+        setFiltersVisiblePersisted(!filtersVisible);
+        return;
+      case "live-toggle":
+        toggleLiveSearch();
+        return;
+      case "match-case-toggle":
+        toggleMatchCase();
+        return;
+      case "semantic-toggle":
+        toggleSemanticSearch();
+        return;
+      case "semantic-index":
+        void indexNow();
+        return;
+      case "search-save":
+        setSaveOpen(true);
+        return;
+      case "search-clear":
+        applySearch("");
+        return;
+      case "search-focus":
+      case "go-find":
+        focusSearchBox();
+        return;
+      case "go-filter":
+        focusFilterBox();
+        return;
+      case "go-card-list":
+        focusCardList();
+        return;
+      case "go-first":
+        goToRow("first");
+        return;
+      case "go-prev":
+        goToRow("prev");
+        return;
+      case "go-next":
+        goToRow("next");
+        return;
+      case "go-last":
+        goToRow("last");
+        return;
+      case "go-quick-search":
+        events.emit("quickSearch.requested", { focusSearch: true });
+        return;
+      case "sort-reverse":
+        setDirection(direction === "asc" ? "desc" : "asc");
+        return;
+      case "editor-bottom":
+        updateEditorPane({ dock: "bottom" });
+        return;
+      case "editor-right":
+        updateEditorPane({ dock: "right" });
+        return;
+      case "editor-toggle":
+        updateEditorPane({ open: !editorPane.open });
+        return;
+      case "editor-window":
+        openEditorWindow();
+        return;
+      case "editor-detach":
+        if (editorNoteId !== null) {
+          events.emit("editor.detachRequested", { noteId: editorNoteId });
+        }
+        return;
+      case "note-add":
+        events.emit("note.addRequested", {
+          deckId: activeRow?.deck_id ?? null,
+        });
+        return;
+      case "note-edit":
+        revealEditor();
+        return;
+      case "note-edit-panel":
+        if (selectedNoteIds.length === 1) {
+          events.emit("note.editRequested", { noteId: selectedNoteIds[0]! });
+        }
+        return;
+      case "note-copy":
+        void copySelectedNote();
+        return;
+      case "tags-add":
+        setTagsDialog("add");
+        return;
+      case "tags-remove":
+        setTagsDialog("remove");
+        return;
+      case "mark-toggle":
+        void toggleSelectedMarked();
+        return;
+      case "note-suspend":
+        void setNoteState("suspend");
+        return;
+      case "note-unsuspend":
+        void setNoteState("unsuspend");
+        return;
+      case "note-bury":
+        void setNoteState("bury");
+        return;
+      case "note-types-open":
+        events.emit("pane.openRequested", { type: "note-types" });
+        return;
+      case "export-json":
+        void exportSelection("json");
+        return;
+      case "export-csv-full":
+        void exportSelection("csv_full");
+        return;
+      case "export-csv-simple":
+        void exportSelection("csv_simple");
+        return;
+      case "notes-delete":
+        void deleteNotes();
+        return;
+      case "review-set":
+        void reviewSelection();
+        return;
+      case "deck-change":
+        setDeckDialog(true);
+        return;
+      case "due-set":
+        setDueDialog({ days: "3", date: "" });
+        return;
+      case "reset-cards":
+        void resetSelectedCards();
+        return;
+      case "suspend-toggle":
+        toggleSuspendAction();
+        return;
+      case "bury-toggle":
+        toggleBuryAction();
+        return;
+      case "card-info":
+        if (selectedRows.length === 1) {
+          setCardInfo(selectedRows[0]!);
+        }
+        return;
+      case "assistant-ask":
+        requestAssistant();
+        return;
+      case "assistant-bulk":
+        requestBulk();
+        return;
+      case "assistant-related":
+        requestRelated();
+        return;
+      case "assistant-open":
+        events.emit("assistant.openRequested", { prompt: "", context: null });
+        return;
+      case "assistant-inbox":
+        events.emit("assistant.inboxRequested", { batchId: null });
+        return;
+      case "help-guide":
+        void platform.openExternal(helpUrl("browse"));
+        return;
+      case "help-shortcuts":
+        setShortcutsOpen(true);
+        return;
+      case "help-command-palette":
+        events.emit("palette.openRequested", {});
+        return;
+      default:
+        return;
     }
   }
 
@@ -1929,9 +2773,6 @@ export function BrowsePanel({ instance }: PanelProps) {
   }
 
   function onPanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) {
-      return;
-    }
     if (event.nativeEvent.isComposing) {
       return;
     }
@@ -1941,6 +2782,28 @@ export function BrowsePanel({ instance }: PanelProps) {
         "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu'], [data-testid='browser-edit-card'], [data-testid='notes-panel']",
       )
     ) {
+      return;
+    }
+    // Menu shortcuts first; they include Alt chords the drag history ignores.
+    const shortcut = resolveBrowseShortcut({
+      key: event.key,
+      code: event.code,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey,
+      repeat: event.repeat,
+      isComposing: event.nativeEvent.isComposing,
+      altGraph: event.getModifierState?.("AltGraph") ?? false,
+      target,
+    });
+    if (shortcut !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      handleMenuAction(shortcut);
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) {
       return;
     }
     const key = event.key.toLowerCase();
@@ -2121,7 +2984,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       return;
     }
     if (
-      !window.confirm(
+      !ownerWindowOf(panelRef.current).confirm(
         `Delete ${noteIds.length} note${noteIds.length === 1 ? "" : "s"} and all of their cards?`,
       )
     ) {
@@ -2161,6 +3024,18 @@ export function BrowsePanel({ instance }: PanelProps) {
   }
 
   function openEditorWindow() {
+    // The window shows the card the embedded editor is on. If the pane was
+    // opened without loading a row, fall back to the selection or focused row.
+    if (!editingNew && editorNoteId === null) {
+      const focusedRow = (page?.items ?? []).find(
+        (item) => item.card_id === focusedCardId,
+      );
+      const noteId =
+        selectedRows[0]?.note_id ?? focusedRow?.note_id ?? null;
+      if (noteId !== null) {
+        setEditorNoteId(noteId);
+      }
+    }
     editorPaneWasOpenRef.current = editorPane.open;
     setEditorWindowOpen(true);
     if (editorPane.open) {
@@ -2174,6 +3049,19 @@ export function BrowsePanel({ instance }: PanelProps) {
       updateEditorPane({ open: true });
     }
     editorPaneWasOpenRef.current = false;
+    // Return to the browser on the same card: refocus its row and keep it in
+    // view once the restored pane has settled the table's height.
+    const cardId = focusedCardId ?? activeRow?.card_id ?? null;
+    if (cardId === null) {
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const row = rowRefs.current.get(cardId);
+        row?.scrollIntoView({ block: "nearest" });
+        row?.focus({ preventScroll: true });
+      });
+    });
   }
 
   function revealEditor(row: BrowserRowOut | null = activeRow) {
@@ -2315,12 +3203,18 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   return (
     <section
+      ref={panelRef}
       className={styles.panel}
       data-testid="browse-panel"
       aria-label={instance.title}
       onKeyDown={onPanelKeyDown}
     >
       <div className={styles.toolbar}>
+        <BrowseMenuBar
+          context={menuContext}
+          onAction={handleMenuAction}
+          onOpen={prepareMenu}
+        />
         <form
           className={styles.searchForm}
           onSubmit={(event) => {
@@ -2393,6 +3287,78 @@ export function BrowsePanel({ instance }: PanelProps) {
           >
             <SparkleIcon />
           </button>
+          {semanticActive ? (
+            <div className={styles.scopeWrap} ref={scopeRef}>
+              <button
+                type="button"
+                className={`${styles.textButton} ${
+                  semanticScope === "" ? "" : styles.scopeActive
+                }`}
+                aria-haspopup="menu"
+                aria-expanded={scopeOpen}
+                title={
+                  semanticScope === ""
+                    ? "Semantic scope: whole library"
+                    : `Semantic scope: ${semanticScope}`
+                }
+                data-testid="browse-semantic-scope"
+                onClick={() => setScopeOpen((open) => !open)}
+              >
+                Scope
+              </button>
+              {scopeOpen ? (
+                <div className={styles.scopeMenu} role="menu">
+                  <input
+                    className={styles.scopeFilter}
+                    type="search"
+                    aria-label="Find a semantic scope"
+                    placeholder="Find a scope…"
+                    value={scopeFilter}
+                    onChange={(event) => setScopeFilter(event.target.value)}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.scopeItem}
+                    onClick={() => {
+                      setSemanticScope("");
+                      setScopeOpen(false);
+                      setScopeFilter("");
+                    }}
+                  >
+                    Whole library
+                  </button>
+                  {visibleScopeOptions.map((option, index) => (
+                    <div key={option.key}>
+                      {visibleScopeOptions[index - 1]?.group !==
+                      option.group ? (
+                        <span className={styles.scopeGroup}>
+                          {option.group}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.scopeItem}
+                        title={option.value}
+                        onClick={() => {
+                          setSemanticScope(option.value);
+                          setScopeOpen(false);
+                          setScopeFilter("");
+                        }}
+                      >
+                        {option.label}
+                      </button>
+                    </div>
+                  ))}
+                  {visibleScopeOptions.length === 0 ? (
+                    <span className={styles.scopeGroup}>No matches.</span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <button
             type="button"
             className={styles.textButton}
@@ -2546,19 +3512,37 @@ export function BrowsePanel({ instance }: PanelProps) {
         </button>
       </div>
 
-      {showSemanticIndex && retrieval ? (
+      {semanticActive && (showSemanticIndex || semanticScope !== "") ? (
         <div className={styles.semanticBar} data-testid="browse-semantic-index">
-          <span>
-            Semantic index: {retrieval.indexed}/{retrieval.total}
-          </span>
-          <button
-            type="button"
-            className={styles.indexButton}
-            disabled={indexing}
-            onClick={() => void indexNow()}
-          >
-            {indexing ? "Indexing…" : "Index now"}
-          </button>
+          {semanticScope !== "" ? (
+            <span className={styles.scopeChip}>
+              Scope: <code>{semanticScope}</code>
+              <button
+                type="button"
+                className={styles.scopeClear}
+                aria-label="Clear semantic scope"
+                title="Clear the semantic scope"
+                onClick={() => setSemanticScope("")}
+              >
+                ×
+              </button>
+            </span>
+          ) : null}
+          {showSemanticIndex && retrieval ? (
+            <>
+              <span>
+                Semantic index: {retrieval.indexed}/{retrieval.total}
+              </span>
+              <button
+                type="button"
+                className={styles.indexButton}
+                disabled={indexing}
+                onClick={() => void indexNow()}
+              >
+                {indexing ? "Indexing…" : "Index now"}
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
 
@@ -2584,12 +3568,14 @@ export function BrowsePanel({ instance }: PanelProps) {
       ) : null}
 
       <div className={styles.body}>
+        {filtersVisible ? (
         <aside
           className={styles.filters}
           aria-label="Browse filters"
           ref={filtersRef}
         >
           <input
+            ref={sidebarFilterRef}
             className={styles.sidebarSearch}
             type="search"
             aria-label="Filter sidebar"
@@ -2609,7 +3595,8 @@ export function BrowsePanel({ instance }: PanelProps) {
           />
           {semanticActive ? (
             <p className={styles.filterNote}>
-              Filters are off while semantic search is on.
+              Filters are off while semantic search is on. Use Scope on the
+              semantic icon to narrow it.
             </p>
           ) : null}
           <FilterSection
@@ -2688,6 +3675,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                 key={entry.query}
                 label={`${entry.label}${countSuffix(counts?.today[entry.countKey])}`}
                 query={entry.query}
+                title={entry.hint}
                 active={!semanticActive && query === entry.query}
                 disabled={semanticActive}
                 highlight={revealing}
@@ -2718,6 +3706,7 @@ export function BrowsePanel({ instance }: PanelProps) {
             </FilterSection>
           ))}
         </aside>
+        ) : null}
 
         <div className={styles.main}>
           <div
@@ -2740,6 +3729,33 @@ export function BrowsePanel({ instance }: PanelProps) {
             >
               <thead>
                 <tr role="row">
+                  {showMatchColumn ? (
+                    <th
+                      role="columnheader"
+                      className={`${styles.numeric} ${styles.matchColumn}`}
+                      aria-sort={
+                        sort === "relevance"
+                          ? direction === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.headerButton}
+                        title="Semantic match rank and similarity"
+                        onClick={toggleMatchSort}
+                      >
+                        Match
+                        {sort === "relevance"
+                          ? direction === "asc"
+                            ? " ▲"
+                            : " ▼"
+                          : ""}
+                      </button>
+                    </th>
+                  ) : null}
                   {shownColumns.map((column) => (
                     <th
                       key={column.id}
@@ -2808,6 +3824,16 @@ export function BrowsePanel({ instance }: PanelProps) {
                     onDragStart={(event) => startCardDrag(event, row)}
                     onDragEnd={endCardDrag}
                   >
+                    {showMatchColumn ? (
+                      <td
+                        role="gridcell"
+                        className={`${styles.numeric} ${styles.matchColumn}`}
+                      >
+                        <SemanticMatchCell
+                          match={semanticMatches.get(row.note_id)}
+                        />
+                      </td>
+                    ) : null}
                     {shownColumns.map((column) => (
                       <td
                         key={column.id}
@@ -2828,6 +3854,8 @@ export function BrowsePanel({ instance }: PanelProps) {
                             {row.suspended ? " · suspended" : ""}
                             {row.buried ? " · buried" : ""}
                           </span>
+                        ) : column.id === "deck" ? (
+                          <DeckPathBreadcrumb path={row.deck_path} />
                         ) : (
                           cellText(row, column.id)
                         )}
@@ -2839,7 +3867,11 @@ export function BrowsePanel({ instance }: PanelProps) {
             </table>
             {!loading && (page?.items.length ?? 0) === 0 ? (
               <div className={styles.empty}>
-                <p>No cards match this search.</p>
+                <p>
+                  {hasSemanticQuery && searchPrefs.minSimilarity > 0
+                    ? `No notes meet the minimum similarity (${searchPrefs.minSimilarity}%). Lower it in Settings → Browser search.`
+                    : "No cards match this search."}
+                </p>
                 <button
                   type="button"
                   className={styles.textButton}
@@ -2973,7 +4005,7 @@ export function BrowsePanel({ instance }: PanelProps) {
             </button>
           </div>
 
-          {(page?.total ?? 0) > PAGE_SIZE ? (
+          {(page?.total ?? 0) > pageSize ? (
           <div className={styles.pager}>
             <span>
               {start}–{end} of {page?.total ?? 0}
@@ -2983,7 +4015,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               className={styles.textButton}
               disabled={offset === 0}
               onClick={() => {
-                setOffset(Math.max(0, offset - PAGE_SIZE));
+                setOffset(Math.max(0, offset - pageSize));
                 setSelected([]);
                 anchorRef.current = null;
                 setFocusedCardId(null);
@@ -2994,9 +4026,9 @@ export function BrowsePanel({ instance }: PanelProps) {
             <button
               type="button"
               className={styles.textButton}
-              disabled={(page?.total ?? 0) <= offset + PAGE_SIZE}
+              disabled={(page?.total ?? 0) <= offset + pageSize}
               onClick={() => {
-                setOffset(offset + PAGE_SIZE);
+                setOffset(offset + pageSize);
                 setSelected([]);
                 anchorRef.current = null;
                 setFocusedCardId(null);
@@ -3016,6 +4048,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         <EditorWindow
           noteId={editingNew ? null : editorNoteId}
           onClose={closeEditorWindow}
+          container={panelRef.current}
         />
       ) : null}
 
@@ -3027,7 +4060,36 @@ export function BrowsePanel({ instance }: PanelProps) {
           context={rowMenuContext}
           onAction={handleRowMenuAction}
           onClose={closeRowMenu}
+          container={panelRef.current}
         />
+      ) : null}
+
+      {tagsDialog !== null ? (
+        <BrowseTagsDialog
+          mode={tagsDialog}
+          noteCount={selectedNoteIds.length}
+          busy={busy}
+          onSubmit={(tags) =>
+            tagsDialog === "add"
+              ? void addTagsToSelection(tags)
+              : void removeTagsFromSelection(tags)
+          }
+          onClose={() => setTagsDialog(null)}
+        />
+      ) : null}
+
+      {deckDialog ? (
+        <BrowseDeckDialog
+          decks={decks}
+          noteCount={selectedNoteIds.length}
+          busy={busy}
+          onSubmit={(deckId) => void changeDeck(deckId)}
+          onClose={() => setDeckDialog(false)}
+        />
+      ) : null}
+
+      {shortcutsOpen ? (
+        <BrowseShortcutsDialog onClose={() => setShortcutsOpen(false)} />
       ) : null}
 
       {dueDialog ? (
@@ -3383,6 +4445,7 @@ function FilterSection({
 function FilterButton({
   label,
   query,
+  title,
   active,
   highlight = false,
   dot,
@@ -3397,6 +4460,8 @@ function FilterButton({
 }: {
   label: string;
   query: string;
+  /** Tooltip override; defaults to the raw query. */
+  title?: string;
   active: boolean;
   /** Match of a committed sidebar search: deck-selection background. */
   highlight?: boolean;
@@ -3428,7 +4493,7 @@ function FilterButton({
       aria-disabled={disabled ? "true" : undefined}
       data-sidebar-match={highlight ? "true" : undefined}
       data-flag={dataFlag}
-      title={disabled ? "Filters are off in semantic mode" : query}
+      title={disabled ? "Filters are off in semantic mode; use Scope" : (title ?? query)}
       style={nearToggle ? { paddingLeft: 4 } : undefined}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}

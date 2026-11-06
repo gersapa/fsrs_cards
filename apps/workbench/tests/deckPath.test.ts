@@ -5,6 +5,7 @@ import {
   deckDisplayPath,
   deckPathLabel,
   displayDeckPath,
+  displayDeckPathSegments,
   parseDeckPath,
 } from "../src/shell/deckPath";
 
@@ -97,5 +98,28 @@ describe("displayDeckPath", () => {
       [cardio.deck_id, cardio],
     ]);
     expect(deckDisplayPath(cardio, byId)).toBe("USMLE > Step1 > Cardiology");
+  });
+});
+
+describe("displayDeckPathSegments", () => {
+  it("splits a short path into its segments", () => {
+    expect(displayDeckPathSegments("USMLE")).toEqual(["USMLE"]);
+    expect(displayDeckPathSegments("USMLE::Step1::Cardiology")).toEqual([
+      "USMLE",
+      "Step1",
+      "Cardiology",
+    ]);
+  });
+
+  it("keeps four levels and elides deeper paths", () => {
+    expect(displayDeckPathSegments("A::B::C::D")).toEqual(["A", "B", "C", "D"]);
+    expect(
+      displayDeckPathSegments("Country::Estate::County::City::Ward"),
+    ).toEqual(["Country", "Estate", "County", "…", "Ward"]);
+  });
+
+  it("ignores empty segments", () => {
+    expect(displayDeckPathSegments("")).toEqual([]);
+    expect(displayDeckPathSegments("USMLE::::Step1")).toEqual(["USMLE", "Step1"]);
   });
 });

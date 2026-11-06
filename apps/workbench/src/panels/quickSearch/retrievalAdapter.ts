@@ -24,6 +24,12 @@ export interface RetrievalIndexLite {
   remaining: number;
 }
 
+export interface SemanticSearchLite {
+  items: SemanticHit[];
+  /** Ranked notes matching the query before the limit is applied. */
+  matched: number;
+}
+
 interface RetrievalClient {
   getRetrievalStatus?: () => Promise<{
     available: boolean;
@@ -37,9 +43,10 @@ interface RetrievalClient {
       query?: string;
       filter?: string;
       limit?: number;
+      min_score?: number;
     },
     options?: { signal?: AbortSignal },
-  ) => Promise<{ items: SemanticHit[] }>;
+  ) => Promise<{ items: SemanticHit[]; matched?: number }>;
   indexRetrievalBatch?: (limit?: number) => Promise<RetrievalIndexLite>;
 }
 
@@ -73,20 +80,37 @@ export async function searchSemantic(
   client: FsrsCardsClient,
   query: string,
   limit: number,
-  signal?: AbortSignal,
-): Promise<SemanticHit[] | null> {
+  options: {
+    filter?: string;
+    minScore?: number;
+    signal?: AbortSignal;
+  } = {},
+): Promise<SemanticSearchLite | null> {
   const candidate = retrievalClient(client);
   if (!candidate?.searchRetrieval) {
     return null;
   }
   try {
     const result = await candidate.searchRetrieval(
-      { query, limit },
-      { signal },
+      {
+        query,
+        filter: options.filter ?? "",
+        limit,
+        ...(options.minScore !== undefined && options.minScore > 0
+          ? { min_score: options.minScore }
+          : {}),
+      },
+      { signal: options.signal },
     );
-    return result.items;
+    return {
+      items: result.items,
+      matched:
+        typeof result.matched === "number"
+          ? result.matched
+          : result.items.length,
+    };
   } catch (caught) {
-    if (signal?.aborted) {
+    if (options.signal?.aborted) {
       throw caught;
     }
     return null;

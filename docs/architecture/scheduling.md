@@ -166,6 +166,13 @@ Ordinary review is sessionless:
 - `SETTINGS_SCHEMA_VERSION` is 2; the session settings JSON carries the resolved
   composition (`filtered`, `weighted`, `target_count`, `weights`, ahead, profile) alongside
   the ordering settings. Older schema-1 rows remain readable.
+- **Recycle bin (ADR 0081):** deleting a session sets `deleted_at` and hides it from every
+  normal read; an `active` set is paused first, and paused/ended/abandoned statuses are
+  preserved. Restore clears the flag without changing status, so a restored paused set can
+  resume. Permanent delete removes the session and its item rows but never the review logs;
+  losing the item tags means that session's ahead/filtered logs count as normal for daily
+  allowances and the statistics kind breakdown afterward. Deleted sessions are frozen: the
+  bin read skips reconciliation. There is no automatic purge.
 
 Still pending: group/session retention precedence and plan-aware daily session shaping.
 The Decks sidebar's **Exam optimized** Study Mode is a stored selector only; it does not
@@ -195,9 +202,10 @@ shape queues or scheduling until that plan-aware slice lands (ADR 0056).
   `POST /sessions/{id}/ahead` appends them when the queue empties.
 - Weighted ahead fills the target remainder by deck allocation, then orders the selected
   cards by earliest due. Learning cards remain outside the allocation.
-- Filtered review starts a new `filtered` session over the shared filter grammar, replaces
-  the active session, includes every matching non-deleted card in learning/review states,
-  and skips NEW unless `include_new` is set. It has no hard budget.
+- Filtered review starts a new `filtered` session over the shared filter grammar, pauses
+  the active session (ADR 0045; it no longer replaces it), includes every matching
+  non-deleted card in learning/review states, and skips NEW unless `include_new` is set.
+  It has no hard budget.
 - Ahead/filtered submissions go through a session-scoped UnitOfWork whose
   `claim_daily_slot` returns true without incrementing. Normal/weighted claims exclude
   tagged logs in SQL, so allowances are unaffected at the claim level. Items are tagged

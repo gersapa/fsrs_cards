@@ -233,6 +233,7 @@ def find_related(
         indexed=result.indexed,
         total=result.total,
         coverage=result.coverage,
+        matched=result.matched,
     )
 
 

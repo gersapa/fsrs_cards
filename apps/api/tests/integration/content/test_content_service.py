@@ -88,6 +88,13 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
     assert len(note_types["cloze"].templates) == 1
     assert len(note_types["multiple_choice"].templates) == 1
     assert [field.name for field in note_types["basic"].fields] == ["front", "back"]
+    assert note_types["basic"].quick_add is True
+    assert note_types["cloze"].quick_add is True
+    assert all(
+        note_type.quick_add is False
+        for key, note_type in note_types.items()
+        if key not in {"basic", "cloze"}
+    )
 
 
 def test_ensure_defaults_is_idempotent(content: ContentService, user: UserId) -> None:

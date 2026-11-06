@@ -9,6 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import { flagColor } from "./browseUtils";
 import {
   buildRowMenuItems,
@@ -35,12 +36,15 @@ export function BrowseRowMenu({
   context,
   onAction,
   onClose,
+  container,
 }: {
   x: number;
   y: number;
   context: RowMenuContext;
   onAction: (id: RowMenuActionId, view: RowMenuView) => void;
   onClose: (reason: RowMenuCloseReason) => void;
+  /** An element inside the owning window, so a detached pane keeps its menu. */
+  container?: Element | null;
 }) {
   const [view, setView] = useState<RowMenuView>("main");
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
@@ -68,17 +72,18 @@ export function BrowseRowMenu({
       return;
     }
     const box = element.getBoundingClientRect();
+    const win = ownerWindowOf(container);
     setPosition(
       clampMenuPosition({
         x,
         y,
         width: box.width,
         height: box.height,
-        viewportWidth: window.innerWidth,
-        viewportHeight: window.innerHeight,
+        viewportWidth: win.innerWidth,
+        viewportHeight: win.innerHeight,
       }),
     );
-  }, [view, items.length, x, y]);
+  }, [container, view, items.length, x, y]);
 
   // Focus the first enabled item whenever the visible set changes.
   useEffect(() => {
@@ -102,20 +107,23 @@ export function BrowseRowMenu({
       if (target !== null && menuRef.current?.contains(target)) {
         return;
       }
-      if (target === document || target === document.documentElement) {
+      const ownerDoc = ownerDocumentOf(menuRef.current);
+      if (target === ownerDoc || target === ownerDoc.documentElement) {
         onClose("scroll");
       }
     };
     const onBlur = () => onClose("outside");
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("scroll", onScroll);
-    window.addEventListener("blur", onBlur);
+    const doc = ownerDocumentOf(container);
+    const win = ownerWindowOf(container);
+    doc.addEventListener("pointerdown", onPointerDown, true);
+    doc.addEventListener("scroll", onScroll);
+    win.addEventListener("blur", onBlur);
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("scroll", onScroll);
-      window.removeEventListener("blur", onBlur);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
+      doc.removeEventListener("scroll", onScroll);
+      win.removeEventListener("blur", onBlur);
     };
-  }, [onClose]);
+  }, [container, onClose]);
 
   function activate(item: RowMenuItem) {
     if (item.kind !== "item" || item.disabled) {
@@ -266,6 +274,6 @@ export function BrowseRowMenu({
         );
       })}
     </div>,
-    document.body,
+    portalTargetOf(container),
   );
 }

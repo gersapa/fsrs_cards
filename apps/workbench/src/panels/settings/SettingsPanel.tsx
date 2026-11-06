@@ -23,6 +23,7 @@ import {
 import type { PanelProps } from "../../shell/types";
 import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
+import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
@@ -707,6 +708,8 @@ export function SettingsPanel({ instance }: PanelProps) {
           cards
         </label>
       </section>
+
+      <BrowserSearchSettingsSection />
 
       <QuickSearchSettingsSection />
 

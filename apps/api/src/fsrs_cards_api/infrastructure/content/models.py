@@ -48,6 +48,7 @@ note_types = Table(
     Column("latex_svg", Boolean, nullable=False, server_default="0"),
     Column("sort_field_ordinal", Integer, nullable=False, server_default="0"),
     Column("allows_multiple_correct", Boolean, nullable=False, server_default="0"),
+    Column("quick_add", Boolean, nullable=False, server_default="0"),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     CheckConstraint("schema_version >= 1", name="ck_note_types_schema_version"),
@@ -75,6 +76,7 @@ note_type_prefs = Table(
     Column("latex_footer", Text, nullable=True),
     Column("latex_svg", Boolean, nullable=True),
     Column("allows_multiple_correct", Boolean, nullable=True),
+    Column("quick_add", Boolean, nullable=True),
     Column("hidden", Boolean, nullable=False, server_default="0"),
     Column("updated_at", UtcDateTime(), nullable=False),
 )

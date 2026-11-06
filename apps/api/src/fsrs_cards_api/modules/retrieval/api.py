@@ -57,6 +57,7 @@ def _hit_out(hit: RetrievalHit) -> RetrievalHitOut:
 def _search_out(result: SearchResult) -> RetrievalSearchOut:
     return RetrievalSearchOut(
         items=[_hit_out(hit) for hit in result.items],
+        matched=result.matched,
         indexed=result.indexed,
         total=result.total,
         coverage=result.coverage,
@@ -115,6 +116,7 @@ def retrieval_search(
         note_id=body.note_id,
         filter_query=body.filter,
         limit=body.limit,
+        min_score=body.min_score,
     )
     return _search_out(result)
 

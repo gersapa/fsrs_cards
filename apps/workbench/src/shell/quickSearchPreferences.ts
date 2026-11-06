@@ -9,7 +9,7 @@
 export const QUICK_SEARCH_PREFERENCES_STORAGE = "fsrs-cards.quick-search.v1";
 
 export interface QuickSearchPrefs {
-  /** Number of result rows requested and shown (1–4). */
+  /** Default result rows shown before the user expands the list (1–20). */
   rowsShown: number;
   /** Hover preview pause in milliseconds; 0 turns previews off. */
   hoverDelayMs: number;
@@ -20,7 +20,7 @@ export interface QuickSearchPrefs {
 }
 
 export const DEFAULT_QUICK_SEARCH_PREFS: QuickSearchPrefs = {
-  rowsShown: 2,
+  rowsShown: 10,
   hoverDelayMs: 500,
   thumbnailWidth: 300,
   semantic: false,
@@ -45,7 +45,7 @@ export function normalizeQuickSearchPrefs(
       ? (value as Record<string, unknown>)
       : {};
   return {
-    rowsShown: clampInteger(record.rowsShown, 1, 4, 2),
+    rowsShown: clampInteger(record.rowsShown, 1, 20, 10),
     hoverDelayMs: clampInteger(record.hoverDelayMs, 0, 2000, 500),
     thumbnailWidth: clampInteger(record.thumbnailWidth, 200, 400, 300),
     semantic: record.semantic === true,

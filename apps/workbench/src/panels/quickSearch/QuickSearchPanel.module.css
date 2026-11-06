@@ -86,13 +86,32 @@
 
 .result {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
   padding: 8px 10px;
   cursor: default;
   background: var(--surface-1);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
+}
+
+.resultBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resultMatch {
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding-top: 1px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .result:hover,
@@ -134,6 +153,34 @@
 .footerHint {
   padding: 2px 2px 0;
   font-size: 11px;
+}
+
+.moreHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  padding: 5px 8px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.moreLink {
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--accent);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.moreLink:hover {
+  text-decoration: underline;
 }
 
 .error {

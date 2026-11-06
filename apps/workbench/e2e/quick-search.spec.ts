@@ -90,7 +90,7 @@ test("Quick Search opens from the sidebar and searches as you type", async ({
 
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).fill(token);
   const results = quick.getByTestId("quick-search-result");
-  await expect(results).toHaveCount(2);
+  await expect(results).toHaveCount(3);
   await expect(results.first()).toContainText(`${token} A`);
   await expect(results.first()).toContainText(`Back ${token} 0`);
 
@@ -171,7 +171,7 @@ test("Quick Search selects a block and starts a filtered review", async ({
   const { quick, sidebar } = await openQuickSearch(page);
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).fill(token);
   const results = quick.getByTestId("quick-search-result");
-  await expect(results).toHaveCount(2);
+  await expect(results).toHaveCount(3);
   await results.nth(0).click();
   await results.nth(1).click({ modifiers: ["Shift"] });
   await expect(results.nth(0)).toHaveAttribute("aria-selected", "true");
@@ -207,7 +207,7 @@ test("Quick Search selects a block and starts a filtered review", async ({
   await sidebar.getByTestId("decks-action-search").click();
   const second = page.getByTestId("quick-search-panel");
   await second.getByRole("searchbox", { name: "Quick search", exact: true }).fill(token);
-  await expect(second.getByTestId("quick-search-result")).toHaveCount(2);
+  await expect(second.getByTestId("quick-search-result")).toHaveCount(3);
   await second
     .getByTestId("quick-search-result")
     .first()
@@ -284,6 +284,7 @@ test("semantic mode indexes, finds notes, and reviews their cards", async ({
             score: 0.9,
           },
         ],
+        matched: 1,
         indexed: 1,
         total: 1,
         coverage: 1,
@@ -309,6 +310,7 @@ test("semantic mode indexes, finds notes, and reviews their cards", async ({
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).fill("semantic question");
   const results = quick.getByTestId("quick-search-result");
   await expect(results).toHaveCount(1);
+  await expect(results.first()).toContainText("#1 · 90%");
   await expect(results.first()).toContainText(note!.front);
   await expect(results.first()).toContainText(note!.back);
 
@@ -335,4 +337,64 @@ test("semantic mode indexes, finds notes, and reviews their cards", async ({
     })
     .toEqual({ mode: "filtered", questions: [note!.front] });
   await endActiveSession(request);
+});
+
+test("Quick Search shows ten rows, expands, and hands off to the Browser", async ({
+  page,
+  request,
+}) => {
+  const token = `qs-full-${Date.now()}`;
+  await createQuickNotes(request, 25, token);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Commands/ }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette.getByRole("textbox").fill("Open Settings panel");
+  await page.keyboard.press("Enter");
+
+  const settings = page.getByTestId("settings-panel");
+  const browserSection = settings.getByTestId("browser-search-settings");
+  await expect(browserSection).toBeVisible();
+  await expect(
+    browserSection.getByLabel("Semantic results (notes)"),
+  ).toHaveValue("40");
+  await expect(browserSection.getByLabel("Minimum similarity (%)")).toHaveValue(
+    "0",
+  );
+  await expect(browserSection.getByLabel("Cards per page")).toHaveValue("100");
+  await expect(browserSection.getByLabel("Index batch size")).toHaveValue(
+    "100",
+  );
+  await browserSection.getByLabel("Semantic results (notes)").fill("50");
+  await expect(
+    browserSection.getByLabel("Semantic results (notes)"),
+  ).toHaveValue("50");
+
+  const quickSettings = settings.getByTestId("quick-search-settings");
+  await expect(quickSettings.getByLabel("Rows shown")).toHaveValue("10");
+  await quickSettings.getByLabel("Rows shown").fill("10");
+  await expect(quickSettings.getByLabel("Rows shown")).toHaveValue("10");
+
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks" })
+    .click();
+  await page.getByTestId("contextual-sidebar").getByTestId("decks-action-search").click();
+  const quick = page.getByTestId("quick-search-panel");
+  await quick
+    .getByRole("searchbox", { name: "Quick search", exact: true })
+    .fill(token);
+  await expect(quick.getByTestId("quick-search-result")).toHaveCount(10);
+  const more = quick.getByTestId("quick-search-more");
+  await expect(more).toContainText("Showing 10 of 25 matches.");
+  await more.getByRole("button", { name: "Show more" }).click();
+  await expect(quick.getByTestId("quick-search-result")).toHaveCount(20);
+  await expect(more).toContainText("Showing 20 of 25 matches.");
+  await expect(more.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  await more.getByRole("button", { name: "Open in Browser" }).click();
+
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  await expect(browse.getByLabel("Search cards")).toHaveValue(token);
+  await expect(browse.locator("tbody tr")).toHaveCount(25);
 });

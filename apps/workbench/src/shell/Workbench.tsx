@@ -304,13 +304,16 @@ export function Workbench({
       if (event.repeat || event.isComposing) {
         return;
       }
+      const commandKey = event.ctrlKey || event.metaKey;
       if (
-        (event.ctrlKey || event.metaKey) &&
+        commandKey &&
         event.altKey &&
         event.key.toLowerCase() === "n"
       ) {
-        // Ctrl+Alt is AltGr on many layouts; never steal a character.
-        if (event.getModifierState("AltGraph")) {
+        // Ctrl+Alt is AltGr on many layouts; never steal a character. The
+        // chord is used instead of Ctrl/Cmd+N because browsers reserve that
+        // for a new window.
+        if (event.getModifierState("AltGraph") || fastAddOpenRef.current) {
           return;
         }
         const modal = document.querySelector(
@@ -318,8 +321,7 @@ export function Workbench({
         );
         if (
           modal &&
-          modal.getAttribute("aria-label") !== "Command palette" &&
-          !fastAddOpenRef.current
+          modal.getAttribute("aria-label") !== "Command palette"
         ) {
           return;
         }
@@ -632,6 +634,25 @@ export function Workbench({
   useEffect(() => {
     return services.events.on("pane.closeRequested", requestPaneClose);
   }, [requestPaneClose, services.events]);
+
+  useEffect(() => {
+    return services.events.on("pane.openRequested", ({ type }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === type,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel(type);
+      }
+    });
+  }, [addPanel, focusPanel, services.events]);
+
+  useEffect(() => {
+    return services.events.on("palette.openRequested", () => {
+      setPaletteOpen(true);
+    });
+  }, [services.events]);
 
   const selectActivity = useCallback(
     (next: ActivityId) => {

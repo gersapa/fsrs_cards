@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from fsrs_core.kernel.ids import CardId
 
 from fsrs_cards_api.modules.sessions.models import (
@@ -134,10 +134,15 @@ def list_sessions(
     user: LocalUserDep,
     service: ServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
+    deleted: Annotated[bool, Query()] = False,
 ) -> list[SessionSummaryOut]:
     return [
         session_to_summary(session)
-        for session in service.list_sessions(user, limit=limit)
+        for session in service.list_sessions(
+            user,
+            limit=limit,
+            deleted=deleted,
+        )
     ]
 
 
@@ -146,8 +151,15 @@ def get_session(
     session_id: UUID,
     user: LocalUserDep,
     service: ServiceDep,
+    include_deleted: Annotated[bool, Query()] = False,
 ) -> SessionStateOut:
-    return session_state_out(service.get_session_state(user, session_id))
+    return session_state_out(
+        service.get_session_state(
+            user,
+            session_id,
+            include_deleted=include_deleted,
+        )
+    )
 
 
 @router.post("/sessions/{session_id}/end", response_model=SessionStateOut)
@@ -178,6 +190,45 @@ def resume_session(
     service: ServiceDep,
 ) -> SessionStateOut:
     return session_state_out(service.resume_session(user, session_id))
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.delete_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/sessions/{session_id}/restore",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def restore_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.restore_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/sessions/{session_id}/purge",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def purge_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.purge_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/session-items/{item_id}/skip", response_model=SessionStateOut)

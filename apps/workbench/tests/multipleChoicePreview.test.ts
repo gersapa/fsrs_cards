@@ -20,6 +20,7 @@ function mcNoteType(): NoteTypeOut {
     latex_footer: null,
     latex_svg: false,
     allows_multiple_correct: false,
+    quick_add: false,
     fields: [
       "front",
       "choice_1",

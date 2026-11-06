@@ -2,6 +2,7 @@ import type { AssistantOpenRequest } from "./assistantContext";
 import type { BrowseSearchIntent } from "./browseSearchIntent";
 import type { QuickSearchIntent } from "./quickSearchIntent";
 import type { TransferExportIntent } from "./transferExport";
+import type { PanelType } from "./types";
 
 export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
@@ -14,6 +15,8 @@ export interface WorkbenchEventMap {
   // The Notes editor's Close action asks the shell to remove that pane and
   // return to the pane shown before it.
   "pane.closeRequested": { panelId: string };
+  "pane.openRequested": { type: PanelType };
+  "palette.openRequested": Record<string, never>;
   "note.edit": { noteId: string };
   // Applied by the Notes pane when Add note targets an already-open editor.
   "note.add": { deckId: string | null };
@@ -21,8 +24,18 @@ export interface WorkbenchEventMap {
   "editor.detachRequested": { noteId: string };
   "settings.changed": Record<string, never>;
   "statistics.visibilityChanged": Record<string, never>;
+  // Starting or resuming a set; the shell focuses Review.
   "session.started": { sessionId: string };
+  // A running set was paused; no set is running unless another is resumed.
+  "session.paused": { sessionId: string };
+  // A set ended or completed; it cannot be resumed.
   "session.ended": { sessionId: string; status: string };
+  // A set moved to the recycle bin (an active set is paused first).
+  "session.deleted": { sessionId: string };
+  // A recycle-bin set returned to history with its previous status.
+  "session.restored": { sessionId: string };
+  // A recycle-bin set was permanently removed.
+  "session.purged": { sessionId: string };
   "review.submitted": { cardId: string; rating: number };
   "library.changed": { imported: number };
   "decks.changed": Record<string, never>;

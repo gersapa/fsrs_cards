@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
-from fsrs_cards_api.composition import create_app_context
+from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
 from fsrs_cards_api.main import create_app
 
@@ -103,6 +104,159 @@ def test_semantic_search_ranks_overlapping_text(client: TestClient) -> None:
     body = response.json()
     assert body["items"][0]["note_id"] == seeded["mitosis"]
     assert body["coverage"] == 1.0
+
+
+def test_search_limit_accepts_the_browser_ceiling_and_rejects_more(
+    client: TestClient,
+) -> None:
+    _seed(client)
+    _index(client)
+
+    accepted = client.post(
+        "/v1/retrieval/search",
+        json={"query": "cell division", "limit": 100},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    limited = client.post(
+        "/v1/retrieval/search",
+        json={"query": "cell division", "limit": 1},
+    )
+    assert limited.status_code == 200, limited.text
+    body = limited.json()
+    assert len(body["items"]) == 1
+    assert body["matched"] > len(body["items"])
+
+    rejected = client.post(
+        "/v1/retrieval/search",
+        json={"query": "cell division", "limit": 101},
+    )
+    assert rejected.status_code == 422
+
+
+def test_min_score_filters_weak_matches(client: TestClient) -> None:
+    _seed(client)
+    _index(client)
+
+    unfiltered = client.post(
+        "/v1/retrieval/search",
+        json={"query": "mitosis cell division", "limit": 3},
+    )
+    assert unfiltered.status_code == 200, unfiltered.text
+    items = unfiltered.json()["items"]
+    assert len(items) >= 2
+    assert unfiltered.json()["matched"] == len(items)
+
+    # Keep the best hit but drop the rest by requiring a score just above the
+    # runner-up's.
+    threshold = min(1.0, items[1]["score"] + 1e-6)
+    filtered = client.post(
+        "/v1/retrieval/search",
+        json={
+            "query": "mitosis cell division",
+            "limit": 3,
+            "min_score": threshold,
+        },
+    )
+    assert filtered.status_code == 200, filtered.text
+    kept = filtered.json()["items"]
+    assert kept
+    assert len(kept) < len(items)
+    assert filtered.json()["matched"] == len(kept)
+    assert all(item["score"] >= threshold for item in kept)
+
+    # Omitting min_score preserves the old result set.
+    unchanged = client.post(
+        "/v1/retrieval/search",
+        json={"query": "mitosis cell division", "limit": 3, "min_score": None},
+    )
+    assert [item["note_id"] for item in unchanged.json()["items"]] == [
+        item["note_id"] for item in items
+    ]
+
+
+def test_exclude_from_search_omits_the_field_and_invalidates_vectors(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    deck_id = _deck(client)
+    with_hidden = _note(
+        client,
+        deck_id=deck_id,
+        front="alpha ordinary",
+        back="zzhiddenzz",
+    )
+    with_visible = _note(
+        client,
+        deck_id=deck_id,
+        front="zzhiddenzz alpha",
+        back="ordinary",
+    )
+    _index(client)
+
+    def search() -> list[dict[str, object]]:
+        response = client.post(
+            "/v1/retrieval/search",
+            json={
+                "query": "zzhiddenzz",
+                "limit": 10,
+                "min_score": 1e-9,
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["items"]
+
+    before = {item["note_id"] for item in search()}
+    assert with_hidden in before
+    assert with_visible in before
+
+    user = context.local_profile_id()
+    before_doc = context.content_service.get_index_document(
+        user,
+        UUID(with_hidden),
+    )
+    assert "zzhiddenzz" in before_doc.index_fields["back"]
+
+    note_type = next(
+        item
+        for item in client.get("/v1/note-types").json()
+        if item["key"] == "basic"
+    )
+    fields = [
+        {
+            "name": field["name"],
+            "original_name": field["name"],
+            "description": field["description"],
+            "font_name": field["font_name"],
+            "font_size": field["font_size"],
+            "html_editor": field["html_editor"],
+            "rtl": field["rtl"],
+            "collapsed": field["collapsed"],
+            "exclude_from_search": field["name"] == "back",
+        }
+        for field in note_type["fields"]
+    ]
+    updated = client.put(
+        f"/v1/note-types/{note_type['note_type_id']}/fields",
+        json={"fields": fields},
+    )
+    assert updated.status_code == 200, updated.text
+
+    # The composition and its identity changed, so the old vectors are stale.
+    status = client.get("/v1/retrieval/status").json()
+    assert status["indexed"] < status["total"]
+    after_doc = context.content_service.get_index_document(
+        user,
+        UUID(with_hidden),
+    )
+    assert "back" not in after_doc.index_fields
+    assert after_doc.fields["back"] == "zzhiddenzz"
+    assert after_doc.content_hash != before_doc.content_hash
+
+    _index(client)
+    after = {item["note_id"] for item in search()}
+    assert with_hidden not in after
+    assert with_visible in after
 
 
 def test_suggest_returns_weighted_tags_and_deck_for_a_draft(

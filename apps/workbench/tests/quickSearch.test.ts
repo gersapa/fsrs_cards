@@ -66,12 +66,14 @@ describe("quick search rows", () => {
     const result = semanticHitToResult(
       hit,
       new Map([["basic", noteType]]),
+      2,
     );
     expect(result).toMatchObject({
       kind: "note",
       id: "note-1",
       primary: "Question",
       secondary: "Answer",
+      match: { rank: 2, score: 0.8 },
     });
   });
 
@@ -115,7 +117,7 @@ describe("retrieval adapter", () => {
         };
       },
       async searchRetrieval() {
-        return { items: [hit] };
+        return { items: [hit], matched: 7 };
       },
       async indexRetrievalBatch() {
         return { processed: 2, indexed: 5, total: 5, remaining: 0 };
@@ -129,7 +131,10 @@ describe("retrieval adapter", () => {
       coverage: 0.6,
       stale: true,
     });
-    expect(await searchSemantic(client, "question", 2)).toEqual([hit]);
+    expect(await searchSemantic(client, "question", 2)).toEqual({
+      items: [hit],
+      matched: 7,
+    });
     expect(await indexSemanticBatch(client)).toEqual({
       processed: 2,
       indexed: 5,

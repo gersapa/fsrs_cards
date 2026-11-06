@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
 import styles from "./editors.module.css";
+import { isQuickAddCompatible } from "./quickAdd";
 
-/** LaTeX options for a note type (stored for future math rendering). */
+/** Note-type options: Fast Add availability and LaTeX settings. */
 export function OptionsForm({
   noteType,
   onSaved,
@@ -23,6 +24,7 @@ export function OptionsForm({
   const [multipleCorrect, setMultipleCorrect] = useState(
     noteType.allows_multiple_correct,
   );
+  const [quickAdd, setQuickAdd] = useState(noteType.quick_add);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +33,7 @@ export function OptionsForm({
     setFooter(noteType.latex_footer ?? "");
     setSvg(noteType.latex_svg);
     setMultipleCorrect(noteType.allows_multiple_correct);
+    setQuickAdd(noteType.quick_add);
     setError(null);
   }, [noteType]);
 
@@ -43,6 +46,7 @@ export function OptionsForm({
         latex_footer: footer,
         latex_svg: svg,
         allows_multiple_correct: multipleCorrect,
+        quick_add: quickAdd,
       });
       await onSaved(updated);
     } catch (caught) {
@@ -57,6 +61,20 @@ export function OptionsForm({
   return (
     <div className={styles.editor}>
       <div className={styles.body}>
+        <div className={styles.latexBadge}>Fast Add</div>
+        <label className={styles.optionLine}>
+          <input
+            type="checkbox"
+            checked={quickAdd}
+            onChange={(event) => setQuickAdd(event.target.checked)}
+          />
+          Include in quick note type selector
+        </label>
+        {!isQuickAddCompatible(noteType) ? (
+          <p className={styles.note}>
+            Fast Add cannot author this note type; it will be hidden there.
+          </p>
+        ) : null}
         <div className={styles.latexBadge}>LaTeX</div>
         <label className={styles.optionLine}>
           <input

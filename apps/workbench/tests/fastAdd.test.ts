@@ -45,7 +45,18 @@ function type(
       exclude_from_search: false,
       sort_field: false,
     })),
-    templates: [],
+    templates:
+      kind === "cloze"
+        ? [
+            {
+              template_id: `template-${key}`,
+              key: "cloze",
+              name: "Cloze",
+              ordinal: 0,
+              render: { kind: "cloze", field: fieldNames[0] },
+            },
+          ]
+        : [],
   } as unknown as NoteTypeOut;
 }
 
@@ -76,21 +87,29 @@ const draft: FastAddDraft = {
 };
 
 describe("Fast Add type resolution", () => {
-  it("picks the first compatible basic type and skips cloze/MC/3-field types", () => {
+  it("picks the first compatible basic or cloze type", () => {
     const cloze = type("cloze", "cloze", ["text"]);
     const choice = type("multiple_choice", "multiple_choice", [
       "front",
       "choice_1",
     ]);
     const three = type("basic_optional", "basic", ["front", "back", "add_reverse"]);
-    expect(resolveFastAddType([cloze, choice, three, basic])?.key).toBe("basic");
-    expect(resolveFastAddType([cloze, choice])).toBeNull();
+    expect(resolveFastAddType([cloze, choice, three, basic])?.key).toBe("cloze");
+    expect(resolveFastAddType([choice, three, basic])?.key).toBe("basic");
+    expect(resolveFastAddType([choice, three])).toBeNull();
   });
 
-  it("accepts a single-field basic type but not one with three fields", () => {
+  it("accepts basic types and single-field cloze, not MC or required extra fields", () => {
     expect(isFastAddCompatible(type("one", "basic", ["front"]))).toBe(true);
+    expect(isFastAddCompatible(type("cloze", "cloze", ["text"]))).toBe(true);
+    expect(
+      isFastAddCompatible(type("cloze-extra", "cloze", ["text", "source"])),
+    ).toBe(false);
     expect(
       isFastAddCompatible(type("three", "basic", ["front", "back", "extra"])),
+    ).toBe(false);
+    expect(
+      isFastAddCompatible(type("choice", "multiple_choice", ["front"])),
     ).toBe(false);
   });
 });
@@ -105,6 +124,16 @@ describe("Fast Add fields and tags", () => {
     expect(buildFastAddFields(type("one", "basic", ["prompt"]), "Q", "A")).toEqual({
       prompt: "Q",
     });
+  });
+
+  it("maps the cloze text to the template field and drops the answer", () => {
+    expect(
+      buildFastAddFields(
+        type("cloze", "cloze", ["text"]),
+        "The {{c1::cell}} is small",
+        "ignored",
+      ),
+    ).toEqual({ text: "The {{c1::cell}} is small" });
   });
 
   it("parses comma-separated tags with case-insensitive dedupe", () => {
@@ -166,6 +195,20 @@ describe("Fast Add validation and payload", () => {
     ).toMatchObject({ field: "question" });
   });
 
+  it("requires a cloze deletion for cloze types", () => {
+    const cloze = type("cloze", "cloze", ["text"]);
+    expect(
+      validateFastAddDraft(cloze, { ...draft, question: "No deletion" }, true),
+    ).toMatchObject({ field: "question" });
+    expect(
+      validateFastAddDraft(
+        cloze,
+        { ...draft, question: "The {{c1::cell}} is small" },
+        true,
+      ),
+    ).toBeNull();
+  });
+
   it("requires a deck and limits tag length", () => {
     expect(validateFastAddDraft(basic, draft, false)).toMatchObject({
       field: "deck",
@@ -187,6 +230,16 @@ describe("Fast Add validation and payload", () => {
       options: [],
       tags: ["geography"],
       priority: 3,
+    });
+    expect(
+      buildFastAddPayload(
+        type("cloze", "cloze", ["text"]),
+        { ...draft, question: "The {{c1::cell}}" },
+        [],
+      ),
+    ).toMatchObject({
+      note_type: "cloze",
+      fields: { text: "The {{c1::cell}}" },
     });
   });
 });

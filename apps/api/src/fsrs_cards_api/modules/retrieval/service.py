@@ -28,6 +28,7 @@ from .models import (
     SuggestionResult,
 )
 from .ports import RetrievalStore, TextEmbedder
+from .schemas import RETRIEVAL_MAX_LIMIT
 from .suggestions import (
     MIN_DRAFT_CHARS,
     Neighbor,
@@ -56,7 +57,7 @@ def _compose_document(
 
 
 def _document_text(doc: NoteIndexDocument) -> str:
-    return _compose_document(doc.note_type_key, doc.fields.items(), doc.tags)
+    return _compose_document(doc.note_type_key, doc.index_fields.items(), doc.tags)
 
 
 def _rank(
@@ -112,7 +113,7 @@ class RetrievalService:
     # -- status and indexing ----------------------------------------------
 
     def status(self, user_id: UserId) -> RetrievalStatus:
-        hashes = self._content.note_hashes(user_id)
+        hashes = self._content.retrieval_hashes(user_id)
         total = len(hashes)
         if self._embedder is None:
             return RetrievalStatus(
@@ -150,7 +151,7 @@ class RetrievalService:
     ) -> IndexBatchResult:
         embedder = self._require_embedder()
         batch_limit = max(1, min(limit, MAX_INDEX_BATCH))
-        hashes = self._content.note_hashes(user_id)
+        hashes = self._content.retrieval_hashes(user_id)
         vectors = self._store.vectors(user_id, embedder.model_id)
         stale_ids = [
             note_id
@@ -193,7 +194,7 @@ class RetrievalService:
         # unusable once the current model has been selected successfully.
         self._store.prune_other_models(user_id, embedder.model_id)
         stored_ids = {doc.note_id for doc in docs}
-        current_hashes = self._content.note_hashes(user_id)
+        current_hashes = self._content.retrieval_hashes(user_id)
         indexed = sum(
             1
             for note_id, content_hash in current_hashes.items()
@@ -226,11 +227,12 @@ class RetrievalService:
         note_id: UUID | None = None,
         filter_query: str = "",
         limit: int = 10,
+        min_score: float | None = None,
     ) -> SearchResult:
         embedder = self._require_embedder()
         if (query is None) == (note_id is None):
             raise RetrievalError("provide exactly one of query or note_id")
-        hashes = self._content.note_hashes(user_id)
+        hashes = self._content.retrieval_hashes(user_id)
         vectors = self._store.vectors(user_id, embedder.model_id)
         candidate_ids: set[UUID]
         if filter_query.strip():
@@ -255,8 +257,10 @@ class RetrievalService:
             assert query is not None
             query_vector = _normalize(embedder.embed([query])[0])
         ranked = _rank(query_vector, vectors, candidate_ids)
+        if min_score is not None:
+            ranked = [row for row in ranked if row[0] >= min_score]
         hits: list[RetrievalHit] = []
-        for score, candidate in ranked[: max(1, min(limit, 30))]:
+        for score, candidate in ranked[: max(1, min(limit, RETRIEVAL_MAX_LIMIT))]:
             try:
                 doc = self._content.get_index_document(user_id, candidate)
             except ContentError:
@@ -281,6 +285,7 @@ class RetrievalService:
         total = len(hashes)
         return SearchResult(
             items=tuple(hits),
+            matched=len(ranked),
             indexed=indexed,
             total=total,
             coverage=indexed / total if total else 0.0,
@@ -303,7 +308,7 @@ class RetrievalService:
         score-weighted vote over the nearest neighbours.
         """
         embedder = self._require_embedder()
-        hashes = self._content.note_hashes(user_id)
+        hashes = self._content.retrieval_hashes(user_id)
         vectors = self._store.vectors(user_id, embedder.model_id)
         indexed = sum(
             1

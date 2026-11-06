@@ -163,8 +163,10 @@ note's previous deck for undo.
 Implemented in A3. A `TextEmbedder` port, a vector store, and a search service. Filters use
 the existing browser search grammar; embeddings only rank the filtered candidates. The
 index is local and derived; it is never canonical data and never leaves the device
-(ADR 0061). Tests inject a deterministic hashing embedder; production loads the
-multilingual ONNX model from
+(ADR 0061). Note fields marked **exclude from search** are omitted from the embedded text
+(ADR 0083); changing that flag, a field name/order, or the note type changes the derived
+index hash, so affected vectors show as stale until re-indexed. Tests inject a
+deterministic hashing embedder; production loads the multilingual ONNX model from
 `<library-dir>/models/paraphrase-multilingual-MiniLM-L12-v2` (or
 `FSRS_EMBEDDING_MODEL_DIR`) and reports retrieval unavailable when it is absent.
 

@@ -127,7 +127,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, and the multi-answer override). |
+| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1..8`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per choice slot with an immutable position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
@@ -178,13 +178,13 @@ weighted, ahead, and filtered modes later.
 
 | Table | Notes |
 |---|---|
-| `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`. |
+| `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps, and nullable `deleted_at` for the recycle bin. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`; `ix_review_sessions_user_id_deleted_at` serves the bin list. Deleted sessions keep their item rows and logs (ADR 0081). |
 | `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id`, `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
 
 Rules enforced by the module:
 
-- Start is one transaction: an existing active session becomes `abandoned` (reason
-  `replaced`), then the new session and all planned items are inserted. The partial index
+- Start is one transaction: an existing active session becomes `paused` (never
+  `abandoned`), then the new session and all planned items are inserted. The partial index
   rejects a concurrent second active session.
 - Normal planning applies the per-preset new/review allowances from stored study-day
   counts; learning/relearning cards bypass them. Session-level limit overrides are
@@ -450,10 +450,18 @@ scoped automation token and append-only event tables and bumps to **25**.
 `note_search_fields`, backfills them, runs `ANALYZE`, and bumps to **27** (ADR 0076).
 `0028_browser_cards` adds the one-row-per-card browser projection, backfills it
 through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to **28** (ADR 0077).
-Each downgrade reverses its changes and restores the previous version. All revisions
-round-trip through `upgrade head → downgrade base → upgrade head`
+`0029_quick_add_note_types` adds the canonical and per-user quick-add flags, marks the
+shared Basic and Cloze rows true, and bumps to **29** (ADR 0082). `0030_session_soft_delete` adds `review_sessions.deleted_at` and its
+`(user_id, deleted_at)` index and bumps to **30** (ADR 0081); existing sessions start
+non-deleted, and the downgrade drops the column and resurfaces any deleted rows in
+history. `0031_quick_add_materialized_defaults` is a data-only migration: when a user
+has hidden the shared Basic or Cloze by materializing it, it marks that user's copy for
+Fast Add. `0032_optional_basic_copy_back` is also data-only: it clears the required
+flag on `back` for user-owned basic types created before ADR 0074, so question-only
+capture works on materialized copies too. Neither changes the schema version (ADR 0082). Each downgrade reverses its changes and restores the previous version. All
+revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 28);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 30);
 that constant must be bumped with each schema version.
 
 ## PostgreSQL portability

@@ -164,6 +164,54 @@ def test_property_terms() -> None:
     assert not matches("prop:difficulty<7", row(difficulty=None))
 
 
+def test_today_due_buckets_partition_active_cards() -> None:
+    all_due = "prop:due<=0 -is:new -is:suspended -is:buried"
+    due_today = "prop:due=0 -is:new -is:suspended -is:buried"
+    overdue = "prop:due<0 -is:new -is:suspended -is:buried"
+
+    overdue_card = row(
+        state=2,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+        stability=10.0,
+    )
+    today_card = row(
+        state=3,
+        due=NOW + timedelta(hours=3),
+        due_day=TODAY,
+    )
+    new_card = row(
+        state=0,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+    suspended = row(
+        state=2,
+        suspended=True,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+    buried = row(
+        state=2,
+        buried=True,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+
+    assert matches(all_due, overdue_card)
+    assert not matches(due_today, overdue_card)
+    assert matches(overdue, overdue_card)
+
+    assert matches(all_due, today_card)
+    assert matches(due_today, today_card)
+    assert not matches(overdue, today_card)
+
+    for excluded in (new_card, suspended, buried):
+        assert not matches(all_due, excluded)
+        assert not matches(due_today, excluded)
+        assert not matches(overdue, excluded)
+
+
 def test_boolean_syntax() -> None:
     assert matches("is:new or deck:Other")
     assert matches("tag:history or tag:geo")

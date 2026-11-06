@@ -8,7 +8,10 @@ import {
   type OverviewScope,
 } from "../overviewScope";
 import { useServices } from "../PanelServicesContext";
-import { TODAY_SEARCHES } from "../todaySearches";
+import {
+  TODAY_COUNT_WINDOW_HINT,
+  TODAY_SEARCHES,
+} from "../todaySearches";
 import styles from "./Sidebar.module.css";
 
 /** The Today section's body; the stack header supplies its title. */
@@ -58,14 +61,12 @@ export function TodaySection() {
   }, [client, events]);
 
   return (
-    <ul
-      className={styles.todayList}
-      aria-label="Today"
-      title="Counts cover today and the previous study day."
-    >
+    <ul className={styles.todayList} aria-label="Today">
       {TODAY_SEARCHES.map((entry) => {
         const count = counts?.today[entry.countKey];
         const active = scope.deckId === null && scope.query === entry.query;
+        const title =
+          entry.hint ?? (entry.countWindow ? TODAY_COUNT_WINDOW_HINT : undefined);
         return (
           <li key={entry.query}>
             <button
@@ -74,7 +75,7 @@ export function TodaySection() {
               data-today-query={entry.query}
               data-active={active ? "true" : undefined}
               aria-current={active ? "true" : undefined}
-              title="Counts cover today and the previous study day."
+              title={title}
               onClick={() =>
                 events.emit("overview.scopeRequested", {
                   deckId: null,

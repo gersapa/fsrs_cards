@@ -29,8 +29,13 @@ Notes panel.
 - **Rename…** changes the display name. Saved notes keep their content.
 - **Delete** removes the type. It is refused while any note still uses it, because
   deleted notes are kept for review history.
-- **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch, and
-  (for Multiple Choice) **Accepts multiple correct answers**. Cards do not render math yet;
+- **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch,
+  (for Multiple Choice) **Accepts multiple correct answers**, and **Include in quick note
+  type selector**. The quick-selector option controls which types appear in Fast Add; the
+  shared Basic and Cloze types are selected by default. Any type may be marked, but Fast
+  Add only offers basic types whose extra fields are optional and single-field cloze
+  types; the
+  dialog says when a marked type cannot be authored there. Cards do not render math yet;
   the LaTeX values are kept for later. The same multi-answer setting appears below the
   field-option list in the Fields window.
 
@@ -42,8 +47,9 @@ Delete twice), and Rename along the bottom. Turn on **Organize fields** in the �
 drag rows to reorder them; the same menu sets one Font and Size for every field of the note
 type. Select a field to edit its description, the browser sort field, right-to-left text,
 the legacy HTML-editor flag (kept for compatibility; fields render Markdown and safe HTML),
-collapsing, and exclusion from unqualified searches. The divider between the two panes is
-draggable.
+collapsing, and exclusion from unqualified searches. An excluded field is skipped by bare
+keyword terms **and by semantic search**, but `field:name` can still find it explicitly.
+The divider between the two panes is draggable.
 
 Renaming a field moves every note's content to the new name and updates the card
 templates that use it. Deleting a field removes its content from notes and its references

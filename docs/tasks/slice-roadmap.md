@@ -124,6 +124,136 @@
   contract, so search no longer renormalizes stored vectors per query. The privacy review
   is recorded in `assistant.md` §12. No schema migration; the desktop build/smoke/bundle and
   both full E2E suites remain release-checklist items.
+- **Post-slice refinement (2026-11-05, Quick Search totals and expansion — ADR 0084):**
+  Quick Search rows are 1–20 with a default of 10. The panel states the exact match total
+  (`Showing 10 of 47 matches`); keyword mode uses the browser page total and semantic mode
+  the new `matched` count in the retrieval response (ranked notes after the minimum
+  similarity, before the limit). **Show more** expands the list to 20 when the setting is
+  lower; **Open in Browser** remains for the rest. The Browser's semantic result default
+  rises to 40 (still 1–100). The extra-row probe is removed. OpenAPI/client types
+  regenerated; no schema migration or scheduler change.
+  Traceability: `modules/retrieval/{models.py,schemas.py,service.py,api.py}`,
+  `panels/quickSearch/{QuickSearchPanel.tsx,retrievalAdapter.ts}`,
+  `shell/{quickSearchPreferences.ts,searchPreferences.ts}`,
+  `panels/settings/{QuickSearchSettingsSection.tsx,BrowserSearchSettingsSection.tsx}` →
+  `apps/api/tests/integration/retrieval/test_retrieval_api.py`,
+  `apps/workbench/tests/{quickSearchPreferences.test.ts,quickSearch.test.ts,searchPreferences.test.ts}`,
+  `e2e/quick-search.spec.ts`; docs ADR 0084, `docs/architecture/workbench.md`,
+  `docs/help/browse.md`, `docs/testing.md`.
+  Evidence (2026-11-05): workbench typecheck/build clean, Vitest 395/395, client 26/26,
+  `e2e/quick-search.spec.ts` 6/6 on isolated ports 8023/5193; backend ruff/mypy clean and
+  full suite 527 passed/7 skipped; documentation gate 5/5.
+- **Post-slice refinement (2026-11-05, Quick Search semantic match badge):** Quick Search
+  semantic rows now show the shared `#rank · NN%` badge to the left of the text, using the
+  same formatter and title as the Browser's Match column. The rank follows the retrieval
+  order after the one-extra-row probe is sliced off; keyword rows have no badge.
+  Traceability: `panels/quickSearch/{QuickSearchPanel.tsx,QuickSearchPanel.module.css,quickSearchResults.ts}`,
+  `shell/semanticMatch.ts`, `panels/browse/BrowsePanel.tsx` →
+  `apps/workbench/tests/quickSearch.test.ts`, `e2e/quick-search.spec.ts`; docs
+  `docs/architecture/workbench.md`, `docs/help/browse.md`.
+  Evidence (2026-11-05): workbench typecheck clean, Vitest 395/395, and
+  `e2e/quick-search.spec.ts` 6/6 on isolated ports 8023/5193.
+- **Post-slice refinement (2026-11-05, exclude-from-search fields in semantic retrieval —
+  ADR 0083):** semantic indexing now embeds only note fields not marked **exclude from
+  search**; the full field map stays in hit, preview, and assistant-selection payloads. The
+  retrieval document hash combines the canonical content hash, a note-type signature
+  (ordinal, name, exclusion flag, key), and a document version, so toggling exclusion or
+  editing field metadata marks the affected vectors stale and **Index now** re-embeds them.
+  No schema migration; canonical `note_hashes` used by assistant selection checks are
+  unchanged.
+  Traceability: `modules/content/{models.py,ports.py,service.py}`,
+  `infrastructure/content/repositories.py`, `modules/retrieval/service.py` →
+  `tests/integration/retrieval/test_retrieval_api.py`; docs ADR 0083,
+  `docs/architecture/{assistant.md,workbench.md}`, `docs/help/{browse.md,note-types.md}`,
+  `docs/testing.md`.
+  Evidence (2026-11-05): backend ruff and mypy clean; full suite 527 passed/7 skipped,
+  including the new exclusion/invalidation test; documentation gate 5/5. No frontend or
+  schema change.
+- **Post-slice refinement (2026-11-05, quick note types and cloze capture — ADR 0082):**
+  every note type's Options surface gains **Include in quick note type selector**;
+  schema 29 (`0029_quick_add_note_types`) adds the canonical `note_types.quick_add` and a
+  nullable per-user override, with the shared Basic and Cloze rows marked by default;
+  data-only `0031_quick_add_materialized_defaults` marks pre-existing user copies when the
+  shared default was hidden by a field/template edit, and data-only
+  `0032_optional_basic_copy_back` clears the required answer flag on those copies (ADR
+  0074 completion).
+  Fast Add's lower-left footer chip is now a click-only pull-down selector (skipped by
+  Tab) listing marked types it can author (basic types whose extra fields are optional, or
+  single-field cloze); a
+  materialized copy inherits the flag,
+  new clones start unmarked, and if nothing is marked every eligible type is offered as a
+  fallback. Basic is the initial default; the chosen type is remembered per profile. The
+  dialog opens from the activity-bar tooltip **Quick note (Ctrl + Alt + N)**. Cloze capture
+  uses one textarea and
+  a braces button that wraps the selection in `{{cN::…}}` at the next ordinal (or inserts
+  `{{cN::text}}` and selects it); a cloze note with no deletion is rejected locally. Library
+  JSON export/import carries the flag for custom types and per-user overrides.
+  Traceability: ADR 0082 →
+  `migrations/versions/{0029_quick_add_note_types,0031_quick_add_materialized_defaults,0032_optional_basic_copy_back}.py`,
+  `infrastructure/content/{models,repositories,mappers}.py`,
+  `modules/content/{models,note_types,schemas,service,api}.py`,
+  `infrastructure/import_export/{library,export_v2}.py`,
+  `modules/import_export/library_json.py`,
+  `apps/workbench/src/noteTypes/{quickAdd,OptionsForm}.ts(x)`,
+  `apps/workbench/src/noteEditor/NoteTypeDialogs.tsx`,
+  `apps/workbench/src/shell/fastAdd/` →
+  `tests/integration/content/{test_note_type_api,test_content_service}.py`,
+  `tests/integration/{test_migration_0029,test_migration_0031,test_migration_0032}.py`,
+  `tests/integration/transfer/test_transfer.py`,
+  `apps/workbench/tests/{quickAdd,fastAdd,fastAddPreferences}.test.ts`,
+  `e2e/{fast-add,zz-note-types-panel,notes-editor}.spec.ts`; docs
+  `docs/architecture/{workbench,domain-model,database}.md`, `docs/help/note-types.md`,
+  `docs/testing.md`.
+  Evidence (2026-11-05): `pnpm ci:backend` passes 528 with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean), including migrations 0029/0031/0032 and the round-trip; `pnpm
+  ci:frontend` passes with client 26, workbench 395, both typechecks, and the Vite build.
+  On a copy of the development library (whose Basic was materialized before this
+  feature), the upgrade applied 0030/0031 and marked the user's Basic copy and Cloze while
+  leaving the other built-ins unmarked. On isolated ports 8020/5190,
+  `e2e/fast-add.spec.ts` passes 12/12,
+  `e2e/zz-note-types-panel.spec.ts` 2/2, and the Manage Options case in
+  `e2e/notes-editor.spec.ts` passes. The full local Playwright suite was not re-run in
+  this pass; the working tree also carries concurrent session-history changes.
+- **Post-slice refinement (2026-11-05, session recycle bin — ADR 0081):** Session History
+  gains History / Recycle bin views. **Delete** soft-deletes (`review_sessions.deleted_at`,
+  schema 30) and pauses an active set first; deleted sessions are excluded from every
+  normal read but keep their item rows, review logs, allowance tags, and statistics.
+  **Restore** clears the flag without changing status. **Delete permanently** removes the
+  session and its item rows but keeps review logs; the confirmation warns that
+  ahead/filtered logs then count as normal. Library JSON schema 9 carries `deleted_at`.
+  No automatic purge.
+  Traceability: `migrations/versions/0030_session_soft_delete.py`,
+  `infrastructure/sessions/{models,mappers,repositories}.py`,
+  `modules/sessions/{models,ports,errors,service,api,schemas}.py`,
+  `infrastructure/import_export/library.py`, `packages/api-client/src/client.ts`,
+  `panels/history/{HistoryPanel,HistoryConfirmDialog}.tsx`,
+  `panels/history/historyModel.ts`, `shell/events.ts`,
+  `tests/integration/sessions/test_recycle_bin_api.py`,
+  `e2e/history-recycle-bin.spec.ts`, `docs/decisions/0081-session-recycle-bin.md`.
+  Evidence (2026-11-05): `pnpm ci:backend` passes 527 with 7 PostgreSQL skipped;
+  `pnpm ci:frontend` passes (client 26, workbench 395, typechecks, Vite build); the
+  history/recycle-bin Playwright specs pass 11/11 on alternate E2E ports, including a
+  long-list scroll check; the documentation integrity test passes 5/5. PostgreSQL was
+  not run in this pass.
+- **Post-slice refinement (2026-11-05, session history lifecycle controls):** Session
+  History is now the management surface for running and paused sets. Rows support single,
+  Ctrl/Cmd-toggle, and Shift-range selection plus Arrow/Home/End/Page navigation,
+  Ctrl/Cmd+A, Escape, Space, Enter/double-click resume, and Shift+F10/context-menu. A
+  toolbar and a per-row menu offer **Resume** (one paused set; the running set pauses),
+  **Pause** (the running set), and confirmed **End** (selected running/paused sets). End
+  keeps the row and its counts; unreviewed cards stay in the collection. `session.paused`
+  joins the event map so Review, History, and Start Session refresh from lifecycle
+  events. No schema, OpenAPI, or generated-client change.
+  Traceability: `shell/rowSelection.ts`, `shell/ContextMenu.tsx`, `shell/events.ts`,
+  `panels/history/{HistoryPanel,HistoryEndDialog}.tsx`,
+  `panels/history/historyModel.ts`, `panels/review/ReviewPanel.tsx`,
+  `panels/browser/BrowserPanel.tsx`, `e2e/history-lifecycle.spec.ts`,
+  `e2e/support/sessions.ts`, `tests/historyModel.test.ts`,
+  `docs/architecture/workbench.md`.
+  Evidence (2026-11-05): `pnpm ci:frontend` passes (client 26, workbench 373,
+  typechecks, Vite build); `e2e/history-lifecycle.spec.ts` 5/5 and
+  `e2e/decks-sidebar.spec.ts` 6/6 on alternate E2E ports; the documentation integrity
+  test passes. No backend, schema, OpenAPI, or generated-client change was required.
 - **Post-slice refinement (2026-11-05, browser search read model — ADRs 0076–0077):**
   Browse search no longer loads and decorates every card per request. Schema 27 adds
   folded/raw note text, sort projections, `note_search_fields`, and a Match case contract;
@@ -150,6 +280,34 @@
   rare, ~0.73 s field, counts ~0.45 s. The 250 ms 100k target is not met; the documented
   FTS5-trigram/pg_trgm escalation remains the next step when required. PostgreSQL and
   Playwright were not re-run in this pass.
+- **Post-slice refinement (2026-11-05, search settings and semantic ranking — ADR 0080):**
+  a profile-local `fsrs-cards.search.v1` module adds Settings → **Browser search** fields:
+  semantic result notes (1–100, default 30), minimum similarity (0–90%, default off), cards
+  per page (50/100/200), and index batch size (25–200). Quick Search's row count rises to
+  1–10; it requests one extra row and, when that row exists, shows **More results are
+  available in the Browser** with an Open in Browser action that preserves the query and
+  semantic mode. Semantic mode now defaults to a new `sort=relevance` server order (valid
+  only with ordered `note_ids`) and renders a **Match** column (`#1 · 87%`) per card; the
+  **Scope** popover narrows candidates with the browser grammar (decks, tags, note types,
+  state, flags, custom filter), and the retrieval endpoint accepts a larger limit and
+  `min_score`. OpenAPI/client types regenerated; no schema migration or FSRS change.
+  Traceability: `shell/{searchPreferences.ts,quickSearchPreferences.ts,browseSearchIntent.ts}`,
+  `panels/settings/{BrowserSearchSettingsSection.tsx,QuickSearchSettingsSection.tsx}`,
+  `panels/browse/BrowsePanel.tsx`, `panels/quickSearch/{QuickSearchPanel.tsx,retrievalAdapter.ts}`,
+  `panels/related/RelatedNotesPanel.tsx`, `modules/retrieval/{schemas.py,service.py,api.py}`,
+  `modules/content/{api.py,service.py,ports.py}`,
+  `infrastructure/content/{search_sql.py,repositories.py}`,
+  `packages/api-client/src/client.ts` → `tests/searchPreferences.test.ts`,
+  `tests/quickSearchPreferences.test.ts`,
+  `tests/integration/{retrieval/test_retrieval_api.py,content/test_browser_api.py,content/test_search_equivalence.py}`,
+  `e2e/{browse.spec.ts,quick-search.spec.ts}`; docs `docs/architecture/workbench.md`,
+  `docs/help/browse.md`, `docs/testing.md`, ADR 0080.
+  Evidence (2026-11-05): workbench typecheck/build clean, Vitest 378/378, client 26/26,
+  `e2e/browse.spec.ts` 10/10 and `e2e/quick-search.spec.ts` 6/6 on isolated ports
+  8023/5193, targeted backend search/retrieval suites 32/32, documentation gate 5/5. The
+  full backend run was 515 passed/7 skipped with 3 failures from the concurrently added
+  migration 0029 not yet reflected in the migration/backup expectations; those files are
+  outside this refinement.
 - **Post-slice refinement (2026-11-05, Browse semantic mode — ADR 0072):** the Browse
   toolbar gains a sparkle **Semantic search** icon beside Live; Search and Clear stay text
   buttons and all four controls carry short tooltips. Semantic mode ranks notes through
@@ -359,7 +517,9 @@
   the row, hides Add, and its Study Now starts a filtered session with New cards included.
   Today reuses the Browse buckets and `GET /v1/browser/counts`; clicking a row scopes the
   Overview to the bucket query with a `Today: <bucket>` title, highlights the row, and its
-  Study Now starts a filtered session (counts cover today and the previous study day).
+  Study Now starts a filtered session. All due, Due today, and Overdue partition active
+  cards by study day (`all_due = due_today + overdue`); Added, Edited, and Studied cover
+  today and the previous study day.
   Deck, pinned, tag, and Today row context menus offer **Open in Browser** with
   `deck:<path>`, `tag:<path>`, or the bucket query respectively. Backend:
   `GET /v1/stats/overview` accepts `query`;
@@ -563,6 +723,41 @@
   tests skipped; ruff, strict mypy, and the migration round-trip passed; 12 api-client
   tests, 31 workbench tests, both typechecks, and the Vite build passed. Playwright,
   PostgreSQL, Rust, desktop packaging, and the restore drill were not re-run.
+
+## Browse menu bar and detached-pane overlays (ADR 0078)
+
+- **Status:** complete; frontend only, no schema, OpenAPI, or layout change.
+- **Delivered:** the Browse toolbar starts with a **☰ Browse** menu button that opens a
+  two-pane popover inside the pane: the seven Anki-style menus (Edit, View, Notes, Cards,
+  Go, Assistant, Help) on the left and their state-aware actions on the right, with
+  submenus (Saved Searches, Sort By, Columns, Editor Layout, Export, Flag, Priority,
+  Retention) and a Back row. It is absolutely positioned in the panel and never portaled,
+  so a detached popout keeps it. Unimplemented Anki commands (Select Notes, Create Filtered
+  Deck, Cards/Notes mode, Full Screen, Zoom, Clear Unused Tags, Change Note Type, Find
+  Duplicates, Find & Replace, Grade Now, Reposition) are disabled with a `soon` hint and a
+  tooltip reason. Newly built: Invert Selection, Add/Remove Tags dialogs, Change Deck
+  dialog, Priority and Retention submenus, Manage Note Types and other panel jumps,
+  Toggle Sidebar, Close Pane, a Keyboard Shortcuts dialog, and Alt-safe shortcuts
+  (Ctrl+Alt+1–6 flags, K mark, T/Shift+T tags, D deck, J suspend, B bury, I info,
+  H help). `shell/portalTarget.ts` makes the row menu, floating editor window, shared
+  context menu, and confirmations use the owning window, so overlays stay in a detached
+  pane; `pane.openRequested` and `palette.openRequested` were added for panel jumps and the
+  command palette.
+- **Traceability:** ADR 0078 → `panels/browse/{BrowseMenuBar,BrowseMenuDialogs,BrowseShortcutsDialog}.*`,
+  `panels/browse/{browseMenuModel,browseShortcuts,browseViewPrefs}.ts`,
+  `shell/portalTarget.ts`, `shell/{events,Workbench}.ts(x)` → tests
+  `tests/browseMenuModel.test.ts`, `e2e/browse-menu.spec.ts`, and help
+  `docs/help/browse.md`.
+- **Verification (2026-11-05):** `pnpm ci:frontend` passes (26 api-client tests, 361
+  workbench tests across 48 files, both typechecks, build). `e2e/browse-menu.spec.ts`
+  passes 8/8 including the detached popout, and the three Browse specs together pass 22/22.
+  The full local Playwright run passed 138 tests and failed three
+  (`Settings creates and revokes an external assistant token` and the two scoped-session
+  flows), all of which pass when re-run in isolation; the session pair is the
+  shared-library flakiness already recorded in this roadmap, and the settings one is a
+  neighbouring feature's suite, not the Browse change. The documentation test passes 5/5.
+- **Following task:** implement the planned items once their backends exist (notes-mode
+  projection, duplicate search, bulk find-and-replace, new-card repositioning, grade-now).
 
 ## Browser row keyboard navigation and context menu (ADR 0066)
 
@@ -2104,16 +2299,16 @@ The desktop packaging verification (2026-10-31):
   account-deactivation UI.
 - Per-user browser layout scoping (accounts on one browser currently share the layout key).
 - Opening an arbitrary library file and restoring from the browser/hosted client.
-- **Fast Add follow-ups (proposed, unscheduled; ADR 0073/0075).** Deliberately outside the
-  delivered slice:
+- **Fast Add follow-ups (proposed, unscheduled; ADR 0073/0075/0082).** Deliberately outside
+  the delivered slice:
   - An OS-level global hotkey through Tauri, so a capture can start while the window is
     unfocused. The delivered `Ctrl/Cmd+Alt+N` is application-scoped.
   - More entry points that pass their context deck: the Overview **Add note** action,
     Browse and Review toolbar actions, and a deck-row **Add note here** context-menu item.
   - A one-step undo after a save, using the existing soft-delete note path and a transient
     inline or status-bar action.
-  - A compatible note-type chip/picker inside Fast Add, plus a profile preference for the
-    default capture type; today it always takes the first basic type.
+  - A full note-type picker inside Fast Add beyond the marked quick types, and authoring
+    Multiple Choice there.
   - A duplicate hint before saving. `ContentService.preview_note` already computes
     `duplicate_note_id`, but no HTTP route exposes it.
   - Tag autocomplete in the Tags field from `GET /v1/tags` (the dialog currently accepts

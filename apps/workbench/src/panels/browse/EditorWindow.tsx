@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -6,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import { BrowserEditCard } from "./BrowserEditCard";
 import styles from "./BrowsePanel.module.css";
 
@@ -20,11 +22,9 @@ const MIN_WIDTH = 420;
 const MIN_HEIGHT = 320;
 const MARGIN = 8;
 
-function initialBox(): Box {
-  const viewportWidth =
-    typeof window === "undefined" ? 1280 : window.innerWidth;
-  const viewportHeight =
-    typeof window === "undefined" ? 800 : window.innerHeight;
+function initialBox(win: Window): Box {
+  const viewportWidth = win.innerWidth || 1280;
+  const viewportHeight = win.innerHeight || 800;
   const width = Math.min(820, Math.max(MIN_WIDTH, viewportWidth - 120));
   const height = Math.min(660, Math.max(MIN_HEIGHT, viewportHeight - 140));
   return {
@@ -35,11 +35,9 @@ function initialBox(): Box {
   };
 }
 
-function clampBox(box: Box): Box {
-  const viewportWidth =
-    typeof window === "undefined" ? 1280 : window.innerWidth;
-  const viewportHeight =
-    typeof window === "undefined" ? 800 : window.innerHeight;
+function clampBox(box: Box, win: Window): Box {
+  const viewportWidth = win.innerWidth || 1280;
+  const viewportHeight = win.innerHeight || 800;
   const width = Math.min(
     Math.max(MIN_WIDTH, box.width),
     Math.max(MIN_WIDTH, viewportWidth - MARGIN * 2),
@@ -61,30 +59,50 @@ function clampBox(box: Box): Box {
  *
  * It is a real window-like overlay — drag the title bar to move, drag the
  * bottom-right corner to resize, Escape or × to close — and it returns to the
- * browser when closed. The browser stays visible and usable behind it.
+ * browser when closed. The browser stays visible and usable behind it. Its own
+ * dialogs render above it; Escape closes the topmost dialog first, and ×/
+ * Escape confirm unsaved edits through the editor's Close path.
  */
 export function EditorWindow({
   noteId,
   onClose,
+  container,
 }: {
   noteId: string | null;
+  /** An element inside the owning window, so a detached pane keeps its window. */
+  container?: Element | null;
   onClose: () => void;
 }) {
-  const [box, setBox] = useState<Box>(initialBox);
+  const [box, setBox] = useState<Box>(() =>
+    initialBox(ownerWindowOf(container)),
+  );
   const cleanupRef = useRef<(() => void) | null>(null);
+  const closeRequestRef = useRef<(() => void) | null>(null);
+
+  /** The editor's close path (dirty check when it supplies one), else close. */
+  const requestWindowClose = useCallback(() => {
+    const request = closeRequestRef.current;
+    if (request) {
+      request();
+      return;
+    }
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
       }
+      requestWindowClose();
     };
-    window.addEventListener("keydown", onKeyDown);
+    const win = ownerWindowOf(container);
+    win.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      win.removeEventListener("keydown", onKeyDown);
       cleanupRef.current?.();
     };
-  }, [onClose]);
+  }, [container, requestWindowClose]);
 
   function beginDrag(
     event: ReactPointerEvent,
@@ -97,30 +115,29 @@ export function EditorWindow({
     const startX = event.clientX;
     const startY = event.clientY;
     const origin = box;
+    const win = ownerWindowOf(container);
     cleanupRef.current?.();
     const onMove = (moveEvent: PointerEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
-      setBox(
-        clampBox(
-          mode === "move"
-            ? { ...origin, x: origin.x + deltaX, y: origin.y + deltaY }
-            : {
-                ...origin,
-                width: origin.width + deltaX,
-                height: origin.height + deltaY,
-              },
-        ),
-      );
+      const next =
+        mode === "move"
+          ? { ...origin, x: origin.x + deltaX, y: origin.y + deltaY }
+          : {
+              ...origin,
+              width: origin.width + deltaX,
+              height: origin.height + deltaY,
+            };
+      setBox(clampBox(next, win));
     };
     const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      win.removeEventListener("pointermove", onMove);
+      win.removeEventListener("pointerup", onUp);
       cleanupRef.current = null;
     };
     cleanupRef.current = onUp;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    win.addEventListener("pointermove", onMove);
+    win.addEventListener("pointerup", onUp);
   }
 
   return createPortal(
@@ -147,7 +164,7 @@ export function EditorWindow({
             className={styles.windowClose}
             aria-label="Close card editor window"
             title="Close and return to the browser"
-            onClick={onClose}
+            onClick={requestWindowClose}
           >
             ×
           </button>
@@ -157,6 +174,8 @@ export function EditorWindow({
             noteId={noteId}
             previewPosition="side"
             onClose={onClose}
+            elevatedOverlays
+            closeRequestRef={closeRequestRef}
           />
         </div>
         <div
@@ -169,6 +188,6 @@ export function EditorWindow({
         />
       </section>
     </div>,
-    document.body,
+    portalTargetOf(container),
   );
 }

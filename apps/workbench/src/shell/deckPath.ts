@@ -30,6 +30,22 @@ export function deckPathLabel(
 }
 
 /**
+ * Segments for a breadcrumb rendering of a deck path.
+ *
+ * Paths deeper than four levels keep the first three levels for context,
+ * then an ellipsis and the current deck:
+ * `Country::Estate::County::City::Ward` becomes
+ * `["Country", "Estate", "County", "…", "Ward"]`.
+ */
+export function displayDeckPathSegments(path: string): string[] {
+  const parts = path.split("::").filter((part) => part.length > 0);
+  if (parts.length <= 4) {
+    return parts;
+  }
+  return [...parts.slice(0, 3), "…", parts[parts.length - 1] ?? ""];
+}
+
+/**
  * Render a full path for titles and summaries as a breadcrumb.
  *
  * Short paths use ` > `. Paths deeper than four levels keep the first three
@@ -38,13 +54,7 @@ export function deckPathLabel(
  * `Country > Estate > County > … > Ward`.
  */
 export function displayDeckPath(path: string): string {
-  const parts = path.split("::").filter((part) => part.length > 0);
-  if (parts.length <= 4) {
-    return parts.join(" > ");
-  }
-  const prefix = parts.slice(0, 3).join(" > ");
-  const leaf = parts[parts.length - 1] ?? "";
-  return `${prefix} > … > ${leaf}`;
+  return displayDeckPathSegments(path).join(" > ");
 }
 
 /** Display form of a deck's full path; see ``displayDeckPath``. */

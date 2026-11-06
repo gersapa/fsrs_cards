@@ -1,9 +1,20 @@
 .panel {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+  min-height: 0;
   padding: 24px clamp(16px, 4vw, 48px);
-  overflow: auto;
+  overflow: hidden;
   color: var(--text-primary);
   background: var(--surface-0);
+}
+
+/* The table is the scrolling region so the header, view toggle, and toolbar
+   stay visible while a long history scrolls. */
+.tableWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .header {
@@ -32,11 +43,15 @@
 }
 
 .table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding: 8px;
   font-size: 11px;
   color: var(--text-muted);
   text-align: left;
   text-transform: uppercase;
+  background: var(--surface-0);
   border-bottom: 1px solid var(--border);
 }
 
@@ -65,8 +80,180 @@
   border-color: var(--warning);
 }
 
+.status[data-status="paused"] {
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
 .status[data-status="ended"] {
   color: var(--text-secondary);
+}
+
+.viewToggle {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.viewToggle button[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--focus);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.selectionCount {
+  min-width: 130px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.message {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--success);
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-1);
+}
+
+.table tbody tr.rowSelected td,
+.table tbody tr.rowSelected:hover td {
+  background: var(--surface-2);
+}
+
+.table tbody tr:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+.actionsHeader {
+  width: 36px;
+}
+
+.actionsCell {
+  width: 36px;
+  text-align: right;
+}
+
+.rowMenuButton {
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.rowMenuButton:hover,
+.rowMenuButton:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border);
+  outline: none;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-command-palette);
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, 92vw);
+  padding: 14px 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 14px;
+}
+
+.dialogHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dialogActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.primaryButton {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--focus);
+}
+
+.primaryButton:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.dangerButton {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.dangerButton:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.dangerButton:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip: rect(0 0 0 0);
 }
 
 .muted {
@@ -85,6 +272,25 @@
 
 .ghost:hover {
   background: var(--surface-3);
+}
+
+.dangerGhost {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--danger);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.dangerGhost:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.dangerGhost:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .error {

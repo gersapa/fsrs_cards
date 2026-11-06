@@ -113,6 +113,7 @@ class NoteType:
     latex_svg: bool = False
     sort_field_ordinal: int = 0
     allows_multiple_correct: bool = False
+    quick_add: bool = False
 
     @property
     def is_builtin(self) -> bool:
@@ -625,7 +626,10 @@ class NoteIndexDocument:
     note_id: UUID
     note_type_key: str
     deck_id: UUID
+    # Every stored field; used for previews and hit payloads.
     fields: Mapping[str, str]
+    # Fields embedded for retrieval; excludes fields marked exclude_from_search.
+    index_fields: Mapping[str, str]
     tags: tuple[str, ...]
     content_hash: str
 

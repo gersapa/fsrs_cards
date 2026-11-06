@@ -68,7 +68,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "automation_token_events",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (28, "0.1.0")
+        assert row == (30, "0.1.0")
         note_columns = {
             row[1] for row in connection.execute("pragma table_info(notes)")
         }

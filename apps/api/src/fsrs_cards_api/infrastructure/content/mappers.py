@@ -232,6 +232,7 @@ def note_type_from_rows(
         latex_svg=bool(row["latex_svg"]),
         sort_field_ordinal=int(row["sort_field_ordinal"]),
         allows_multiple_correct=bool(row["allows_multiple_correct"]),
+        quick_add=bool(row["quick_add"]),
         fields=tuple(
             NoteTypeField(
                 name=field["name"],

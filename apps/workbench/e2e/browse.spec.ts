@@ -141,7 +141,7 @@ test("the browse panel lists, searches, and filters cards", async ({
       .getByRole("separator", { name: "Resize preview" }),
   ).toHaveAttribute("aria-orientation", "vertical");
 
-  // The editor's Window button opens a floating, movable, resizable editor.
+  // The open-in-window icon in the editor bar opens a floating, movable, resizable editor.
   await editor.getByRole("button", { name: "Open editor in a window" }).click();
   const floating = page.getByRole("dialog", { name: "Card editor window" });
   await expect(floating).toBeVisible();
@@ -172,22 +172,124 @@ test("the browse panel lists, searches, and filters cards", async ({
   const afterResize = (await floating.boundingBox())!;
   expect(afterResize.width).toBeGreaterThan(afterMove.width + 30);
 
+  // The editor's own windows open above the floating window, not behind it.
+  await floating.getByRole("button", { name: "Field options" }).click();
+  const fieldsDialog = page.getByRole("dialog", { name: /^Fields for / });
+  await expect(fieldsDialog).toBeVisible();
+  const layerZ = await page.evaluate(() => {
+    const backdrop = document.querySelector('[class*="fieldsBackdrop"]');
+    const layer = document.querySelector('[class*="windowLayer"]');
+    return {
+      dialog: backdrop ? Number(getComputedStyle(backdrop).zIndex) : NaN,
+      window: layer ? Number(getComputedStyle(layer).zIndex) : NaN,
+    };
+  });
+  expect(layerZ.dialog).toBeGreaterThan(layerZ.window);
+  // Clicking through proves it is on top; a covered dialog would take no click.
+  await fieldsDialog
+    .getByRole("button", { name: "Close fields dialog" })
+    .click();
+  await expect(fieldsDialog).toHaveCount(0);
+  // Escape closes the dialog, not the floating window.
+  await floating.getByRole("button", { name: "Field options" }).click();
+  await expect(fieldsDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(fieldsDialog).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating.getByRole("button", { name: "Card type options" }).click();
+  const cardsDialog = page.getByRole("dialog", { name: /^Card types for / });
+  await expect(cardsDialog).toBeVisible();
+  await cardsDialog
+    .getByRole("button", { name: "Close card types dialog" })
+    .click();
+  await expect(cardsDialog).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  // Export and the retention menu close on Escape without closing the window.
+  await floating.getByRole("button", { name: /^Export/ }).click();
+  const exportMenu = floating.getByRole("menu", { name: "Export format" });
+  await expect(exportMenu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(exportMenu).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating
+    .getByRole("button", { name: "Retention and priority" })
+    .click();
+  const retentionMenu = floating.getByRole("menu", {
+    name: "Retention and priority",
+  });
+  await expect(retentionMenu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(retentionMenu).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  // The in-place editor dialogs do the same.
+  await floating.getByRole("button", { name: "Preview", exact: true }).click();
+  const windowPreview = floating.getByRole("dialog", { name: "Preview" });
+  await expect(windowPreview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(windowPreview).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating
+    .getByRole("button", { name: "New deck", exact: true })
+    .click();
+  const newDeckDialog = floating.getByRole("dialog", { name: "New deck" });
+  await expect(newDeckDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(newDeckDialog).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating.getByRole("button", { name: "Open…", exact: true }).click();
+  const openNoteDialog = floating.getByRole("dialog", { name: "Open note" });
+  await expect(openNoteDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(openNoteDialog).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  await floating
+    .getByRole("button", { name: "Note type", exact: true })
+    .click();
+  const typePicker = floating.getByRole("dialog", {
+    name: "Choose Note Type",
+  });
+  await expect(typePicker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(typePicker).toHaveCount(0);
+  await expect(floating).toBeVisible();
+
+  // × and Escape honor the unsaved-changes confirmation.
+  await floating.getByRole("textbox", { name: /front/i }).fill(`${front} edit`);
   await floating
     .getByRole("button", { name: "Close card editor window" })
     .click();
+  const confirmClose = floating.getByRole("dialog", {
+    name: "Close without saving",
+  });
+  await expect(confirmClose).toBeVisible();
+  await expect(floating).toBeVisible();
+  await confirmClose.getByRole("button", { name: "Keep editing" }).click();
+  await expect(confirmClose).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(confirmClose).toBeVisible();
+  await confirmClose
+    .getByRole("button", { name: "Discard and close" })
+    .click();
   await expect(floating).toHaveCount(0);
   await expect(browse).toBeVisible();
+  // Closing returns to the browser on the same card, with its row focused.
+  await expect(row).toBeFocused();
   // Closing the floating editor restores the embedded pane that it collapsed.
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
 
-  // The blue toolbar button opens the same window with the current note.
+  // The blue toolbar button opens the same window with the current note;
+  // a clean editor closes with Escape.
   await browse.getByTestId("browse-editor-window").click();
   await expect(page.getByRole("dialog", { name: "Card editor window" })).toBeVisible();
   await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
-  await page
-    .getByRole("dialog", { name: "Card editor window" })
-    .getByRole("button", { name: "Close card editor window" })
-    .click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Card editor window" })).toHaveCount(0);
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
 
@@ -1002,4 +1104,216 @@ test("semantic mode indexes, filters the table, and disables the sidebar", async
   await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
     1,
   );
+});
+
+test("semantic mode ranks matches and applies the configured limit and scope", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const deckId = decks[0]!.deck_id;
+  const createNote = async (front: string) => {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: deckId,
+        fields: { front, back: `Answer ${front}` },
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    return (await created.json()) as { note_id: string };
+  };
+  const zebraFront = `Zebra semantic ${stamp}`;
+  const alphaFront = `Alpha semantic ${stamp}`;
+  const zebra = await createNote(zebraFront);
+  const alpha = await createNote(alphaFront);
+
+  await page.route("**/v1/retrieval/status", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        model_id: "test",
+        dimension: 384,
+        indexed: 2,
+        total: 2,
+        stale: 0,
+        coverage: 1,
+      },
+    }),
+  );
+  const bodies: Array<Record<string, unknown>> = [];
+  await page.route("**/v1/retrieval/search", (route) => {
+    const body = (route.request().postDataJSON() ?? {}) as Record<
+      string,
+      unknown
+    >;
+    bodies.push(body);
+    const threshold =
+      typeof body.min_score === "number" ? body.min_score : undefined;
+    const items = [
+      {
+        note_id: zebra.note_id,
+        deck_id: deckId,
+        note_type: "basic",
+        fields: { front: zebraFront, back: `Answer ${zebraFront}` },
+        tags: [],
+        score: 0.9,
+      },
+      {
+        note_id: alpha.note_id,
+        deck_id: deckId,
+        note_type: "basic",
+        fields: { front: alphaFront, back: `Answer ${alphaFront}` },
+        tags: [],
+        score: 0.4,
+      },
+    ].filter((item) => threshold === undefined || item.score >= threshold);
+    return route.fulfill({
+      json: { items, indexed: 2, total: 2, coverage: 1 },
+    });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({
+        semanticLimit: 50,
+        minSimilarity: 0,
+        pageSize: 100,
+        indexBatchSize: 100,
+      }),
+    );
+    localStorage.setItem("fsrs-cards.browse.semantic-search.v1", "true");
+  });
+
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse.getByTestId("browse-semantic")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  const search = browse.getByLabel("Search cards");
+  await search.fill("semantic ranking");
+  await search.press("Enter");
+  const rows = browse.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(zebraFront);
+  await expect(rows.first()).toContainText("#1 · 90%");
+  await expect(rows.nth(1)).toContainText(alphaFront);
+  await expect(rows.nth(1)).toContainText("#2 · 40%");
+  await expect
+    .poll(() => bodies.at(-1))
+    .toMatchObject({ limit: 50, filter: "", query: "semantic ranking" });
+
+  await browse.getByTestId("browse-semantic-scope").click();
+  await browse.getByRole("menuitem", { name: "Default", exact: true }).click();
+  await expect(browse).toContainText("Scope:");
+  await expect.poll(() => bodies.at(-1)?.filter).toBe("deck:Default");
+});
+
+test("minimum similarity hides weak semantic matches", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const deckId = decks[0]!.deck_id;
+  const createNote = async (front: string) => {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: deckId,
+        fields: { front, back: `Answer ${front}` },
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+    return (await created.json()) as { note_id: string };
+  };
+  const strongFront = `Strong semantic ${stamp}`;
+  const weakFront = `Weak semantic ${stamp}`;
+  const strong = await createNote(strongFront);
+  const weak = await createNote(weakFront);
+
+  await page.route("**/v1/retrieval/status", (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        model_id: "test",
+        dimension: 384,
+        indexed: 2,
+        total: 2,
+        stale: 0,
+        coverage: 1,
+      },
+    }),
+  );
+  let lastBody: Record<string, unknown> = {};
+  await page.route("**/v1/retrieval/search", (route) => {
+    lastBody = (route.request().postDataJSON() ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const threshold =
+      typeof lastBody.min_score === "number" ? lastBody.min_score : undefined;
+    const items = [
+      {
+        note_id: strong.note_id,
+        deck_id: deckId,
+        note_type: "basic",
+        fields: { front: strongFront, back: `Answer ${strongFront}` },
+        tags: [],
+        score: 0.9,
+      },
+      {
+        note_id: weak.note_id,
+        deck_id: deckId,
+        note_type: "basic",
+        fields: { front: weakFront, back: `Answer ${weakFront}` },
+        tags: [],
+        score: 0.3,
+      },
+    ].filter((item) => threshold === undefined || item.score >= threshold);
+    return route.fulfill({
+      json: { items, indexed: 2, total: 2, coverage: 1 },
+    });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({
+        semanticLimit: 30,
+        minSimilarity: 50,
+        pageSize: 100,
+        indexBatchSize: 100,
+      }),
+    );
+    localStorage.setItem("fsrs-cards.browse.semantic-search.v1", "true");
+  });
+
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+  await search.fill("semantic threshold");
+  await search.press("Enter");
+
+  const rows = browse.locator("tbody tr");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(strongFront);
+  await expect(rows.first()).toContainText("#1 · 90%");
+  expect(lastBody.min_score).toBe(0.5);
 });

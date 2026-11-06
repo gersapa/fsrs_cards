@@ -539,8 +539,11 @@ Requirements:
   that query with New cards included. The Today section mirrors the Browser's Today
   buckets and counts; clicking a row opens the same filtered Overview summary with a
   `Today: <bucket>` title and highlights the row, and its Study Now starts a filtered
-  session over that query. Today counts cover today and the previous study day, and the
-  row count can differ from the summary card total (Studied counts review logs). Deck,
+  session over that query. The Today due buckets partition active (non-new,
+  non-suspended, non-buried) cards by study day: All due is Due today plus Overdue,
+  where Due today includes cards scheduled later today; Added, Edited, and Studied
+  cover today and the previous study day. A row count can differ from the summary card
+  total (Studied counts review logs). Deck,
   pinned, tag, and Today rows offer **Open in Browser** in a right-click context menu: the
   deck/pinned rows use `deck:<path>`, tags use `tag:<path>`, and Today rows use the bucket
   query. Deck rows use that context menu as their only row action surface (no per-row cog).

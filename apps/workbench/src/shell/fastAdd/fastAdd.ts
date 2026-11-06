@@ -5,6 +5,14 @@ import type {
   NoteTypeFieldOut,
 } from "@fsrs-cards/api-client";
 
+import {
+  hasClozeDeletion,
+  isQuickAddCompatible,
+  orderedQuickAddFields,
+  quickAddClozeField,
+  quickAddTypes,
+} from "../../noteTypes/quickAdd";
+
 /** A question/answer draft held by the Fast Add dialog. */
 export interface FastAddDraft {
   question: string;
@@ -21,33 +29,35 @@ export interface FastAddValidation {
 export const MAX_TAG_LENGTH = 64;
 
 export function orderedFields(type: NoteTypeOut): NoteTypeFieldOut[] {
-  return [...type.fields].sort((left, right) => left.ordinal - right.ordinal);
+  return orderedQuickAddFields(type);
 }
 
-/**
- * Fast Add targets a plain question/answer type. It must not branch on the
- * note-type key, and it deliberately skips cloze and multiple-choice types
- * whose fields are not a question and an answer.
- */
+/** Fast Add supports basic types with optional extra fields and single-field cloze. */
 export function isFastAddCompatible(type: NoteTypeOut): boolean {
-  const fields = orderedFields(type);
-  return type.kind === "basic" && fields.length >= 1 && fields.length <= 2;
+  return isQuickAddCompatible(type);
 }
 
 export function resolveFastAddType(
   types: readonly NoteTypeOut[],
 ): NoteTypeOut | null {
-  return types.find(isFastAddCompatible) ?? null;
+  return quickAddTypes(types)[0] ?? null;
 }
 
 export function questionField(
   type: NoteTypeOut,
 ): NoteTypeFieldOut | undefined {
+  if (type.kind === "cloze") {
+    const name = quickAddClozeField(type);
+    return (
+      orderedFields(type).find((field) => field.name === name) ??
+      orderedFields(type)[0]
+    );
+  }
   return orderedFields(type)[0];
 }
 
 export function answerField(type: NoteTypeOut): NoteTypeFieldOut | undefined {
-  return orderedFields(type)[1];
+  return type.kind === "cloze" ? undefined : orderedFields(type)[1];
 }
 
 /** `choice_1` → `Choice 1`, `add_reverse` → `Add Reverse`. */
@@ -145,6 +155,12 @@ export function validateFastAddDraft(
     return {
       field: "question",
       message: `${first ? humanizeFieldName(first.name) : "Question"} is required.`,
+    };
+  }
+  if (type.kind === "cloze" && !hasClozeDeletion(draft.question)) {
+    return {
+      field: "question",
+      message: "Add a {{cN::…}} deletion to create a cloze card.",
     };
   }
   if (!hasDeck || !draft.deckId) {

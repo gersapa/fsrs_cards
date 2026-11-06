@@ -17,6 +17,11 @@ import {
 import { deckPathLabel } from "../deckPath";
 import type { WorkbenchEventBus } from "../events";
 import {
+  insertClozeDeletion,
+  quickAddTypes,
+  resolveQuickAddType,
+} from "../../noteTypes/quickAdd";
+import {
   answerField,
   buildFastAddPayload,
   fastAddKeyAction,
@@ -26,7 +31,6 @@ import {
   parseFastAddTags,
   questionField,
   resolveFastAddDeckId,
-  resolveFastAddType,
   validateFastAddDraft,
   type FastAddDraft,
   type FastAddValidation,
@@ -38,7 +42,9 @@ import {
 } from "./fastAddDraft";
 import {
   loadLastFastAddDeck,
+  loadLastFastAddType,
   saveLastFastAddDeck,
+  saveLastFastAddType,
 } from "./fastAddPreferences";
 import styles from "./FastAddDialog.module.css";
 import { useFastAddSuggestions } from "./useFastAddSuggestions";
@@ -66,6 +72,7 @@ export function FastAddDialog({
   onOpenEditor: () => void;
 }) {
   const [types, setTypes] = useState<NoteTypeOut[]>([]);
+  const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null);
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -90,11 +97,19 @@ export function FastAddDialog({
   const savingRef = useRef(false);
   const openRef = useRef(open);
 
-  const type = useMemo(() => resolveFastAddType(types), [types]);
+  const availableTypes = useMemo(() => quickAddTypes(types), [types]);
+  const type = useMemo(
+    () => resolveQuickAddType(types, selectedTypeId),
+    [types, selectedTypeId],
+  );
+  const isCloze = type?.kind === "cloze";
   const first = type ? questionField(type) : undefined;
   const second = type ? answerField(type) : undefined;
   const questionLabel = first ? humanizeFieldName(first.name) : "Question";
   const answerLabel = second ? humanizeFieldName(second.name) : "Answer";
+  const questionPlaceholder = isCloze
+    ? "Text with {{c1::cloze deletions}}"
+    : "Question";
 
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
@@ -147,6 +162,20 @@ export function FastAddDialog({
       setDecks(nextDecks);
       setLoadError(false);
       setLoaded(true);
+      const available = quickAddTypes(nextTypes);
+      setSelectedTypeId((current) => {
+        if (current && available.some((item) => item.note_type_id === current)) {
+          return current;
+        }
+        const remembered = loadLastFastAddType(userId);
+        if (
+          remembered &&
+          available.some((item) => item.note_type_id === remembered)
+        ) {
+          return remembered;
+        }
+        return available[0]?.note_type_id ?? null;
+      });
       setDeckId((current) => {
         const context = initialDeckId;
         if (context && nextDecks.some((deck) => deck.deck_id === context)) {
@@ -194,7 +223,7 @@ export function FastAddDialog({
       element.style.height = "auto";
       element.style.height = `${element.scrollHeight}px`;
     }
-  }, [question, answer, open]);
+  }, [question, answer, open, type?.note_type_id]);
 
   useEffect(() => {
     if (!savedMessage) {
@@ -240,6 +269,48 @@ export function FastAddDialog({
     ? deckPathLabel(suggestedDeck, deckById)
     : "";
 
+  const selectType = useCallback(
+    (noteTypeId: string) => {
+      setSelectedTypeId(noteTypeId);
+      saveLastFastAddType(userId, noteTypeId);
+      setError(null);
+      window.setTimeout(() => {
+        const element = questionRef.current;
+        if (!element) {
+          return;
+        }
+        element.focus();
+        const end = element.value.length;
+        element.setSelectionRange(end, end);
+      }, 0);
+    },
+    [userId],
+  );
+
+  function insertCloze() {
+    const element = questionRef.current;
+    if (!element) {
+      return;
+    }
+    const result = insertClozeDeletion(
+      question,
+      element.selectionStart,
+      element.selectionEnd,
+    );
+    setQuestion(result.value);
+    if (error?.field === "question") {
+      setError(null);
+    }
+    window.requestAnimationFrame(() => {
+      const target = questionRef.current;
+      if (!target) {
+        return;
+      }
+      target.focus();
+      target.setSelectionRange(result.selectionStart, result.selectionEnd);
+    });
+  }
+
   const focusField = useCallback((field: FastAddValidation["field"]) => {
     const target =
       field === "question"
@@ -272,7 +343,7 @@ export function FastAddDialog({
       if (!type) {
         setError({
           field: null,
-          message: "Fast Add needs a basic note type with one or two fields.",
+          message: "Fast Add needs a basic or single-field cloze note type.",
         });
         return;
       }
@@ -375,7 +446,9 @@ export function FastAddDialog({
       root.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((node) => node.getClientRects().length > 0);
+    ).filter(
+      (node) => node.getClientRects().length > 0 && node.tabIndex >= 0,
+    );
     if (nodes.length === 0) {
       return;
     }
@@ -521,8 +594,8 @@ export function FastAddDialog({
         ) : showBlocker ? (
           <div className={styles.notice}>
             <p>
-              Fast Add needs a basic note type with one or two fields. Use the
-              full editor instead.
+              Fast Add needs a basic or single-field cloze note type. Mark one
+              in Note Types → Options, or use the full editor.
             </p>
             <div className={styles.noticeActions}>
               <button
@@ -539,14 +612,42 @@ export function FastAddDialog({
           </div>
         ) : (
           <>
-            <label className={styles.field}>
-              <span className={styles.srOnly}>{questionLabel}</span>
+            <div
+              className={`${styles.field} ${isCloze ? styles.clozeField : ""}`}
+            >
+              {isCloze ? (
+                <button
+                  className={styles.clozeButton}
+                  type="button"
+                  aria-label="Insert cloze deletion"
+                  title="Wrap the selection in {{cN::…}}"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={insertCloze}
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M9 4C7.5 4 7 5 7 7v3.5L4.5 12 7 13.5V17c0 2 .5 3 2 3" />
+                    <path d="M15 4c1.5 0 2 1 2 3v3.5l2.5 1.5-2.5 1.5V17c0 2-.5 3-2 3" />
+                    <path d="M10 12h4" strokeDasharray="1 2" />
+                  </svg>
+                </button>
+              ) : null}
               <textarea
                 ref={questionRef}
-                className={styles.input}
+                className={`${styles.input} ${isCloze ? styles.inputWithIcon : ""}`}
                 rows={1}
                 aria-label={questionLabel}
-                placeholder="Question"
+                placeholder={questionPlaceholder}
                 value={question}
                 onChange={(event) => {
                   setQuestion(event.target.value);
@@ -555,7 +656,7 @@ export function FastAddDialog({
                   }
                 }}
               />
-            </label>
+            </div>
 
             {second ? (
               <label className={styles.field}>
@@ -678,9 +779,31 @@ export function FastAddDialog({
             ) : null}
 
             <footer className={styles.footer}>
-              <span className={styles.typeChip} title="Fast Add note type">
-                {type?.name ?? ""}
-              </span>
+              {availableTypes.length > 1 ? (
+                <label className={styles.typeChipBox} title="Quick note type">
+                  <span className={styles.srOnly}>Note type</span>
+                  <select
+                    className={styles.typeChipSelect}
+                    aria-label="Note type"
+                    tabIndex={-1}
+                    value={type?.note_type_id ?? ""}
+                    onChange={(event) => selectType(event.target.value)}
+                  >
+                    {availableTypes.map((item) => (
+                      <option key={item.note_type_id} value={item.note_type_id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={styles.typeChipChevron} aria-hidden="true">
+                    ▾
+                  </span>
+                </label>
+              ) : (
+                <span className={styles.typeChip} title="Quick note type">
+                  {type?.name ?? ""}
+                </span>
+              )}
               <span className={styles.saved} role="status" aria-live="polite">
                 {savedMessage}
               </span>

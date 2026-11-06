@@ -80,6 +80,7 @@ class SessionSummaryOut(BaseModel):
     updated_at: datetime
     ended_at: datetime | None
     ended_reason: str | None
+    deleted_at: datetime | None = None
 
 
 class SessionCountsOut(BaseModel):
@@ -240,6 +241,7 @@ def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
         updated_at=session.updated_at,
         ended_at=session.ended_at,
         ended_reason=session.ended_reason,
+        deleted_at=session.deleted_at,
     )
 
 

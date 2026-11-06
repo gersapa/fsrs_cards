@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field, field_validator
 
 MAX_SUGGEST_DRAFT_CHARS = 8_000
 MAX_SUGGEST_FIELDS = 100
+# The API ceiling stays permissive for the Browser; callers such as the assistant
+# tool keep their own smaller bound.
+RETRIEVAL_MAX_LIMIT = 100
 
 
 class RetrievalHitOut(BaseModel):
@@ -23,11 +26,13 @@ class RetrievalSearchSchema(BaseModel):
     query: str | None = Field(default=None, max_length=1_000)
     note_id: UUID | None = None
     filter: str = Field(default="", max_length=1_000)
-    limit: int = Field(default=10, ge=1, le=30)
+    limit: int = Field(default=10, ge=1, le=RETRIEVAL_MAX_LIMIT)
+    min_score: float | None = Field(default=None, ge=-1.0, le=1.0)
 
 
 class RetrievalSearchOut(BaseModel):
     items: list[RetrievalHitOut]
+    matched: int
     indexed: int
     total: int
     coverage: float

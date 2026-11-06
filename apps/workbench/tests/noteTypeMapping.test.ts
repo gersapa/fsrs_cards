@@ -18,6 +18,7 @@ function noteType(key: string, fieldNames: string[]): NoteTypeOut {
     latex_footer: null,
     latex_svg: false,
     allows_multiple_correct: false,
+    quick_add: false,
     fields: fieldNames.map((name, ordinal) => ({
       name,
       field_type: "text",

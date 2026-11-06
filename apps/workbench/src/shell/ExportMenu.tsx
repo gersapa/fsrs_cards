@@ -33,6 +33,9 @@ export function ExportMenu({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Closing the menu must not also close a host floating window.
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
       }
     };

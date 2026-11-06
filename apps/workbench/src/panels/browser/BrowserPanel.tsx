@@ -75,6 +75,35 @@ export function BrowserPanel({ instance }: PanelProps) {
     };
   }, [client]);
 
+  // The running-set strip must not go stale when another panel pauses, ends,
+  // or resumes a set.
+  useEffect(() => {
+    let mounted = true;
+    const refreshActive = () => {
+      void client
+        .getActiveSession()
+        .then((state) => {
+          if (mounted) {
+            setActive(state);
+          }
+        })
+        .catch(() => {
+          // A transient read failure leaves the last known strip in place.
+        });
+    };
+    const offs = [
+      events.on("session.started", refreshActive),
+      events.on("session.paused", refreshActive),
+      events.on("session.ended", refreshActive),
+      events.on("session.deleted", refreshActive),
+      events.on("session.restored", refreshActive),
+    ];
+    return () => {
+      mounted = false;
+      offs.forEach((off) => off());
+    };
+  }, [client, events]);
+
   const includedDecks = useMemo(
     () =>
       Object.entries(weights).filter(

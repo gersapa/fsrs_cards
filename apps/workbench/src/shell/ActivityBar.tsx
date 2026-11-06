@@ -97,7 +97,7 @@ export function ActivityBar({
         type="button"
         className={`${styles.item} ${styles.addButton}`}
         aria-label="Add note"
-        title="Add note (Ctrl/Cmd+Alt+N)"
+        title="Quick note (Ctrl + Alt + N)"
         aria-keyshortcuts="Control+Alt+N Meta+Alt+N"
         data-testid="add-note-shortcut"
         onClick={onAddNote}

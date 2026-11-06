@@ -1,7 +1,7 @@
 # 0076 — Browser search query plan, maintained read model, and Match case
 
-- **Status:** Accepted; amends ADR 0036. Amended by ADR 0077 (card-level
-  projection).
+- **Status:** Accepted; amends ADR 0036. Amended by ADR 0077 (card-level projection) and
+  ADR 0080 (relevance order keyed by ordered `note_ids`).
 - **Date:** 2026-11-05
 - **Related:** ADR 0003 (portable SQLite-first schema), ADR 0005 (fsrs-core boundary),
   ADR 0036 (card browser and search syntax), ADR 0072 (browse semantic mode),

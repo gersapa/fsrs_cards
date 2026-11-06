@@ -25,6 +25,15 @@ import {
 } from "../../shell/quickSearchPreferences";
 import { takePendingQuickSearchIntent } from "../../shell/quickSearchIntent";
 import { QUICK_SEARCH_DELAY_MS } from "../../shell/searchTiming";
+import {
+  formatSemanticMatch,
+  semanticMatchTitle,
+} from "../../shell/semanticMatch";
+import {
+  getSearchPrefs,
+  subscribeSearchPrefs,
+  type SearchPrefs,
+} from "../../shell/searchPreferences";
 import type { PanelProps } from "../../shell/types";
 import {
   browserRowToResult,
@@ -65,9 +74,14 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [prefs, setPrefs] = useState<QuickSearchPrefs>(() =>
     getQuickSearchPrefs(),
   );
+  const [searchPrefs, setSearchPrefs] = useState<SearchPrefs>(() =>
+    getSearchPrefs(),
+  );
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<QuickResult[]>([]);
+  const [matchTotal, setMatchTotal] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">(
     "idle",
   );
@@ -85,6 +99,12 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
 
   const semanticActive = semantic && retrieval?.available === true;
+  const rowLimit = expanded ? 20 : prefs.rowsShown;
+  const hasMore = matchTotal !== null && results.length < matchTotal;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [prefs.rowsShown, queryInput]);
 
   const refreshRetrieval = useCallback(async () => {
     setRetrieval(await getRetrievalStatusLite(client));
@@ -119,6 +139,11 @@ export function QuickSearchPanel(_props: PanelProps) {
   useEffect(() => {
     return subscribeQuickSearchPrefs(() => setPrefs(getQuickSearchPrefs()));
   }, []);
+
+  useEffect(
+    () => subscribeSearchPrefs(() => setSearchPrefs(getSearchPrefs())),
+    [],
+  );
 
   useEffect(() => subscribeMatchCase(setMatchCaseState), []);
 
@@ -186,31 +211,37 @@ export function QuickSearchPanel(_props: PanelProps) {
       try {
         if (semanticActive) {
           await ensureNoteTypes();
-          const hits = await searchSemantic(
+          const found = await searchSemantic(
             client,
             nextQuery,
-            prefs.rowsShown,
-            signal,
+            rowLimit,
+            {
+              minScore: searchPrefs.minSimilarity / 100,
+              signal,
+            },
           );
           if (generation !== generationRef.current) {
             return;
           }
-          if (hits === null) {
+          if (found === null) {
             await refreshRetrieval();
             setResults([]);
+            setMatchTotal(null);
             setStatus("error");
             setError("Semantic search is unavailable right now.");
             return;
           }
-          setResults(
-            hits.map((hit) => semanticHitToResult(hit, noteTypesRef.current)),
+          const mapped = found.items.map((hit, index) =>
+            semanticHitToResult(hit, noteTypesRef.current, index + 1),
           );
+          setMatchTotal(found.matched);
+          setResults(mapped.slice(0, rowLimit));
         } else {
           const page = await client.searchBrowserCards({
             query: nextQuery,
             sort: "sort_field",
             direction: "asc",
-            limit: prefs.rowsShown,
+            limit: rowLimit,
             offset: 0,
             caseSensitive: matchCase,
             signal,
@@ -218,7 +249,9 @@ export function QuickSearchPanel(_props: PanelProps) {
           if (generation !== generationRef.current) {
             return;
           }
-          setResults(page.items.map(browserRowToResult));
+          const mapped = page.items.map(browserRowToResult);
+          setMatchTotal(page.total);
+          setResults(mapped.slice(0, rowLimit));
         }
         if (signal.aborted) {
           return;
@@ -234,6 +267,7 @@ export function QuickSearchPanel(_props: PanelProps) {
           return;
         }
         setResults([]);
+        setMatchTotal(null);
         setSelectedIds(new Set());
         setActiveIndex(-1);
         setAnchorIndex(-1);
@@ -249,8 +283,9 @@ export function QuickSearchPanel(_props: PanelProps) {
       client,
       ensureNoteTypes,
       matchCase,
-      prefs.rowsShown,
       refreshRetrieval,
+      rowLimit,
+      searchPrefs.minSimilarity,
       semanticActive,
     ],
   );
@@ -262,6 +297,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     if (trimmed === "") {
       setQuery("");
       setResults([]);
+      setMatchTotal(null);
       setStatus("idle");
       setError(null);
       setSelectedIds(new Set());
@@ -277,7 +313,7 @@ export function QuickSearchPanel(_props: PanelProps) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [queryInput, prefs.rowsShown, refreshToken, runSearch, semanticActive]);
+  }, [queryInput, rowLimit, refreshToken, runSearch, semanticActive]);
 
   useEffect(() => {
     if (!menu) {
@@ -457,6 +493,17 @@ export function QuickSearchPanel(_props: PanelProps) {
     }
   }
 
+  function openInBrowser() {
+    if (query.trim() === "") {
+      return;
+    }
+    events.emit("browse.searchRequested", {
+      query,
+      focusSearch: true,
+      semantic: semanticActive,
+    });
+  }
+
   async function indexNow() {
     if (indexing) {
       return;
@@ -466,7 +513,10 @@ export function QuickSearchPanel(_props: PanelProps) {
     try {
       let remaining = Math.max(1, retrieval?.total ?? 1);
       while (remaining > 0) {
-        const batch = await indexSemanticBatch(client, 100);
+        const batch = await indexSemanticBatch(
+          client,
+          searchPrefs.indexBatchSize,
+        );
         if (!batch) {
           break;
         }
@@ -637,11 +687,24 @@ export function QuickSearchPanel(_props: PanelProps) {
                     }
                     onMouseLeave={clearPreview}
                   >
-                    <span className={styles.primary}>
-                      {result.primary || "—"}
-                    </span>
-                    <span className={styles.secondary}>
-                      {result.secondary}
+                    {result.kind === "note" ? (
+                      <span
+                        className={styles.resultMatch}
+                        title={semanticMatchTitle(result.match.score)}
+                      >
+                        {formatSemanticMatch(
+                          result.match.rank,
+                          result.match.score,
+                        )}
+                      </span>
+                    ) : null}
+                    <span className={styles.resultBody}>
+                      <span className={styles.primary}>
+                        {result.primary || "—"}
+                      </span>
+                      <span className={styles.secondary}>
+                        {result.secondary}
+                      </span>
                     </span>
                   </div>
                 </li>
@@ -649,6 +712,39 @@ export function QuickSearchPanel(_props: PanelProps) {
             })}
           </ul>
         )}
+
+        {status === "ready" &&
+        query !== "" &&
+        matchTotal !== null &&
+        matchTotal > 0 ? (
+          <p className={styles.moreHint} data-testid="quick-search-more">
+            <span>
+              {hasMore
+                ? `Showing ${results.length} of ${matchTotal} match${
+                    matchTotal === 1 ? "" : "es"
+                  }.`
+                : `${matchTotal} match${matchTotal === 1 ? "" : "es"}.`}
+            </span>
+            {hasMore && !expanded && prefs.rowsShown < 20 ? (
+              <button
+                type="button"
+                className={styles.moreLink}
+                onClick={() => setExpanded(true)}
+              >
+                Show more
+              </button>
+            ) : null}
+            {hasMore ? (
+              <button
+                type="button"
+                className={styles.moreLink}
+                onClick={openInBrowser}
+              >
+                Open in Browser
+              </button>
+            ) : null}
+          </p>
+        ) : null}
 
         <p className={styles.footerHint}>
           {selectedCount > 0

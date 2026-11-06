@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+from uuid import UUID
+
 from fastapi.testclient import TestClient
+from fsrs_core.domain.card import State
+from fsrs_core.kernel.ids import UserId
+from sqlalchemy import update
+
+from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    SqlBrowserIndexRepository,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.modules.content.service import ContentService
 
 
 def _seed(client: TestClient) -> dict[str, object]:
@@ -125,6 +138,55 @@ def test_note_ids_restrict_rows_to_those_notes(client: TestClient) -> None:
     assert _rows(client, "back:Paris", note_ids=[cloze_note_id]) == []
 
 
+def test_relevance_sort_follows_the_note_id_order(client: TestClient) -> None:
+    seeded = _seed(client)
+    basic_note_id = seeded["basic"]["note_id"]  # type: ignore[index]
+    cloze_note_id = seeded["cloze"]["note_id"]  # type: ignore[index]
+
+    ascending = _rows(
+        client,
+        sort="relevance",
+        note_ids=[cloze_note_id, basic_note_id],
+    )
+    assert [row["note_id"] for row in ascending] == [
+        cloze_note_id,
+        cloze_note_id,
+        basic_note_id,
+    ]
+
+    descending = _rows(
+        client,
+        sort="relevance",
+        direction="desc",
+        note_ids=[cloze_note_id, basic_note_id],
+    )
+    assert [row["note_id"] for row in descending] == [
+        basic_note_id,
+        cloze_note_id,
+        cloze_note_id,
+    ]
+
+    # Ranks are per note, so a reordered list changes the page order.
+    reordered = _rows(
+        client,
+        sort="relevance",
+        note_ids=[basic_note_id, cloze_note_id],
+    )
+    assert [row["note_id"] for row in reordered] == [
+        basic_note_id,
+        cloze_note_id,
+        cloze_note_id,
+    ]
+
+
+def test_relevance_sort_requires_note_ids(client: TestClient) -> None:
+    _seed(client)
+    response = client.get("/v1/browser/cards", params={"sort": "relevance"})
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"]["code"] == "content_error"
+
+
 def test_sort_and_pagination(client: TestClient) -> None:
     _seed(client)
     response = client.get(
@@ -169,8 +231,17 @@ def test_browser_counts_match_the_sidebar_filters(client: TestClient) -> None:
     assert counts["states"]["buried"] == 1
     assert counts["decks"]["Default"] == 3
     assert counts["note_types"] == {"Basic": 1, "Cloze": 2}
+    assert set(counts["today"]) == {
+        "all_due",
+        "due_today",
+        "overdue",
+        "added",
+        "edited",
+        "studied",
+    }
     assert counts["today"]["added"] == 3
     assert counts["today"]["overdue"] == 0
+    assert counts["today"]["all_due"] == counts["today"]["due_today"]
 
 
 def test_browser_counts_cover_edges_and_deck_rollup(client: TestClient) -> None:
@@ -219,6 +290,125 @@ def test_browser_counts_cover_edges_and_deck_rollup(client: TestClient) -> None:
     assert counts["today"]["overdue"] == 0
     assert counts["decks"] == {"Default": 4, f"{parent['name']}::Child": 1}
     assert counts["note_types"] == {"Basic": 2, "Cloze": 2}
+
+
+def test_browser_counts_partition_due_by_study_day(
+    client: TestClient,
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+
+    def create_card(front: str) -> UUID:
+        created = client.post(
+            "/v1/notes",
+            json={
+                "note_type": "basic",
+                "deck_id": deck["deck_id"],
+                "fields": {"front": front, "back": "answer"},
+                "tags": [],
+            },
+        )
+        assert created.status_code == 201, created.text
+        return UUID(created.json()["cards"][0]["card_id"])
+
+    overdue_id = create_card("overdue review")
+    today_id = create_card("due later today")
+    new_id = create_card("old new")
+    suspended_id = create_card("suspended overdue")
+    buried_id = create_card("buried overdue")
+
+    now = context.clock.now_utc()
+    calendar = content.get_settings(user).calendar
+    study_day = calendar.study_day(now)
+    today_start = calendar.day_start(study_day)
+    tomorrow_start = calendar.day_start(study_day.add_days(1))
+    later_today = now + (tomorrow_start - now) / 2
+
+    with context.session_factory() as session:
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == overdue_id)
+            .values(
+                state=State.REVIEW.value,
+                due=today_start - timedelta(hours=1),
+                stability=10.0,
+                difficulty=5.0,
+                last_review=now - timedelta(days=12),
+                reps=1,
+                lapses=0,
+                step=None,
+            )
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == today_id)
+            .values(
+                state=State.LEARNING.value,
+                step=1,
+                due=later_today,
+            )
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == new_id)
+            .values(due=today_start - timedelta(days=30))
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == suspended_id)
+            .values(
+                state=State.REVIEW.value,
+                due=today_start - timedelta(hours=1),
+                stability=10.0,
+                difficulty=5.0,
+                last_review=now - timedelta(days=12),
+                reps=1,
+                lapses=0,
+                step=None,
+            )
+        )
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == buried_id)
+            .values(
+                state=State.REVIEW.value,
+                due=today_start - timedelta(hours=1),
+                stability=10.0,
+                difficulty=5.0,
+                last_review=now - timedelta(days=12),
+                reps=1,
+                lapses=0,
+                step=None,
+            )
+        )
+        session.commit()
+
+    suspended = client.post(f"/v1/cards/{suspended_id}/suspend")
+    assert suspended.status_code == 204, suspended.text
+    buried = client.post(f"/v1/cards/{buried_id}/bury")
+    assert buried.status_code == 204, buried.text
+    with context.session_factory() as session:
+        SqlBrowserIndexRepository(session).rebuild_user(user)
+        session.commit()
+
+    counts = client.get("/v1/browser/counts").json()["today"]
+    queries = {
+        "all_due": "prop:due<=0 -is:new -is:suspended -is:buried",
+        "due_today": "prop:due=0 -is:new -is:suspended -is:buried",
+        "overdue": "prop:due<0 -is:new -is:suspended -is:buried",
+    }
+    for key, query in queries.items():
+        assert counts[key] == len(_rows(client, query)), query
+    assert counts["all_due"] == counts["due_today"] + counts["overdue"]
+    assert (counts["due_today"], counts["overdue"]) == (1, 1)
+
+    all_due_ids = {row["card_id"] for row in _rows(client, queries["all_due"])}
+    assert all_due_ids == {str(overdue_id), str(today_id)}
+    # The later-today card belongs to Due today but is not available yet.
+    due_now_ids = {row["card_id"] for row in _rows(client, "is:due")}
+    assert due_now_ids == {str(overdue_id)}
 
 
 def test_match_case_uses_raw_text(client: TestClient) -> None:

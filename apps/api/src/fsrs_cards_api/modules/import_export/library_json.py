@@ -61,7 +61,7 @@ from fsrs_cards_api.modules.import_export.notes import (
 
 FORMAT = "fsrs-cards"
 FORMAT_VERSION = 2
-V1_SCHEMA_VERSION = 8
+V1_SCHEMA_VERSION = 9
 
 
 def parse_library_json(content: str) -> dict[str, Any]:
@@ -243,6 +243,7 @@ def _type_v1(
         "latex_svg": bool(data.get("latex_svg", False)),
         "sort_field_ordinal": int(data.get("sort_field_ordinal", 0)),
         "allows_multiple_correct": bool(data.get("allows_multiple_correct", False)),
+        "quick_add": bool(data.get("quick_add", False)),
         "fields": [
             {
                 "name": str(field["name"]),

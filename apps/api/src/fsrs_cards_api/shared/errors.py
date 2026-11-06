@@ -115,6 +115,7 @@ from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
     SessionItemNotPlanned,
     SessionNotActive,
+    SessionNotDeleted,
     SessionNotFound,
 )
 
@@ -214,6 +215,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (SessionItemNotFound, 404, "not_found"),
         (NoActiveSession, 409, "no_active_session"),
         (SessionNotActive, 409, "conflict"),
+        (SessionNotDeleted, 409, "conflict"),
         (SessionItemNotPlanned, 409, "conflict"),
         (SessionConflict, 409, "conflict"),
         (EmptySessionScope, 422, "empty_session"),

@@ -21,7 +21,8 @@ export type BrowserSort =
   | "flag"
   | "added"
   | "edited"
-  | "tags";
+  | "tags"
+  | "relevance";
 export type CreateProposalBatch = Schemas["CreateProposalBatchSchema"];
 export type ProposalBatchOut = Schemas["ProposalBatchOut"];
 export type ProposalItemOut = Schemas["ProposalItemOut"];
@@ -392,11 +393,17 @@ export interface FsrsCardsClient {
 
   startSession(body: StartSession): Promise<SessionStateOut>;
   getActiveSession(): Promise<SessionStateOut | null>;
-  listSessions(limit?: number): Promise<SessionSummaryOut[]>;
-  getSession(sessionId: string): Promise<SessionStateOut>;
+  listSessions(limit?: number, deleted?: boolean): Promise<SessionSummaryOut[]>;
+  getSession(
+    sessionId: string,
+    includeDeleted?: boolean,
+  ): Promise<SessionStateOut>;
   endSession(sessionId: string, body?: EndSession): Promise<SessionStateOut>;
   pauseSession(sessionId: string): Promise<SessionStateOut>;
   resumeSession(sessionId: string): Promise<SessionStateOut>;
+  deleteSession(sessionId: string): Promise<void>;
+  restoreSession(sessionId: string): Promise<void>;
+  purgeSession(sessionId: string): Promise<void>;
   skipSessionItem(itemId: string): Promise<SessionStateOut>;
   addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
 
@@ -842,10 +849,14 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     startSession: (body) =>
       call<SessionStateOut>("/v1/sessions", jsonBody("POST", body)),
     getActiveSession: () => call<SessionStateOut | null>("/v1/sessions/active"),
-    listSessions: (limit = 20) =>
-      call<SessionSummaryOut[]>(`/v1/sessions?limit=${limit}`),
-    getSession: (sessionId) =>
-      call<SessionStateOut>(`/v1/sessions/${sessionId}`),
+    listSessions: (limit = 20, deleted = false) =>
+      call<SessionSummaryOut[]>(
+        `/v1/sessions?limit=${limit}&deleted=${deleted}`,
+      ),
+    getSession: (sessionId, includeDeleted = false) =>
+      call<SessionStateOut>(
+        `/v1/sessions/${sessionId}?include_deleted=${includeDeleted}`,
+      ),
     endSession: (sessionId, body = { reason: "manual" }) =>
       call<SessionStateOut>(
         `/v1/sessions/${sessionId}/end`,
@@ -859,6 +870,12 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<SessionStateOut>(`/v1/sessions/${sessionId}/resume`, {
         method: "POST",
       }),
+    deleteSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}`, { method: "DELETE" }),
+    restoreSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}/restore`, { method: "POST" }),
+    purgeSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}/purge`, { method: "DELETE" }),
     skipSessionItem: (itemId) =>
       call<SessionStateOut>(`/v1/session-items/${itemId}/skip`, {
         method: "POST",

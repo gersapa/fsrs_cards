@@ -6,6 +6,7 @@ import type {
 import { useCallback, useEffect, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
+import { getSearchPrefs } from "../../shell/searchPreferences";
 import type { PanelProps } from "../../shell/types";
 import styles from "./RelatedNotesPanel.module.css";
 
@@ -73,7 +74,9 @@ export function RelatedNotesPanel({ instance }: PanelProps) {
     setError(null);
     try {
       for (let round = 0; round < 200; round += 1) {
-        const batch = await client.indexRetrievalBatch(100);
+        const batch = await client.indexRetrievalBatch(
+          getSearchPrefs().indexBatchSize,
+        );
         setStatus((current) =>
           current
             ? {

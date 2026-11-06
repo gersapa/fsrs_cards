@@ -13,6 +13,10 @@ async function openFastAdd(page: Page) {
 test("the fast-add shortcut opens the dialog", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+  await expect(page.getByTestId("add-note-shortcut")).toHaveAttribute(
+    "title",
+    "Quick note (Ctrl + Alt + N)",
+  );
   await page.keyboard.press("Control+Alt+N");
   await expect(page.getByRole("dialog", { name: "Add note" })).toBeVisible();
 });
@@ -266,4 +270,84 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
     items: Array<{ tags: string[] }>;
   };
   expect(body.items[0]!.tags).toEqual(["mytag"]);
+});
+
+test("Fast Add offers Basic and Cloze and remembers the chosen type", async ({
+  page,
+}) => {
+  const dialog = await openFastAdd(page);
+  const typeSelect = dialog.getByLabel("Note type");
+  await expect(typeSelect.locator("option")).toHaveText(["Basic", "Cloze"]);
+  await expect(typeSelect.locator("option:checked")).toHaveText("Basic");
+  await typeSelect.selectOption({ label: "Cloze" });
+  await expect(
+    dialog.getByRole("textbox", { name: "Back" }),
+  ).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await page.getByTestId("add-note-shortcut").click();
+  await expect(dialog.getByLabel("Note type")).toHaveValue(
+    await typeSelect.inputValue(),
+  );
+  await expect(
+    dialog.getByLabel("Note type").locator("option:checked"),
+  ).toHaveText("Cloze");
+
+  await page.reload();
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeAttached();
+  await page.getByTestId("add-note-shortcut").click();
+  await expect(
+    page.getByRole("dialog", { name: "Add note" })
+      .getByLabel("Note type")
+      .locator("option:checked"),
+  ).toHaveText("Cloze");
+});
+
+test("Fast Add wraps a selection with the cloze icon", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  await dialog.getByLabel("Note type").selectOption({ label: "Cloze" });
+  const text = dialog.getByRole("textbox", { name: "Text" });
+  const token = `Cloze ${Date.now()}`;
+  const phrase = "the powerhouse of the cell";
+  await text.fill(`${token}: ${phrase}`);
+  await text.evaluate((element, needle) => {
+    const area = element as HTMLTextAreaElement;
+    const index = area.value.indexOf(needle);
+    area.focus();
+    area.setSelectionRange(index, index + needle.length);
+  }, "powerhouse");
+
+  await dialog.getByRole("button", { name: "Insert cloze deletion" }).click();
+  await expect(text).toHaveValue(
+    `${token}: the {{c1::powerhouse}} of the cell`,
+  );
+
+  await page.keyboard.press("Control+Enter");
+  await expect(text).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.text).toBe(
+    `${token}: the {{c1::powerhouse}} of the cell`,
+  );
+});
+
+test("Fast Add rejects a cloze note without a deletion", async ({ page }) => {
+  const dialog = await openFastAdd(page);
+  await dialog.getByLabel("Note type").selectOption({ label: "Cloze" });
+  const text = dialog.getByRole("textbox", { name: "Text" });
+  await text.fill("No deletion here");
+  await page.keyboard.press("Control+Enter");
+  await expect(dialog.getByRole("alert")).toContainText("deletion");
+  await expect(dialog).toBeVisible();
+  await expect(text).toBeFocused();
 });

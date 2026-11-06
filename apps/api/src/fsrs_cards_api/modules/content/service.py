@@ -7,6 +7,8 @@ that represent them.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import time
 from collections.abc import Collection, Mapping, Sequence
@@ -164,6 +166,7 @@ BROWSER_SORTS = frozenset(
         "added",
         "edited",
         "tags",
+        "relevance",
     }
 )
 BROWSER_MAX_LIMIT = 500
@@ -269,6 +272,67 @@ def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
     if sort == "tags":
         return (", ".join(row.tags), *tie)
     return (row.sort_field.casefold(), *tie)
+
+
+# Bump when the retrieval document composition changes; every vector then
+# becomes stale and is re-embedded with the new text.
+RETRIEVAL_DOCUMENT_VERSION = 1
+
+
+def _note_type_search_signature(note_type: NoteType | None) -> str:
+    """Stable fingerprint of the field metadata that shapes the index text."""
+    if note_type is None:
+        return "no-note-type"
+    payload = {
+        "key": note_type.key,
+        "fields": [
+            [field.ordinal, field.name, bool(field.exclude_from_search)]
+            for field in sorted(note_type.fields, key=lambda field: field.ordinal)
+        ],
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()
+    ).hexdigest()
+
+
+def _retrieval_content_hash(content_hash: str, signature: str) -> str:
+    return hashlib.sha256(
+        (
+            f"retrieval-document-v{RETRIEVAL_DOCUMENT_VERSION}"
+            f"\x1f{content_hash}\x1f{signature}"
+        ).encode()
+    ).hexdigest()
+
+
+def _index_document(
+    view: NoteView,
+    note_type: NoteType | None,
+) -> NoteIndexDocument:
+    excluded = (
+        {
+            field.name
+            for field in note_type.fields
+            if field.exclude_from_search
+        }
+        if note_type is not None
+        else set()
+    )
+    return NoteIndexDocument(
+        note_id=view.note.id,
+        note_type_key=view.note.note_type_key,
+        deck_id=view.note.deck_id,
+        fields=dict(view.note.fields),
+        index_fields={
+            name: value
+            for name, value in view.note.fields.items()
+            if name not in excluded
+        },
+        tags=view.tags,
+        content_hash=_retrieval_content_hash(
+            view.note.content_hash,
+            _note_type_search_signature(note_type),
+        ),
+    )
 
 
 def _study_day_start(
@@ -577,6 +641,7 @@ class ContentService:
                 latex_footer=source.latex_footer,
                 latex_svg=source.latex_svg,
                 allows_multiple_correct=source.allows_multiple_correct,
+                quick_add=False,
             )
             uow.note_types.add(clone, now=now)
             uow.commit()
@@ -617,6 +682,7 @@ class ContentService:
         latex_footer: str | None,
         latex_svg: bool,
         allows_multiple_correct: bool | None = None,
+        quick_add: bool | None = None,
     ) -> NoteType:
         now = self._clock.now_utc()
         with self._uow() as uow:
@@ -640,6 +706,9 @@ class ContentService:
                     note_type.allows_multiple_correct
                     if allows_multiple_correct is None
                     else allows_multiple_correct
+                ),
+                quick_add=(
+                    note_type.quick_add if quick_add is None else quick_add
                 ),
             )
             uow.note_types.save(user_id, updated, now=now)
@@ -1284,6 +1353,7 @@ class ContentService:
             latex_svg=note_type.latex_svg,
             sort_field_ordinal=note_type.sort_field_ordinal,
             allows_multiple_correct=note_type.allows_multiple_correct,
+            quick_add=note_type.quick_add,
         )
         uow.note_types.add(clone, now=now)
         uow.notes.reassign_note_type(user_id, note_type.id, clone.id)
@@ -2466,14 +2536,18 @@ class ContentService:
     ) -> tuple[tuple[NoteIndexDocument, ...], UUID | None]:
         """Page notes with the text, tags, and hash the retrieval index uses."""
         page = self.list_notes(user_id, limit=limit, cursor=cursor)
+        with self._uow() as uow:
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
         docs = tuple(
-            NoteIndexDocument(
-                note_id=view.note.id,
-                note_type_key=view.note.note_type_key,
-                deck_id=view.note.deck_id,
-                fields=dict(view.note.fields),
-                tags=view.tags,
-                content_hash=view.note.content_hash,
+            _index_document(
+                view,
+                note_types.get(view.note.note_type_id),
             )
             for view in page.items
         )
@@ -2484,15 +2558,17 @@ class ContentService:
         user_id: UserId,
         note_id: UUID,
     ) -> NoteIndexDocument:
-        view = self.get_note(user_id, note_id)
-        return NoteIndexDocument(
-            note_id=view.note.id,
-            note_type_key=view.note.note_type_key,
-            deck_id=view.note.deck_id,
-            fields=dict(view.note.fields),
-            tags=view.tags,
-            content_hash=view.note.content_hash,
-        )
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            view = self._note_view(uow, user_id, note)
+            note_type = uow.note_types.get(
+                user_id,
+                note.note_type_id,
+                include_hidden=True,
+            )
+            return _index_document(view, note_type)
 
     def all_note_ids(self, user_id: UserId) -> tuple[UUID, ...]:
         return tuple(self.search_note_ids(user_id, ""))
@@ -2500,6 +2576,30 @@ class ContentService:
     def note_hashes(self, user_id: UserId) -> dict[UUID, str]:
         with self._uow() as uow:
             return dict(uow.notes.list_hashes(user_id))
+
+    def retrieval_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        """Index hashes: canonical content plus note-type searchability metadata.
+
+        A field rename, reorder, or ``exclude_from_search`` change updates the
+        signature, so existing vectors become stale and are re-embedded with
+        the new document text.
+        """
+        with self._uow() as uow:
+            sources = uow.notes.list_retrieval_sources(user_id)
+            signatures = {
+                note_type.id: _note_type_search_signature(note_type)
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+        return {
+            note_id: _retrieval_content_hash(
+                content_hash,
+                signatures.get(note_type_id, "no-note-type"),
+            )
+            for note_id, (note_type_id, content_hash) in sources.items()
+        }
 
     def browse_cards(
         self,
@@ -2510,16 +2610,33 @@ class ContentService:
         direction: str = "asc",
         limit: int = 100,
         offset: int = 0,
-        note_ids: frozenset[UUID] | None = None,
+        note_ids: Sequence[UUID] | None = None,
         case_sensitive: bool = False,
     ) -> BrowserPage:
         if sort not in BROWSER_SORTS:
             raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
         if direction not in {"asc", "desc"}:
             raise InvalidSearch("Sort direction must be ascending or descending.")
+        if sort == "relevance" and note_ids is None:
+            raise InvalidSearch("Relevance sort requires note_ids.")
         expression = parse_search(query)
         limit = max(1, min(limit, BROWSER_MAX_LIMIT))
         offset = max(0, offset)
+        ordered_note_ids = (
+            tuple(dict.fromkeys(note_ids)) if note_ids is not None else None
+        )
+        note_id_set = (
+            frozenset(ordered_note_ids)
+            if ordered_note_ids is not None
+            else None
+        )
+        if note_id_set is not None and not note_id_set:
+            return BrowserPage(total=0, offset=offset, limit=limit, items=())
+        rank = (
+            {note_id: index for index, note_id in enumerate(ordered_note_ids)}
+            if sort == "relevance" and ordered_note_ids is not None
+            else None
+        )
         with self._uow() as uow:
             if self._browser_search_backend != "python":
                 context = self._browser_search_context_in(
@@ -2535,7 +2652,10 @@ class ContentService:
                     direction=direction,
                     limit=limit,
                     offset=offset,
-                    note_ids=note_ids,
+                    note_ids=note_id_set,
+                    relevance_order=(
+                        ordered_note_ids if rank is not None else None
+                    ),
                 )
                 if result is not None:
                     items = [
@@ -2548,10 +2668,19 @@ class ContentService:
                         )
                         for record in result.records
                     ]
-                    items.sort(
-                        key=lambda row: _browser_sort_key(row, sort),
-                        reverse=direction == "desc",
-                    )
+                    if rank is not None:
+                        items.sort(
+                            key=lambda row: (
+                                rank.get(row.note_id, len(rank)),
+                                _browser_sort_key(row, "sort_field"),
+                            ),
+                            reverse=direction == "desc",
+                        )
+                    else:
+                        items.sort(
+                            key=lambda row: _browser_sort_key(row, sort),
+                            reverse=direction == "desc",
+                        )
                     return BrowserPage(
                         total=result.total,
                         offset=offset,
@@ -2562,7 +2691,7 @@ class ContentService:
             matching = [
                 row
                 for row in rows
-                if (note_ids is None or row.note_id in note_ids)
+                if (note_id_set is None or row.note_id in note_id_set)
                 and expression.matches(
                     row,
                     now=now,
@@ -2570,10 +2699,19 @@ class ContentService:
                     case_sensitive=case_sensitive,
                 )
             ]
-        matching.sort(
-            key=lambda row: _browser_sort_key(row, sort),
-            reverse=direction == "desc",
-        )
+        if rank is not None:
+            matching.sort(
+                key=lambda row: (
+                    rank.get(row.note_id, len(rank)),
+                    _browser_sort_key(row, "sort_field"),
+                ),
+                reverse=direction == "desc",
+            )
+        else:
+            matching.sort(
+                key=lambda row: _browser_sort_key(row, sort),
+                reverse=direction == "desc",
+            )
         return BrowserPage(
             total=len(matching),
             offset=offset,
@@ -2653,7 +2791,8 @@ class ContentService:
         """Count cards the way each sidebar filter would select them.
 
         Deck totals roll up their descendants, like the ``deck:`` query. The
-        Today buckets mirror ``is:due`` and ``added:/edited:/rated:1``.
+        due buckets partition active study cards by study day, so all_due equals
+        due_today plus overdue; added/edited/rated mirror their query windows.
         """
         with self._uow() as uow:
             now, today, calendar = self._browser_day_in(uow, user_id)
@@ -2667,9 +2806,9 @@ class ContentService:
             deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
             aggregates = uow.browser.aggregate_counts(
                 user_id,
-                now=now,
                 today=today,
                 today_start=_study_day_start(calendar, now, 0),
+                tomorrow_start=_study_day_start(calendar, now, 1),
                 yesterday_start=_study_day_start(calendar, now, -1),
             )
         return _browser_counts_from_aggregates(aggregates, deck_path_map, note_types)

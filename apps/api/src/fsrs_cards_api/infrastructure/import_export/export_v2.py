@@ -63,6 +63,7 @@ def _note_type_prefs(
                 "latex_footer": row["latex_footer"],
                 "latex_svg": row["latex_svg"],
                 "allows_multiple_correct": row["allows_multiple_correct"],
+                "quick_add": row["quick_add"],
                 "hidden": bool(row["hidden"]),
             }
         )

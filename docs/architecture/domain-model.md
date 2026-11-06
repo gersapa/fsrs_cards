@@ -55,10 +55,12 @@ future hosted webapp does not need a schema fork.
 
 **NoteType** — stable ID, name (`basic`, `basic_reversed`, `basic_optional_reversed`,
 `basic_type_in_answer`, `cloze`, `multiple_choice`), a field schema, one or more
-templates, and per-type options (LaTeX header/footer, dvisvgm, and the Multiple Choice
-`allows_multiple_correct` flag). Built-in types are shared code-seeded rows; per-user
-renames, options, hidden flag, and the multi-answer override live in
-`note_type_user_prefs`, and custom types are owned by one profile (ADR 0030). Editing a
+templates, and per-type options (LaTeX header/footer, dvisvgm, the Multiple Choice
+`allows_multiple_correct` flag, and `quick_add` for the Fast Add selector). Built-in
+types are shared code-seeded rows; per-user renames, options, hidden flag, multi-answer
+and quick-add overrides live in `note_type_user_prefs`, and custom types are owned by
+one profile (ADR 0030, ADR 0082). The shared Basic and Cloze types are marked for Fast
+Add by default. Editing a
 built-in's fields copies it into the profile and moves that profile's notes to the copy
 (ADR 0032). Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
 optional), and `correct` (ADR 0046). The four basic types require `front` but treat

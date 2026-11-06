@@ -718,6 +718,10 @@
             "title": "Items",
             "type": "array"
           },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -725,6 +729,7 @@
         },
         "required": [
           "items",
+          "matched",
           "indexed",
           "total",
           "coverage"
@@ -5297,6 +5302,17 @@
             "default": false,
             "title": "Latex Svg",
             "type": "boolean"
+          },
+          "quick_add": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quick Add"
           }
         },
         "title": "NoteTypeOptionsUpdateSchema",
@@ -5366,6 +5382,11 @@
             "format": "uuid",
             "title": "Note Type Id",
             "type": "string"
+          },
+          "quick_add": {
+            "default": false,
+            "title": "Quick Add",
+            "type": "boolean"
           },
           "templates": {
             "items": {
@@ -8261,6 +8282,10 @@
             "title": "Items",
             "type": "array"
           },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -8268,6 +8293,7 @@
         },
         "required": [
           "items",
+          "matched",
           "indexed",
           "total",
           "coverage"
@@ -8285,10 +8311,23 @@
           },
           "limit": {
             "default": 10,
-            "maximum": 30.0,
+            "maximum": 100.0,
             "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": -1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score"
           },
           "note_id": {
             "anyOf": [
@@ -9483,6 +9522,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
           },
           "ended_at": {
             "anyOf": [
@@ -16235,6 +16286,16 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -16353,6 +16414,45 @@
       }
     },
     "/v1/sessions/{session_id}": {
+      "delete": {
+        "operationId": "delete_session_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Session",
+        "tags": [
+          "sessions"
+        ]
+      },
       "get": {
         "operationId": "get_session_v1_sessions__session_id__get",
         "parameters": [
@@ -16364,6 +16464,16 @@
               "format": "uuid",
               "title": "Session Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Deleted",
+              "type": "boolean"
             }
           }
         ],
@@ -16559,6 +16669,88 @@
           }
         ],
         "summary": "Pause Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/purge": {
+      "delete": {
+        "operationId": "purge_session_v1_sessions__session_id__purge_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Purge Session",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/v1/sessions/{session_id}/restore": {
+      "post": {
+        "operationId": "restore_session_v1_sessions__session_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Session",
         "tags": [
           "sessions"
         ]

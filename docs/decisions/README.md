@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 77 accepted records, numbered 0001–0077; this page indexes every ADR.
+- **Status:** 86 accepted records, numbered 0001–0086; this page indexes every ADR.
 - **Date:** 2026-11-05
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -88,6 +88,15 @@ authority for its decision, status, and supersession history.
 | 0075 | [Local semantic suggestions in Fast Add](0075-fast-add-semantic-suggestions.md) |
 | 0076 | [Browser search query plan, maintained read model, and Match case](0076-browser-search-read-model.md) |
 | 0077 | [One-row-per-card browser projection](0077-browser-card-projection.md) |
+| 0078 | [Browse menu bar and detached-pane overlays](0078-browse-menu-bar.md) |
+| 0079 | [Today due buckets partition active cards by study day](0079-today-due-buckets-by-study-day.md) |
+| 0080 | [Search settings, semantic ranking display, and scope](0080-search-settings-and-semantic-ranking.md) |
+| 0081 | [Session recycle bin, soft delete, and permanent purge](0081-session-recycle-bin.md) |
+| 0082 | [Quick note types and cloze capture in Fast Add](0082-quick-note-types-and-cloze-capture.md) |
+| 0083 | [Exclude-from-search fields are excluded from semantic indexing](0083-exclude-from-search-semantic.md) |
+| 0084 | [Quick Search totals and expansion; semantic default 40](0084-quick-search-totals-and-expansion.md) |
+| 0085 | [Ctrl/Cmd+N opens Fast Add (superseded by 0086)](0085-ctrl-n-fast-add.md) |
+| 0086 | [Fast Add uses Ctrl/Cmd+Alt+N](0086-fast-add-shortcut.md) |
 
 ## Adding a decision
 

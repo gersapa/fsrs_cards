@@ -195,6 +195,16 @@ export interface NoteEditorProps {
     /** Opens the same editor as a floating window over the browser. */
     onFloat: () => void;
   };
+  /**
+   * Hosted by the floating browser card window: its portaled Fields/Card types
+   * dialogs must paint above that window's layer.
+   */
+  elevatedOverlays?: boolean;
+  /**
+   * Lets a host window (the floating card editor) run this editor's own close
+   * path, including the unsaved-changes confirmation.
+   */
+  closeRequestRef?: { current: (() => void) | null };
 }
 
 function sameFields(
@@ -252,6 +262,8 @@ export function NoteEditor({
   hidePaneToggle = false,
   onClose,
   browserControls,
+  elevatedOverlays = false,
+  closeRequestRef,
 }: NoteEditorProps) {
   const stackedPreview = previewPosition === "bottom";
   const services = useServices();
@@ -646,16 +658,9 @@ export function NoteEditor({
         setOpenMenu(null);
       }
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpenMenu(null);
-      }
-    };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [openMenu]);
 
@@ -905,13 +910,128 @@ export function NoteEditor({
     }
   }
 
+  /** Dismiss the topmost editor overlay; returns whether one was open. */
+  function closeTopmostOverlay(): boolean {
+    if (fieldsDialog) {
+      setFieldsDialog(false);
+      return true;
+    }
+    if (cardsDialog) {
+      setCardsDialog(false);
+      return true;
+    }
+    if (manageTypesOpen) {
+      setManageTypesOpen(false);
+      setTypePickerOpen(true);
+      return true;
+    }
+    if (typePickerOpen) {
+      setTypePickerOpen(false);
+      return true;
+    }
+    if (pendingTypeChange !== null) {
+      setPendingTypeChange(null);
+      return true;
+    }
+    if (confirmClose) {
+      setConfirmClose(false);
+      return true;
+    }
+    if (newDeckOpen) {
+      setNewDeckOpen(false);
+      return true;
+    }
+    if (previewOpen) {
+      setPreviewOpen(false);
+      return true;
+    }
+    if (openMenu !== null) {
+      setOpenMenu(null);
+      return true;
+    }
+    return false;
+  }
+
   function requestClose() {
+    // A host window's × sits outside an in-place dialog's scrim: close that
+    // dialog first instead of stacking the close confirmation over it.
+    if (closeTopmostOverlay()) {
+      return;
+    }
     if (dirty) {
       setConfirmClose(true);
       return;
     }
     closeEditor();
   }
+
+  // The floating card window's × and Escape run this close path, so unsaved
+  // edits are confirmed there too. Refreshed each render to keep `dirty` current.
+  useEffect(() => {
+    if (!closeRequestRef) {
+      return;
+    }
+    closeRequestRef.current = requestClose;
+  });
+
+  useEffect(() => {
+    if (!closeRequestRef) {
+      return;
+    }
+    return () => {
+      closeRequestRef.current = null;
+    };
+  }, [closeRequestRef]);
+
+  const editorOverlayOpen =
+    fieldsDialog ||
+    cardsDialog ||
+    manageTypesOpen ||
+    typePickerOpen ||
+    pendingTypeChange !== null ||
+    confirmClose ||
+    newDeckOpen ||
+    previewOpen ||
+    openMenu !== null;
+
+  // One Escape path for every editor overlay, in both the Notes panel and the
+  // floating window: close the topmost one and keep the event from reaching a
+  // host window's own Escape-to-close listener.
+  useEffect(() => {
+    if (!editorOverlayOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      // NoteTypeDialogs owns Escape for the picker, the manager, and their
+      // nested frames (it also stops propagation); leave those to it.
+      if (document.querySelector('[data-testid="note-type-dialog"]')) {
+        return;
+      }
+      if (!closeTopmostOverlay()) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [
+    editorOverlayOpen,
+    fieldsDialog,
+    cardsDialog,
+    manageTypesOpen,
+    typePickerOpen,
+    pendingTypeChange,
+    confirmClose,
+    newDeckOpen,
+    previewOpen,
+    openMenu,
+  ]);
 
   async function removeNote() {
     if (!selectedNote) {
@@ -1756,8 +1876,35 @@ export function NoteEditor({
             </button>
           </div>
         </div>
-
         </div>
+        {browserControls ? (
+          <button
+            className={styles.floatIcon}
+            type="button"
+            aria-label="Open editor in a window"
+            title="Open this card in a floating window"
+            onClick={browserControls.onFloat}
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <rect
+                x="2"
+                y="4"
+                width="9"
+                height="9"
+                rx="1"
+                fill="none"
+                stroke="currentColor"
+              />
+              <path
+                d="M9.5 2.5h4v4M13.5 2.5 8 8"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        ) : null}
 
         <div className={styles.topActions}>
           <span className={styles.topDivider} aria-hidden="true" />
@@ -1809,15 +1956,6 @@ export function NoteEditor({
                 onClick={browserControls.onToggleDock}
               >
                 {browserControls.dock === "bottom" ? "Dock right" : "Dock bottom"}
-              </button>
-              <button
-                className={styles.ghost}
-                type="button"
-                aria-label="Open editor in a window"
-                title="Open this editor as a floating window"
-                onClick={browserControls.onFloat}
-              >
-                Window
               </button>
               <button
                 className={styles.ghost}
@@ -3120,7 +3258,9 @@ export function NoteEditor({
       {fieldsDialog && selectedType
         ? createPortal(
             <div
-              className={`${styles.dialogBackdrop} ${styles.fieldsBackdrop}`}
+              className={`${styles.dialogBackdrop} ${styles.fieldsBackdrop}${
+                elevatedOverlays ? ` ${styles.elevatedDialog}` : ""
+              }`}
               onPointerDown={(event) => {
                 if (event.target === event.currentTarget) {
                   setFieldsDialog(false);
@@ -3192,7 +3332,9 @@ export function NoteEditor({
       {cardsDialog && selectedType
         ? createPortal(
             <div
-              className={`${styles.dialogBackdrop} ${styles.cardsBackdrop}`}
+              className={`${styles.dialogBackdrop} ${styles.cardsBackdrop}${
+                elevatedOverlays ? ` ${styles.elevatedDialog}` : ""
+              }`}
               onPointerDown={(event) => {
                 if (event.target === event.currentTarget) {
                   setCardsDialog(false);

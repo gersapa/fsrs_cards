@@ -9,7 +9,10 @@ supported.
 
 The desktop UI is a VS Code-like workbench: an activity bar with a hierarchical Decks
 tree, resizable primary and optional secondary sidebars, a contextual sidebar, and a
-command palette. The central workspace shows one panel at a time with no tab strip:
+command palette. **Fast Add** (the activity-bar **+** or `Ctrl/Cmd+Alt+N`) captures a
+Basic or Cloze note in a small dialog; its note-type selector follows the types marked
+**Include in quick note type selector** in each note type's options, with Basic and Cloze
+marked by default. The central workspace shows one panel at a time with no tab strip:
 opening anything replaces the current pane, and a top-right workspace bar splits the pane
 vertically or horizontally, closes it, or detaches a group into its own window for a
 second monitor (ADR 0038). The **Browse** activity is an Anki-style card browser with the
