@@ -346,6 +346,8 @@ The repository defines a GitHub Actions PR gate (`.github/workflows/ci.yml`):
 
 A nightly/manual workflow (`.github/workflows/e2e.yml`) runs Playwright local and auth.
 Desktop/packaging remains a release/manual check until a Windows release workflow exists.
+Every workflow that installs the backend sets up the pinned Rust 1.97.0 toolchain first,
+because `fsrs-full` compiles its scheduler/optimizer extension during `uv sync`.
 
 CI requires two private sibling repositories. In the `fsrs_cards` GitHub repository set:
 
