@@ -1,6 +1,6 @@
 name: Checkout sibling libraries
 description: >
-  Check out the fsrs-full and exam_revision repositories into the layout expected
+  Check out the pinned fsrs-full and exam_revision repositories into the layout expected
   by apps/api (Kuremo/fsrs-full and Kuremo/exam_revision).
 
 inputs:

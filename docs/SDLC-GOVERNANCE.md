@@ -359,9 +359,9 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | `EXAM_REVISION_REF` | variable | `830120d113ac80029546ed950c5bce4fabc617dc` (2026-11-07) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
-The pinned SHAs are the audited commits; both are on the siblings' `master` branches. Update them
-deliberately and record the new values in this table. A pinned SHA must remain reachable from a
-pushed branch, even if it is not on the default branch.
+The pinned SHAs are the audited commits. Update them deliberately and record the new values
+in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
+the default branch.
 
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
 `Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
