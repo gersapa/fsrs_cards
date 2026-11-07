@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 from fsrs_core.domain.card import State
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
 )
+from fsrs_cards_api.infrastructure.content.models import card_schedule_changes
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 from fsrs_cards_api.modules.content.service import ContentService
 
@@ -75,8 +76,26 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["priority"] == 4
     assert basic["tags"] == ["geography"]
     assert basic["state"] == 0
+    assert basic["retention"] == 0.9
+    assert basic["interval_days"] is None
+    assert basic["first_review"] is None
+    assert basic["first_review_day"] is None
+    assert basic["last_review_day"] is None
+    assert basic["review_count"] == 0
+    assert basic["postponed_count"] == 0
+    assert basic["priority_average"] == 4.0
+    assert len(basic["priority_breakdown"]) == 1
+    assert basic["priority_breakdown"][0]["priority"] == 4
+    assert basic["time_average_seconds"] is None
+    assert basic["retrievability"] is None
+    assert basic["days_until_due"] == 0
 
     assert len([row for row in page["items"] if row["note_id"] == seeded["cloze"]["note_id"]]) == 2
+    cloze_rows = [
+        row for row in page["items"] if row["note_id"] == seeded["cloze"]["note_id"]
+    ]
+    assert all(row["priority_average"] == 3.0 for row in cloze_rows)
+    assert len(cloze_rows[0]["priority_breakdown"]) == 2
 
 
 def test_search_terms_filter_cards(client: TestClient) -> None:
@@ -410,6 +429,14 @@ def test_browser_counts_partition_due_by_study_day(
     due_now_ids = {row["card_id"] for row in _rows(client, "is:due")}
     assert due_now_ids == {str(overdue_id)}
 
+    deck_counts = client.get("/v1/decks/counts").json()
+    entry = next(
+        row for row in deck_counts if row["deck_id"] == deck["deck_id"]
+    )
+    assert (entry["new"], entry["learn"], entry["due"]) == (1, 1, 1)
+    assert (entry["total"], entry["mature"], entry["young"]) == (3, 0, 1)
+    assert entry["learn"] + entry["due"] == counts["all_due"]
+
 
 def test_match_case_uses_raw_text(client: TestClient) -> None:
     _seed(client)
@@ -469,3 +496,168 @@ def test_unknown_sort_column_is_rejected(client: TestClient) -> None:
     _seed(client)
     response = client.get("/v1/browser/cards", params={"sort": "nonsense"})
     assert response.status_code == 422
+
+
+def test_metric_sort_columns_are_accepted(client: TestClient) -> None:
+    _seed(client)
+    for sort in (
+        "none",
+        "retention",
+        "interval",
+        "first_review",
+        "last_review",
+        "reviews",
+        "postponed",
+        "easyness",
+        "time_average",
+        "note_type",
+        "card_type",
+        "priority",
+    ):
+        response = client.get("/v1/browser/cards", params={"sort": sort})
+        assert response.status_code == 200, (sort, response.text)
+
+
+def test_reschedule_classifies_moves_and_counts_postponements(
+    client: TestClient,
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    created = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Reschedule me", "back": "Later"},
+            "tags": [],
+        },
+    )
+    assert created.status_code == 201, created.text
+    card_id = UUID(created.json()["cards"][0]["card_id"])
+
+    now = context.clock.now_utc()
+    calendar = content.get_settings(user).calendar
+    today_start = calendar.day_start(calendar.study_day(now))
+    with context.session_factory() as session:
+        session.execute(
+            update(cards)
+            .where(cards.c.card_id == card_id)
+            .values(
+                state=State.REVIEW.value,
+                due=today_start,
+                stability=10.0,
+                difficulty=5.0,
+                last_review=now - timedelta(days=2),
+                reps=1,
+                lapses=0,
+                step=None,
+            )
+        )
+        session.commit()
+        SqlBrowserIndexRepository(session).rebuild_user(user)
+        session.commit()
+
+    first = client.post(f"/v1/cards/{card_id}/reschedule", json={"days": 3})
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    assert first_body["outcome"] == "postponed"
+    assert first_body["postponed_count"] == 1
+    assert datetime.fromisoformat(first_body["due"]) > today_start
+
+    # Earlier than the current due but still in the future: an advance.
+    second = client.post(f"/v1/cards/{card_id}/reschedule", json={"days": 1})
+    assert second.status_code == 200, second.text
+    second_body = second.json()
+    assert second_body["outcome"] == "advanced"
+    assert second_body["postponed_count"] == 1
+
+    third = client.post(f"/v1/cards/{card_id}/reschedule", json={"days": 5})
+    assert third.status_code == 200, third.text
+    third_body = third.json()
+    assert third_body["outcome"] == "postponed"
+    assert third_body["postponed_count"] == 2
+
+    row = next(
+        row
+        for row in _rows(client)
+        if row["card_id"] == str(card_id)
+    )
+    assert row["postponed_count"] == 2
+    assert row["interval_days"] is not None
+    assert row["interval_days"] >= 5.5
+
+    with context.session_factory() as session:
+        kinds = dict(
+            session.execute(
+                select(
+                    card_schedule_changes.c.kind,
+                    func.count(),
+                ).group_by(card_schedule_changes.c.kind)
+            ).all()
+        )
+        assert kinds == {"postponed": 2, "advanced": 1}
+        card_row = session.execute(
+            select(
+                cards.c.stability,
+                cards.c.difficulty,
+                cards.c.reps,
+                cards.c.lapses,
+            ).where(cards.c.card_id == card_id)
+        ).one()
+        assert card_row.stability == 10.0
+        assert card_row.difficulty == 5.0
+        assert card_row.reps == 1
+        assert card_row.lapses == 0
+
+    # New cards are introduced by the new-card limit.
+    new_note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {"front": "Still new", "back": "Later"},
+            "tags": [],
+        },
+    )
+    assert new_note.status_code == 201, new_note.text
+    new_id = new_note.json()["cards"][0]["card_id"]
+    refused = client.post(f"/v1/cards/{new_id}/reschedule", json={"days": 1})
+    assert refused.status_code == 422, refused.text
+
+    assert client.post(f"/v1/cards/{card_id}/reschedule", json={}).status_code == 422
+    assert (
+        client.post(
+            f"/v1/cards/{card_id}/reschedule",
+            json={"days": 1, "date": "2026-01-01"},
+        ).status_code
+        == 422
+    )
+
+
+def test_field_sort_orders_by_a_note_field(client: TestClient) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    for front in ("Zebra field", "Alpha field"):
+        response = client.post(
+            "/v1/notes",
+            json={
+                "note_type": "basic",
+                "deck_id": deck["deck_id"],
+                "fields": {"front": front, "back": "Answer"},
+                "tags": [],
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    rows = _rows(client, sort="field:front", direction="asc")
+    assert [row["sort_field"] for row in rows] == [
+        "Alpha field",
+        "Zebra field",
+    ]
+
+    empty = client.get(
+        "/v1/browser/cards",
+        params={"sort": "field:"},
+    )
+    assert empty.status_code == 422

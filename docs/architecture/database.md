@@ -127,6 +127,8 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
+| Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
+| Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
 | Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1..8`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per choice slot with an immutable position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
@@ -382,7 +384,8 @@ export; restore rebuilds them.
 
 - `note_search_fields` stores one row per note field (including fields excluded
   from bare-term search, with a `searchable` flag), the canonical and casefolded
-  field name, and the raw/casefolded value.
+  field name, and the raw/casefolded value. Field sort keys (`field:<name>`) outer-join
+  it by note and field name and order by `field_fold`/`field_text`.
 - `notes` gains `search_text_raw`, `search_text_fold`, `has_searchable_fields`,
   `sort_text`, `answer_text`, and `tags_text`. Search text frames each searchable
   field with U+001F and doubles literal delimiters, so substring and anchored
@@ -396,7 +399,19 @@ export; restore rebuilds them.
   read it; `infrastructure/content/browser_index.py` maintains it transactionally
   from note, card, review, tag, flag, suspension, burial, priority, definition,
   and note-type writes. Raw restore and `ContentService.rebuild_search_index`
-  rebuild it.
+  rebuild it. The Decks sidebar's per-deck New/Learn/Due counts do not use this
+  projection: `deck_state_counts` reads `cards` with correlated `NOT EXISTS`
+  checks against `card_suspensions` and `card_burials`, so suspended and buried
+  cards are excluded from every count.
+- Since schema 32, `browser_cards` also carries the derived metric columns:
+  note-type name/fold, resolved desired retention, current interval,
+  first/last review instants and study days, review-phase count, duration
+  totals/count, note-average priority and its card breakdown, and the postponed
+  count. Review-derived values refresh from `SqlReviewLogRepository.add` because
+  the core review service saves the card before appending its log.
+- `card_schedule_changes` (schema 34) is an append-only event table for explicit
+  postponements and advances, with a `kind` and direction; only `kind='postponed'`
+  rows increment the per-card postponed count projected into `browser_cards`.
 - Migrations backfill through the same projection code, run `ANALYZE` so the
   planner has statistics, and downgrade by dropping only derived data.
 
@@ -458,10 +473,19 @@ history. `0031_quick_add_materialized_defaults` is a data-only migration: when a
 has hidden the shared Basic or Cloze by materializing it, it marks that user's copy for
 Fast Add. `0032_optional_basic_copy_back` is also data-only: it clears the required
 flag on `back` for user-owned basic types created before ADR 0074, so question-only
-capture works on materialized copies too. Neither changes the schema version (ADR 0082). Each downgrade reverses its changes and restores the previous version. All
+capture works on materialized copies too. Neither changes the schema version (ADR 0082).
+`0033_suggestion_settings` adds per-user Fast Add suggestion settings and bumps to
+**31** (ADR 0090). `0034_browser_metrics` adds the browser metric projection columns,
+backfills them through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to **32**
+(ADR 0091). `0035_card_postponements` adds the append-only postponement table, rebuilds
+the projection, and bumps to **33** (ADR 0091). `0036_card_schedule_changes` renames the
+postponement events to schedule changes and adds the advance/postpone direction, bumping
+to **34** (ADR 0093). `0037_browser_settings` adds the per-user Browser panel settings
+and bumps to **35** (ADR 0092). Each downgrade reverses its changes and
+restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 30);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 35);
 that constant must be bumped with each schema version.
 
 ## PostgreSQL portability

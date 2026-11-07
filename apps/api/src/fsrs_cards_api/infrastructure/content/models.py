@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -302,6 +303,24 @@ browser_cards = Table(
     Column("stability", Float, nullable=True),
     Column("difficulty", Float, nullable=True),
     Column("last_review", UtcDateTime(), nullable=True),
+    Column("note_type_name", String(100), nullable=False, server_default=""),
+    Column(
+        "note_type_name_fold",
+        String(300),
+        nullable=False,
+        server_default="",
+    ),
+    Column("retention", Float, nullable=False, server_default="0.9"),
+    Column("interval_days", Float, nullable=True),
+    Column("first_review", UtcDateTime(), nullable=True),
+    Column("first_review_day", Date, nullable=True),
+    Column("last_review_day", Date, nullable=True),
+    Column("review_count", Integer, nullable=False, server_default="0"),
+    Column("duration_total_ms", Integer, nullable=False, server_default="0"),
+    Column("duration_count", Integer, nullable=False, server_default="0"),
+    Column("priority_avg", Float, nullable=False, server_default="3"),
+    Column("priority_breakdown", JSON, nullable=False, server_default="[]"),
+    Column("postponed_count", Integer, nullable=False, server_default="0"),
     Column("priority", Integer, nullable=False),
     Column("flag", Integer, nullable=False),
     Column("suspended", Boolean, nullable=False),
@@ -322,6 +341,54 @@ Index("ix_browser_cards_user_id_state", browser_cards.c.user_id, browser_cards.c
 Index("ix_browser_cards_user_id_due", browser_cards.c.user_id, browser_cards.c.due)
 Index("ix_browser_cards_user_id_created_at", browser_cards.c.user_id, browser_cards.c.created_at)
 Index("ix_browser_cards_user_id_updated_at", browser_cards.c.user_id, browser_cards.c.updated_at)
+
+# Append-only record of explicit reschedules. The browser projection keeps the
+# per-card postponed count, while this table preserves the due-date history and
+# the direction of each move for future analysis.
+card_schedule_changes = Table(
+    "card_schedule_changes",
+    metadata,
+    Column("event_id", Uuid(as_uuid=True), primary_key=True),
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("card_id", Uuid(as_uuid=True), nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("old_due", UtcDateTime(), nullable=False),
+    Column("new_due", UtcDateTime(), nullable=False),
+    Column("days", Integer, nullable=False),
+    Column("created_at", UtcDateTime(), nullable=False),
+    ForeignKeyConstraint(
+        ["user_id", "card_id"],
+        ["cards.user_id", "cards.card_id"],
+        name="fk_card_schedule_changes_user_id_card_id_cards",
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint(
+        "user_id",
+        "event_id",
+        name="uq_card_schedule_changes_user_id_event_id",
+    ),
+    CheckConstraint(
+        "kind in ('postponed', 'advanced')",
+        name="ck_card_schedule_changes_kind",
+    ),
+    CheckConstraint("days >= 0", name="ck_card_schedule_changes_days"),
+)
+
+Index(
+    "ix_card_schedule_changes_user_id_card_id",
+    card_schedule_changes.c.user_id,
+    card_schedule_changes.c.card_id,
+)
+Index(
+    "ix_card_schedule_changes_user_id_created_at",
+    card_schedule_changes.c.user_id,
+    card_schedule_changes.c.created_at,
+)
 
 note_options = Table(
     "note_options",
@@ -790,6 +857,55 @@ retention_options = Table(
     CheckConstraint(
         "position >= 1 AND position <= 5",
         name="ck_retention_options_position",
+    ),
+)
+
+browser_settings = Table(
+    "browser_settings",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("editor_open", Boolean, nullable=False, server_default="0"),
+    Column("updated_at", UtcDateTime(), nullable=False),
+)
+
+suggestion_settings = Table(
+    "suggestion_settings",
+    metadata,
+    Column(
+        "user_id",
+        Uuid(as_uuid=True),
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("max_tags", Integer, nullable=False, server_default="7"),
+    Column(
+        "tag_min_similarity", Float, nullable=False, server_default="0.30"
+    ),
+    Column("max_decks", Integer, nullable=False, server_default="4"),
+    Column(
+        "deck_min_similarity", Float, nullable=False, server_default="0.30"
+    ),
+    Column("updated_at", UtcDateTime(), nullable=False),
+    CheckConstraint(
+        "max_tags >= 4 AND max_tags <= 10",
+        name="ck_suggestion_settings_max_tags",
+    ),
+    CheckConstraint(
+        "tag_min_similarity >= 0.20 AND tag_min_similarity <= 1.00",
+        name="ck_suggestion_settings_tag_min_similarity",
+    ),
+    CheckConstraint(
+        "max_decks >= 2 AND max_decks <= 8",
+        name="ck_suggestion_settings_max_decks",
+    ),
+    CheckConstraint(
+        "deck_min_similarity >= 0.20 AND deck_min_similarity <= 1.00",
+        name="ck_suggestion_settings_deck_min_similarity",
     ),
 )
 

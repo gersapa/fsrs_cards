@@ -68,6 +68,10 @@ The 400/1,000-review thresholds and the "30 days and twice the reviews" due rule
 
 ## Deadline planning
 
+Integration rules, data mapping, capacity precedence, persistence, workbench
+defaults, and verification are owned by this repository and documented in
+[exam_revision integration](exam-revision-integration.md).
+
 Implemented in slice 7:
 
 - The app implements `PlanningReader` and `PlanRepository` over SQLite. Scope supports
@@ -138,7 +142,8 @@ Ordinary review is sessionless:
   `SessionSettings`, seeded by `stream_seed(user_id, study_day)` so reloads are stable
   within a study day. It loads rendered content once and writes nothing.
 - REVIEW cards are due for their whole study day (`due < next study-day start`, ADR 0087),
-  matching the Today buckets and the deck list; LEARNING and RELEARNING stay instant-based
+  matching the Today buckets and the deck list; both leave out new, suspended, and buried
+  cards. LEARNING and RELEARNING stay instant-based
   because their steps are minute-level. The header's "due" figure is learning + review,
   while new cards are listed separately.
 - `POST /v1/reviews` accepts `session_id: null`. The card must be active content and not
@@ -254,9 +259,17 @@ shape queues or scheduling until that plan-aware slice lands (ADR 0056).
 - Priority is app-owned and never changes FSRS state. Desired retention is resolved
   app-side into one scalar and passed as `deck_retention_override` on submit, preview, and
   reschedule (ADR 0013).
-- Review submission still calls `ReviewService` with the real timestamp. Postponement and
-  advancement are planning adjustments stored in planning tables, not changes to
-  `cards.due`.
+- Review submission still calls `ReviewService` with the real timestamp. Planning
+  postponement and advancement are planning adjustments stored in planning tables, not
+  changes to `cards.due`.
+- The **card-level Reschedule** action is separate: `POST /v1/cards/{id}/reschedule`
+  sets an absolute study day (`days` from today or `date`), moves only `cards.due`, and
+  keeps stability, difficulty, steps, and review logs untouched; it also unburied the
+  card. It classifies the target against the card's own due day as postponed, advanced, or
+  unchanged, refuses new cards, and rejects a target before today. Postponed and advanced
+  moves append one `card_schedule_changes` event; only postponed increments the per-card
+  `postponed_count` that the Browser projects. Automatically adjusting priority from that
+  count is pending resolution (ADR 0091).
 - An active plan can shape the session, but ahead/filtered reviews outside the plan mark it
   stale; the user chooses replan or continue (ADR 0019).
 

@@ -477,8 +477,8 @@ Requirements:
   unchanged by every icon click; the active icon remains selected while collapsed; the
   sidebar's explicit opener is the only activity-related action that changes the pane.
 - **REQ-SHELL-002 — Resizable primary sidebar.** The sidebar can be resized by dragging its
-  separator or with Arrow/Home/End keys, clamped to 220–600px (default 350px). At the
-  220px minimum only the deck-name column fits; the table's count columns hide as the
+  separator or with Arrow/Home/End keys, clamped to 160–600px (default 350px). At the
+  160px minimum only the deck-name column fits; the table's count columns hide as the
   sidebar narrows — Learn first, then New, and finally Due — so deck names stay readable
   without truncating the hierarchy. The width persists in the versioned layout and is
   restored on reload; v1 layouts migrate to v2 with the default width, and v7 layouts

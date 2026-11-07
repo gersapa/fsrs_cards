@@ -7,9 +7,12 @@ from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from fsrs_core.kernel.enums import State
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    SqlBrowserIndexRepository,
+)
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 
 
@@ -121,6 +124,13 @@ def test_overview_counts_review_cards_due_later_today(
             .where(cards.c.card_id == card_id)
             .values(state=State.REVIEW.value, due=due, stability=5.0)
         )
+        session.commit()
+        # The overview reads the derived browser projection; direct SQL writes
+        # must refresh it just like a service write would.
+        for (raw_user_id,) in session.execute(text("select user_id from users")):
+            SqlBrowserIndexRepository(session).rebuild_user(
+                UUID(str(raw_user_id))
+            )
         session.commit()
 
     report = client.get("/v1/stats/overview").json()

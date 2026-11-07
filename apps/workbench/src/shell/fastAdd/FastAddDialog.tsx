@@ -261,13 +261,14 @@ export function FastAddDialog({
       !typedTagKeys.has(tag.name.toLowerCase()),
   );
   const includeSuggestions = !tagsTouched;
-  const suggestedDeck =
-    suggestions.deckId && suggestions.deckId !== deckId
-      ? deckById.get(suggestions.deckId)
-      : undefined;
-  const suggestedDeckLabel = suggestedDeck
-    ? deckPathLabel(suggestedDeck, deckById)
-    : "";
+  const suggestedDecks = suggestions.decks
+    .filter((deck) => deck.deck_id !== deckId)
+    .map((deck) => deckById.get(deck.deck_id))
+    .filter((deck): deck is DeckOut => deck !== undefined)
+    .map((deck) => ({
+      deck,
+      label: deckPathLabel(deck, deckById),
+    }));
 
   const selectType = useCallback(
     (noteTypeId: string) => {
@@ -725,17 +726,24 @@ export function FastAddDialog({
               </label>
             </div>
 
-            {suggestedDeck ? (
+            {suggestedDecks.length > 0 ? (
               <div className={styles.deckHint}>
-                Similar notes use <strong>{suggestedDeckLabel}</strong>
-                <button
-                  className={styles.link}
-                  type="button"
-                  tabIndex={-1}
-                  onClick={() => setDeckId(suggestedDeck.deck_id)}
-                >
-                  Use
-                </button>
+                <span>Similar notes use</span>
+                <span className={styles.deckOptions}>
+                  {suggestedDecks.map(({ deck, label }) => (
+                    <span key={deck.deck_id} className={styles.deckOption}>
+                      <strong>{label}</strong>
+                      <button
+                        className={styles.link}
+                        type="button"
+                        tabIndex={-1}
+                        onClick={() => setDeckId(deck.deck_id)}
+                      >
+                        Use
+                      </button>
+                    </span>
+                  ))}
+                </span>
               </div>
             ) : null}
 

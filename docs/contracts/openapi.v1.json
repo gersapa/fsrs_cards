@@ -1235,6 +1235,29 @@
         "title": "BrowserPageOut",
         "type": "object"
       },
+      "BrowserPriorityOut": {
+        "properties": {
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "template_name": {
+            "title": "Template Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template_name",
+          "ordinal",
+          "priority"
+        ],
+        "title": "BrowserPriorityOut",
+        "type": "object"
+      },
       "BrowserRowOut": {
         "properties": {
           "answer": {
@@ -1259,6 +1282,10 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "days_until_due": {
+            "title": "Days Until Due",
+            "type": "integer"
           },
           "deck_id": {
             "format": "uuid",
@@ -1285,6 +1312,11 @@
             "title": "Due",
             "type": "string"
           },
+          "due_day": {
+            "format": "date",
+            "title": "Due Day",
+            "type": "string"
+          },
           "field_names": {
             "items": {
               "type": "string"
@@ -1299,9 +1331,44 @@
             "title": "Fields",
             "type": "object"
           },
+          "first_review": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Review"
+          },
+          "first_review_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Review Day"
+          },
           "flag": {
             "title": "Flag",
             "type": "integer"
+          },
+          "interval_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Days"
           },
           "lapses": {
             "title": "Lapses",
@@ -1318,6 +1385,18 @@
               }
             ],
             "title": "Last Review"
+          },
+          "last_review_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Review Day"
           },
           "marked": {
             "title": "Marked",
@@ -1336,12 +1415,46 @@
             "title": "Note Type Name",
             "type": "string"
           },
+          "postponed_count": {
+            "title": "Postponed Count",
+            "type": "integer"
+          },
           "priority": {
             "title": "Priority",
             "type": "integer"
           },
+          "priority_average": {
+            "title": "Priority Average",
+            "type": "number"
+          },
+          "priority_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/BrowserPriorityOut"
+            },
+            "title": "Priority Breakdown",
+            "type": "array"
+          },
           "reps": {
             "title": "Reps",
+            "type": "integer"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "number"
+          },
+          "retrievability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrievability"
+          },
+          "review_count": {
+            "title": "Review Count",
             "type": "integer"
           },
           "sort_field": {
@@ -1390,6 +1503,17 @@
             "title": "Template Ordinal",
             "type": "integer"
           },
+          "time_average_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Average Seconds"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -1426,9 +1550,52 @@
           "marked",
           "created_at",
           "updated_at",
-          "last_review"
+          "last_review",
+          "retention",
+          "interval_days",
+          "first_review",
+          "first_review_day",
+          "last_review_day",
+          "review_count",
+          "postponed_count",
+          "priority_average",
+          "priority_breakdown",
+          "time_average_seconds",
+          "retrievability",
+          "due_day",
+          "days_until_due"
         ],
         "title": "BrowserRowOut",
+        "type": "object"
+      },
+      "BrowserSettingsOut": {
+        "properties": {
+          "editor_open": {
+            "title": "Editor Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "editor_open"
+        ],
+        "title": "BrowserSettingsOut",
+        "type": "object"
+      },
+      "BrowserSettingsUpdateSchema": {
+        "properties": {
+          "editor_open": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Editor Open"
+          }
+        },
+        "title": "BrowserSettingsUpdateSchema",
         "type": "object"
       },
       "CalendarDayOut": {
@@ -1675,35 +1842,6 @@
         "title": "CardCountsOut",
         "type": "object"
       },
-      "CardDueDateSchema": {
-        "properties": {
-          "date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
-          },
-          "days": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Days"
-          }
-        },
-        "title": "CardDueDateSchema",
-        "type": "object"
-      },
       "CardFlagBulkUpdateSchema": {
         "properties": {
           "card_ids": {
@@ -1946,6 +2084,99 @@
           "priority"
         ],
         "title": "CardPriorityUpdateSchema",
+        "type": "object"
+      },
+      "CardRescheduleContextOut": {
+        "properties": {
+          "days_until_due": {
+            "title": "Days Until Due",
+            "type": "integer"
+          },
+          "due_day": {
+            "format": "date",
+            "title": "Due Day",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "integer"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "due_day",
+          "days_until_due",
+          "state",
+          "priority"
+        ],
+        "title": "CardRescheduleContextOut",
+        "type": "object"
+      },
+      "CardRescheduleOut": {
+        "properties": {
+          "due": {
+            "format": "date-time",
+            "title": "Due",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "postponed",
+              "advanced",
+              "unchanged"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "postponed_count": {
+            "title": "Postponed Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "due",
+          "outcome",
+          "postponed_count"
+        ],
+        "title": "CardRescheduleOut",
+        "type": "object"
+      },
+      "CardRescheduleSchema": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          }
+        },
+        "title": "CardRescheduleSchema",
         "type": "object"
       },
       "CardRetentionOut": {
@@ -9628,6 +9859,9 @@
       },
       "SettingsOut": {
         "properties": {
+          "browser": {
+            "$ref": "#/components/schemas/BrowserSettingsOut"
+          },
           "day_start_hour": {
             "title": "Day Start Hour",
             "type": "integer"
@@ -9658,6 +9892,9 @@
             "title": "Retention Options",
             "type": "array"
           },
+          "suggestions": {
+            "$ref": "#/components/schemas/SuggestionSettingsOut"
+          },
           "timezone": {
             "title": "Timezone",
             "type": "string"
@@ -9673,6 +9910,8 @@
           "default_preset_id",
           "retention_options",
           "rating_keys",
+          "suggestions",
+          "browser",
           "version"
         ],
         "title": "SettingsOut",
@@ -9680,6 +9919,16 @@
       },
       "SettingsUpdateSchema": {
         "properties": {
+          "browser": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrowserSettingsUpdateSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "day_start_hour": {
             "anyOf": [
               {
@@ -9732,6 +9981,16 @@
               }
             ],
             "title": "Retention Options"
+          },
+          "suggestions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionSettingsUpdateSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "timezone": {
             "anyOf": [
@@ -10011,6 +10270,92 @@
           "rating"
         ],
         "title": "SubmitReviewSchema",
+        "type": "object"
+      },
+      "SuggestionSettingsOut": {
+        "properties": {
+          "deck_min_similarity": {
+            "title": "Deck Min Similarity",
+            "type": "number"
+          },
+          "max_decks": {
+            "title": "Max Decks",
+            "type": "integer"
+          },
+          "max_tags": {
+            "title": "Max Tags",
+            "type": "integer"
+          },
+          "tag_min_similarity": {
+            "title": "Tag Min Similarity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_tags",
+          "tag_min_similarity",
+          "max_decks",
+          "deck_min_similarity"
+        ],
+        "title": "SuggestionSettingsOut",
+        "type": "object"
+      },
+      "SuggestionSettingsUpdateSchema": {
+        "properties": {
+          "deck_min_similarity": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Min Similarity"
+          },
+          "max_decks": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Decks"
+          },
+          "max_tags": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 4.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tags"
+          },
+          "tag_min_similarity": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Min Similarity"
+          }
+        },
+        "title": "SuggestionSettingsUpdateSchema",
         "type": "object"
       },
       "TagOut": {
@@ -12342,57 +12687,6 @@
         ]
       }
     },
-    "/v1/cards/{card_id}/due-date": {
-      "post": {
-        "operationId": "set_card_due_date_v1_cards__card_id__due_date_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "card_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Card Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CardDueDateSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Set Card Due Date",
-        "tags": [
-          "content"
-        ]
-      }
-    },
     "/v1/cards/{card_id}/flag": {
       "get": {
         "operationId": "get_card_flag_v1_cards__card_id__flag_get",
@@ -12660,6 +12954,112 @@
           }
         ],
         "summary": "Set Card Priority",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/reschedule": {
+      "post": {
+        "operationId": "reschedule_card_v1_cards__card_id__reschedule_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardRescheduleSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardRescheduleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reschedule Card",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/cards/{card_id}/reschedule-context": {
+      "get": {
+        "operationId": "reschedule_context_v1_cards__card_id__reschedule_context_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardRescheduleContextOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reschedule Context",
         "tags": [
           "content"
         ]

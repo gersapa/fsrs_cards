@@ -200,7 +200,25 @@ class SqlCardRepository:
             current = self.get(user_id, card.id)
             actual = current.version if current is not None else -1
             raise ConcurrencyConflict(expected_version, actual)
-        self._browser_index.sync_card(user_id, card.id)
+        if (
+            saved.preset_id == existing.preset_id
+            and saved.retention_override == existing.retention_override
+        ):
+            # A review or a reschedule only touches the scheduling columns; the
+            # note-level projection (retention, priority, text) is unchanged.
+            self._browser_index.sync_card_scheduling(
+                user_id,
+                saved.id,
+                state=int(saved.state),
+                due=saved.due,
+                reps=saved.reps,
+                lapses=saved.lapses,
+                stability=saved.stability,
+                difficulty=saved.difficulty,
+                last_review=saved.last_review,
+            )
+        else:
+            self._browser_index.sync_card(user_id, card.id)
         return saved
 
     def list_due_cards(
@@ -349,6 +367,7 @@ class SqlReviewLogRepository:
         self._session = session
         self._bypass_claims = bypass_claims
         self._reservations: dict[SlotKey, int] = {}
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def add(self, user_id: UserId, log: ReviewLog) -> None:
         if log.user_id != user_id:
@@ -367,6 +386,10 @@ class SqlReviewLogRepository:
             if columns and "review_logs.log_id" in columns:
                 raise DuplicateReview(log.id) from exc
             raise ValidationError(describe(exc)) from exc
+        # The core review service saves the card before appending its log, so
+        # the card-row sync cannot see this review yet. Refresh the derived
+        # review columns after the log insert, inside the same transaction.
+        self._browser_index.sync_review_stats(user_id, log.card_id)
 
     def get(self, user_id: UserId, log_id: ReviewLogId) -> ReviewLog | None:
         row = self._session.execute(

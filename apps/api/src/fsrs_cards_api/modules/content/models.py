@@ -661,6 +661,15 @@ class UpdateNoteCommand:
 
 
 @dataclass(frozen=True, slots=True)
+class BrowserPriority:
+    """One card type's priority in a note-level priority tooltip."""
+
+    template_name: str
+    ordinal: int
+    priority: int
+
+
+@dataclass(frozen=True, slots=True)
 class BrowserRecord:
     """One card row read from storage before search filtering and sorting."""
 
@@ -687,6 +696,18 @@ class BrowserRecord:
     created_at: datetime
     updated_at: datetime
     tags: tuple[str, ...]
+    note_type_name: str = ""
+    retention: float = 0.9
+    interval_days: float | None = None
+    first_review: datetime | None = None
+    first_review_day: date | None = None
+    last_review_day: date | None = None
+    review_count: int = 0
+    duration_total_ms: int = 0
+    duration_count: int = 0
+    priority_avg: float = 3.0
+    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    postponed_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -728,6 +749,17 @@ class BrowserRow:
     created_day: date
     updated_day: date
     last_review_day: date | None
+    retention: float = 0.9
+    interval_days: float | None = None
+    first_review: datetime | None = None
+    first_review_day: date | None = None
+    review_count: int = 0
+    postponed_count: int = 0
+    priority_average: float = 3.0
+    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    time_average_seconds: float | None = None
+    retrievability: float | None = None
+    days_until_due: int = 0
 
 
 @dataclass(frozen=True, slots=True)

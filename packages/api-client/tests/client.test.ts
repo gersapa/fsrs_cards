@@ -874,20 +874,57 @@ describe("card action methods", () => {
     );
   });
 
-  it("posts a due date and treats 204 as no body", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+  it("posts a reschedule and returns its per-card outcome", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          due: "2026-11-09T00:00:00Z",
+          outcome: "postponed",
+          postponed_count: 1,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
     const client = createFsrsCardsClient({
       baseUrl: "http://127.0.0.1:8000",
       fetch: fetchMock as unknown as typeof fetch,
     });
 
-    await expect(client.setCardDueDate("card-1", { days: 3 })).resolves.toBeUndefined();
+    const result = await client.rescheduleCard("card-1", { days: 3 });
+    expect(result.outcome).toBe("postponed");
+    expect(result.postponed_count).toBe(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:8000/v1/cards/card-1/due-date",
+      "http://127.0.0.1:8000/v1/cards/card-1/reschedule",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ days: 3 }),
       }),
+    );
+  });
+
+  it("reads the reschedule context", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          today: "2026-11-06",
+          due_day: "2026-11-01",
+          days_until_due: -5,
+          state: 2,
+          priority: 3,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const context = await client.getCardRescheduleContext("card-1");
+    expect(context.days_until_due).toBe(-5);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/cards/card-1/reschedule-context",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
     );
   });
 });
@@ -1038,5 +1075,67 @@ describe("bulk card action methods", () => {
       }),
     );
     expect(result.tags[0].name).toBe("biology");
+  });
+
+  it("shares one in-flight GET between concurrent callers", async () => {
+    const okResponse = () =>
+      new Response(
+        JSON.stringify({
+          status: "ok",
+          database: "ok",
+          fsrs_core_version: "0.2.0",
+          exam_revision_version: "0.2.0",
+          library_file: "data/library.sqlite",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    let resolveFetch!: (response: Response) => void;
+    let calls = 0;
+    const fetchMock = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        });
+      }
+      return Promise.resolve(okResponse());
+    });
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const first = client.getHealth();
+    const second = client.getHealth();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveFetch(okResponse());
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.fsrs_core_version).toBe("0.2.0");
+    expect(a).toBe(b);
+
+    await client.getHealth();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a rejection between concurrent GET callers", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "database_unavailable", message: "No database." },
+        }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const results = await Promise.allSettled([
+      client.getHealth(),
+      client.getHealth(),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(results[0].status).toBe("rejected");
+    expect(results[1].status).toBe("rejected");
   });
 });

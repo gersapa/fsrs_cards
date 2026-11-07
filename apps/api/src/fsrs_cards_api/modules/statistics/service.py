@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
@@ -591,35 +592,31 @@ def _reviews(
         window,
         all_history=window == "all",
     )
-    buckets: list[ReviewsBucketOut] = []
-    for bucket_start, label in ranges:
-        bucket_end = _next_bucket(bucket_start, window)
-        bucket_logs = [
-            log
-            for log in selected
-            if bucket_start <= log.study_day < bucket_end
-        ]
-        buckets.append(
-            ReviewsBucketOut(
-                label=label,
-                start_day=bucket_start,
-                reviews=len(bucket_logs),
-                time_ms=sum(log.duration_ms or 0 for log in bucket_logs),
-            )
+    # Buckets are contiguous and sorted, so one pass over the logs assigns each
+    # to its bucket instead of rescanning the whole list per bucket.
+    starts = [bucket_start for bucket_start, _ in ranges]
+    reviews = [0] * len(ranges)
+    time_ms = [0] * len(ranges)
+    for log in selected:
+        index = bisect_right(starts, log.study_day) - 1
+        if index < 0:
+            continue
+        reviews[index] += 1
+        time_ms[index] += log.duration_ms or 0
+    buckets: list[ReviewsBucketOut] = [
+        ReviewsBucketOut(
+            label=label,
+            start_day=bucket_start,
+            reviews=reviews[index],
+            time_ms=time_ms[index],
         )
+        for index, (bucket_start, label) in enumerate(ranges)
+    ]
     return ReviewsOut(
         buckets=buckets,
         total_reviews=len(selected),
         total_time_ms=sum(log.duration_ms or 0 for log in selected),
         measure=measure,
-    )
-
-
-def _next_bucket(start: date, window: str) -> date:
-    if window in ("1m", "3m"):
-        return start + timedelta(days=7 if window == "3m" else 1)
-    return date(start.year + 1, 1, 1) if start.month == 12 else date(
-        start.year, start.month + 1, 1
     )
 
 
@@ -677,15 +674,18 @@ def _card_counts(rows: Sequence[BrowserRow]) -> CardCountsOut:
 # -- Distributions ---------------------------------------------------------
 
 
-def _percentile(values: Sequence[float], percentile: float) -> float:
-    if not values:
+def _percentile_sorted(ordered: Sequence[float], percentile: float) -> float:
+    if not ordered:
         return 0.0
-    ordered = sorted(values)
     index = min(
         len(ordered) - 1,
         max(0, int(round((percentile / 100) * (len(ordered) - 1)))),
     )
     return ordered[index]
+
+
+def _percentile(values: Sequence[float], percentile: float) -> float:
+    return _percentile_sorted(sorted(values), percentile)
 
 
 def _histogram(values: Sequence[float], max_bins: int = 60) -> list[HistogramBinOut]:
@@ -720,11 +720,12 @@ def _intervals(
         if row.state == 2 and not row.suspended
     ]
     usable = [value for value in values if value is not None]
+    ordered = sorted(usable)
     return IntervalDistributionOut(
         bins=_histogram(usable),
-        median=_percentile(usable, 50),
-        p50=_percentile(usable, 50),
-        p95=_percentile(usable, 95),
+        median=_percentile_sorted(ordered, 50),
+        p50=_percentile_sorted(ordered, 50),
+        p95=_percentile_sorted(ordered, 95),
         maximum=max(usable, default=0.0),
         total=len(usable),
         range=histogram_range,
@@ -742,11 +743,12 @@ def _stability(
         and row.stability is not None
         and not row.suspended
     ]
+    ordered = sorted(values)
     return IntervalDistributionOut(
         bins=_histogram(values),
-        median=_percentile(values, 50),
-        p50=_percentile(values, 50),
-        p95=_percentile(values, 95),
+        median=_percentile_sorted(ordered, 50),
+        p50=_percentile_sorted(ordered, 50),
+        p95=_percentile_sorted(ordered, 95),
         maximum=max(values, default=0.0),
         total=len(values),
         range=histogram_range,
@@ -785,14 +787,22 @@ def _retrievability(
     cards = [row for row in rows if row.state in (1, 2, 3) and row.stability]
     values: list[float] = []
     note_ids: set[UUID] = set()
+    # The decay and its derived factor depend only on the deck's preset, so
+    # compute them once per preset instead of once per card.
+    curves: dict[UUID | None, tuple[float, float]] = {}
     for row in cards:
         if row.last_review is None or not row.stability:
             continue
         deck = decks.get(row.deck_id)
         preset = presets.get(deck.preset_id) if deck is not None else None
-        parameters = preset.scheduler.parameters if preset is not None else ()
-        decay = -float(parameters[-1]) if parameters else -DEFAULT_DECAY
-        factor = 0.9 ** (1 / decay) - 1
+        preset_id = preset.id if preset is not None else None
+        curve = curves.get(preset_id)
+        if curve is None:
+            parameters = preset.scheduler.parameters if preset is not None else ()
+            decay = -float(parameters[-1]) if parameters else -DEFAULT_DECAY
+            curve = (decay, 0.9 ** (1 / decay) - 1)
+            curves[preset_id] = curve
+        decay, factor = curve
         elapsed = max(0.0, (now - row.last_review).total_seconds() / 86400)
         value = (1 + factor * elapsed / float(row.stability)) ** decay
         values.append(min(1.0, max(0.0, value)))
@@ -966,20 +976,21 @@ def _added(
         window,
         all_history=window == "all",
     )
-    buckets: list[AddedBucketOut] = []
-    for bucket_start, label in ranges:
-        bucket_end = _next_bucket(bucket_start, window)
-        buckets.append(
-            AddedBucketOut(
-                label=label,
-                start_day=bucket_start,
-                count=sum(
-                    1
-                    for row in selected
-                    if bucket_start <= row.created_day < bucket_end
-                ),
-            )
+    starts = [bucket_start for bucket_start, _ in ranges]
+    counts = [0] * len(ranges)
+    for row in selected:
+        index = bisect_right(starts, row.created_day) - 1
+        if index < 0:
+            continue
+        counts[index] += 1
+    buckets: list[AddedBucketOut] = [
+        AddedBucketOut(
+            label=label,
+            start_day=bucket_start,
+            count=counts[index],
         )
+        for index, (bucket_start, label) in enumerate(ranges)
+    ]
     return AddedOut(buckets=buckets, total=len(selected))
 
 

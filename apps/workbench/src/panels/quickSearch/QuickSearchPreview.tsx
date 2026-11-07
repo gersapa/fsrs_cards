@@ -3,11 +3,12 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
+  cardCssFor,
   previewCards,
+  previewForRow,
   renderPreview,
   type PreviewContent,
 } from "../../noteTypes/preview";
-import { scopedCss } from "../../noteTypes/scopedCss";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import type { QuickResult } from "./quickSearchResults";
 import styles from "./QuickSearchPanel.module.css";
@@ -19,10 +20,6 @@ function noteTypeFor(
   const key =
     result.kind === "card" ? result.row.note_type : result.hit.note_type;
   return noteTypes.get(key);
-}
-
-function fieldsFor(result: QuickResult): Record<string, string> {
-  return result.kind === "card" ? result.row.fields : result.hit.fields;
 }
 
 export function QuickSearchPreview({
@@ -44,44 +41,29 @@ export function QuickSearchPreview({
   const rawId = useMemo(() => `qs-${Math.random().toString(36).slice(2)}`, []);
   const scopeClass = `qs-preview-${rawId}`;
   const noteType = noteTypeFor(result, noteTypes);
-  const fields = fieldsFor(result);
 
   const preview = useMemo<PreviewContent | null>(() => {
     if (!noteType) {
       return null;
     }
-    const cards = previewCards(noteType, fields);
-    const selected =
-      result.kind === "card"
-        ? (cards.find(
-            (card) =>
-              card.templateKey === result.row.template &&
-              card.ordinal === result.row.template_ordinal,
-          ) ?? cards[0])
-        : cards[0];
-    if (!selected) {
-      return null;
+    if (result.kind === "card") {
+      return previewForRow(noteType, result.row);
     }
-    return renderPreview(noteType, selected, fields, []);
-  }, [fields, noteType, result]);
+    const selected = previewCards(noteType, result.hit.fields)[0];
+    return selected
+      ? renderPreview(noteType, selected, result.hit.fields, [])
+      : null;
+  }, [noteType, result]);
 
   const previewCss = useMemo(() => {
     if (!noteType) {
       return "";
     }
-    const key = result.kind === "card" ? result.row.template : undefined;
-    const template =
-      noteType.templates.find((candidate) => candidate.key === key) ??
-      noteType.templates[0];
-    const css = template?.render?.css;
-    if (typeof css !== "string" || css.trim() === "") {
-      return "";
-    }
-    try {
-      return scopedCss(css, `.${scopeClass}`);
-    } catch {
-      return "";
-    }
+    const key =
+      result.kind === "card"
+        ? result.row.template
+        : noteType.templates[0]?.key ?? "";
+    return cardCssFor(noteType, key, scopeClass);
   }, [noteType, result, scopeClass]);
 
   useLayoutEffect(() => {

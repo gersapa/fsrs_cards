@@ -21,6 +21,7 @@ from fsrs_core.ports.repositories import (
     UserSettingsRepository,
 )
 
+from .browser_settings import BrowserSettings
 from .models import (
     BrowserAggregateCounts,
     BrowserRecord,
@@ -42,6 +43,7 @@ from .models import (
     TagSummary,
     WeightProfile,
 )
+from .suggestion_settings import SuggestionSettings
 
 Cursor = tuple[datetime, UUID]
 
@@ -159,6 +161,16 @@ class NoteRepository(Protocol):
         include_deleted: bool = False,
     ) -> Note | None: ...
 
+    def get_many(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[Note]:
+        """Read the existing notes among ``note_ids`` in one statement."""
+        ...
+
     def list_for_user(
         self,
         user_id: UserId,
@@ -241,6 +253,16 @@ class NoteOptionRepository(Protocol):
         include_deleted: bool = False,
     ) -> Sequence[NoteOption]: ...
 
+    def list_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        *,
+        include_deleted: bool = False,
+    ) -> dict[UUID, Sequence[NoteOption]]:
+        """Read the options of several notes in one statement."""
+        ...
+
     def add(self, user_id: UserId, option: NoteOption) -> None: ...
 
     def save(self, user_id: UserId, option: NoteOption) -> None: ...
@@ -267,6 +289,14 @@ class TagRepository(Protocol):
     ) -> None: ...
 
     def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]: ...
+
+    def list_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[str, ...]]:
+        """Read the tags of several notes in one statement."""
+        ...
 
     def rebuild_name_folds(self, user_id: UserId) -> None: ...
 
@@ -330,10 +360,13 @@ class CardDefinitionRepository(Protocol):
         user_id: UserId,
         *,
         due_before: datetime,
+        today: date,
     ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
         """Own per-deck (new, due learning/relearning, due review, total,
-        mature, young) counts. Due means before the next study-day start;
-        mature means review stability of at least 21 days."""
+        mature, young) counts for active cards only. Suspended and buried
+        cards are excluded. Due means before the next study-day start;
+        ``today`` is the current study day and decides whether a burial is
+        still in effect; mature means review stability of at least 21 days."""
         ...
 
     def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None: ...
@@ -351,6 +384,14 @@ class CardDefinitionRepository(Protocol):
 
 class PriorityRepository(Protocol):
     def get(self, user_id: UserId, card_id: CardId) -> int: ...
+
+    def get_many(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> dict[CardId, int]:
+        """Return the priority for each card, defaulting when unset."""
+        ...
 
     def set(
         self,
@@ -557,6 +598,58 @@ class ReviewRatingKeyRepository(Protocol):
     def replace_for_user(self, user_id: UserId, bindings: Mapping[int, str]) -> None: ...
 
 
+class BrowserSettingsRepository(Protocol):
+    def get_for_user(self, user_id: UserId) -> BrowserSettings | None:
+        """The stored preferences, or None when the user has not customized them."""
+        ...
+
+    def upsert_for_user(
+        self,
+        user_id: UserId,
+        settings: BrowserSettings,
+        *,
+        updated_at: datetime,
+    ) -> None: ...
+
+
+class SuggestionSettingsRepository(Protocol):
+    def get_for_user(self, user_id: UserId) -> SuggestionSettings | None:
+        """The stored preferences, or None when the user has not customized them."""
+        ...
+
+    def upsert_for_user(
+        self,
+        user_id: UserId,
+        settings: SuggestionSettings,
+        *,
+        updated_at: datetime,
+    ) -> None: ...
+
+
+class ScheduleChangeRepository(Protocol):
+    """Append-only explicit reschedules and their per-card counters."""
+
+    def add(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        kind: str,
+        old_due: datetime,
+        new_due: datetime,
+        days: int,
+        created_at: datetime,
+    ) -> int: ...
+
+    def count_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        kind: str | None = None,
+    ) -> int: ...
+
+
 class ContentUnitOfWork(Protocol):
     note_types: NoteTypeRepository
     decks: DeckRepository
@@ -574,7 +667,10 @@ class ContentUnitOfWork(Protocol):
     burials: CardBurialRepository
     retention_options: RetentionOptionRepository
     rating_keys: ReviewRatingKeyRepository
+    suggestion_settings: SuggestionSettingsRepository
+    browser_settings: BrowserSettingsRepository
     browser: BrowserRepository
+    schedule_changes: ScheduleChangeRepository
 
     cards: CardRepository
     presets: PresetRepository

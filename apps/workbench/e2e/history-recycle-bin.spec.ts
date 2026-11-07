@@ -195,6 +195,35 @@ test("a long session list scrolls inside the table", async ({ page, request }) =
   ).toBeVisible();
 });
 
+test("ctrl+A selects every deleted session from the bin chrome", async ({
+  page,
+  request,
+}) => {
+  await deleteSession(request, firstPaused);
+  await deleteSession(request, secondPaused);
+  await openHistory(page);
+  await page.getByTestId("history-view-bin").click();
+
+  const rows = page.locator("tr[data-session-id]");
+  await expect(rows.first()).toBeVisible();
+  const total = await rows.count();
+  expect(total).toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    "No sessions selected",
+  );
+
+  // Focus stays on the view toggle; select-all must still reach the rows.
+  await page.keyboard.press("Control+A");
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    `${total} selected`,
+  );
+  await expect(
+    page.locator('tr[data-session-id][aria-selected="true"]'),
+  ).toHaveCount(total);
+  await expect(page.getByTestId("history-view-bin")).toBeFocused();
+  await expect(page.getByTestId("history-restore")).toBeEnabled();
+});
+
 test("the recycle bin keeps keyboard selection and the row menu", async ({
   page,
   request,

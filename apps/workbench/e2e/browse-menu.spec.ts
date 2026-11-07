@@ -143,7 +143,7 @@ test("View toggles the sidebar, columns, sort, and the editor layout", async ({
 
   await openMenu(browse, "View");
   await browse.getByRole("menuitem", { name: "Sort By" }).click();
-  await browse.getByRole("menuitemradio", { name: "Deck" }).click();
+  await browse.getByRole("menuitemradio", { name: "Decks" }).click();
   await expect(browse.getByRole("columnheader", { name: /Deck/ })).toHaveAttribute(
     "aria-sort",
     "ascending",

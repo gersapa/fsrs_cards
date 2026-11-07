@@ -162,12 +162,8 @@ class RetrievalService:
             or vectors[note_id].model_id != embedder.model_id
         ]
         batch_ids = stale_ids[:batch_limit]
-        docs: list[NoteIndexDocument] = []
-        for note_id in batch_ids:
-            try:
-                docs.append(self._content.get_index_document(user_id, note_id))
-            except ContentError:
-                continue
+        documents = self._content.get_index_documents(user_id, batch_ids)
+        docs = [documents[note_id] for note_id in batch_ids if note_id in documents]
         if docs:
             embeddings = embedder.embed(
                 [_document_text(doc) for doc in docs]
@@ -195,7 +191,9 @@ class RetrievalService:
         # unusable once the current model has been selected successfully.
         self._store.prune_other_models(user_id, embedder.model_id)
         stored_ids = {doc.note_id for doc in docs}
-        current_hashes = self._content.retrieval_hashes(user_id)
+        # Writing vectors to the sidecar store does not touch note content, so
+        # the hashes read before the batch are still the authoritative set.
+        current_hashes = hashes
         indexed = sum(
             1
             for note_id, content_hash in current_hashes.items()
@@ -261,18 +259,22 @@ class RetrievalService:
         if min_score is not None:
             ranked = [row for row in ranked if row[0] >= min_score]
         hits: list[RetrievalHit] = []
-        for score, candidate in ranked[: max(1, min(limit, RETRIEVAL_MAX_LIMIT))]:
-            try:
-                doc = self._content.get_index_document(user_id, candidate)
-            except ContentError:
+        top = ranked[: max(1, min(limit, RETRIEVAL_MAX_LIMIT))]
+        documents = self._content.get_index_documents(
+            user_id,
+            [candidate for _score, candidate in top],
+        )
+        for score, candidate in top:
+            hit_doc = documents.get(candidate)
+            if hit_doc is None:
                 continue
             hits.append(
                 RetrievalHit(
-                    note_id=doc.note_id,
-                    deck_id=doc.deck_id,
-                    note_type_key=doc.note_type_key,
-                    fields=dict(doc.fields),
-                    tags=doc.tags,
+                    note_id=hit_doc.note_id,
+                    deck_id=hit_doc.deck_id,
+                    note_type_key=hit_doc.note_type_key,
+                    fields=dict(hit_doc.fields),
+                    tags=hit_doc.tags,
                     score=score,
                 )
             )
@@ -300,7 +302,7 @@ class RetrievalService:
         *,
         note_type_key: str,
         fields: Mapping[str, str],
-        limit: int = 12,
+        limit: int = MAX_SUGGEST_NEIGHBOURS,
     ) -> SuggestionResult:
         """Suggest tags and a deck from notes similar to an unsaved draft.
 
@@ -334,15 +336,30 @@ class RetrievalService:
             )
         ranked = _rank(query_vector, vectors, set(hashes))
         neighbors: list[Neighbor] = []
-        for score, candidate in ranked[: max(1, min(limit, MAX_SUGGEST_NEIGHBOURS))]:
-            try:
-                doc = self._content.get_index_document(user_id, candidate)
-            except ContentError:
+        top = ranked[: max(1, min(limit, MAX_SUGGEST_NEIGHBOURS))]
+        documents = self._content.get_index_documents(
+            user_id,
+            [candidate for _score, candidate in top],
+        )
+        for score, candidate in top:
+            neighbour_doc = documents.get(candidate)
+            if neighbour_doc is None:
                 continue
             neighbors.append(
-                Neighbor(score=score, tags=doc.tags, deck_id=doc.deck_id)
+                Neighbor(
+                    score=score,
+                    tags=neighbour_doc.tags,
+                    deck_id=neighbour_doc.deck_id,
+                )
             )
-        aggregate = aggregate_suggestions(neighbors)
+        settings = self._content.get_suggestion_settings(user_id)
+        aggregate = aggregate_suggestions(
+            neighbors,
+            max_tags=settings.max_tags,
+            max_decks=settings.max_decks,
+            tag_min_similarity=settings.tag_min_similarity,
+            deck_min_similarity=settings.deck_min_similarity,
+        )
         return SuggestionResult(
             tags=aggregate.tags,
             decks=aggregate.decks,

@@ -13,8 +13,8 @@
   running Alembic; the gated PostgreSQL suite runs only when `TEST_POSTGRES_URL` points at a
   dedicated database.
 - **Contract gate:** the `fsrs_core.testing.contracts.run_store_contract()` suite from
-  `fsrs-full` is the gate for the persistence adapter, alongside SQLite-specific
-  concurrency and round-trip tests.
+  `fsrs-full` is the gate for the persistence adapter, alongside SQLite-specific concurrency
+  and round-trip tests.
 - **Architecture gates:** import boundaries (`tests/architecture/test_import_boundaries.py`)
   and documentation integrity (`tests/architecture/test_documentation.py`).
 - **Frontend:** Vitest for layout, registry, events, commands, backend config, auth
@@ -93,7 +93,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `combineFilters` grouping with OR/negation, the menu Pin/Unpin state, and Playwright flows
   for pin → clear → rows stay, text typed inside the pin, unpin back to the box, reload
   persistence, a sidebar click changing the pin, and semantic search carrying the pin as the
-  retrieval filter.
+  retrieval filter. The section-title split covers chevron-only collapse and a title click
+  that clears the query and pin (a no-op when already unfiltered). The sidebar's
+  multi-select parser (`sidebarSelection.test.ts`) covers same-facet OR, cross-facet AND,
+  exclusion polarity and Untagged, Today buckets, quoting and `is:`/`notetype:` aliases,
+  opaque clauses, canonical serialization and round-trip, toggle/replace/range operations,
+  and case collisions. Playwright covers Ctrl/Alt toggles and moves, a plain reset, typed
+  queries re-deriving the checks, opaque text surviving a click, Shift ranges inside one
+  section plus the cross-section fallback, the pinned layer's checks, and Untagged exclusion
+  including `aria-pressed="mixed"`, the struck-through label, and semantic-mode disabling.
 - **Browse menu:** pure menu-model tests for category order, selection/count-driven
   enabled states, checked search/view/editor states, planned `soon` items, submenu
   contents (flags, priority, retention, columns, sort, saved searches, layout, export), and
@@ -103,6 +111,34 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   sidebar and column toggles, sort and editor layout, tag and deck dialogs with API checks,
   mark, card info, disabled planned items, Go navigation, shortcuts, and a detached popout
   that keeps its menu and row menu in the popup window.
+- **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
+  short/long labels, formatting of retention/interval/first-last/reviews/postponed/
+  retrievability/difficulty/ED/time, note-average priority and its tooltip, width
+  clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
+  columns at 20ch, old-default migration), every column being removable (including zero),
+  field-column insertion and lookup, and pinned-column fallback/storage. Reschedule math
+  tests cover the `d/w/m/y` parser, relative-due formatting, study-day label arithmetic,
+  per-card postponed/advanced/unchanged classification, and priority-sorted spread.
+  Backend integration covers the projection metric columns, the retention chain, review-log
+  aggregates, priority averages, every new sort key including `none` and `field:<name>`,
+  and the reschedule endpoint (absolute target, per-card classification, new-card refusal,
+  past-target refusal, counter growth for postponed only, unchanged FSRS state). Playwright
+  covers the default column order, right-click header
+  chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width
+  changes and reset, the measured full-content minimums (deck breadcrumb, Tags and field
+  columns at 20ch) and the empty table and restore, pin/scroll/unpin, the 3ch/4ch
+  minimums, and the 500 ms cursor-anchored thumbnail — 20 px right of the pointer,
+  content-fit height under a 4:3 cap, right-edge right → below → left fallback that never
+  opens above the pointer — with dismissal, plus postponed counts from the Browser
+  Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`). The
+  Review card menu exposes Reschedule and keeps it disabled for new cards.
+- **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
+  stored open flag being ignored, and geometry-only persistence. Backend integration
+  covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping
+  the stored value, and the stale-version 409; migration `0037` round-trips the table and
+  schema 35. Playwright `e2e/browse-editor-setting.spec.ts` checks the hidden default, the
+  Settings checkbox, a fresh Browser opening with the pane, and the pane toggle recording
+  the account setting.
 - **Fast Add:** pure model tests for eligible-type resolution (basic types with optional
   extra fields and single-field cloze; skips Multiple Choice and types with required
   extra fields), the marked-type selector
@@ -124,8 +160,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   includes Basic create/update with a blank `back`, CSV import of a question-only row, the
   quick-add defaults and per-user overrides, materialization/clone behavior, migration
   0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
-  short-draft, thin-index, unavailable-model, seven-tag cap, and 100-neighbour-window
-  cases.
+  short-draft, thin-index, unavailable-model, tag/deck cap, per-type minimum-similarity,
+  and 100-neighbour-window cases; the settings API and migration 0033 cover the nested
+  suggestion settings, defaults, validation, and version compare-and-set.
 - **AI assistant and retrieval:** proposal creation/approval/undo for note drafts, tags,
   field rewrites, deck trees, and note moves; selection confinement; `content_hash`
   compare-and-set conflicts; the hourly proposal cap; prompt-injection fixtures proving

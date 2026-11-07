@@ -7,6 +7,22 @@ import {
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
+/** The editor setting follows the account, so tests must not inherit a pane. */
+async function resetBrowserEditorSetting(
+  request: import("@playwright/test").APIRequestContext,
+) {
+  const settings = (await (await request.get(`${API}/v1/settings`)).json()) as {
+    version: number;
+  };
+  const response = await request.patch(`${API}/v1/settings`, {
+    data: {
+      version: settings.version,
+      browser: { editor_open: false },
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+}
+
 /** No-op drops keep the selection, so the button may read Select none. */
 async function ensureAllSelected(browse: Locator) {
   const button = browse.getByRole("button", {
@@ -21,6 +37,7 @@ test("the browse panel lists, searches, and filters cards", async ({
   page,
   request,
 }) => {
+  await resetBrowserEditorSetting(request);
   const stamp = Date.now();
   const front = `Browse card ${stamp}`;
   const tag = `browse-${stamp}`;
@@ -90,8 +107,11 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(browse.getByLabel("Search cards")).toHaveValue("deck:Default");
   await expect(browse.locator("tbody tr", { hasText: front })).toBeVisible();
 
-  // Selecting a row loads the note into the embedded card editor.
+  // The editor starts hidden; selecting a row loads the note, and the toolbar
+  // toggle reveals the pane.
   await browse.locator("tbody tr", { hasText: front }).click();
+  await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
+  await browse.getByRole("button", { name: "Show card editor pane" }).click();
   const editor = browse.getByTestId("browser-edit-card");
   await expect(editor).toBeVisible();
   await expect(editor.getByRole("textbox", { name: /back/i })).toHaveValue(
@@ -106,10 +126,13 @@ test("the browse panel lists, searches, and filters cards", async ({
   const previewDialog = browse.getByRole("dialog", { name: "Preview" });
   await expect(previewDialog).toBeVisible();
   await previewDialog.getByRole("button", { name: "Close preview" }).click();
-  // Docked at the bottom, the editor spans the full table width.
-  const tableBox = await browse.locator("table").boundingBox();
+  // Docked at the bottom, the editor spans the full table viewport width.
+  // The table itself may be wider than the viewport (fixed column widths).
+  const tableAreaWidth = await browse
+    .locator("table")
+    .evaluate((element) => element.parentElement!.getBoundingClientRect().width);
   const editorBox = await editor.boundingBox();
-  expect(editorBox!.width).toBeGreaterThan(tableBox!.width - 20);
+  expect(editorBox!.width).toBeGreaterThan(tableAreaWidth - 20);
   await expect(browse.getByTestId("browse-selection")).toContainText(
     "1 of 1 card selected",
   );
@@ -293,14 +316,17 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(page.getByRole("dialog", { name: "Card editor window" })).toHaveCount(0);
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
 
-  // Column chooser adds the State column.
-  await browse.getByRole("button", { name: "Columns ▾" }).click();
+  // Right-clicking a header opens the Anki-style column chooser.
   await browse
-    .getByRole("menu")
-    .getByRole("checkbox", { name: "State" })
+    .getByRole("columnheader", { name: "Sort Field" })
+    .click({ button: "right" });
+  const columnMenu = page.getByTestId("browse-column-menu");
+  await columnMenu
+    .getByRole("menuitemcheckbox", { name: "State", exact: true })
     .click();
   await expect(browse.getByRole("columnheader", { name: /State/ })).toBeVisible();
-  await browse.getByRole("button", { name: "Columns ▾" }).click();
+  await page.keyboard.press("Escape");
+  await expect(columnMenu).toHaveCount(0);
 
   // A saved search persists in this browser profile.
   const savedName = `Hard cards ${stamp}`;
@@ -315,7 +341,7 @@ test("the browse panel lists, searches, and filters cards", async ({
     browse.getByRole("button", { name: savedName, exact: true }),
   ).toBeVisible();
 
-  // Ctrl appends AND, Shift appends OR, and Alt negates, as in Anki.
+  // Ctrl toggles inclusion, Shift selects the rendered range, Alt excludes.
   await browse.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(search).toHaveValue("");
   const filters = browse.getByLabel("Browse filters");
@@ -338,18 +364,21 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(
     filters.getByRole("button", { name: /^Default \(\d+\)$/ }),
   ).toBeVisible();
-  await filters
-    .getByRole("button", { name: /^New \(/ })
-    .click({ modifiers: ["Control"] });
+  const newRow = filters.getByRole("button", { name: /^New \(/ });
+  const learningRow = filters.getByRole("button", { name: /^Learning \(/ });
+  const reviewRow = filters.getByRole("button", { name: /^Review \(/ });
+  await newRow.click({ modifiers: ["Control"] });
   await expect(search).toHaveValue("is:new");
-  await filters
-    .getByRole("button", { name: /^Review \(/ })
-    .click({ modifiers: ["Shift"] });
-  await expect(search).toHaveValue("(is:new or is:review)");
-  await filters
-    .getByRole("button", { name: /^Learning \(/ })
-    .click({ modifiers: ["Alt"] });
+  await expect(newRow).toHaveAttribute("aria-pressed", "true");
+  await reviewRow.click({ modifiers: ["Shift"] });
+  // The Windows-style range includes Learning, between New and Review.
+  await expect(search).toHaveValue("(is:new or is:learn or is:review)");
+  await expect(newRow).toHaveAttribute("aria-pressed", "true");
+  await expect(learningRow).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewRow).toHaveAttribute("aria-pressed", "true");
+  await learningRow.click({ modifiers: ["Alt"] });
   await expect(search).toHaveValue("(is:new or is:review) -is:learn");
+  await expect(learningRow).toHaveAttribute("aria-pressed", "mixed");
 
   // The sidebar has its own filter box.
   const sidebarFilter = browse.getByLabel("Filter sidebar");
@@ -359,12 +388,12 @@ test("the browse panel lists, searches, and filters cards", async ({
   ).toHaveCount(0);
 
   // Enter expands matching sections and nested parents down to the match.
-  const tagsHeader = filters.locator("section > button", { hasText: "Tags" });
-  await expect(tagsHeader).toHaveAttribute("aria-expanded", "false");
+  const tagsToggle = filters.getByRole("button", { name: /Tags section$/ });
+  await expect(tagsToggle).toHaveAttribute("aria-expanded", "false");
   await sidebarFilter.fill(`nest-${stamp}::leaf`);
-  await expect(tagsHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(tagsToggle).toHaveAttribute("aria-expanded", "false");
   await sidebarFilter.press("Enter");
-  await expect(tagsHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(tagsToggle).toHaveAttribute("aria-expanded", "true");
   await expect(
     filters.getByRole("button", { name: "leaf (1)", exact: true }),
   ).toBeVisible();
@@ -487,9 +516,7 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   };
   await openBrowse();
   const filters = page.getByLabel("Browse filters");
-  const headers = filters.locator(
-    "section > button[title^='Drag to reorder']",
-  );
+  const headers = filters.locator("[data-browse-section-title]");
   await expect(headers).toHaveCount(5);
   const order = async () =>
     (await headers.allInnerTexts()).map((text) =>
@@ -511,7 +538,7 @@ test("sidebar filter sections drag into a new order and remember it", async ({
   const dragSection = async (from: string, to: string) => {
     const sourceHeader = headers.filter({ hasText: from });
     const targetHeader = headers.filter({ hasText: to });
-    const target = targetHeader.locator("xpath=..");
+    const target = targetHeader.locator("xpath=ancestor::section[1]");
     const box = (await target.boundingBox())!;
     const clientY = box.y + box.height * 0.75;
     await sourceHeader.evaluate((node) => {
@@ -570,15 +597,13 @@ test("sidebar filter sections drag into a new order and remember it", async ({
 
   // Tags starts collapsed and stays collapsed through a drag; the order
   // persists in this browser profile.
-  await expect(headers.filter({ hasText: "Tags" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  await expect(
+    filters.getByRole("button", { name: /Tags section$/ }),
+  ).toHaveAttribute("aria-expanded", "false");
   await dragSection("Tags", "Card State");
   await openBrowse();
-  const reloaded = page
-    .getByLabel("Browse filters")
-    .locator("section > button[title^='Drag to reorder']");
+  const reopened = page.getByLabel("Browse filters");
+  const reloaded = reopened.locator("[data-browse-section-title]");
   await expect
     .poll(
       async () =>
@@ -589,8 +614,226 @@ test("sidebar filter sections drag into a new order and remember it", async ({
     )
     .toEqual(["CARD STATE", "TAGS", "FLAGS", "DECKS", "NOTE TYPES"]);
   await expect(
-    reloaded.filter({ hasText: "Tags" }),
+    reopened.getByRole("button", { name: /Tags section$/ }),
   ).toHaveAttribute("aria-expanded", "false");
+});
+
+test("section titles reset the search and pin to the full collection", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+    preset_id: string;
+  }>;
+  const defaultDeck = decks.find((deck) => deck.name === "Default") ?? decks[0]!;
+  for (const letter of ["A", "B"]) {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: defaultDeck.deck_id,
+        fields: { front: `Reset ${letter} ${stamp}`, back: "Answer" },
+        tags: [],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  const filters = browse.getByLabel("Browse filters");
+  const search = browse.getByLabel("Search cards");
+  const resetTitle = filters.getByRole("button", {
+    name: "Flags: show all cards",
+  });
+  const flagsToggle = filters.getByRole("button", { name: /Flags section$/ });
+
+  // The clickable title shows a pointer; the grip shows the drag affordance.
+  await expect(resetTitle).toHaveCSS("cursor", "pointer");
+  await expect(resetTitle.locator("span")).toHaveCSS("cursor", "grab");
+
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await expect(search).toHaveValue(String(stamp));
+
+  // A title click clears the typed query and returns to the whole collection.
+  await resetTitle.click();
+  await expect(search).toHaveValue("");
+
+  // With nothing to clear, a title click is inert: it neither changes the query
+  // nor collapses the section.
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
+  await resetTitle.click();
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(search).toHaveValue("");
+
+  // The chevron is the only control that collapses a section; it never clears.
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await flagsToggle.click();
+  await expect(flagsToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(search).toHaveValue(String(stamp));
+
+  // A title click also releases the pinned scope.
+  await browse.getByTestId("browse-pin-filter").click();
+  await expect(browse.getByTestId("browse-pin-bar")).toBeVisible();
+  await filters.getByRole("button", { name: "Tags: show all cards" }).click();
+  await expect(browse.getByTestId("browse-pin-bar")).toHaveCount(0);
+  await expect(search).toHaveValue("");
+});
+
+test("Untagged selects notes with no tags and inverts with Alt", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+    preset_id: string;
+  }>;
+  const defaultDeck = decks.find((deck) => deck.name === "Default") ?? decks[0]!;
+  for (const [letter, tags] of [
+    ["A", [`untagged-check-${stamp}`]],
+    ["B", []],
+  ] as const) {
+    const created = await request.post(`${API}/v1/notes`, {
+      data: {
+        note_type: "basic",
+        deck_id: defaultDeck.deck_id,
+        fields: { front: `No tag ${letter} ${stamp}`, back: "Answer" },
+        tags: [...tags],
+      },
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  const filters = browse.getByLabel("Browse filters");
+  const search = browse.getByLabel("Search cards");
+  const row = (letter: string) =>
+    browse.locator("tbody tr", { hasText: `No tag ${letter} ${stamp}` });
+
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await expect(row("A")).toBeVisible();
+  await expect(row("B")).toBeVisible();
+
+  // Tags starts collapsed; the row lives above the tag tree.
+  await filters.getByRole("button", { name: /Tags section$/ }).click();
+  const untagged = filters.getByRole("button", {
+    name: "Untagged",
+    exact: true,
+  });
+  await untagged.click();
+  await expect(search).toHaveValue("-tag:*");
+  await expect(untagged).toHaveAttribute("aria-pressed", "true");
+
+  // Ctrl-click ANDs the filter so the seeded rows stay deterministic.
+  await filters.getByRole("button", { name: "Flags: show all cards" }).click();
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await untagged.click({ modifiers: ["Control"] });
+  await expect(search).toHaveValue(`-tag:* ${stamp}`);
+  await expect(row("B")).toBeVisible();
+  await expect(row("A")).toHaveCount(0);
+
+  // Alt-click means "has at least one tag", not a double negation.
+  await filters.getByRole("button", { name: "Flags: show all cards" }).click();
+  await search.fill(String(stamp));
+  await search.press("Enter");
+  await untagged.click({ modifiers: ["Alt"] });
+  await expect(search).toHaveValue(`tag:* ${stamp}`);
+  await expect(untagged).toHaveAttribute("aria-pressed", "mixed");
+  await expect(untagged.locator("span").last()).toHaveCSS(
+    "text-decoration-line",
+    "line-through",
+  );
+  await expect(row("A")).toBeVisible();
+  await expect(row("B")).toHaveCount(0);
+});
+
+test("facet rows build a multi-select filter", async ({ page }) => {
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  await expect(browse).toBeVisible();
+  const filters = browse.getByLabel("Browse filters");
+  const search = browse.getByLabel("Search cards");
+  const newRow = filters.getByRole("button", { name: /^New \(/ });
+  const learningRow = filters.getByRole("button", { name: /^Learning \(/ });
+  const reviewRow = filters.getByRole("button", { name: /^Review \(/ });
+  const suspendedRow = filters.getByRole("button", { name: /^Suspended \(/ });
+
+  // Ctrl toggles individual values; values in one section OR.
+  await newRow.click({ modifiers: ["Control"] });
+  await reviewRow.click({ modifiers: ["Control"] });
+  await expect(search).toHaveValue("(is:new or is:review)");
+  await expect(newRow).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewRow).toHaveAttribute("aria-pressed", "true");
+
+  // Ctrl again removes a value.
+  await newRow.click({ modifiers: ["Control"] });
+  await expect(search).toHaveValue("is:review");
+  await expect(newRow).toHaveAttribute("aria-pressed", "false");
+
+  // Alt excludes; Ctrl on an excluded value moves it to included.
+  await suspendedRow.click({ modifiers: ["Alt"] });
+  await expect(search).toHaveValue("is:review -is:suspended");
+  await expect(suspendedRow).toHaveAttribute("aria-pressed", "mixed");
+  await suspendedRow.click({ modifiers: ["Control"] });
+  await expect(search).toHaveValue("(is:review or is:suspended)");
+  await expect(suspendedRow).toHaveAttribute("aria-pressed", "true");
+
+  // A plain click starts over.
+  await learningRow.click();
+  await expect(search).toHaveValue("is:learn");
+  await expect(reviewRow).toHaveAttribute("aria-pressed", "false");
+
+  // Typed facet terms re-derive the checks, including another section.
+  await search.fill("(is:new or is:review) deck:Default");
+  await search.press("Enter");
+  await expect(newRow).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewRow).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    filters.getByRole("button", { name: /^Default \(/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Opaque text survives a facet click.
+  await search.fill("prop:lapses>=2");
+  await search.press("Enter");
+  await newRow.click({ modifiers: ["Control"] });
+  await expect(search).toHaveValue("is:new prop:lapses>=2");
+
+  // Shift replaces the section's selection with the rendered range and keeps
+  // the anchor for a second Shift-click.
+  await browse.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(search).toHaveValue("");
+  await newRow.click({ modifiers: ["Control"] });
+  await suspendedRow.click({ modifiers: ["Shift"] });
+  await expect(search).toHaveValue(
+    "(is:new or is:learn or is:review or is:suspended)",
+  );
+  await expect(learningRow).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewRow).toHaveAttribute("aria-pressed", "true");
+  await newRow.click({ modifiers: ["Shift"] });
+  await expect(search).toHaveValue("is:new");
+
+  // A Shift-click in another section adds only the target.
+  await filters
+    .getByRole("button", { name: /^Default \(/ })
+    .click({ modifiers: ["Shift"] });
+  await expect(search).toHaveValue("is:new deck:Default");
+  await expect(
+    filters.getByRole("button", { name: /^Default \(/ }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("selected cards drag onto flags, decks, and tags", async ({
@@ -714,9 +957,10 @@ test("selected cards drag onto flags, decks, and tags", async ({
   }
 
   // Tag drops add the tag; the note that already had it is unchanged.
-  await browse.getByLabel("Browse filters").locator("section").filter({
-    hasText: "Tags",
-  }).getByRole("button").first().click();
+  await browse
+    .getByLabel("Browse filters")
+    .getByRole("button", { name: /Tags section$/ })
+    .click();
   await ensureAllSelected(browse);
   await dragTo(row("A"), browse.locator(`[data-tag-path="${tag}"]`));
   await expect(browse.getByText(`Added “${tag}” to 2 notes.`)).toBeVisible();
@@ -736,8 +980,7 @@ test("selected cards drag onto flags, decks, and tags", async ({
       .getByLabel("Browse filters")
       .locator("section")
       .filter({ hasText: "Card State" })
-      .locator("div")
-      .first(),
+      .locator("[data-browse-section-body]"),
   );
   await expect(
     browse.getByText(`Every selected note already has “${tag}”.`),
@@ -907,10 +1150,7 @@ test("drag confirmation, undo, redo, and keyboard history", async ({
 
   await browse
     .getByLabel("Browse filters")
-    .locator("section")
-    .filter({ hasText: "Tags" })
-    .getByRole("button")
-    .first()
+    .getByRole("button", { name: /Tags section$/ })
     .click();
   await ensureAllSelected(browse);
   await dragTo(row("A"), browse.locator(`[data-tag-path="${tag}"]`));
@@ -1086,6 +1326,13 @@ test("semantic mode indexes, filters the table, and disables the sidebar", async
     .getByRole("button", { name: /^Default \(/ })
     .first();
   await expect(deckFilter).toHaveAttribute("aria-disabled", "true");
+  await browse
+    .getByLabel("Browse filters")
+    .getByRole("button", { name: /Tags section$/ })
+    .click();
+  await expect(
+    browse.getByRole("button", { name: "Untagged", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
 
   const search = browse.getByLabel("Search cards");
   await search.fill("semantic question");

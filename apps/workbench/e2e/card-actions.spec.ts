@@ -65,6 +65,12 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
       menu.getByRole("menuitem", { name: "Deck options", exact: true }),
     ).toBeEnabled();
     await expect(
+      menu.getByRole("menuitem", { name: /Reschedule/ }),
+    ).toBeDisabled();
+    await expect(
+      menu.getByRole("menuitem", { name: /Set due date|Postpone/ }),
+    ).toHaveCount(0);
+    await expect(
       menu.getByRole("menuitem", { name: "Replay audio", exact: true }),
     ).toBeDisabled();
     await expect(

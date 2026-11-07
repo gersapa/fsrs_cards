@@ -12,12 +12,12 @@ export const SUGGESTION_MIN_INDEXED = 5;
 export const SUGGESTION_MIN_COVERAGE = 0.5;
 // Tags are aggregated over the considered neighbours; a small window can hide a
 // tag whose supporting notes rank just below it. The API ceiling is 100 and the
-// response still returns only the strongest 7 tags and 3 decks.
+// response still returns only the configured strongest tags and decks.
 export const SUGGESTION_NEIGHBOUR_LIMIT = 100;
 
 export interface FastAddSuggestionState {
   tags: RetrievalSuggestedTagOut[];
-  deckId: string | null;
+  decks: RetrievalSuggestedDeckOut[];
   coverage: number;
   pending: boolean;
   /** The local model is missing; keep the UI silent for this session. */
@@ -30,7 +30,7 @@ export interface FastAddSuggestionState {
 
 export const EMPTY_SUGGESTIONS: FastAddSuggestionState = {
   tags: [],
-  deckId: null,
+  decks: [],
   coverage: 0,
   pending: false,
   unavailable: false,
@@ -135,7 +135,7 @@ export function useFastAddSuggestions({
         const useful = suggestionsAreUseful(result.indexed, result.coverage);
         setState({
           tags: useful ? result.tags : [],
-          deckId: useful ? (result.decks[0]?.deck_id ?? null) : null,
+          decks: useful ? result.decks : [],
           coverage: result.coverage,
           pending: false,
           unavailable: false,
@@ -151,7 +151,7 @@ export function useFastAddSuggestions({
           setState((current) => ({
             ...current,
             tags: [],
-            deckId: null,
+            decks: [],
             pending: false,
             unavailable: true,
             failed: false,
@@ -183,13 +183,13 @@ export function useFastAddSuggestions({
     if (!open || !noteType || !enoughText || unavailableRef.current) {
       setState((current) =>
         current.tags.length === 0 &&
-        current.deckId === null &&
+        current.decks.length === 0 &&
         !current.pending
           ? current
           : {
               ...current,
               tags: [],
-              deckId: null,
+              decks: [],
               pending: false,
               failed: false,
             },

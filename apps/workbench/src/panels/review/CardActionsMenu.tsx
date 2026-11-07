@@ -46,7 +46,7 @@ export interface CardActionsMenuProps {
   onBuryCard: () => void;
   onResetCard: () => void;
   onDeleteCard: () => void;
-  onSetDueDate: (body: { days: number } | { date: string }) => void;
+  onOpenReschedule: () => void;
   onToggleSuspend: () => void;
   onCardInfo: () => void;
   onPreviousCardInfo: (() => void) | null;
@@ -65,7 +65,7 @@ export interface CardActionsMenuProps {
   onRetention: (retention: number | null) => void;
 }
 
-type View = "menu" | "due" | "priority" | "retention";
+type View = "menu" | "priority" | "retention";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
   const [open, setOpen] = useState(false);
@@ -73,8 +73,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteCard, setConfirmDeleteCard] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [days, setDays] = useState("3");
-  const [date, setDate] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -105,8 +103,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       setConfirmDelete(false);
       setConfirmDeleteCard(false);
       setConfirmReset(false);
-      setDate("");
-      setDays("3");
     }
   }, [open]);
 
@@ -119,19 +115,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     close();
   }
 
-  const dueDisabled = props.cardState === 0;
-  const dueDays = Number(days);
-  const dueValid =
-    date !== "" || (days !== "" && Number.isInteger(dueDays) && dueDays >= 0);
-
-  function applyDueDate() {
-    if (date !== "") {
-      props.onSetDueDate({ date });
-    } else if (dueValid) {
-      props.onSetDueDate({ days: dueDays });
-    }
-    close();
-  }
+  const rescheduleDisabled = props.cardState === 0;
 
   return (
     <div className={styles.anchor} ref={rootRef}>
@@ -219,16 +203,18 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   className={styles.item}
                   type="button"
                   role="menuitem"
-                  disabled={dueDisabled}
+                  disabled={rescheduleDisabled}
                   title={
-                    dueDisabled
+                    rescheduleDisabled
                       ? "New cards are introduced by the new-card limit."
-                      : "Reschedule this card"
+                      : "Reschedule this card's due day"
                   }
-                  onClick={() => setView("due")}
+                  onClick={() => run(props.onOpenReschedule)}
                 >
-                  <span>Set due date…</span>
-                  {dueDisabled ? <span className={styles.itemHint}>new</span> : null}
+                  <span>Reschedule…</span>
+                  {rescheduleDisabled ? (
+                    <span className={styles.itemHint}>new</span>
+                  ) : null}
                 </button>
                 <button
                   className={styles.item}
@@ -535,46 +521,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <span className={styles.itemArrow} aria-hidden="true">‹</span>
                 <span>Back</span>
               </button>
-            </div>
-          ) : null}
-
-          {view === "due" ? (
-            <div className={styles.form}>
-              <p className={styles.formTitle}>Set due date</p>
-              <label className={styles.field}>
-                In days
-                <input
-                  type="number"
-                  min={0}
-                  value={days}
-                  onChange={(event) => setDays(event.target.value)}
-                />
-              </label>
-              <label className={styles.field}>
-                Or on a date
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-              <div className={styles.formActions}>
-                <button
-                  className={styles.ghost}
-                  type="button"
-                  onClick={() => setView("menu")}
-                >
-                  Cancel
-                </button>
-                <button
-                  className={styles.primary}
-                  type="button"
-                  disabled={!dueValid}
-                  onClick={applyDueDate}
-                >
-                  Apply
-                </button>
-              </div>
             </div>
           ) : null}
         </div>

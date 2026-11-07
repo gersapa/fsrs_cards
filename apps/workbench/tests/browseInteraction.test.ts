@@ -119,7 +119,7 @@ describe("browse row menu model", () => {
       "bury",
       "unbury",
       "reset",
-      "due",
+      "reschedule",
       "flags",
       "info",
       "mark",
@@ -150,7 +150,7 @@ describe("browse row menu model", () => {
     expect(lookup.get("unsuspend")).toMatchObject({ disabled: false });
     expect(lookup.get("bury")).toMatchObject({ disabled: true });
     expect(lookup.get("unbury")).toMatchObject({ disabled: false });
-    expect(lookup.get("due")).toMatchObject({ disabled: true });
+    expect(lookup.get("reschedule")).toMatchObject({ disabled: true });
     expect(lookup.get("mark")).toMatchObject({ label: "Unmark notes" });
     expect(lookup.get("copy")).toMatchObject({ disabled: false });
     expect(lookup.get("info")).toMatchObject({ disabled: false });

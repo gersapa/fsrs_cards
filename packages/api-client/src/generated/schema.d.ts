@@ -721,23 +721,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/cards/{card_id}/due-date": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set Card Due Date */
-        post: operations["set_card_due_date_v1_cards__card_id__due_date_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/cards/{card_id}/flag": {
         parameters: {
             query?: never;
@@ -789,6 +772,40 @@ export interface paths {
         head?: never;
         /** Set Card Priority */
         patch: operations["set_card_priority_v1_cards__card_id__priority_patch"];
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reschedule Card */
+        post: operations["reschedule_card_v1_cards__card_id__reschedule_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cards/{card_id}/reschedule-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reschedule Context */
+        get: operations["reschedule_context_v1_cards__card_id__reschedule_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/cards/{card_id}/reset": {
@@ -2560,6 +2577,15 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** BrowserPriorityOut */
+        BrowserPriorityOut: {
+            /** Ordinal */
+            ordinal: number;
+            /** Priority */
+            priority: number;
+            /** Template Name */
+            template_name: string;
+        };
         /** BrowserRowOut */
         BrowserRowOut: {
             /** Answer */
@@ -2581,6 +2607,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Days Until Due */
+            days_until_due: number;
             /**
              * Deck Id
              * Format: uuid
@@ -2595,18 +2623,31 @@ export interface components {
              * Format: date-time
              */
             due: string;
+            /**
+             * Due Day
+             * Format: date
+             */
+            due_day: string;
             /** Field Names */
             field_names: string[];
             /** Fields */
             fields: {
                 [key: string]: string;
             };
+            /** First Review */
+            first_review: string | null;
+            /** First Review Day */
+            first_review_day: string | null;
             /** Flag */
             flag: number;
+            /** Interval Days */
+            interval_days: number | null;
             /** Lapses */
             lapses: number;
             /** Last Review */
             last_review: string | null;
+            /** Last Review Day */
+            last_review_day: string | null;
             /** Marked */
             marked: boolean;
             /**
@@ -2618,10 +2659,22 @@ export interface components {
             note_type: string;
             /** Note Type Name */
             note_type_name: string;
+            /** Postponed Count */
+            postponed_count: number;
             /** Priority */
             priority: number;
+            /** Priority Average */
+            priority_average: number;
+            /** Priority Breakdown */
+            priority_breakdown: components["schemas"]["BrowserPriorityOut"][];
             /** Reps */
             reps: number;
+            /** Retention */
+            retention: number;
+            /** Retrievability */
+            retrievability: number | null;
+            /** Review Count */
+            review_count: number;
             /** Sort Field */
             sort_field: string;
             /** Sort Field Name */
@@ -2640,11 +2693,23 @@ export interface components {
             template_name: string;
             /** Template Ordinal */
             template_ordinal: number;
+            /** Time Average Seconds */
+            time_average_seconds: number | null;
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** BrowserSettingsOut */
+        BrowserSettingsOut: {
+            /** Editor Open */
+            editor_open: boolean;
+        };
+        /** BrowserSettingsUpdateSchema */
+        BrowserSettingsUpdateSchema: {
+            /** Editor Open */
+            editor_open?: boolean | null;
         };
         /** CalendarDayOut */
         CalendarDayOut: {
@@ -2733,13 +2798,6 @@ export interface components {
             total: number;
             /** Young Threshold Days */
             young_threshold_days: number;
-        };
-        /** CardDueDateSchema */
-        CardDueDateSchema: {
-            /** Date */
-            date?: string | null;
-            /** Days */
-            days?: number | null;
         };
         /** CardFlagBulkUpdateSchema */
         CardFlagBulkUpdateSchema: {
@@ -2838,6 +2896,47 @@ export interface components {
         CardPriorityUpdateSchema: {
             /** Priority */
             priority: number;
+        };
+        /** CardRescheduleContextOut */
+        CardRescheduleContextOut: {
+            /** Days Until Due */
+            days_until_due: number;
+            /**
+             * Due Day
+             * Format: date
+             */
+            due_day: string;
+            /** Priority */
+            priority: number;
+            /** State */
+            state: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+        };
+        /** CardRescheduleOut */
+        CardRescheduleOut: {
+            /**
+             * Due
+             * Format: date-time
+             */
+            due: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "postponed" | "advanced" | "unchanged";
+            /** Postponed Count */
+            postponed_count: number;
+        };
+        /** CardRescheduleSchema */
+        CardRescheduleSchema: {
+            /** Date */
+            date?: string | null;
+            /** Days */
+            days?: number | null;
         };
         /** CardRetentionOut */
         CardRetentionOut: {
@@ -5662,6 +5761,7 @@ export interface components {
         };
         /** SettingsOut */
         SettingsOut: {
+            browser: components["schemas"]["BrowserSettingsOut"];
             /** Day Start Hour */
             day_start_hour: number;
             /** Default Preset Id */
@@ -5672,6 +5772,7 @@ export interface components {
             };
             /** Retention Options */
             retention_options: number[];
+            suggestions: components["schemas"]["SuggestionSettingsOut"];
             /** Timezone */
             timezone: string;
             /** Version */
@@ -5679,6 +5780,7 @@ export interface components {
         };
         /** SettingsUpdateSchema */
         SettingsUpdateSchema: {
+            browser?: components["schemas"]["BrowserSettingsUpdateSchema"] | null;
             /** Day Start Hour */
             day_start_hour?: number | null;
             /** Default Preset Id */
@@ -5689,6 +5791,7 @@ export interface components {
             } | null;
             /** Retention Options */
             retention_options?: number[] | null;
+            suggestions?: components["schemas"]["SuggestionSettingsUpdateSchema"] | null;
             /** Timezone */
             timezone?: string | null;
             /** Version */
@@ -5782,6 +5885,28 @@ export interface components {
             review_log_id?: string | null;
             /** Session Id */
             session_id?: string | null;
+        };
+        /** SuggestionSettingsOut */
+        SuggestionSettingsOut: {
+            /** Deck Min Similarity */
+            deck_min_similarity: number;
+            /** Max Decks */
+            max_decks: number;
+            /** Max Tags */
+            max_tags: number;
+            /** Tag Min Similarity */
+            tag_min_similarity: number;
+        };
+        /** SuggestionSettingsUpdateSchema */
+        SuggestionSettingsUpdateSchema: {
+            /** Deck Min Similarity */
+            deck_min_similarity?: number | null;
+            /** Max Decks */
+            max_decks?: number | null;
+            /** Max Tags */
+            max_tags?: number | null;
+            /** Tag Min Similarity */
+            tag_min_similarity?: number | null;
         };
         /** TagOut */
         TagOut: {
@@ -7252,39 +7377,6 @@ export interface operations {
             };
         };
     };
-    set_card_due_date_v1_cards__card_id__due_date_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                card_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CardDueDateSchema"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_card_flag_v1_cards__card_id__flag_get: {
         parameters: {
             query?: never;
@@ -7437,6 +7529,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardPriorityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reschedule_card_v1_cards__card_id__reschedule_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardRescheduleSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRescheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reschedule_context_v1_cards__card_id__reschedule_context_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardRescheduleContextOut"];
                 };
             };
             /** @description Validation Error */

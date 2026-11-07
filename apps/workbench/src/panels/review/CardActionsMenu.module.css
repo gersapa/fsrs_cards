@@ -223,6 +223,13 @@
   letter-spacing: 0.06em;
 }
 
+.formHint {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .field {
   display: flex;
   flex-direction: column;

@@ -21,7 +21,7 @@ right-click menu also stays in that window.
 - **Notes** — add, edit, edit in the Notes panel, copy, add/remove tags, mark, suspend or
   bury the note, change note type (soon), manage note types, clear unused tags (soon),
   export, find duplicates (soon), find & replace (soon), delete.
-- **Cards** — review the set now, change deck, set due date, reset (forget), grade now
+- **Cards** — review the set now, change deck, reschedule, reset (forget), grade now
   (soon), reposition (soon), suspend, bury, flag, priority, retention, card info.
 - **Go** — find, sidebar filter, card list, first/previous/next/last card, quick search.
 - **Assistant** — ask, bulk edit, related notes, open the assistant, AI Inbox.
@@ -92,6 +92,10 @@ substring search.
 `deck:Spanish tag:verb -is:suspended`, `(is:new or is:learn) added:7`,
 `prop:lapses>=3 prop:stability<21`.
 
+`due:N` and `prop:due` compare the stored due study day. A new card's stored due is the
+day it was added, so add `-is:new` (as the Today buckets do) to leave unstudied cards out.
+A new card is never due or overdue.
+
 ## Semantic search
 
 The sparkle icon turns on semantic search. Type what you are looking for in plain words —
@@ -132,7 +136,9 @@ clears; the rows stay filtered.
 While a filter is pinned:
 
 - Typing searches inside the pin.
-- Clicking another sidebar filter changes the pinned scope; the search box stays free text.
+- Clicking sidebar filters edits the pinned multi-selection. The tree checks show the pin
+  only; the search box remains a separate text search inside it.
+- Clicking a saved search replaces the pin with that saved query.
 - **Clear** empties only the search text; the pinned rows stay.
 - The pin icon or the chip’s × unpins and returns the filter to the search box, so the rows
   do not jump; a second **Clear** widens to all cards.
@@ -156,44 +162,130 @@ panel, and **Open in Browser** opens the full query in the Browser.
 
 ## Filters
 
-The left sidebar mirrors the search syntax. Clicking an entry replaces the current query;
-Ctrl-click appends it with AND, Shift-click appends it with OR inside parentheses, and
-Alt-click appends its negation. The **Filter…** box at the top narrows the sidebar lists by
-name; press Enter to open only the sections and collapsed tag/deck parents that hide a
-match, shade each matched row like the selected deck, and scroll the first match to the
-middle of the sidebar. Other rows keep the collapsed state you left them in. Each filter
-row shows how many cards it selects; deck totals include their subdecks.
+The left sidebar is a multi-select filter builder. A plain click starts over with that row.
+Ctrl/Cmd-click toggles a value into the filter; clicking it again removes it. Alt-click
+toggles an exclusion, which shows as a struck-through label with a leading `−`. Values in
+one section are ORed and different sections are ANDed, so
+`(deck:Embryology or deck:Cardiology) (is:Review or is:Learn) -is:Suspended` means either
+deck, either state, and not suspended. Shift-click selects the visible range inside the
+current section from the last row you clicked; the range may span several deck or tag
+branches but not two sections. A Shift-click in another section adds only that row.
+
+The search box stays the source of truth. Typing or pasting a query updates the checks for
+the terms the tree can show; anything else (bare words, `prop:` terms, an OR across
+sections) stays in the box as text and is ANDed with the selection. A sidebar click
+rewrites the query in a normalized order, so it may move or regroup clauses. The
+**Filter…** box at the top narrows the sidebar lists by name; press Enter to open only the
+sections and collapsed tag/deck parents that hide a match, shade each matched row like the
+selected deck, and scroll the first match to the middle of the sidebar. Other rows keep the
+collapsed state you left them in. Each filter row shows how many cards it selects; deck
+totals include their subdecks. These filter counts include suspended and buried cards
+because they count the query's matches, unlike the Decks sidebar's New, Learn, and Due
+workload counts.
 
 - **Saved Searches** stores named queries, also available from **Save search…** in the top
   bar. Use **Save current search** inside the section (shown next to the empty message,
   then as a dashed ＋ row) to name the committed query. Saved searches live in this browser
-  profile only and can be removed with the × beside each entry.
+  profile only and can be removed with the × beside each entry. Clicking a saved search
+  replaces the filter with the whole saved query; Ctrl, Alt, and Shift do not merge it.
 - **Today** has All due, Due today, Overdue, Added, Edited, and Studied. All due covers
   due today plus overdue; the due buckets leave out new, suspended, and buried cards.
-  A review card counts as due for its whole study day, even before its scheduled time, so
-  the bucket, the deck's Due count, and the Review screen agree.
+  A new card has never been studied, so it is never due or overdue. A review card counts
+  as due for its whole study day, even before its scheduled time, so the bucket, the
+  deck's Due count, and the Review screen agree. The Decks sidebar's New, Learn, and Due
+  counts also leave out suspended and buried cards.
 - **Flags** lists the six colors (red, orange, green, blue, yellow, white) plus No flag.
 - **Card State** lists New, Learning, Review, Suspended, and Buried.
 - **Decks**, **Note Types**, and **Tags** list the library's own values. Decks and tags
   are trees: `Parent::Child` names indent one level under their parent, the arrow sits
   just before the row's name and collapses a branch, and choosing a parent includes its
-  descendants. Tag rows show how many notes
-  carry that tag and everything below it. Hairlines separate the sidebar sections.
+  descendants. **Untagged** sits at the top of Tags and selects notes with no tags
+  (`-tag:*`); it has no count. Tag rows show how many notes carry that tag and everything
+  below it. Hairlines separate the sidebar sections.
 
-Section titles collapse their contents. **Saved Searches** and **Today** are always at
-the top; drag any of the other five section titles (Flags, Card State, Decks, Note Types,
-Tags) onto another to move it before or after that section. Alt+↑/↓ moves the focused
-section too. The order is remembered in this browser profile, and dragging never reorders
-the entries inside a section.
+The chevron immediately before each of the five reorderable section titles (Flags, Card
+State, Decks, Note Types, Tags) collapses that section. Clicking the title itself clears
+both the search text and the pinned filter and shows the whole collection; it does nothing
+when the collection is already unfiltered. **Saved Searches** and **Today** stay at the top
+and keep a single click-to-toggle header. Drag a reorderable title onto another to move it
+before or after that section, or use Alt+↑/↓ on the focused title. The order is remembered
+in this browser profile, and dragging never reorders the entries inside a section.
 
 ## Columns, sorting, and selection
 
-Click a column header to sort by it, and click again to reverse the direction. **Columns ▾**
-adds State, Tags, Reps, Lapses, Difficulty, Stability, Priority, Flag, Added, and Edited to
-the default Sort Field / Answer / Card / Deck / Due layout; the choice is remembered in this
+The table starts with the scheduling columns you need most: **Sort Field**, **Decks**,
+**p** (priority), **RI** (desired retention), **Due** (next repetition), **Int**
+(interval), **NR** (last repetition), **1R** (first repetition), **Rep**, **Rev**,
+**Lap**, **Pos** (postponed), **Ret** (retrievability), **Dif**, and **Sta**. Hover a
+short header to see its full name and description. Every other column is available from
+the column chooser but starts unchecked. Every column, including Sort Field, can be
+removed; if none remain the table shows a **Choose columns…** empty state.
+
+Click a column header to sort ascending, again for descending, and a third time to
+return to the unsorted collection order. **Ret** is display-only because it changes with
+the clock. Drag the thin edge at the right of a header to resize the column;
+double-click it to reset, or focus it and use the arrow keys. The table keeps exact
+widths, so one column never stretches the others. **Sort Field** fills the remaining
+pane width by default (minimum twelve characters plus the cell padding); every other
+column is at least as wide as the widest value on the current page, so nothing is
+ellipsized. **Tags** and the optional note-field columns start at twenty characters and
+still grow when their content is wider. A column cannot be dragged below that measured
+minimum; the table scrolls horizontally instead of hiding values. Once you drag Sort
+Field it stays fixed; double-click resets it to fill. Widths are remembered in this
 browser profile.
 
-The Deck column, and the Deck fact in Card info, show the hierarchy as a breadcrumb
+Right-click any header to open the column chooser. **Fields** at the top opens a submenu
+of every note field in the collection (front, back, pronunciation, and so on); checked
+fields become columns immediately after Sort Field and sort by that field. The rest of
+the chooser lists every scheduling column in a fixed order. The **☰ Browse** menu's View
+→ Columns opens the same fixed list. The old toolbar Columns button is gone.
+
+The chooser's **Pin** section freezes the clicked column and every visible column to its
+left. The other columns scroll under the pinned edge, like an Excel freeze pane. **Unpin
+columns** restores normal scrolling. The pin is remembered; if the pinned column is
+hidden, the visible columns before it stay frozen.
+
+**Due** shows `New` for a card you have not studied yet; otherwise it shows the due study
+day and the relative days until it. Learning and relearning cards also show their scheduled
+time, and a non-zero offset includes the date. Card info's Due fact uses the same rule.
+**p** shows a card's own priority, or the note average when a note has several cards;
+hover the cell to see each card type and value. **RI** shows the effective desired
+retention (card, then deck, then preset). **Int** is the days from the last repetition to
+the current due date, so a reschedule changes it. **NR** and **1R** are study days. **Rev**
+counts review-phase and relearning repetitions (not learning), an estimate from the
+review log. **Pos** counts explicit postponements. **Dif** shows the stored FSRS
+difficulty on its native 1–10 scale, up to one decimal. **Ret** is the current
+retrievability. **ED** (Easyness derived) is an experimental relative score:
+`(interval ÷ stability) × 10`, one decimal, no sign. A raw 350% becomes 35 and 150%
+becomes 15, so it sits near the difficulty scale. It is off by default; new and
+zero-stability cards show "—".
+
+Hover a row for half a second to see a 450 px-wide thumbnail of the card's real review
+face, 20 px to the right of the pointer. The frame shrinks to the card's content and is
+never taller than a 4:3 frame (337.5 px at full width), so short cards get a compact
+window and taller content is truncated at the bottom. The deck path sits inside the
+frame above the full front, a divider, and the back. If the right side of the window
+has no room, the thumbnail moves below the pointer, then to its left; it never opens
+above the pointer. Move away, scroll, press Escape, or click to dismiss it. The
+thumbnail never blocks the pointer.
+
+### Reschedule
+
+**Reschedule…** is in the right-click menu for one or several selected cards, the Cards
+menu, and the Review card menu. It moves each selected non-new card to a new due day: type a
+short duration from today (`1d`, `3w`, `4m`, `2.5m`, `1y`, `2y 3m`; a bare number is days,
+so `3` and `3d` are the same; months are 30 days and years 365) or click a day on the
+calendar. The dialog opens with the empty duration box focused; Enter applies and Escape
+cancels. The `?` button explains the format and shows the selected card's current status.
+
+Each card is classified against its own due day: a later target is **postponed**, an
+earlier target is **advanced**, and the same day is unchanged. Only `due` changes; the FSRS
+memory state is untouched. New cards are skipped. The **Pos** column counts postponements
+only; advances are logged but not counted. Choose **Spread** to distribute a multi-card
+selection evenly across an inclusive range, priority 5 first (earliest days). Spread is
+disabled unless more than one non-new card is selected.
+
+The **Deck** column, and the Deck fact in Card info, show the hierarchy as a breadcrumb
 (`USMLE › Step1 › Cardiology`) with parent decks dimmed and the current deck bold. Hover
 shows the full hierarchy; `Parent::Child` remains the form used by search, deck creation,
 and import/export.
@@ -240,10 +332,10 @@ the whole selection. Sections:
 - **Edit note** opens the embedded editor; **Edit in Notes panel** opens the full editor
   (one note).
 - **Suspend**, **Unsuspend**, **Bury**, and **Unbury** (an action is disabled when it would
-  change nothing), **Reset cards…** (confirms first), **Set due date…** (days or a date;
-  disabled when every selected card is new), **Flag** (a submenu listing each flag; the
-  shared flag is checked, none when the selection is mixed), and **Card info** (read-only
-  facts for one card).
+  change nothing), **Reset cards…** (confirms first), **Reschedule…** (one day or a spread
+  range; disabled when every selected card is new), **Flag** (a submenu listing each flag;
+  the shared flag is checked, none when the selection is mixed), and **Card info**
+  (read-only facts for one card; its Due fact reads New for an unstudied card).
 - **Mark notes** / **Unmark notes** and **Create copy** (one note).
 - **Export** (JSON, CSV full, CSV simple), **Find related notes**, and **Ask assistant**.
 - **Delete notes…**, which asks first.
@@ -254,8 +346,13 @@ clicking elsewhere or scrolling closes it.
 
 ## The card editor pane
 
-The browser embeds the same editor as the Notes window. It opens below the table at 60% of
-the available height and always stretches to the full width of the table area. Its own top
+The browser embeds the same editor as the Notes window. It starts hidden when the Browser
+opens; use the pane toggle in the top search row (or **Edit** in the selection bar) to show
+it. To have it open with the Browser every time, turn on **Open the card editor when the
+Browser opens** in Settings → **Browser editor**. That choice is kept with your account, so
+it applies wherever you sign in, and hiding or showing the pane also records it. It opens
+below the table at 60% of the available height and always stretches to the full width of
+the table area. Its own top
 bar carries the compact **Note | Card | Deck | New** controls, the preview swap icon,
 **Dock right / Dock bottom / Hide** at the right, and an open-in-window icon in the free
 space before the divider (the show/hide toggle is the pane

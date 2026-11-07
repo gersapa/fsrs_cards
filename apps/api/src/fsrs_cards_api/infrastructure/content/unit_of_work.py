@@ -24,6 +24,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
 )
 from fsrs_cards_api.modules.content.ports import (
     BrowserRepository,
+    BrowserSettingsRepository,
     CardBurialRepository,
     CardDefinitionRepository,
     CardFlagRepository,
@@ -38,12 +39,15 @@ from fsrs_cards_api.modules.content.ports import (
     PriorityRepository,
     RetentionOptionRepository,
     ReviewRatingKeyRepository,
+    ScheduleChangeRepository,
+    SuggestionSettingsRepository,
     TagRepository,
     WeightProfileRepository,
 )
 
 from .repositories import (
     SqlBrowserRepository,
+    SqlBrowserSettingsRepository,
     SqlCardBurialRepository,
     SqlCardDefinitionRepository,
     SqlCardFlagRepository,
@@ -58,6 +62,8 @@ from .repositories import (
     SqlPriorityRepository,
     SqlRetentionOptionRepository,
     SqlReviewRatingKeyRepository,
+    SqlScheduleChangeRepository,
+    SqlSuggestionSettingsRepository,
     SqlTagRepository,
     SqlWeightProfileRepository,
 )
@@ -93,11 +99,20 @@ class SqlContentUnitOfWork:
         self.flags: CardFlagRepository = SqlCardFlagRepository(self._session)
         self.burials: CardBurialRepository = SqlCardBurialRepository(self._session)
         self.browser: BrowserRepository = SqlBrowserRepository(self._session)
+        self.schedule_changes: ScheduleChangeRepository = (
+            SqlScheduleChangeRepository(self._session)
+        )
         self.retention_options: RetentionOptionRepository = (
             SqlRetentionOptionRepository(self._session)
         )
         self.rating_keys: ReviewRatingKeyRepository = SqlReviewRatingKeyRepository(
             self._session
+        )
+        self.suggestion_settings: SuggestionSettingsRepository = (
+            SqlSuggestionSettingsRepository(self._session)
+        )
+        self.browser_settings: BrowserSettingsRepository = (
+            SqlBrowserSettingsRepository(self._session)
         )
 
         self.cards: CardRepository = SqlCardRepository(self._session)

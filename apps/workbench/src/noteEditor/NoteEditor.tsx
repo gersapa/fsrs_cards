@@ -3406,7 +3406,11 @@ export function NoteEditor({
                     <li key={card.card_definition_id}>
                       <span className={styles.cardTemplateName}>{card.template}</span>
                       <span>{STATE_LABELS[card.state] ?? `State ${card.state}`}</span>
-                      <span>due {new Date(card.due).toLocaleDateString()}</span>
+                      <span>
+                        {card.state === 0
+                          ? "not yet studied"
+                          : `due ${new Date(card.due).toLocaleDateString()}`}
+                      </span>
                       <button
                         className={styles.link}
                         type="button"

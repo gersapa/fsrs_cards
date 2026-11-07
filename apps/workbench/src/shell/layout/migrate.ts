@@ -43,7 +43,7 @@ export function defaultLayout(): Layout {
  *          panel survives and the Dockview tree is rebuilt without tabs
  *   v7 → v8 raises the primary sidebar's minimum width to 350px so the deck
  *          table stays legible (a later refinement lowers the minimum again to
- *          220px and hides count columns for narrow widths, which needs no
+ *          220px (later 160px) and hides count columns for narrow widths, which needs no
  *          migration because stored widths are still valid)
  *   v8 → v9 removes the Library activity; a layout saved on it falls back to
  *          the Home activity (the Note Editor shortcut still opens Notes)

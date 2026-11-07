@@ -51,6 +51,9 @@ Read before scheduling or planning work:
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`
 - `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
   `../Kuremo/exam_revision/docs/api.md`
+- [exam_revision integration](exam-revision-integration.md) — this repository's
+  app-side contract, data mapping, capacity precedence, defaults, plan-aware
+  queue, and verification.
 
 Never modify either sibling from this repository.
 

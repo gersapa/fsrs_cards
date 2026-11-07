@@ -153,49 +153,61 @@ class SqlPlanRepository:
                     diff_json=None,
                 )
             )
-            for day in plan.days:
+            # One executemany per table instead of one INSERT per row: a
+            # 30k-review plan would otherwise issue 30k statements here.
+            day_rows = [
+                {
+                    "version_id": version_id,
+                    "user_id": plan.user_id,
+                    "study_day": day.study_day.value,
+                    "estimated_minutes": day.estimated_minutes,
+                }
+                for day in plan.days
+            ]
+            if day_rows:
+                session.execute(insert(revision_plan_days), day_rows)
+            review_rows = [
+                {
+                    "version_id": version_id,
+                    "user_id": plan.user_id,
+                    "card_id": review.card_id,
+                    "study_day": review.study_day.value,
+                    "reason": review.reason.value,
+                    "predicted_recall_before": review.predicted_recall_before,
+                    "predicted_recall_at_target": review.predicted_recall_at_target,
+                    "stability_before": review.stability_before,
+                    "priority_weight": review.priority_weight,
+                }
+                for day in plan.days
+                for review in day.reviews
+            ]
+            if review_rows:
+                session.execute(insert(revision_planned_reviews), review_rows)
+            adjustment_rows = [
+                {
+                    "adjustment_id": uuid4(),
+                    "user_id": plan.user_id,
+                    "version_id": version_id,
+                    "card_id": adjustment.card_id,
+                    "old_day": (
+                        None
+                        if adjustment.old_day is None
+                        else adjustment.old_day.value
+                    ),
+                    "new_day": (
+                        None
+                        if adjustment.new_day is None
+                        else adjustment.new_day.value
+                    ),
+                    "kind": adjustment.kind.value,
+                    "reason": adjustment.reason,
+                }
+                for adjustment in plan.adjustments
+            ]
+            if adjustment_rows:
                 session.execute(
-                    insert(revision_plan_days).values(
-                        version_id=version_id,
-                        user_id=plan.user_id,
-                        study_day=day.study_day.value,
-                        estimated_minutes=day.estimated_minutes,
-                    )
-                )
-                for review in day.reviews:
-                    session.execute(
-                        insert(revision_planned_reviews).values(
-                            version_id=version_id,
-                            user_id=plan.user_id,
-                            card_id=review.card_id,
-                            study_day=review.study_day.value,
-                            reason=review.reason.value,
-                            predicted_recall_before=review.predicted_recall_before,
-                            predicted_recall_at_target=review.predicted_recall_at_target,
-                            stability_before=review.stability_before,
-                            priority_weight=review.priority_weight,
-                        )
-                    )
-            for adjustment in plan.adjustments:
-                session.execute(
-                    insert(revision_plan_adjustments).values(
-                        adjustment_id=uuid4(),
-                        user_id=plan.user_id,
-                        version_id=version_id,
-                        card_id=adjustment.card_id,
-                        old_day=(
-                            None
-                            if adjustment.old_day is None
-                            else adjustment.old_day.value
-                        ),
-                        new_day=(
-                            None
-                            if adjustment.new_day is None
-                            else adjustment.new_day.value
-                        ),
-                        kind=adjustment.kind.value,
-                        reason=adjustment.reason,
-                    )
+                    insert(revision_plan_adjustments),
+                    adjustment_rows,
                 )
             session.commit()
 

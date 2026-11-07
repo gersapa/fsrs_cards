@@ -434,20 +434,12 @@
   border-color: var(--accent);
 }
 
-.columnsWrap {
-  position: relative;
-}
-
-.columnsMenu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
-  display: grid;
-  gap: 1px;
-  min-width: 180px;
-  max-height: 60vh;
-  padding: 5px;
+/* Right-click column chooser (portaled). */
+.columnMenu {
+  position: fixed;
+  z-index: 90;
+  max-height: min(70vh, 520px);
+  padding: 6px;
   overflow: auto;
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
@@ -455,19 +447,61 @@
   box-shadow: var(--shadow-overlay);
 }
 
-.columnsItem {
+.columnMenuTitle {
+  margin: 2px 6px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.columnMenuHint {
+  margin: 2px 6px 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.columnMenuItem,
+.columnMenuReset {
   display: flex;
   gap: 7px;
   align-items: center;
-  padding: 3px 6px;
+  width: 100%;
+  padding: 4px 6px;
+  font: inherit;
   font-size: 12px;
   color: var(--text-primary);
+  text-align: left;
   cursor: pointer;
+  background: transparent;
+  border: 0;
   border-radius: var(--radius-sm);
 }
 
-.columnsItem:hover {
+.columnMenuItem:hover:not(:disabled),
+.columnMenuItem:focus-visible,
+.columnMenuReset:hover,
+.columnMenuReset:focus-visible {
   background: var(--surface-2);
+  outline: none;
+}
+
+.columnMenuItem:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.columnMenuCheck {
+  width: 12px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.columnMenuSeparator {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--border);
 }
 
 .error,
@@ -547,16 +581,61 @@
   border: none;
 }
 
+/* Reorderable sections: the chevron toggles, the title clears the filter. */
+.filterHeaderRow {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 10px;
+}
+
+.filterToggle {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.filterToggle:hover,
+.filterToggle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.filterToggle:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.filterHeaderRow .filterHeader {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 2px 0;
+}
+
 .filterHeader:hover {
   color: var(--text-primary);
 }
 
-/* Reorderable sections: the title bar is the drag handle; inner rows are not. */
+/* Clicking the title clears the filter; the grip is the drag handle. */
 .filterHeader[draggable="true"] {
+  cursor: pointer;
+}
+
+.filterHeader[draggable="true"] .sectionGrip {
   cursor: grab;
 }
 
-.filterHeader[draggable="true"]:active {
+.filterHeader[draggable="true"]:active .sectionGrip {
   cursor: grabbing;
 }
 
@@ -654,6 +733,25 @@
 
 .filterButtonActive {
   color: var(--text-primary);
+  background: var(--accent-soft);
+}
+
+/* Alt-clicked values keep the selected background but read as negated. */
+.filterButtonExcluded .filterLabel {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.excludedMark {
+  flex: 0 0 auto;
+  width: 6px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.filterButtonExcluded:hover {
   background: var(--accent-soft);
 }
 
@@ -860,15 +958,15 @@
 }
 
 .table {
-  width: 100%;
   font-size: 12px;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
 .table th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3;
   padding: 0;
   text-align: left;
   white-space: nowrap;
@@ -894,13 +992,78 @@
   background: var(--surface-3);
 }
 
+.headerStatic {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Invisible 6px target with a visible hairline on hover/focus. */
+.columnResizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.columnResizer::after {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 2px;
+  width: 1px;
+  content: "";
+  background: transparent;
+}
+
+.columnResizer:hover::after,
+.columnResizer:focus-visible::after {
+  background: var(--accent);
+}
+
+.columnResizer:focus-visible {
+  outline: none;
+}
+
 .table td {
-  max-width: 340px;
   padding: 3px 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
+}
+
+/* Frozen columns stay at the left while the rest scroll under them. */
+.pinnedCell {
+  position: sticky;
+  z-index: 1;
+  background: var(--surface-0);
+}
+
+.pinnedHeader {
+  z-index: 4;
+  background: var(--surface-2);
+}
+
+.pinnedLast {
+  box-shadow: inset -1px 0 0 var(--border-strong);
+}
+
+.table tbody tr:hover .pinnedCell {
+  background: var(--surface-1);
+}
+
+.table tbody tr.rowSelected .pinnedCell,
+.table tbody tr.rowSelected:hover .pinnedCell {
+  background: var(--accent-soft);
 }
 
 .table tbody tr {
@@ -939,6 +1102,19 @@
   align-items: center;
   padding: 32px 12px;
   color: var(--text-muted);
+}
+
+.noColumns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 32px 12px;
+  color: var(--text-muted);
+}
+
+.noColumns p {
+  margin: 0;
 }
 
 .selectionBar {
@@ -1145,4 +1321,82 @@
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-primary);
+}
+
+/* Scaled row thumbnail (portaled, pointer-events none). */
+.hoverPreview {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+  color: var(--text-primary);
+  pointer-events: none;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  contain: layout paint;
+}
+
+.hoverPreviewDeck {
+  flex: 0 0 auto;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Content-height frame capped at 4:3; taller cards are clipped at the bottom. */
+.hoverPreviewScaleOuter {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hoverPreviewScaleInner {
+  transform-origin: top left;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+  font-optical-sizing: auto;
+  font-kerning: normal;
+}
+
+.hoverPreviewCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14pt;
+  line-height: 1.4;
+}
+
+.hoverPreviewRule {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.hoverPreviewFallback {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+/* Off-screen measurement layer for content-aware column minima. */
+.measureLayer {
+  position: fixed;
+  top: -10000px;
+  left: -10000px;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }

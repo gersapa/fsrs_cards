@@ -5,8 +5,8 @@ import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import {
   FLAG_LABELS,
   cardLabel,
-  dueLabel,
   flagColor,
+  formatDueFact,
   formatTimestamp,
   stateLabel,
 } from "./browseUtils";
@@ -28,7 +28,7 @@ export function BrowseCardInfoDialog({
     ["Card type", cardLabel(row)],
     ["Deck", <DeckPathBreadcrumb path={row.deck_path} />],
     ["State", stateLabel(row.state)],
-    ["Due", `${dueLabel(row)} · ${formatTimestamp(row.due)}`],
+    ["Due", formatDueFact(row)],
     ["Reviews", String(row.reps)],
     ["Lapses", String(row.lapses)],
     ["Stability", row.stability === null ? "—" : `${row.stability.toFixed(2)} days`],

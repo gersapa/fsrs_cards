@@ -240,6 +240,7 @@ def create_app_context(
         limiter,
     )
     fsrs_uow_factory = SqlUnitOfWorkFactory(session_factory)
+    fsrs_engine = PyFsrsEngine()
     content_service = ContentService(
         SqlContentUnitOfWorkFactory(session_factory),
         app_clock,
@@ -247,6 +248,7 @@ def create_app_context(
             "FSRS_BROWSER_SEARCH_BACKEND",
             "auto",
         ),
+        engine=fsrs_engine,
         optimizer=RustOptimizer(),
     )
     proposal_service = ProposalService(
@@ -309,7 +311,7 @@ def create_app_context(
         fsrs_unit_of_work=fsrs_uow_factory,
         session_unit_of_work=session_uow_factory,
         session_review_factory=SqlSessionReviewFactory(session_factory),
-        engine=PyFsrsEngine(),
+        engine=fsrs_engine,
         content=content_service,
         sessions=session_service,
         presentations=presentation_service,

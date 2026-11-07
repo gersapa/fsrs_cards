@@ -23,8 +23,10 @@ import {
 import type { PanelProps } from "../../shell/types";
 import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
+import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
+import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -312,7 +314,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <div>
           <h1>Settings</h1>
-          <p>Study calendar, presets, daily limits, card retention choices, review shortcut keys, statistics graphs, and priority labels.</p>
+          <p>Study calendar, presets, daily limits, card retention choices, review shortcut keys, Fast Add suggestion caps, statistics graphs, and priority labels.</p>
         </div>
         <button className={styles.ghost} type="button" onClick={() => void load()}>
           Refresh
@@ -427,6 +429,10 @@ export function SettingsPanel({ instance }: PanelProps) {
           Save review shortcuts
         </button>
       </section>
+
+      {settings ? (
+        <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
+      ) : null}
 
       <section className={styles.block}>
         <h2>Presets</h2>
@@ -708,6 +714,10 @@ export function SettingsPanel({ instance }: PanelProps) {
           cards
         </label>
       </section>
+
+      {settings ? (
+        <BrowserEditorSettingsSection settings={settings} onSaved={setSettings} />
+      ) : null}
 
       <BrowserSearchSettingsSection />
 

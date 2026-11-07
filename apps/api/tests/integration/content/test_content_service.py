@@ -43,6 +43,10 @@ from fsrs_cards_api.modules.content.models import (
     UpdateNoteCommand,
 )
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.content.suggestion_settings import (
+    DEFAULT_SUGGESTION_SETTINGS,
+    SuggestionSettingsPatch,
+)
 
 
 def _deck_id(service: ContentService, user: UserId) -> UUID:
@@ -532,6 +536,72 @@ def test_deck_state_counts_are_owned_per_deck(
     assert (b.total, b.mature, b.young) == (1, 0, 0)
 
 
+def test_deck_counts_exclude_suspended_and_buried(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    default_deck = content.list_decks(user)[0]
+    deck = content.create_deck(
+        user,
+        name="Counts Active",
+        preset_id=default_deck.preset_id,
+    )
+    notes = [_basic(content, user, deck_id=deck.id) for _ in range(9)]
+    card_ids = [note.cards[0].card.id for note in notes]
+    now = context.clock.now_utc()
+
+    def scheduled(state: State, stability: float) -> dict[str, object]:
+        return {
+            "state": state.value,
+            "step": None if state is State.REVIEW else 0,
+            "due": now,
+            "last_review": now,
+            "stability": stability,
+            "difficulty": 5.0,
+            "reps": 1,
+            "lapses": 0,
+        }
+
+    values = {
+        1: scheduled(State.LEARNING, 1.0),
+        2: scheduled(State.REVIEW, 30.0),
+        3: scheduled(State.REVIEW, 5.0),
+        5: scheduled(State.LEARNING, 1.0),
+        6: scheduled(State.REVIEW, 30.0),
+        8: scheduled(State.REVIEW, 5.0),
+    }
+
+    with context.session_factory() as session:
+        for index, card_values in values.items():
+            session.execute(
+                update(cards)
+                .where(
+                    cards.c.user_id == user,
+                    cards.c.card_id == card_ids[index],
+                )
+                .values(**card_values)
+            )
+        session.commit()
+
+    for index in (4, 5, 6):
+        content.suspend_card(user, card_ids[index])
+    for index in (7, 8):
+        content.bury_card(user, card_ids[index])
+
+    counts = {entry.deck_id: entry for entry in content.deck_counts(user)}
+    active = counts[deck.id]
+    assert (active.new, active.learn, active.due) == (1, 1, 2)
+    assert (active.total, active.mature, active.young) == (4, 1, 1)
+
+    content.unsuspend_card(user, card_ids[4])
+    content.unbury_card(user, card_ids[7])
+    counts = {entry.deck_id: entry for entry in content.deck_counts(user)}
+    restored = counts[deck.id]
+    assert (restored.new, restored.learn, restored.due) == (3, 1, 2)
+    assert restored.total == 6
+
+
 def test_deck_counts_treat_review_due_later_today_as_due(
     context: AppContext,
     content: ContentService,
@@ -791,6 +861,56 @@ def test_settings_update_and_validation(content: ContentService, user: UserId) -
             default_preset_id=uuid4(),
             change_default_preset=True,
         )
+
+
+def test_suggestion_settings_are_per_user_and_validated(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    assert content.get_suggestion_settings(user) == DEFAULT_SUGGESTION_SETTINGS
+
+    settings = content.get_settings(user)
+    updated = content.update_settings(
+        user,
+        expected_version=settings.version,
+        suggestion_settings=SuggestionSettingsPatch(
+            max_tags=9,
+            tag_min_similarity=0.40,
+            max_decks=6,
+            deck_min_similarity=0.50,
+        ),
+    )
+    assert updated.version == settings.version + 1
+    stored = content.get_suggestion_settings(user)
+    assert stored.max_tags == 9
+    assert stored.tag_min_similarity == 0.40
+    assert stored.max_decks == 6
+    assert stored.deck_min_similarity == 0.50
+
+    partial = content.update_settings(
+        user,
+        expected_version=updated.version,
+        suggestion_settings=SuggestionSettingsPatch(max_tags=10),
+    )
+    stored = content.get_suggestion_settings(user)
+    assert stored.max_tags == 10
+    assert stored.tag_min_similarity == 0.40
+
+    other = UserId(uuid4())
+    assert content.get_suggestion_settings(other) == DEFAULT_SUGGESTION_SETTINGS
+
+    for patch in (
+        SuggestionSettingsPatch(max_tags=3),
+        SuggestionSettingsPatch(max_decks=9),
+        SuggestionSettingsPatch(tag_min_similarity=0.19),
+        SuggestionSettingsPatch(deck_min_similarity=1.01),
+    ):
+        with pytest.raises(InvalidSettings):
+            content.update_settings(
+                user,
+                expected_version=partial.version,
+                suggestion_settings=patch,
+            )
 
 
 def test_rating_keys_default_and_update(content: ContentService, user: UserId) -> None:
@@ -1451,7 +1571,7 @@ def test_reset_card_returns_to_new(
     assert card.last_review is None
 
 
-def test_set_due_date_moves_a_review_card(
+def test_reschedule_postpones_an_overdue_card(
     context: AppContext,
     content: ContentService,
     user: UserId,
@@ -1459,21 +1579,107 @@ def test_set_due_date_moves_a_review_card(
     note = _basic(content, user)
     card_id = note.cards[0].card.id
     _to_review(context, user, card_id)
-    due = content.set_card_due_date(user, card_id, days=3)
+    due, outcome, count = content.reschedule_card(user, card_id, days=3)
     settings = content.get_settings(user)
     now = context.clock.now_utc()
     expected_day = settings.calendar.add_days(settings.calendar.study_day(now), 3)
+    assert outcome == "postponed"
+    assert count == 1
     assert settings.calendar.study_day(due) == expected_day
 
 
-def test_set_due_date_rejects_a_new_card(
+def test_reschedule_advances_a_future_card(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    _to_review(context, user, card_id)
+    content.reschedule_card(user, card_id, days=10)
+    due, outcome, count = content.reschedule_card(user, card_id, days=3)
+    settings = content.get_settings(user)
+    now = context.clock.now_utc()
+    expected_day = settings.calendar.add_days(settings.calendar.study_day(now), 3)
+    assert outcome == "advanced"
+    assert count == 1
+    assert settings.calendar.study_day(due) == expected_day
+
+
+def test_reschedule_to_the_same_day_is_unchanged(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    _to_review(context, user, card_id)
+    content.reschedule_card(user, card_id, days=5)
+    _, outcome, count = content.reschedule_card(user, card_id, days=5)
+    assert outcome == "unchanged"
+    assert count == 1
+
+
+def test_reschedule_keeps_a_learning_instant_on_the_same_study_day(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    now = context.clock.now_utc()
+    settings = content.get_settings(user)
+    today = settings.calendar.study_day(now)
+    learning_due = settings.calendar.day_start(today) + timedelta(hours=1)
+    with context.uow_factory() as uow:
+        card = uow.cards.get(user, CardId(card_id))
+        assert card is not None
+        learning = replace(
+            card,
+            state=State.LEARNING,
+            due=learning_due,
+            step=0,
+            stability=1.0,
+            difficulty=5.0,
+            last_review=now - timedelta(minutes=5),
+            reps=1,
+            lapses=0,
+            updated_at=now,
+        )
+        uow.cards.save(user, learning, expected_version=card.version)
+        uow.commit()
+
+    due, outcome, count = content.reschedule_card(user, card_id, days=0)
+    assert outcome == "unchanged"
+    assert due == learning_due
+    assert count == 0
+
+    due, outcome, count = content.reschedule_card(user, card_id, days=1)
+    assert outcome == "postponed"
+    assert count == 1
+    assert settings.calendar.study_day(due) == settings.calendar.add_days(today, 1)
+
+
+def test_reschedule_rejects_a_past_target(
+    context: AppContext,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = _basic(content, user)
+    card_id = note.cards[0].card.id
+    _to_review(context, user, card_id)
+    with pytest.raises(InvalidCardAction):
+        content.reschedule_card(user, card_id, due_date="2000-01-01")
+
+
+def test_reschedule_rejects_a_new_card(
     content: ContentService,
     user: UserId,
 ) -> None:
     note = _basic(content, user)
     card_id = note.cards[0].card.id
     with pytest.raises(InvalidCardAction):
-        content.set_card_due_date(user, card_id, days=1)
+        content.reschedule_card(user, card_id, days=1)
 
 
 def test_marked_tag_toggles(

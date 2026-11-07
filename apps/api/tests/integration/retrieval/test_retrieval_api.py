@@ -353,6 +353,83 @@ def test_suggest_returns_nothing_for_a_short_draft(client: TestClient) -> None:
     assert body["indexed"] == 3
 
 
+def test_suggest_respects_settings_caps_and_floors(
+    client: TestClient,
+) -> None:
+    preset_id = client.get("/v1/presets").json()[0]["preset_id"]
+    decks = []
+    for index in range(4):
+        created = client.post(
+            "/v1/decks",
+            json={"name": f"Settings deck {index}", "preset_id": preset_id},
+        )
+        assert created.status_code == 201, created.text
+        decks.append(created.json()["deck_id"])
+
+    for index, deck_id in enumerate(decks):
+        for _ in range(2):
+            _note(
+                client,
+                deck_id=deck_id,
+                front=f"settingswindow shared phrase deck{index}",
+                back="",
+                tags=[f"settings-tag-{index}"],
+            )
+    _index(client)
+
+    settings = client.get("/v1/settings").json()
+    configured = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "suggestions": {
+                "max_tags": 4,
+                "tag_min_similarity": 0.30,
+                "max_decks": 2,
+                "deck_min_similarity": 0.30,
+            },
+        },
+    )
+    assert configured.status_code == 200, configured.text
+
+    response = client.post(
+        "/v1/retrieval/suggest",
+        json={
+            "note_type": "basic",
+            "fields": {"front": "settingswindow shared phrase", "back": ""},
+            "limit": 100,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert 0 < len(body["tags"]) <= 4
+    assert 0 < len(body["decks"]) <= 2
+
+    raised = client.patch(
+        "/v1/settings",
+        json={
+            "version": configured.json()["version"],
+            "suggestions": {
+                "tag_min_similarity": 1.0,
+                "deck_min_similarity": 1.0,
+            },
+        },
+    )
+    assert raised.status_code == 200, raised.text
+
+    strict = client.post(
+        "/v1/retrieval/suggest",
+        json={
+            "note_type": "basic",
+            "fields": {"front": "settingswindow shared phrase", "back": ""},
+            "limit": 100,
+        },
+    )
+    assert strict.status_code == 200, strict.text
+    assert strict.json()["tags"] == []
+    assert strict.json()["decks"] == []
+
+
 def test_related_excludes_the_source_and_finds_the_sibling(
     client: TestClient,
 ) -> None:

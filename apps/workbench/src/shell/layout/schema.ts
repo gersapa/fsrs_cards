@@ -8,8 +8,10 @@ export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
 /**
  * Narrow enough that only the deck-name column fits; the table's count columns
  * drop one at a time as the sidebar narrows (see `shell/deckColumns.ts`).
+ * The 160px floor leaves room for the icon rail plus a compact sidebar on
+ * small windows; long deck and tag names truncate with their tooltip intact.
  */
-export const MIN_SIDEBAR_WIDTH = 220;
+export const MIN_SIDEBAR_WIDTH = 160;
 export const MIN_SECONDARY_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 600;
 

@@ -2076,19 +2076,27 @@ test("the deck table drops count columns as the sidebar narrows", async ({
   await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
   await expect(header.getByText("Due", { exact: true })).toHaveCount(0);
   const minimum = await sidebar.boundingBox();
-  expect(minimum!.width).toBeGreaterThanOrEqual(210);
-  expect(minimum!.width).toBeLessThan(260);
+  expect(minimum!.width).toBeGreaterThanOrEqual(150);
+  expect(minimum!.width).toBeLessThan(200);
 
-  // 284px: Due and New fit, Learn does not.
-  for (let step = 0; step < 4; step += 1) {
+  // 240px: Due fits; New and Learn stay hidden.
+  for (let step = 0; step < 5; step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(header.getByText("Due", { exact: true })).toBeVisible();
+  await expect(header.getByText("New", { exact: true })).toHaveCount(0);
+  await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
+
+  // 288px: New returns, Learn stays hidden.
+  for (let step = 0; step < 3; step += 1) {
     await page.keyboard.press("ArrowRight");
   }
   await expect(header.getByText("Due", { exact: true })).toBeVisible();
   await expect(header.getByText("New", { exact: true })).toBeVisible();
   await expect(header.getByText("Learn", { exact: true })).toHaveCount(0);
 
-  // Wide enough again: Learn returns.
-  for (let step = 0; step < 4; step += 1) {
+  // 320px: Learn returns.
+  for (let step = 0; step < 2; step += 1) {
     await page.keyboard.press("ArrowRight");
   }
   await expect(header.getByText("Learn", { exact: true })).toBeVisible();

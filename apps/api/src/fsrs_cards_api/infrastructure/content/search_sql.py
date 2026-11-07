@@ -494,8 +494,17 @@ def compile_order(
         if direction == "desc":
             return [key.desc() for key in relevance_keys]
         return relevance_keys
-    if sort == "answer":
+    if sort.startswith("field:"):
         keys: list[ColumnElement[Any]] = [
+            case(
+                (note_search_fields.c.field_fold.is_(None), 0),
+                else_=1,
+            ),
+            _collated(note_search_fields.c.field_fold, dialect),
+            _collated(note_search_fields.c.field_text, dialect),
+        ]
+    elif sort == "answer":
+        keys = [
             _collated(browser_cards.c.answer_prefix, dialect),
             _collated(browser_cards.c.answer_text, dialect),
         ]
@@ -504,10 +513,44 @@ def compile_order(
             _collated(browser_cards.c.template_name_fold, dialect),
             browser_cards.c.definition_ordinal,
         ]
+    elif sort == "card_type":
+        keys = [_collated(browser_cards.c.template_name_fold, dialect)]
+    elif sort == "note_type":
+        keys = [_collated(browser_cards.c.note_type_name_fold, dialect)]
     elif sort == "deck":
         keys = [_collated(func.coalesce(decks.c.path_fold, ""), dialect)]
     elif sort == "due":
         keys = [browser_cards.c.due]
+    elif sort == "retention":
+        keys = [browser_cards.c.retention]
+    elif sort == "interval":
+        keys = [browser_cards.c.interval_days]
+    elif sort == "first_review":
+        keys = [browser_cards.c.first_review]
+    elif sort == "last_review":
+        keys = [browser_cards.c.last_review]
+    elif sort == "reviews":
+        keys = [browser_cards.c.review_count]
+    elif sort == "postponed":
+        keys = [browser_cards.c.postponed_count]
+    elif sort == "easyness":
+        ratio = browser_cards.c.interval_days / func.nullif(
+            browser_cards.c.stability,
+            0,
+        )
+        keys = [case((ratio.is_(None), 0), else_=1), ratio]
+    elif sort == "time_average":
+        average = browser_cards.c.duration_total_ms / func.nullif(
+            browser_cards.c.duration_count,
+            0,
+        )
+        keys = [case((average.is_(None), 0), else_=1), average]
+    elif sort == "none":
+        keys = [
+            browser_cards.c.created_at,
+            browser_cards.c.note_id,
+            browser_cards.c.definition_ordinal,
+        ]
     elif sort == "state":
         keys = [browser_cards.c.state]
     elif sort == "reps":
@@ -522,7 +565,7 @@ def compile_order(
         )
         keys = [case((column.is_(None), 0), else_=1), column]
     elif sort == "priority":
-        keys = [browser_cards.c.priority]
+        keys = [browser_cards.c.priority_avg]
     elif sort == "flag":
         keys = [browser_cards.c.flag]
     elif sort == "added":

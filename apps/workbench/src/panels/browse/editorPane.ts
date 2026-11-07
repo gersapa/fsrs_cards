@@ -1,6 +1,8 @@
 /**
  * Browser-local geometry for the embedded card editor. Like the saved-search
- * and column choices, this is a per-profile convenience and holds no content.
+ * and column choices, dock and size are per-profile conveniences and hold no
+ * content. The open/closed state is a per-user app setting (Settings → Browser
+ * editor), so it follows the account and is never stored here.
  */
 export type EditorDock = "bottom" | "right";
 
@@ -12,7 +14,7 @@ export interface EditorPanePrefs {
 }
 
 export const DEFAULT_EDITOR_PANE: EditorPanePrefs = {
-  open: true,
+  open: false,
   dock: "bottom",
   size: 60,
 };
@@ -35,7 +37,10 @@ export function normalizeEditorPane(value: unknown): EditorPanePrefs {
   }
   const candidate = value as Partial<EditorPanePrefs>;
   return {
-    open: typeof candidate.open === "boolean" ? candidate.open : true,
+    open:
+      typeof candidate.open === "boolean"
+        ? candidate.open
+        : DEFAULT_EDITOR_PANE.open,
     dock: candidate.dock === "right" ? "right" : "bottom",
     size:
       typeof candidate.size === "number"
@@ -58,9 +63,11 @@ export function loadEditorPane(storage = storageOrNull()): EditorPanePrefs {
   }
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    return raw === null
-      ? { ...DEFAULT_EDITOR_PANE }
-      : normalizeEditorPane(JSON.parse(raw));
+    if (raw === null) {
+      return { ...DEFAULT_EDITOR_PANE };
+    }
+    // Older versions stored the open flag here; the account setting owns it.
+    return { ...normalizeEditorPane(JSON.parse(raw)), open: false };
   } catch {
     return { ...DEFAULT_EDITOR_PANE };
   }
@@ -74,7 +81,11 @@ export function saveEditorPane(
     return;
   }
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(normalizeEditorPane(prefs)));
+    const normalized = normalizeEditorPane(prefs);
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ dock: normalized.dock, size: normalized.size }),
+    );
   } catch {
     // Storage can be unavailable; the geometry simply does not persist.
   }

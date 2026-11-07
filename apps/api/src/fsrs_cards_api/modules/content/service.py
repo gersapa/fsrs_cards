@@ -32,14 +32,23 @@ from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
     InsufficientReviewHistory,
+    InvalidRetention,
     PresetNotFound,
     SettingsNotFound,
 )
+from fsrs_core.kernel.errors import ValidationError as FsrsValidationError
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
 from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.optimizer import ParameterOptimizer
+from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
+from .browser_settings import (
+    DEFAULT_BROWSER_SETTINGS,
+    BrowserSettings,
+    BrowserSettingsPatch,
+    merge_browser_settings,
+)
 from .errors import (
     CardDefinitionNotFound,
     ContentEditConflict,
@@ -130,6 +139,12 @@ from .rendering import (
 )
 from .search import parse_search
 from .search_projection import deck_paths
+from .suggestion_settings import (
+    DEFAULT_SUGGESTION_SETTINGS,
+    SuggestionSettings,
+    SuggestionSettingsPatch,
+    merge_suggestion_settings,
+)
 from .validation import generation_specs, validate_note_fields
 
 DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
@@ -153,8 +168,19 @@ BROWSER_SORTS = frozenset(
         "sort_field",
         "answer",
         "card",
+        "card_type",
+        "note_type",
         "deck",
         "due",
+        "retention",
+        "interval",
+        "first_review",
+        "last_review",
+        "reviews",
+        "postponed",
+        "easyness",
+        "time_average",
+        "none",
         "state",
         "reps",
         "lapses",
@@ -171,15 +197,33 @@ BROWSER_SORTS = frozenset(
 BROWSER_MAX_LIMIT = 500
 
 
+def _is_browser_sort(sort: str) -> bool:
+    return sort in BROWSER_SORTS or (
+        sort.startswith("field:") and len(sort) > len("field:")
+    )
+
+
 def _browser_row(
     record: BrowserRecord,
     note_types: Mapping[UUID, NoteType],
     deck_paths: Mapping[UUID, str],
     today: date,
     calendar: StudyCalendar | None,
+    retrievability: float | None = None,
+    day_cache: dict[datetime, date] | None = None,
 ) -> BrowserRow:
     def day_of(value: datetime) -> date:
-        return calendar.study_day(value).value if calendar is not None else value.date()
+        if calendar is None:
+            return value.date()
+        if day_cache is None:
+            return calendar.study_day(value).value
+        # Due/created/updated instants repeat across cards (whole days, shared
+        # creation batches), so the timezone conversion is memoized per scan.
+        cached = day_cache.get(value)
+        if cached is None:
+            cached = calendar.study_day(value).value
+            day_cache[value] = cached
+        return cached
 
     note_type = note_types.get(record.note_type_id)
     fields = note_type.fields if note_type is not None else ()
@@ -190,12 +234,15 @@ def _browser_row(
         names[0] if names else "",
     )
     answer_name = next((name for name in names if name != sort_name), "")
+    due_day = day_of(record.due)
     return BrowserRow(
         card_id=record.card_id,
         card_definition_id=record.card_definition_id,
         note_id=record.note_id,
         note_type=note_type.key if note_type is not None else "",
-        note_type_name=note_type.name if note_type is not None else "",
+        note_type_name=(
+            note_type.name if note_type is not None else record.note_type_name
+        ),
         template=record.template_key,
         template_name=record.template_name,
         template_ordinal=record.template_ordinal,
@@ -227,12 +274,35 @@ def _browser_row(
         created_at=record.created_at,
         updated_at=record.updated_at,
         last_review=record.last_review,
-        due_day=day_of(record.due),
+        due_day=due_day,
         created_day=day_of(record.created_at),
         updated_day=day_of(record.updated_at),
         last_review_day=(
-            None if record.last_review is None else day_of(record.last_review)
+            record.last_review_day
+            if record.last_review_day is not None
+            else (
+                None
+                if record.last_review is None
+                else day_of(record.last_review)
+            )
         ),
+        retention=record.retention,
+        interval_days=record.interval_days,
+        first_review=record.first_review,
+        first_review_day=record.first_review_day,
+        review_count=record.review_count,
+        postponed_count=record.postponed_count,
+        priority_average=record.priority_avg,
+        priority_breakdown=record.priority_breakdown,
+        time_average_seconds=(
+            None
+            if record.duration_count <= 0
+            else record.duration_total_ms / record.duration_count / 1000.0
+        ),
+        retrievability=retrievability,
+        # Raw projection value. A NEW card's due is its creation instant, so an
+        # old unstudied card has a negative value here; the UI shows New instead.
+        days_until_due=(due_day - today).days,
     )
 
 
@@ -242,14 +312,52 @@ def _optional_number(value: float | None) -> tuple[bool, float]:
 
 def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
     tie = str(row.note_id), row.template_ordinal, str(row.card_id)
+    if sort.startswith("field:"):
+        name = sort.split(":", 1)[1]
+        return (row.fields.get(name, "").casefold(), *tie)
     if sort == "answer":
         return (row.answer.casefold(), *tie)
     if sort == "card":
         return (row.template_name.casefold(), row.template_ordinal, *tie)
+    if sort == "card_type":
+        return (row.template_name.casefold(), *tie)
+    if sort == "note_type":
+        return (row.note_type_name.casefold(), *tie)
     if sort == "deck":
         return (row.deck_path.casefold(), *tie)
     if sort == "due":
         return (row.due, *tie)
+    if sort == "retention":
+        return (row.retention, *tie)
+    if sort == "interval":
+        return (*_optional_number(row.interval_days), *tie)
+    if sort == "first_review":
+        return (
+            row.first_review is None,
+            row.first_review.timestamp() if row.first_review else 0.0,
+            *tie,
+        )
+    if sort == "last_review":
+        return (
+            row.last_review is None,
+            row.last_review.timestamp() if row.last_review else 0.0,
+            *tie,
+        )
+    if sort == "reviews":
+        return (row.review_count, *tie)
+    if sort == "postponed":
+        return (row.postponed_count, *tie)
+    if sort == "easyness":
+        ratio = (
+            None
+            if row.interval_days is None or not row.stability
+            else row.interval_days / row.stability
+        )
+        return (*_optional_number(ratio), *tie)
+    if sort == "time_average":
+        return (*_optional_number(row.time_average_seconds), *tie)
+    if sort == "none":
+        return (row.created_at, *tie)
     if sort == "state":
         return (row.state, *tie)
     if sort == "reps":
@@ -261,7 +369,7 @@ def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
     if sort == "stability":
         return (*_optional_number(row.stability), *tie)
     if sort == "priority":
-        return (row.priority, *tie)
+        return (row.priority_average, *tie)
     if sort == "flag":
         return (row.flag, *tie)
     if sort == "added":
@@ -427,6 +535,7 @@ class ContentService:
         clock: Clock,
         *,
         browser_search_backend: str = "auto",
+        engine: SchedulerEngine | None = None,
         optimizer: ParameterOptimizer | None = None,
     ) -> None:
         if browser_search_backend not in {"auto", "python"}:
@@ -436,6 +545,7 @@ class ContentService:
         self._uow = unit_of_work
         self._clock = clock
         self._browser_search_backend = browser_search_backend
+        self._engine = engine
         self._optimizer = optimizer or RustOptimizer()
         self._defaults_ready: set[UserId] = set()
 
@@ -1453,13 +1563,12 @@ class ContentService:
         return leaf_id
 
     def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
-        now = self._clock.now_utc()
         with self._uow() as uow:
-            settings = uow.settings.get(user_id)
-            calendar = settings.calendar if settings is not None else None
+            now, today, calendar = self._browser_day_in(uow, user_id)
             rows = uow.card_definitions.deck_state_counts(
                 user_id,
                 due_before=_study_day_start(calendar, now, 1),
+                today=today,
             )
         return tuple(
             DeckCounts(
@@ -2573,6 +2682,49 @@ class ContentService:
             )
             return _index_document(view, note_type)
 
+    def get_index_documents(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, NoteIndexDocument]:
+        """Batch form of :meth:`get_index_document`.
+
+        Retrieval ranks many neighbours and only needs the note, its tags, and
+        its note type. Building a full ``NoteView`` (cards, priorities, options)
+        for each one costs several queries per hit; this reads each family in a
+        single statement. Missing notes are omitted, matching the per-note
+        ``NoteNotFound`` that callers treat as "skip".
+        """
+        if not note_ids:
+            return {}
+        with self._uow() as uow:
+            notes = uow.notes.get_many(user_id, note_ids)
+            if not notes:
+                return {}
+            tags = uow.tags.list_for_notes(
+                user_id,
+                [note.id for note in notes],
+            )
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+            return {
+                note.id: _index_document(
+                    NoteView(
+                        note=note,
+                        options=(),
+                        cards=(),
+                        tags=tags.get(note.id, ()),
+                    ),
+                    note_types.get(note.note_type_id),
+                )
+                for note in notes
+            }
+
     def all_note_ids(self, user_id: UserId) -> tuple[UUID, ...]:
         return tuple(self.search_note_ids(user_id, ""))
 
@@ -2604,6 +2756,109 @@ class ContentService:
             for note_id, (note_type_id, content_hash) in sources.items()
         }
 
+    def _retrievability_for(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        records: Sequence[BrowserRecord],
+    ) -> dict[UUID, float | None]:
+        return self._retrievability_for_cards(
+            uow,
+            user_id,
+            [record.card_id for record in records],
+        )
+
+    def _retrievability_for_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, float | None]:
+        """Current FSRS retrievability for the given cards.
+
+        Only the visible page is computed. The calculation stays inside the
+        fsrs_core engine; this method only supplies the card, its preset, and
+        the study-day elapsed count.
+        """
+        if self._engine is None or not card_ids:
+            return {}
+        ids = [CardId(card_id) for card_id in card_ids]
+        cards: dict[CardId, Card] = {}
+        get_many = getattr(uow.cards, "get_many", None)
+        batch_loaded = False
+        if callable(get_many):
+            try:
+                for card in get_many(user_id, ids):
+                    cards[card.id] = card
+                batch_loaded = True
+            except FsrsValidationError:
+                cards.clear()
+        if not batch_loaded:
+            for candidate_id in ids:
+                try:
+                    card = uow.cards.get(user_id, candidate_id)
+                except FsrsValidationError:
+                    # Legacy or test rows can be internally inconsistent; the
+                    # browser still lists them and simply omits retrievability.
+                    continue
+                if card is not None:
+                    cards[card.id] = card
+        presets = {
+            preset.id: preset for preset in uow.presets.list_for_user(user_id)
+        }
+        settings = uow.settings.get(user_id)
+        if settings is None:
+            return {}
+        at = self._clock.now_utc()
+        resolver = EffectiveConfigResolver()
+        # The effective scheduler depends only on the preset and the card-level
+        # retention override, so resolve each pair once instead of rebuilding
+        # (and re-validating) a SchedulerConfig for every card.
+        resolved: dict[
+            tuple[PresetId, float | None], SchedulerConfig | None
+        ] = {}
+        values: dict[UUID, float | None] = {}
+        for card_id in card_ids:
+            card = cards.get(CardId(card_id))
+            if (
+                card is None
+                or card.state is State.NEW
+                or card.last_review is None
+            ):
+                values[card_id] = None
+                continue
+            preset = presets.get(card.preset_id)
+            if preset is None:
+                values[card_id] = None
+                continue
+            elapsed = settings.calendar.elapsed_study_days(
+                card.last_review,
+                at,
+            )
+            engine_days = (
+                0
+                if card.state in (State.LEARNING, State.RELEARNING)
+                and at - card.last_review < timedelta(days=1)
+                else elapsed
+            )
+            key = (card.preset_id, card.retention_override)
+            if key not in resolved:
+                try:
+                    resolved[key] = resolver.resolve(preset, card).scheduler
+                except (FsrsValidationError, InvalidRetention):
+                    resolved[key] = None
+            scheduler = resolved[key]
+            if scheduler is None:
+                values[card_id] = None
+                continue
+            values[card_id] = self._engine.retrievability(
+                card,
+                at,
+                engine_days,
+                scheduler,
+            )
+        return values
+
     def browse_cards(
         self,
         user_id: UserId,
@@ -2616,7 +2871,7 @@ class ContentService:
         note_ids: Sequence[UUID] | None = None,
         case_sensitive: bool = False,
     ) -> BrowserPage:
-        if sort not in BROWSER_SORTS:
+        if not _is_browser_sort(sort):
             raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
         if direction not in {"asc", "desc"}:
             raise InvalidSearch("Sort direction must be ascending or descending.")
@@ -2661,6 +2916,12 @@ class ContentService:
                     ),
                 )
                 if result is not None:
+                    retrievability = self._retrievability_for(
+                        uow,
+                        user_id,
+                        result.records,
+                    )
+                    day_cache: dict[datetime, date] = {}
                     items = [
                         _browser_row(
                             record,
@@ -2668,6 +2929,8 @@ class ContentService:
                             context.deck_paths,
                             context.today,
                             context.calendar,
+                            retrievability.get(record.card_id),
+                            day_cache,
                         )
                         for record in result.records
                     ]
@@ -2702,32 +2965,51 @@ class ContentService:
                     case_sensitive=case_sensitive,
                 )
             ]
-        if rank is not None:
-            matching.sort(
-                key=lambda row: (
-                    rank.get(row.note_id, len(rank)),
-                    _browser_sort_key(row, "sort_field"),
-                ),
-                reverse=direction == "desc",
+            if rank is not None:
+                matching.sort(
+                    key=lambda row: (
+                        rank.get(row.note_id, len(rank)),
+                        _browser_sort_key(row, "sort_field"),
+                    ),
+                    reverse=direction == "desc",
+                )
+            else:
+                matching.sort(
+                    key=lambda row: _browser_sort_key(row, sort),
+                    reverse=direction == "desc",
+                )
+            page = matching[offset : offset + limit]
+            values = self._retrievability_for_cards(
+                uow,
+                user_id,
+                [row.card_id for row in page],
             )
-        else:
-            matching.sort(
-                key=lambda row: _browser_sort_key(row, sort),
-                reverse=direction == "desc",
-            )
+            if values:
+                page = [
+                    replace(row, retrievability=values[row.card_id])
+                    if values.get(row.card_id) is not None
+                    else row
+                    for row in page
+                ]
         return BrowserPage(
             total=len(matching),
             offset=offset,
             limit=limit,
-            items=tuple(matching[offset : offset + limit]),
+            items=tuple(page),
         )
 
     def _browser_rows(
         self,
         user_id: UserId,
+        *,
+        include_retrievability: bool = False,
     ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
         with self._uow() as uow:
-            return self._browser_rows_in(uow, user_id)
+            return self._browser_rows_in(
+                uow,
+                user_id,
+                include_retrievability=include_retrievability,
+            )
 
     def _browser_day_in(
         self,
@@ -2769,11 +3051,15 @@ class ContentService:
         self,
         uow: ContentUnitOfWork,
         user_id: UserId,
+        *,
+        include_retrievability: bool = False,
     ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
         """Build browser rows inside an existing unit of work.
 
         Scope resolution already holds a read unit of work, so opening another
-        one here would nest transactions on some backends.
+        one here would nest transactions on some backends. Retrievability is
+        opt-in because most callers only use the row's content and scheduling
+        fields; computing it costs one engine call per card.
         """
         now, today, calendar = self._browser_day_in(uow, user_id)
         note_types = {
@@ -2784,9 +3070,24 @@ class ContentService:
             )
         }
         deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
+        records = uow.browser.list_for_user(user_id)
+        retrievability = (
+            self._retrievability_for(uow, user_id, records)
+            if include_retrievability
+            else {}
+        )
+        day_cache: dict[datetime, date] = {}
         rows = [
-            _browser_row(record, note_types, deck_path_map, today, calendar)
-            for record in uow.browser.list_for_user(user_id)
+            _browser_row(
+                record,
+                note_types,
+                deck_path_map,
+                today,
+                calendar,
+                retrievability.get(record.card_id),
+                day_cache,
+            )
+            for record in records
         ]
         return tuple(rows), now, today
 
@@ -3400,21 +3701,25 @@ class ContentService:
                 note_type.id: note_type
                 for note_type in uow.note_types.list_for_user(user_id)
             }
-            notes: dict[UUID, Note] = {}
+            note_ids = list(
+                dict.fromkeys(definition.note_id for definition in definitions)
+            )
+            notes: dict[UUID, Note] = {
+                note.id: note
+                for note in uow.notes.get_many(user_id, note_ids)
+            }
+            options_by_note = uow.options.list_for_notes(user_id, list(notes))
             contents: dict[CardId, CardContent] = {}
             for definition in definitions:
                 note = notes.get(definition.note_id)
                 if note is None:
-                    note = uow.notes.get(user_id, definition.note_id)
-                    if note is None:
-                        continue
-                    notes[note.id] = note
+                    continue
                 note_type = note_types.get(note.note_type_id)
                 if note_type is None:
                     continue
                 template = note_type.template(definition.template_key)
                 options = (
-                    uow.options.list_for_note(user_id, note.id)
+                    options_by_note.get(note.id, ())
                     if note_type.supports_options
                     else ()
                 )
@@ -4305,38 +4610,41 @@ class ContentService:
             uow.burials.unbury(user_id, card_id)
             uow.commit()
 
-    def set_card_due_date(
+    def reschedule_card(
         self,
         user_id: UserId,
         card_id: UUID,
         *,
         days: int | None = None,
         due_date: str | None = None,
-    ) -> datetime:
-        """Reschedule a reviewed card to a study day.
+    ) -> tuple[datetime, Literal["postponed", "advanced", "unchanged"], int]:
+        """Move a reviewed card to an absolute study day.
 
-        New cards are ordered by creation, not by ``due``; converting one into a
-        review card would require FSRS math, so this action only applies once a
-        card has entered learning.
+        ``days`` is counted from today's study day. The card's own due day is
+        only read to classify the move: a later target is a postponement, an
+        earlier target is an advance, and the same day is a no-op. Only ``due``
+        changes; stability, difficulty, steps, and the review log stay
+        untouched. New cards have no review due date and are rejected.
         """
 
         if (days is None) == (due_date is None):
             raise InvalidCardAction("Provide either days or a date, not both.")
+        if days is not None and days < 0:
+            raise InvalidCardAction("Days must be zero or positive.")
         now = self._clock.now_utc()
         with self._uow() as uow:
             card = self._require_card(uow, user_id, card_id)
             if card.state is State.NEW:
                 raise InvalidCardAction(
-                    "A new card has no review due date; reset, bury, or suspend it instead."
+                    "A new card has no review due date; reschedule it after it enters learning."
                 )
             settings = uow.settings.get(user_id)
             if settings is None:
                 raise SettingsNotFound(user_id)
             calendar = settings.calendar
+            today = calendar.study_day(now)
             if days is not None:
-                if days < 0:
-                    raise InvalidCardAction("Days must be zero or positive.")
-                target = calendar.add_days(calendar.study_day(now), days)
+                target = calendar.add_days(today, days)
             else:
                 try:
                     target = StudyDay(date.fromisoformat(due_date or ""))
@@ -4344,12 +4652,67 @@ class ContentService:
                     raise InvalidCardAction(
                         "A due date must use the YYYY-MM-DD format."
                     ) from exc
-            due = calendar.day_start(target)
-            updated = replace(card, due=due, updated_at=now)
+            if target.value < today.value:
+                raise InvalidCardAction(
+                    "A reschedule target cannot be before today's study day."
+                )
+            new_due = calendar.day_start(target)
+            old_day = calendar.study_day(card.due)
+            count = uow.schedule_changes.count_for_card(
+                user_id,
+                card_id,
+                kind="postponed",
+            )
+            if target.value == old_day.value:
+                # Keep a learning card's exact due instant when the study day
+                # does not change.
+                return card.due, "unchanged", count
+            kind: Literal["postponed", "advanced"] = (
+                "postponed" if target.value > old_day.value else "advanced"
+            )
+            moved = abs((target.value - old_day.value).days)
+            count = uow.schedule_changes.add(
+                user_id,
+                card_id,
+                kind=kind,
+                old_due=card.due,
+                new_due=new_due,
+                days=moved,
+                created_at=now,
+            )
+            updated = replace(card, due=new_due, updated_at=now)
             uow.cards.save(user_id, updated, expected_version=card.version)
             uow.burials.unbury(user_id, card_id)
             uow.commit()
-            return due
+            return new_due, kind, count
+
+    def reschedule_context(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> tuple[date, date, int, int, int]:
+        """Server-computed study-day context for the reschedule dialog.
+
+        The frontend must not re-derive the study day or the day-start rule, so
+        the dialog asks for today, the card's due day, and their difference.
+        """
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            calendar = settings.calendar
+            today = calendar.study_day(now)
+            due_day = calendar.study_day(card.due)
+            return (
+                today.value,
+                due_day.value,
+                (due_day.value - today.value).days,
+                int(card.state),
+                uow.priorities.get(user_id, card.id),
+            )
 
     def set_note_marked(
         self,
@@ -4446,6 +4809,50 @@ class ContentService:
             bindings = uow.rating_keys.list_for_user(user_id)
         return bindings or dict(DEFAULT_RATING_KEYS)
 
+    def get_suggestion_settings(self, user_id: UserId) -> SuggestionSettings:
+        with self._uow() as uow:
+            stored = uow.suggestion_settings.get_for_user(user_id)
+        return stored or DEFAULT_SUGGESTION_SETTINGS
+
+    def get_browser_settings(self, user_id: UserId) -> BrowserSettings:
+        with self._uow() as uow:
+            stored = uow.browser_settings.get_for_user(user_id)
+        return stored or DEFAULT_BROWSER_SETTINGS
+
+    def _save_browser_settings(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        patch: BrowserSettingsPatch,
+    ) -> None:
+        current = (
+            uow.browser_settings.get_for_user(user_id)
+            or DEFAULT_BROWSER_SETTINGS
+        )
+        merged = merge_browser_settings(current, patch)
+        uow.browser_settings.upsert_for_user(
+            user_id,
+            merged,
+            updated_at=self._clock.now_utc(),
+        )
+
+    def _save_suggestion_settings(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        patch: SuggestionSettingsPatch,
+    ) -> None:
+        current = (
+            uow.suggestion_settings.get_for_user(user_id)
+            or DEFAULT_SUGGESTION_SETTINGS
+        )
+        merged = merge_suggestion_settings(current, patch)
+        uow.suggestion_settings.upsert_for_user(
+            user_id,
+            merged,
+            updated_at=self._clock.now_utc(),
+        )
+
     def _save_rating_keys(
         self,
         uow: ContentUnitOfWork,
@@ -4503,6 +4910,8 @@ class ContentService:
         change_default_preset: bool = False,
         retention_options: Sequence[float] | None = None,
         rating_keys: Mapping[int, str] | None = None,
+        suggestion_settings: SuggestionSettingsPatch | None = None,
+        browser_settings: BrowserSettingsPatch | None = None,
     ) -> UserSettings:
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -4516,6 +4925,10 @@ class ContentService:
                 self._save_retention_options(uow, user_id, retention_options)
             if rating_keys is not None:
                 self._save_rating_keys(uow, user_id, rating_keys)
+            if suggestion_settings is not None:
+                self._save_suggestion_settings(uow, user_id, suggestion_settings)
+            if browser_settings is not None:
+                self._save_browser_settings(uow, user_id, browser_settings)
             updated = replace(
                 settings,
                 timezone=timezone if timezone is not None else settings.timezone,

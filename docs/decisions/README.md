@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 90 accepted records, numbered 0001–0089 and 0097; this page indexes every ADR.
+- **Status:** 97 accepted records, numbered 0001–0097; this page indexes every ADR.
 - **Date:** 2026-11-07
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -100,6 +100,13 @@ authority for its decision, status, and supersession history.
 | 0087 | [Review cards are due for their whole study day](0087-review-due-for-whole-study-day.md) |
 | 0088 | [Suggestion neighbourhood, seven tags, and the advisory deck hint](0088-suggestion-neighbourhood-and-diagnostics.md) |
 | 0089 | [Pinned live Browse filter and unified semantic scope](0089-pinned-browse-filter.md) |
+| 0090 | [Configurable Fast Add suggestion caps and minimum similarity](0090-configurable-fast-add-suggestions.md) |
+| 0091 | [Browser column model, derived metrics, and postpone](0091-browser-column-model-and-metrics.md) |
+| 0092 | [Per-user Browser editor default](0092-per-user-browser-editor-default.md) |
+| 0093 | [Unified Reschedule action](0093-unified-reschedule.md) |
+| 0094 | [Browse sidebar section-title reset and Untagged filter](0094-browse-sidebar-title-reset.md) |
+| 0095 | [Mercy capacity rebalancing](0095-mercy-capacity-rebalancing.md) |
+| 0096 | [Browse sidebar multi-select facets](0096-browse-sidebar-multi-select.md) |
 | 0097 | [Use fsrs-full for scheduling and preset optimization](0097-fsrs-full-single-library.md) |
 
 ## Adding a decision

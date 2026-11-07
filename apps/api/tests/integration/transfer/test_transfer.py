@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fsrs_cards_api.composition import create_app_context
+from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
 from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
@@ -768,7 +769,7 @@ def test_library_json_rejections(
             tag_updated=(),
         )
     newer = json.loads(json.dumps(payload))
-    newer["schema_version"] = 31
+    newer["schema_version"] = EXPECTED_SCHEMA_VERSION + 1
     with pytest.raises(UnsupportedLibrarySchema):
         transfer.import_library_json(
             user,  # type: ignore[arg-type]
@@ -832,7 +833,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 30
+    assert payload["schema_version"] == 35
     exported_session = payload["sessions"][0]
     assert exported_session["deleted_at"] is not None
     exported = payload["notes"][0]

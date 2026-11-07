@@ -20,6 +20,8 @@ import {
 } from "../../noteTypes/cardSegments";
 import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
+import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
+import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
 import {
   getReviewScope,
   type ReviewScope,
@@ -167,6 +169,9 @@ export function ReviewPanel({ instance }: PanelProps) {
     3: "3",
     4: "4",
   });
+  const [rescheduleCard, setRescheduleCard] = useState<RescheduleCard | null>(
+    null,
+  );
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
@@ -946,6 +951,28 @@ export function ReviewPanel({ instance }: PanelProps) {
     });
   }
 
+  async function openReschedule() {
+    if (!cardId) {
+      return;
+    }
+    try {
+      const context = await client.getCardRescheduleContext(cardId);
+      setRescheduleCard({
+        cardId,
+        state: context.state,
+        dueDay: context.due_day,
+        daysUntilDue: context.days_until_due,
+        priority: context.priority,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not open the reschedule dialog.",
+      );
+    }
+  }
+
   async function setCardPriorityValue(value: number) {
     if (!cardId) {
       return;
@@ -1472,13 +1499,7 @@ export function ReviewPanel({ instance }: PanelProps) {
               );
             }
           }}
-          onSetDueDate={(body) => {
-            if (cardId) {
-              void applyAction(() => client.setCardDueDate(cardId, body), {
-                skipCurrent: true,
-              });
-            }
-          }}
+          onOpenReschedule={() => void openReschedule()}
           onToggleSuspend={() => void toggleSuspendCard()}
           onCardInfo={showCurrentCardInfo}
           onPreviousCardInfo={
@@ -1608,12 +1629,16 @@ export function ReviewPanel({ instance }: PanelProps) {
                 {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
               </dd>
               <dt>Due</dt>
-              <dd>{formatDue(cardInfo.item.due)}</dd>
+              <dd>
+                {cardInfo.item.state === 0
+                  ? "New"
+                  : formatDue(cardInfo.item.due)}
+              </dd>
               <dt>Original due</dt>
               <dd>
-                {cardInfo.item.originalDue
-                  ? formatDue(cardInfo.item.originalDue)
-                  : "—"}
+                {cardInfo.item.state === 0 || !cardInfo.item.originalDue
+                  ? "—"
+                  : formatDue(cardInfo.item.originalDue)}
               </dd>
               <dt>Priority</dt>
               <dd>{cardInfo.item.priority}</dd>
@@ -1681,6 +1706,23 @@ export function ReviewPanel({ instance }: PanelProps) {
             </section>
           </div>
         </div>
+      ) : null}
+
+      {rescheduleCard ? (
+        <RescheduleDialog
+          cards={[rescheduleCard]}
+          onApply={(changes) => {
+            const change = changes[0];
+            if (change === undefined) {
+              return;
+            }
+            void applyAction(
+              () => client.rescheduleCard(rescheduleCard.cardId, change.body),
+              { skipCurrent: true },
+            );
+          }}
+          onClose={() => setRescheduleCard(null)}
+        />
       ) : null}
     </section>
   );

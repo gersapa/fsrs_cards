@@ -187,6 +187,32 @@ export function DeckTreeProvider({
 
   useEffect(() => {
     let active = true;
+    const applyCounts = (countList: Awaited<ReturnType<typeof client.getDeckCounts>>) => {
+      setOwnCounts(
+        new Map(
+          countList.map((row) => [
+            row.deck_id,
+            {
+              new: row.new,
+              learn: row.learn,
+              due: row.due,
+              total: row.total,
+              mature: row.mature,
+              young: row.young,
+            },
+          ]),
+        ),
+      );
+    };
+    const fail = (caught: unknown) => {
+      if (!active) {
+        return;
+      }
+      setStatus("error");
+      setError(
+        caught instanceof Error ? caught.message : "Could not load decks.",
+      );
+    };
     const load = () => {
       Promise.all([client.listDecks(), client.getDeckCounts()])
         .then(([deckList, countList]) => {
@@ -194,40 +220,31 @@ export function DeckTreeProvider({
             return;
           }
           setDecks(deckList);
-          setOwnCounts(
-            new Map(
-              countList.map((row) => [
-                row.deck_id,
-                {
-                  new: row.new,
-                  learn: row.learn,
-                  due: row.due,
-                  total: row.total,
-                  mature: row.mature,
-                  young: row.young,
-                },
-              ]),
-            ),
-          );
+          applyCounts(countList);
           setStatus("ready");
           setError(null);
         })
-        .catch((caught: unknown) => {
+        .catch(fail);
+    };
+    // A review or a card edit cannot change the deck list, only its counts.
+    const loadCounts = () => {
+      client
+        .getDeckCounts()
+        .then((countList) => {
           if (!active) {
             return;
           }
-          setStatus("error");
-          setError(
-            caught instanceof Error ? caught.message : "Could not load decks.",
-          );
-        });
+          applyCounts(countList);
+          setError(null);
+        })
+        .catch(fail);
     };
     load();
     const offs = [
       events.on("decks.changed", load),
       events.on("library.changed", load),
-      events.on("cards.changed", load),
-      events.on("review.submitted", load),
+      events.on("cards.changed", loadCounts),
+      events.on("review.submitted", loadCounts),
     ];
     return () => {
       active = false;

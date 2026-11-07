@@ -32,7 +32,7 @@ export type RowMenuActionId =
   | "bury"
   | "unbury"
   | "reset"
-  | "due"
+  | "reschedule"
   | "flags"
   | "info"
   | "mark"
@@ -159,7 +159,7 @@ export function buildRowMenuItems(
     }),
     item("unbury", "Unbury", { disabled: busy || !context.anyBuried }),
     item("reset", "Reset cards…", { disabled: busy || cards === 0 }),
-    item("due", "Set due date…", {
+    item("reschedule", "Reschedule…", {
       disabled: busy || cards === 0 || !context.anyNonNew,
       hint: context.anyNonNew ? undefined : "new cards",
     }),

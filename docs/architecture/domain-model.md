@@ -161,9 +161,13 @@ A buried card is excluded from normal, weighted, and ahead queues while the user
 study day is earlier than `until_day`; the row expires by comparison and needs no sweep.
 Burying a note buries every active card of that note.
 
-**Card reset / set due date** — these write the FSRS card (NEW state or a new `due`) through
+**Card reset / reschedule** — these write the FSRS card (NEW state or a new `due`) through
 the card repository with its version as a compare-and-set guard. Review logs are never
-rewritten. Set due date applies only to cards that have entered learning.
+rewritten. Reschedule applies only to cards that have entered learning and sets an absolute
+study day from today; it classifies each card against its own due day as postponed (later),
+advanced (earlier), or unchanged. Postponed and advanced moves append a
+`card_schedule_changes` row; only postponed increments the Browser's Pos counter. The FSRS
+memory state is never touched. The per-card relative delay ("mercy") is deferred.
 
 **Note suspension / mark** — note suspension applies `card_suspensions` to every active card
 of the note; marking toggles the reserved `marked` tag.

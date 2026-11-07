@@ -1,4 +1,10 @@
-import { DEFAULT_VISIBLE_COLUMNS, type BrowseColumnId } from "./browseUtils";
+import {
+  BROWSE_COLUMNS,
+  DEFAULT_VISIBLE_COLUMNS,
+  isFieldColumnId,
+  type BrowseColumnId,
+  type BrowseColumnKey,
+} from "./browseUtils";
 
 // Saved searches moved to the shell so the Transfer panel can offer them as
 // export scopes without importing another panel. Re-exported here to keep the
@@ -14,6 +20,21 @@ export {
 
 const COLUMNS_KEY = "fsrs-cards.browse.columns";
 
+const LEGACY_DEFAULT_COLUMNS: BrowseColumnId[] = [
+  "sort_field",
+  "answer",
+  "card",
+  "deck",
+  "due",
+];
+
+function isLegacyDefault(columns: BrowseColumnKey[]): boolean {
+  return (
+    columns.length === LEGACY_DEFAULT_COLUMNS.length &&
+    LEGACY_DEFAULT_COLUMNS.every((id, index) => columns[index] === id)
+  );
+}
+
 function storageOrNull(): Storage | null {
   try {
     return globalThis.localStorage ?? null;
@@ -22,26 +43,30 @@ function storageOrNull(): Storage | null {
   }
 }
 
-function isColumnId(value: unknown): value is BrowseColumnId {
-  return typeof value === "string" && value !== "";
+function isColumnId(value: unknown): value is BrowseColumnKey {
+  return (
+    typeof value === "string" &&
+    (BROWSE_COLUMNS.some((column) => column.id === value) ||
+      isFieldColumnId(value))
+  );
 }
 
-export function normalizeColumns(value: unknown): BrowseColumnId[] {
+export function normalizeColumns(value: unknown): BrowseColumnKey[] {
   if (!Array.isArray(value)) {
     return [...DEFAULT_VISIBLE_COLUMNS];
   }
-  const ids: BrowseColumnId[] = [];
+  const ids: BrowseColumnKey[] = [];
   for (const candidate of value) {
     if (isColumnId(candidate) && !ids.includes(candidate)) {
       ids.push(candidate);
     }
   }
-  return ids.length === 0 ? [...DEFAULT_VISIBLE_COLUMNS] : ids;
+  return isLegacyDefault(ids) ? [...DEFAULT_VISIBLE_COLUMNS] : ids;
 }
 
 export function loadVisibleColumns(
   storage = storageOrNull(),
-): BrowseColumnId[] {
+): BrowseColumnKey[] {
   if (!storage) {
     return [...DEFAULT_VISIBLE_COLUMNS];
   }
@@ -56,7 +81,7 @@ export function loadVisibleColumns(
 }
 
 export function saveVisibleColumns(
-  columns: BrowseColumnId[],
+  columns: BrowseColumnKey[],
   storage = storageOrNull(),
 ): void {
   if (!storage) {

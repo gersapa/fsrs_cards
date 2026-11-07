@@ -8,13 +8,29 @@ table instead of joining cards, definitions, notes, and templates per request.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any
+from datetime import datetime
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, insert, select
+from sqlalchemy import (
+    CursorResult,
+    and_,
+    case,
+    delete,
+    func,
+    insert,
+    inspect,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session
 
-from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
+    cards,
+    presets,
+    review_logs,
+)
+from fsrs_cards_api.modules.content.models import BrowserPriority
 from fsrs_cards_api.modules.content.search_projection import (
     FieldSpec,
     project_tags,
@@ -27,8 +43,10 @@ from .models import (
     card_definitions,
     card_flags,
     card_priorities,
+    card_schedule_changes,
     card_suspensions,
     card_templates,
+    decks,
     note_tags,
     note_type_fields,
     note_types,
@@ -44,6 +62,8 @@ class SqlBrowserIndexRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._specs: dict[UUID, tuple[tuple[FieldSpec, ...], int]] = {}
+        self._columns: set[str] | None = None
+        self._has_schedule_changes: bool | None = None
 
     # -- derivation -------------------------------------------------------
 
@@ -122,7 +142,22 @@ class SqlBrowserIndexRepository:
                 notes.c.sort_text,
                 notes.c.answer_text,
                 notes.c.tags_text,
-            ).where(
+                note_types.c.name.label("note_type_name"),
+                decks.c.retention_override.label("deck_retention_override"),
+            )
+            .select_from(
+                notes.outerjoin(
+                    note_types,
+                    note_types.c.note_type_id == notes.c.note_type_id,
+                ).outerjoin(
+                    decks,
+                    and_(
+                        decks.c.user_id == notes.c.user_id,
+                        decks.c.deck_id == notes.c.deck_id,
+                    ),
+                )
+            )
+            .where(
                 notes.c.user_id == user_id,
                 notes.c.note_id.in_(list(note_ids)),
                 notes.c.deleted_at.is_(None),
@@ -147,6 +182,9 @@ class SqlBrowserIndexRepository:
                 cards.c.stability,
                 cards.c.difficulty,
                 cards.c.last_review,
+                cards.c.preset_id,
+                cards.c.retention_override,
+                presets.c.desired_retention,
                 card_definitions.c.card_definition_id,
                 card_definitions.c.note_id,
                 card_definitions.c.ordinal.label("definition_ordinal"),
@@ -171,6 +209,13 @@ class SqlBrowserIndexRepository:
                     card_templates,
                     card_templates.c.template_id
                     == card_definitions.c.template_id,
+                )
+                .join(
+                    presets,
+                    and_(
+                        presets.c.user_id == cards.c.user_id,
+                        presets.c.preset_id == cards.c.preset_id,
+                    ),
                 )
                 .outerjoin(
                     card_priorities,
@@ -209,6 +254,62 @@ class SqlBrowserIndexRepository:
             )
         ).all()
 
+    def _review_stats(
+        self,
+        user_id: UUID,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, Any]:
+        if not card_ids:
+            return {}
+        rows = self._session.execute(
+            select(
+                review_logs.c.card_id,
+                func.min(review_logs.c.review_time).label("first_review"),
+                func.min(review_logs.c.study_day).label("first_review_day"),
+                func.max(review_logs.c.study_day).label("last_review_day"),
+                func.count(
+                    case((review_logs.c.state_before.in_((2, 3)), 1))
+                ).label("review_count"),
+                func.coalesce(
+                    func.sum(review_logs.c.duration_ms),
+                    0,
+                ).label("duration_total_ms"),
+                func.count(review_logs.c.duration_ms).label("duration_count"),
+            )
+            .where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.card_id.in_(list(card_ids)),
+            )
+            .group_by(review_logs.c.card_id)
+        ).all()
+        return {row.card_id: row for row in rows}
+
+    def _postponed_counts(
+        self,
+        user_id: UUID,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, int]:
+        if not card_ids:
+            return {}
+        # Historical migrations rebuild the index before this table exists.
+        if not self._has_table("card_schedule_changes"):
+            return {}
+        rows = self._session.execute(
+            select(
+                card_schedule_changes.c.card_id,
+                func.count().label("postponed_count"),
+            )
+            .where(
+                card_schedule_changes.c.user_id == user_id,
+                card_schedule_changes.c.card_id.in_(list(card_ids)),
+                card_schedule_changes.c.kind == "postponed",
+            )
+            .group_by(card_schedule_changes.c.card_id)
+        ).all()
+        return {
+            row.card_id: int(row.postponed_count) for row in rows
+        }
+
     def _rows(
         self,
         user_id: UUID,
@@ -218,12 +319,59 @@ class SqlBrowserIndexRepository:
         if not note_rows:
             return []
         tag_map = self._tags(user_id, list(note_rows))
+        card_rows = self._card_rows(user_id, list(note_rows))
+        priorities: dict[UUID, list[BrowserPriority]] = {}
+        for card in card_rows:
+            priorities.setdefault(card.note_id, []).append(
+                BrowserPriority(
+                    template_name=str(card.template_name),
+                    ordinal=int(card.definition_ordinal),
+                    priority=int(card.priority),
+                )
+            )
+        priority_summary: dict[
+            UUID, tuple[float, tuple[BrowserPriority, ...]]
+        ] = {}
+        for note_id, items in priorities.items():
+            items.sort(key=lambda item: (item.ordinal, item.template_name))
+            priority_summary[note_id] = (
+                sum(item.priority for item in items) / len(items),
+                tuple(items),
+            )
+        review_stats = self._review_stats(
+            user_id,
+            [card.card_id for card in card_rows],
+        )
+        postponed_counts = self._postponed_counts(
+            user_id,
+            [card.card_id for card in card_rows],
+        )
         rows: list[dict[str, Any]] = []
-        for card in self._card_rows(user_id, list(note_rows)):
+        for card in card_rows:
             note = note_rows.get(card.note_id)
             if note is None:
                 continue
             tag_names = tag_map.get(card.note_id, [])
+            stats = review_stats.get(card.card_id)
+            priority_avg, priority_items = priority_summary.get(
+                card.note_id,
+                (float(card.priority), ()),
+            )
+            retention = (
+                card.retention_override
+                if card.retention_override is not None
+                else note.deck_retention_override
+                if note.deck_retention_override is not None
+                else float(card.desired_retention)
+            )
+            interval_days = (
+                None
+                if card.last_review is None
+                else max(
+                    0.0,
+                    (card.due - card.last_review).total_seconds() / 86400.0,
+                )
+            )
             rows.append(
                 {
                     "user_id": user_id,
@@ -254,6 +402,44 @@ class SqlBrowserIndexRepository:
                     "stability": card.stability,
                     "difficulty": card.difficulty,
                     "last_review": card.last_review,
+                    "note_type_name": str(note.note_type_name or ""),
+                    "note_type_name_fold": str(
+                        note.note_type_name or ""
+                    ).casefold(),
+                    "retention": retention,
+                    "interval_days": interval_days,
+                    "first_review": (
+                        None if stats is None else stats.first_review
+                    ),
+                    "first_review_day": (
+                        None if stats is None else stats.first_review_day
+                    ),
+                    "last_review_day": (
+                        (
+                            None
+                            if card.last_review is None
+                            else card.last_review.date()
+                        )
+                        if stats is None
+                        else stats.last_review_day
+                    ),
+                    "review_count": 0 if stats is None else int(stats.review_count),
+                    "duration_total_ms": (
+                        0 if stats is None else int(stats.duration_total_ms)
+                    ),
+                    "duration_count": (
+                        0 if stats is None else int(stats.duration_count)
+                    ),
+                    "priority_avg": float(priority_avg),
+                    "priority_breakdown": [
+                        {
+                            "template_name": item.template_name,
+                            "ordinal": item.ordinal,
+                            "priority": item.priority,
+                        }
+                        for item in priority_items
+                    ],
+                    "postponed_count": postponed_counts.get(card.card_id, 0),
                     "priority": int(card.priority),
                     "flag": int(card.flag),
                     "suspended": card.suspended_card_id is not None,
@@ -270,6 +456,31 @@ class SqlBrowserIndexRepository:
 
     # -- maintenance ------------------------------------------------------
 
+    def _inspector(self) -> Any:
+        # Use the Session's live connection so SQLite does not open a second
+        # connection and block on its own write transaction.
+        connection = getattr(self._session, "connection", None)
+        if callable(connection):
+            return inspect(connection())
+        return inspect(self._session)
+
+    def _has_table(self, name: str) -> bool:
+        if name == "card_schedule_changes":
+            if self._has_schedule_changes is None:
+                self._has_schedule_changes = bool(
+                    self._inspector().has_table(name)
+                )
+            return self._has_schedule_changes
+        return bool(self._inspector().has_table(name))
+
+    def _browser_columns(self) -> set[str]:
+        if self._columns is None:
+            self._columns = {
+                column["name"]
+                for column in self._inspector().get_columns("browser_cards")
+            }
+        return self._columns
+
     def _replace(
         self,
         user_id: UUID,
@@ -284,7 +495,18 @@ class SqlBrowserIndexRepository:
                 )
             )
         if rows:
-            self._session.execute(insert(browser_cards), list(rows))
+            # Migrations rebuild the index against older schema revisions;
+            # only write columns that exist in that revision.
+            columns = self._browser_columns()
+            filtered = [
+                {
+                    key: value
+                    for key, value in row.items()
+                    if key in columns
+                }
+                for row in rows
+            ]
+            self._session.execute(insert(browser_cards), filtered)
 
     def sync_note(self, user_id: UUID, note_id: UUID) -> None:
         self._replace(user_id, (note_id,), self._rows(user_id, (note_id,)))
@@ -306,6 +528,80 @@ class SqlBrowserIndexRepository:
             )
             return
         self.sync_note(user_id, note_id)
+
+    def sync_card_scheduling(
+        self,
+        user_id: UUID,
+        card_id: UUID,
+        *,
+        state: int,
+        due: datetime,
+        reps: int,
+        lapses: int,
+        stability: float | None,
+        difficulty: float | None,
+        last_review: datetime | None,
+    ) -> None:
+        """Update only the scheduling columns a review can change.
+
+        Reviews are the hottest write path, and a full note rebuild rewrites
+        every row of the note for a change that only touches this card's
+        FSRS state. Retention, priority, tags, and note text cannot change
+        here, so those columns are left untouched.
+
+        Falls back to a full sync when the projection row is missing (legacy
+        libraries), keeping the invariant that a saved card is always indexed.
+        """
+        interval_days = (
+            None
+            if last_review is None
+            else max(0.0, (due - last_review).total_seconds() / 86400.0)
+        )
+        result = self._session.execute(
+            update(browser_cards)
+            .where(
+                browser_cards.c.user_id == user_id,
+                browser_cards.c.card_id == card_id,
+            )
+            .values(
+                state=int(state),
+                due=due,
+                reps=int(reps),
+                lapses=int(lapses),
+                stability=stability,
+                difficulty=difficulty,
+                last_review=last_review,
+                interval_days=interval_days,
+            )
+        )
+        if cast("CursorResult[Any]", result).rowcount == 0:
+            self.sync_card(user_id, card_id)
+
+    def sync_review_stats(self, user_id: UUID, card_id: UUID) -> None:
+        """Refresh only the review-derived columns after a log is appended.
+
+        The review service saves the card first (a full note rebuild) and then
+        appends the log. This targeted update avoids a second note rebuild while
+        making first/last repetition and the review/duration aggregates current.
+        """
+        stats = self._review_stats(user_id, (card_id,)).get(card_id)
+        if stats is None:
+            return
+        self._session.execute(
+            update(browser_cards)
+            .where(
+                browser_cards.c.user_id == user_id,
+                browser_cards.c.card_id == card_id,
+            )
+            .values(
+                first_review=stats.first_review,
+                first_review_day=stats.first_review_day,
+                last_review_day=stats.last_review_day,
+                review_count=int(stats.review_count),
+                duration_total_ms=int(stats.duration_total_ms),
+                duration_count=int(stats.duration_count),
+            )
+        )
 
     def sync_tags(self, user_id: UUID, note_id: UUID) -> None:
         names = self._tags(user_id, (note_id,)).get(note_id, [])

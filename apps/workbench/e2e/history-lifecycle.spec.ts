@@ -90,6 +90,45 @@ test("session history selects rows and enables only the applicable actions", asy
   );
 });
 
+test("ctrl+A selects every session from the panel chrome", async ({ page }) => {
+  await openHistory(page);
+
+  const rows = page.locator("tr[data-session-id]");
+  await expect(rows.first()).toBeVisible();
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(0);
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    "No sessions selected",
+  );
+
+  // The bug case: focus is not inside the table at all.
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("Control+A");
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    `${total} selected`,
+  );
+  await expect(
+    page.locator('tr[data-session-id][aria-selected="true"]'),
+  ).toHaveCount(total);
+
+  // A focused header/toolbar button still selects, and keeps focus.
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  await refresh.focus();
+  await page.keyboard.press("Control+A");
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    `${total} selected`,
+  );
+  await expect(refresh).toBeFocused();
+
+  await rows.first().focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("history-selection-count")).toHaveText(
+    "No sessions selected",
+  );
+});
+
 test("session history navigates and extends the selection with the keyboard", async ({
   page,
 }) => {

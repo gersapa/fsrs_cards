@@ -17,6 +17,7 @@ authority.
 | Changing product behavior | [Product brief](product/PROJECT_BRIEF.md), the owning architecture document, and the ADRs |
 | Planning or closing a slice | [Slice roadmap](tasks/slice-roadmap.md), [SDLC governance](SDLC-GOVERNANCE.md) |
 | Changing an API, schema, or invariant | [Database](architecture/database.md), [Synchronization](architecture/synchronization.md), [Scheduling](architecture/scheduling.md), ADRs |
+| Integrating or changing exam planning | [exam_revision integration](architecture/exam-revision-integration.md), [Scheduling](architecture/scheduling.md), ADRs 0006, 0019, 0020, 0056 |
 | Working on the frontend | [Frontend workbench](architecture/workbench.md), [Help topics](help/) |
 | Verifying work | [Testing](testing.md), [Slice roadmap §How to resume](tasks/slice-roadmap.md#how-to-resume-in-a-new-session) |
 | Hosting or deploying | [`deploy/README.md`](../deploy/README.md) |
@@ -38,6 +39,10 @@ authority.
 - [Domain model](architecture/domain-model.md) — vocabulary, entities, invariants.
 - [Scheduling and planning](architecture/scheduling.md) — FSRS and `exam_revision`
   boundaries, queues, sessions, review stream, daily accounting.
+- [exam_revision integration](architecture/exam-revision-integration.md) — the
+  app-owned integration contract: data mapping, request construction, capacity
+  precedence, persistence, plan-aware queue, workbench defaults, verification,
+  and the current gaps.
 - [Database and persistence](architecture/database.md) — library file, schema, migrations,
   backups, import/export storage, PostgreSQL portability.
 - [Frontend workbench](architecture/workbench.md) — shell, panels, layout, events,
@@ -49,7 +54,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0089 and 0097.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0097.
 
 ## Online help
 

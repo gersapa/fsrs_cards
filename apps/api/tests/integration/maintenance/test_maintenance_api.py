@@ -26,7 +26,7 @@ def test_backup_api_round_trip(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     entry = created.json()
     assert entry["reason"] == "manual"
-    assert entry["schema_version"] == 30
+    assert entry["schema_version"] == 35
     assert entry["size_bytes"] > 0
     assert entry["name"].endswith(".sqlite")
 

@@ -176,8 +176,24 @@
 }
 
 .deckHint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.deckOptions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.deckOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .deckHint strong {

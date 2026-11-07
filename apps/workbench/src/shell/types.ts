@@ -143,6 +143,8 @@ export interface PanelServices {
 
 export interface PanelProps {
   instance: PanelInstance;
+  /** True while this panel is Dockview's active pane; window shortcuts may act. */
+  active?: boolean;
 }
 
 export interface PanelDefinition {

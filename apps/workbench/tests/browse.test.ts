@@ -9,17 +9,30 @@ import {
   cellText,
   combineFilters,
   deckSearch,
-  dueLabel,
-  filterModeFor,
   flagColor,
-  mergeFilter,
+  formatDueCell,
+  formatDueFact,
+  formatRelativeDays,
+  formatShortDay,
+  formatStability,
   noteTypeSearch,
   quoteValue,
+  priorityTitle,
   rowAccent,
   stateLabel,
   tagSearch,
   visibleColumns,
 } from "../src/panels/browse/browseUtils";
+import {
+  DEFAULT_COLUMN_WIDTHS,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  clampColumnWidth,
+  fillSortFieldWidth,
+  loadColumnWidths,
+  normalizeColumnWidths,
+  saveColumnWidths,
+} from "../src/panels/browse/columnWidths";
 import {
   BROWSE_CARD_DRAG_TYPE,
   dragPayloadForRow,
@@ -125,6 +138,21 @@ function row(overrides: Partial<BrowserRowOut> = {}): BrowserRowOut {
     created_at: "2026-10-01T09:00:00Z",
     updated_at: "2026-10-02T09:00:00Z",
     last_review: "2026-10-20T09:00:00Z",
+    retention: 0.9,
+    interval_days: 12.5,
+    first_review: "2026-10-20T09:00:00Z",
+    first_review_day: "2026-10-20",
+    last_review_day: "2026-10-20",
+    review_count: 2,
+    postponed_count: 0,
+    priority_average: 3,
+    priority_breakdown: [
+      { template_name: "Forward", ordinal: 0, priority: 3 },
+    ],
+    time_average_seconds: 4.2,
+    retrievability: 0.87,
+    due_day: "2026-11-05",
+    days_until_due: 0,
     ...overrides,
   };
 }
@@ -248,21 +276,63 @@ describe("browse search helpers", () => {
     ]);
   });
 
-  it("renders Anki-style due values", () => {
-    const now = new Date("2026-11-01T12:00:00Z");
-    expect(dueLabel(row({ state: 0 }), now)).toBe("New");
-    expect(dueLabel(row({ state: 2, due: "2026-11-05T00:00:00Z" }), now)).toBe(
-      "4d",
+  it("shows New for unstudied cards and study-day due values", () => {
+    const newCard = row({
+      state: 0,
+      due: "2026-11-01T09:00:00Z",
+      due_day: "2026-11-01",
+      days_until_due: -5,
+    });
+    expect(cellText(newCard, "due")).toBe("New");
+    expect(formatDueCell(newCard)).toBe("New");
+    expect(formatDueFact(newCard)).toBe("New");
+    expect(formatDueCell(newCard)).not.toContain("-5");
+    expect(formatDueCell(newCard)).not.toContain(
+      formatShortDay("2026-11-01"),
     );
-    expect(dueLabel(row({ state: 2, due: "2026-10-30T00:00:00Z" }), now)).toBe(
-      "Today",
+
+    const learningToday = row({
+      state: 1,
+      due: "2026-11-06T14:30:00Z",
+      due_day: "2026-11-06",
+      days_until_due: 0,
+    });
+    expect(formatDueCell(learningToday)).toContain("(0 d)");
+    expect(formatDueCell(learningToday)).toMatch(/\d{1,2}:\d{2}/);
+
+    const learningTomorrow = row({
+      state: 1,
+      due: "2026-11-07T09:30:00Z",
+      due_day: "2026-11-07",
+      days_until_due: 1,
+    });
+    expect(formatDueCell(learningTomorrow)).toContain(
+      formatShortDay("2026-11-07"),
     );
-    expect(dueLabel(row({ state: 2, due: "2026-12-20T00:00:00Z" }), now)).toBe(
-      "2mo",
+    expect(formatDueCell(learningTomorrow)).toContain("(1 d)");
+    expect(formatDueCell(learningTomorrow)).not.toContain("(0 d)");
+
+    const relearningTomorrow = row({
+      state: 3,
+      due: "2026-11-07T09:30:00Z",
+      due_day: "2026-11-07",
+      days_until_due: 1,
+    });
+    expect(formatDueCell(relearningTomorrow)).toContain("(1 d)");
+
+    const overdueReview = row({
+      state: 2,
+      due: "2026-10-30T09:00:00Z",
+      due_day: "2026-10-30",
+      days_until_due: -5,
+    });
+    expect(formatDueCell(overdueReview)).toBe(
+      `${formatShortDay("2026-10-30")} (-5 d)`,
     );
-    expect(
-      dueLabel(row({ state: 2, due: "2028-11-01T00:00:00Z" }), now),
-    ).toBe("2.0y");
+    expect(formatDueFact(overdueReview)).toContain(
+      formatDueCell(overdueReview),
+    );
+    expect(formatDueFact(overdueReview)).toContain("·");
   });
 
   it("formats every configurable cell", () => {
@@ -279,43 +349,100 @@ describe("browse search helpers", () => {
     expect(cellText(card, "tags")).toBe("greeting");
     expect(cellText(card, "reps")).toBe("3");
     expect(cellText(card, "lapses")).toBe("1");
-    expect(cellText(card, "difficulty")).toBe("5.25");
-    expect(cellText(card, "stability")).toBe("12.5d");
+    expect(cellText(card, "difficulty")).toBe("5.3");
+    expect(cellText(card, "stability")).toBe("12.5 d");
     expect(cellText(card, "priority")).toBe("3");
+    expect(cellText(card, "retention")).toBe("90%");
+    expect(cellText(card, "interval")).toBe("13 d");
+    expect(cellText(card, "reviews")).toBe("2");
+    expect(cellText(card, "postponed")).toBe("0");
+    expect(cellText(card, "retrievability")).toBe("87%");
+    expect(cellText(card, "easyness")).toBe("10");
+    expect(cellText(row({ interval_days: 3.5, stability: 1 }), "easyness")).toBe(
+      "35",
+    );
+    expect(cellText(row({ interval_days: 1.5, stability: 1 }), "easyness")).toBe(
+      "15",
+    );
+    expect(
+      cellText(row({ interval_days: 0.15, stability: 1 }), "easyness"),
+    ).toBe("1.5");
+    expect(cellText(row({ interval_days: null }), "easyness")).toBe("—");
+    expect(cellText(row({ stability: 0 }), "easyness")).toBe("—");
+    expect(cellText(card, "time_average")).toBe("4.2 s");
+    expect(cellText(card, "card_type")).toBe("Forward");
+    expect(cellText(card, "note_type")).toBe("Basic");
+    expect(
+      cellText(
+        row({
+          priority_average: 3.5,
+          priority_breakdown: [
+            { template_name: "Forward", ordinal: 0, priority: 3 },
+            { template_name: "Reverse", ordinal: 1, priority: 4 },
+          ],
+        }),
+        "priority",
+      ),
+    ).toBe("3.5");
+    expect(
+      priorityTitle(
+        row({
+          priority_average: 3.5,
+          priority_breakdown: [
+            { template_name: "Forward", ordinal: 0, priority: 3 },
+            { template_name: "Reverse", ordinal: 1, priority: 4 },
+          ],
+        }),
+      ),
+    ).toContain("Reverse 2: 4");
     expect(cellText(card, "flag")).toBe("—");
     expect(cellText(row({ flag: 2 }), "flag")).toBe("Orange");
     expect(cellText(row({ difficulty: null }), "difficulty")).toBe("—");
   });
 
-  it("merges sidebar clicks the way Anki does", () => {
-    const modifiers = {
-      ctrlKey: false,
-      metaKey: false,
-      shiftKey: false,
-      altKey: false,
-    };
-    expect(filterModeFor(modifiers)).toBe("replace");
-    expect(filterModeFor({ ...modifiers, ctrlKey: true })).toBe("and");
-    expect(filterModeFor({ ...modifiers, metaKey: true })).toBe("and");
-    expect(filterModeFor({ ...modifiers, shiftKey: true })).toBe("or");
-    expect(filterModeFor({ ...modifiers, altKey: true })).toBe("not");
+  it("formats relative due and stability units", () => {
+    expect(formatRelativeDays(0)).toBe("0 d");
+    expect(formatRelativeDays(12)).toBe("12 d");
+    expect(formatRelativeDays(45)).toBe("1.5 mo");
+    expect(formatRelativeDays(400)).toBe("1.1 y");
+    expect(formatRelativeDays(-3)).toBe("-3 d");
+    expect(formatStability(12.5)).toBe("12.5 d");
+    expect(formatStability(45)).toBe("1.5 mo");
+    expect(formatStability(400)).toBe("1.1 y");
+  });
 
-    expect(mergeFilter("", "is:new", "replace")).toBe("is:new");
-    expect(mergeFilter("", "is:new", "not")).toBe("-is:new");
-    expect(mergeFilter("deck:Default", "is:new", "and")).toBe(
-      "deck:Default is:new",
-    );
-    expect(mergeFilter("deck:Default", "is:new", "or")).toBe(
-      "(deck:Default or is:new)",
-    );
-    expect(mergeFilter("deck:Default", "is:new", "not")).toBe(
-      "deck:Default -is:new",
-    );
-    const bucket = "prop:due<=0 -is:new -is:suspended -is:buried";
-    expect(mergeFilter("", bucket, "not")).toBe(`-(${bucket})`);
-    expect(mergeFilter("deck:Default", bucket, "not")).toBe(
-      `deck:Default -(${bucket})`,
-    );
+  it("normalizes and persists column widths", () => {
+    expect(DEFAULT_COLUMN_WIDTHS.sort_field).toBe(100);
+    expect(DEFAULT_COLUMN_WIDTHS.retention).toBe(37);
+    expect(DEFAULT_COLUMN_WIDTHS.easyness).toBe(44);
+    expect(clampColumnWidth(10, 100)).toBe(MIN_COLUMN_WIDTH);
+    expect(clampColumnWidth(10, 100, "retention")).toBe(37);
+    expect(clampColumnWidth(10, 100, "easyness")).toBe(44);
+    expect(clampColumnWidth(10, 100, "deck")).toBe(58);
+    expect(clampColumnWidth(10, 100, "tags")).toBe(156);
+    expect(clampColumnWidth(10, 100, "field:front")).toBe(156);
+    expect(clampColumnWidth(2000, 100)).toBe(MAX_COLUMN_WIDTH);
+    expect(clampColumnWidth("wide", 100)).toBe(100);
+    expect(normalizeColumnWidths({ due: 140, mystery: 300 })).toEqual({
+      due: 140,
+    });
+    expect(normalizeColumnWidths({ "field:front": 90 })).toEqual({
+      "field:front": 156,
+    });
+    // The old numeric defaults migrate; custom widths stay.
+    expect(
+      normalizeColumnWidths({ retention: 56, difficulty: 60 }),
+    ).toEqual({ retention: 37, difficulty: 60 });
+    expect(fillSortFieldWidth(1200, 600, 100)).toBe(600);
+    expect(fillSortFieldWidth(500, 600, 100)).toBe(100);
+    expect(fillSortFieldWidth(0, 600, 100)).toBe(100);
+    const storage = memoryStorage();
+    saveColumnWidths({ deck: 220, match: 120, "field:front": 90 }, storage);
+    expect(loadColumnWidths(storage)).toEqual({
+      deck: 220,
+      match: 120,
+      "field:front": 156,
+    });
   });
 
   it("combines a pinned scope with the typed text", () => {
@@ -341,22 +468,35 @@ describe("browse search helpers", () => {
     expect(rowAccent(row())).toBeUndefined();
   });
 
-  it("keeps the sort field visible and preserves column order", () => {
+  it("preserves column order and allows every column to be removed", () => {
     const columns = visibleColumns(["due", "deck"]);
+    expect(columns.map((column) => column.id)).toEqual(["deck", "due"]);
+    expect(BROWSE_COLUMNS.some((column) => column.id === "state")).toBe(true);
+    expect(visibleColumns(DEFAULT_VISIBLE_COLUMNS)).toHaveLength(15);
+    expect(visibleColumns([])).toEqual([]);
+  });
+
+  it("inserts field columns after the sort field in field order", () => {
+    const columns = visibleColumns(
+      ["due", "sort_field", "deck", "field:pronunciation", "field:front"],
+      ["front", "back", "pronunciation"],
+    );
     expect(columns.map((column) => column.id)).toEqual([
       "sort_field",
+      "field:front",
+      "field:pronunciation",
       "deck",
       "due",
     ]);
-    expect(BROWSE_COLUMNS.some((column) => column.id === "state")).toBe(true);
-    expect(visibleColumns(DEFAULT_VISIBLE_COLUMNS)).toHaveLength(5);
+    expect(cellText(row(), "field:front")).toBe("Hola");
+    expect(cellText(row(), "field:missing")).toBe("—");
   });
 });
 
 describe("browse editor pane geometry", () => {
-  it("starts at 60% of the workspace, docked at the bottom", () => {
+  it("starts closed at 60% of the workspace, docked at the bottom", () => {
     expect(DEFAULT_EDITOR_PANE).toEqual({
-      open: true,
+      open: false,
       dock: "bottom",
       size: 60,
     });
@@ -371,27 +511,38 @@ describe("browse editor pane geometry", () => {
 
   it("normalizes partial and invalid geometry", () => {
     expect(normalizeEditorPane({ dock: "right", size: 72 })).toEqual({
-      open: true,
+      open: false,
       dock: "right",
       size: 72,
     });
     // The old left dock is not offered any more; unknown values fall back.
     expect(normalizeEditorPane({ dock: "left" }).dock).toBe("bottom");
-    expect(normalizeEditorPane({ open: false, dock: "top", size: "big" })).toEqual({
-      open: false,
+    expect(normalizeEditorPane({ open: true, dock: "top", size: "big" })).toEqual({
+      open: true,
       dock: "bottom",
       size: 60,
     });
     expect(normalizeEditorPane(null)).toEqual(DEFAULT_EDITOR_PANE);
   });
 
-  it("round-trips through storage and survives invalid data", () => {
+  it("round-trips geometry through storage and leaves open out", () => {
     const storage = memoryStorage();
-    saveEditorPane({ open: false, dock: "right", size: 44 }, storage);
+    saveEditorPane({ open: true, dock: "right", size: 44 }, storage);
     expect(loadEditorPane(storage)).toEqual({
       open: false,
       dock: "right",
       size: 44,
+    });
+
+    // Older profiles stored the open flag; the account setting owns it now.
+    storage.setItem(
+      "fsrs-cards.browse.editor-pane.v1",
+      JSON.stringify({ open: true, dock: "bottom", size: 50 }),
+    );
+    expect(loadEditorPane(storage)).toEqual({
+      open: false,
+      dock: "bottom",
+      size: 50,
     });
 
     storage.setItem("fsrs-cards.browse.editor-pane.v1", "{not json");
@@ -502,7 +653,11 @@ describe("browse saved searches and columns", () => {
     expect(loadVisibleColumns(storage)).toEqual(DEFAULT_VISIBLE_COLUMNS);
     storage.setItem("fsrs-cards.browse.saved-searches", "{not json");
     expect(loadSavedSearches(storage)).toEqual([]);
-    expect(normalizeColumns([])).toEqual(DEFAULT_VISIBLE_COLUMNS);
+    expect(normalizeColumns([])).toEqual([]);
+    expect(normalizeColumns(["field:front", "sort_field"])).toEqual([
+      "field:front",
+      "sort_field",
+    ]);
   });
 });
 

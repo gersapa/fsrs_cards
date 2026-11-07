@@ -10,8 +10,19 @@ export type BrowserSort =
   | "sort_field"
   | "answer"
   | "card"
+  | "card_type"
+  | "note_type"
   | "deck"
   | "due"
+  | "retention"
+  | "interval"
+  | "first_review"
+  | "last_review"
+  | "reviews"
+  | "postponed"
+  | "easyness"
+  | "time_average"
+  | "none"
   | "state"
   | "reps"
   | "lapses"
@@ -22,7 +33,8 @@ export type BrowserSort =
   | "added"
   | "edited"
   | "tags"
-  | "relevance";
+  | "relevance"
+  | `field:${string}`;
 export type CreateProposalBatch = Schemas["CreateProposalBatchSchema"];
 export type ProposalBatchOut = Schemas["ProposalBatchOut"];
 export type ProposalItemOut = Schemas["ProposalItemOut"];
@@ -53,7 +65,9 @@ export type CardOut = Schemas["CardOut"];
 export type CardBulkFlagOut = Schemas["CardBulkFlagOut"];
 export type CardBulkUpdateOut = Schemas["CardBulkUpdateOut"];
 export type CardBurialOut = Schemas["CardBurialOut"];
-export type CardDueDate = Schemas["CardDueDateSchema"];
+export type CardReschedule = Schemas["CardRescheduleSchema"];
+export type CardRescheduleOut = Schemas["CardRescheduleOut"];
+export type CardRescheduleContextOut = Schemas["CardRescheduleContextOut"];
 export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
 export type CardFlagOut = Schemas["CardFlagOut"];
 export type CardFlagRestore = Schemas["CardFlagRestoreSchema"];
@@ -305,7 +319,8 @@ export interface FsrsCardsClient {
   buryCard(cardId: string): Promise<void>;
   unburyCard(cardId: string): Promise<void>;
   resetCard(cardId: string): Promise<void>;
-  setCardDueDate(cardId: string, body: CardDueDate): Promise<void>;
+  rescheduleCard(cardId: string, body: CardReschedule): Promise<CardRescheduleOut>;
+  getCardRescheduleContext(cardId: string): Promise<CardRescheduleContextOut>;
 
   listTags(): Promise<TagOut[]>;
 
@@ -466,24 +481,50 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     ? { Authorization: `Bearer ${options.authToken}` }
     : {};
 
+  // Several panels and sidebar sections load the same references on the same
+  // event (decks, tags, counts). Sharing an identical in-flight GET keeps the
+  // responses and errors identical while issuing one request instead of N.
+  const inflight = new Map<string, Promise<unknown>>();
+
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetchImpl(`${baseUrl}${path}`, {
-      ...init,
-      headers: {
-        Accept: "application/json",
-        ...authorization,
-        ...(init?.headers ?? {}),
-      },
-    });
-    if (!response.ok) {
-      const error = await errorFrom(response);
-      notifyUnauthorized(response, error);
-      throw error;
+    const method = init?.method ?? "GET";
+    const dedupe =
+      method === "GET" && init?.signal === undefined && init?.body === undefined;
+    const key = dedupe
+      ? `${path}|${JSON.stringify(init?.headers ?? null)}`
+      : "";
+    if (dedupe) {
+      const existing = inflight.get(key);
+      if (existing !== undefined) {
+        return existing as Promise<T>;
+      }
     }
-    if (response.status === 204) {
-      return undefined as T;
+    const request = (async () => {
+      const response = await fetchImpl(`${baseUrl}${path}`, {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          ...authorization,
+          ...(init?.headers ?? {}),
+        },
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      if (response.status === 204) {
+        return undefined as T;
+      }
+      return (await response.json()) as T;
+    })();
+    if (dedupe) {
+      inflight.set(key, request);
+      void request.finally(() => {
+        inflight.delete(key);
+      }).catch(() => {});
     }
-    return (await response.json()) as T;
+    return request;
   }
 
   async function callText(path: string, init?: RequestInit): Promise<string> {
@@ -669,8 +710,15 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<void>(`/v1/cards/${cardId}/bury`, { method: "DELETE" }),
     resetCard: (cardId) =>
       call<void>(`/v1/cards/${cardId}/reset`, { method: "POST" }),
-    setCardDueDate: (cardId, body) =>
-      call<void>(`/v1/cards/${cardId}/due-date`, jsonBody("POST", body)),
+    rescheduleCard: (cardId, body) =>
+      call<CardRescheduleOut>(
+        `/v1/cards/${cardId}/reschedule`,
+        jsonBody("POST", body),
+      ),
+    getCardRescheduleContext: (cardId) =>
+      call<CardRescheduleContextOut>(
+        `/v1/cards/${cardId}/reschedule-context`,
+      ),
 
     listTags: () => call<TagOut[]>("/v1/tags"),
 

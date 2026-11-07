@@ -14,6 +14,7 @@ import {
   renderTemplateSegments,
   segmentsText,
 } from "./cardSegments";
+import { scopedCss } from "./scopedCss";
 
 /** Preview helpers shared by the Notes editor and the Note Types panel. */
 
@@ -265,7 +266,7 @@ export function previewCards(
     }));
 }
 
-const EMPTY_PREVIEW: PreviewContent = {
+export const EMPTY_PREVIEW: PreviewContent = {
   question: "",
   answer: "",
   options: [],
@@ -276,6 +277,60 @@ const EMPTY_PREVIEW: PreviewContent = {
   correctAnswersText: "",
   freeRecall: false,
 };
+
+/** The row fields needed to select and render a Browser/Queue card preview. */
+export interface PreviewRow {
+  fields: Record<string, string>;
+  template: string;
+  template_ordinal: number;
+}
+
+/**
+ * Render the note's card that matches a browser row's template and ordinal.
+ * Falls back to the first generated card when the row's template is gone.
+ */
+export function previewForRow(
+  noteType: NoteTypeOut | undefined,
+  row: PreviewRow,
+): PreviewContent | null {
+  if (!noteType) {
+    return null;
+  }
+  const cards = previewCards(noteType, row.fields);
+  const selected =
+    cards.find(
+      (card) =>
+        card.templateKey === row.template &&
+        card.ordinal === row.template_ordinal,
+    ) ?? cards[0];
+  if (!selected) {
+    return null;
+  }
+  return renderPreview(noteType, selected, row.fields, []);
+}
+
+/** Scoped CSS for the card template that owns a row's card type. */
+export function cardCssFor(
+  noteType: NoteTypeOut | undefined,
+  templateKey: string,
+  scopeClass: string,
+): string {
+  if (!noteType) {
+    return "";
+  }
+  const template =
+    noteType.templates.find((candidate) => candidate.key === templateKey) ??
+    noteType.templates[0];
+  const css = template?.render?.css;
+  if (typeof css !== "string" || css.trim() === "") {
+    return "";
+  }
+  try {
+    return scopedCss(css, `.${scopeClass}`);
+  } catch {
+    return "";
+  }
+}
 
 export function renderPreview(
   noteType: NoteTypeOut | undefined,

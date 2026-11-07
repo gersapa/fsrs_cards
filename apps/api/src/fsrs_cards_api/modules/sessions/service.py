@@ -6,6 +6,7 @@ import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fsrs_core.domain.card import Card
@@ -194,9 +195,11 @@ class SessionService:
         review_due_before: datetime,
         inputs: _PlanInputs,
     ) -> list[QueueCandidate]:
-        candidates: list[QueueCandidate] = []
+        picked: list[
+            tuple[Card, Literal["learning", "review", "new"]]
+        ] = []
         if not inputs.card_ids:
-            return candidates
+            return []
         scope_ids = inputs.card_ids
         excluded_ids = inputs.excluded_ids
         for preset in uow.presets.list_for_user(user_id):
@@ -224,12 +227,8 @@ class SessionService:
                 preset_id=preset.id,
                 limit=_QUEUE_FETCH_LIMIT,
             )
-            candidates.extend(
-                QueueCandidate(
-                    card=card,
-                    category="learning",
-                    priority=uow.priorities.get(user_id, card.id),
-                )
+            picked.extend(
+                (card, "learning")
                 for card in learning
                 if card.id in scope_ids and card.id not in excluded_ids
             )
@@ -253,14 +252,7 @@ class SessionService:
                     if card.id in scope_ids
                     and card.id not in excluded_ids
                 ][:review_cap]
-                candidates.extend(
-                    QueueCandidate(
-                        card=card,
-                        category="review",
-                        priority=uow.priorities.get(user_id, card.id),
-                    )
-                    for card in selected
-                )
+                picked.extend((card, "review") for card in selected)
 
             if scope.include_new and new_cap > 0:
                 new_cards = uow.cards.list_new_cards(
@@ -274,15 +266,22 @@ class SessionService:
                     if card.id in scope_ids
                     and card.id not in excluded_ids
                 ][:new_cap]
-                candidates.extend(
-                    QueueCandidate(
-                        card=card,
-                        category="new",
-                        priority=uow.priorities.get(user_id, card.id),
-                    )
-                    for card in selected_new
+                picked.extend((card, "new") for card in selected_new)
+        priorities = uow.priorities.get_many(
+            user_id,
+            [card.id for card, _category in picked],
+        )
+        return _with_branch_weights(
+            [
+                QueueCandidate(
+                    card=card,
+                    category=category,
+                    priority=priorities[card.id],
                 )
-        return _with_branch_weights(candidates, inputs.branch_weights)
+                for card, category in picked
+            ],
+            inputs.branch_weights,
+        )
 
     def _plan(
         self,
@@ -1476,16 +1475,12 @@ class SessionService:
             if session is None:
                 raise SessionNotFound(session_id)
             items = tuple(uow.session_items.list_for_session(user_id, session_id))
-            cards: dict[CardId, Card] = {}
-            priorities: dict[CardId, int] = {}
-            for item in items:
-                card = uow.cards.get(user_id, item.card_id)
-                if card is not None:
-                    cards[item.card_id] = card
-                    priorities[item.card_id] = uow.priorities.get(
-                        user_id,
-                        item.card_id,
-                    )
+            item_card_ids = [item.card_id for item in items]
+            cards: dict[CardId, Card] = {
+                card.id: card
+                for card in uow.session_cards.get_many(user_id, item_card_ids)
+            }
+            priorities = uow.priorities.get_many(user_id, list(cards))
             counts = uow.session_items.counts(user_id, session_id)
         contents = self._content.card_contents(user_id, tuple(cards))
         queue_items: list[SessionQueueItem] = []

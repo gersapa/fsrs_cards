@@ -64,7 +64,21 @@ type DockviewPanelParams = { instance: PanelInstance };
 function PanelHost(props: IDockviewPanelProps) {
   const { instance } = props.params as DockviewPanelParams;
   const Component = PANEL_REGISTRY[instance.type].component;
-  return <Component instance={instance} />;
+  const { api, containerApi } = props;
+  // Panels that listen on the window (Session History's Ctrl/Cmd+A) must only
+  // act while their pane is the active one. Dockview can activate the panel
+  // before this view mounts, so seed from the live API and resync once the
+  // subscription is in place.
+  const [active, setActive] = useState(
+    () => containerApi.activePanel?.id === api.id,
+  );
+  useEffect(() => {
+    const sync = () => setActive(containerApi.activePanel?.id === api.id);
+    sync();
+    const subscription = containerApi.onDidActivePanelChange(sync);
+    return () => subscription.dispose();
+  }, [api, containerApi]);
+  return <Component instance={instance} active={active} />;
 }
 
 function HeaderIcon({

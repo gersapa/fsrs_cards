@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 
 import type {
   CreateProposalBatch,
@@ -11,6 +11,21 @@ import {
   normalizeAssistantContext,
   type AssistantContext,
 } from "./assistantContext";
+
+/**
+ * The Anthropic SDK is ~358 kB and only matters when an Anthropic request is
+ * actually made. It is loaded on demand and cached so the synchronous error
+ * formatter can keep using the SDK's own error classes once they exist.
+ */
+type AnthropicModule = typeof import("@anthropic-ai/sdk").default;
+let anthropicModule: AnthropicModule | null = null;
+
+async function loadAnthropic(): Promise<AnthropicModule> {
+  if (anthropicModule === null) {
+    anthropicModule = (await import("@anthropic-ai/sdk")).default;
+  }
+  return anthropicModule;
+}
 
 export const ASSISTANT_PROVIDER_STORAGE =
   "fsrs-cards.assistant.provider.v1";
@@ -814,20 +829,24 @@ export class AssistantProviderError extends Error {
 }
 
 export function assistantErrorMessage(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) {
-    return "That Anthropic API key was rejected. Update it from the ⋯ menu.";
-  }
-  if (error instanceof Anthropic.PermissionDeniedError) {
-    return "This Anthropic API key does not have permission for that request.";
-  }
-  if (error instanceof Anthropic.RateLimitError) {
-    return "Anthropic is rate limiting requests. Try again shortly.";
-  }
-  if (error instanceof Anthropic.APIConnectionError) {
-    return "Could not reach Anthropic. Check this device's network.";
-  }
-  if (error instanceof Anthropic.APIError) {
-    return `Anthropic error${error.status ? ` ${error.status}` : ""}: ${error.message}`;
+  // Only meaningful after an Anthropic request, which is exactly when the SDK
+  // has been loaded. Before that an SDK error cannot exist.
+  if (anthropicModule !== null) {
+    if (error instanceof anthropicModule.AuthenticationError) {
+      return "That Anthropic API key was rejected. Update it from the ⋯ menu.";
+    }
+    if (error instanceof anthropicModule.PermissionDeniedError) {
+      return "This Anthropic API key does not have permission for that request.";
+    }
+    if (error instanceof anthropicModule.RateLimitError) {
+      return "Anthropic is rate limiting requests. Try again shortly.";
+    }
+    if (error instanceof anthropicModule.APIConnectionError) {
+      return "Could not reach Anthropic. Check this device's network.";
+    }
+    if (error instanceof anthropicModule.APIError) {
+      return `Anthropic error${error.status ? ` ${error.status}` : ""}: ${error.message}`;
+    }
   }
   if (error instanceof AssistantProviderError) {
     if (error.status === 401 || error.status === 403) {
@@ -2452,7 +2471,8 @@ async function askAnthropic(
   library?: AssistantLibraryReader,
   canPropose = false,
 ): Promise<AssistantReply> {
-  const client = new Anthropic({
+  const AnthropicClient = await loadAnthropic();
+  const client = new AnthropicClient({
     apiKey,
     baseURL: "https://api.anthropic.com",
     dangerouslyAllowBrowser: true,

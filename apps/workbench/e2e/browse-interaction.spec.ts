@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { openActivityPanel } from "./support/activity";
+import { reviewCard, startSession } from "./support/sessions";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
@@ -303,4 +304,460 @@ test("the menu marks, copies, resets, and shows card info", async ({
   await rows.nth(0).click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Reset cards…" }).click();
   await expect(page.getByText("1 card reset.")).toBeVisible();
+});
+
+test("the browser starts with the metric columns and a header chooser", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+
+  for (const name of [
+    "Sort Field",
+    "Decks",
+    "Priority",
+    "Desired Retention",
+    "Next Repetition (Due)",
+    "Interval",
+    "Last Repetition",
+    "First Repetition",
+    "Repetitions",
+    "Reviews",
+    "Lapses",
+    "Postponed",
+    "Retrievability",
+    "Difficulty",
+    "Stability",
+  ]) {
+    await expect(
+      browse.getByRole("columnheader", { name, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    browse.getByRole("columnheader", { name: "Easyness derived" }),
+  ).toHaveCount(0);
+  await expect(
+    browse.getByRole("columnheader", { name: "Time average" }),
+  ).toHaveCount(0);
+
+  await browse
+    .getByRole("columnheader", { name: "Sort Field", exact: true })
+    .click({ button: "right" });
+  const chooser = page.getByTestId("browse-column-menu");
+  await expect(chooser).toBeVisible();
+  const sortField = chooser.getByRole("menuitemcheckbox", {
+    name: "Sort Field",
+    exact: true,
+  });
+  await expect(sortField).toBeEnabled();
+  await sortField.click();
+  await expect(
+    browse.getByRole("columnheader", { name: "Sort Field", exact: true }),
+  ).toHaveCount(0);
+  await sortField.click();
+  await expect(
+    browse.getByRole("columnheader", { name: "Sort Field", exact: true }),
+  ).toBeVisible();
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "Back", exact: true })
+    .click();
+  await expect(
+    browse.getByRole("columnheader", { name: "Back", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chooser).toHaveCount(0);
+});
+
+test("column widths drag, persist, and reset", async ({ page, request }) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const header = browse.getByRole("columnheader", {
+    name: "Sort Field",
+    exact: true,
+  });
+  const before = (await header.boundingBox())!.width;
+  const handle = browse.getByRole("separator", {
+    name: "Resize Sort Field column",
+  });
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 90,
+    box.y + box.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  const after = (await header.boundingBox())!.width;
+  expect(after).toBeGreaterThan(before + 40);
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("fsrs-cards.browse.column-widths.v1"),
+  );
+  expect(stored).toContain("sort_field");
+
+  // The same fixed width can be narrowed again before resetting.
+  const wideBox = (await handle.boundingBox())!;
+  await page.mouse.move(
+    wideBox.x + wideBox.width / 2,
+    wideBox.y + wideBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    wideBox.x + wideBox.width / 2 - 80,
+    wideBox.y + wideBox.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  expect((await header.boundingBox())!.width).toBeLessThan(after - 40);
+
+  await handle.dblclick();
+  await expect
+    .poll(async () => (await header.boundingBox())!.width)
+    .toBeLessThan(before + 10);
+});
+
+test("header clicks cycle ascending, descending, and no sort", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const header = browse.getByRole("columnheader", {
+    name: "Decks",
+    exact: true,
+  });
+  const button = header.getByRole("button");
+  await expect(header).toHaveAttribute("aria-sort", "none");
+  await button.click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  await button.click();
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  await button.click();
+  await expect(header).toHaveAttribute("aria-sort", "none");
+  await expect(browse.locator("tbody tr")).toHaveCount(4);
+});
+
+test("the hover thumbnail follows the pointer and fits its content", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  const rowBox = (await row.boundingBox())!;
+  const pointer = { x: rowBox.x + 90, y: rowBox.y + rowBox.height / 2 };
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.waitForTimeout(120);
+  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  await expect(preview).toContainText(`${deckName} A`);
+  await expect(preview).toContainText("Answer A");
+  await expect(preview).toHaveAttribute("data-placement", "right");
+  const box = (await preview.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(450);
+  expect(Math.abs(box.x - (pointer.x + 20))).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.y - pointer.y)).toBeLessThanOrEqual(2);
+  // The seeded card is short, so the frame shrinks below the 4:3 cap.
+  expect(box.height).toBeLessThan(box.width * 0.75 - 2);
+  await page.mouse.move(5, 5);
+  await expect(preview).toHaveCount(0);
+});
+
+test("the hover thumbnail falls below or left near the right window edge", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  await page.setViewportSize({ width: 900, height: 720 });
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  const rowBox = (await row.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  const pointer = {
+    x: Math.min(rowBox.x + rowBox.width - 12, viewport.width - 12),
+    y: rowBox.y + rowBox.height / 2,
+  };
+  await page.mouse.move(pointer.x, pointer.y);
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  const placement = await preview.getAttribute("data-placement");
+  expect(["below", "left"]).toContain(placement);
+  const box = (await preview.boundingBox())!;
+  if (placement === "below") {
+    expect(Math.abs(box.y - (pointer.y + 20))).toBeLessThanOrEqual(2);
+  } else {
+    expect(
+      Math.abs(box.x + box.width - (pointer.x - 20)),
+    ).toBeLessThanOrEqual(2);
+  }
+  // It never opens above the pointer.
+  expect(box.y).toBeGreaterThanOrEqual(pointer.y - 2);
+  expect(box.width).toBeLessThanOrEqual(450);
+});
+
+test("rescheduling a reviewed card from the row menu counts a postpone", async ({
+  page,
+  request,
+}) => {
+  const { deckName, notes } = await seed(request);
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+  }>;
+  const deckId = decks.find((deck) => deck.name === deckName)!.deck_id;
+  const sessionId = await startSession(request, deckId);
+  await reviewCard(request, sessionId, notes[0]!.cardId, 3);
+  try {
+    const browse = await openBrowse(page, deckName);
+    const row = browse.locator("tbody tr", { hasText: `${deckName} A` });
+    await row.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Card actions" });
+    await menu.getByRole("menuitem", { name: "Reschedule…" }).click();
+    const dialog = browse.getByRole("dialog", { name: "Reschedule card" });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Spread", exact: true }),
+    ).toBeDisabled();
+    const days = dialog.getByLabel("How many days from today?");
+    await expect(days).toBeFocused();
+    await expect(days).toHaveValue("");
+    await days.fill("365");
+    await expect(dialog.getByText(/1 postponed/)).toBeVisible();
+    await days.press("Enter");
+    await expect(browse.getByText(/Rescheduled 1 card: 1 postponed/)).toBeVisible();
+    await expect(row.locator("td").nth(11)).toHaveText("1");
+
+    // Escape cancels without changing anything.
+    await row.click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "Card actions" })
+      .getByRole("menuitem", { name: "Reschedule…" })
+      .click();
+    const reopened = browse.getByRole("dialog", { name: "Reschedule card" });
+    await expect(reopened).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reopened).toHaveCount(0);
+  } finally {
+    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+});
+
+test("metric columns narrow to their character minimums", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+
+  const retention = browse.getByRole("columnheader", {
+    name: "Desired Retention",
+    exact: true,
+  });
+  const retentionHandle = browse.getByRole("separator", {
+    name: "Resize Desired Retention column",
+  });
+  const retentionMin = Number(
+    await retentionHandle.getAttribute("aria-valuemin"),
+  );
+  await retentionHandle.focus();
+  for (let index = 0; index < 3; index += 1) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  await expect
+    .poll(async () => Number(await retentionHandle.getAttribute("aria-valuenow")))
+    .toBe(retentionMin);
+  expect((await retention.boundingBox())!.width).toBeLessThanOrEqual(
+    retentionMin + 1,
+  );
+
+  await browse
+    .getByRole("columnheader", { name: "Sort Field", exact: true })
+    .click({ button: "right" });
+  const chooser = page.getByTestId("browse-column-menu");
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "Easyness derived", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+
+  const easyness = browse.getByRole("columnheader", {
+    name: "Easyness derived",
+    exact: true,
+  });
+  await expect(easyness).toBeVisible();
+  const easynessHandle = browse.getByRole("separator", {
+    name: "Resize Easyness derived column",
+  });
+  await easynessHandle.focus();
+  for (let index = 0; index < 3; index += 1) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  expect((await easyness.boundingBox())!.width).toBeLessThanOrEqual(48);
+});
+
+test("content-aware minima keep values visible and Sort Field stays narrow", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+
+  // The deck breadcrumb is wider than the plain 6ch floor, so its measured
+  // minimum wins; pressing ArrowLeft cannot shrink it below that.
+  const decksHandle = browse.getByRole("separator", {
+    name: "Resize Decks column",
+  });
+  const decksMin = Number(await decksHandle.getAttribute("aria-valuemin"));
+  expect(decksMin).toBeGreaterThan(58);
+  await decksHandle.focus();
+  for (let index = 0; index < 6; index += 1) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  await expect
+    .poll(async () => Number(await decksHandle.getAttribute("aria-valuenow")))
+    .toBe(decksMin);
+
+  // Sort Field keeps its 12ch floor even though its text is longer.
+  const sortHandle = browse.getByRole("separator", {
+    name: "Resize Sort Field column",
+  });
+  expect(Number(await sortHandle.getAttribute("aria-valuemin"))).toBe(100);
+  await sortHandle.focus();
+  for (let index = 0; index < 8; index += 1) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  await expect
+    .poll(async () => Number(await sortHandle.getAttribute("aria-valuenow")))
+    .toBe(100);
+
+  // Tags and Fields-submenu columns use a 20ch base minimum.
+  await browse
+    .getByRole("columnheader", { name: "Sort Field", exact: true })
+    .click({ button: "right" });
+  let chooser = page.getByTestId("browse-column-menu");
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "Tags", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  const tagsHandle = browse.getByRole("separator", {
+    name: "Resize Tags column",
+  });
+  expect(
+    Number(await tagsHandle.getAttribute("aria-valuemin")),
+  ).toBeGreaterThanOrEqual(156);
+
+  await browse
+    .getByRole("columnheader", { name: "Sort Field", exact: true })
+    .click({ button: "right" });
+  chooser = page.getByTestId("browse-column-menu");
+  await chooser.getByRole("menuitem", { name: "Fields", exact: true }).click();
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "front", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  const frontHandle = browse.getByRole("separator", {
+    name: "Resize front column",
+  });
+  expect(
+    Number(await frontHandle.getAttribute("aria-valuemin")),
+  ).toBeGreaterThanOrEqual(156);
+});
+
+test("the Fields submenu adds a sortable note-field column", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+
+  await browse
+    .getByRole("columnheader", { name: "Sort Field", exact: true })
+    .click({ button: "right" });
+  const chooser = page.getByTestId("browse-column-menu");
+  await chooser.getByRole("menuitem", { name: "Fields", exact: true }).click();
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "front", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+
+  const fieldHeader = browse.getByRole("columnheader", {
+    name: "front",
+    exact: true,
+  });
+  await expect(fieldHeader).toBeVisible();
+  const order = await browse
+    .getByRole("columnheader")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
+  expect(order.slice(0, 3)).toEqual(["Sort Field", "front", "Decks"]);
+
+  const firstRow = browse.locator("tbody tr").first();
+  await expect(firstRow.locator("td").nth(1)).toContainText(deckName);
+
+  await fieldHeader.getByRole("button").click();
+  await expect(fieldHeader).toHaveAttribute("aria-sort", "ascending");
+});
+
+test("every column can be removed and the empty state restores one", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem("fsrs-cards.browse.columns", "[]"),
+  );
+  await page.reload();
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const search = browse.getByLabel("Search cards");
+  await search.fill(`deck:${deckName}`);
+  await search.press("Enter");
+
+  await expect(browse.getByText("No columns selected.")).toBeVisible();
+  await browse.getByRole("button", { name: "Choose columns…" }).click();
+  const chooser = page.getByTestId("browse-column-menu");
+  await chooser
+    .getByRole("menuitemcheckbox", { name: "Sort Field", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(
+    browse.getByRole("columnheader", { name: "Sort Field", exact: true }),
+  ).toBeVisible();
+});
+
+test("pinning freezes the left columns while the rest scroll under", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  await page.setViewportSize({ width: 900, height: 720 });
+  const browse = await openBrowse(page, deckName);
+
+  const deckHeader = browse.getByRole("columnheader", {
+    name: "Decks",
+    exact: true,
+  });
+  await deckHeader.click({ button: "right" });
+  const chooser = page.getByTestId("browse-column-menu");
+  await chooser
+    .getByRole("menuitem", { name: /Pin columns through Decks/ })
+    .click();
+
+  const dueHeader = browse.getByRole("columnheader", {
+    name: "Next Repetition (Due)",
+    exact: true,
+  });
+  const deckBefore = (await deckHeader.boundingBox())!.x;
+  const dueBefore = (await dueHeader.boundingBox())!.x;
+  const wrap = browse.locator("table").locator("..");
+  await wrap.evaluate((element) => {
+    element.scrollLeft = 260;
+  });
+  const deckAfter = (await deckHeader.boundingBox())!.x;
+  const dueAfter = (await dueHeader.boundingBox())!.x;
+  expect(Math.abs(deckAfter - deckBefore)).toBeLessThan(12);
+  expect(dueAfter).toBeLessThan(dueBefore - 20);
 });

@@ -193,7 +193,8 @@ describe("browse menu model", () => {
       label: "Unbury",
       checked: true,
     });
-    expect(findItem(cards, "due-set")).toMatchObject({
+    expect(findItem(cards, "reschedule")).toMatchObject({
+      label: "Reschedule…",
       disabled: true,
       hint: "new cards",
     });
@@ -311,8 +312,10 @@ describe("browse menu model", () => {
 
     const columns = buildSubmenuEntries("columns", context());
     expect(findItem(columns, "column:sort_field")).toMatchObject({
-      disabled: true,
       checked: true,
+    });
+    expect(findItem(columns, "column:sort_field")).not.toMatchObject({
+      disabled: true,
     });
 
     const sort = buildSubmenuEntries("sort", context({ sort: "due" }));

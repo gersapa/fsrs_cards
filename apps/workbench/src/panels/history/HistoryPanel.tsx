@@ -14,6 +14,7 @@ import {
   ContextMenu,
   type ContextMenuCloseReason,
 } from "../../shell/ContextMenu";
+import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
   navigationTarget,
@@ -35,6 +36,7 @@ import {
   type HistoryView,
 } from "./historyModel";
 import styles from "./HistoryPanel.module.css";
+import { isHistorySelectAll } from "./historyShortcuts";
 
 type SelectionMode = "single" | "toggle" | "range";
 
@@ -51,7 +53,7 @@ interface MenuState {
   sessionId: string;
 }
 
-export function HistoryPanel({ instance }: PanelProps) {
+export function HistoryPanel({ instance, active = false }: PanelProps) {
   const { client, events } = useServices();
   const [sessions, setSessions] = useState<SessionSummaryOut[]>([]);
   const [states, setStates] = useState<Record<string, SessionStateOut>>({});
@@ -154,6 +156,16 @@ export function HistoryPanel({ instance }: PanelProps) {
     win.requestAnimationFrame(run);
   }, []);
 
+  /** Select every loaded row without moving focus or the caret. */
+  const selectAllRows = useCallback(() => {
+    const ids = sessions.map((session) => session.session_id);
+    if (ids.length === 0) {
+      return;
+    }
+    setSelected(ids);
+    anchorRef.current = ids[0] ?? null;
+  }, [sessions]);
+
   useEffect(() => {
     if (focusedId) {
       rowRefs.current
@@ -161,6 +173,39 @@ export function HistoryPanel({ instance }: PanelProps) {
         ?.scrollIntoView({ block: "nearest" });
     }
   }, [focusedId]);
+
+  // Ctrl/Cmd+A is panel-wide while this is the active pane: the table handler
+  // wins when a row is focused, and this window listener covers the header,
+  // toolbar, and background (including a sidebar button that still has focus
+  // after opening the panel).
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const win = ownerWindowOf(panelRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        !isHistorySelectAll({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          defaultPrevented: event.defaultPrevented,
+          target,
+          ownerDocument: target?.ownerDocument ?? win.document,
+        })
+      ) {
+        return;
+      }
+      event.preventDefault();
+      selectAllRows();
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [active, selectAllRows]);
 
   const closeMenu = useCallback(
     (reason?: ContextMenuCloseReason) => {
@@ -301,10 +346,20 @@ export function HistoryPanel({ instance }: PanelProps) {
       null;
     const index = activeId ? ids.indexOf(activeId) : -1;
 
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+    if (
+      isHistorySelectAll({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        repeat: event.repeat,
+        isComposing: event.nativeEvent.isComposing,
+        target,
+        ownerDocument: target?.ownerDocument ?? null,
+      })
+    ) {
       event.preventDefault();
-      setSelected(ids);
-      anchorRef.current = ids[0] ?? null;
+      selectAllRows();
       return;
     }
     if (event.key === "Escape") {

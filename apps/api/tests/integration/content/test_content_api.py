@@ -352,7 +352,7 @@ def test_card_actions_api(client: TestClient) -> None:
     assert client.post(f"/v1/cards/{card_id}/reset").status_code == 204
     assert client.get(f"/v1/notes/{note_id}").json()["cards"][0]["state"] == 0
 
-    rejected = client.post(f"/v1/cards/{card_id}/due-date", json={"days": 2})
+    rejected = client.post(f"/v1/cards/{card_id}/reschedule", json={"days": 2})
     assert rejected.status_code == 422
     assert rejected.json()["error"]["code"] == "content_error"
 
@@ -384,6 +384,119 @@ def test_card_retention_override_api(client: TestClient) -> None:
 
     rejected = client.put(f"/v1/cards/{card_id}/retention", json={"retention": 0.99})
     assert rejected.status_code == 422
+
+
+def test_settings_carry_suggestion_settings(client: TestClient) -> None:
+    settings = client.get("/v1/settings").json()
+    assert settings["suggestions"] == {
+        "max_tags": 7,
+        "tag_min_similarity": 0.30,
+        "max_decks": 4,
+        "deck_min_similarity": 0.30,
+    }
+
+    updated = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "suggestions": {
+                "max_tags": 9,
+                "tag_min_similarity": 0.40,
+                "max_decks": 6,
+                "deck_min_similarity": 0.50,
+            },
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["suggestions"] == {
+        "max_tags": 9,
+        "tag_min_similarity": 0.40,
+        "max_decks": 6,
+        "deck_min_similarity": 0.50,
+    }
+
+    partial = client.patch(
+        "/v1/settings",
+        json={
+            "version": updated.json()["version"],
+            "suggestions": {"max_tags": 10},
+        },
+    )
+    assert partial.status_code == 200, partial.text
+    assert partial.json()["suggestions"] == {
+        "max_tags": 10,
+        "tag_min_similarity": 0.40,
+        "max_decks": 6,
+        "deck_min_similarity": 0.50,
+    }
+
+    for field, value in (
+        ("max_tags", 11),
+        ("max_decks", 1),
+        ("tag_min_similarity", 0.19),
+        ("deck_min_similarity", 1.01),
+    ):
+        rejected = client.patch(
+            "/v1/settings",
+            json={
+                "version": partial.json()["version"],
+                "suggestions": {field: value},
+            },
+        )
+        assert rejected.status_code == 422, (field, rejected.text)
+
+    stale = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "suggestions": {"max_tags": 8},
+        },
+    )
+    assert stale.status_code == 409
+
+
+def test_settings_carry_browser_editor_preference(client: TestClient) -> None:
+    settings = client.get("/v1/settings").json()
+    assert settings["browser"] == {"editor_open": False}
+
+    opened = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "browser": {"editor_open": True},
+        },
+    )
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["browser"] == {"editor_open": True}
+
+    partial = client.patch(
+        "/v1/settings",
+        json={
+            "version": opened.json()["version"],
+            "browser": {},
+        },
+    )
+    assert partial.status_code == 200, partial.text
+    assert partial.json()["browser"] == {"editor_open": True}
+
+    closed = client.patch(
+        "/v1/settings",
+        json={
+            "version": partial.json()["version"],
+            "browser": {"editor_open": False},
+        },
+    )
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["browser"] == {"editor_open": False}
+
+    stale = client.patch(
+        "/v1/settings",
+        json={
+            "version": settings["version"],
+            "browser": {"editor_open": True},
+        },
+    )
+    assert stale.status_code == 409
 
 
 def test_settings_carry_retention_choices(client: TestClient) -> None:

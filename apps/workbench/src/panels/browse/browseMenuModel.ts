@@ -10,6 +10,7 @@ import {
   BROWSE_COLUMNS,
   FLAG_LABELS,
   type BrowseColumnId,
+  type BrowseColumnKey,
 } from "./browseUtils";
 import type { SavedSearch } from "./savedSearches";
 
@@ -89,7 +90,7 @@ export type BrowseMenuActionId =
   | "notes-delete"
   | "review-set"
   | "deck-change"
-  | "due-set"
+  | "reschedule"
   | "grade-now"
   | "reset-cards"
   | "reposition"
@@ -186,7 +187,7 @@ export interface BrowseMenuContext {
   editorNoteId: string | null;
   sort: string;
   direction: "asc" | "desc";
-  columns: BrowseColumnId[];
+  columns: BrowseColumnKey[];
   savedSearches: SavedSearch[];
   priorityLabels: Array<{ priority: number; label: string }>;
   retentionOptions: number[];
@@ -441,7 +442,7 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           shortcut: "Ctrl+Alt+D",
           disabled: !idle || notes === 0,
         }),
-        item("due-set", "Set Due Date…", {
+        item("reschedule", "Reschedule…", {
           shortcut: "Ctrl+Alt+Shift+D",
           disabled: !idle || cards === 0 || !context.anyNonNew,
           hint: context.anyNonNew ? undefined : "new cards",
@@ -611,7 +612,6 @@ export function buildSubmenuEntries(
       return BROWSE_COLUMNS.map((column) =>
         item(`column:${column.id}` as BrowseMenuActionId, column.label, {
           checked: context.columns.includes(column.id),
-          disabled: column.required === true,
         }),
       );
     case "layout":

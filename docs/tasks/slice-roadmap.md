@@ -1,6 +1,6 @@
 # Slice Roadmap and Handoff
 
-- **Status:** All planned slices (0–19) are complete: v1 slices (0–9), desktop packaging
+- **Status:** All v1 slices (0–19) are complete: v1 slices (0–9), desktop packaging
   (10), hosted identity (11), library safety (12), review stream (13), note-type integrity
   and field-based Multiple Choice (14), sets/reconciled sessions (15), the Anki-style
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
@@ -30,7 +30,7 @@
   docs `docs/architecture/{overview,scheduling,database,domain-model}.md`,
   `docs/{testing,SDLC-GOVERNANCE}.md`, `CLAUDE.md`, `README.md`.
   Evidence (2026-11-07): `uv run ruff check .` and `uv run mypy src` are clean;
-  `pnpm ci:backend` passes with the 7 PostgreSQL tests skipped without
+  `pnpm ci:backend` passes 550 with the 7 PostgreSQL tests skipped without
   `TEST_POSTGRES_URL`, including the rewritten optimizer boundary tests; the
   Alembic upgrade → downgrade base → upgrade round-trip passes; the documentation
   integrity test passes. `fsrs_core` resolves to `Kuremo/fsrs-full`, and neither py-fsrs
@@ -40,6 +40,10 @@
   `scripts/prepare_deploy_context.py` + `deploy/Dockerfile`, and its runtime reports
   `fsrs_core 0.2.0`, `RustOptimizer`, and neither py-fsrs nor `fsrs-rs-python`.
   Playwright was not run in this pass.
+- **Due/overdue display consistency (2026-11-06):** new cards read `New` in the Browse Due
+  column and Card Info (they are never due or overdue); the Decks sidebar's New/Learn/Due
+  counts exclude suspended and buried cards, matching the Today buckets and Overview
+  (ADR 0079, ADR 0087). No schema, API, or migration change.
 - **AI assistant (2026-11-04):** the capability plan is in
   [ai-assistant-roadmap.md](ai-assistant-roadmap.md). Phase 0 is complete (brief revision,
   ADRs 0059–0062, `docs/architecture/assistant.md`). **Slice A1 is delivered:** the context
@@ -158,6 +162,94 @@
   contract, so search no longer renormalizes stored vectors per query. The privacy review
   is recorded in `assistant.md` §12. No schema migration; the desktop build/smoke/bundle and
   both full E2E suites remain release-checklist items.
+- **Post-slice refinement (2026-11-06, per-user Browser editor default — ADR 0092):** the
+  embedded Browser card editor now starts closed. Settings gains **Browser editor** →
+  **Open the card editor when the Browser opens** (default off); the choice lives in the
+  per-user `browser_settings` table (migration `0037`, schema 35, `editor_open` default
+  false) and a nested `browser` object on `GET/PATCH /v1/settings`, saved with the existing
+  version compare-and-set and not exported with the library. The Browser reads it when the
+  panel mounts and applies it; the pane's show/hide toggle (toolbar, editor header, View
+  menu) writes the new state back, refetching once on a `409`. View → **Editor Layout** only
+  reveals the pane for the session. Dock and size stay browser-local under
+  `fsrs-cards.browse.editor-pane.v1`; the old stored open flag is ignored. The shared
+  schema constant and its version assertions moved to 35, and the unfinished
+  `rescheduleCard` rename in the Browse/Review menus was completed so the gate could run.
+  Traceability: ADR 0092 →
+  `migrations/versions/0037_browser_settings.py`,
+  `modules/content/browser_settings.py`,
+  `modules/content/{models,schemas,service,api,ports}.py`,
+  `infrastructure/content/{models,repositories,unit_of_work}.py`,
+  `infrastructure/database/schema.py`,
+  `panels/settings/{SettingsPanel,BrowserEditorSettingsSection}.tsx`,
+  `panels/browse/{BrowsePanel,editorPane}.ts` →
+  `tests/integration/content/test_content_api.py`,
+  `tests/integration/{test_migrations,test_migration_0037,test_desktop_entry}.py`,
+  `apps/workbench/tests/browse.test.ts`,
+  `e2e/{browse,browse-editor-setting}.spec.ts`; docs
+  `docs/architecture/{workbench,database}.md`, `docs/help/browse.md`,
+  `docs/testing.md`.
+  Evidence (2026-11-06): `pnpm ci:backend` passes 548 with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); `pnpm ci:frontend` passes with 417 workbench tests, 27
+  client tests, both typechecks, and the Vite build. Focused Playwright passes:
+  `browse-editor-setting.spec.ts` 1/1, `browse.spec.ts` 11/11, `browse-menu.spec.ts` 8/8.
+  The full local Playwright suite was not re-run; the working tree also carries the
+  concurrent unified-reschedule work.
+
+- **Post-slice refinement (2026-11-06, unified Reschedule — ADR 0093):** **Set due date** and
+  **Postpone** collapse into one **Reschedule…** action in the Browser row menu, the Cards
+  menu, and the Review card menu, all opening the shared `RescheduleDialog`. The target is
+  an absolute study day from a short duration (`1d`, `3w`, `4m`, `2.5m`, `1y`, `2y 3m`) or
+  an inline calendar; each card is compared with its own due day and recorded as postponed,
+  advanced, or unchanged. `POST /v1/cards/{id}/reschedule` replaces the former due-date and
+  postpone endpoints; `card_schedule_changes` (migration `0036`, schema 34) stores the kind,
+  old/new due, and days moved, while only postponements increment the Browser **Pos**
+  column. Spread distributes a multi-card selection evenly across an inclusive range,
+  priority 5 first. The per-card relative delay ("mercy") is deferred. Traceability: ADR
+  0093 →
+  `migrations/versions/0036_card_schedule_changes.py`,
+  `modules/content/{schemas,service,api,ports}.py`,
+  `infrastructure/content/{models,repositories,unit_of_work,browser_index}.py`,
+  `packages/api-client/src/client.ts`, `src/shell/reschedule/*`,
+  `panels/browse/{BrowsePanel,rowMenuModel,browseMenuModel}.tsx`,
+  `panels/review/{CardActionsMenu,ReviewPanel}.tsx` →
+  `tests/integration/content/{test_content_service,test_content_api,test_browser_api}.py`,
+  `apps/workbench/tests/{rescheduleMath,browseInteraction,browseMenuModel}.test.ts`,
+  `e2e/{browse-interaction,card-actions}.spec.ts`; docs
+  `docs/architecture/{domain-model,scheduling,workbench,database}.md`,
+  `docs/help/browse.md`, `docs/testing.md`.
+
+- **Post-slice refinement (2026-11-06, configurable Fast Add suggestions — ADR 0090):**
+  Settings gains **Fast Add suggestions**: maximum tags 4–10 (default 7), tag minimum
+  similarity 20–100% (default 30%), maximum decks 2–8 (default 4), and deck minimum
+  similarity 20–100% (default 30%). They live in a per-user `suggestion_settings` table
+  (migration `0033`, schema 31) and a nested `suggestions` object on `GET/PATCH /v1/settings`,
+  saved with the existing version compare-and-set. The retrieval service applies them
+  server-side: up to 100 neighbours are considered, tags and decks vote over independent
+  weighted sets with absolute minimum cosine similarity, the hidden relative floor and the
+  deck 50%-share gate are gone, and the response is capped at the configured maxima. Fast
+  Add renders every returned deck hint (advisory, mouse-only; never auto-applies) as well as
+  every tag chip; the settings are not exported with the library.
+  Traceability: ADR 0090 →
+  `migrations/versions/0033_suggestion_settings.py`,
+  `modules/content/{suggestion_settings,models,schemas,service,api}.py`,
+  `infrastructure/content/{models,repositories,unit_of_work}.py`,
+  `modules/content/ports.py`, `modules/retrieval/{suggestions,service}.py`,
+  `panels/settings/{SettingsPanel,SuggestionSettingsSection,suggestionSettings}` →
+  `tests/integration/content/{test_content_api,test_content_service}.py`,
+  `tests/integration/retrieval/test_retrieval_api.py`,
+  `tests/unit/retrieval/test_suggestions.py`,
+  `tests/integration/{test_migrations,test_migration_0033}.py`,
+  `apps/workbench/tests/suggestionSettings.test.ts`,
+  `e2e/suggestion-settings.spec.ts`; docs
+  `docs/architecture/{workbench,database}.md`, `docs/testing.md`.
+  Evidence (2026-11-06): `pnpm ci:backend` passes 540 with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean), including the settings API/service, migration 0033 and the
+  round-trip, per-type aggregation, and the configured caps/floors; `pnpm ci:frontend`
+  passes with client 26, workbench 405, both typechecks, and the Vite build.
+  `e2e/suggestion-settings.spec.ts` passes 2/2 (settings persistence and multiple deck
+  hints), `e2e/fast-add.spec.ts` 13/13, and the documentation test passes. The full local
+  Playwright suite was not re-run; the working tree also carries concurrent work.
+
 - **Post-slice refinement (2026-11-06, pinned Browse filter — ADR 0089):** a pin icon keeps
   a live grammar filter independent of the search box, persisted under
   `fsrs-cards.browse.pinned-filter.v1` and shared by mounted panels. Pinning moves the
@@ -175,6 +267,38 @@
   Evidence (2026-11-05/06): workbench typecheck clean, Vitest 402/402,
   `e2e/browse.spec.ts` 11/11 and `e2e/browse-menu.spec.ts` 8/8 on isolated ports 8023/5193;
   documentation gate 5/5.
+- **Post-slice refinement (2026-11-06, Browse section-title reset and Untagged):** the five
+  reorderable Browse-sidebar titles (Flags, Card State, Decks, Note Types, Tags) now have a
+  chevron that owns expand/collapse; clicking the title clears both the typed query and the
+  pinned filter to show the whole collection, and does nothing when both are empty. The
+  clickable title shows a pointer cursor; the grip keeps the grab cursor. Saved
+  Searches and Today keep their single toggle header. The Tags section gains a fixed
+  **Untagged** row using `-tag:*` (no count), and Alt-clicking an already negated term now
+  inverts it instead of producing `--term`. Drop-before/after measures the whole title row,
+  not the chevron. No backend, API, or schema change.
+  Traceability: `panels/browse/{BrowsePanel.tsx,BrowsePanel.module.css,browseUtils.ts}` →
+  `apps/workbench/tests/browse.test.ts`, `e2e/browse.spec.ts`; docs ADR 0094,
+  `docs/architecture/workbench.md`, `docs/help/browse.md`, `docs/testing.md`.
+  Evidence (2026-11-06): workbench typecheck clean, Vitest 428/428, `e2e/browse.spec.ts`
+  13/13 on isolated ports 8031/5201, `e2e/browse-menu.spec.ts` plus
+  `e2e/browse-interaction.spec.ts` 25/25 on 8032/5202; documentation gate 5/5.
+- **Post-slice refinement (2026-11-06, Browse sidebar multi-select — ADR 0096):** the left
+  filter sidebar is now a multi-select facet builder. A plain click replaces the filter;
+  Ctrl/Cmd toggles an included value, Alt toggles an excluded value, and Shift selects the
+  rendered range inside one top-level section. Values in one section OR and sections AND;
+  excluded rows use a struck-through label, a leading `−`, and `aria-pressed="mixed"`. A new
+  pure parser (`sidebarSelection.ts`) re-derives the checks from the committed query
+  (same-facet OR groups, negation, Today buckets, Untagged, quoted values, note-type
+  aliases), preserves terms it cannot represent as opaque text, and serializes canonically.
+  While pinned, the tree reflects the pin only; saved-search rows replace the filter and
+  ignore modifiers. No backend, API, or schema change.
+  Traceability: `panels/browse/{sidebarSelection.ts,BrowsePanel.tsx,BrowsePanel.module.css,browseUtils.ts}`
+  → `apps/workbench/tests/{sidebarSelection.test.ts,browse.test.ts}`, `e2e/browse.spec.ts`;
+  docs ADR 0096, `docs/architecture/workbench.md`, `docs/help/browse.md`,
+  `docs/testing.md`.
+  Evidence (2026-11-06): workbench typecheck clean, Vitest 468/468, `e2e/browse.spec.ts`
+  14/14 on isolated ports 8042/5212, `e2e/browse-menu.spec.ts` plus
+  `e2e/browse-interaction.spec.ts` 25/25 on 8043/5213; documentation gate 5/5.
 - **Post-slice refinement (2026-11-05, Quick Search totals and expansion — ADR 0084):**
   Quick Search rows are 1–20 with a default of 10. The panel states the exact match total
   (`Showing 10 of 47 matches`); keyword mode uses the browser page total and semantic mode
@@ -312,6 +436,21 @@
   typechecks, Vite build); `e2e/history-lifecycle.spec.ts` 5/5 and
   `e2e/decks-sidebar.spec.ts` 6/6 on alternate E2E ports; the documentation integrity
   test passes. No backend, schema, OpenAPI, or generated-client change was required.
+- **Post-slice refinement (2026-11-06, session history panel-wide select-all):** Ctrl/Cmd+A
+  in Session History now selects every loaded row while the panel is the active pane —
+  from the grid, header, toolbar, or background, including a sidebar button that still has
+  focus after opening the panel — instead of selecting the page text. The Dockview host
+  passes an `active` flag to panels; the shortcut skips text entry, open menus, and modal
+  dialogs and never moves focus. History and the Recycle bin share the behavior. No
+  backend, schema, OpenAPI, or generated-client change.
+  Traceability: `shell/Workbench.tsx`, `shell/types.ts`,
+  `panels/history/{HistoryPanel.tsx,historyShortcuts.ts}`,
+  `e2e/history-lifecycle.spec.ts`, `e2e/history-recycle-bin.spec.ts`,
+  `tests/historyShortcuts.test.ts`, `docs/architecture/workbench.md`.
+  Evidence (2026-11-06): `pnpm ci:frontend` passes (client + workbench typechecks/tests
+  and Vite build; workbench 57 files / 474 tests);
+  `e2e/history-lifecycle.spec.ts` 6/6 and `e2e/history-recycle-bin.spec.ts` 7/7 on
+  alternate E2E ports (8110/5280).
 - **Post-slice refinement (2026-11-05, browser search read model — ADRs 0076–0077):**
   Browse search no longer loads and decorates every card per request. Schema 27 adds
   folded/raw note text, sort projections, `note_search_fields`, and a Match case contract;
@@ -598,6 +737,12 @@
   `deck.summaryRequested`. No schema/layout-version or API change; ADR 0071 partially
   supersedes ADR 0038's re-open clause. Tests: `activity.test.ts`, `layout.test.ts`,
   `e2e/support/activity.ts`, and the migrated Playwright specs.
+- **Post-slice refinement (2026-11-06, sidebar minimum):** the primary sidebar's minimum
+  width is now 160px (default remains 350px). Below 230px the deck table already hides all
+  count columns, so the floor shows deck names only; long names truncate with their
+  tooltips. Lowering the minimum is backward compatible and needs no layout-version or
+  migration change. Updated `MIN_SIDEBAR_WIDTH`, the sidebar-width Playwright test, and
+  the architecture/product docs.
 - **Post-slice refinement (2026-11-05, one due definition):** the Review header, deck
   table, Overview counters, and Today buckets now share the study-day availability rule
   (ADR 0087). REVIEW cards are due for their whole study day (`due < next study-day
@@ -1921,6 +2066,32 @@
   ruff and strict mypy pass; 18 api-client and 72 workbench unit tests pass; both
   typechecks and the Vite build pass; all 31 local Playwright specs pass with one worker.
 
+## Due/overdue display consistency
+
+- **Status:** implemented in the working tree. No new ADR: ADR 0079 already defines active
+  study cards as excluding new, suspended, and buried, and ADR 0087 already says new cards
+  are not counted as due. No schema, OpenAPI, or migration change.
+- **Objective:** every due/overdue/all-due surface agrees: All due = Due today + Overdue
+  over active cards, and a new card is never due or overdue.
+- **Changes:** the Browse Due cell and Card Info show `New` for a NEW card; a
+  learning/relearning step that crossed a study-day boundary shows its day and real
+  offset instead of a hardcoded `(0 d)`. Review Card Info and the Note editor's Saved
+  cards list stop showing a NEW card's creation instant as due. `deck_state_counts`
+  excludes suspended and buried cards from all six counts (new, learn, due, total,
+  mature, young) with correlated `NOT EXISTS` checks on
+  `card_suspensions`/`card_burials`.
+- **Out of scope:** Browse sidebar filter counts and raw `prop:due`/`due:N` searches still
+  count query matches (including suspended/buried/new); Today semantics are unchanged.
+- **Traceability:** `apps/workbench/src/panels/browse/{browseUtils.ts,BrowseCardInfoDialog.tsx}`,
+  `apps/workbench/src/panels/review/ReviewPanel.tsx`,
+  `apps/workbench/src/noteEditor/NoteEditor.tsx`,
+  `apps/api/src/fsrs_cards_api/infrastructure/content/repositories.py`, and
+  `modules/content/{service,ports}.py` → `browse.test.ts`, `test_content_service.py`, and
+  `test_browser_api.py`.
+- **Evidence (2026-11-06):** `pnpm ci:backend` passes (550 passed, 7 PostgreSQL skipped)
+  and `pnpm ci:frontend` passes (428 Vitest tests, both typechecks, and the build); the
+  documentation integrity test passes.
+
 ## How to resume in a new session
 
 Read, in this order:
@@ -2352,6 +2523,96 @@ The desktop packaging verification (2026-10-31):
   auth E2E, and the desktop/Rust/packaging checks were not re-run because no authentication,
   schema, or desktop contract changed.
 
+## Planned slices 20–21 — Mercy capacity rebalancing (ADR 0095)
+
+- **Status:** Planned, not started. The owner approved the design on 2026-11-06. Implement
+  one bounded slice at a time; migration `0038`, schema 36, ADR 0095.
+- **Requirement IDs:** proposed `REQ-SESS-020` (capacity profile and session ceiling),
+  `REQ-SESS-021` (mercy preview/apply/undo), `REQ-SESS-022` (automatic mercy). Add them to
+  the product brief when the first slice starts.
+
+### Slice 20 — Mercy core
+
+- Objective: deliver on-demand mercy — a per-user capacity profile, the weighted cost
+  model, the horizon optimizer, preview/apply/undo, the shared Mercy window, and capacity
+  enforcement in sessions.
+- Requirement IDs / ADRs: REQ-SESS-020, REQ-SESS-021; ADR 0095 (primary), 0012, 0013,
+  0018, 0019, 0045, 0091, 0093.
+- Dependencies: unified Reschedule (ADR 0093) merged or its `card_schedule_changes` shape
+  stable; migration `0037` head; `fsrs_core` retrievability through the app adapter; the
+  OpenAPI/client regeneration order.
+- Affected modules/interfaces: new `modules/mercy/{service,optimizer,schemas,api,ports}.py`;
+  `modules/content/{schemas,service,api}.py` settings;
+  `infrastructure/content/{models,repositories,unit_of_work,browser_index}.py`;
+  `infrastructure/fsrs_adapter/repositories.py` (batched retrievability and the user-level
+  capacity claim); `modules/sessions/{service,queue}.py` effective allowance;
+  `infrastructure/database/schema.py`; `apps/workbench/src/shell/mercy/*`,
+  `panels/settings/MercySettingsSection.tsx`,
+  `panels/browse/{BrowseRowMenu.tsx,rowMenuModel.ts}`,
+  `panels/quickSearch/QuickSearchPanel.tsx`, Browse/Review menu entry points;
+  `packages/api-client`.
+- In scope: the three capacity layers and the nested settings object; effective review
+  allowance `min(preset, remaining capacity)`; learning first, then reviews, then new; the
+  cost model (`λ = 0.2`, priority weight); postpone, advance, and hybrid spillover passes;
+  residual overdue reporting; preview/apply/undo; `run_id` on `card_schedule_changes` and
+  `mercy_runs`; Pos only for NULL `run_id` and the projection rebuild; the Mercy window
+  with the capacity editor; the right-click entry points in Browse and Quick Search with
+  Selected cards / Whole collection scope (Quick Search note IDs resolve server-side);
+  the help topic.
+- Out of scope: automatic mode (slice 21); per-deck capacity; sibling dispersion;
+  long-run workload modeling; exam-plan integration (mercy stays blocked while a plan is
+  active).
+- Acceptance criteria: capacity is enforced by sessions and reflected in the preview;
+  every day in the planning window is at or below capacity or is reported as residual; only
+  `cards.due` changes; no FSRS state or review log changes; manual Reschedule still
+  increments Pos and mercy does not; undo restores eligible cards and reports partials; an
+  active exam plan returns a conflict for preview/apply; right-clicking in Browse or Quick
+  Search opens the window scoped to the selection, the Whole collection toggle recomputes,
+  and non-selected cards remain fixed demand; ordering and tie-breaks are deterministic;
+  every row and query is user-scoped; the migration round-trips.
+- Tests: unit — cost, priority weighting, advance bound, spillover, residual, determinism;
+  integration — settings and capacity resolution, preview/apply/undo, concurrency skip,
+  Pos/projection, plan conflict, migration `0038`; workbench — pure math, dialog, settings
+  section, row/Quick Search menu items, scope switch; e2e — right-click in Browse and Quick
+  Search, configure capacity, preview, apply, undo; docs gate and the gated PostgreSQL
+  suite.
+- Verification commands: `pnpm ci:backend`, `pnpm ci:frontend`; `pnpm ci:postgres` when
+  `TEST_POSTGRES_URL` is set; focused Playwright; migration round-trip; documentation
+  test.
+- Documentation/migration updates: ADR 0095; `docs/architecture/{scheduling,database,
+  workbench}.md`; new `docs/help/mercy.md` and the `HelpTopic` union; `docs/README.md`;
+  `docs/decisions/README.md`; this roadmap; OpenAPI snapshot and generated client.
+- Evidence: none yet.
+- Status: Planned.
+
+### Slice 21 — Mercy automatic mode
+
+- Objective: add opt-in automatic mercy — settings toggles and thresholds, an idempotent
+  auto endpoint, the first-open trigger, the banner/history/undo surface, cooldown, and the
+  structural-deficit guard.
+- Requirement IDs / ADRs: REQ-SESS-022; ADR 0095, 0019, 0045.
+- Dependencies: slice 20.
+- Affected modules/interfaces: `modules/mercy/{api,service}.py`; the workbench app
+  startup/status path and `shell/mercy/*`; `panels/settings/MercySettingsSection.tsx`;
+  `packages/api-client`.
+- In scope: auto off by default; the threshold formula (10 cards, 5% of demand, 5%
+  improvement, one run per study day, 3-day cooldown with 1.25× growth, three consecutive
+  runs then a capacity warning); the no-op/hint response; the visible banner with undo; run
+  history; exam-plan and active-session behavior.
+- Out of scope: a background worker or scheduler; OS notifications; automatic capacity
+  changes.
+- Acceptance criteria: auto never runs with an active plan; it is idempotent per study
+  day; it applies only when eligible; the banner and history make every run visible and
+  undoable; a no-op is silent except for an optional hint; the structural guard stops
+  repeated daily moves.
+- Tests: integration — eligibility, cooldown, idempotency, plan block, undo; workbench —
+  startup call and banner; e2e — enable auto, next-day trigger, no-op.
+- Verification commands: as slice 20; add the focused auto e2e flow.
+- Documentation/migration updates: `docs/architecture/{scheduling,workbench}.md`;
+  `docs/help/mercy.md`; `docs/testing.md`; this roadmap. No further migration.
+- Evidence: none yet.
+- Status: Planned.
+
 ## Deferred to later slices
 
 - Master/student synchronization and a record-scoped access token for external editing (design:
@@ -2401,6 +2662,12 @@ The desktop packaging verification (2026-10-31):
   by ADR 0028; automatic sibling burying remains with the display-order wave.
 - **Preset reassignment flow** — removal stays blocked while a preset is in use; a guided
   "reassign decks, then remove" flow is future work.
+- **Postpone-driven priority** — the per-card `postponed_count` is now recorded
+  transactionally (ADR 0091/0093). Automatically adjusting priority from repeated
+  postponements as a neglect signal is pending validation and is not implemented.
+- **Mercy** — capacity-aware horizon rebalancing is designed in ADR 0095 and planned as
+  slices 20–21 below. It supersedes the per-card relative-delay note originally deferred
+  under unified Reschedule (ADR 0093). Mercy is unavailable while an exam plan is active.
 - Percentile tie handling and the reference-scope selector.
 - Session history UI and optional session names.
 - How multiple library files keep distinct library IDs (the local profile is created lazily).

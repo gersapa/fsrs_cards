@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .suggestion_settings import (
+    MAX_MAX_DECKS,
+    MAX_MAX_TAGS,
+    MAX_SIMILARITY,
+    MIN_MAX_DECKS,
+    MIN_MAX_TAGS,
+    MIN_SIMILARITY,
+)
 
 
 class OptionInputSchema(BaseModel):
@@ -83,6 +92,36 @@ class PresetUpdateSchema(BaseModel):
     reviews_per_day: int | None = Field(default=None, ge=0)
 
 
+class SuggestionSettingsOut(BaseModel):
+    max_tags: int
+    tag_min_similarity: float
+    max_decks: int
+    deck_min_similarity: float
+
+
+class SuggestionSettingsUpdateSchema(BaseModel):
+    max_tags: int | None = Field(
+        default=None, ge=MIN_MAX_TAGS, le=MAX_MAX_TAGS
+    )
+    tag_min_similarity: float | None = Field(
+        default=None, ge=MIN_SIMILARITY, le=MAX_SIMILARITY
+    )
+    max_decks: int | None = Field(
+        default=None, ge=MIN_MAX_DECKS, le=MAX_MAX_DECKS
+    )
+    deck_min_similarity: float | None = Field(
+        default=None, ge=MIN_SIMILARITY, le=MAX_SIMILARITY
+    )
+
+
+class BrowserSettingsOut(BaseModel):
+    editor_open: bool
+
+
+class BrowserSettingsUpdateSchema(BaseModel):
+    editor_open: bool | None = None
+
+
 class SettingsUpdateSchema(BaseModel):
     version: int = Field(ge=0)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
@@ -90,6 +129,8 @@ class SettingsUpdateSchema(BaseModel):
     default_preset_id: UUID | None = None
     retention_options: list[float] | None = None
     rating_keys: dict[int, str] | None = None
+    suggestions: SuggestionSettingsUpdateSchema | None = None
+    browser: BrowserSettingsUpdateSchema | None = None
 
 
 class PriorityLabelSchema(BaseModel):
@@ -288,6 +329,12 @@ class NotePageOut(BaseModel):
     next_cursor: UUID | None
 
 
+class BrowserPriorityOut(BaseModel):
+    template_name: str
+    ordinal: int
+    priority: int
+
+
 class BrowserRowOut(BaseModel):
     card_id: UUID
     card_definition_id: UUID
@@ -319,6 +366,19 @@ class BrowserRowOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_review: datetime | None
+    retention: float
+    interval_days: float | None
+    first_review: datetime | None
+    first_review_day: date | None
+    last_review_day: date | None
+    review_count: int
+    postponed_count: int
+    priority_average: float
+    priority_breakdown: list[BrowserPriorityOut]
+    time_average_seconds: float | None
+    retrievability: float | None
+    due_day: date
+    days_until_due: int
 
 
 class BrowserPageOut(BaseModel):
@@ -451,9 +511,23 @@ class CardBurialOut(BaseModel):
     until_day: str | None
 
 
-class CardDueDateSchema(BaseModel):
+class CardRescheduleSchema(BaseModel):
     days: int | None = Field(default=None, ge=0)
     date: str | None = None
+
+
+class CardRescheduleOut(BaseModel):
+    due: datetime
+    outcome: Literal["postponed", "advanced", "unchanged"]
+    postponed_count: int
+
+
+class CardRescheduleContextOut(BaseModel):
+    today: date
+    due_day: date
+    days_until_due: int
+    state: int
+    priority: int
 
 
 class NoteMarkedUpdateSchema(BaseModel):
@@ -633,6 +707,8 @@ class SettingsOut(BaseModel):
     default_preset_id: UUID | None
     retention_options: list[float]
     rating_keys: dict[int, str]
+    suggestions: SuggestionSettingsOut
+    browser: BrowserSettingsOut
     version: int
 
 

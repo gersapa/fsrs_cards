@@ -7,7 +7,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fsrs_core.domain.preset import SchedulingPreset
+from fsrs_core.domain.settings import UserSettings
+from fsrs_core.kernel.ids import UserId
 
+from fsrs_cards_api.modules.content.browser_settings import (
+    BrowserSettingsPatch,
+)
 from fsrs_cards_api.modules.content.models import (
     BrowserPage,
     BrowserRow,
@@ -30,11 +35,12 @@ from fsrs_cards_api.modules.content.models import (
 from fsrs_cards_api.modules.content.schemas import (
     BrowserCountsOut,
     BrowserPageOut,
+    BrowserPriorityOut,
     BrowserRowOut,
+    BrowserSettingsOut,
     CardBulkFlagOut,
     CardBulkUpdateOut,
     CardBurialOut,
-    CardDueDateSchema,
     CardFlagBulkUpdateSchema,
     CardFlagChangeOut,
     CardFlagOut,
@@ -43,6 +49,9 @@ from fsrs_cards_api.modules.content.schemas import (
     CardOut,
     CardPriorityOut,
     CardPriorityUpdateSchema,
+    CardRescheduleContextOut,
+    CardRescheduleOut,
+    CardRescheduleSchema,
     CardRetentionOut,
     CardRetentionUpdateSchema,
     CardSuspensionOut,
@@ -91,12 +100,16 @@ from fsrs_cards_api.modules.content.schemas import (
     PriorityLabelsUpdateSchema,
     SettingsOut,
     SettingsUpdateSchema,
+    SuggestionSettingsOut,
     TagOut,
     WeightProfileCreateSchema,
     WeightProfileOut,
     WeightProfileUpdateSchema,
 )
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.content.suggestion_settings import (
+    SuggestionSettingsPatch,
+)
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
 router = APIRouter(prefix="/v1", tags=["content"])
@@ -244,6 +257,26 @@ def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
         created_at=row.created_at,
         updated_at=row.updated_at,
         last_review=row.last_review,
+        retention=row.retention,
+        interval_days=row.interval_days,
+        first_review=row.first_review,
+        first_review_day=row.first_review_day,
+        last_review_day=row.last_review_day,
+        review_count=row.review_count,
+        postponed_count=row.postponed_count,
+        priority_average=row.priority_average,
+        priority_breakdown=[
+            BrowserPriorityOut(
+                template_name=item.template_name,
+                ordinal=item.ordinal,
+                priority=item.priority,
+            )
+            for item in row.priority_breakdown
+        ],
+        time_average_seconds=row.time_average_seconds,
+        retrievability=row.retrievability,
+        due_day=row.due_day,
+        days_until_due=row.days_until_due,
     )
 
 
@@ -908,17 +941,33 @@ def optimize_preset(
 # -- settings --------------------------------------------------------------
 
 
-@router.get("/settings", response_model=SettingsOut)
-def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
-    settings = service.get_settings(user)
+def _settings_out(
+    service: ContentService,
+    user: UserId,
+    settings: UserSettings,
+) -> SettingsOut:
+    suggestions = service.get_suggestion_settings(user)
+    browser = service.get_browser_settings(user)
     return SettingsOut(
         timezone=settings.timezone,
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
         retention_options=list(service.get_retention_options(user)),
         rating_keys=service.get_rating_keys(user),
+        suggestions=SuggestionSettingsOut(
+            max_tags=suggestions.max_tags,
+            tag_min_similarity=suggestions.tag_min_similarity,
+            max_decks=suggestions.max_decks,
+            deck_min_similarity=suggestions.deck_min_similarity,
+        ),
+        browser=BrowserSettingsOut(editor_open=browser.editor_open),
         version=settings.version,
     )
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
+    return _settings_out(service, user, service.get_settings(user))
 
 
 @router.patch("/settings", response_model=SettingsOut)
@@ -927,6 +976,16 @@ def update_settings(
     user: UserDep,
     service: ServiceDep,
 ) -> SettingsOut:
+    patch = (
+        SuggestionSettingsPatch(**payload.suggestions.model_dump())
+        if payload.suggestions is not None
+        else None
+    )
+    browser_patch = (
+        BrowserSettingsPatch(**payload.browser.model_dump())
+        if payload.browser is not None
+        else None
+    )
     settings = service.update_settings(
         user,
         expected_version=payload.version,
@@ -936,15 +995,10 @@ def update_settings(
         change_default_preset="default_preset_id" in payload.model_fields_set,
         retention_options=payload.retention_options,
         rating_keys=payload.rating_keys,
+        suggestion_settings=patch,
+        browser_settings=browser_patch,
     )
-    return SettingsOut(
-        timezone=settings.timezone,
-        day_start_hour=settings.day_start_hour,
-        default_preset_id=settings.default_preset_id,
-        retention_options=list(service.get_retention_options(user)),
-        rating_keys=service.get_rating_keys(user),
-        version=settings.version,
-    )
+    return _settings_out(service, user, settings)
 
 
 # -- priorities ------------------------------------------------------------
@@ -1187,20 +1241,46 @@ def reset_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/cards/{card_id}/due-date", status_code=status.HTTP_204_NO_CONTENT)
-def set_card_due_date(
+@router.post("/cards/{card_id}/reschedule", response_model=CardRescheduleOut)
+def reschedule_card(
     card_id: UUID,
-    payload: CardDueDateSchema,
+    payload: CardRescheduleSchema,
     user: UserDep,
     service: ServiceDep,
-) -> Response:
-    service.set_card_due_date(
+) -> CardRescheduleOut:
+    due, outcome, count = service.reschedule_card(
         user,
         card_id,
         days=payload.days,
         due_date=payload.date,
     )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return CardRescheduleOut(
+        due=due,
+        outcome=outcome,
+        postponed_count=count,
+    )
+
+
+@router.get(
+    "/cards/{card_id}/reschedule-context",
+    response_model=CardRescheduleContextOut,
+)
+def reschedule_context(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardRescheduleContextOut:
+    today, due_day, days_until_due, state, priority = service.reschedule_context(
+        user,
+        card_id,
+    )
+    return CardRescheduleContextOut(
+        today=today,
+        due_day=due_day,
+        days_until_due=days_until_due,
+        state=state,
+        priority=priority,
+    )
 
 
 @router.post("/notes/{note_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
