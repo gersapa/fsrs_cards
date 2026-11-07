@@ -112,6 +112,34 @@ function formatDue(value: string): string {
 }
 
 
+/**
+ * The countdown text owns its 250 ms tick so the review panel does not
+ * re-render four times a second while a card is shown.
+ */
+function ReviewTimer({
+  shownAt,
+  frozenMs,
+}: {
+  shownAt: number;
+  frozenMs: number | null;
+}) {
+  const current = () =>
+    frozenMs ?? (shownAt > 0 ? Math.max(0, Date.now() - shownAt) : 0);
+  const [elapsed, setElapsed] = useState(current);
+  useEffect(() => {
+    if (frozenMs !== null) {
+      setElapsed(frozenMs);
+      return;
+    }
+    setElapsed(shownAt > 0 ? Math.max(0, Date.now() - shownAt) : 0);
+    const handle = window.setInterval(() => {
+      setElapsed(shownAt > 0 ? Math.max(0, Date.now() - shownAt) : 0);
+    }, 250);
+    return () => window.clearInterval(handle);
+  }, [frozenMs, shownAt]);
+  return <>Time: {(elapsed / 1000).toFixed(1)}s</>;
+}
+
 export function ReviewPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [state, setState] = useState<SessionStateOut | null>(null);
@@ -125,7 +153,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
   const [reminder, setReminder] = useState<string | null>(null);
   const shownAtRef = useRef(0);
   const frozenMsRef = useRef<number | null>(null);
@@ -329,7 +357,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       shownKeyRef.current = null;
       shownAtRef.current = 0;
       frozenMsRef.current = null;
-      setElapsedMs(0);
+      setTimerFrozenMs(null);
       setReminder(null);
       return;
     }
@@ -348,7 +376,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setCardRetention(null);
       shownAtRef.current = Date.now();
       frozenMsRef.current = null;
-      setElapsedMs(0);
+      setTimerFrozenMs(null);
       setReminder(null);
     }
     let mounted = true;
@@ -538,30 +566,13 @@ export function ReviewPanel({ instance }: PanelProps) {
 
   useEffect(() => {
     if (
-      !presetOptions?.show_timer ||
-      !item ||
-      frozenMsRef.current !== null
-    ) {
-      return;
-    }
-    const update = () =>
-      setElapsedMs(
-        Math.max(0, Date.now() - (shownAtRef.current || Date.now())),
-      );
-    update();
-    const handle = window.setInterval(update, 250);
-    return () => window.clearInterval(handle);
-  }, [item, presetOptions?.show_timer, revealed]);
-
-  useEffect(() => {
-    if (
       revealed &&
       presetOptions?.stop_timer_on_answer &&
       frozenMsRef.current === null &&
       shownAtRef.current > 0
     ) {
       frozenMsRef.current = Date.now() - shownAtRef.current;
-      setElapsedMs(frozenMsRef.current);
+      setTimerFrozenMs(frozenMsRef.current);
     }
   }, [presetOptions?.stop_timer_on_answer, revealed]);
 
@@ -1314,7 +1325,10 @@ export function ReviewPanel({ instance }: PanelProps) {
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
       {presetOptions?.show_timer ? (
         <p className={styles.muted}>
-          Time: {(elapsedMs / 1000).toFixed(1)}s
+          <ReviewTimer
+            shownAt={shownAtRef.current}
+            frozenMs={timerFrozenMs}
+          />
           {presetOptions.max_answer_seconds > 0
             ? ` / ${presetOptions.max_answer_seconds}s`
             : ""}

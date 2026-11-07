@@ -44,6 +44,7 @@ from fsrs_cards_api.modules.content.models import (
     PresetOptimization,
     PresetOptions,
     PriorityLabel,
+    StatisticsCardSource,
     TagSummary,
     WeightProfile,
 )
@@ -128,6 +129,10 @@ class SqlNoteTypeRepository:
 
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._catalogue: dict[tuple[UserId, bool], tuple[NoteType, ...]] = {}
+
+    def _invalidate(self) -> None:
+        self._catalogue.clear()
 
     def _visible_rows(
         self,
@@ -213,9 +218,20 @@ class SqlNoteTypeRepository:
         *,
         include_hidden: bool = False,
     ) -> Sequence[NoteType]:
-        return self._assemble(
-            self._visible_rows(user_id, include_hidden=include_hidden)
-        )
+        """Read the catalogue once per unit of work.
+
+        Note-type lookups happen inside per-item loops (assistant batches,
+        note writes, retrieval documents). The catalogue is small and changes
+        only through this repository's mutators, which clear the cache.
+        """
+        key = (user_id, include_hidden)
+        cached = self._catalogue.get(key)
+        if cached is None:
+            cached = self._assemble(
+                self._visible_rows(user_id, include_hidden=include_hidden)
+            )
+            self._catalogue[key] = cached
+        return cached
 
     def get(
         self,
@@ -224,13 +240,17 @@ class SqlNoteTypeRepository:
         *,
         include_hidden: bool = False,
     ) -> NoteType | None:
-        rows = [
-            row
-            for row in self._visible_rows(user_id, include_hidden=include_hidden)
-            if row["note_type_id"] == note_type_id
-        ]
-        assembled = self._assemble(rows)
-        return assembled[0] if assembled else None
+        return next(
+            (
+                note_type
+                for note_type in self.list_for_user(
+                    user_id,
+                    include_hidden=include_hidden,
+                )
+                if note_type.id == note_type_id
+            ),
+            None,
+        )
 
     def get_by_key(
         self,
@@ -239,13 +259,17 @@ class SqlNoteTypeRepository:
         *,
         include_hidden: bool = False,
     ) -> NoteType | None:
-        rows = [
-            row
-            for row in self._visible_rows(user_id, include_hidden=include_hidden)
-            if row["key"] == key
-        ]
-        assembled = self._assemble(rows)
-        return assembled[0] if assembled else None
+        return next(
+            (
+                note_type
+                for note_type in self.list_for_user(
+                    user_id,
+                    include_hidden=include_hidden,
+                )
+                if note_type.key == key
+            ),
+            None,
+        )
 
     def count_notes(
         self,
@@ -267,6 +291,7 @@ class SqlNoteTypeRepository:
         return int(self._session.execute(query).scalar_one())
 
     def add(self, note_type: NoteType, *, now: datetime) -> None:
+        self._invalidate()
         self._session.execute(
             insert(note_types).values(
                 note_type_id=note_type.id,
@@ -321,6 +346,7 @@ class SqlNoteTypeRepository:
         *,
         now: datetime,
     ) -> None:
+        self._invalidate()
         if note_type.user_id is None:
             self._save_prefs(
                 user_id,
@@ -357,6 +383,7 @@ class SqlNoteTypeRepository:
         now: datetime,
         **values: object,
     ) -> None:
+        self._invalidate()
         pref = note_type_prefs.alias("pref")
         existing = self._session.execute(
             select(pref).where(
@@ -389,6 +416,7 @@ class SqlNoteTypeRepository:
         note_type_id: UUID,
         fields: Sequence[Any],
     ) -> None:
+        self._invalidate()
         self._session.execute(
             delete(note_type_fields).where(
                 note_type_fields.c.note_type_id == note_type_id
@@ -419,6 +447,7 @@ class SqlNoteTypeRepository:
         name: str | None = None,
         render: Mapping[str, Any] | None = None,
     ) -> None:
+        self._invalidate()
         values: dict[str, Any] = {}
         if name is not None:
             values["name"] = name
@@ -440,6 +469,7 @@ class SqlNoteTypeRepository:
         *,
         ordinal: int,
     ) -> None:
+        self._invalidate()
         self._session.execute(
             insert(card_templates).values(
                 template_id=template.id,
@@ -471,6 +501,7 @@ class SqlNoteTypeRepository:
             )
 
     def soft_delete_template(self, template_id: UUID, *, now: datetime) -> None:
+        self._invalidate()
         self._session.execute(
             update(card_templates)
             .where(card_templates.c.template_id == template_id)
@@ -482,6 +513,7 @@ class SqlNoteTypeRepository:
         note_type_id: UUID,
         ordered_ids: Sequence[UUID],
     ) -> None:
+        self._invalidate()
         # Unique (note_type_id, ordinal): move every row out of the target range
         # first, then assign the final positions.
         self._session.execute(
@@ -500,6 +532,7 @@ class SqlNoteTypeRepository:
         self._save_prefs(user_id, note_type_id, now=now, hidden=True)
 
     def delete(self, note_type_id: UUID) -> None:
+        self._invalidate()
         self._session.execute(
             delete(note_type_fields).where(
                 note_type_fields.c.note_type_id == note_type_id
@@ -2628,6 +2661,42 @@ class SqlBrowserRepository:
             )
         ).mappings()
         return [self._browser_record(row) for row in rows]
+
+    def list_statistics_for_user(
+        self,
+        user_id: UserId,
+    ) -> Sequence[StatisticsCardSource]:
+        rows = self._session.execute(
+            select(
+                browser_cards.c.card_id,
+                browser_cards.c.note_id,
+                browser_cards.c.deck_id,
+                browser_cards.c.state,
+                browser_cards.c.due,
+                browser_cards.c.stability,
+                browser_cards.c.difficulty,
+                browser_cards.c.last_review,
+                browser_cards.c.created_at,
+                browser_cards.c.burial_until,
+                browser_cards.c.suspended,
+            ).where(browser_cards.c.user_id == user_id)
+        )
+        return tuple(
+            StatisticsCardSource(
+                card_id=row.card_id,
+                note_id=row.note_id,
+                deck_id=row.deck_id,
+                state=int(row.state),
+                due=row.due,
+                stability=row.stability,
+                difficulty=row.difficulty,
+                last_review=row.last_review,
+                created_at=row.created_at,
+                burial_until=row.burial_until,
+                suspended=bool(row.suspended),
+            )
+            for row in rows
+        )
 
     def _records_for_card_ids(
         self,

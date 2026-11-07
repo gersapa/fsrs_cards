@@ -43,6 +43,8 @@ from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.optimizer import ParameterOptimizer
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
+from fsrs_cards_api.shared.generation import library_generation
+
 from .browser_settings import (
     DEFAULT_BROWSER_SETTINGS,
     BrowserSettings,
@@ -117,6 +119,7 @@ from .models import (
     PresetOptimizationStatus,
     PresetOptions,
     PriorityLabel,
+    StatisticsCard,
     TagSummary,
     UpdateNoteCommand,
     WeightProfile,
@@ -548,6 +551,10 @@ class ContentService:
         self._engine = engine
         self._optimizer = optimizer or RustOptimizer()
         self._defaults_ready: set[UserId] = set()
+        # Retrieval signatures are derived from note content and note-type
+        # definitions; rebuild them after any committed write.
+        self._retrieval_hashes: dict[UserId, dict[UUID, str]] = {}
+        self._retrieval_generation = -1
 
     # -- bootstrap ---------------------------------------------------------
 
@@ -2738,7 +2745,17 @@ class ContentService:
         A field rename, reorder, or ``exclude_from_search`` change updates the
         signature, so existing vectors become stale and are re-embedded with
         the new document text.
+
+        Computing this is O(notes) (a hash per note) and every retrieval request
+        asks for it, so the result is cached until the next committed write.
         """
+        generation = library_generation()
+        if generation != self._retrieval_generation:
+            self._retrieval_hashes.clear()
+            self._retrieval_generation = generation
+        cached = self._retrieval_hashes.get(user_id)
+        if cached is not None:
+            return cached
         with self._uow() as uow:
             sources = uow.notes.list_retrieval_sources(user_id)
             signatures = {
@@ -2748,13 +2765,15 @@ class ContentService:
                     include_hidden=True,
                 )
             }
-        return {
+        hashes = {
             note_id: _retrieval_content_hash(
                 content_hash,
                 signatures.get(note_type_id, "no-note-type"),
             )
             for note_id, (note_type_id, content_hash) in sources.items()
         }
+        self._retrieval_hashes[user_id] = hashes
+        return hashes
 
     def _retrievability_for(
         self,
@@ -3132,29 +3151,99 @@ class ContentService:
         *,
         deck_id: UUID | None = None,
         search: str = "",
-    ) -> tuple[BrowserRow, ...]:
-        """Return active card rows within a deck subtree and browser search.
+    ) -> tuple[StatisticsCard, ...]:
+        """Return active cards within a deck subtree and browser search.
 
-        The graphics statistics window reuses the browser's search grammar and
-        its denormalized rows so both views agree on which cards exist.
+        Statistics only needs a narrow card projection: their note text, tags,
+        and browser metadata are never read. The SQL search path supplies the
+        matching card ids; the Python matcher (kept for the fallback) is held
+        equivalent by ``test_search_equivalence``.
         """
-        expression = parse_search(search)
-        rows, now, today = self._browser_rows(user_id)
-        if deck_id is None:
-            deck_selector: set[UUID] | None = None
-        else:
-            with self._uow() as uow:
+        query = search.strip()
+        with self._uow() as uow:
+            now, today, calendar = self._browser_day_in(uow, user_id)
+            if deck_id is None:
+                deck_selector: set[UUID] | None = None
+            else:
                 deck_selector = self._descendant_deck_ids(
                     uow.decks.list_for_user(user_id),
                     [deck_id],
                     include_subdecks=True,
                 )
-        return tuple(
-            row
-            for row in rows
-            if (deck_selector is None or row.deck_id in deck_selector)
-            and expression.matches(row, now=now, today=today)
-        )
+            if query:
+                expression = parse_search(query)
+                context = self._browser_search_context_in(uow, user_id)
+                matched = uow.browser.card_ids_for_search(
+                    user_id,
+                    expression,
+                    context,
+                )
+                if matched is None:
+                    rows, now, today = self._browser_rows_in(uow, user_id)
+                    return tuple(
+                        StatisticsCard(
+                            card_id=row.card_id,
+                            note_id=row.note_id,
+                            deck_id=row.deck_id,
+                            state=row.state,
+                            due=row.due,
+                            due_day=row.due_day,
+                            stability=row.stability,
+                            difficulty=row.difficulty,
+                            last_review=row.last_review,
+                            created_day=row.created_day,
+                            suspended=row.suspended,
+                            buried=row.buried,
+                        )
+                        for row in rows
+                        if (
+                            deck_selector is None
+                            or row.deck_id in deck_selector
+                        )
+                        and expression.matches(row, now=now, today=today)
+                    )
+                allowed = set(matched)
+                sources = [
+                    source
+                    for source in uow.browser.list_statistics_for_user(user_id)
+                    if source.card_id in allowed
+                ]
+            else:
+                sources = list(
+                    uow.browser.list_statistics_for_user(user_id)
+                )
+            day_cache: dict[datetime, date] = {}
+
+            def day_of(value: datetime) -> date:
+                if calendar is None:
+                    return value.date()
+                cached = day_cache.get(value)
+                if cached is None:
+                    cached = calendar.study_day(value).value
+                    day_cache[value] = cached
+                return cached
+
+            return tuple(
+                StatisticsCard(
+                    card_id=source.card_id,
+                    note_id=source.note_id,
+                    deck_id=source.deck_id,
+                    state=source.state,
+                    due=source.due,
+                    due_day=day_of(source.due),
+                    stability=source.stability,
+                    difficulty=source.difficulty,
+                    last_review=source.last_review,
+                    created_day=day_of(source.created_at),
+                    suspended=source.suspended,
+                    buried=(
+                        source.burial_until is not None
+                        and source.burial_until > today.isoformat()
+                    ),
+                )
+                for source in sources
+                if deck_selector is None or source.deck_id in deck_selector
+            )
 
     def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
         """Resolve a browser search to the active notes that own matching cards.

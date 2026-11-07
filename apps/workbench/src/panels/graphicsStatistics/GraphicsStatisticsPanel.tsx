@@ -4,7 +4,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type FormEvent,
   type ReactNode,
 } from "react";
 
@@ -243,12 +242,63 @@ function GraphCard({
   );
 }
 
+/**
+ * The search field owns its draft so typing does not re-render the report and
+ * every chart on each keystroke; only submitting (or an external reset) updates
+ * the applied search.
+ */
+function StatisticsSearch({
+  search,
+  onSearch,
+}: {
+  search: string;
+  onSearch: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(search);
+  useEffect(() => {
+    setDraft(search);
+  }, [search]);
+  return (
+    <form
+      className={styles.searchForm}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSearch(draft.trim());
+      }}
+    >
+      <label className={styles.searchLabel}>
+        <span>Search</span>
+        <input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Search cards…"
+          aria-label="Search cards in statistics"
+        />
+      </label>
+      <button className={styles.ghost} type="submit">
+        Search
+      </button>
+      {search ? (
+        <button
+          className={styles.ghost}
+          type="button"
+          onClick={() => {
+            setDraft("");
+            onSearch("");
+          }}
+        >
+          Clear
+        </button>
+      ) : null}
+    </form>
+  );
+}
+
 export function GraphicsStatisticsPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [report, setReport] = useState<Report | null>(null);
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [deckId, setDeckId] = useState("");
-  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [controls, setControls] = useState<Controls>(DEFAULT_CONTROLS);
   const [calendarYear, setCalendarYear] = useState<number | null>(null);
@@ -351,11 +401,6 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
   const activeSet = new Set(visibleInTab);
   const gridClass =
     visibleInTab.length === 1 ? styles.gridOne : styles.gridThree;
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSearch(searchDraft.trim());
-  }
 
   function update<K extends keyof Controls>(key: K, value: Controls[K]) {
     setControls((current) => ({ ...current, [key]: value }));
@@ -536,7 +581,6 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
                       setRetentionFocus("all");
                       setDeckId("");
                       setSearch("");
-                      setSearchDraft("");
                     }}
                   >
                     Reset graph options
@@ -569,32 +613,7 @@ export function GraphicsStatisticsPanel({ instance }: PanelProps) {
               ))}
             </select>
           </label>
-          <form className={styles.searchForm} onSubmit={submitSearch}>
-            <label className={styles.searchLabel}>
-              <span>Search</span>
-              <input
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="Search cards…"
-                aria-label="Search cards in statistics"
-              />
-            </label>
-            <button className={styles.ghost} type="submit">
-              Search
-            </button>
-            {search ? (
-              <button
-                className={styles.ghost}
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setSearchDraft("");
-                }}
-              >
-                Clear
-              </button>
-            ) : null}
-          </form>
+          <StatisticsSearch search={search} onSearch={setSearch} />
           <div className={styles.historyGroup}>
             <span className={styles.controlLabel}>History</span>
             <RadioGroup

@@ -763,6 +763,45 @@ class BrowserRow:
 
 
 @dataclass(frozen=True, slots=True)
+class StatisticsCardSource:
+    """Narrow projection of a card for statistics reads.
+
+    Statistics never needs note text, tags, note-type metadata, or priorities;
+    selecting only these columns avoids decoding them for every card.
+    """
+
+    card_id: UUID
+    note_id: UUID
+    deck_id: UUID
+    state: int
+    due: datetime
+    stability: float | None
+    difficulty: float | None
+    last_review: datetime | None
+    created_at: datetime
+    burial_until: str | None
+    suspended: bool
+
+
+@dataclass(frozen=True, slots=True)
+class StatisticsCard:
+    """A statistics card with its study-day values resolved."""
+
+    card_id: UUID
+    note_id: UUID
+    deck_id: UUID
+    state: int
+    due: datetime
+    due_day: date
+    stability: float | None
+    difficulty: float | None
+    last_review: datetime | None
+    created_day: date
+    suspended: bool
+    buried: bool
+
+
+@dataclass(frozen=True, slots=True)
 class BrowserPage:
     total: int
     offset: int

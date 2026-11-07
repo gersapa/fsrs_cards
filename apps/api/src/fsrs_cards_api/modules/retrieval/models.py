@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from uuid import UUID
+
+import numpy as np
 
 from .suggestions import SuggestedDeck, SuggestedTag
 
@@ -13,7 +15,9 @@ from .suggestions import SuggestedDeck, SuggestedTag
 class StoredVector:
     note_id: UUID
     content_hash: str
-    vector: tuple[float, ...]
+    # Store adapters hand over a zero-copy float32 view of the BLOB; the
+    # indexing path may supply a tuple. Readers normalize with np.asarray.
+    vector: Sequence[float] | np.ndarray
     model_id: str
 
 

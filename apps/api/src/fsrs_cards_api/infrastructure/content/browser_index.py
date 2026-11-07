@@ -511,6 +511,21 @@ class SqlBrowserIndexRepository:
     def sync_note(self, user_id: UUID, note_id: UUID) -> None:
         self._replace(user_id, (note_id,), self._rows(user_id, (note_id,)))
 
+    def sync_notes(
+        self,
+        user_id: UUID,
+        note_ids: Collection[UUID],
+    ) -> None:
+        """Rebuild many notes together.
+
+        `_rows` and `_replace` already batch by note-id list, so one pass per
+        chunk replaces N per-note rebuilds with a constant number of statements.
+        """
+        ids = sorted(note_ids, key=str)
+        for start in range(0, len(ids), _CHUNK):
+            chunk = ids[start : start + _CHUNK]
+            self._replace(user_id, chunk, self._rows(user_id, chunk))
+
     def sync_card(self, user_id: UUID, card_id: UUID) -> None:
         note_id = self._session.execute(
             select(card_definitions.c.note_id).where(
@@ -738,5 +753,4 @@ def flush_browser_index(session: Session) -> None:
         notes.setdefault(user_id, set()).update(resolved.values())
     index = SqlBrowserIndexRepository(session)
     for user_id, note_ids in notes.items():
-        for note_id in sorted(note_ids, key=str):
-            index.sync_note(user_id, note_id)
+        index.sync_notes(user_id, note_ids)

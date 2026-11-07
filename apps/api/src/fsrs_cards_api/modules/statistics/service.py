@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
-from math import ceil
+from math import ceil, fsum
 from uuid import UUID
 
 from fsrs_core.domain.preset import SchedulingPreset
@@ -14,7 +14,7 @@ from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.modules.content.errors import DeckNotFound
-from fsrs_cards_api.modules.content.models import BrowserRow, Deck
+from fsrs_cards_api.modules.content.models import Deck, StatisticsCard
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.statistics.models import (
     MATURE_THRESHOLD_DAYS,
@@ -287,7 +287,7 @@ def _query_title(query: str) -> str:
 
 
 def _overview_counts(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     due_before: datetime,
 ) -> OverviewCountsOut:
     """Count active cards by today's workload.
@@ -459,7 +459,7 @@ def _today(logs: Sequence[ReviewLogRecord], today: date) -> TodayStatsOut:
 
 
 def _future_due(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     today: date,
     window: TimedWindow,
 ) -> FutureDueOut:
@@ -623,14 +623,14 @@ def _reviews(
 # -- Current card counts ---------------------------------------------------
 
 
-def _interval_days(row: BrowserRow) -> float | None:
+def _interval_days(row: StatisticsCard) -> float | None:
     if row.last_review is None:
         return None
     seconds = (row.due - row.last_review).total_seconds()
     return max(0.0, seconds / 86400)
 
 
-def _card_category(row: BrowserRow) -> str:
+def _card_category(row: StatisticsCard) -> str:
     if row.state == 0:
         return "new"
     if row.state == 1:
@@ -641,7 +641,7 @@ def _card_category(row: BrowserRow) -> str:
     return "young" if interval < MATURE_THRESHOLD_DAYS else "mature"
 
 
-def _card_counts(rows: Sequence[BrowserRow]) -> CardCountsOut:
+def _card_counts(rows: Sequence[StatisticsCard]) -> CardCountsOut:
     active = [row for row in rows if not row.suspended and not row.buried]
     counts = Counter(_card_category(row) for row in active)
     total = len(active)
@@ -711,7 +711,7 @@ def _histogram(values: Sequence[float], max_bins: int = 60) -> list[HistogramBin
 
 
 def _intervals(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     histogram_range: HistogramRange,
 ) -> IntervalDistributionOut:
     values = [
@@ -733,7 +733,7 @@ def _intervals(
 
 
 def _stability(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     histogram_range: HistogramRange,
 ) -> IntervalDistributionOut:
     values = [
@@ -755,7 +755,7 @@ def _stability(
     )
 
 
-def _difficulty(rows: Sequence[BrowserRow]) -> DifficultyDistributionOut:
+def _difficulty(rows: Sequence[StatisticsCard]) -> DifficultyDistributionOut:
     values = [
         float(row.difficulty)
         for row in rows
@@ -779,7 +779,7 @@ def _difficulty(rows: Sequence[BrowserRow]) -> DifficultyDistributionOut:
 
 
 def _retrievability(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     now: datetime,
     decks: dict[UUID, Deck],
     presets: dict[UUID, SchedulingPreset],
@@ -820,7 +820,7 @@ def _retrievability(
     ]
     return RetrievabilityDistributionOut(
         bins=bins,
-        average=(sum(values) / len(values) * 100) if values else 0.0,
+        average=(fsum(values) / len(values) * 100) if values else 0.0,
         median=_percentile(values, 50) * 100,
         estimated_knowledge=round(sum(values)),
         cards=len(values),
@@ -960,7 +960,7 @@ def _answer_buttons(
 
 
 def _added(
-    rows: Sequence[BrowserRow],
+    rows: Sequence[StatisticsCard],
     today: date,
     window: TimedWindow,
 ) -> AddedOut:

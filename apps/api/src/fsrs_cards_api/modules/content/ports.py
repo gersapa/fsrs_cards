@@ -40,6 +40,7 @@ from .models import (
     PresetOptimization,
     PresetOptions,
     PriorityLabel,
+    StatisticsCardSource,
     TagSummary,
     WeightProfile,
 )
@@ -537,6 +538,13 @@ class CardBurialRepository(Protocol):
 class BrowserRepository(Protocol):
     def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
         """Every actionable card of the user's library, with note and card data."""
+        ...
+
+    def list_statistics_for_user(
+        self,
+        user_id: UserId,
+    ) -> Sequence[StatisticsCardSource]:
+        """Narrow card projection for statistics (no text, tags, or metadata)."""
         ...
 
     def search_page(

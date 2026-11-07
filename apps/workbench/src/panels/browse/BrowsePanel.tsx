@@ -337,6 +337,45 @@ const SECTION_META: Record<
 /** Notes with no tags; the negative wildcard is supported by both search backends. */
 const UNTAGGED_QUERY = "-tag:*";
 
+/**
+ * Run independent mutations with bounded concurrency instead of one request at
+ * a time. Stops starting new work after the first failure; in-flight requests
+ * finish, and the first error is rethrown (the previous loop had the same
+ * partial-application behaviour on failure).
+ */
+const MUTATION_CONCURRENCY = 6;
+
+async function runBounded<T>(
+  items: readonly T[],
+  run: (item: T) => Promise<unknown>,
+): Promise<void> {
+  let next = 0;
+  let failure: unknown = null;
+  const worker = async () => {
+    while (failure === null) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) {
+        return;
+      }
+      try {
+        await run(items[index]!);
+      } catch (caught) {
+        failure = caught;
+      }
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(MUTATION_CONCURRENCY, items.length) },
+      () => worker(),
+    ),
+  );
+  if (failure !== null) {
+    throw failure;
+  }
+}
+
 export function BrowsePanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const platform = usePlatform();
@@ -416,6 +455,8 @@ export function BrowsePanel({ instance }: PanelProps) {
     loadVisibleColumns(),
   );
   const [columnWidths, setColumnWidths] = useState(() => loadColumnWidths());
+  const columnWidthsRef = useRef(columnWidths);
+  columnWidthsRef.current = columnWidths;
   const [columnMenuTarget, setColumnMenuTarget] = useState<{
     anchor: DOMRect;
     column: BrowseCellKey;
@@ -1057,9 +1098,24 @@ export function BrowsePanel({ instance }: PanelProps) {
     };
   }, [sidebarReveal, revealTick]);
 
+  // Persist widths after the interaction settles instead of on every
+  // pointermove. A drag flushes immediately on pointer-up (endColumnResize);
+  // keyboard and menu changes settle here. Unmount flushes the last value.
   useEffect(() => {
-    saveColumnWidths(columnWidths);
+    if (resizeRef.current) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      saveColumnWidths(columnWidthsRef.current);
+    }, 150);
+    return () => window.clearTimeout(handle);
   }, [columnWidths]);
+  useEffect(
+    () => () => {
+      saveColumnWidths(columnWidthsRef.current);
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     const element = tableWrapRef.current;
@@ -1105,6 +1161,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     const win = ownerWindowOf(panelRef.current);
     const doc = win.document;
     const probes: Array<{ key: BrowseCellKey; probe: HTMLElement }> = [];
+    const columnStyles = new Map<BrowseCellKey, CSSStyleDeclaration>();
     layer.replaceChildren();
     for (const row of rows) {
       const cells = row.cells;
@@ -1118,7 +1175,14 @@ export function BrowsePanel({ instance }: PanelProps) {
         probe.style.display = "inline-block";
         probe.style.padding = "0";
         probe.style.whiteSpace = "nowrap";
-        const style = win.getComputedStyle(cell);
+        // Every cell in a column shares the same computed font (classes are
+        // per column, and only the content spans change colour), so resolve it
+        // once per column instead of once per cell.
+        let style = columnStyles.get(key);
+        if (style === undefined) {
+          style = win.getComputedStyle(cell);
+          columnStyles.set(key, style);
+        }
         probe.style.fontFamily = style.fontFamily;
         probe.style.fontSize = style.fontSize;
         probe.style.fontWeight = style.fontWeight;
@@ -2382,6 +2446,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       return;
     }
     resizeRef.current = null;
+    saveColumnWidths(columnWidthsRef.current);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -2645,7 +2710,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      for (const row of selectedRows) {
+      await runBounded(selectedRows, async (row) => {
         if (action === "suspend") {
           await client.suspendCard(row.card_id);
         } else if (action === "unsuspend") {
@@ -2655,7 +2720,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         } else {
           await client.unburyCard(row.card_id);
         }
-      }
+      });
       showMessage(
         `${selectedRows.length} card${selectedRows.length === 1 ? "" : "s"} updated.`,
       );
@@ -2677,8 +2742,13 @@ export function BrowsePanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      for (const row of selectedRows) {
-        await client.setCardFlag(row.card_id, { flag });
+      // One bulk request per 500 cards instead of one request per card.
+      const cardIds = selectedRows.map((row) => row.card_id);
+      for (let start = 0; start < cardIds.length; start += 500) {
+        await client.setCardFlags({
+          card_ids: cardIds.slice(start, start + 500),
+          flag,
+        });
       }
       showMessage(
         `Flag set on ${selectedRows.length} card${selectedRows.length === 1 ? "" : "s"}.`,
@@ -2709,9 +2779,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      for (const row of selectedRows) {
-        await client.resetCard(row.card_id);
-      }
+      await runBounded(selectedRows, (row) => client.resetCard(row.card_id));
       showMessage(`${count} card${count === 1 ? "" : "s"} reset.`);
       events.emit("cards.changed", {});
       reload();
@@ -2800,9 +2868,9 @@ export function BrowsePanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      for (const noteId of selectedNoteIds) {
-        await client.setNoteMarked(noteId, { marked });
-      }
+      await runBounded(selectedNoteIds, (noteId) =>
+        client.setNoteMarked(noteId, { marked }),
+      );
       showMessage(
         `${marked ? "Marked" : "Unmarked"} ${selectedNoteIds.length} note${
           selectedNoteIds.length === 1 ? "" : "s"
@@ -3072,7 +3140,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      for (const noteId of selectedNoteIds) {
+      await runBounded(selectedNoteIds, async (noteId) => {
         if (action === "suspend") {
           await client.suspendNote(noteId);
         } else if (action === "unsuspend") {
@@ -3080,7 +3148,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         } else {
           await client.buryNote(noteId);
         }
-      }
+      });
       showMessage(
         `${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"} updated.`,
       );
@@ -3917,10 +3985,10 @@ export function BrowsePanel({ instance }: PanelProps) {
     setError(null);
     showMessage(null);
     try {
-      for (const noteId of noteIds) {
+      await runBounded(noteIds, async (noteId) => {
         await client.deleteNote(noteId);
         events.emit("note.deleted", { noteId });
-      }
+      });
       showMessage(
         `${noteIds.length} note${noteIds.length === 1 ? "" : "s"} deleted.`,
       );
@@ -3938,23 +4006,24 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
   }
 
-  function updateEditorPane(patch: Partial<EditorPanePrefs>) {
+  const updateEditorPane = useCallback((patch: Partial<EditorPanePrefs>) => {
     setEditorPane((current) => {
       const next = { ...current, ...patch };
       saveEditorPane(next);
       return next;
     });
-  }
+  }, []);
 
-  function setEditorOpen(
-    open: boolean,
-    options: { persist?: boolean } = {},
-  ) {
-    updateEditorPane({ open });
-    if (options.persist) {
-      persistEditorOpen(open);
-    }
-  }
+  const setEditorOpen = useCallback(
+    (open: boolean, options: { persist?: boolean } = {}) => {
+      updateEditorPane({ open });
+      if (options.persist) {
+        persistEditorOpen(open);
+      }
+    },
+    // persistEditorOpen is hoisted and only touches refs and the client.
+    [updateEditorPane],
+  );
 
   /**
    * Store the pane's open state with the user's account settings. The PATCH is
@@ -4109,7 +4178,39 @@ export function BrowsePanel({ instance }: PanelProps) {
     updateEditorPane({ size: clampEditorSize(next) });
   }
 
-  const editorNode = (
+  /**
+   * The embedded editor is a 3.4k-line component. It used to receive fresh
+   * callbacks and a fresh controls object on every Browse render (typing in
+   * search, hovering a row, opening a menu), so it re-rendered constantly.
+   * These handles are stable; `BrowserEditCard` is memoized on them.
+   */
+  const toggleEditorPaneMode = useCallback(() => {
+    setEditorPaneMode((current) =>
+      current === "split" ? "editor" : "split",
+    );
+  }, []);
+  const closeEditor = useCallback(() => {
+    setEditorOpen(false, { persist: true });
+  }, [setEditorOpen]);
+  const openEditorWindowRef = useRef(openEditorWindow);
+  openEditorWindowRef.current = openEditorWindow;
+  const floatEditor = useCallback(() => {
+    openEditorWindowRef.current();
+  }, []);
+  const browserControls = useMemo(
+    () => ({
+      dock: editorPane.dock,
+      onToggleDock: () =>
+        updateEditorPane({
+          dock: editorPane.dock === "bottom" ? "right" : "bottom",
+        }),
+      onHide: closeEditor,
+      onFloat: floatEditor,
+    }),
+    [editorPane.dock, updateEditorPane, closeEditor, floatEditor],
+  );
+
+  const editorNode = editorPane.open ? (
     <>
       <div
         className={
@@ -4140,27 +4241,15 @@ export function BrowsePanel({ instance }: PanelProps) {
             noteId={editingNew ? null : editorNoteId}
             previewPosition={editorPane.dock === "right" ? "bottom" : "side"}
             paneMode={editorPaneMode}
-            onPaneModeToggle={() =>
-              setEditorPaneMode((current) =>
-                current === "split" ? "editor" : "split",
-              )
-            }
+            onPaneModeToggle={toggleEditorPaneMode}
             hidePaneToggle
-            onClose={() => setEditorOpen(false, { persist: true })}
-            browserControls={{
-              dock: editorPane.dock,
-              onToggleDock: () =>
-                updateEditorPane({
-                  dock: editorPane.dock === "bottom" ? "right" : "bottom",
-                }),
-              onHide: () => setEditorOpen(false, { persist: true }),
-              onFloat: openEditorWindow,
-            }}
+            onClose={closeEditor}
+            browserControls={browserControls}
           />
         </div>
       </div>
     </>
-  );
+  ) : null;
 
   const start = page === null || page.total === 0 ? 0 : offset + 1;
   const end = page === null ? 0 : Math.min(offset + page.items.length, page.total);
@@ -5207,7 +5296,7 @@ export function BrowsePanel({ instance }: PanelProps) {
           </div>
           ) : null}
             </div>
-            {editorPane.open ? editorNode : null}
+            {editorNode}
           </div>
         </div>
       </div>

@@ -41,10 +41,7 @@ class SqlRetrievalStore:
             UUID(str(row[0])): StoredVector(
                 note_id=UUID(str(row[0])),
                 content_hash=str(row[1]),
-                vector=tuple(
-                    float(value)
-                    for value in np.frombuffer(row[2], dtype=np.float32)
-                ),
+                vector=np.frombuffer(row[2], dtype=np.float32),
                 model_id=str(row[3]),
             )
             for row in rows

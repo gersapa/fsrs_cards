@@ -15,6 +15,8 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.pool import NullPool
 
+from fsrs_cards_api.shared.generation import install_generation_listener
+
 
 def _sqlite_pragmas(dbapi_connection: Any) -> None:
     cursor = dbapi_connection.cursor()
@@ -60,7 +62,10 @@ def create_db_engine(url: str, *, null_pool: bool = False) -> Engine:
         engine = create_engine(url, **kwargs)
         event.listen(engine, "connect", _sqlite_connect)
         event.listen(engine, "begin", _sqlite_begin_immediate)
+        install_generation_listener(engine)
         return engine
 
     kwargs["connect_args"] = {"options": "-c timezone=utc"}
-    return create_engine(url, **kwargs)
+    engine = create_engine(url, **kwargs)
+    install_generation_listener(engine)
+    return engine

@@ -139,3 +139,42 @@ class OnnxTextEmbedder:
         norms = np.linalg.norm(pooled, axis=1, keepdims=True)
         pooled = pooled / np.clip(norms, 1e-9, None)
         return [row.tolist() for row in pooled]
+
+
+class LazyOnnxTextEmbedder:
+    """Defer ONNX session creation until the first embedding request.
+
+    Building the session costs ~2 s and a large allocation; most app starts
+    never use semantic retrieval. Missing model files still fail in the
+    constructor, so the composition layer keeps its existing "retrieval is
+    off" startup path. Only a present-but-corrupt model now fails on first use
+    instead of at startup.
+    """
+
+    model_id = OnnxTextEmbedder.model_id
+    dimension = OnnxTextEmbedder.dimension
+
+    def __init__(self, model_dir: Path) -> None:
+        model_path = model_dir / "model.onnx"
+        tokenizer_path = model_dir / "tokenizer.json"
+        if not model_path.is_file() or not tokenizer_path.is_file():
+            raise FileNotFoundError(
+                f"embedding model files are missing in {model_dir}"
+            )
+        self._model_dir = model_dir
+        self._embedder: OnnxTextEmbedder | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def loaded(self) -> bool:
+        return self._embedder is not None
+
+    def _load(self) -> OnnxTextEmbedder:
+        if self._embedder is None:
+            with self._lock:
+                if self._embedder is None:
+                    self._embedder = OnnxTextEmbedder(self._model_dir)
+        return self._embedder
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        return self._load().embed(texts)

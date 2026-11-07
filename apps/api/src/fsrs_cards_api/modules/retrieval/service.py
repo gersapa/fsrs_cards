@@ -88,7 +88,7 @@ def _rank(
     return ranked
 
 
-def _normalize(vector: Sequence[float]) -> np.ndarray:
+def _normalize(vector: Sequence[float] | np.ndarray) -> np.ndarray:
     array = np.asarray(vector, dtype=np.float32)
     norm = float(np.linalg.norm(array))
     return array / norm if norm > 0 else array
@@ -181,7 +181,7 @@ class RetrievalService:
                     StoredVector(
                         note_id=doc.note_id,
                         content_hash=doc.content_hash,
-                        vector=tuple(float(value) for value in vector),
+                        vector=np.asarray(vector, dtype=np.float32),
                         model_id=embedder.model_id,
                     )
                     for doc, vector in zip(docs, embeddings, strict=True)

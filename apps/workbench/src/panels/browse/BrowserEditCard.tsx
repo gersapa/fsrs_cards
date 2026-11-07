@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { NoteEditor } from "../../noteEditor/NoteEditor";
 
 /**
@@ -6,8 +8,11 @@ import { NoteEditor } from "../../noteEditor/NoteEditor";
  * It deliberately renders the same editor as the Notes panel (a faithful copy
  * of the new/edit window) while living in its own component, so browser-only
  * differences can be added here without changing the full-size editor.
+ *
+ * Memoized because the host Browse panel re-renders on every keystroke, hover,
+ * menu, and resize; the editor only needs to render when its own inputs change.
  */
-export function BrowserEditCard({
+export const BrowserEditCard = memo(function BrowserEditCard({
   noteId,
   previewPosition = "side",
   paneMode,
@@ -53,4 +58,4 @@ export function BrowserEditCard({
       closeRequestRef={closeRequestRef}
     />
   );
-}
+});
