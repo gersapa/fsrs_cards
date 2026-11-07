@@ -556,9 +556,10 @@ class ContentService:
         self._retrieval_hashes: dict[UserId, dict[UUID, str]] = {}
         self._retrieval_generation = -1
         # The statistics panel asks for the same collection rows on every
-        # open/refresh; rebuild them only after a committed write.
+        # open/refresh; rebuild them after a committed write or a study-day
+        # change (the buried flag is evaluated against the current day).
         self._statistics_cards: dict[
-            UserId, tuple[int, tuple[StatisticsCard, ...]]
+            UserId, tuple[int, date, tuple[StatisticsCard, ...]]
         ] = {}
 
     # -- bootstrap ---------------------------------------------------------
@@ -3166,13 +3167,23 @@ class ContentService:
         """
         query = search.strip()
         generation = library_generation()
-        cached = self._statistics_cards.get(user_id)
-        if cached is not None and cached[0] == generation:
-            cards = cached[1]
-        else:
-            cards = self._build_statistics_cards(user_id)
-            self._statistics_cards[user_id] = (generation, cards)
         with self._uow() as uow:
+            _now, today, calendar = self._browser_day_in(uow, user_id)
+            cached = self._statistics_cards.get(user_id)
+            if (
+                cached is not None
+                and cached[0] == generation
+                and cached[1] == today
+            ):
+                cards = cached[2]
+            else:
+                cards = self._build_statistics_cards(
+                    user_id,
+                    uow=uow,
+                    today=today,
+                    calendar=calendar,
+                )
+                self._statistics_cards[user_id] = (generation, today, cards)
             if deck_id is None:
                 deck_selector: set[UUID] | None = None
             else:
@@ -3225,41 +3236,43 @@ class ContentService:
     def _build_statistics_cards(
         self,
         user_id: UserId,
+        *,
+        uow: ContentUnitOfWork,
+        today: date,
+        calendar: StudyCalendar | None,
     ) -> tuple[StatisticsCard, ...]:
-        with self._uow() as uow:
-            _now, today, calendar = self._browser_day_in(uow, user_id)
-            sources = uow.browser.list_statistics_for_user(user_id)
-            day_cache: dict[datetime, date] = {}
+        sources = uow.browser.list_statistics_for_user(user_id)
+        day_cache: dict[datetime, date] = {}
 
-            def day_of(value: datetime) -> date:
-                if calendar is None:
-                    return value.date()
-                cached = day_cache.get(value)
-                if cached is None:
-                    cached = calendar.study_day(value).value
-                    day_cache[value] = cached
-                return cached
+        def day_of(value: datetime) -> date:
+            if calendar is None:
+                return value.date()
+            cached = day_cache.get(value)
+            if cached is None:
+                cached = calendar.study_day(value).value
+                day_cache[value] = cached
+            return cached
 
-            return tuple(
-                StatisticsCard(
-                    card_id=source.card_id,
-                    note_id=source.note_id,
-                    deck_id=source.deck_id,
-                    state=source.state,
-                    due=source.due,
-                    due_day=day_of(source.due),
-                    stability=source.stability,
-                    difficulty=source.difficulty,
-                    last_review=source.last_review,
-                    created_day=day_of(source.created_at),
-                    suspended=source.suspended,
-                    buried=(
-                        source.burial_until is not None
-                        and source.burial_until > today.isoformat()
-                    ),
-                )
-                for source in sources
+        return tuple(
+            StatisticsCard(
+                card_id=source.card_id,
+                note_id=source.note_id,
+                deck_id=source.deck_id,
+                state=source.state,
+                due=source.due,
+                due_day=day_of(source.due),
+                stability=source.stability,
+                difficulty=source.difficulty,
+                last_review=source.last_review,
+                created_day=day_of(source.created_at),
+                suspended=source.suspended,
+                buried=(
+                    source.burial_until is not None
+                    and source.burial_until > today.isoformat()
+                ),
             )
+            for source in sources
+        )
 
     def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
         """Resolve a browser search to the active notes that own matching cards.

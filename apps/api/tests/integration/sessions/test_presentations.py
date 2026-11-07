@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 
+from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.modules.content.models import (
     CreateNoteCommand,
     NoteView,
@@ -31,6 +33,17 @@ from fsrs_cards_api.modules.sessions.models import (
 from fsrs_cards_api.modules.sessions.service import SessionService
 
 DETERMINISTIC = SessionSettings(randomization_mode="off")
+
+
+class _MutableClock:
+    def __init__(self, now: datetime) -> None:
+        self._now = now
+
+    def now_utc(self) -> datetime:
+        return self._now
+
+    def advance(self, delta: timedelta) -> None:
+        self._now += delta
 
 
 def _deck_id(content: ContentService, user: object) -> UUID:
@@ -205,32 +218,44 @@ def test_two_options_swap_between_presentations(
 
 
 def test_editing_options_invalidates_unanswered_presentations(
-    content: ContentService,
-    user: object,
-    sessions: SessionService,
-    presentations: PresentationService,
+    database_url: str,
 ) -> None:
-    note = _mc_note(content, user)
-    state = _start(sessions, user)
-    assert state.next_item is not None
-    view = presentations.serve(
-        user,  # type: ignore[arg-type]
-        state.next_item.card.id,
-        state.session.id,
+    # Use a mutable clock so the edit is unambiguously later than the serve;
+    # the system clock can return the same instant for both operations.
+    clock = _MutableClock(datetime(2026, 1, 1, 9, 0, tzinfo=UTC))
+    context = create_app_context(
+        database_url=database_url,
+        environment="test",
+        clock=clock,
     )
-    fields = dict(note.note.fields)
-    fields["choice_1"] = "2 (changed)"
-    content.update_note(
-        user,  # type: ignore[arg-type]
-        note.note.id,
-        UpdateNoteCommand(fields=fields),
-    )
-    with pytest.raises(PresentationStale):
-        presentations.answer(
-            user,  # type: ignore[arg-type]
-            view.presentation_id,
-            selected_option_ids=[_correct_option_id(note)],
+    try:
+        content = context.content_service
+        user = context.local_profile_id()
+        content.ensure_defaults(user)
+        note = _mc_note(content, user)
+        state = _start(context.session_service, user)
+        assert state.next_item is not None
+        view = context.presentation_service.serve(
+            user,
+            state.next_item.card.id,
+            state.session.id,
         )
+        clock.advance(timedelta(seconds=1))
+        fields = dict(note.note.fields)
+        fields["choice_1"] = "2 (changed)"
+        content.update_note(
+            user,
+            note.note.id,
+            UpdateNoteCommand(fields=fields),
+        )
+        with pytest.raises(PresentationStale):
+            context.presentation_service.answer(
+                user,
+                view.presentation_id,
+                selected_option_ids=[_correct_option_id(note)],
+            )
+    finally:
+        context.dispose()
 
 
 def test_answered_presentation_keeps_a_text_snapshot(
