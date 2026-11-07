@@ -2150,10 +2150,11 @@ not describe what exists or which decisions are settled.
 - [ ] `cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
 
 CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
-(nightly/manual Playwright). It requires the three private GitHub repositories, the
-`FSRS_CORE_*`/`EXAM_REVISION_*` repository variables, and `SIBLING_REPOS_TOKEN`; see
-`docs/SDLC-GOVERNANCE.md` §9.2. Until those exist, `pnpm ci:backend`, `pnpm ci:frontend`,
-and `pnpm ci:postgres` are the local gate.
+(nightly/manual Playwright). It requires the three GitHub repositories, the
+`FSRS_FULL_*`/`EXAM_REVISION_*` repository variables, and `SIBLING_REPOS_TOKEN`; see
+`docs/SDLC-GOVERNANCE.md` §9.2. Until the variables and secret are configured and the first
+CI run is green, `pnpm ci:backend`, `pnpm ci:frontend`, and `pnpm ci:postgres` are the local
+gate.
 
 ## What exists now (slice 12)
 

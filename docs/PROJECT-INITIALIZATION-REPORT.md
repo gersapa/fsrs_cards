@@ -337,6 +337,11 @@ CI prerequisites (owner action): create and push three private repositories
 `SIBLING_REPOS_TOKEN` with read-only contents access; enable workflows and branch
 protection. The workflow is present but cannot be proven until the first push.
 
+> **Update 2026-11-07:** ADR 0097 replaced `fsrs-core` with `fsrs-full`. Use
+> `FSRS_FULL_REPOSITORY`/`FSRS_FULL_REF` for the sibling; the current audited pins are in
+> `docs/SDLC-GOVERNANCE.md` §9.2. The repositories and workflows now exist; configure the
+> variables and token, then prove CI with a first green run.
+
 ## 12. Specific next actions
 
 1. Review and accept this report and `docs/SDLC-GOVERNANCE.md`.

@@ -45,7 +45,7 @@ Both are editable path dependencies from `apps/api`:
   parameter optimization, and persistence ports.
 - `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
 
-Read before scheduling or planning work:
+Read before scheduling or planning work (paths are relative to the repository root):
 
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
   `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`
@@ -54,6 +54,9 @@ Read before scheduling or planning work:
 - [exam_revision integration](exam-revision-integration.md) — this repository's
   app-side contract, data mapping, capacity precedence, defaults, plan-aware
   queue, and verification.
+
+CI checks out both siblings at the SHAs pinned by `FSRS_FULL_REF` and
+`EXAM_REVISION_REF` into these paths; see [SDLC governance](../SDLC-GOVERNANCE.md) §9.2.
 
 Never modify either sibling from this repository.
 

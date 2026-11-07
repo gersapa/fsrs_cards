@@ -349,15 +349,19 @@ Desktop/packaging remains a release/manual check until a Windows release workflo
 Every workflow that installs the backend sets up the pinned Rust 1.97.0 toolchain first,
 because `fsrs-full` compiles its scheduler/optimizer extension during `uv sync`.
 
-CI requires two private sibling repositories. In the `fsrs_cards` GitHub repository set:
+CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 
 | Name | Kind | Value |
 |---|---|---|
-| `FSRS_FULL_REPOSITORY` | variable | `owner/fsrs-full` |
-| `FSRS_FULL_REF` | variable | audited commit SHA |
-| `EXAM_REVISION_REPOSITORY` | variable | `owner/exam_revision` |
-| `EXAM_REVISION_REF` | variable | audited commit SHA |
+| `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
+| `FSRS_FULL_REF` | variable | `790cb53c262bd1b7a0a8501bb44ce1ae7cd555d9` (2026-11-07) |
+| `EXAM_REVISION_REPOSITORY` | variable | `gersapa/exam_revision` |
+| `EXAM_REVISION_REF` | variable | `830120d113ac80029546ed950c5bce4fabc617dc` (2026-11-07) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
+
+The pinned SHAs are the audited commits. Update them deliberately and record the new values
+in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
+the default branch.
 
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
 `Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
@@ -366,8 +370,8 @@ be rotated; never log it.
 
 Fork pull requests cannot read repository variables or the sibling token. The pipeline is
 for same-repository branches; fork contributions need an owner-run workflow or a GitHub App.
-Until the repositories, variables, and secret exist, the local `pnpm ci:*` commands are the
-gate and the workflow is unproven.
+The repositories now exist. Until the variables and secret are configured and the workflow
+has its first green run, the local `pnpm ci:*` commands remain the gate and CI is unproven.
 
 ### 9.3 Branch and merge control
 
