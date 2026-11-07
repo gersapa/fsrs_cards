@@ -1,4 +1,4 @@
-"""SQLAlchemy repositories implementing the fsrs-core persistence ports.
+"""SQLAlchemy repositories implementing the fsrs-full persistence ports.
 
 Repositories are transaction-bound: they share one :class:`~sqlalchemy.orm.Session`
 and never commit. Daily-slot claims count committed logs plus reservations made

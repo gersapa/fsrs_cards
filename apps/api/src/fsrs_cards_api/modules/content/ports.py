@@ -1,7 +1,7 @@
 """Ports the content module uses.
 
 SQLAlchemy adapters live under ``infrastructure/content``. The unit of work
-exposes content repositories and the fsrs-core repositories over the same
+exposes content repositories and the fsrs_core repositories over the same
 transaction, so ``create_note`` can persist authored content and its FSRS cards
 atomically.
 """

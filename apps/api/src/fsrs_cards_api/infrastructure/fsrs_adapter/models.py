@@ -1,4 +1,4 @@
-"""Tables owned by the fsrs-core persistence adapter.
+"""Tables owned by the fsrs-full persistence adapter.
 
 The schema is a public interoperability contract (see
 ``docs/architecture/database.md``). Names, indexes, and constraints are stable;

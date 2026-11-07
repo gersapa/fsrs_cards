@@ -1,4 +1,4 @@
-"""Fixtures for the SQLite fsrs-core store tests."""
+"""Fixtures for the SQLite fsrs-full store tests."""
 
 from __future__ import annotations
 

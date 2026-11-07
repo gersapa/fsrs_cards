@@ -235,7 +235,7 @@ class SessionService:
             )
 
             if review_cap > 0:
-                # REVIEW cards are due for their whole study day: fsrs-core
+                # REVIEW cards are due for their whole study day: fsrs_core
                 # keeps the review's original time of day, but the scheduler's
                 # unit is the study day (apply_due_policy clamps to it) and a
                 # same-day review uses the same elapsed study days. LEARNING

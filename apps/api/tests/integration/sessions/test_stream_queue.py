@@ -171,7 +171,7 @@ def test_stream_includes_review_cards_due_later_today(
     user: object,
     sessions: SessionService,
 ) -> None:
-    # REVIEW availability covers the whole study day: fsrs-core keeps the
+    # REVIEW availability covers the whole study day: fsrs_core keeps the
     # review's original time of day, but the scheduler's unit is the study day.
     card_id = _as_review(
         context,

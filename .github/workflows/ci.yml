@@ -34,8 +34,8 @@ jobs:
       - name: Check out sibling libraries
         uses: ./fsrs_cards/.github/actions/checkout-siblings
         with:
-          fsrs_core_repository: ${{ vars.FSRS_CORE_REPOSITORY }}
-          fsrs_core_ref: ${{ vars.FSRS_CORE_REF }}
+          fsrs_full_repository: ${{ vars.FSRS_FULL_REPOSITORY }}
+          fsrs_full_ref: ${{ vars.FSRS_FULL_REF }}
           exam_revision_repository: ${{ vars.EXAM_REVISION_REPOSITORY }}
           exam_revision_ref: ${{ vars.EXAM_REVISION_REF }}
           token: ${{ secrets.SIBLING_REPOS_TOKEN }}
@@ -110,8 +110,8 @@ jobs:
       - name: Check out sibling libraries
         uses: ./fsrs_cards/.github/actions/checkout-siblings
         with:
-          fsrs_core_repository: ${{ vars.FSRS_CORE_REPOSITORY }}
-          fsrs_core_ref: ${{ vars.FSRS_CORE_REF }}
+          fsrs_full_repository: ${{ vars.FSRS_FULL_REPOSITORY }}
+          fsrs_full_ref: ${{ vars.FSRS_FULL_REF }}
           exam_revision_repository: ${{ vars.EXAM_REVISION_REPOSITORY }}
           exam_revision_ref: ${{ vars.EXAM_REVISION_REF }}
           token: ${{ secrets.SIBLING_REPOS_TOKEN }}

@@ -4,7 +4,7 @@
   invariants across content, sessions, scheduling, presentation, and planning. Current
   slice state lives in `docs/tasks/slice-roadmap.md`. Group and session retention
   overrides are stored but not yet applied (initialization report G-002).
-- **Date:** 2026-11-04
+- **Date:** 2026-11-07
 
 ## Terminology
 
@@ -43,7 +43,7 @@ Consequences of these definitions:
 | Identity | `users` | app (local profile and hosted email/password accounts) |
 | Content | `note_types`, `note_type_fields`, `card_templates` (templates, soft-deletable), `notes`, `note_options`, `card_definitions` (card bindings), `decks`, `tags`, `note_tags` | content module |
 | Priority and retention | `card_priorities`, `priority_labels`, `groups`, `group_members`, `weight_profiles`, `weight_profile_decks` | content/priority module |
-| Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-core contract; app persists |
+| Scheduling | `presets`, `cards`, `review_logs`, `user_settings`, `user_day_counters` (optional; log counting is the primary claim path) | fsrs-full contract; app persists |
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
 | Planning | `revision_plans`, `revision_plan_versions`, `revision_plan_days`, `revision_planned_reviews`, `revision_capacity_observations`, `revision_plan_adjustments`, plus stale columns | planning module |
@@ -204,7 +204,7 @@ seed, and `queue_as_of`.
 ## Scheduling
 
 **Preset** — 21 FSRS-6 weights, desired retention, learning/relearning steps, maximum
-interval, fuzz, daily new/review limits, version. Owned by `fsrs-core` semantics.
+interval, fuzz, daily new/review limits, version. Owned by `fsrs-full` semantics.
 
 **Card** — `fsrs_core.domain.Card`: state, step, stability, difficulty, due, last_review,
 reps, lapses, retention override, version, preset. The only place memory state is stored.

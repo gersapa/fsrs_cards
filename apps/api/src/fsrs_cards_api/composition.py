@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fsrs_core.adapters.fsrs.engine import PyFsrsEngine
+from fsrs_core.adapters.fsrs.optimizer import RustOptimizer
 from fsrs_core.kernel.clock import Clock, SystemClock
 from fsrs_core.kernel.ids import UserId
 from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
@@ -246,6 +247,7 @@ def create_app_context(
             "FSRS_BROWSER_SEARCH_BACKEND",
             "auto",
         ),
+        optimizer=RustOptimizer(),
     )
     proposal_service = ProposalService(
         SqlAssistantUnitOfWorkFactory(session_factory),

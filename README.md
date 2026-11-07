@@ -49,10 +49,13 @@ file.
 
 This repository depends on two sibling Python packages as editable path dependencies:
 
-- `D:\_Projects\Kuremo\fsrs-core` — authoritative FSRS-6 memory scheduling.
+- `D:\_Projects\Kuremo\fsrs-full` — authoritative FSRS-6 scheduling and preset
+  optimization (import package `fsrs_core`).
 - `D:\_Projects\Kuremo\exam_revision` — deadline-driven revision planning.
 
 They are read-only from this repository's point of view. Do not modify them here.
+`fsrs-full` is a maturin/Rust project, so `uv sync` builds a native extension and needs a
+Rust toolchain (1.77+; the sibling pins 1.97.0).
 
 ## Quick start
 

@@ -1,4 +1,4 @@
-"""One transaction spanning content tables and the fsrs-core store.
+"""One transaction spanning content tables and the fsrs_core store.
 
 A single SQLAlchemy session backs both repository sets, so creating a note and
 its FSRS cards commits or rolls back together.

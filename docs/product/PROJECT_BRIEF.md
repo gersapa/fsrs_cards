@@ -19,8 +19,9 @@
 
 FSRS Cards is a local-first, card-only spaced-repetition application for one learner per
 library. Hosted mode supports multiple accounts over PostgreSQL. It keeps Anki's separation
-between authored notes and scheduled cards, uses `fsrs-core` as the authoritative memory
-scheduler, and uses `exam_revision` to plan reviews toward a fixed date such as an exam.
+between authored notes and scheduled cards, uses `fsrs-full` (import package `fsrs_core`)
+as the authoritative memory scheduler, and uses `exam_revision` to plan reviews toward a
+fixed date such as an exam.
 
 The desktop application is a VS Code-like workbench: activity bar, contextual sidebar,
 a single-pane dock with splits and detached panes, and a command palette. The same React
@@ -196,7 +197,7 @@ Multiple Choice…). A card type is a definition, not a reviewable instance.
 
 **Card** — one repetition unit produced from a note and a card type. It owns its
 repetition data: `state`, `stability`, `difficulty`, `due`, `reps`, and `lapses` (owned by
-`fsrs-core`), plus priority, retention override, flags, burial, and suspension. It renders
+`fsrs-full`), plus priority, retention override, flags, burial, and suspension. It renders
 its content from the note's current field values through the template; content is not
 copied into the card.
 
@@ -229,7 +230,7 @@ new note goes to the seeded Default deck. Acceptance: with “All decks” selec
 a note stores it in Default.
 
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
-interval, fuzz, and daily limits. Presets are owned by `fsrs-core`.
+interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 
 **Review log** — an append-only record of a real review. Logs are the replay source of
 truth for rescheduling and statistics.

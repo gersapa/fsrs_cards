@@ -1,4 +1,4 @@
-"""Run the reusable fsrs-core store contract against the SQLite adapter."""
+"""Run the reusable fsrs-full store contract against the SQLite adapter."""
 
 from __future__ import annotations
 

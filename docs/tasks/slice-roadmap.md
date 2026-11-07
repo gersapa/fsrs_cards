@@ -6,6 +6,40 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
+  `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
+  `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged
+  `PyFsrsEngine` alias; the deleted app-owned optimizer adapter is replaced by
+  `fsrs_core.adapters.fsrs.optimizer.RustOptimizer`, injected into `ContentService` as the
+  `ParameterOptimizer` port by the composition root. `optimize_preset` applies the returned
+  `OptimizationFit` (parameters, counts, duration) through the existing preset
+  compare-and-set and append-only `preset_optimizations` row; `optimization_overview`
+  keeps its SQL counts and evaluates the library's 400/1,000 and 30-day/twice-reviews
+  policy. The architecture import test now forbids `fsrs_core._native`, py-fsrs, and
+  `fsrs_rs_python` anywhere in app source. Packaging follows the native dependency: the
+  PyInstaller spec collects `fsrs_core`'s extension, the hosted Dockerfile compiles the
+  wheel in a Rust builder stage, deploy staging and desktop scripts use
+  `Kuremo/fsrs-full`, and CI variables become `FSRS_FULL_REPOSITORY` / `FSRS_FULL_REF`.
+  Traceability: ADR 0097 → `apps/api/pyproject.toml`,
+  `apps/api/src/fsrs_cards_api/{composition.py,modules/content/service.py}`,
+  `tests/unit/content/test_optimizer.py`,
+  `tests/architecture/test_import_boundaries.py`,
+  `apps/desktop/backend/fsrs_cards_api.spec`, `scripts/build_desktop_backend.py`,
+  `scripts/prepare_deploy_context.py`, `deploy/{Dockerfile,README.md}`,
+  `.github/{actions/checkout-siblings/action.yml,workflows/ci.yml,workflows/e2e.yml}`;
+  docs `docs/architecture/{overview,scheduling,database,domain-model}.md`,
+  `docs/{testing,SDLC-GOVERNANCE}.md`, `CLAUDE.md`, `README.md`.
+  Evidence (2026-11-07): `uv run ruff check .` and `uv run mypy src` are clean;
+  `pnpm ci:backend` passes with the 7 PostgreSQL tests skipped without
+  `TEST_POSTGRES_URL`, including the rewritten optimizer boundary tests; the
+  Alembic upgrade → downgrade base → upgrade round-trip passes; the documentation
+  integrity test passes. `fsrs_core` resolves to `Kuremo/fsrs-full`, and neither py-fsrs
+  nor `fsrs-rs-python` is installed. `pnpm desktop:backend:build` succeeds (the frozen tree
+  contains `_internal/fsrs_core/_native.pyd`) and `pnpm desktop:smoke` reports
+  `desktop backend smoke ok`. The hosted image builds from
+  `scripts/prepare_deploy_context.py` + `deploy/Dockerfile`, and its runtime reports
+  `fsrs_core 0.2.0`, `RustOptimizer`, and neither py-fsrs nor `fsrs-rs-python`.
+  Playwright was not run in this pass.
 - **AI assistant (2026-11-04):** the capability plan is in
   [ai-assistant-roadmap.md](ai-assistant-roadmap.md). Phase 0 is complete (brief revision,
   ADRs 0059–0062, `docs/architecture/assistant.md`). **Slice A1 is delivered:** the context
@@ -2380,7 +2414,7 @@ The desktop packaging verification (2026-10-31):
 
 ## Guardrails
 
-- Never modify `fsrs-core`, `exam_revision`, or `learning-app`.
+- Never modify `fsrs-full`, `exam_revision`, or `learning-app`.
 - Never reimplement FSRS math or planning logic.
 - Never fabricate reviews or plan writes into card state.
 - Desired retention is the only retention field; card-level always wins.

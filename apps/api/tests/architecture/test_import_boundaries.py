@@ -34,12 +34,16 @@ def test_never_imports_the_legacy_application() -> None:
     assert not violations, f"Legacy application imports found in: {violations}"
 
 
-def test_py_fsrs_is_confined_to_the_adapter() -> None:
-    violations: list[Path] = []
+def test_fsrs_native_modules_stay_inside_fsrs_full() -> None:
+    """The app must use fsrs-full's ports and adapters, never its native layer.
+
+    ``fsrs-full`` ships the Rust extension as ``fsrs_core._native`` and keeps
+    py-fsrs as a parity-only development dependency. Neither may be imported here.
+    """
+    forbidden = ("fsrs", "fsrs_rs_python", "fsrs_core._native")
+    violations: list[tuple[Path, str]] = []
     for path in python_files():
         for module in imported_modules(path):
-            if module == "fsrs" or module.startswith("fsrs."):
-                relative = path.relative_to(SRC)
-                if "fsrs_adapter" not in relative.parts:
-                    violations.append(relative)
-    assert not violations, f"py-fsrs must stay in infrastructure/fsrs_adapter: {violations}"
+            if module in forbidden or module.startswith(("fsrs.", "fsrs_rs_python.")):
+                violations.append((path.relative_to(SRC), module))
+    assert not violations, f"native FSRS imports leaked into the app: {violations}"

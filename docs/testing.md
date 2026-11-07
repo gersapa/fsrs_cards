@@ -3,7 +3,7 @@
 - **Status:** Operational test map: layers, local gates, per-area expectations, and E2E
   notes. Governance remains the process authority; the canonical release sequence lives in
   `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-04
+- **Date:** 2026-11-07
 
 ## Layers and locations
 
@@ -12,9 +12,9 @@
   `tests/unit/` covers pure logic. Database-backed tests build a temporary SQLite library by
   running Alembic; the gated PostgreSQL suite runs only when `TEST_POSTGRES_URL` points at a
   dedicated database.
-- **Contract gate:** the `fsrs_core.testing.contracts.run_store_contract()` suite is the
-  gate for the persistence adapter, alongside SQLite-specific concurrency and round-trip
-  tests.
+- **Contract gate:** the `fsrs_core.testing.contracts.run_store_contract()` suite from
+  `fsrs-full` is the gate for the persistence adapter, alongside SQLite-specific
+  concurrency and round-trip tests.
 - **Architecture gates:** import boundaries (`tests/architecture/test_import_boundaries.py`)
   and documentation integrity (`tests/architecture/test_documentation.py`).
 - **Frontend:** Vitest for layout, registry, events, commands, backend config, auth

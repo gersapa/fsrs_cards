@@ -273,7 +273,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(FsrsCoreError)
     async def fsrs_handler(request: Request, exc: FsrsCoreError) -> JSONResponse:
-        logger.exception("Unmapped fsrs-core error")
+        logger.exception("Unmapped fsrs_core error")
         return JSONResponse(status_code=500, content=envelope("scheduling_error", str(exc)))
 
     @app.exception_handler(Exception)

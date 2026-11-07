@@ -12,7 +12,7 @@ from PyInstaller.utils.hooks import (
 ROOT = Path(SPECPATH).resolve().parents[2]
 API_ROOT = ROOT / "apps" / "api"
 KUREMO = ROOT.parent / "Kuremo"
-FSRS_CORE = KUREMO / "fsrs-core"
+FSRS_FULL = KUREMO / "fsrs-full"
 EXAM_REVISION = KUREMO / "exam_revision"
 
 MIGRATIONS = API_ROOT / "migrations"
@@ -37,10 +37,13 @@ binaries = ort_binaries + tokenizer_binaries
 
 hiddenimports = (
     collect_submodules("fsrs_cards_api")
-    + collect_submodules("fsrs_core")
+    # Includes fsrs_core._native, the Rust scheduler/optimizer extension.
+    + collect_submodules(
+        "fsrs_core",
+        filter=lambda name: not name.endswith("reference_engine"),
+    )
     + collect_submodules("exam_revision")
     + [
-        "fsrs_rs_python",
         "sqlalchemy.dialects.sqlite",
         "sqlalchemy.dialects.sqlite.pysqlite",
         "uvicorn.loops.asyncio",
@@ -71,7 +74,7 @@ a = Analysis(
     [str(API_ROOT / "src" / "fsrs_cards_api" / "desktop.py")],
     pathex=[
         str(API_ROOT / "src"),
-        str(FSRS_CORE / "src"),
+        str(FSRS_FULL / "src"),
         str(EXAM_REVISION / "src"),
     ],
     binaries=binaries,

@@ -16,7 +16,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE = REPO_ROOT.parent
-DEFAULT_FSRS = WORKSPACE / "Kuremo" / "fsrs-core"
+DEFAULT_FSRS = WORKSPACE / "Kuremo" / "fsrs-full"
 DEFAULT_EXAM = WORKSPACE / "Kuremo" / "exam_revision"
 
 _IGNORE = shutil.ignore_patterns(
@@ -27,6 +27,8 @@ _IGNORE = shutil.ignore_patterns(
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",
+    "target",
+    "dist",
     "data",
     "tests",
 )
@@ -53,7 +55,7 @@ def _copy(source: Path, target: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=REPO_ROOT / "deploy" / "build")
-    parser.add_argument("--fsrs-core", type=Path, default=DEFAULT_FSRS)
+    parser.add_argument("--fsrs-full", type=Path, default=DEFAULT_FSRS)
     parser.add_argument("--exam-revision", type=Path, default=DEFAULT_EXAM)
     args = parser.parse_args()
 
@@ -63,15 +65,15 @@ def main() -> int:
     output.mkdir(parents=True)
 
     _copy(REPO_ROOT / "apps" / "api", output / "apps" / "api")
-    _copy(args.fsrs_core, output / "deps" / "fsrs-core")
+    _copy(args.fsrs_full, output / "deps" / "fsrs-full")
     _copy(args.exam_revision, output / "deps" / "exam-revision")
     shutil.copy2(REPO_ROOT / "deploy" / "entrypoint.sh", output / "entrypoint.sh")
 
     pyproject = output / "apps" / "api" / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
     text = re.sub(
-        r'fsrs-core = \{ path = "[^"]+", editable = true \}',
-        'fsrs-core = { path = "../../deps/fsrs-core", editable = true }',
+        r'fsrs-full = \{ path = "[^"]+", editable = true \}',
+        'fsrs-full = { path = "../../deps/fsrs-full", editable = true }',
         text,
     )
     text = re.sub(

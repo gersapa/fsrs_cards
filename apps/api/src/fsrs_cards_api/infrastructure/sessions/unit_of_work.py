@@ -1,4 +1,4 @@
-"""Session unit of work spanning session rows and the fsrs-core store."""
+"""Session unit of work spanning session rows and the fsrs_core store."""
 
 from __future__ import annotations
 

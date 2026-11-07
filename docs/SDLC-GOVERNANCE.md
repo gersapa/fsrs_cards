@@ -78,9 +78,9 @@ All decisions support these objectives:
   environment. Mobile applications are out of scope.
 - Hosted multi-user PostgreSQL is **not** server sync. Cloud synchronization is out of
   scope until a separate decision.
-- `fsrs_core` is the authoritative FSRS-6 scheduler; `exam_revision` is the authoritative
-  deadline planner. Neither may be modified from this repository, and neither may be
-  reimplemented here.
+- `fsrs-full` (import package `fsrs_core`) is the authoritative FSRS-6 scheduler and
+  parameter optimizer; `exam_revision` is the authoritative deadline planner. Neither may
+  be modified from this repository, and neither may be reimplemented here.
 - `learning-app` is an unrelated sibling. Never import or copy it; only proven patterns may
   be reused.
 
@@ -181,13 +181,13 @@ scheduled when a UI milestone needs them. Do not create empty design folders pre
 React workbench (browser or Tauri)
         │ HTTP JSON /v1
         ▼
-FastAPI modular monolith ──► fsrs_core      (memory scheduling)
+FastAPI modular monolith ──► fsrs-full      (scheduling + optimization)
         │               └──► exam_revision  (deadline planning)
         ▼
 SQLite library file (desktop)  /  PostgreSQL (hosted)
 ```
 
-Dependency direction is one-way: `fsrs_cards → exam_revision → fsrs_core`.
+Dependency direction is one-way: `fsrs_cards → exam_revision → fsrs-full`.
 
 ### 5.2 Rules
 
@@ -210,7 +210,7 @@ Dependency direction is one-way: `fsrs_cards → exam_revision → fsrs_core`.
 
 ### 5.3 Sibling dependency policy
 
-- `fsrs_core` and `exam_revision` are read-only editable path dependencies.
+- `fsrs-full` and `exam_revision` are read-only editable path dependencies.
 - CI must check out **pinned commits**, not floating branches, so a sibling change cannot
   silently alter behavior. Record the audited SHAs in the initialization report and update
   them deliberately.
@@ -351,14 +351,14 @@ CI requires two private sibling repositories. In the `fsrs_cards` GitHub reposit
 
 | Name | Kind | Value |
 |---|---|---|
-| `FSRS_CORE_REPOSITORY` | variable | `owner/fsrs-core` |
-| `FSRS_CORE_REF` | variable | audited commit SHA |
+| `FSRS_FULL_REPOSITORY` | variable | `owner/fsrs-full` |
+| `FSRS_FULL_REF` | variable | audited commit SHA |
 | `EXAM_REVISION_REPOSITORY` | variable | `owner/exam_revision` |
 | `EXAM_REVISION_REF` | variable | audited commit SHA |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
-`Kuremo/fsrs-core` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
+`Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
 resolve. Every checkout uses `persist-credentials: false`. The token is read-only and should
 be rotated; never log it.
 

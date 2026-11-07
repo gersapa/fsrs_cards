@@ -3,7 +3,7 @@
 - **Status:** Architecture of record for the library file, schema, migrations, backups,
   import/export storage, and PostgreSQL portability. Current slice and refinement state
   lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-04
+- **Date:** 2026-11-07
 
 ## Library file
 
@@ -66,8 +66,8 @@ behavior is covered by the store tests.
 
 ## Slice 1 tables
 
-Migration `0002_fsrs_store` adds the fsrs-core persistence contract
-(`fsrs-core/docs/db-contract.md`). Emitted by `infrastructure/fsrs_adapter/models.py`.
+Migration `0002_fsrs_store` adds the fsrs-full persistence contract
+(`fsrs-full/docs/db-contract.md`). Emitted by `infrastructure/fsrs_adapter/models.py`.
 
 | Table | Contract notes |
 |---|---|
@@ -194,7 +194,7 @@ Rules enforced by the module:
 - A review submission uses a session-aware UnitOfWork whose commit hook marks the item
   `reviewed`, links the review log, and ends the session as `completed` when no planned
   items remain. The hook runs in the same transaction as the card update and log append.
-- A supplied `review_log_id` makes retries idempotent; the fsrs-core idempotency path
+- A supplied `review_log_id` makes retries idempotent; the `fsrs_core` idempotency path
   returns before commit, so the existing item link stays intact.
 - Weighted sessions reuse these tables: `mode='weighted'`, `target_count`, source kind
   `weighted`, and `coverage_json` storing the requested/effective target, per-deck
@@ -285,7 +285,7 @@ Downgrading `0008_identity` drops these columns and destroys credentials and exp
 
 ## Card actions
 
-Migration `0012_card_actions` adds two app-owned tables. Neither modifies the fsrs-core
+Migration `0012_card_actions` adds two app-owned tables. Neither modifies the `fsrs_core`
 `cards` table.
 
 | Table | Columns | Notes |
@@ -331,7 +331,7 @@ whole collection) and the content-only simple CSV.
   note types by key, note-type prefs, decks by path, notes by GUID, cards and review logs with
   per-card priority/retention, groups, weight profiles, sessions, and settings. **Restore**
   requires an empty content library, preserves scheduling and history, validates notes against
-  their note types and cards/logs against fsrs-core, and is one transaction. **Merge** creates
+  their note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
   missing custom note types and deck paths, generates fresh cards, and ignores scheduling,
   history, sessions, groups, profiles, settings, and presets with a warning. The old
   `format_version: 1` payload is rejected.
@@ -411,7 +411,7 @@ Tests run the same sequence against a temporary library file. `users` column cha
 direct ALTERs because most tables reference that table; every other table rewrite uses
 batch mode.
 
-The baseline is `0001_baseline`. `0002_fsrs_store` adds the fsrs-core tables and bumps
+The baseline is `0001_baseline`. `0002_fsrs_store` adds the `fsrs_core` scheduling tables and bumps
 `library_meta.schema_version` to **2**. `0003_content` adds content, priority, group, and
 weight tables, seeds the four built-in note types, and bumps to **3**. `0004_sessions` adds
 review sessions/items and bumps to **4**. `0005_presentations` adds multiple-choice
@@ -485,7 +485,8 @@ branch; business rules stay unchanged.
 - Map storage errors to `fsrs_core.kernel.errors`; never leak SQL/ORM exceptions.
 - `Card.version`, `Preset.version`, and `UserSettings.version` are compare-and-set locks.
 - Roll back the whole UnitOfWork on any failure.
-- Do not use `fsrs.Card.to_dict`/`from_dict` or `Scheduler.reschedule_card`.
+- Do not call `fsrs_core._native` or py-fsrs directly, or use `Card.to_dict`/`from_dict`
+  or `Scheduler.reschedule_card`.
 - `claim_daily_slot` counts matching logs plus in-transaction reservations inside
   `BEGIN IMMEDIATE`. For normal/weighted submissions it will exclude logs tagged
   `ahead`/`filtered` via `review_session_items`; the contract suite has no tags and remains

@@ -1,14 +1,14 @@
 name: Checkout sibling libraries
 description: >
-  Check out the pinned fsrs-core and exam_revision repositories into the layout expected
-  by apps/api (Kuremo/fsrs-core and Kuremo/exam_revision).
+  Check out the pinned fsrs-full and exam_revision repositories into the layout expected
+  by apps/api (Kuremo/fsrs-full and Kuremo/exam_revision).
 
 inputs:
-  fsrs_core_repository:
-    description: GitHub repository for fsrs-core, for example owner/fsrs-core.
+  fsrs_full_repository:
+    description: GitHub repository for fsrs-full, for example owner/fsrs-full.
     required: true
-  fsrs_core_ref:
-    description: Commit SHA to check out for fsrs-core.
+  fsrs_full_ref:
+    description: Commit SHA to check out for fsrs-full.
     required: true
   exam_revision_repository:
     description: GitHub repository for exam_revision, for example owner/exam_revision.
@@ -26,14 +26,14 @@ runs:
     - name: Validate sibling configuration
       shell: bash
       env:
-        FSRS_CORE_REPOSITORY: ${{ inputs.fsrs_core_repository }}
-        FSRS_CORE_REF: ${{ inputs.fsrs_core_ref }}
+        FSRS_FULL_REPOSITORY: ${{ inputs.fsrs_full_repository }}
+        FSRS_FULL_REF: ${{ inputs.fsrs_full_ref }}
         EXAM_REVISION_REPOSITORY: ${{ inputs.exam_revision_repository }}
         EXAM_REVISION_REF: ${{ inputs.exam_revision_ref }}
         SIBLING_REPOS_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
-        for name in FSRS_CORE_REPOSITORY FSRS_CORE_REF EXAM_REVISION_REPOSITORY \
+        for name in FSRS_FULL_REPOSITORY FSRS_FULL_REF EXAM_REVISION_REPOSITORY \
           EXAM_REVISION_REF SIBLING_REPOS_TOKEN; do
           if [ -z "${!name:-}" ]; then
             echo "::error::Missing required repository variable or secret: $name"
@@ -41,12 +41,12 @@ runs:
           fi
         done
 
-    - name: Check out fsrs-core
+    - name: Check out fsrs-full
       uses: actions/checkout@v4
       with:
-        repository: ${{ inputs.fsrs_core_repository }}
-        ref: ${{ inputs.fsrs_core_ref }}
-        path: Kuremo/fsrs-core
+        repository: ${{ inputs.fsrs_full_repository }}
+        ref: ${{ inputs.fsrs_full_ref }}
+        path: Kuremo/fsrs-full
         token: ${{ inputs.token }}
         persist-credentials: false
 

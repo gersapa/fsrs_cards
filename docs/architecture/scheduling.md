@@ -4,12 +4,13 @@
   sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
   accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
   retention precedence and plan-aware daily session shaping remain pending (G-002).
-- **Date:** 2026-11-04
+- **Date:** 2026-11-07
 
 ## Three separate responsibilities
 
-1. **Memory scheduling** — `fsrs-core`. Decides when a card is due and owns stability,
-   difficulty, state, reps, lapses, and review logs.
+1. **Memory scheduling and parameter optimization** — `fsrs-full` (import package
+   `fsrs_core`). Decides when a card is due and owns stability, difficulty, state, reps,
+   lapses, review logs, and the preset optimizer.
 2. **Deadline planning** — `exam_revision`. Decides which cards to present on which day
    for a target date, and reports achievable recall.
 3. **Incremental reading** — not implemented and out of scope. There is no article or
@@ -50,9 +51,20 @@ Rules the app must not break:
   engine elapsed 0.
 - Review logs are append-only and carry `sequence`, preset version, parameter hash, and
   before/after state.
-- Do not use `fsrs.Card.to_dict`/`from_dict`, `Scheduler.reschedule_card`, or py-fsrs
-  directly. `PyFsrsEngine` lives behind the adapter.
+- Do not call `fsrs_core._native`, py-fsrs, `Card.to_dict`/`from_dict`, or
+  `Scheduler.reschedule_card`. `PyFsrsEngine` (now the Rust engine) and `RustOptimizer`
+  live inside `fsrs-full`; the app receives them through ports.
 - Do not increment versions by hand; `save(expected_version=...)` owns that.
+
+### Preset optimization
+
+`ContentService` receives a `fsrs_core.ports.optimizer.ParameterOptimizer` from the
+composition root and calls `RustOptimizer.optimize` over one preset's review logs. The
+returned `OptimizationFit` supplies the 21 weights, review/card counts, and duration; the
+service then applies the weights through the normal preset compare-and-set and appends a
+`preset_optimizations` row. Fitting never schedules a card and never persists by itself.
+The 400/1,000-review thresholds and the "30 days and twice the reviews" due rule live in
+`fsrs-full`; the overview's SQL counts are evaluated against the same thresholds.
 
 ## Deadline planning
 

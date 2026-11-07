@@ -1,4 +1,4 @@
-"""Review submission DTOs built on fsrs-core results."""
+"""Review submission DTOs built on fsrs_core results."""
 
 from __future__ import annotations
 

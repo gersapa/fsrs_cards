@@ -10,13 +10,17 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import time
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from fsrs_core.adapters.fsrs.optimizer import (
+    MIN_OPTIMIZATION_REVIEWS,
+    RECOMMENDED_OPTIMIZATION_REVIEWS,
+    RustOptimizer,
+)
 from fsrs_core.application.effective_config import EffectiveConfigResolver
 from fsrs_core.domain.card import Card
 from fsrs_core.domain.config import DailyLimits, SchedulerConfig
@@ -27,19 +31,14 @@ from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
+    InsufficientReviewHistory,
     PresetNotFound,
     SettingsNotFound,
 )
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
 from fsrs_core.kernel.study_calendar import StudyCalendar
 from fsrs_core.kernel.study_day import StudyDay
-
-from fsrs_cards_api.infrastructure.fsrs_adapter.optimizer import (
-    MIN_OPTIMIZATION_REVIEWS,
-    RECOMMENDED_OPTIMIZATION_REVIEWS,
-    InsufficientReviewHistory,
-    optimize_parameters,
-)
+from fsrs_core.ports.optimizer import ParameterOptimizer
 
 from .errors import (
     CardDefinitionNotFound,
@@ -428,6 +427,7 @@ class ContentService:
         clock: Clock,
         *,
         browser_search_backend: str = "auto",
+        optimizer: ParameterOptimizer | None = None,
     ) -> None:
         if browser_search_backend not in {"auto", "python"}:
             raise ValueError(
@@ -436,6 +436,7 @@ class ContentService:
         self._uow = unit_of_work
         self._clock = clock
         self._browser_search_backend = browser_search_backend
+        self._optimizer = optimizer or RustOptimizer()
         self._defaults_ready: set[UserId] = set()
 
     # -- bootstrap ---------------------------------------------------------
@@ -3651,20 +3652,8 @@ class ContentService:
                     preset_ids=(PresetId(preset_id),),
                 )
             )
-        if len(logs) < MIN_OPTIMIZATION_REVIEWS:
-            return PresetOptimizationOutcome(
-                preset_id=preset_id,
-                status="skipped",
-                review_count=len(logs),
-                card_count=len({log.card_id for log in logs}),
-                reason=(
-                    f"needs at least {MIN_OPTIMIZATION_REVIEWS} reviews for this preset; "
-                    f"found {len(logs)}"
-                ),
-            )
-        started = time.perf_counter()
         try:
-            parameters, review_count, card_count = optimize_parameters(
+            fit = self._optimizer.optimize(
                 logs,
                 preset.scheduler.parameters,
             )
@@ -3676,9 +3665,8 @@ class ContentService:
                 card_count=len({log.card_id for log in logs}),
                 reason=str(exc),
             )
-        duration_ms = max(0, int((time.perf_counter() - started) * 1000))
         now = self._clock.now_utc()
-        scheduler = replace(preset.scheduler, parameters=tuple(parameters))
+        scheduler = replace(preset.scheduler, parameters=fit.parameters)
         updated = replace(preset, scheduler=scheduler, updated_at=now)
         optimization = PresetOptimization(
             id=uuid4(),
@@ -3686,10 +3674,10 @@ class ContentService:
             preset_id=preset_id,
             preset_version_before=preset.version,
             preset_version_after=preset.version + 1,
-            review_count=review_count,
-            card_count=card_count,
-            duration_ms=duration_ms,
-            parameters=tuple(parameters),
+            review_count=fit.review_count,
+            card_count=fit.card_count,
+            duration_ms=fit.duration_ms,
+            parameters=fit.parameters,
             previous_parameters=tuple(preset.scheduler.parameters),
             created_at=now,
         )
@@ -3704,8 +3692,8 @@ class ContentService:
         return PresetOptimizationOutcome(
             preset_id=preset_id,
             status="optimized",
-            review_count=review_count,
-            card_count=card_count,
+            review_count=fit.review_count,
+            card_count=fit.card_count,
             optimization=optimization,
         )
 

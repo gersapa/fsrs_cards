@@ -7,15 +7,15 @@ read the owning document before changing a subject.
 ## What this repository is
 
 `fsrs_cards` is a local-first, card-only spaced-repetition application. It keeps Anki's
-note/card separation, uses `fsrs_core` as the authoritative FSRS-6 scheduler, and uses
-`exam_revision` to plan reviews toward a fixed date. The desktop UI is a VS Code-like React
-workbench shared with a future webapp; the backend is a FastAPI modular monolith over a
-portable SQLite library file (PostgreSQL when hosted).
+note/card separation, uses `fsrs-full` (import package `fsrs_core`) as the authoritative
+FSRS-6 scheduler and preset optimizer, and uses `exam_revision` to plan reviews toward a fixed
+date. The desktop UI is a VS Code-like React workbench shared with a future webapp; the
+backend is a FastAPI modular monolith over a portable SQLite library file (PostgreSQL when hosted).
 
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, post-slice refinements, and the browser search read model are
-complete; schema 30; ADRs 0001–0088; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md)
+complete; schema 30; ADRs 0001–0089 and 0097; [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md)
 is the handoff.
 
 ## Read before you work
@@ -43,11 +43,11 @@ routing row instead.
 
 ## Hard boundaries
 
-- `fsrs_core` owns FSRS-6; `exam_revision` owns deadline planning. Never modify either
-  sibling, never import `learning_api`/`learning_app`; direction is
-  `fsrs_cards → exam_revision → fsrs_core`.
-- Submit reviews only through `ReviewService`. Never reimplement FSRS math, call py-fsrs
-  outside `infrastructure/fsrs_adapter/`, use `Card.to_dict`/`from_dict`, call
+- `fsrs_core` (shipped by `fsrs-full`) owns FSRS-6 scheduling and optimization;
+  `exam_revision` owns deadline planning. Never modify either sibling, never import
+  `learning_api`/`learning_app`; direction is `fsrs_cards → exam_revision → fsrs-full`.
+- Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
+  `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
   `Scheduler.reschedule_card`, or bump versions by hand.
 - Plans never write cards, `due`, or review logs; plan versions are append-only. Never
   replan silently: the user chooses replan or continue.
@@ -77,9 +77,9 @@ and storage detail: [Scheduling](docs/architecture/scheduling.md),
 
 ## Sibling dependencies (read-only)
 
-From `apps/api`: `../../../Kuremo/fsrs-core` (`fsrs_core`, FSRS-6 and persistence ports)
-and `../../../Kuremo/exam_revision` (`exam_revision`, deadline planning). Reading list and
-boundaries: [Overview §Sibling library references](docs/architecture/overview.md).
+From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`, FSRS-6 scheduling, optimization,
+and persistence ports) and `../../../Kuremo/exam_revision` (`exam_revision`, deadline
+planning). Reading list: [Overview §Sibling library references](docs/architecture/overview.md).
 
 ## Commands
 

@@ -5,9 +5,9 @@ The API runs unchanged against PostgreSQL. SQLite remains the desktop default.
 ## Prerequisites
 
 - Docker with Compose.
-- The two read-only sibling packages at `../Kuremo/fsrs-core` and
-  `../Kuremo/exam_revision` (or pass `--fsrs-core` / `--exam-revision` to the staging
-  script).
+- The two read-only sibling packages at `../Kuremo/fsrs-full` and
+  `../Kuremo/exam_revision` (or pass `--fsrs-full` / `--exam-revision` to the staging
+  script). `fsrs-full` is compiled in a Rust builder stage of the image.
 
 ## Run
 
@@ -109,7 +109,7 @@ uv sync --extra postgres
 uv run pytest tests/integration/postgres
 ```
 
-The PostgreSQL suite runs the fsrs-core store contract, concurrent claims, schema
+The PostgreSQL suite runs the `fsrs_core` store contract, concurrent claims, schema
 version checks, bearer auth, and hosted identity (registration/login/logout/expiry). It
 drops and recreates the schema in the test database.
 

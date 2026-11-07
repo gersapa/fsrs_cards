@@ -4,7 +4,7 @@
   workbench, thin desktop shell, hosted mode, and library safety. Current slice and
   refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
   design that exists, not a delivery log.
-- **Date:** 2026-11-04
+- **Date:** 2026-11-07
 
 ## System context
 
@@ -12,7 +12,7 @@
 React workbench (browser or Tauri)
         │ HTTP JSON (/v1)
         ▼
-FastAPI modular monolith ──► fsrs_core      (memory scheduling)
+FastAPI modular monolith ──► fsrs-full      (FSRS-6 scheduling + optimization)
         │               └──► exam_revision  (deadline planning)
         ▼
 SQLite library file (one per library)     [PostgreSQL for hosted mode]
@@ -25,12 +25,13 @@ feature justifies them.
 ## Repository boundaries
 
 ```text
-exam_revision ──► fsrs_core
-fsrs_cards ─────► exam_revision, fsrs_core
+exam_revision ──► fsrs-full
+fsrs_cards ─────► exam_revision, fsrs-full
 ```
 
-- `fsrs_core` is authoritative for FSRS-6. This repository never reimplements, copies, or
-  patches scheduling math, and never edits the sibling package.
+- `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
+  parameter optimization. This repository never reimplements, copies, or patches that
+  math, and never edits the sibling package.
 - `exam_revision` is a planning library. This repository implements its ports and saves
   its plans, but never moves planning logic into the app.
 - `learning-app` is an unrelated sibling. This repository must not import it or share
@@ -40,14 +41,14 @@ fsrs_cards ─────► exam_revision, fsrs_core
 
 Both are editable path dependencies from `apps/api`:
 
-- `../../../Kuremo/fsrs-core` — package `fsrs_core`, authoritative FSRS-6 and persistence
-  ports.
+- `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
+  parameter optimization, and persistence ports.
 - `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
 
 Read before scheduling or planning work:
 
-- `../Kuremo/fsrs-core/CLAUDE.md`, `../Kuremo/fsrs-core/docs/architecture.md`,
-  `../Kuremo/fsrs-core/docs/db-contract.md`
+- `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
+  `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`
 - `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
   `../Kuremo/exam_revision/docs/api.md`
 
