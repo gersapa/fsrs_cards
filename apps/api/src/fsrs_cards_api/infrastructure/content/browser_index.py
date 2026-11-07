@@ -671,3 +671,72 @@ class SqlBrowserIndexRepository:
                 return
             self._replace(user_id, note_ids, self._rows(user_id, note_ids))
             last = note_ids[-1]
+
+
+_DIRTY_KEY = "fsrs_cards.browser_index_dirty"
+
+
+def _dirty_state(session: Session) -> dict[str, dict[UUID, set[UUID]]]:
+    state = session.info.get(_DIRTY_KEY)
+    if state is None:
+        state = {"notes": {}, "cards": {}}
+        session.info[_DIRTY_KEY] = state
+    return state
+
+
+def mark_note_dirty(session: Session, user_id: UUID, note_id: UUID) -> None:
+    """Queue a note projection rebuild for the owning unit of work."""
+    _dirty_state(session)["notes"].setdefault(user_id, set()).add(note_id)
+
+
+def mark_card_dirty(session: Session, user_id: UUID, card_id: UUID) -> None:
+    """Queue a card change; its note is resolved once at commit."""
+    _dirty_state(session)["cards"].setdefault(user_id, set()).add(card_id)
+
+
+def discard_browser_index_changes(session: Session) -> None:
+    session.info.pop(_DIRTY_KEY, None)
+
+
+def flush_browser_index(session: Session) -> None:
+    """Rebuild each dirty note exactly once, before the transaction commits.
+
+    Every write used to rebuild its note immediately: creating a note with k
+    cards paid 2k+1 full rebuilds, and a bulk action paid one per card. Writes
+    now record the affected note (or card, resolved here) and the owning unit of
+    work flushes the set once. The projection is derived and only read by other
+    transactions, so the deferred window is not observable through the API.
+    """
+    state = session.info.pop(_DIRTY_KEY, None)
+    if not state:
+        return
+    notes: dict[UUID, set[UUID]] = state["notes"]
+    cards: dict[UUID, set[UUID]] = state["cards"]
+    for user_id, card_ids in cards.items():
+        if not card_ids:
+            continue
+        wanted = list(card_ids)
+        rows = session.execute(
+            select(
+                card_definitions.c.fsrs_card_id,
+                card_definitions.c.note_id,
+            ).where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.fsrs_card_id.in_(wanted),
+                card_definitions.c.deleted_at.is_(None),
+            )
+        ).all()
+        resolved = {card_id: note_id for card_id, note_id in rows}
+        missing = [card_id for card_id in wanted if card_id not in resolved]
+        if missing:
+            session.execute(
+                delete(browser_cards).where(
+                    browser_cards.c.user_id == user_id,
+                    browser_cards.c.card_id.in_(missing),
+                )
+            )
+        notes.setdefault(user_id, set()).update(resolved.values())
+    index = SqlBrowserIndexRepository(session)
+    for user_id, note_ids in notes.items():
+        for note_id in sorted(note_ids, key=str):
+            index.sync_note(user_id, note_id)

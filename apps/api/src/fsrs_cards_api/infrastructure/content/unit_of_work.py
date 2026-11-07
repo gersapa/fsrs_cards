@@ -45,6 +45,7 @@ from fsrs_cards_api.modules.content.ports import (
     WeightProfileRepository,
 )
 
+from .browser_index import discard_browser_index_changes, flush_browser_index
 from .repositories import (
     SqlBrowserRepository,
     SqlBrowserSettingsRepository,
@@ -132,10 +133,12 @@ class SqlContentUnitOfWork:
             self._finished = True
 
     def commit(self) -> None:
+        flush_browser_index(self._session)
         self._session.commit()
         self._finished = True
 
     def rollback(self) -> None:
+        discard_browser_index_changes(self._session)
         self._session.rollback()
         self._finished = False
 

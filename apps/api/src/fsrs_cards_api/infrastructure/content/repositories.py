@@ -58,7 +58,11 @@ from fsrs_cards_api.modules.content.search_projection import (
 )
 from fsrs_cards_api.modules.content.suggestion_settings import SuggestionSettings
 
-from .browser_index import SqlBrowserIndexRepository
+from .browser_index import (
+    SqlBrowserIndexRepository,
+    mark_card_dirty,
+    mark_note_dirty,
+)
 from .mappers import (
     card_definition_from_row,
     card_definition_to_values,
@@ -838,7 +842,7 @@ class SqlNoteRepository:
         except IntegrityError as exc:
             _raise_storage_error(exc)
         self._replace_search_fields(user_id, note.id, fields)
-        self._browser_index.sync_note(user_id, note.id)
+        mark_note_dirty(self._session, user_id, note.id)
 
     def save(self, user_id: UserId, note: Note) -> None:
         if note.user_id != user_id:
@@ -854,7 +858,7 @@ class SqlNoteRepository:
             note.id,
             () if note.deleted_at is not None else fields,
         )
-        self._browser_index.sync_note(user_id, note.id)
+        mark_note_dirty(self._session, user_id, note.id)
 
     def save_if_hash(
         self,
@@ -881,7 +885,7 @@ class SqlNoteRepository:
         )
         if bool(getattr(result, "rowcount", 0)):
             self._replace_search_fields(user_id, note.id, fields)
-            self._browser_index.sync_note(user_id, note.id)
+            mark_note_dirty(self._session, user_id, note.id)
             return True
         return False
 
@@ -1267,7 +1271,7 @@ class SqlTagRepository:
             )
             .values(tags_text=project_tags([str(name) for name in names]))
         )
-        self._browser_index.sync_tags(user_id, note_id)
+        mark_note_dirty(self._session, user_id, note_id)
 
     def rebuild_name_folds(self, user_id: UserId) -> None:
         rows = self._session.execute(
@@ -1393,7 +1397,7 @@ class SqlCardDefinitionRepository:
             .values(deleted_at=now, updated_at=now)
         )
         for note_id in note_ids:
-            self._browser_index.sync_note(user_id, note_id)
+            mark_note_dirty(self._session, user_id, note_id)
 
     def reassign_template(
         self,
@@ -1716,7 +1720,7 @@ class SqlCardDefinitionRepository:
             )
         except IntegrityError as exc:
             _raise_storage_error(exc)
-        self._browser_index.sync_note(user_id, definition.note_id)
+        mark_note_dirty(self._session, user_id, definition.note_id)
 
     def save(self, user_id: UserId, definition: CardDefinition) -> None:
         if definition.user_id != user_id:
@@ -1729,7 +1733,7 @@ class SqlCardDefinitionRepository:
             )
             .values(**card_definition_to_values(definition))
         )
-        self._browser_index.sync_note(user_id, definition.note_id)
+        mark_note_dirty(self._session, user_id, definition.note_id)
 
 
 class SqlPriorityRepository:
@@ -1799,7 +1803,7 @@ class SqlPriorityRepository:
                 )
                 .values(priority=priority, updated_at=now)
             )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
     def labels(self, user_id: UserId) -> Sequence[PriorityLabel]:
         rows = self._session.execute(
@@ -2241,7 +2245,7 @@ class SqlCardSuspensionRepository:
                 note=note,
             )
         )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
     def unsuspend(self, user_id: UserId, card_id: UUID) -> None:
         self._session.execute(
@@ -2250,7 +2254,7 @@ class SqlCardSuspensionRepository:
                 card_suspensions.c.card_id == card_id,
             )
         )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
 
 class SqlCardFlagRepository:
@@ -2284,7 +2288,7 @@ class SqlCardFlagRepository:
             )
         )
         if flag == 0:
-            self._browser_index.sync_card(user_id, card_id)
+            mark_card_dirty(self._session, user_id, card_id)
             return
         self._session.execute(
             insert(card_flags).values(
@@ -2294,7 +2298,7 @@ class SqlCardFlagRepository:
                 updated_at=now,
             )
         )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
 
 class SqlCardBurialRepository:
@@ -2347,7 +2351,7 @@ class SqlCardBurialRepository:
                 until_day=until_day,
             )
         )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
     def unbury(self, user_id: UserId, card_id: UUID) -> None:
         self._session.execute(
@@ -2356,7 +2360,7 @@ class SqlCardBurialRepository:
                 card_burials.c.card_id == card_id,
             )
         )
-        self._browser_index.sync_card(user_id, card_id)
+        mark_card_dirty(self._session, user_id, card_id)
 
 
 class SqlScheduleChangeRepository:

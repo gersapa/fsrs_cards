@@ -13,6 +13,10 @@ from fsrs_core.ports.repositories import (
 from fsrs_core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    discard_browser_index_changes,
+    flush_browser_index,
+)
 from fsrs_cards_api.infrastructure.content.repositories import SqlPriorityRepository
 from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlCardRepository,
@@ -79,10 +83,12 @@ class SqlSessionUnitOfWork:
         if self._before_commit is not None and not self._hook_done:
             self._before_commit(self)
             self._hook_done = True
+        flush_browser_index(self._session)
         self._session.commit()
         self._finished = True
 
     def rollback(self) -> None:
+        discard_browser_index_changes(self._session)
         self._session.rollback()
         self._finished = False
         self._hook_done = False

@@ -18,6 +18,11 @@ from fsrs_core.ports.repositories import (
 from fsrs_core.ports.unit_of_work import UnitOfWork
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    discard_browser_index_changes,
+    flush_browser_index,
+)
+
 from .repositories import (
     SqlCardRepository,
     SqlPresetRepository,
@@ -53,10 +58,12 @@ class SqlUnitOfWork:
             self._finished = True
 
     def commit(self) -> None:
+        flush_browser_index(self._session)
         self._session.commit()
         self._finished = True
 
     def rollback(self) -> None:
+        discard_browser_index_changes(self._session)
         self._session.rollback()
         self._finished = False
 

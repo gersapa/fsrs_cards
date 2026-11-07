@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
+    mark_card_dirty,
 )
 
 from .errors import (
@@ -173,7 +174,7 @@ class SqlCardRepository:
             if columns and "cards.card_id" in columns:
                 raise ValidationError(f"card already exists: {card.id}") from exc
             raise ValidationError(describe(exc)) from exc
-        self._browser_index.sync_card(user_id, card.id)
+        mark_card_dirty(self._session, user_id, card.id)
 
     def save(self, user_id: UserId, card: Card, *, expected_version: int) -> Card:
         existing = self.get(user_id, card.id)
@@ -218,7 +219,7 @@ class SqlCardRepository:
                 last_review=saved.last_review,
             )
         else:
-            self._browser_index.sync_card(user_id, card.id)
+            mark_card_dirty(self._session, user_id, card.id)
         return saved
 
     def list_due_cards(
