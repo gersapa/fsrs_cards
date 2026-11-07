@@ -55,8 +55,8 @@ This repository depends on two sibling Python packages as editable path dependen
 
 They are read-only from this repository's point of view. Do not modify them here.
 `fsrs-full` is a maturin/Rust project, so `uv sync` builds a native extension and needs a
-Rust toolchain (1.77+; the sibling pins 1.97.0). CI checks out both siblings at audited
-commit SHAs into the same `Kuremo/...` layout; the required repository variables and token
+Rust toolchain (1.77+; the sibling pins 1.97.0). CI checks out both siblings from their
+`master` branches into the same `Kuremo/...` layout; the required repository variables and token
 are in [`docs/SDLC-GOVERNANCE.md`](docs/SDLC-GOVERNANCE.md) §9.2.
 
 ## Quick start

@@ -354,14 +354,15 @@ CI uses two sibling repositories. In the `fsrs_cards` GitHub repository set:
 | Name | Kind | Value |
 |---|---|---|
 | `FSRS_FULL_REPOSITORY` | variable | `gersapa/fsrs-full` |
-| `FSRS_FULL_REF` | variable | `790cb53c262bd1b7a0a8501bb44ce1ae7cd555d9` (2026-11-07) |
+| `FSRS_FULL_REF` | variable | `master` (branch) |
 | `EXAM_REVISION_REPOSITORY` | variable | `gersapa/exam_revision` |
-| `EXAM_REVISION_REF` | variable | `830120d113ac80029546ed950c5bce4fabc617dc` (2026-11-07) |
+| `EXAM_REVISION_REF` | variable | `master` (branch) |
 | `SIBLING_REPOS_TOKEN` | secret | fine-grained PAT with **Contents: Read** on both siblings |
 
-The pinned SHAs are the audited commits. Update them deliberately and record the new values
-in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
-the default branch.
+Both siblings are tracked from their `master` branches. A sibling change therefore reaches the
+next app CI run without a variable update; pin a SHA instead when an audited, reproducible build
+is required, and record it in this table. A pinned SHA must remain reachable from a pushed branch,
+even if it is not on the default branch.
 
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
 `Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies

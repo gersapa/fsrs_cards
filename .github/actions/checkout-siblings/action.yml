@@ -1,6 +1,6 @@
 name: Checkout sibling libraries
 description: >
-  Check out the pinned fsrs-full and exam_revision repositories into the layout expected
+  Check out the fsrs-full and exam_revision repositories into the layout expected
   by apps/api (Kuremo/fsrs-full and Kuremo/exam_revision).
 
 inputs:
@@ -8,13 +8,13 @@ inputs:
     description: GitHub repository for fsrs-full, for example owner/fsrs-full.
     required: true
   fsrs_full_ref:
-    description: Commit SHA to check out for fsrs-full.
+    description: Branch or commit SHA to check out for fsrs-full.
     required: true
   exam_revision_repository:
     description: GitHub repository for exam_revision, for example owner/exam_revision.
     required: true
   exam_revision_ref:
-    description: Commit SHA to check out for exam_revision.
+    description: Branch or commit SHA to check out for exam_revision.
     required: true
   token:
     description: Read-only token with access to both private sibling repositories.
