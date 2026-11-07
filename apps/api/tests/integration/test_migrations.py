@@ -245,3 +245,15 @@ def test_downgrade_past_0014_removes_the_new_types_and_their_cards(
             row[0] for row in connection.execute("select key from note_types")
         }
         assert "basic_optional_reversed" in keys
+
+
+def test_alembic_version_column_fits_the_longest_revision(tmp_path: Path) -> None:
+    """PostgreSQL enforces the version table width; keep it above 32 chars."""
+    path = tmp_path / "library.sqlite"
+    upgrade(sqlite_url(path))
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1]: row[2]
+            for row in connection.execute("pragma table_info(alembic_version)")
+        }
+    assert columns["version_num"].upper() == "VARCHAR(64)"

@@ -7,7 +7,7 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import Column, MetaData, String, Table, engine_from_config, inspect, pool
 from sqlalchemy.engine import make_url
 
 from fsrs_cards_api.infrastructure.assistant import (  # noqa: F401
@@ -32,6 +32,27 @@ if config.config_file_name is not None:
 target_metadata = metadata
 
 DEFAULT_DATABASE_URL = "sqlite+pysqlite:///data/library.sqlite"
+
+# Alembic creates ``alembic_version.version_num`` as VARCHAR(32), but several
+# revision ids are longer (currently up to 36 characters). SQLite ignores the
+# declared width; PostgreSQL enforces it and rejects the migration chain.
+VERSION_TABLE = "alembic_version"
+VERSION_NUM_LENGTH = 64
+
+
+def ensure_version_table_width(connection) -> None:
+    """Create or widen ``alembic_version`` so long revision ids fit."""
+    if VERSION_TABLE not in inspect(connection).get_table_names():
+        Table(
+            VERSION_TABLE,
+            MetaData(),
+            Column("version_num", String(VERSION_NUM_LENGTH), primary_key=True),
+        ).create(connection)
+    elif connection.dialect.name == "postgresql":
+        connection.exec_driver_sql(
+            f"ALTER TABLE {VERSION_TABLE} ALTER COLUMN version_num "
+            f"TYPE VARCHAR({VERSION_NUM_LENGTH})"
+        )
 
 
 def database_url() -> str:
@@ -79,6 +100,9 @@ def run_migrations_online() -> None:
         if connection.dialect.name == "sqlite":
             connection.exec_driver_sql("PRAGMA foreign_keys=ON")
             connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+        ensure_version_table_width(connection)
+        if connection.in_transaction():
+            connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
