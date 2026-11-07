@@ -3,24 +3,118 @@ import type { components, paths } from "./generated/schema";
 export type ApiPaths = paths;
 type Schemas = components["schemas"];
 
+export type BrowserCounts = Schemas["BrowserCountsOut"];
+export type BrowserPageOut = Schemas["BrowserPageOut"];
+export type BrowserRowOut = Schemas["BrowserRowOut"];
+export type BrowserSort =
+  | "sort_field"
+  | "answer"
+  | "card"
+  | "card_type"
+  | "note_type"
+  | "deck"
+  | "due"
+  | "retention"
+  | "interval"
+  | "first_review"
+  | "last_review"
+  | "reviews"
+  | "postponed"
+  | "easyness"
+  | "time_average"
+  | "none"
+  | "state"
+  | "reps"
+  | "lapses"
+  | "difficulty"
+  | "stability"
+  | "priority"
+  | "flag"
+  | "added"
+  | "edited"
+  | "tags"
+  | "relevance"
+  | `field:${string}`;
+export type CreateProposalBatch = Schemas["CreateProposalBatchSchema"];
+export type ProposalBatchOut = Schemas["ProposalBatchOut"];
+export type ProposalItemOut = Schemas["ProposalItemOut"];
+export type InboxSummaryOut = Schemas["InboxSummaryOut"];
+export type InboxDeckOut = Schemas["InboxDeckOut"];
+export type AutomationTokenOut = Schemas["AutomationTokenOut"];
+export type AutomationTokenCreate = Schemas["AutomationTokenCreateSchema"];
+export type AutomationTokenCreatedOut = Schemas["AutomationTokenCreatedOut"];
+export type SelectionRequest = Schemas["SelectionRequestSchema"];
+export type SelectionPageOut = Schemas["SelectionPageOut"];
+export type SelectionNoteOut = Schemas["SelectionNoteOut"];
+export type CreateTagProposal = Schemas["CreateTagProposalSchema"];
+export type CreateUpdateProposal = Schemas["CreateUpdateProposalSchema"];
+export type FieldRewrite = Schemas["FieldRewriteSchema"];
+export type CreateDeckProposal = Schemas["CreateDeckProposalSchema"];
+export type NewDeck = Schemas["NewDeckSchema"];
+export type CreateMoveProposal = Schemas["CreateMoveProposalSchema"];
+export type RetrievalHitOut = Schemas["RetrievalHitOut"];
+export type RetrievalSearchOut = Schemas["RetrievalSearchOut"];
+export type RetrievalStatusOut = Schemas["RetrievalStatusOut"];
+export type RetrievalIndexOut = Schemas["RetrievalIndexOut"];
+export type RetrievalSearchRequest = Schemas["RetrievalSearchSchema"];
+export type RetrievalSuggestOut = Schemas["RetrievalSuggestOut"];
+export type RetrievalSuggestRequest = Schemas["RetrievalSuggestSchema"];
+export type RetrievalSuggestedTagOut = Schemas["RetrievalSuggestedTagOut"];
+export type RetrievalSuggestedDeckOut = Schemas["RetrievalSuggestedDeckOut"];
 export type CardOut = Schemas["CardOut"];
+export type CardBulkFlagOut = Schemas["CardBulkFlagOut"];
+export type CardBulkUpdateOut = Schemas["CardBulkUpdateOut"];
+export type CardBurialOut = Schemas["CardBurialOut"];
+export type CardReschedule = Schemas["CardRescheduleSchema"];
+export type CardRescheduleOut = Schemas["CardRescheduleOut"];
+export type CardRescheduleContextOut = Schemas["CardRescheduleContextOut"];
+export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
+export type CardFlagOut = Schemas["CardFlagOut"];
+export type CardFlagRestore = Schemas["CardFlagRestoreSchema"];
+export type CardFlagUpdate = Schemas["CardFlagUpdateSchema"];
 export type CardPriorityOut = Schemas["CardPriorityOut"];
 export type CardPriorityUpdate = Schemas["CardPriorityUpdateSchema"];
 export type CardRetentionOut = Schemas["CardRetentionOut"];
+export type CardRetentionUpdate = Schemas["CardRetentionUpdateSchema"];
+export type CardSuspensionOut = Schemas["CardSuspensionOut"];
+export type DeckCounts = Schemas["DeckCountsOut"];
 export type DeckCreate = Schemas["DeckCreateSchema"];
+export type DeckMove = Schemas["DeckMoveSchema"];
 export type DeckOut = Schemas["DeckOut"];
 export type DeckUpdate = Schemas["DeckUpdateSchema"];
 export type GroupCreate = Schemas["GroupCreateSchema"];
 export type GroupMembersUpdate = Schemas["GroupMembersUpdateSchema"];
 export type GroupOut = Schemas["GroupOut"];
 export type GroupUpdate = Schemas["GroupUpdateSchema"];
+export type NoteBulkDeckOut = Schemas["NoteBulkDeckOut"];
+export type NoteBulkTagsOut = Schemas["NoteBulkTagsOut"];
+export type NoteBulkUpdateOut = Schemas["NoteBulkUpdateOut"];
 export type NoteCreate = Schemas["NoteCreateSchema"];
+export type NoteDeckBulkUpdate = Schemas["NoteDeckBulkUpdateSchema"];
+export type NoteDeckRestore = Schemas["NoteDeckRestoreSchema"];
+export type NoteMarkedUpdate = Schemas["NoteMarkedUpdateSchema"];
 export type NoteOut = Schemas["NoteOut"];
 export type NotePageOut = Schemas["NotePageOut"];
+export type NoteTagsBulkUpdate = Schemas["NoteTagsBulkUpdateSchema"];
+export type NoteTagsOut = Schemas["NoteTagsOut"];
+export type NoteTagsRemove = Schemas["NoteTagsRemoveSchema"];
 export type NoteTypeOut = Schemas["NoteTypeOut"];
+export type NoteTypeCreate = Schemas["NoteTypeCreateSchema"];
+export type NoteTypeUpdate = Schemas["NoteTypeUpdateSchema"];
+export type NoteTypeOptionsUpdate = Schemas["NoteTypeOptionsUpdateSchema"];
+export type NoteTypeFieldsUpdate = Schemas["NoteTypeFieldsUpdateSchema"];
+export type NoteTypeFieldEdit = Schemas["NoteTypeFieldEditSchema"];
+export type NoteTypeFieldOut = Schemas["NoteTypeFieldOut"];
+export type NoteTypeTemplatesUpdate = Schemas["NoteTypeTemplatesUpdateSchema"];
+export type NoteTypeTemplateEdit = Schemas["NoteTypeTemplateEditSchema"];
 export type NoteUpdate = Schemas["NoteUpdateSchema"];
 export type OptionInput = Schemas["OptionInputSchema"];
 export type PresetCreate = Schemas["PresetCreateSchema"];
+export type PresetOptionsOut = Schemas["PresetOptionsOut"];
+export type PresetOptionsUpdate = Schemas["PresetOptionsUpdateSchema"];
+export type PresetOptimizationOut = Schemas["PresetOptimizationOut"];
+export type PresetOptimizationStatusOut = Schemas["PresetOptimizationStatusOut"];
+export type PresetOptimizeResultOut = Schemas["PresetOptimizeResultOut"];
 export type PresetOut = Schemas["PresetOut"];
 export type PresetUpdate = Schemas["PresetUpdateSchema"];
 export type PriorityLabelOut = Schemas["PriorityLabelOut"];
@@ -38,24 +132,40 @@ export type EndSession = Schemas["EndSessionSchema"];
 export type SessionSummaryOut = Schemas["SessionSummaryOut"];
 export type SessionStateOut = Schemas["SessionStateOut"];
 export type SessionItemOut = Schemas["SessionItemOut"];
+export type SessionCardContentOut = Schemas["SessionCardContentOut"];
+export type ReviewStreamOut = Schemas["ReviewStreamOut"];
+export type ReviewStreamItemOut = Schemas["ReviewStreamItemOut"];
+export type ReviewStreamCountsOut = Schemas["ReviewStreamCountsOut"];
 export type SubmitReview = Schemas["SubmitReviewSchema"];
 export type SubmitReviewOut = Schemas["SubmitReviewOut"];
 export type PreviewOut = Schemas["PreviewOut"];
 export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
+export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
+export type OverviewStatsOut = Schemas["OverviewStatsOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
 export type AddAhead = Schemas["AddAheadSchema"];
 export type CreatePlan = Schemas["CreatePlanSchema"];
+export type PlanWindowRequest = Schemas["PlanWindowSchema"];
+export type PlanWindow = Schemas["PlanWindowOut"];
 export type PlanOut = Schemas["PlanOut"];
 export type PlanScope = Schemas["PlanScopeSchema"];
 export type PlanVersionOut = Schemas["PlanVersionOut"];
 export type StaleResolution = Schemas["StaleResolutionSchema"];
-export type ImportJson = Schemas["ImportJsonSchema"];
+export type ImportInspect = Schemas["ImportInspectSchema"];
+export type CsvInspectOut = Schemas["CsvInspectOut"];
+export type NotesJsonInspectOut = Schemas["NotesJsonInspectOut"];
+export type LibraryJsonInspectOut = Schemas["LibraryJsonInspectOut"];
+export type ImportInspectOut =
+  | CsvInspectOut
+  | NotesJsonInspectOut
+  | LibraryJsonInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
-export type CsvImportReport = Schemas["CsvImportReportOut"];
+export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
+export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type AuthConfig = Schemas["AuthConfigOut"];
 export type AuthUser = Schemas["UserOut"];
 export type AuthToken = Schemas["AuthTokenOut"];
@@ -101,10 +211,49 @@ export interface ListNotesOptions {
   cursor?: string;
 }
 
+export interface BrowserSearchOptions {
+  query?: string;
+  sort?: BrowserSort;
+  direction?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+  /** Restrict rows to these notes; used to project semantic note hits onto cards. */
+  noteIds?: string[];
+  /** Match text exactly instead of folding case. */
+  caseSensitive?: boolean;
+  /** Abort a superseded search so a stale response cannot land. */
+  signal?: AbortSignal;
+}
+
 export interface StatsRangeOptions {
   fromDay?: string;
   toDay?: string;
 }
+
+export interface GraphicsStatsOptions {
+  deckId?: string | null;
+  search?: string;
+  history?: "12m" | "all";
+  futureWindow?: "1m" | "3m" | "1y" | "all";
+  includeBacklog?: boolean;
+  reviewsWindow?: "1m" | "3m" | "1y" | "all";
+  reviewsMeasure?: "count" | "time";
+  intervalsRange?: "1m" | "50" | "95" | "all";
+  stabilityRange?: "1m" | "50" | "95" | "all";
+  hourlyWindow?: "1m" | "3m" | "1y";
+  buttonsWindow?: "1m" | "3m" | "1y";
+  addedWindow?: "1m" | "3m" | "1y" | "all";
+}
+
+export type ExportScope =
+  | { kind: "collection" }
+  | { kind: "deck"; deck_id: string; include_subdecks?: boolean }
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
+
+export type CsvExportScope =
+  | { kind: "search"; query: string }
+  | { kind: "notes"; note_guids?: string[]; note_ids?: string[] };
 
 export interface FsrsCardsClient {
   getHealth(): Promise<HealthResponse>;
@@ -119,25 +268,115 @@ export interface FsrsCardsClient {
   createBackup(body: CreateBackup): Promise<BackupOut>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
+  createNoteType(body: NoteTypeCreate): Promise<NoteTypeOut>;
+  renameNoteType(noteTypeId: string, body: NoteTypeUpdate): Promise<NoteTypeOut>;
+  updateNoteTypeOptions(
+    noteTypeId: string,
+    body: NoteTypeOptionsUpdate,
+  ): Promise<NoteTypeOut>;
+  updateNoteTypeFields(
+    noteTypeId: string,
+    body: NoteTypeFieldsUpdate,
+  ): Promise<NoteTypeOut>;
+  updateNoteTypeTemplates(
+    noteTypeId: string,
+    body: NoteTypeTemplatesUpdate,
+  ): Promise<NoteTypeOut>;
+  deleteNoteType(noteTypeId: string): Promise<void>;
 
   listDecks(): Promise<DeckOut[]>;
+  getDeckCounts(): Promise<DeckCounts[]>;
   createDeck(body: DeckCreate): Promise<DeckOut>;
   updateDeck(deckId: string, body: DeckUpdate): Promise<DeckOut>;
+  moveDeck(deckId: string, body: DeckMove): Promise<DeckOut>;
   deleteDeck(deckId: string): Promise<void>;
 
   listNotes(options?: ListNotesOptions): Promise<NotePageOut>;
+  searchBrowserCards(options?: BrowserSearchOptions): Promise<BrowserPageOut>;
+  getBrowserCounts(): Promise<BrowserCounts>;
   createNote(body: NoteCreate): Promise<NoteOut>;
   getNote(noteId: string): Promise<NoteOut>;
   updateNote(noteId: string, body: NoteUpdate): Promise<NoteOut>;
   deleteNote(noteId: string): Promise<void>;
+  buryNote(noteId: string): Promise<void>;
+  suspendNote(noteId: string): Promise<void>;
+  unsuspendNote(noteId: string): Promise<void>;
+  setNoteMarked(noteId: string, body: NoteMarkedUpdate): Promise<NoteTagsOut>;
+  deleteCard(cardId: string): Promise<void>;
   deleteCardDefinition(cardDefinitionId: string): Promise<void>;
+  getCardSuspension(cardId: string): Promise<CardSuspensionOut>;
+  suspendCard(cardId: string): Promise<void>;
+  unsuspendCard(cardId: string): Promise<void>;
+  getCardFlag(cardId: string): Promise<CardFlagOut>;
+  setCardFlag(cardId: string, body: CardFlagUpdate): Promise<CardFlagOut>;
+  setCardFlags(body: CardFlagBulkUpdate): Promise<CardBulkFlagOut>;
+  restoreCardFlags(body: CardFlagRestore): Promise<CardBulkUpdateOut>;
+  moveNotesToDeck(body: NoteDeckBulkUpdate): Promise<NoteBulkDeckOut>;
+  restoreNotesDeck(body: NoteDeckRestore): Promise<NoteBulkUpdateOut>;
+  addTagsToNotes(body: NoteTagsBulkUpdate): Promise<NoteBulkTagsOut>;
+  removeTagsFromNotes(body: NoteTagsRemove): Promise<NoteBulkUpdateOut>;
+  getCardBurial(cardId: string): Promise<CardBurialOut>;
+  buryCard(cardId: string): Promise<void>;
+  unburyCard(cardId: string): Promise<void>;
+  resetCard(cardId: string): Promise<void>;
+  rescheduleCard(cardId: string, body: CardReschedule): Promise<CardRescheduleOut>;
+  getCardRescheduleContext(cardId: string): Promise<CardRescheduleContextOut>;
 
   listTags(): Promise<TagOut[]>;
+
+  createAssistantProposal(body: CreateProposalBatch): Promise<ProposalBatchOut>;
+  listAssistantProposals(options?: {
+    status?: string;
+    deckId?: string;
+    limit?: number;
+  }): Promise<ProposalBatchOut[]>;
+  getAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  approveAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  rejectAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  undoAssistantProposal(batchId: string): Promise<ProposalBatchOut>;
+  getAssistantInboxSummary(): Promise<InboxSummaryOut>;
+  getAssistantSelection(body: SelectionRequest): Promise<SelectionPageOut>;
+  createAssistantTagProposal(
+    body: CreateTagProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantUpdateProposal(
+    body: CreateUpdateProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantDeckProposal(
+    body: CreateDeckProposal,
+  ): Promise<ProposalBatchOut>;
+  createAssistantMoveProposal(
+    body: CreateMoveProposal,
+  ): Promise<ProposalBatchOut>;
+
+  listAutomationTokens(): Promise<AutomationTokenOut[]>;
+  createAutomationToken(
+    body: AutomationTokenCreate,
+  ): Promise<AutomationTokenCreatedOut>;
+  revokeAutomationToken(tokenId: string): Promise<void>;
+
+  getRetrievalStatus(): Promise<RetrievalStatusOut>;
+  searchRetrieval(
+    body: RetrievalSearchRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<RetrievalSearchOut>;
+  suggestRetrieval(body: RetrievalSuggestRequest): Promise<RetrievalSuggestOut>;
+  indexRetrievalBatch(limit?: number): Promise<RetrievalIndexOut>;
+  rebuildRetrievalIndex(): Promise<RetrievalStatusOut>;
 
   listPresets(): Promise<PresetOut[]>;
   createPreset(body: PresetCreate): Promise<PresetOut>;
   updatePreset(presetId: string, body: PresetUpdate): Promise<PresetOut>;
   deletePreset(presetId: string): Promise<void>;
+  getPresetOptions(presetId: string): Promise<PresetOptionsOut>;
+  updatePresetOptions(
+    presetId: string,
+    body: PresetOptionsUpdate,
+  ): Promise<PresetOptionsOut>;
+  listPresetOptimizations(): Promise<PresetOptimizationOut[]>;
+  listPresetOptimizationStatus(): Promise<PresetOptimizationStatusOut[]>;
+  optimizePreset(presetId: string): Promise<PresetOptimizeResultOut>;
+  optimizeAllPresets(): Promise<PresetOptimizeResultOut[]>;
 
   getSettings(): Promise<SettingsOut>;
   updateSettings(body: SettingsUpdate): Promise<SettingsOut>;
@@ -147,6 +386,10 @@ export interface FsrsCardsClient {
   getCardPriority(cardId: string): Promise<CardPriorityOut>;
   setCardPriority(cardId: string, body: CardPriorityUpdate): Promise<CardPriorityOut>;
   getCardRetention(cardId: string): Promise<CardRetentionOut>;
+  setCardRetention(
+    cardId: string,
+    body: CardRetentionUpdate,
+  ): Promise<CardRetentionOut>;
 
   listGroups(): Promise<GroupOut[]>;
   createGroup(body: GroupCreate): Promise<GroupOut>;
@@ -165,18 +408,33 @@ export interface FsrsCardsClient {
 
   startSession(body: StartSession): Promise<SessionStateOut>;
   getActiveSession(): Promise<SessionStateOut | null>;
-  listSessions(limit?: number): Promise<SessionSummaryOut[]>;
-  getSession(sessionId: string): Promise<SessionStateOut>;
+  listSessions(limit?: number, deleted?: boolean): Promise<SessionSummaryOut[]>;
+  getSession(
+    sessionId: string,
+    includeDeleted?: boolean,
+  ): Promise<SessionStateOut>;
   endSession(sessionId: string, body?: EndSession): Promise<SessionStateOut>;
   pauseSession(sessionId: string): Promise<SessionStateOut>;
   resumeSession(sessionId: string): Promise<SessionStateOut>;
+  deleteSession(sessionId: string): Promise<void>;
+  restoreSession(sessionId: string): Promise<void>;
+  purgeSession(sessionId: string): Promise<void>;
   skipSessionItem(itemId: string): Promise<SessionStateOut>;
   addAhead(sessionId: string, body: AddAhead): Promise<SessionStateOut>;
 
+  getReviewQueue(options?: {
+    deckId?: string | null;
+    includeNew?: boolean;
+  }): Promise<ReviewStreamOut>;
   submitReview(body: SubmitReview): Promise<SubmitReviewOut>;
   previewReview(cardId: string): Promise<PreviewOut>;
   getCardHistory(cardId: string, limit?: number): Promise<ReviewLogOut[]>;
   getStatsSummary(options?: StatsRangeOptions): Promise<StatsSummaryOut>;
+  getGraphicsStats(options?: GraphicsStatsOptions): Promise<GraphicsStatsOut>;
+  getOverviewStats(
+    deckId?: string | null,
+    query?: string | null,
+  ): Promise<OverviewStatsOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -186,16 +444,27 @@ export interface FsrsCardsClient {
   ): Promise<PresentationOut>;
 
   createPlan(body: CreatePlan): Promise<PlanOut>;
+  resolvePlanWindow(body: PlanWindowRequest): Promise<PlanWindow>;
   getLatestPlan(): Promise<PlanOut | null>;
   listPlanVersions(): Promise<PlanVersionOut[]>;
   getPlan(planId: string): Promise<PlanOut>;
   replanPlan(planId: string): Promise<PlanOut>;
   resolveStale(planId: string, body: StaleResolution): Promise<PlanOut>;
 
-  exportJson(): Promise<Record<string, unknown>>;
-  importJson(payload: Record<string, unknown>): Promise<ImportReport>;
-  exportCsv(options?: { deckId?: string; delimiter?: string }): Promise<string>;
-  importCsv(body: CsvImport): Promise<CsvImportReport>;
+  exportJson(options?: {
+    scope?: ExportScope;
+  }): Promise<Record<string, unknown>>;
+  exportCsv(options?: {
+    scope?: CsvExportScope;
+    deckId?: string;
+    noteType?: string;
+    delimiter?: string;
+    format?: "full" | "simple";
+  }): Promise<string>;
+  inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
+  importCsv(body: CsvImport): Promise<ImportReport>;
+  importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
+  importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
 }
 
 export interface ClientOptions {
@@ -212,31 +481,59 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     ? { Authorization: `Bearer ${options.authToken}` }
     : {};
 
+  // Several panels and sidebar sections load the same references on the same
+  // event (decks, tags, counts). Sharing an identical in-flight GET keeps the
+  // responses and errors identical while issuing one request instead of N.
+  const inflight = new Map<string, Promise<unknown>>();
+
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
+    const method = init?.method ?? "GET";
+    const dedupe =
+      method === "GET" && init?.signal === undefined && init?.body === undefined;
+    const key = dedupe
+      ? `${path}|${JSON.stringify(init?.headers ?? null)}`
+      : "";
+    if (dedupe) {
+      const existing = inflight.get(key);
+      if (existing !== undefined) {
+        return existing as Promise<T>;
+      }
+    }
+    const request = (async () => {
+      const response = await fetchImpl(`${baseUrl}${path}`, {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          ...authorization,
+          ...(init?.headers ?? {}),
+        },
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      if (response.status === 204) {
+        return undefined as T;
+      }
+      return (await response.json()) as T;
+    })();
+    if (dedupe) {
+      inflight.set(key, request);
+      void request.finally(() => {
+        inflight.delete(key);
+      }).catch(() => {});
+    }
+    return request;
+  }
+
+  async function callText(path: string, init?: RequestInit): Promise<string> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
       headers: {
-        Accept: "application/json",
-        ...authorization,
-        ...(init?.headers ?? {}),
-      },
-    });
-    if (!response.ok) {
-      const error = await errorFrom(response);
-      notifyUnauthorized(response, error);
-      throw error;
-    }
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return (await response.json()) as T;
-  }
-
-  async function callText(path: string): Promise<string> {
-    const response = await fetchImpl(`${baseUrl}${path}`, {
-      headers: {
         Accept: "text/csv, text/tab-separated-values",
         ...authorization,
+        ...(init?.headers ?? {}),
       },
     });
     if (!response.ok) {
@@ -292,13 +589,56 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
+    createNoteType: (body) =>
+      call<NoteTypeOut>("/v1/note-types", jsonBody("POST", body)),
+    renameNoteType: (noteTypeId, body) =>
+      call<NoteTypeOut>(`/v1/note-types/${noteTypeId}`, jsonBody("PATCH", body)),
+    updateNoteTypeOptions: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/options`,
+        jsonBody("PUT", body),
+      ),
+    updateNoteTypeFields: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/fields`,
+        jsonBody("PUT", body),
+      ),
+    updateNoteTypeTemplates: (noteTypeId, body) =>
+      call<NoteTypeOut>(
+        `/v1/note-types/${noteTypeId}/templates`,
+        jsonBody("PUT", body),
+      ),
+    deleteNoteType: (noteTypeId) =>
+      call<void>(`/v1/note-types/${noteTypeId}`, { method: "DELETE" }),
 
+    getBrowserCounts: () => call<BrowserCounts>("/v1/browser/counts"),
     listDecks: () => call<DeckOut[]>("/v1/decks"),
+    getDeckCounts: () => call<DeckCounts[]>("/v1/decks/counts"),
     createDeck: (body) => call<DeckOut>("/v1/decks", jsonBody("POST", body)),
     updateDeck: (deckId, body) =>
       call<DeckOut>(`/v1/decks/${deckId}`, jsonBody("PATCH", body)),
+    moveDeck: (deckId, body) =>
+      call<DeckOut>(`/v1/decks/${deckId}/move`, jsonBody("POST", body)),
     deleteDeck: (deckId) =>
       call<void>(`/v1/decks/${deckId}`, { method: "DELETE" }),
+
+    searchBrowserCards: (options = {}) => {
+      const params = new URLSearchParams();
+      params.set("query", options.query ?? "");
+      params.set("sort", options.sort ?? "sort_field");
+      params.set("direction", options.direction ?? "asc");
+      params.set("limit", String(options.limit ?? 100));
+      params.set("offset", String(options.offset ?? 0));
+      for (const noteId of options.noteIds ?? []) {
+        params.append("note_ids", noteId);
+      }
+      if (options.caseSensitive) {
+        params.set("case_sensitive", "true");
+      }
+      return call<BrowserPageOut>(`/v1/browser/cards?${params.toString()}`, {
+        signal: options.signal,
+      });
+    },
 
     listNotes: (options = {}) => {
       const params = new URLSearchParams();
@@ -320,10 +660,167 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<NoteOut>(`/v1/notes/${noteId}`, jsonBody("PATCH", body)),
     deleteNote: (noteId) =>
       call<void>(`/v1/notes/${noteId}`, { method: "DELETE" }),
+    buryNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/bury`, { method: "POST" }),
+    suspendNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/suspend`, { method: "POST" }),
+    unsuspendNote: (noteId) =>
+      call<void>(`/v1/notes/${noteId}/suspend`, { method: "DELETE" }),
+    setNoteMarked: (noteId, body) =>
+      call<NoteTagsOut>(`/v1/notes/${noteId}/marked`, jsonBody("PUT", body)),
+    deleteCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}`, { method: "DELETE" }),
     deleteCardDefinition: (cardDefinitionId) =>
       call<void>(`/v1/card-definitions/${cardDefinitionId}`, { method: "DELETE" }),
+    getCardSuspension: (cardId) =>
+      call<CardSuspensionOut>(`/v1/cards/${cardId}/suspension`),
+    suspendCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/suspend`, { method: "POST" }),
+    unsuspendCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/suspend`, { method: "DELETE" }),
+    getCardFlag: (cardId) => call<CardFlagOut>(`/v1/cards/${cardId}/flag`),
+    setCardFlag: (cardId, body) =>
+      call<CardFlagOut>(`/v1/cards/${cardId}/flag`, jsonBody("PUT", body)),
+    setCardFlags: (body) =>
+      call<CardBulkFlagOut>("/v1/cards/bulk/flag", jsonBody("POST", body)),
+    restoreCardFlags: (body) =>
+      call<CardBulkUpdateOut>(
+        "/v1/cards/bulk/flag/restore",
+        jsonBody("POST", body),
+      ),
+    moveNotesToDeck: (body) =>
+      call<NoteBulkDeckOut>("/v1/notes/bulk/deck", jsonBody("POST", body)),
+    restoreNotesDeck: (body) =>
+      call<NoteBulkUpdateOut>(
+        "/v1/notes/bulk/deck/restore",
+        jsonBody("POST", body),
+      ),
+    addTagsToNotes: (body) =>
+      call<NoteBulkTagsOut>("/v1/notes/bulk/tags", jsonBody("POST", body)),
+    removeTagsFromNotes: (body) =>
+      call<NoteBulkUpdateOut>(
+        "/v1/notes/bulk/tags/remove",
+        jsonBody("POST", body),
+      ),
+    getCardBurial: (cardId) =>
+      call<CardBurialOut>(`/v1/cards/${cardId}/burial`),
+    buryCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/bury`, { method: "POST" }),
+    unburyCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/bury`, { method: "DELETE" }),
+    resetCard: (cardId) =>
+      call<void>(`/v1/cards/${cardId}/reset`, { method: "POST" }),
+    rescheduleCard: (cardId, body) =>
+      call<CardRescheduleOut>(
+        `/v1/cards/${cardId}/reschedule`,
+        jsonBody("POST", body),
+      ),
+    getCardRescheduleContext: (cardId) =>
+      call<CardRescheduleContextOut>(
+        `/v1/cards/${cardId}/reschedule-context`,
+      ),
 
     listTags: () => call<TagOut[]>("/v1/tags"),
+
+    createAssistantProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/proposals",
+        jsonBody("POST", body),
+      ),
+    listAssistantProposals: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.status) {
+        params.set("status", options.status);
+      }
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      const query = params.toString();
+      return call<ProposalBatchOut[]>(
+        `/v1/assistant/proposals${query ? `?${query}` : ""}`,
+      );
+    },
+    getAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(`/v1/assistant/proposals/${batchId}`),
+    approveAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/approve`,
+        { method: "POST" },
+      ),
+    rejectAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/reject`,
+        { method: "POST" },
+      ),
+    undoAssistantProposal: (batchId) =>
+      call<ProposalBatchOut>(
+        `/v1/assistant/proposals/${batchId}/undo`,
+        { method: "POST" },
+      ),
+    getAssistantInboxSummary: () =>
+      call<InboxSummaryOut>("/v1/assistant/inbox/summary"),
+    getAssistantSelection: (body) =>
+      call<SelectionPageOut>(
+        "/v1/assistant/selection",
+        jsonBody("POST", body),
+      ),
+    createAssistantTagProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/tag-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantUpdateProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/update-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantDeckProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/deck-proposals",
+        jsonBody("POST", body),
+      ),
+    createAssistantMoveProposal: (body) =>
+      call<ProposalBatchOut>(
+        "/v1/assistant/move-proposals",
+        jsonBody("POST", body),
+      ),
+
+    listAutomationTokens: () =>
+      call<AutomationTokenOut[]>("/v1/automation-tokens"),
+    createAutomationToken: (body) =>
+      call<AutomationTokenCreatedOut>(
+        "/v1/automation-tokens",
+        jsonBody("POST", body),
+      ),
+    revokeAutomationToken: (tokenId) =>
+      call<void>(`/v1/automation-tokens/${tokenId}`, {
+        method: "DELETE",
+      }),
+
+    getRetrievalStatus: () =>
+      call<RetrievalStatusOut>("/v1/retrieval/status"),
+    searchRetrieval: (body, options) =>
+      call<RetrievalSearchOut>("/v1/retrieval/search", {
+        ...jsonBody("POST", body),
+        signal: options?.signal,
+      }),
+    suggestRetrieval: (body) =>
+      call<RetrievalSuggestOut>(
+        "/v1/retrieval/suggest",
+        jsonBody("POST", body),
+      ),
+    indexRetrievalBatch: (limit = 100) =>
+      call<RetrievalIndexOut>(
+        "/v1/retrieval/index",
+        jsonBody("POST", { limit }),
+      ),
+    rebuildRetrievalIndex: () =>
+      call<RetrievalStatusOut>("/v1/retrieval/rebuild", {
+        method: "POST",
+      }),
 
     listPresets: () => call<PresetOut[]>("/v1/presets"),
     createPreset: (body) =>
@@ -332,6 +829,25 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<PresetOut>(`/v1/presets/${presetId}`, jsonBody("PATCH", body)),
     deletePreset: (presetId) =>
       call<void>(`/v1/presets/${presetId}`, { method: "DELETE" }),
+    getPresetOptions: (presetId) =>
+      call<PresetOptionsOut>(`/v1/presets/${presetId}/options`),
+    updatePresetOptions: (presetId, body) =>
+      call<PresetOptionsOut>(
+        `/v1/presets/${presetId}/options`,
+        jsonBody("PATCH", body),
+      ),
+    listPresetOptimizations: () =>
+      call<PresetOptimizationOut[]>("/v1/presets/optimizations"),
+    listPresetOptimizationStatus: () =>
+      call<PresetOptimizationStatusOut[]>("/v1/presets/optimization-status"),
+    optimizePreset: (presetId) =>
+      call<PresetOptimizeResultOut>(`/v1/presets/${presetId}/optimize`, {
+        method: "POST",
+      }),
+    optimizeAllPresets: () =>
+      call<PresetOptimizeResultOut[]>("/v1/presets/optimize-all", {
+        method: "POST",
+      }),
 
     getSettings: () => call<SettingsOut>("/v1/settings"),
     updateSettings: (body) =>
@@ -350,6 +866,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     getCardRetention: (cardId) =>
       call<CardRetentionOut>(`/v1/cards/${cardId}/retention`),
+    setCardRetention: (cardId, body) =>
+      call<CardRetentionOut>(
+        `/v1/cards/${cardId}/retention`,
+        jsonBody("PUT", body),
+      ),
 
     listGroups: () => call<GroupOut[]>("/v1/groups"),
     createGroup: (body) => call<GroupOut>("/v1/groups", jsonBody("POST", body)),
@@ -376,10 +897,14 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     startSession: (body) =>
       call<SessionStateOut>("/v1/sessions", jsonBody("POST", body)),
     getActiveSession: () => call<SessionStateOut | null>("/v1/sessions/active"),
-    listSessions: (limit = 20) =>
-      call<SessionSummaryOut[]>(`/v1/sessions?limit=${limit}`),
-    getSession: (sessionId) =>
-      call<SessionStateOut>(`/v1/sessions/${sessionId}`),
+    listSessions: (limit = 20, deleted = false) =>
+      call<SessionSummaryOut[]>(
+        `/v1/sessions?limit=${limit}&deleted=${deleted}`,
+      ),
+    getSession: (sessionId, includeDeleted = false) =>
+      call<SessionStateOut>(
+        `/v1/sessions/${sessionId}?include_deleted=${includeDeleted}`,
+      ),
     endSession: (sessionId, body = { reason: "manual" }) =>
       call<SessionStateOut>(
         `/v1/sessions/${sessionId}/end`,
@@ -393,6 +918,12 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<SessionStateOut>(`/v1/sessions/${sessionId}/resume`, {
         method: "POST",
       }),
+    deleteSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}`, { method: "DELETE" }),
+    restoreSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}/restore`, { method: "POST" }),
+    purgeSession: (sessionId) =>
+      call<void>(`/v1/sessions/${sessionId}/purge`, { method: "DELETE" }),
     skipSessionItem: (itemId) =>
       call<SessionStateOut>(`/v1/session-items/${itemId}/skip`, {
         method: "POST",
@@ -403,6 +934,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", body),
       ),
 
+    getReviewQueue: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.includeNew === false) {
+        params.set("include_new", "false");
+      }
+      const query = params.toString();
+      return call<ReviewStreamOut>(`/v1/review/queue${query ? `?${query}` : ""}`);
+    },
     submitReview: (body) =>
       call<SubmitReviewOut>("/v1/reviews", jsonBody("POST", body)),
     previewReview: (cardId) =>
@@ -420,6 +962,61 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       const query = params.toString();
       return call<StatsSummaryOut>(`/v1/stats/summary${query ? `?${query}` : ""}`);
     },
+    getGraphicsStats: (options = {}) => {
+      const params = new URLSearchParams();
+      if (options.deckId) {
+        params.set("deck_id", options.deckId);
+      }
+      if (options.search) {
+        params.set("search", options.search);
+      }
+      if (options.history) {
+        params.set("history", options.history);
+      }
+      if (options.futureWindow) {
+        params.set("future_window", options.futureWindow);
+      }
+      if (options.includeBacklog !== undefined) {
+        params.set("include_backlog", String(options.includeBacklog));
+      }
+      if (options.reviewsWindow) {
+        params.set("reviews_window", options.reviewsWindow);
+      }
+      if (options.reviewsMeasure) {
+        params.set("reviews_measure", options.reviewsMeasure);
+      }
+      if (options.intervalsRange) {
+        params.set("intervals_range", options.intervalsRange);
+      }
+      if (options.stabilityRange) {
+        params.set("stability_range", options.stabilityRange);
+      }
+      if (options.hourlyWindow) {
+        params.set("hourly_window", options.hourlyWindow);
+      }
+      if (options.buttonsWindow) {
+        params.set("buttons_window", options.buttonsWindow);
+      }
+      if (options.addedWindow) {
+        params.set("added_window", options.addedWindow);
+      }
+      return call<GraphicsStatsOut>(
+        `/v1/stats/graphics${params.toString() ? `?${params.toString()}` : ""}`,
+      );
+    },
+    getOverviewStats: (deckId, query) => {
+      const params = new URLSearchParams();
+      if (deckId) {
+        params.set("deck_id", deckId);
+      }
+      if (query) {
+        params.set("query", query);
+      }
+      const search = params.toString();
+      return call<OverviewStatsOut>(
+        `/v1/stats/overview${search ? `?${search}` : ""}`,
+      );
+    },
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),
@@ -432,6 +1029,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
 
     createPlan: (body) => call<PlanOut>("/v1/plans", jsonBody("POST", body)),
+    resolvePlanWindow: (body) =>
+      call<PlanWindow>("/v1/plans/window", jsonBody("POST", body)),
     getLatestPlan: () => call<PlanOut | null>("/v1/plans/latest"),
     listPlanVersions: () => call<PlanVersionOut[]>("/v1/plans"),
     getPlan: (planId) => call<PlanOut>(`/v1/plans/${planId}`),
@@ -443,18 +1042,42 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", body),
       ),
 
-    exportJson: () => call<Record<string, unknown>>("/v1/export/json"),
-    importJson: (payload) =>
-      call<ImportReport>("/v1/import/json", jsonBody("POST", { payload })),
+    exportJson: (options = {}) =>
+      options.scope
+        ? call<Record<string, unknown>>(
+            "/v1/export/json",
+            jsonBody("POST", { scope: options.scope }),
+          )
+        : call<Record<string, unknown>>("/v1/export/json"),
     exportCsv: (options = {}) => {
+      if (options.scope) {
+        return callText(
+          "/v1/export/csv",
+          jsonBody("POST", {
+            scope: options.scope,
+            note_type: options.noteType ?? null,
+            delimiter: options.delimiter ?? ",",
+            format: options.format ?? "full",
+          }),
+        );
+      }
       const params = new URLSearchParams();
       if (options.deckId) {
         params.set("deck_id", options.deckId);
       }
+      if (options.noteType) {
+        params.set("note_type", options.noteType);
+      }
       params.set("delimiter", options.delimiter ?? ",");
       return callText(`/v1/export/csv?${params.toString()}`);
     },
+    inspectImport: (body) =>
+      call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),
     importCsv: (body) =>
-      call<CsvImportReport>("/v1/import/csv", jsonBody("POST", body)),
+      call<ImportReport>("/v1/import/csv", jsonBody("POST", body)),
+    importNotesJson: (body) =>
+      call<ImportReport>("/v1/import/notes-json", jsonBody("POST", body)),
+    importLibraryJson: (body) =>
+      call<ImportReport>("/v1/import/library-json", jsonBody("POST", body)),
   };
 }

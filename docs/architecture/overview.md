@@ -1,10 +1,10 @@
 # Architecture Overview
 
-- **Status:** All v1 slices plus desktop packaging (10), hosted identity (11), and library
-  safety (12) implemented, including PostgreSQL, email/password accounts, bearer tokens, a
-  browser login flow, a bundled Windows installer, and automatic/manual desktop backups with
-  in-app restore. The local desktop mode remains the default.
-- **Date:** 2026-10-31
+- **Status:** Architecture of record for the implemented system: monolithic backend, shared
+  workbench, thin desktop shell, hosted mode, and library safety. Current slice and
+  refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
+  design that exists, not a delivery log.
+- **Date:** 2026-11-07
 
 ## System context
 
@@ -12,7 +12,7 @@
 React workbench (browser or Tauri)
         │ HTTP JSON (/v1)
         ▼
-FastAPI modular monolith ──► fsrs_core      (memory scheduling)
+FastAPI modular monolith ──► fsrs-full      (FSRS-6 scheduling + optimization)
         │               └──► exam_revision  (deadline planning)
         ▼
 SQLite library file (one per library)     [PostgreSQL for hosted mode]
@@ -25,16 +25,37 @@ feature justifies them.
 ## Repository boundaries
 
 ```text
-exam_revision ──► fsrs_core
-fsrs_cards ─────► exam_revision, fsrs_core
+exam_revision ──► fsrs-full
+fsrs_cards ─────► exam_revision, fsrs-full
 ```
 
-- `fsrs_core` is authoritative for FSRS-6. This repository never reimplements, copies, or
-  patches scheduling math, and never edits the sibling package.
+- `fsrs-full` (import package `fsrs_core`) is authoritative for FSRS-6 scheduling and
+  parameter optimization. This repository never reimplements, copies, or patches that
+  math, and never edits the sibling package.
 - `exam_revision` is a planning library. This repository implements its ports and saves
   its plans, but never moves planning logic into the app.
 - `learning-app` is an unrelated sibling. This repository must not import it or share
   its database.
+
+## Sibling library references
+
+Both are editable path dependencies from `apps/api`:
+
+- `../../../Kuremo/fsrs-full` — package `fsrs_core`, authoritative FSRS-6 scheduling,
+  parameter optimization, and persistence ports.
+- `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
+
+Read before scheduling or planning work:
+
+- `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
+  `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`
+- `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
+  `../Kuremo/exam_revision/docs/api.md`
+- [exam_revision integration](exam-revision-integration.md) — this repository's
+  app-side contract, data mapping, capacity precedence, defaults, plan-aware
+  queue, and verification.
+
+Never modify either sibling from this repository.
 
 ## Backend modules
 
@@ -44,11 +65,15 @@ Modules are created only when a slice uses them:
 |---|---|
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
-| `content` | Note types, notes, card definitions, decks, priorities, groups, retention overrides, weight profiles (implemented). |
-| `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, `SessionQueueService` (implemented). |
-| `reviews` | Review submission, previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
+| `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
+| `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
+| `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
-| `import_export` | CSV/TSV and native JSON transfer over the documented schema (implemented). |
+| `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus scoped Library JSON/CSV export (note, search/selection, deck/subtree, collection; full or simple CSV) over the documented schema (implemented). |
+| `assistant` | Durable proposal batches/items/events: validate note drafts against the target note type, group the AI Inbox by deck, and apply an approved batch through the content service in one transaction (implemented, slice A2). |
+| `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |
+| `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
 | `maintenance` | SQLite backup snapshots, listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |
@@ -100,6 +125,11 @@ local mode a configured `FSRS_API_TOKEN` makes business endpoints require that t
 a newer schema, checkpoints WAL on clean shutdown, and exits when the Tauri shell closes its
 stdin pipe. CORS allows the Tauri origins; the production CSP permits only self assets,
 Tauri IPC, and `http://127.0.0.1:*`. See ADR 0022.
+
+The main Tauri window sets `dragDropEnabled: false`; otherwise Tauri replaces WebView2's
+drop handler and HTML5 drag/drop (deck organize, graph reorder, field reorder) does not
+work on Windows. Changing `tauri.conf.json` requires restarting `pnpm desktop:dev` or
+rebuilding the packaged app.
 
 The desktop sidecar keeps online SQLite snapshots beside the library under `backups/`
 (pre-migration, daily, manual, pre-restore), and Rust can restore one by stopping the

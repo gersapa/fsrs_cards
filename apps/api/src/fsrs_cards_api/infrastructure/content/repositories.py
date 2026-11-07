@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
-from datetime import datetime
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.ids import CardId, UserId
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import and_, case, delete, false, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +18,8 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
     describe,
     unique_conflict_columns,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
+from fsrs_cards_api.modules.content.browser_settings import BrowserSettings
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
     DuplicateName,
@@ -23,23 +27,48 @@ from fsrs_cards_api.modules.content.errors import (
     InvalidPriority,
 )
 from fsrs_cards_api.modules.content.models import (
+    BrowserAggregateCounts,
+    BrowserPriority,
+    BrowserRecord,
+    BrowserSearchContext,
+    BrowserSearchPage,
     CardDefinition,
+    CardTemplate,
     Deck,
     Group,
     Note,
+    NoteGuidEntry,
+    NoteImportCandidate,
     NoteOption,
     NoteType,
+    PresetOptimization,
+    PresetOptions,
     PriorityLabel,
     TagSummary,
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.ports import Cursor
+from fsrs_cards_api.modules.content.search import SearchExpression
+from fsrs_cards_api.modules.content.search_projection import (
+    FieldSpec,
+    SearchFieldProjection,
+    deck_paths,
+    project_note,
+    project_tags,
+)
+from fsrs_cards_api.modules.content.suggestion_settings import SuggestionSettings
 
+from .browser_index import (
+    SqlBrowserIndexRepository,
+    mark_card_dirty,
+    mark_note_dirty,
+)
 from .mappers import (
     card_definition_from_row,
     card_definition_to_values,
     deck_from_row,
     deck_to_values,
+    fields_values,
     group_from_row,
     group_to_values,
     note_from_row,
@@ -52,22 +81,36 @@ from .mappers import (
     weight_profile_to_values,
 )
 from .models import (
+    browser_cards,
+    browser_settings,
+    card_burials,
     card_definitions,
+    card_flags,
     card_priorities,
+    card_schedule_changes,
+    card_suspensions,
     card_templates,
     decks,
     group_members,
     groups,
     note_options,
+    note_search_fields,
     note_tags,
     note_type_fields,
+    note_type_prefs,
     note_types,
     notes,
+    preset_optimizations,
+    preset_options,
     priority_labels,
+    retention_options,
+    review_rating_keys,
+    suggestion_settings,
     tags,
     weight_profile_decks,
     weight_profiles,
 )
+from .search_sql import compile_order, compile_search
 
 PRIORITY_DEFAULT = 3
 
@@ -77,24 +120,77 @@ def _raise_storage_error(exc: IntegrityError) -> None:
 
 
 class SqlNoteTypeRepository:
+    """Built-in (shared) and custom (user-owned) note types.
+
+    Built-in rows live once; each user's rename, LaTeX options, and hidden flag
+    come from ``note_type_user_prefs``. Custom rows belong to one user.
+    """
+
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def _assemble(self) -> Sequence[NoteType]:
-        base_rows = self._session.execute(
-            select(note_types).order_by(note_types.c.key)
-        ).mappings().all()
-        field_rows = self._session.execute(
-            select(note_type_fields).order_by(
-                note_type_fields.c.note_type_id,
-                note_type_fields.c.ordinal,
+    def _visible_rows(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> list[dict[str, Any]]:
+        pref = note_type_prefs.alias("pref")
+        query = (
+            select(
+                note_types.c.note_type_id,
+                note_types.c.user_id,
+                note_types.c.key,
+                func.coalesce(pref.c.name, note_types.c.name).label("name"),
+                note_types.c.schema_version,
+                func.coalesce(pref.c.latex_header, note_types.c.latex_header).label(
+                    "latex_header"
+                ),
+                func.coalesce(pref.c.latex_footer, note_types.c.latex_footer).label(
+                    "latex_footer"
+                ),
+                func.coalesce(pref.c.latex_svg, note_types.c.latex_svg).label(
+                    "latex_svg"
+                ),
+                func.coalesce(
+                    pref.c.allows_multiple_correct,
+                    note_types.c.allows_multiple_correct,
+                ).label("allows_multiple_correct"),
+                func.coalesce(
+                    pref.c.quick_add, note_types.c.quick_add
+                ).label("quick_add"),
+                note_types.c.sort_field_ordinal,
             )
+            .outerjoin(
+                pref,
+                and_(
+                    pref.c.note_type_id == note_types.c.note_type_id,
+                    pref.c.user_id == user_id,
+                ),
+            )
+            .where(or_(note_types.c.user_id.is_(None), note_types.c.user_id == user_id))
+            .order_by(note_types.c.name, note_types.c.key)
+        )
+        if not include_hidden:
+            query = query.where(or_(pref.c.hidden.is_(None), pref.c.hidden.is_(False)))
+        return [dict(row) for row in self._session.execute(query).mappings().all()]
+
+    def _assemble(self, rows: Sequence[Any]) -> tuple[NoteType, ...]:
+        if not rows:
+            return ()
+        ids = [row["note_type_id"] for row in rows]
+        field_rows = self._session.execute(
+            select(note_type_fields)
+            .where(note_type_fields.c.note_type_id.in_(ids))
+            .order_by(note_type_fields.c.note_type_id, note_type_fields.c.ordinal)
         ).mappings().all()
         template_rows = self._session.execute(
-            select(card_templates).order_by(
-                card_templates.c.note_type_id,
-                card_templates.c.ordinal,
+            select(card_templates)
+            .where(
+                card_templates.c.note_type_id.in_(ids),
+                card_templates.c.deleted_at.is_(None),
             )
+            .order_by(card_templates.c.note_type_id, card_templates.c.ordinal)
         ).mappings().all()
         fields_by_type: dict[UUID, list[dict[str, object]]] = {}
         for row in field_rows:
@@ -108,17 +204,313 @@ class SqlNoteTypeRepository:
                 fields_by_type.get(row["note_type_id"], []),
                 templates_by_type.get(row["note_type_id"], []),
             )
-            for row in base_rows
+            for row in rows
         )
 
-    def list_all(self) -> Sequence[NoteType]:
-        return self._assemble()
+    def list_for_user(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> Sequence[NoteType]:
+        return self._assemble(
+            self._visible_rows(user_id, include_hidden=include_hidden)
+        )
 
-    def get_by_key(self, key: str) -> NoteType | None:
-        for note_type in self._assemble():
-            if note_type.key == key:
-                return note_type
-        return None
+    def get(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None:
+        rows = [
+            row
+            for row in self._visible_rows(user_id, include_hidden=include_hidden)
+            if row["note_type_id"] == note_type_id
+        ]
+        assembled = self._assemble(rows)
+        return assembled[0] if assembled else None
+
+    def get_by_key(
+        self,
+        user_id: UserId,
+        key: str,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType | None:
+        rows = [
+            row
+            for row in self._visible_rows(user_id, include_hidden=include_hidden)
+            if row["key"] == key
+        ]
+        assembled = self._assemble(rows)
+        return assembled[0] if assembled else None
+
+    def count_notes(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> int:
+        query = (
+            select(func.count())
+            .select_from(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == note_type_id,
+            )
+        )
+        if not include_deleted:
+            query = query.where(notes.c.deleted_at.is_(None))
+        return int(self._session.execute(query).scalar_one())
+
+    def add(self, note_type: NoteType, *, now: datetime) -> None:
+        self._session.execute(
+            insert(note_types).values(
+                note_type_id=note_type.id,
+                user_id=note_type.user_id,
+                key=note_type.key,
+                name=note_type.name,
+                schema_version=note_type.schema_version,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+                sort_field_ordinal=note_type.sort_field_ordinal,
+                allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        for field in note_type.fields:
+            self._session.execute(
+                insert(note_type_fields).values(
+                    note_type_id=note_type.id,
+                    ordinal=field.ordinal,
+                    name=field.name,
+                    field_type=field.field_type,
+                    required=field.required,
+                    description=field.description,
+                    font_name=field.font_name,
+                    font_size=field.font_size,
+                    html_editor=field.html_editor,
+                    rtl=field.rtl,
+                    collapsed=field.collapsed,
+                    exclude_from_search=field.exclude_from_search,
+                )
+            )
+        for template in note_type.templates:
+            self._session.execute(
+                insert(card_templates).values(
+                    template_id=template.id,
+                    note_type_id=note_type.id,
+                    key=template.key,
+                    name=template.name,
+                    name_fold=template.name.casefold(),
+                    ordinal=template.ordinal,
+                    render=dict(template.render),
+                )
+            )
+
+    def save(
+        self,
+        user_id: UserId,
+        note_type: NoteType,
+        *,
+        now: datetime,
+    ) -> None:
+        if note_type.user_id is None:
+            self._save_prefs(
+                user_id,
+                note_type.id,
+                now=now,
+                name=note_type.name,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+                allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
+            )
+            return
+        self._session.execute(
+            update(note_types)
+            .where(note_types.c.note_type_id == note_type.id)
+            .values(
+                name=note_type.name,
+                latex_header=note_type.latex_header,
+                latex_footer=note_type.latex_footer,
+                latex_svg=note_type.latex_svg,
+                sort_field_ordinal=note_type.sort_field_ordinal,
+                allows_multiple_correct=note_type.allows_multiple_correct,
+                quick_add=note_type.quick_add,
+                updated_at=now,
+            )
+        )
+
+    def _save_prefs(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        now: datetime,
+        **values: object,
+    ) -> None:
+        pref = note_type_prefs.alias("pref")
+        existing = self._session.execute(
+            select(pref).where(
+                pref.c.user_id == user_id,
+                pref.c.note_type_id == note_type_id,
+            )
+        ).mappings().first()
+        if existing is None:
+            initial = {"hidden": False, **values}
+            self._session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=note_type_id,
+                    updated_at=now,
+                    **initial,
+                )
+            )
+            return
+        self._session.execute(
+            update(note_type_prefs)
+            .where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == note_type_id,
+            )
+            .values(updated_at=now, **values)
+        )
+
+    def replace_fields(
+        self,
+        note_type_id: UUID,
+        fields: Sequence[Any],
+    ) -> None:
+        self._session.execute(
+            delete(note_type_fields).where(
+                note_type_fields.c.note_type_id == note_type_id
+            )
+        )
+        for field in fields:
+            self._session.execute(
+                insert(note_type_fields).values(
+                    note_type_id=note_type_id,
+                    ordinal=field.ordinal,
+                    name=field.name,
+                    field_type=field.field_type,
+                    required=field.required,
+                    description=field.description,
+                    font_name=field.font_name,
+                    font_size=field.font_size,
+                    html_editor=field.html_editor,
+                    rtl=field.rtl,
+                    collapsed=field.collapsed,
+                    exclude_from_search=field.exclude_from_search,
+                )
+            )
+
+    def update_template(
+        self,
+        template_id: UUID,
+        *,
+        name: str | None = None,
+        render: Mapping[str, Any] | None = None,
+    ) -> None:
+        values: dict[str, Any] = {}
+        if name is not None:
+            values["name"] = name
+            values["name_fold"] = name.casefold()
+        if render is not None:
+            values["render"] = dict(render)
+        if not values:
+            return
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.template_id == template_id)
+            .values(**values)
+        )
+
+    def add_template(
+        self,
+        note_type_id: UUID,
+        template: CardTemplate,
+        *,
+        ordinal: int,
+    ) -> None:
+        self._session.execute(
+            insert(card_templates).values(
+                template_id=template.id,
+                note_type_id=note_type_id,
+                key=template.key,
+                name=template.name,
+                name_fold=template.name.casefold(),
+                ordinal=ordinal,
+                render=dict(template.render),
+            )
+        )
+
+    def rebuild_template_name_folds(self, user_id: UserId) -> None:
+        rows = self._session.execute(
+            select(card_templates.c.template_id, card_templates.c.name)
+            .join(note_types, note_types.c.note_type_id == card_templates.c.note_type_id)
+            .where(
+                or_(
+                    note_types.c.user_id.is_(None),
+                    note_types.c.user_id == user_id,
+                )
+            )
+        ).all()
+        for template_id, name in rows:
+            self._session.execute(
+                update(card_templates)
+                .where(card_templates.c.template_id == template_id)
+                .values(name_fold=str(name).casefold())
+            )
+
+    def soft_delete_template(self, template_id: UUID, *, now: datetime) -> None:
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.template_id == template_id)
+            .values(deleted_at=now)
+        )
+
+    def reorder_templates(
+        self,
+        note_type_id: UUID,
+        ordered_ids: Sequence[UUID],
+    ) -> None:
+        # Unique (note_type_id, ordinal): move every row out of the target range
+        # first, then assign the final positions.
+        self._session.execute(
+            update(card_templates)
+            .where(card_templates.c.note_type_id == note_type_id)
+            .values(ordinal=card_templates.c.ordinal + 10000)
+        )
+        for ordinal, template_id in enumerate(ordered_ids):
+            self._session.execute(
+                update(card_templates)
+                .where(card_templates.c.template_id == template_id)
+                .values(ordinal=ordinal)
+            )
+
+    def hide(self, user_id: UserId, note_type_id: UUID, *, now: datetime) -> None:
+        self._save_prefs(user_id, note_type_id, now=now, hidden=True)
+
+    def delete(self, note_type_id: UUID) -> None:
+        self._session.execute(
+            delete(note_type_fields).where(
+                note_type_fields.c.note_type_id == note_type_id
+            )
+        )
+        self._session.execute(
+            delete(card_templates).where(card_templates.c.note_type_id == note_type_id)
+        )
+        self._session.execute(
+            delete(note_types).where(note_types.c.note_type_id == note_type_id)
+        )
 
 
 class SqlDeckRepository:
@@ -157,6 +549,7 @@ class SqlDeckRepository:
             self._session.execute(insert(decks).values(**deck_to_values(deck)))
         except IntegrityError as exc:
             _raise_storage_error(exc)
+        self._sync_paths(user_id)
 
     def save(self, user_id: UserId, deck: Deck) -> None:
         if deck.user_id != user_id:
@@ -166,6 +559,24 @@ class SqlDeckRepository:
             .where(decks.c.user_id == user_id, decks.c.deck_id == deck.id)
             .values(**deck_to_values(deck))
         )
+        self._sync_paths(user_id)
+
+    def rebuild_paths(self, user_id: UserId) -> None:
+        self._sync_paths(user_id)
+
+    def _sync_paths(self, user_id: UserId) -> None:
+        rows = self._session.execute(
+            select(decks).where(decks.c.user_id == user_id)
+        ).mappings()
+        user_decks = [deck_from_row(row) for row in rows]
+        paths = deck_paths(user_decks)
+        for deck in user_decks:
+            path = paths.get(deck.id, "")
+            self._session.execute(
+                update(decks)
+                .where(decks.c.user_id == user_id, decks.c.deck_id == deck.id)
+                .values(path_text=path, path_fold=path.casefold())
+            )
 
     def list_ancestors(self, user_id: UserId, deck_id: UUID) -> Sequence[Deck]:
         chain: list[Deck] = []
@@ -211,6 +622,138 @@ class SqlDeckRepository:
 class SqlNoteRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._projection_specs: dict[
+            UUID, tuple[tuple[FieldSpec, ...], int]
+        ] = {}
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def _projection_for(self, note_type_id: UUID) -> tuple[tuple[FieldSpec, ...], int]:
+        cached = self._projection_specs.get(note_type_id)
+        if cached is not None:
+            return cached
+        sort_ordinal = self._session.execute(
+            select(note_types.c.sort_field_ordinal).where(
+                note_types.c.note_type_id == note_type_id
+            )
+        ).scalar_one_or_none()
+        specs = tuple(
+            FieldSpec(
+                name=str(row.name),
+                ordinal=int(row.ordinal),
+                exclude_from_search=bool(row.exclude_from_search),
+            )
+            for row in self._session.execute(
+                select(
+                    note_type_fields.c.ordinal,
+                    note_type_fields.c.name,
+                    note_type_fields.c.exclude_from_search,
+                )
+                .where(note_type_fields.c.note_type_id == note_type_id)
+                .order_by(note_type_fields.c.ordinal)
+            )
+        )
+        cached = (specs, int(sort_ordinal) if sort_ordinal is not None else 0)
+        self._projection_specs[note_type_id] = cached
+        return cached
+
+    def _derived_values(
+        self,
+        note: Note,
+    ) -> tuple[dict[str, Any], tuple[SearchFieldProjection, ...]]:
+        specs, sort_ordinal = self._projection_for(note.note_type_id)
+        projection = project_note(note.fields, specs, sort_ordinal)
+        return (
+            {
+                "search_text_raw": projection.search_text_raw,
+                "search_text_fold": projection.search_text_fold,
+                "has_searchable_fields": projection.has_searchable_fields,
+                "sort_text": projection.sort_text,
+                "answer_text": projection.answer_text,
+            },
+            projection.fields,
+        )
+
+    def _replace_search_fields(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        fields: Collection[SearchFieldProjection],
+    ) -> None:
+        self._session.execute(
+            delete(note_search_fields).where(
+                note_search_fields.c.user_id == user_id,
+                note_search_fields.c.note_id == note_id,
+            )
+        )
+        if not fields:
+            return
+        self._session.execute(
+            insert(note_search_fields),
+            [
+                {
+                    "user_id": user_id,
+                    "note_id": note_id,
+                    "ordinal": field.ordinal,
+                    "field_name": field.field_name,
+                    "field_name_fold": field.field_name_fold,
+                    "field_text": field.field_text,
+                    "field_fold": field.field_fold,
+                    "searchable": field.searchable,
+                }
+                for field in fields
+            ],
+        )
+
+    def rebuild_search_index(
+        self,
+        user_id: UserId,
+        note_type_id: UUID | None = None,
+    ) -> None:
+        """Recompute the search projection for one note type or the whole user."""
+        if note_type_id is None:
+            self._projection_specs.clear()
+        else:
+            self._projection_specs.pop(note_type_id, None)
+        conditions = [notes.c.user_id == user_id]
+        if note_type_id is not None:
+            conditions.append(notes.c.note_type_id == note_type_id)
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.note_type_id,
+                notes.c.fields,
+            ).where(*conditions)
+        ).all()
+        for row in rows:
+            specs, sort_ordinal = self._projection_for(row.note_type_id)
+            projection = project_note(
+                fields_values(row.fields),
+                specs,
+                sort_ordinal,
+            )
+            self._session.execute(
+                update(notes)
+                .where(
+                    notes.c.user_id == user_id,
+                    notes.c.note_id == row.note_id,
+                )
+                .values(
+                    search_text_raw=projection.search_text_raw,
+                    search_text_fold=projection.search_text_fold,
+                    has_searchable_fields=projection.has_searchable_fields,
+                    sort_text=projection.sort_text,
+                    answer_text=projection.answer_text,
+                )
+            )
+            self._replace_search_fields(
+                user_id,
+                row.note_id,
+                projection.fields,
+            )
+        if note_type_id is None:
+            self._browser_index.rebuild_user(user_id)
+        else:
+            self._browser_index.rebuild_note_type(user_id, note_type_id)
 
     def _row(self, user_id: UserId, note_id: UUID, *, include_deleted: bool) -> dict[str, object] | None:
         conditions = [notes.c.user_id == user_id, notes.c.note_id == note_id]
@@ -234,6 +777,26 @@ class SqlNoteRepository:
         if row is None:
             return None
         return note_from_row(row, str(row["key"]))
+
+    def get_many(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        *,
+        include_deleted: bool = False,
+    ) -> Sequence[Note]:
+        ids = list(note_ids)
+        if not ids:
+            return ()
+        conditions = [notes.c.user_id == user_id, notes.c.note_id.in_(ids)]
+        if not include_deleted:
+            conditions.append(notes.c.deleted_at.is_(None))
+        rows = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(*conditions)
+        ).mappings()
+        return tuple(note_from_row(row, str(row["key"])) for row in rows)
 
     def list_for_user(
         self,
@@ -271,18 +834,271 @@ class SqlNoteRepository:
     def add(self, user_id: UserId, note: Note) -> None:
         if note.user_id != user_id:
             raise InvalidNote("note does not belong to this user")
+        derived, fields = self._derived_values(note)
         try:
-            self._session.execute(insert(notes).values(**note_to_values(note)))
+            self._session.execute(
+                insert(notes).values(**note_to_values(note), **derived)
+            )
         except IntegrityError as exc:
             _raise_storage_error(exc)
+        self._replace_search_fields(user_id, note.id, fields)
+        mark_note_dirty(self._session, user_id, note.id)
 
     def save(self, user_id: UserId, note: Note) -> None:
         if note.user_id != user_id:
             raise InvalidNote("note does not belong to this user")
+        derived, fields = self._derived_values(note)
         self._session.execute(
             update(notes)
             .where(notes.c.user_id == user_id, notes.c.note_id == note.id)
-            .values(**note_to_values(note))
+            .values(**note_to_values(note), **derived)
+        )
+        self._replace_search_fields(
+            user_id,
+            note.id,
+            () if note.deleted_at is not None else fields,
+        )
+        mark_note_dirty(self._session, user_id, note.id)
+
+    def save_if_hash(
+        self,
+        user_id: UserId,
+        note: Note,
+        expected_hash: str,
+    ) -> bool:
+        if note.user_id != user_id:
+            raise InvalidNote("note does not belong to this user")
+        derived, fields = self._derived_values(note)
+        values = note_to_values(note)
+        values.pop("note_id", None)
+        values.pop("user_id", None)
+        values.update(derived)
+        result = self._session.execute(
+            update(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_id == note.id,
+                notes.c.content_hash == expected_hash,
+                notes.c.deleted_at.is_(None),
+            )
+            .values(**values)
+        )
+        if bool(getattr(result, "rowcount", 0)):
+            self._replace_search_fields(user_id, note.id, fields)
+            mark_note_dirty(self._session, user_id, note.id)
+            return True
+        return False
+
+    def list_for_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> Sequence[Note]:
+        rows = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == note_type_id,
+            )
+            .order_by(notes.c.note_id)
+        ).mappings()
+        return tuple(note_from_row(row, str(row["key"])) for row in rows)
+
+    def list_import_candidates(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        deck_ids: Collection[UUID] | None,
+    ) -> Sequence[NoteImportCandidate]:
+        conditions = [
+            notes.c.user_id == user_id,
+            notes.c.note_type_id == note_type_id,
+            notes.c.deleted_at.is_(None),
+        ]
+        if deck_ids is not None:
+            resolved = list(deck_ids)
+            if not resolved:
+                return ()
+            conditions.append(notes.c.deck_id.in_(resolved))
+        rows = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(*conditions)
+            .order_by(notes.c.created_at, notes.c.note_id)
+        ).mappings().all()
+        if not rows:
+            return ()
+        note_ids = [row["note_id"] for row in rows]
+
+        tags_map: dict[UUID, list[str]] = {}
+        for note_id, name in self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .join(
+                tags,
+                and_(
+                    tags.c.tag_id == note_tags.c.tag_id,
+                    tags.c.user_id == note_tags.c.user_id,
+                ),
+            )
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id.in_(note_ids),
+            )
+            .order_by(tags.c.name)
+        ).all():
+            tags_map.setdefault(note_id, []).append(name)
+
+        cards_map: dict[UUID, list[tuple[int, float | None]]] = {}
+        for note_id, priority, retention in self._session.execute(
+            select(
+                card_definitions.c.note_id,
+                func.coalesce(card_priorities.c.priority, 3),
+                cards.c.retention_override,
+            )
+            .select_from(
+                card_definitions.join(
+                    cards,
+                    and_(
+                        cards.c.user_id == card_definitions.c.user_id,
+                        cards.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                ).outerjoin(
+                    card_priorities,
+                    and_(
+                        card_priorities.c.user_id == card_definitions.c.user_id,
+                        card_priorities.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                )
+            )
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.note_id.in_(note_ids),
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .order_by(card_definitions.c.note_id, card_definitions.c.ordinal)
+        ).all():
+            cards_map.setdefault(note_id, []).append(
+                (int(priority), retention)
+            )
+
+        return tuple(
+            NoteImportCandidate(
+                note_id=row["note_id"],
+                guid=str(row["guid"]),
+                note_type_key=str(row["key"]),
+                deck_id=row["deck_id"],
+                fields=fields_values(row["fields"]),
+                tags=tuple(tags_map.get(row["note_id"], ())),
+                priorities=tuple(
+                    priority for priority, _retention in cards_map.get(row["note_id"], ())
+                ),
+                retentions=tuple(
+                    retention for _priority, retention in cards_map.get(row["note_id"], ())
+                ),
+                content_hash=str(row["content_hash"]),
+                revision=int(row["revision"]),
+                created_at=row["created_at"],
+            )
+            for row in rows
+        )
+
+    def list_guid_index(self, user_id: UserId) -> Sequence[NoteGuidEntry]:
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.guid,
+                notes.c.note_type_id,
+                notes.c.deleted_at,
+                note_types.c.key,
+            )
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(notes.c.user_id == user_id)
+        ).all()
+        return tuple(
+            NoteGuidEntry(
+                guid=str(row[1]),
+                note_id=row[0],
+                note_type_id=row[2],
+                note_type_key=str(row[4]),
+                deleted_at=row[3],
+            )
+            for row in rows
+        )
+
+    def get_by_guid(self, user_id: UserId, guid: str) -> Note | None:
+        row = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.guid == guid,
+                notes.c.deleted_at.is_(None),
+            )
+        ).mappings().first()
+        if row is None:
+            return None
+        return note_from_row(row, str(row["key"]))
+
+    def list_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        rows = self._session.execute(
+            select(notes.c.note_id, notes.c.content_hash).where(
+                notes.c.user_id == user_id,
+                notes.c.deleted_at.is_(None),
+            )
+        ).all()
+        return {row[0]: str(row[1]) for row in rows}
+
+    def list_retrieval_sources(
+        self,
+        user_id: UserId,
+    ) -> dict[UUID, tuple[UUID, str]]:
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.note_type_id,
+                notes.c.content_hash,
+            ).where(
+                notes.c.user_id == user_id,
+                notes.c.deleted_at.is_(None),
+            )
+        ).all()
+        return {row[0]: (row[1], str(row[2])) for row in rows}
+
+    def find_by_content_hash(
+        self,
+        user_id: UserId,
+        note_type_key: str,
+        content_hash: str,
+    ) -> Note | None:
+        row = self._session.execute(
+            select(notes, note_types.c.key)
+            .join(note_types, note_types.c.note_type_id == notes.c.note_type_id)
+            .where(
+                notes.c.user_id == user_id,
+                note_types.c.key == note_type_key,
+                notes.c.content_hash == content_hash,
+                notes.c.deleted_at.is_(None),
+            )
+            .order_by(notes.c.created_at)
+        ).mappings().first()
+        if row is None:
+            return None
+        return note_from_row(row, str(row["key"]))
+
+    def reassign_note_type(
+        self,
+        user_id: UserId,
+        old_note_type_id: UUID,
+        new_note_type_id: UUID,
+    ) -> None:
+        self._session.execute(
+            update(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_type_id == old_note_type_id,
+            )
+            .values(note_type_id=new_note_type_id)
         )
 
 
@@ -309,6 +1125,35 @@ class SqlNoteOptionRepository:
             .order_by(note_options.c.position)
         ).mappings()
         return tuple(option_from_row(row) for row in rows)
+
+    def list_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        *,
+        include_deleted: bool = False,
+    ) -> dict[UUID, Sequence[NoteOption]]:
+        ids = list(note_ids)
+        if not ids:
+            return {}
+        conditions = [
+            note_options.c.user_id == user_id,
+            note_options.c.note_id.in_(ids),
+        ]
+        if not include_deleted:
+            conditions.append(note_options.c.deleted_at.is_(None))
+        rows = self._session.execute(
+            select(note_options)
+            .where(*conditions)
+            .order_by(note_options.c.note_id, note_options.c.position)
+        ).mappings()
+        grouped: dict[UUID, list[NoteOption]] = {}
+        for row in rows:
+            option = option_from_row(row)
+            grouped.setdefault(option.note_id, []).append(option)
+        return {
+            note_id: tuple(options) for note_id, options in grouped.items()
+        }
 
     def add(self, user_id: UserId, option: NoteOption) -> None:
         if option.user_id != user_id:
@@ -345,6 +1190,7 @@ class SqlNoteOptionRepository:
 class SqlTagRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def ensure(
         self,
@@ -377,6 +1223,7 @@ class SqlTagRepository:
                         tag_id=tag_id,
                         user_id=user_id,
                         name=name,
+                        name_fold=name.casefold(),
                         created_at=now,
                     )
                 )
@@ -397,13 +1244,44 @@ class SqlTagRepository:
                 note_tags.c.note_id == note_id,
             )
         )
-        for tag_id in dict.fromkeys(tag_ids):
+        unique_ids = list(dict.fromkeys(tag_ids))
+        for tag_id in unique_ids:
             self._session.execute(
                 insert(note_tags).values(
                     user_id=user_id,
                     note_id=note_id,
                     tag_id=tag_id,
                 )
+            )
+        names = (
+            self._session.execute(
+                select(tags.c.name).where(
+                    tags.c.user_id == user_id,
+                    tags.c.tag_id.in_(unique_ids),
+                )
+            ).scalars()
+            if unique_ids
+            else ()
+        )
+        self._session.execute(
+            update(notes)
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.note_id == note_id,
+            )
+            .values(tags_text=project_tags([str(name) for name in names]))
+        )
+        mark_note_dirty(self._session, user_id, note_id)
+
+    def rebuild_name_folds(self, user_id: UserId) -> None:
+        rows = self._session.execute(
+            select(tags.c.tag_id, tags.c.name).where(tags.c.user_id == user_id)
+        ).all()
+        for tag_id, name in rows:
+            self._session.execute(
+                update(tags)
+                .where(tags.c.user_id == user_id, tags.c.tag_id == tag_id)
+                .values(name_fold=str(name).casefold())
             )
 
     def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]:
@@ -418,6 +1296,48 @@ class SqlTagRepository:
             .order_by(tags.c.name)
         ).scalars()
         return tuple(rows)
+
+    def list_for_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, tuple[str, ...]]:
+        ids = list(note_ids)
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .join(tags, tags.c.tag_id == note_tags.c.tag_id)
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id.in_(ids),
+                tags.c.user_id == user_id,
+            )
+            .order_by(tags.c.name)
+        )
+        grouped: dict[UUID, list[str]] = {}
+        for note_id, name in rows:
+            grouped.setdefault(note_id, []).append(str(name))
+        return {
+            note_id: tuple(names) for note_id, names in grouped.items()
+        }
+
+    def list_pairs_for_note(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> tuple[tuple[str, UUID], ...]:
+        rows = self._session.execute(
+            select(tags.c.name, tags.c.tag_id)
+            .join(note_tags, note_tags.c.tag_id == tags.c.tag_id)
+            .where(
+                note_tags.c.user_id == user_id,
+                note_tags.c.note_id == note_id,
+                tags.c.user_id == user_id,
+            )
+            .order_by(tags.c.name)
+        ).all()
+        return tuple((name, tag_id) for name, tag_id in rows)
 
     def list_for_user(self, user_id: UserId) -> Sequence[TagSummary]:
         rows = self._session.execute(
@@ -447,6 +1367,52 @@ class SqlTagRepository:
 class SqlCardDefinitionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def soft_delete_for_template(
+        self,
+        user_id: UserId,
+        template_id: UUID,
+        *,
+        now: datetime,
+    ) -> None:
+        note_ids = list(
+            self._session.execute(
+                select(card_definitions.c.note_id)
+                .where(
+                    card_definitions.c.user_id == user_id,
+                    card_definitions.c.template_id == template_id,
+                    card_definitions.c.deleted_at.is_(None),
+                )
+                .distinct()
+            ).scalars()
+        )
+        self._session.execute(
+            update(card_definitions)
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.template_id == template_id,
+                card_definitions.c.deleted_at.is_(None),
+            )
+            .values(deleted_at=now, updated_at=now)
+        )
+        for note_id in note_ids:
+            mark_note_dirty(self._session, user_id, note_id)
+
+    def reassign_template(
+        self,
+        user_id: UserId,
+        old_template_id: UUID,
+        new_template_id: UUID,
+    ) -> None:
+        self._session.execute(
+            update(card_definitions)
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.template_id == old_template_id,
+            )
+            .values(template_id=new_template_id)
+        )
 
     def _select(self) -> Any:
         return (
@@ -588,6 +1554,138 @@ class SqlCardDefinitionRepository:
         ).all()
         return {CardId(card_id): deck_id for card_id, deck_id in rows}
 
+    def deck_state_counts(
+        self,
+        user_id: UserId,
+        *,
+        due_before: datetime,
+        today: date,
+    ) -> Sequence[tuple[UUID, int, int, int, int, int, int]]:
+        new_state = State.NEW.value
+        learning_states = (State.LEARNING.value, State.RELEARNING.value)
+        review_state = State.REVIEW.value
+        mature_threshold_days = 21.0
+        today_iso = today.isoformat()
+        suspended = (
+            select(1)
+            .select_from(card_suspensions)
+            .where(
+                card_suspensions.c.user_id == cards.c.user_id,
+                card_suspensions.c.card_id == cards.c.card_id,
+            )
+            .exists()
+        )
+        buried = (
+            select(1)
+            .select_from(card_burials)
+            .where(
+                card_burials.c.user_id == cards.c.user_id,
+                card_burials.c.card_id == cards.c.card_id,
+                card_burials.c.until_day > today_iso,
+            )
+            .exists()
+        )
+        rows = self._session.execute(
+            select(
+                notes.c.deck_id,
+                func.sum(
+                    case((cards.c.state == new_state, 1), else_=0)
+                ).label("new_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state.in_(learning_states),
+                                cards.c.due < due_before,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("learn_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.due < due_before,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("due_count"),
+                func.count().label("total_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.stability >= mature_threshold_days,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("mature_count"),
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                cards.c.state == review_state,
+                                cards.c.stability < mature_threshold_days,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ).label("young_count"),
+            )
+            .select_from(
+                card_definitions.join(
+                    notes,
+                    and_(
+                        notes.c.user_id == card_definitions.c.user_id,
+                        notes.c.note_id == card_definitions.c.note_id,
+                    ),
+                ).join(
+                    cards,
+                    and_(
+                        cards.c.user_id == card_definitions.c.user_id,
+                        cards.c.card_id == card_definitions.c.fsrs_card_id,
+                    ),
+                )
+            )
+            .where(
+                card_definitions.c.user_id == user_id,
+                card_definitions.c.deleted_at.is_(None),
+                notes.c.deleted_at.is_(None),
+                ~suspended,
+                ~buried,
+            )
+            .group_by(notes.c.deck_id)
+        ).all()
+        return tuple(
+            (
+                deck_id,
+                int(new_count),
+                int(learn_count),
+                int(due_count),
+                int(total_count),
+                int(mature_count),
+                int(young_count),
+            )
+            for (
+                deck_id,
+                new_count,
+                learn_count,
+                due_count,
+                total_count,
+                mature_count,
+                young_count,
+            ) in rows
+        )
+
     def get(self, user_id: UserId, definition_id: UUID) -> CardDefinition | None:
         row = self._session.execute(
             self._select().where(
@@ -622,6 +1720,7 @@ class SqlCardDefinitionRepository:
             )
         except IntegrityError as exc:
             _raise_storage_error(exc)
+        mark_note_dirty(self._session, user_id, definition.note_id)
 
     def save(self, user_id: UserId, definition: CardDefinition) -> None:
         if definition.user_id != user_id:
@@ -634,11 +1733,13 @@ class SqlCardDefinitionRepository:
             )
             .values(**card_definition_to_values(definition))
         )
+        mark_note_dirty(self._session, user_id, definition.note_id)
 
 
 class SqlPriorityRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def get(self, user_id: UserId, card_id: CardId) -> int:
         value = self._session.execute(
@@ -648,6 +1749,24 @@ class SqlPriorityRepository:
             )
         ).scalar_one_or_none()
         return PRIORITY_DEFAULT if value is None else int(value)
+
+    def get_many(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> dict[CardId, int]:
+        """Read many priorities in one statement, defaulting unset cards."""
+        ids = [CardId(card_id) for card_id in card_ids]
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            select(card_priorities.c.card_id, card_priorities.c.priority).where(
+                card_priorities.c.user_id == user_id,
+                card_priorities.c.card_id.in_(ids),
+            )
+        )
+        stored = {CardId(row[0]): int(row[1]) for row in rows}
+        return {card_id: stored.get(card_id, PRIORITY_DEFAULT) for card_id in ids}
 
     def set(
         self,
@@ -684,6 +1803,7 @@ class SqlPriorityRepository:
                 )
                 .values(priority=priority, updated_at=now)
             )
+        mark_card_dirty(self._session, user_id, card_id)
 
     def labels(self, user_id: UserId) -> Sequence[PriorityLabel]:
         rows = self._session.execute(
@@ -896,3 +2016,1144 @@ class SqlWeightProfileRepository:
                 weight_profiles.c.profile_id == profile_id,
             )
         )
+
+
+class SqlPresetOptimizationRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    @staticmethod
+    def _from_row(row: Any) -> PresetOptimization:
+        return PresetOptimization(
+            id=row["optimization_id"],
+            user_id=row["user_id"],
+            preset_id=row["preset_id"],
+            preset_version_before=int(row["preset_version_before"]),
+            preset_version_after=int(row["preset_version_after"]),
+            review_count=int(row["review_count"]),
+            card_count=int(row["card_count"]),
+            duration_ms=int(row["duration_ms"]),
+            parameters=tuple(float(value) for value in row["parameters"]),
+            previous_parameters=tuple(
+                float(value) for value in row["previous_parameters"]
+            ),
+            created_at=row["created_at"],
+        )
+
+    def latest(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptimization | None:
+        row = self._session.execute(
+            select(preset_optimizations)
+            .where(
+                preset_optimizations.c.user_id == user_id,
+                preset_optimizations.c.preset_id == preset_id,
+            )
+            .order_by(
+                preset_optimizations.c.created_at.desc(),
+                preset_optimizations.c.optimization_id.desc(),
+            )
+            .limit(1)
+        ).mappings().first()
+        return self._from_row(row) if row is not None else None
+
+    def latest_for_user(self, user_id: UserId) -> Sequence[PresetOptimization]:
+        rows = self._session.execute(
+            select(preset_optimizations)
+            .where(preset_optimizations.c.user_id == user_id)
+            .order_by(
+                preset_optimizations.c.created_at.desc(),
+                preset_optimizations.c.optimization_id.desc(),
+            )
+        ).mappings()
+        latest: dict[UUID, PresetOptimization] = {}
+        for row in rows:
+            value = self._from_row(row)
+            latest.setdefault(value.preset_id, value)
+        return tuple(latest.values())
+
+    def review_stats(self, user_id: UserId, preset_id: UUID) -> tuple[int, int]:
+        reviews, cards_seen = self._session.execute(
+            select(
+                func.count(),
+                func.count(func.distinct(review_logs.c.card_id)),
+            ).where(
+                review_logs.c.user_id == user_id,
+                review_logs.c.preset_id == preset_id,
+            )
+        ).one()
+        return int(reviews), int(cards_seen)
+
+    def add(self, user_id: UserId, optimization: PresetOptimization) -> None:
+        if optimization.user_id != user_id:
+            raise ContentError("optimization does not belong to this user")
+        self._session.execute(
+            insert(preset_optimizations).values(
+                optimization_id=optimization.id,
+                user_id=user_id,
+                preset_id=optimization.preset_id,
+                preset_version_before=optimization.preset_version_before,
+                preset_version_after=optimization.preset_version_after,
+                review_count=optimization.review_count,
+                card_count=optimization.card_count,
+                duration_ms=optimization.duration_ms,
+                parameters=list(optimization.parameters),
+                previous_parameters=list(optimization.previous_parameters),
+                created_at=optimization.created_at,
+            )
+        )
+
+
+class SqlPresetOptionsRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(self, user_id: UserId, preset_id: UUID) -> PresetOptions | None:
+        row = self._session.execute(
+            select(preset_options).where(
+                preset_options.c.user_id == user_id,
+                preset_options.c.preset_id == preset_id,
+            )
+        ).mappings().first()
+        if row is None:
+            return None
+        return PresetOptions(
+            user_id=row["user_id"],
+            preset_id=row["preset_id"],
+            version=int(row["version"]),
+            leech_threshold=int(row["leech_threshold"]),
+            leech_action=row["leech_action"],
+            max_answer_seconds=int(row["max_answer_seconds"]),
+            show_timer=bool(row["show_timer"]),
+            stop_timer_on_answer=bool(row["stop_timer_on_answer"]),
+            auto_advance_question_seconds=float(row["auto_advance_question_seconds"]),
+            auto_advance_answer_seconds=float(row["auto_advance_answer_seconds"]),
+            auto_advance_question_action=row["auto_advance_question_action"],
+            auto_advance_answer_action=row["auto_advance_answer_action"],
+            new_gather_order=row["new_gather_order"],
+            new_sort_order=row["new_sort_order"],
+            new_review_order=row["new_review_order"],
+            interday_order=row["interday_order"],
+            review_sort_order=row["review_sort_order"],
+            updated_at=row["updated_at"],
+        )
+
+    def add(self, user_id: UserId, options: PresetOptions) -> None:
+        if options.user_id != user_id:
+            raise ContentError("preset options do not belong to this user")
+        self._session.execute(
+            insert(preset_options).values(_preset_options_values(options))
+        )
+
+    def save(
+        self,
+        user_id: UserId,
+        options: PresetOptions,
+    ) -> PresetOptions:
+        existing = self.get(user_id, options.preset_id)
+        if existing is None:
+            raise ContentError("preset options are missing")
+        if existing.version != options.version:
+            raise ContentError("preset options changed concurrently")
+        saved = replace(options, version=existing.version + 1)
+        self._session.execute(
+            update(preset_options)
+            .where(
+                preset_options.c.user_id == user_id,
+                preset_options.c.preset_id == options.preset_id,
+                preset_options.c.version == options.version,
+            )
+            .values(_preset_options_values(saved))
+        )
+        return saved
+
+
+def _preset_options_values(options: PresetOptions) -> dict[str, Any]:
+    return {
+        "user_id": options.user_id,
+        "preset_id": options.preset_id,
+        "version": options.version,
+        "leech_threshold": options.leech_threshold,
+        "leech_action": options.leech_action,
+        "max_answer_seconds": options.max_answer_seconds,
+        "show_timer": options.show_timer,
+        "stop_timer_on_answer": options.stop_timer_on_answer,
+        "auto_advance_question_seconds": options.auto_advance_question_seconds,
+        "auto_advance_answer_seconds": options.auto_advance_answer_seconds,
+        "auto_advance_question_action": options.auto_advance_question_action,
+        "auto_advance_answer_action": options.auto_advance_answer_action,
+        "new_gather_order": options.new_gather_order,
+        "new_sort_order": options.new_sort_order,
+        "new_review_order": options.new_review_order,
+        "interday_order": options.interday_order,
+        "review_sort_order": options.review_sort_order,
+        "updated_at": options.updated_at,
+    }
+
+
+class SqlCardSuspensionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def is_suspended(self, user_id: UserId, card_id: UUID) -> bool:
+        return (
+            self._session.execute(
+                select(card_suspensions.c.card_id).where(
+                    card_suspensions.c.user_id == user_id,
+                    card_suspensions.c.card_id == card_id,
+                )
+            ).scalar_one_or_none()
+            is not None
+        )
+
+    def suspended_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        rows = self._session.execute(
+            select(card_suspensions.c.card_id).where(
+                card_suspensions.c.user_id == user_id,
+                card_suspensions.c.card_id.in_(list(card_ids)),
+            )
+        ).scalars()
+        return {row for row in rows}
+
+    def suspend(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        reason: str,
+        now: datetime,
+        note: str | None = None,
+    ) -> None:
+        existing = self.is_suspended(user_id, card_id)
+        if existing:
+            return
+        self._session.execute(
+            insert(card_suspensions).values(
+                user_id=user_id,
+                card_id=card_id,
+                suspended_at=now,
+                reason=reason,
+                note=note,
+            )
+        )
+        mark_card_dirty(self._session, user_id, card_id)
+
+    def unsuspend(self, user_id: UserId, card_id: UUID) -> None:
+        self._session.execute(
+            delete(card_suspensions).where(
+                card_suspensions.c.user_id == user_id,
+                card_suspensions.c.card_id == card_id,
+            )
+        )
+        mark_card_dirty(self._session, user_id, card_id)
+
+
+class SqlCardFlagRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def get(self, user_id: UserId, card_id: UUID) -> int:
+        value = self._session.execute(
+            select(card_flags.c.flag).where(
+                card_flags.c.user_id == user_id,
+                card_flags.c.card_id == card_id,
+            )
+        ).scalar_one_or_none()
+        return int(value) if value is not None else 0
+
+    def set(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        flag: int,
+        *,
+        now: datetime,
+    ) -> None:
+        if not 0 <= flag <= 7:
+            raise ValueError("flag must be between 0 and 7")
+        self._session.execute(
+            delete(card_flags).where(
+                card_flags.c.user_id == user_id,
+                card_flags.c.card_id == card_id,
+            )
+        )
+        if flag == 0:
+            mark_card_dirty(self._session, user_id, card_id)
+            return
+        self._session.execute(
+            insert(card_flags).values(
+                user_id=user_id,
+                card_id=card_id,
+                flag=flag,
+                updated_at=now,
+            )
+        )
+        mark_card_dirty(self._session, user_id, card_id)
+
+
+class SqlCardBurialRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
+
+    def buried_ids(
+        self,
+        user_id: UserId,
+        card_ids: Collection[UUID],
+        *,
+        on_day: str,
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        rows = self._session.execute(
+            select(card_burials.c.card_id).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id.in_(list(card_ids)),
+                card_burials.c.until_day > on_day,
+            )
+        ).scalars()
+        return {row for row in rows}
+
+    def until_day(self, user_id: UserId, card_id: UUID, *, on_day: str) -> str | None:
+        value = self._session.execute(
+            select(card_burials.c.until_day).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id == card_id,
+                card_burials.c.until_day > on_day,
+            )
+        ).scalar_one_or_none()
+        return str(value) if value is not None else None
+
+    def bury(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        now: datetime,
+        until_day: str,
+    ) -> None:
+        self.unbury(user_id, card_id)
+        self._session.execute(
+            insert(card_burials).values(
+                user_id=user_id,
+                card_id=card_id,
+                buried_at=now,
+                until_day=until_day,
+            )
+        )
+        mark_card_dirty(self._session, user_id, card_id)
+
+    def unbury(self, user_id: UserId, card_id: UUID) -> None:
+        self._session.execute(
+            delete(card_burials).where(
+                card_burials.c.user_id == user_id,
+                card_burials.c.card_id == card_id,
+            )
+        )
+        mark_card_dirty(self._session, user_id, card_id)
+
+
+class SqlScheduleChangeRepository:
+    """Append-only explicit reschedules plus the per-card counters."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        kind: str,
+        old_due: datetime,
+        new_due: datetime,
+        days: int,
+        created_at: datetime,
+    ) -> int:
+        self._session.execute(
+            insert(card_schedule_changes).values(
+                event_id=uuid4(),
+                user_id=user_id,
+                card_id=card_id,
+                kind=kind,
+                old_due=old_due,
+                new_due=new_due,
+                days=days,
+                created_at=created_at,
+            )
+        )
+        return self.count_for_card(user_id, card_id, kind="postponed")
+
+    def count_for_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        kind: str | None = None,
+    ) -> int:
+        query = (
+            select(func.count())
+            .select_from(card_schedule_changes)
+            .where(
+                card_schedule_changes.c.user_id == user_id,
+                card_schedule_changes.c.card_id == card_id,
+            )
+        )
+        if kind is not None:
+            query = query.where(card_schedule_changes.c.kind == kind)
+        return int(self._session.execute(query).scalar_one())
+
+
+# The projection keeps wide search text (raw/folded fields, prefixes, sort and
+# answer text) so the SQL search path can filter without a join. Plain reads
+# only need the columns `_browser_record` actually consumes; selecting the wide
+# text as well makes every full-library scan decode megabytes it never uses.
+_BROWSER_RECORD_COLUMNS = (
+    browser_cards.c.card_id,
+    browser_cards.c.card_definition_id,
+    browser_cards.c.note_id,
+    browser_cards.c.note_type_id,
+    browser_cards.c.deck_id,
+    browser_cards.c.template_key,
+    browser_cards.c.template_name,
+    browser_cards.c.definition_ordinal,
+    browser_cards.c.fields,
+    browser_cards.c.tags,
+    browser_cards.c.state,
+    browser_cards.c.due,
+    browser_cards.c.reps,
+    browser_cards.c.lapses,
+    browser_cards.c.stability,
+    browser_cards.c.difficulty,
+    browser_cards.c.last_review,
+    browser_cards.c.note_type_name,
+    browser_cards.c.retention,
+    browser_cards.c.interval_days,
+    browser_cards.c.first_review,
+    browser_cards.c.first_review_day,
+    browser_cards.c.last_review_day,
+    browser_cards.c.review_count,
+    browser_cards.c.duration_total_ms,
+    browser_cards.c.duration_count,
+    browser_cards.c.priority_avg,
+    browser_cards.c.priority_breakdown,
+    browser_cards.c.postponed_count,
+    browser_cards.c.priority,
+    browser_cards.c.flag,
+    browser_cards.c.suspended,
+    browser_cards.c.burial_until,
+    browser_cards.c.created_at,
+    browser_cards.c.updated_at,
+)
+
+
+class SqlBrowserRepository:
+    """One denormalized read of every actionable card for the browser.
+
+    The browser filters and sorts in the service so the same search semantics
+    work on SQLite and PostgreSQL without dialect-specific JSON extraction.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    @staticmethod
+    def _from_clause() -> Any:
+        return (
+            cards.join(
+                card_definitions,
+                and_(
+                    card_definitions.c.user_id == cards.c.user_id,
+                    card_definitions.c.fsrs_card_id == cards.c.card_id,
+                ),
+            )
+            .join(
+                notes,
+                and_(
+                    notes.c.user_id == card_definitions.c.user_id,
+                    notes.c.note_id == card_definitions.c.note_id,
+                ),
+            )
+            .join(
+                card_templates,
+                card_templates.c.template_id == card_definitions.c.template_id,
+            )
+            .outerjoin(
+                card_priorities,
+                and_(
+                    card_priorities.c.user_id == cards.c.user_id,
+                    card_priorities.c.card_id == cards.c.card_id,
+                ),
+            )
+            .outerjoin(
+                card_flags,
+                and_(
+                    card_flags.c.user_id == cards.c.user_id,
+                    card_flags.c.card_id == cards.c.card_id,
+                ),
+            )
+            .outerjoin(
+                card_suspensions,
+                and_(
+                    card_suspensions.c.user_id == cards.c.user_id,
+                    card_suspensions.c.card_id == cards.c.card_id,
+                ),
+            )
+            .outerjoin(
+                card_burials,
+                and_(
+                    card_burials.c.user_id == cards.c.user_id,
+                    card_burials.c.card_id == cards.c.card_id,
+                ),
+            )
+        )
+
+    @staticmethod
+    def _where_clause(user_id: UserId) -> tuple[Any, ...]:
+        return (
+            cards.c.user_id == user_id,
+            card_definitions.c.deleted_at.is_(None),
+            notes.c.deleted_at.is_(None),
+            card_templates.c.deleted_at.is_(None),
+        )
+
+    @staticmethod
+    def _record_select() -> Any:
+        return select(
+            cards.c.card_id,
+            cards.c.state,
+            cards.c.due,
+            cards.c.reps,
+            cards.c.lapses,
+            cards.c.stability,
+            cards.c.difficulty,
+            cards.c.last_review,
+            card_definitions.c.card_definition_id,
+            card_definitions.c.note_id,
+            card_definitions.c.ordinal.label("definition_ordinal"),
+            card_templates.c.key.label("template_key"),
+            card_templates.c.name.label("template_name"),
+            card_templates.c.ordinal.label("template_ordinal"),
+            notes.c.note_type_id,
+            notes.c.deck_id,
+            notes.c.fields,
+            notes.c.created_at,
+            notes.c.updated_at,
+            card_priorities.c.priority,
+            card_flags.c.flag,
+            card_suspensions.c.card_id.label("suspended_card_id"),
+            card_burials.c.until_day,
+        )
+
+    @staticmethod
+    def _record_from_row(
+        row: Any,
+        tags_by_note: Mapping[UUID, list[str]],
+    ) -> BrowserRecord:
+        return BrowserRecord(
+            card_id=row["card_id"],
+            card_definition_id=row["card_definition_id"],
+            note_id=row["note_id"],
+            note_type_id=row["note_type_id"],
+            deck_id=row["deck_id"],
+            template_key=str(row["template_key"]),
+            template_name=str(row["template_name"]),
+            template_ordinal=int(row["definition_ordinal"]),
+            fields=fields_values(row["fields"]),
+            state=int(row["state"]),
+            due=row["due"],
+            reps=int(row["reps"]),
+            lapses=int(row["lapses"]),
+            stability=row["stability"],
+            difficulty=row["difficulty"],
+            last_review=row["last_review"],
+            priority=(
+                PRIORITY_DEFAULT
+                if row["priority"] is None
+                else int(row["priority"])
+            ),
+            flag=0 if row["flag"] is None else int(row["flag"]),
+            suspended=row["suspended_card_id"] is not None,
+            burial_until=(
+                None if row["until_day"] is None else str(row["until_day"])
+            ),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            tags=tuple(tags_by_note.get(row["note_id"], ())),
+        )
+
+    def _tags_by_note(
+        self,
+        user_id: UserId,
+        note_ids: Collection[UUID] | None = None,
+    ) -> dict[UUID, list[str]]:
+        conditions = [note_tags.c.user_id == user_id]
+        if note_ids is not None:
+            if not note_ids:
+                return {}
+            conditions.append(note_tags.c.note_id.in_(list(note_ids)))
+        tag_rows = self._session.execute(
+            select(note_tags.c.note_id, tags.c.name)
+            .select_from(
+                note_tags.join(
+                    tags,
+                    and_(
+                        tags.c.user_id == note_tags.c.user_id,
+                        tags.c.tag_id == note_tags.c.tag_id,
+                    ),
+                )
+            )
+            .where(*conditions)
+            .order_by(tags.c.name)
+        ).all()
+        tags_by_note: dict[UUID, list[str]] = {}
+        for note_id, name in tag_rows:
+            tags_by_note.setdefault(note_id, []).append(str(name))
+        return tags_by_note
+
+    def list_for_user(self, user_id: UserId) -> Sequence[BrowserRecord]:
+        rows = self._session.execute(
+            select(*_BROWSER_RECORD_COLUMNS).where(
+                browser_cards.c.user_id == user_id
+            )
+        ).mappings()
+        return [self._browser_record(row) for row in rows]
+
+    def _records_for_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> tuple[BrowserRecord, ...]:
+        if not card_ids:
+            return ()
+        query = (
+            self._record_select()
+            .select_from(self._from_clause())
+            .where(
+                *self._where_clause(user_id),
+                cards.c.card_id.in_(list(card_ids)),
+            )
+        )
+        rows = {
+            row["card_id"]: row
+            for row in self._session.execute(query).mappings()
+        }
+        tags_by_note = self._tags_by_note(
+            user_id,
+            {row["note_id"] for row in rows.values()},
+        )
+        return tuple(
+            self._record_from_row(rows[card_id], tags_by_note)
+            for card_id in card_ids
+            if card_id in rows
+        )
+
+    def _search_from(self, sort: str) -> Any:
+        base: Any = browser_cards
+        if sort.startswith("field:"):
+            field_name = sort.split(":", 1)[1]
+            base = base.outerjoin(
+                note_search_fields,
+                and_(
+                    note_search_fields.c.user_id
+                    == browser_cards.c.user_id,
+                    note_search_fields.c.note_id
+                    == browser_cards.c.note_id,
+                    note_search_fields.c.field_name == field_name,
+                ),
+            )
+        if sort == "deck":
+            base = base.outerjoin(
+                decks,
+                and_(
+                    decks.c.user_id == browser_cards.c.user_id,
+                    decks.c.deck_id == browser_cards.c.deck_id,
+                ),
+            )
+        return base
+
+    def _search_conditions(
+        self,
+        user_id: UserId,
+        predicate: Any,
+        note_ids: frozenset[UUID] | None,
+    ) -> list[Any]:
+        conditions: list[Any] = [
+            browser_cards.c.user_id == user_id,
+            predicate,
+        ]
+        if note_ids is not None:
+            if not note_ids:
+                conditions.append(false())
+            else:
+                ids = list(note_ids)
+                conditions.append(
+                    or_(
+                        *(
+                            browser_cards.c.note_id.in_(
+                                ids[index : index + 400]
+                            )
+                            for index in range(0, len(ids), 400)
+                        )
+                    )
+                )
+        return conditions
+
+    @staticmethod
+    def _browser_record(row: Any) -> BrowserRecord:
+        fields = row.fields if isinstance(row.fields, Mapping) else {}
+        tags = row.tags if isinstance(row.tags, list) else []
+        raw_breakdown = (
+            row.priority_breakdown
+            if isinstance(row.priority_breakdown, list)
+            else []
+        )
+        breakdown = tuple(
+            BrowserPriority(
+                template_name=str(item.get("template_name", "")),
+                ordinal=int(item.get("ordinal", 0)),
+                priority=int(item.get("priority", 3)),
+            )
+            for item in raw_breakdown
+            if isinstance(item, Mapping)
+        )
+        return BrowserRecord(
+            card_id=row.card_id,
+            card_definition_id=row.card_definition_id,
+            note_id=row.note_id,
+            note_type_id=row.note_type_id,
+            deck_id=row.deck_id,
+            template_key=str(row.template_key),
+            template_name=str(row.template_name),
+            template_ordinal=int(row.definition_ordinal),
+            fields={str(key): str(value) for key, value in fields.items()},
+            state=int(row.state),
+            due=row.due,
+            reps=int(row.reps),
+            lapses=int(row.lapses),
+            stability=row.stability,
+            difficulty=row.difficulty,
+            last_review=row.last_review,
+            priority=int(row.priority),
+            flag=int(row.flag),
+            suspended=bool(row.suspended),
+            burial_until=(
+                None if row.burial_until is None else str(row.burial_until)
+            ),
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+            tags=tuple(str(tag) for tag in tags),
+            note_type_name=str(row.note_type_name),
+            retention=float(row.retention),
+            interval_days=row.interval_days,
+            first_review=row.first_review,
+            first_review_day=row.first_review_day,
+            last_review_day=row.last_review_day,
+            review_count=int(row.review_count),
+            duration_total_ms=int(row.duration_total_ms),
+            duration_count=int(row.duration_count),
+            priority_avg=float(row.priority_avg),
+            priority_breakdown=breakdown,
+            postponed_count=int(row.postponed_count),
+        )
+
+    def _browser_records_for_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> tuple[BrowserRecord, ...]:
+        if not card_ids:
+            return ()
+        rows = {
+            row["card_id"]: row
+            for row in self._session.execute(
+                select(*_BROWSER_RECORD_COLUMNS).where(
+                    browser_cards.c.user_id == user_id,
+                    browser_cards.c.card_id.in_(list(card_ids)),
+                )
+            ).mappings()
+        }
+        return tuple(
+            self._browser_record(rows[card_id])
+            for card_id in card_ids
+            if card_id in rows
+        )
+
+    def search_page(
+        self,
+        user_id: UserId,
+        expression: SearchExpression,
+        context: BrowserSearchContext,
+        *,
+        sort: str,
+        direction: str,
+        limit: int,
+        offset: int,
+        note_ids: frozenset[UUID] | None = None,
+        relevance_order: Sequence[UUID] | None = None,
+    ) -> BrowserSearchPage | None:
+        predicate = compile_search(expression, context)
+        if predicate is None:
+            return None
+        from_clause = self._search_from(sort)
+        conditions = self._search_conditions(user_id, predicate, note_ids)
+        dialect = self._session.get_bind().dialect.name
+        rows = self._session.execute(
+            select(
+                browser_cards.c.card_id,
+                func.count().over().label("total"),
+            )
+            .select_from(from_clause)
+            .where(*conditions)
+            .order_by(
+                *compile_order(
+                    sort,
+                    direction,
+                    context,
+                    dialect,
+                    relevance_order,
+                )
+            )
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        if rows:
+            total = int(rows[0].total)
+            ids = [row[0] for row in rows]
+        else:
+            total = int(
+                self._session.execute(
+                    select(func.count())
+                    .select_from(from_clause)
+                    .where(*conditions)
+                ).scalar_one()
+            )
+            ids = []
+        return BrowserSearchPage(
+            total=total,
+            records=self._browser_records_for_ids(user_id, ids),
+        )
+
+    def note_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: SearchExpression,
+        context: BrowserSearchContext,
+    ) -> tuple[UUID, ...] | None:
+        predicate = compile_search(expression, context)
+        if predicate is None:
+            return None
+        rows = self._session.execute(
+            select(browser_cards.c.note_id)
+            .distinct()
+            .where(
+                *self._search_conditions(user_id, predicate, None),
+            )
+        ).scalars()
+        return tuple(rows)
+
+    def card_ids_for_search(
+        self,
+        user_id: UserId,
+        expression: SearchExpression,
+        context: BrowserSearchContext,
+    ) -> tuple[UUID, ...] | None:
+        predicate = compile_search(expression, context)
+        if predicate is None:
+            return None
+        rows = self._session.execute(
+            select(browser_cards.c.card_id).where(
+                *self._search_conditions(user_id, predicate, None),
+            )
+        ).scalars()
+        return tuple(rows)
+
+    def aggregate_counts(
+        self,
+        user_id: UserId,
+        *,
+        today: date,
+        today_start: datetime,
+        tomorrow_start: datetime,
+        yesterday_start: datetime,
+    ) -> BrowserAggregateCounts:
+        today_iso = today.isoformat()
+        base = (
+            select(
+                browser_cards.c.state.label("state"),
+                browser_cards.c.due.label("due"),
+                browser_cards.c.last_review.label("last_review"),
+                browser_cards.c.created_at.label("created_at"),
+                browser_cards.c.updated_at.label("updated_at"),
+                browser_cards.c.flag.label("flag"),
+                browser_cards.c.suspended.label("suspended"),
+                browser_cards.c.burial_until.label("until_day"),
+                browser_cards.c.deck_id.label("deck_id"),
+                browser_cards.c.note_type_id.label("note_type_id"),
+            )
+            .where(browser_cards.c.user_id == user_id)
+            .subquery()
+        )
+        suspended = base.c.suspended.is_(True)
+        buried = and_(
+            base.c.until_day.is_not(None),
+            base.c.until_day > today_iso,
+        )
+        active = and_(
+            base.c.state != State.NEW.value,
+            ~suspended,
+            ~buried,
+        )
+        all_due = and_(active, base.c.due < tomorrow_start)
+        due_today = and_(
+            active,
+            base.c.due >= today_start,
+            base.c.due < tomorrow_start,
+        )
+        overdue = and_(active, base.c.due < today_start)
+        studied = and_(
+            base.c.last_review.is_not(None),
+            base.c.last_review >= yesterday_start,
+        )
+        rows = self._session.execute(
+            select(
+                base.c.flag,
+                base.c.deck_id,
+                base.c.note_type_id,
+                func.count().label("cards"),
+                func.sum(case((base.c.state == State.NEW.value, 1), else_=0)),
+                func.sum(
+                    case(
+                        (
+                            base.c.state.in_(
+                                (State.LEARNING.value, State.RELEARNING.value)
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                func.sum(case((base.c.state == State.REVIEW.value, 1), else_=0)),
+                func.sum(case((suspended, 1), else_=0)),
+                func.sum(case((buried, 1), else_=0)),
+                func.sum(case((all_due, 1), else_=0)),
+                func.sum(case((due_today, 1), else_=0)),
+                func.sum(case((base.c.created_at >= yesterday_start, 1), else_=0)),
+                func.sum(case((base.c.updated_at >= yesterday_start, 1), else_=0)),
+                func.sum(case((studied, 1), else_=0)),
+                func.sum(case((overdue, 1), else_=0)),
+            )
+            .select_from(base)
+            .group_by(base.c.flag, base.c.deck_id, base.c.note_type_id)
+        ).all()
+        flags: dict[int, int] = {}
+        decks: dict[UUID, int] = {}
+        note_types: dict[UUID, int] = {}
+        states = {
+            "new": 0,
+            "learn": 0,
+            "review": 0,
+            "suspended": 0,
+            "buried": 0,
+        }
+        today_counts = {
+            "all_due": 0,
+            "due_today": 0,
+            "added": 0,
+            "edited": 0,
+            "studied": 0,
+            "overdue": 0,
+        }
+        for row in rows:
+            count = int(row[3])
+            flag = int(row[0])
+            if 0 <= flag <= 6:
+                flags[flag] = flags.get(flag, 0) + count
+            decks[row[1]] = decks.get(row[1], 0) + count
+            note_types[row[2]] = note_types.get(row[2], 0) + count
+            states["new"] += int(row[4])
+            states["learn"] += int(row[5])
+            states["review"] += int(row[6])
+            states["suspended"] += int(row[7])
+            states["buried"] += int(row[8])
+            today_counts["all_due"] += int(row[9])
+            today_counts["due_today"] += int(row[10])
+            today_counts["added"] += int(row[11])
+            today_counts["edited"] += int(row[12])
+            today_counts["studied"] += int(row[13])
+            today_counts["overdue"] += int(row[14])
+        return BrowserAggregateCounts(
+            flags=flags,
+            states=states,
+            today=today_counts,
+            decks=decks,
+            note_types=note_types,
+        )
+
+
+class SqlRetentionOptionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(self, user_id: UserId) -> tuple[float, ...]:
+        rows = self._session.execute(
+            select(retention_options.c.retention)
+            .where(retention_options.c.user_id == user_id)
+            .order_by(retention_options.c.position)
+        ).scalars()
+        return tuple(float(row) for row in rows)
+
+    def replace_for_user(self, user_id: UserId, values: Sequence[float]) -> None:
+        if not 1 <= len(values) <= 5:
+            raise ValueError("one to five retention choices are required")
+        self._session.execute(
+            delete(retention_options).where(
+                retention_options.c.user_id == user_id,
+            )
+        )
+        for position, value in enumerate(values, start=1):
+            self._session.execute(
+                insert(retention_options).values(
+                    user_id=user_id,
+                    position=position,
+                    retention=value,
+                )
+            )
+
+
+class SqlBrowserSettingsRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_for_user(self, user_id: UserId) -> BrowserSettings | None:
+        row = (
+            self._session.execute(
+                select(browser_settings).where(
+                    browser_settings.c.user_id == user_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return None
+        return BrowserSettings(editor_open=bool(row["editor_open"]))
+
+    def upsert_for_user(
+        self,
+        user_id: UserId,
+        settings: BrowserSettings,
+        *,
+        updated_at: datetime,
+    ) -> None:
+        values = {
+            "editor_open": settings.editor_open,
+            "updated_at": updated_at,
+        }
+        existing = self._session.execute(
+            select(browser_settings.c.user_id).where(
+                browser_settings.c.user_id == user_id
+            )
+        ).first()
+        if existing is None:
+            self._session.execute(
+                insert(browser_settings).values(user_id=user_id, **values)
+            )
+        else:
+            self._session.execute(
+                update(browser_settings)
+                .where(browser_settings.c.user_id == user_id)
+                .values(**values)
+            )
+
+
+class SqlSuggestionSettingsRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_for_user(self, user_id: UserId) -> SuggestionSettings | None:
+        row = (
+            self._session.execute(
+                select(suggestion_settings).where(
+                    suggestion_settings.c.user_id == user_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return None
+        return SuggestionSettings(
+            max_tags=int(row["max_tags"]),
+            tag_min_similarity=float(row["tag_min_similarity"]),
+            max_decks=int(row["max_decks"]),
+            deck_min_similarity=float(row["deck_min_similarity"]),
+        )
+
+    def upsert_for_user(
+        self,
+        user_id: UserId,
+        settings: SuggestionSettings,
+        *,
+        updated_at: datetime,
+    ) -> None:
+        values = {
+            "max_tags": settings.max_tags,
+            "tag_min_similarity": settings.tag_min_similarity,
+            "max_decks": settings.max_decks,
+            "deck_min_similarity": settings.deck_min_similarity,
+            "updated_at": updated_at,
+        }
+        existing = self._session.execute(
+            select(suggestion_settings.c.user_id).where(
+                suggestion_settings.c.user_id == user_id
+            )
+        ).first()
+        if existing is None:
+            self._session.execute(
+                insert(suggestion_settings).values(user_id=user_id, **values)
+            )
+        else:
+            self._session.execute(
+                update(suggestion_settings)
+                .where(suggestion_settings.c.user_id == user_id)
+                .values(**values)
+            )
+
+
+class SqlReviewRatingKeyRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_for_user(self, user_id: UserId) -> dict[int, str]:
+        rows = self._session.execute(
+            select(review_rating_keys.c.rating, review_rating_keys.c.key).where(
+                review_rating_keys.c.user_id == user_id
+            )
+        )
+        return {int(rating): str(key) for rating, key in rows}
+
+    def replace_for_user(self, user_id: UserId, bindings: Mapping[int, str]) -> None:
+        self._session.execute(
+            delete(review_rating_keys).where(
+                review_rating_keys.c.user_id == user_id,
+            )
+        )
+        for rating, key in sorted(bindings.items()):
+            self._session.execute(
+                insert(review_rating_keys).values(
+                    user_id=user_id,
+                    rating=rating,
+                    key=key,
+                )
+            )

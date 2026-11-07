@@ -22,7 +22,7 @@ from fsrs_cards_api.modules.sessions.schemas import (
 
 
 class SubmitReviewSchema(BaseModel):
-    session_id: UUID
+    session_id: UUID | None = None
     card_id: UUID
     rating: int = Field(ge=1, le=4)
     expected_version: int | None = Field(default=None, ge=0)
@@ -33,11 +33,13 @@ class SubmitReviewSchema(BaseModel):
 
 class ServePresentationSchema(BaseModel):
     card_id: UUID
-    session_id: UUID
+    session_id: UUID | None = None
 
 
 class AnswerPresentationSchema(BaseModel):
-    selected_option_id: UUID
+    # The list is the current form; the single ID is kept for older callers.
+    selected_option_ids: list[UUID] = Field(default_factory=list)
+    selected_option_id: UUID | None = None
 
 
 class PresentationOptionOut(BaseModel):
@@ -45,6 +47,7 @@ class PresentationOptionOut(BaseModel):
     text: str
     display_position: int
     is_correct: bool | None
+    selected: bool = False
 
 
 class PresentationOut(BaseModel):
@@ -54,6 +57,7 @@ class PresentationOut(BaseModel):
     question: str
     options: list[PresentationOptionOut]
     selected_option_id: UUID | None
+    selected_option_ids: list[UUID] = Field(default_factory=list)
     is_correct: bool | None
     served_at: datetime
     answered_at: datetime | None
@@ -249,10 +253,12 @@ def presentation_out(view: PresentationView) -> PresentationOut:
                 text=option.text,
                 display_position=option.display_position,
                 is_correct=option.is_correct,
+                selected=option.selected,
             )
             for option in view.options
         ],
         selected_option_id=view.selected_option_id,
+        selected_option_ids=list(view.selected_option_ids),
         is_correct=view.is_correct,
         served_at=view.served_at,
         answered_at=view.answered_at,

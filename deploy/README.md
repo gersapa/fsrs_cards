@@ -5,9 +5,9 @@ The API runs unchanged against PostgreSQL. SQLite remains the desktop default.
 ## Prerequisites
 
 - Docker with Compose.
-- The two read-only sibling packages at `../Kuremo/fsrs-core` and
-  `../Kuremo/exam_revision` (or pass `--fsrs-core` / `--exam-revision` to the staging
-  script).
+- The two read-only sibling packages at `../Kuremo/fsrs-full` and
+  `../Kuremo/exam_revision` (or pass `--fsrs-full` / `--exam-revision` to the staging
+  script). `fsrs-full` is compiled in a Rust builder stage of the image.
 
 ## Run
 
@@ -83,6 +83,7 @@ service is deferred.
 | `LOG_JSON` | `1` for structured JSON logs. |
 | `RUN_MIGRATIONS` | `1` to run Alembic in the entrypoint. |
 | `LIBRARY_PATH` | SQLite library path when no `DATABASE_URL` is set. |
+| `FSRS_EMBEDDING_MODEL_DIR` | Directory containing `model.onnx` and `tokenizer.json`; default `<library-dir>/models/paraphrase-multilingual-MiniLM-L12-v2`. Without it, semantic retrieval reports unavailable. |
 | `REGISTRATION_ENABLED` | `1` to allow self-service signup; code default is `0`. |
 | `AUTH_TOKEN_TTL_HOURS` | Login token lifetime (default 720). |
 | `PASSWORD_MIN_LENGTH` | Minimum password length (default 12, minimum 8). |
@@ -108,7 +109,7 @@ uv sync --extra postgres
 uv run pytest tests/integration/postgres
 ```
 
-The PostgreSQL suite runs the fsrs-core store contract, concurrent claims, schema
+The PostgreSQL suite runs the `fsrs_core` store contract, concurrent claims, schema
 version checks, bearer auth, and hosted identity (registration/login/logout/expiry). It
 drops and recreates the schema in the test database.
 

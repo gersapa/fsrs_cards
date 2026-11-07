@@ -3,12 +3,16 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import (
+    collect_all,
+    collect_data_files,
+    collect_submodules,
+)
 
 ROOT = Path(SPECPATH).resolve().parents[2]
 API_ROOT = ROOT / "apps" / "api"
 KUREMO = ROOT.parent / "Kuremo"
-FSRS_CORE = KUREMO / "fsrs-core"
+FSRS_FULL = KUREMO / "fsrs-full"
 EXAM_REVISION = KUREMO / "exam_revision"
 
 MIGRATIONS = API_ROOT / "migrations"
@@ -24,9 +28,20 @@ datas = [
 ]
 datas += collect_data_files("tzdata")
 
+# Local embedding runtime. The model asset itself is downloaded beside the
+# library on first use; only the native runtime and tokenizer code are bundled.
+ort_datas, ort_binaries, ort_hidden = collect_all("onnxruntime")
+tokenizer_datas, tokenizer_binaries, tokenizer_hidden = collect_all("tokenizers")
+datas += ort_datas + tokenizer_datas
+binaries = ort_binaries + tokenizer_binaries
+
 hiddenimports = (
     collect_submodules("fsrs_cards_api")
-    + collect_submodules("fsrs_core")
+    # Includes fsrs_core._native, the Rust scheduler/optimizer extension.
+    + collect_submodules(
+        "fsrs_core",
+        filter=lambda name: not name.endswith("reference_engine"),
+    )
     + collect_submodules("exam_revision")
     + [
         "sqlalchemy.dialects.sqlite",
@@ -34,7 +49,10 @@ hiddenimports = (
         "uvicorn.loops.asyncio",
         "uvicorn.protocols.http.h11_impl",
         "uvicorn.lifespan.off",
+        "numpy",
     ]
+    + ort_hidden
+    + tokenizer_hidden
 )
 
 excludes = [
@@ -56,10 +74,10 @@ a = Analysis(
     [str(API_ROOT / "src" / "fsrs_cards_api" / "desktop.py")],
     pathex=[
         str(API_ROOT / "src"),
-        str(FSRS_CORE / "src"),
+        str(FSRS_FULL / "src"),
         str(EXAM_REVISION / "src"),
     ],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -17,6 +17,8 @@ from fsrs_cards_api.modules.planning.schemas import (
     CreatePlanSchema,
     PlanOut,
     PlanVersionOut,
+    PlanWindowOut,
+    PlanWindowSchema,
     StaleResolutionSchema,
     plan_out,
     plan_result_out,
@@ -75,6 +77,30 @@ def create_plan(
     )
     metadata = service.get_meta(user, result.plan.plan_id)
     return plan_result_out(result, metadata)
+
+
+@router.post("/plans/window", response_model=PlanWindowOut)
+def resolve_plan_window(
+    payload: PlanWindowSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PlanWindowOut:
+    start_day, available_days, target_day = service.resolve_window(
+        user,
+        target_at=payload.target_at,
+        start_day=(
+            StudyDay(payload.start_day)
+            if payload.start_day is not None
+            else None
+        ),
+        available_days=payload.available_days,
+        include_target_day=payload.include_target_day,
+    )
+    return PlanWindowOut(
+        target_day=target_day.value,
+        start_day=start_day.value,
+        available_days=available_days,
+    )
 
 
 @router.get("/plans/latest", response_model=PlanOut | None)

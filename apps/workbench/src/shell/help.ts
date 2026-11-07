@@ -1,0 +1,20 @@
+/**
+ * Online help topics. Dialogs carry a question-mark icon instead of a Help
+ * button: hovering shows a one-line hint in the status bar, clicking opens the
+ * matching documentation page in the user's browser.
+ */
+
+const HELP_BASE_URL = "https://github.com/gersapa/fsrs_cards/blob/master/docs/help";
+
+export type HelpTopic =
+  | "browse"
+  | "note-types"
+  | "note-editor"
+  | "card-types"
+  | "graphics-statistics"
+  | "transfer"
+  | "assistant";
+
+export function helpUrl(topic: HelpTopic): string {
+  return `${HELP_BASE_URL}/${topic}.md`;
+}

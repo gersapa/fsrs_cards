@@ -1,13 +1,16 @@
 # Scheduling and Planning
 
-- **Status:** Normal, weighted, ahead, and filtered sessions, review submission, previews,
-  history, combined statistics, and exam planning/staleness are implemented (slices 3–7).
-- **Date:** 2026-10-31
+- **Status:** Architecture of record for memory scheduling, deadline planning, the
+  sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
+  accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
+  retention precedence and plan-aware daily session shaping remain pending (G-002).
+- **Date:** 2026-11-07
 
 ## Three separate responsibilities
 
-1. **Memory scheduling** — `fsrs-core`. Decides when a card is due and owns stability,
-   difficulty, state, reps, lapses, and review logs.
+1. **Memory scheduling and parameter optimization** — `fsrs-full` (import package
+   `fsrs_core`). Decides when a card is due and owns stability, difficulty, state, reps,
+   lapses, review logs, and the preset optimizer.
 2. **Deadline planning** — `exam_revision`. Decides which cards to present on which day
    for a target date, and reports achievable recall.
 3. **Incremental reading** — not implemented and out of scope. There is no article or
@@ -48,11 +51,26 @@ Rules the app must not break:
   engine elapsed 0.
 - Review logs are append-only and carry `sequence`, preset version, parameter hash, and
   before/after state.
-- Do not use `fsrs.Card.to_dict`/`from_dict`, `Scheduler.reschedule_card`, or py-fsrs
-  directly. `PyFsrsEngine` lives behind the adapter.
+- Do not call `fsrs_core._native`, py-fsrs, `Card.to_dict`/`from_dict`, or
+  `Scheduler.reschedule_card`. `PyFsrsEngine` (now the Rust engine) and `RustOptimizer`
+  live inside `fsrs-full`; the app receives them through ports.
 - Do not increment versions by hand; `save(expected_version=...)` owns that.
 
+### Preset optimization
+
+`ContentService` receives a `fsrs_core.ports.optimizer.ParameterOptimizer` from the
+composition root and calls `RustOptimizer.optimize` over one preset's review logs. The
+returned `OptimizationFit` supplies the 21 weights, review/card counts, and duration; the
+service then applies the weights through the normal preset compare-and-set and appends a
+`preset_optimizations` row. Fitting never schedules a card and never persists by itself.
+The 400/1,000-review thresholds and the "30 days and twice the reviews" due rule live in
+`fsrs-full`; the overview's SQL counts are evaluated against the same thresholds.
+
 ## Deadline planning
+
+Integration rules, data mapping, capacity precedence, persistence, workbench
+defaults, and verification are owned by this repository and documented in
+[exam_revision integration](exam-revision-integration.md).
 
 Implemented in slice 7:
 
@@ -66,9 +84,12 @@ Implemented in slice 7:
   (`include_target_day` keeps the library's "end on the target" meaning). Capacity is
   declared (minutes/reviews per day) or learned from review history with confidence.
   Rest days are entered as `blackout_before_target_days` and resolved to the trailing
-  concrete days of that window; a count larger than the window is rejected with a 422.
-  Feasibility reports expected mean, gap, warnings, and options; the all-good bound is
-  labeled separately and never presented as the expected result.
+  concrete days of that window; a count that is not fewer than the window is rejected
+  with a 422. The workbench keeps the start date and days-available fields in sync
+  through the read-only `POST /v1/plans/window` preview, which resolves the pair from the
+  user's settings calendar and returns the target study day; the frontend never derives
+  study days itself. Feasibility reports expected mean, gap, warnings, and options; the
+  all-good bound is labeled separately and never presented as the expected result.
 - Plans never write cards, `due`, or review logs. Plan adjustments are separate rows.
 - ADR 0020 chooses **plan-first**: plan coverage for a day precedes user priority, which
   orders within the planned day and fills spare capacity. Daily queue wiring uses this rule
@@ -82,17 +103,69 @@ Implemented in slice 7:
 
 ## Sessions and the queue
 
-A **session** is a scope plus a mode (`normal`, `weighted`, `filtered`), settings, an
-optional ahead mode, and a seed. It is not a deck.
+A **session** is an explicit bounded block: a scope, composable set axes, settings, and a
+seed. It is not a deck. Ordinary review does not create one; it uses the review stream.
+ADR 0045 replaces the `mode` enum with four independent axes:
 
-Implemented in slice 3 (normal mode):
+- **scope** — the shared filter grammar (deck subtree, tag, saved group, explicit cards,
+  or a Browser search query);
+- **weights** — optional deck weights from a profile and/or per-deck overrides. A set with
+  weights is a weighted allocation and requires a positive target;
+- **ahead** — optional ahead horizon/target on a set that selects due cards;
+- **target** — an optional quantity bound. For a weighted set it drives the allocation;
+  for any set it caps the planned items.
+
+A scope may also carry a **query** in the Browser grammar. It is resolved server-side by
+`ContentService.search_card_ids` and intersected with the other selectors, so a parent
+`tag:` includes descendants (unlike the exact `tag` field), and active-deck, suspension,
+and soft-delete rules still apply. The query is additive in the stored scope JSON; older
+sessions load it as absent (ADR 0057).
+
+**Filtered** is the scope's universe flag: `filtered: true` selects every matching card
+(learning/relearning, review, and new only when `include_new` is explicitly enabled; an
+omitted toggle means no new cards for a filtered set). Its items are tagged `filtered` and
+bypass the daily allowance at the claim level.
+
+Filtered and weighted are combinable (ADR 0015's exclusion is lifted). The weight ratio is
+resolved over the first-level deck branches present in the filtered universe: the selected
+decks when the scope is deck-only, otherwise each card's top-level ancestor. A branch with
+no eligible member receives no slots and the allocation reports the unallocated remainder.
+NEW cards stay outside a weighted allocation; learning cards are shown outside it.
+
+### Review stream (Slice 13, ADR 0045)
+
+Ordinary review is sessionless:
+
+- `GET /v1/review/queue` accepts an optional `deck_id` (subtree) and `include_new`. It
+  composes the due candidates with the same inputs as `_plan` (`_plan_inputs` and
+  `_due_candidates`) and orders them with `order_candidates` under the default
+  `SessionSettings`, seeded by `stream_seed(user_id, study_day)` so reloads are stable
+  within a study day. It loads rendered content once and writes nothing.
+- REVIEW cards are due for their whole study day (`due < next study-day start`, ADR 0087),
+  matching the Today buckets and the deck list; both leave out new, suspended, and buried
+  cards. LEARNING and RELEARNING stay instant-based
+  because their steps are minute-level. The header's "due" figure is learning + review,
+  while new cards are listed separately.
+- `POST /v1/reviews` accepts `session_id: null`. The card must be active content and not
+  suspended; the review goes through `ReviewService` with normal daily-slot claims, writes
+  no `review_session_items` row, and returns `session: null`. Statistics report the log as
+  `normal` (untagged logs are added to the `normal` count).
+- `POST /v1/presentations` accepts `session_id: null`; the presentation links to the review
+  log atomically through the same commit hook used by sessions.
+- Sessions remain for filtered, weighted, ahead, and explicit scoped sets (the Start
+  Session launcher). Study Now scopes the stream to a deck and does not create a session;
+  a query-scoped Study Now (a tag summary) starts a filtered session over the query with
+  New cards included and focuses Review (ADR 0057).
+- A paused session is not the default Review screen; the stream shows a Resume action.
+
+### Sets and session lifecycle (Slice 15, ADR 0045)
 
 - Scope JSON supports deck/subtree, tag, saved group (snapshot or dynamic), and explicit
   card selection, combined by intersection over active content definitions.
 - The app’s `SessionQueueService` builds candidates from
   `CardRepository.list_due_cards`/`list_new_cards`, filters them through the content scope,
-  applies per-preset new/review allowances and session overrides, then orders them with
-  pure functions. `QueueService.get_counts`/`get_queue` are not used.
+  applies per-preset new/review allowances and session overrides (unless filtered), then
+  orders them with pure functions. `QueueService.get_counts`/`get_queue` are not used.
 - Category order A (learning → review → new) or B (learning → merged review/new);
   priority-first (priority 5 first) or due-first; learning always stays ordered first.
 - Randomization modes off, within-band shuffle, and an exploration quota, all seeded from
@@ -100,10 +173,33 @@ Implemented in slice 3 (normal mode):
 - Planned items persist with ordinals, original due, and the session study day. Reviews
   mark the item `reviewed` and link the append-only log in the same transaction as the card
   update; the session auto-ends when no planned items remain.
-- Resume after pause or restart reloads the stored session; one active session is enforced
-  by a partial unique index. Starting again abandons the prior active session.
+- **One running set:** a partial unique index enforces one active status per user. Starting
+  another set **pauses** the running one, and resuming a paused set **pauses** whichever
+  set is running. Several sets may be paused; none is abandoned by another starting.
+- **Reconciliation on open and resume:** every planned item is checked against current
+  state whenever an active set's state is read and when a paused set is resumed (browsing
+  history does not mutate a paused set). Missing/soft-deleted, suspended, or buried cards
+  resolve the item. An `ahead` or `filtered` item resolves when
+  `last_review > queue_as_of` (reviewed outside the set).
+  Any other item resolves when the card is no longer due: REVIEW members stay due through
+  their study day (ADR 0087), while a LEARNING/RELEARNING member resolves when its
+  minute-level step is not yet due. A card that is due again — including a same-day
+  learning repetition — stays pending. Resolved items are stored as skipped, progress is
+  reported as **remaining**, and a set with no pending item completes.
+- `SETTINGS_SCHEMA_VERSION` is 2; the session settings JSON carries the resolved
+  composition (`filtered`, `weighted`, `target_count`, `weights`, ahead, profile) alongside
+  the ordering settings. Older schema-1 rows remain readable.
+- **Recycle bin (ADR 0081):** deleting a session sets `deleted_at` and hides it from every
+  normal read; an `active` set is paused first, and paused/ended/abandoned statuses are
+  preserved. Restore clears the flag without changing status, so a restored paused set can
+  resume. Permanent delete removes the session and its item rows but never the review logs;
+  losing the item tags means that session's ahead/filtered logs count as normal for daily
+  allowances and the statistics kind breakdown afterward. Deleted sessions are frozen: the
+  bin read skips reconciliation. There is no automatic purge.
 
 Still pending: group/session retention precedence and plan-aware daily session shaping.
+The Decks sidebar's **Exam optimized** Study Mode is a stored selector only; it does not
+shape queues or scheduling until that plan-aware slice lands (ADR 0056).
 
 ### Weighted review (slice 5)
 
@@ -129,14 +225,24 @@ Still pending: group/session retention precedence and plan-aware daily session s
   `POST /sessions/{id}/ahead` appends them when the queue empties.
 - Weighted ahead fills the target remainder by deck allocation, then orders the selected
   cards by earliest due. Learning cards remain outside the allocation.
-- Filtered review starts a new `filtered` session over the shared filter grammar, replaces
-  the active session, includes every matching non-deleted card in learning/review states,
-  and skips NEW unless `include_new` is set. It has no hard budget.
+- Filtered review starts a new `filtered` session over the shared filter grammar, pauses
+  the active session (ADR 0045; it no longer replaces it), includes every matching
+  non-deleted card in learning/review states, and skips NEW unless `include_new` is set.
+  It has no hard budget.
 - Ahead/filtered submissions go through a session-scoped UnitOfWork whose
   `claim_daily_slot` returns true without incrementing. Normal/weighted claims exclude
   tagged logs in SQL, so allowances are unaffected at the claim level. Items are tagged
   `ahead`/`filtered`; idempotent retries re-link a planned item if a log pre-existed.
 - Statistics break down reviewed items by session kind.
+- `GET /v1/stats/overview?deck_id=…` is a read-only collection or deck-subtree summary;
+  `GET /v1/stats/graphics` is a read-only view over the same logs and current card
+  memory state. It answers deck/subtree and browser-search scope, resolves each card's
+  preset decay for today's retrievability, and never writes cards, logs, or plans.
+- `GET /v1/stats/overview` is the collection-scoped read-only companion for the Overview
+  widgets: today's studied count/time, speed, remaining-time estimate, the
+  New/Learn/Reviews/Due/Total counters plus mature/young/all-card totals, the done-in/on
+  estimate, lifetime and past-week durations, and the one-year heatmap day list with
+  daily-average, days-learned, and streak summaries.
 
 - The app’s `SessionQueueService` builds the working set from
   `CardRepository.list_due_cards`/`list_new_cards` and `ReviewLogRepository.list_for_user`.
@@ -153,9 +259,17 @@ Still pending: group/session retention precedence and plan-aware daily session s
 - Priority is app-owned and never changes FSRS state. Desired retention is resolved
   app-side into one scalar and passed as `deck_retention_override` on submit, preview, and
   reschedule (ADR 0013).
-- Review submission still calls `ReviewService` with the real timestamp. Postponement and
-  advancement are planning adjustments stored in planning tables, not changes to
-  `cards.due`.
+- Review submission still calls `ReviewService` with the real timestamp. Planning
+  postponement and advancement are planning adjustments stored in planning tables, not
+  changes to `cards.due`.
+- The **card-level Reschedule** action is separate: `POST /v1/cards/{id}/reschedule`
+  sets an absolute study day (`days` from today or `date`), moves only `cards.due`, and
+  keeps stability, difficulty, steps, and review logs untouched; it also unburied the
+  card. It classifies the target against the card's own due day as postponed, advanced, or
+  unchanged, refuses new cards, and rejects a target before today. Postponed and advanced
+  moves append one `card_schedule_changes` event; only postponed increments the per-card
+  `postponed_count` that the Browser projects. Automatically adjusting priority from that
+  count is pending resolution (ADR 0091).
 - An active plan can shape the session, but ahead/filtered reviews outside the plan mark it
   stale; the user chooses replan or continue (ADR 0019).
 

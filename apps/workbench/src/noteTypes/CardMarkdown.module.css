@@ -1,0 +1,174 @@
+.root {
+  min-width: 0;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.inline {
+  display: inline;
+}
+
+.root > :first-child {
+  margin-top: 0;
+}
+
+.root > :last-child {
+  margin-bottom: 0;
+}
+
+.root p {
+  margin: 0 0 8px;
+}
+
+.root h1,
+.root h2,
+.root h3,
+.root h4,
+.root h5,
+.root h6 {
+  margin: 10px 0 6px;
+  font-size: 1.05em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.root ul,
+.root ol {
+  padding-left: 18px;
+  margin: 0 0 8px;
+}
+
+.root li {
+  margin: 2px 0;
+}
+
+.root a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.root code {
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--surface-1);
+  border-radius: 4px;
+}
+
+.root pre {
+  padding: 8px;
+  margin: 0 0 8px;
+  overflow-x: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.root pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.root blockquote {
+  padding-left: 8px;
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
+}
+
+.root table {
+  width: 100%;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+}
+
+.root th,
+.root td {
+  padding: 3px 5px;
+  text-align: left;
+  border: 1px solid var(--border);
+}
+
+.root hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.root img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.root mark {
+  padding: 0 2px;
+  color: var(--text-primary);
+  background: var(--mark-yellow);
+  border-radius: 2px;
+}
+
+.root :global(.c-red) {
+  color: var(--danger);
+}
+
+.root :global(.c-green) {
+  color: var(--success);
+}
+
+.root :global(.c-blue) {
+  color: var(--focus);
+}
+
+.root :global(.c-amber) {
+  color: var(--warning);
+}
+
+.root :global(.c-muted) {
+  color: var(--text-muted);
+}
+
+.root :global(.hl-yellow) {
+  background: var(--mark-yellow);
+}
+
+.root :global(.hl-green) {
+  background: var(--mark-green);
+}
+
+.root :global(.hl-blue) {
+  background: var(--mark-blue);
+}
+
+.root :global(.hl-red) {
+  background: var(--mark-red);
+}
+
+.root :global(.align-left) {
+  display: block;
+  text-align: left;
+}
+
+.root :global(.align-center) {
+  display: block;
+  text-align: center;
+}
+
+.root :global(.align-right) {
+  display: block;
+  text-align: right;
+}
+
+.root :global(.align-justify) {
+  display: block;
+  text-align: justify;
+}
+
+.imageFallback {
+  color: var(--text-muted);
+  font-style: italic;
+}

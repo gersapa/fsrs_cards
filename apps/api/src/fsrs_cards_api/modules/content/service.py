@@ -7,70 +7,145 @@ that represent them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import replace
-from datetime import datetime, timedelta
-from typing import Any
+import hashlib
+import json
+import re
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from fsrs_core.adapters.fsrs.optimizer import (
+    MIN_OPTIMIZATION_REVIEWS,
+    RECOMMENDED_OPTIMIZATION_REVIEWS,
+    RustOptimizer,
+)
 from fsrs_core.application.effective_config import EffectiveConfigResolver
 from fsrs_core.domain.card import Card
 from fsrs_core.domain.config import DailyLimits, SchedulerConfig
 from fsrs_core.domain.preset import SchedulingPreset
 from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.clock import Clock
+from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.errors import (
     CardNotFound,
     ConcurrencyConflict,
+    InsufficientReviewHistory,
+    InvalidRetention,
     PresetNotFound,
     SettingsNotFound,
 )
+from fsrs_core.kernel.errors import ValidationError as FsrsValidationError
 from fsrs_core.kernel.ids import CardId, PresetId, UserId
+from fsrs_core.kernel.study_calendar import StudyCalendar
+from fsrs_core.kernel.study_day import StudyDay
+from fsrs_core.ports.optimizer import ParameterOptimizer
+from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
+from .browser_settings import (
+    DEFAULT_BROWSER_SETTINGS,
+    BrowserSettings,
+    BrowserSettingsPatch,
+    merge_browser_settings,
+)
 from .errors import (
     CardDefinitionNotFound,
+    ContentEditConflict,
     DeckHasChildren,
     DeckHasNotes,
     DeckNotFound,
     DuplicateName,
+    DuplicateNoteType,
     GroupNotFound,
+    InvalidCardAction,
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
+    InvalidNoteType,
     InvalidPriority,
     InvalidPriorityLabels,
+    InvalidSearch,
+    InvalidSettings,
     InvalidWeightProfile,
     NoteNotFound,
+    NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
+    TagChangeConflict,
     WeightProfileNotFound,
 )
+from .hashing import canonical_tag, note_content_hash
+from .identifiers import new_note_guid
 from .models import (
+    BrowserAggregateCounts,
+    BrowserCounts,
+    BrowserPage,
+    BrowserRecord,
+    BrowserRow,
+    BrowserSearchContext,
     CardContent,
     CardContext,
     CardDefinition,
     CardFilter,
+    CardFlagBulkResult,
     CardRetention,
     CardTemplate,
     CardView,
     CreateNoteCommand,
     Deck,
+    DeckCounts,
     Group,
     GroupKind,
     Note,
+    NoteDeckBulkResult,
+    NoteGuidEntry,
+    NoteImportCandidate,
+    NoteIndexDocument,
     NoteOption,
     NoteOptionInput,
     NotePage,
+    NoteProposalPreview,
+    NoteTagsBulkResult,
     NoteType,
+    NoteTypeField,
+    NoteTypeFieldEdit,
+    NoteTypeTemplateEdit,
     NoteView,
+    PresetOptimization,
+    PresetOptimizationOutcome,
+    PresetOptimizationStatus,
+    PresetOptions,
     PriorityLabel,
     TagSummary,
     UpdateNoteCommand,
     WeightProfile,
 )
-from .note_types import cloze_ordinals
+from .multiple_choice import (
+    DerivedOption,
+    choice_spec,
+    derive_options,
+    normalize_fields,
+)
+from .note_types import (
+    NOTE_TYPE_SCHEMA_VERSION,
+    custom_note_type_key,
+)
 from .ports import ContentUnitOfWork, ContentUnitOfWorkFactory
-from .rendering import build_card_content
+from .rendering import (
+    CHOICES_TOKEN,
+    CORRECT_ANSWERS_TOKEN,
+    build_card_content,
+)
+from .search import parse_search
+from .search_projection import deck_paths
+from .suggestion_settings import (
+    DEFAULT_SUGGESTION_SETTINGS,
+    SuggestionSettings,
+    SuggestionSettingsPatch,
+    merge_suggestion_settings,
+)
+from .validation import generation_specs, validate_note_fields
 
 DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
     PriorityLabel(1, "Very low"),
@@ -80,12 +155,354 @@ DEFAULT_PRIORITY_LABELS: tuple[PriorityLabel, ...] = (
     PriorityLabel(5, "Very high"),
 )
 
+DEFAULT_RETENTION_OPTIONS: tuple[float, ...] = (0.80, 0.85, 0.90, 0.95, 0.97)
+MIN_RETENTION = 0.80
+MAX_RETENTION = 0.97
+# Anki's convention: 1 = Again, 2 = Hard, 3 = Good, 4 = Easy.
+DEFAULT_RATING_KEYS: dict[int, str] = {1: "1", 2: "2", 3: "3", 4: "4"}
+
 _MAX_OPTION_POSITIONS = 8
+
+BROWSER_SORTS = frozenset(
+    {
+        "sort_field",
+        "answer",
+        "card",
+        "card_type",
+        "note_type",
+        "deck",
+        "due",
+        "retention",
+        "interval",
+        "first_review",
+        "last_review",
+        "reviews",
+        "postponed",
+        "easyness",
+        "time_average",
+        "none",
+        "state",
+        "reps",
+        "lapses",
+        "difficulty",
+        "stability",
+        "priority",
+        "flag",
+        "added",
+        "edited",
+        "tags",
+        "relevance",
+    }
+)
+BROWSER_MAX_LIMIT = 500
+
+
+def _is_browser_sort(sort: str) -> bool:
+    return sort in BROWSER_SORTS or (
+        sort.startswith("field:") and len(sort) > len("field:")
+    )
+
+
+def _browser_row(
+    record: BrowserRecord,
+    note_types: Mapping[UUID, NoteType],
+    deck_paths: Mapping[UUID, str],
+    today: date,
+    calendar: StudyCalendar | None,
+    retrievability: float | None = None,
+    day_cache: dict[datetime, date] | None = None,
+) -> BrowserRow:
+    def day_of(value: datetime) -> date:
+        if calendar is None:
+            return value.date()
+        if day_cache is None:
+            return calendar.study_day(value).value
+        # Due/created/updated instants repeat across cards (whole days, shared
+        # creation batches), so the timezone conversion is memoized per scan.
+        cached = day_cache.get(value)
+        if cached is None:
+            cached = calendar.study_day(value).value
+            day_cache[value] = cached
+        return cached
+
+    note_type = note_types.get(record.note_type_id)
+    fields = note_type.fields if note_type is not None else ()
+    names = tuple(field.name for field in fields)
+    sort_ordinal = note_type.sort_field_ordinal if note_type is not None else 0
+    sort_name = next(
+        (field.name for field in fields if field.ordinal == sort_ordinal),
+        names[0] if names else "",
+    )
+    answer_name = next((name for name in names if name != sort_name), "")
+    due_day = day_of(record.due)
+    return BrowserRow(
+        card_id=record.card_id,
+        card_definition_id=record.card_definition_id,
+        note_id=record.note_id,
+        note_type=note_type.key if note_type is not None else "",
+        note_type_name=(
+            note_type.name if note_type is not None else record.note_type_name
+        ),
+        template=record.template_key,
+        template_name=record.template_name,
+        template_ordinal=record.template_ordinal,
+        deck_id=record.deck_id,
+        deck_path=deck_paths.get(record.deck_id, ""),
+        fields=record.fields,
+        field_names=names,
+        searchable_field_names=tuple(
+            field.name for field in fields if not field.exclude_from_search
+        ),
+        sort_field_name=sort_name,
+        sort_field=record.fields.get(sort_name, ""),
+        answer=record.fields.get(answer_name, ""),
+        tags=record.tags,
+        state=record.state,
+        due=record.due,
+        reps=record.reps,
+        lapses=record.lapses,
+        stability=record.stability,
+        difficulty=record.difficulty,
+        priority=record.priority,
+        flag=record.flag,
+        suspended=record.suspended,
+        buried=(
+            record.burial_until is not None
+            and record.burial_until > today.isoformat()
+        ),
+        marked=any(tag == "marked" for tag in record.tags),
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        last_review=record.last_review,
+        due_day=due_day,
+        created_day=day_of(record.created_at),
+        updated_day=day_of(record.updated_at),
+        last_review_day=(
+            record.last_review_day
+            if record.last_review_day is not None
+            else (
+                None
+                if record.last_review is None
+                else day_of(record.last_review)
+            )
+        ),
+        retention=record.retention,
+        interval_days=record.interval_days,
+        first_review=record.first_review,
+        first_review_day=record.first_review_day,
+        review_count=record.review_count,
+        postponed_count=record.postponed_count,
+        priority_average=record.priority_avg,
+        priority_breakdown=record.priority_breakdown,
+        time_average_seconds=(
+            None
+            if record.duration_count <= 0
+            else record.duration_total_ms / record.duration_count / 1000.0
+        ),
+        retrievability=retrievability,
+        # Raw projection value. A NEW card's due is its creation instant, so an
+        # old unstudied card has a negative value here; the UI shows New instead.
+        days_until_due=(due_day - today).days,
+    )
+
+
+def _optional_number(value: float | None) -> tuple[bool, float]:
+    return (value is None, 0.0 if value is None else value)
+
+
+def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
+    tie = str(row.note_id), row.template_ordinal, str(row.card_id)
+    if sort.startswith("field:"):
+        name = sort.split(":", 1)[1]
+        return (row.fields.get(name, "").casefold(), *tie)
+    if sort == "answer":
+        return (row.answer.casefold(), *tie)
+    if sort == "card":
+        return (row.template_name.casefold(), row.template_ordinal, *tie)
+    if sort == "card_type":
+        return (row.template_name.casefold(), *tie)
+    if sort == "note_type":
+        return (row.note_type_name.casefold(), *tie)
+    if sort == "deck":
+        return (row.deck_path.casefold(), *tie)
+    if sort == "due":
+        return (row.due, *tie)
+    if sort == "retention":
+        return (row.retention, *tie)
+    if sort == "interval":
+        return (*_optional_number(row.interval_days), *tie)
+    if sort == "first_review":
+        return (
+            row.first_review is None,
+            row.first_review.timestamp() if row.first_review else 0.0,
+            *tie,
+        )
+    if sort == "last_review":
+        return (
+            row.last_review is None,
+            row.last_review.timestamp() if row.last_review else 0.0,
+            *tie,
+        )
+    if sort == "reviews":
+        return (row.review_count, *tie)
+    if sort == "postponed":
+        return (row.postponed_count, *tie)
+    if sort == "easyness":
+        ratio = (
+            None
+            if row.interval_days is None or not row.stability
+            else row.interval_days / row.stability
+        )
+        return (*_optional_number(ratio), *tie)
+    if sort == "time_average":
+        return (*_optional_number(row.time_average_seconds), *tie)
+    if sort == "none":
+        return (row.created_at, *tie)
+    if sort == "state":
+        return (row.state, *tie)
+    if sort == "reps":
+        return (row.reps, *tie)
+    if sort == "lapses":
+        return (row.lapses, *tie)
+    if sort == "difficulty":
+        return (*_optional_number(row.difficulty), *tie)
+    if sort == "stability":
+        return (*_optional_number(row.stability), *tie)
+    if sort == "priority":
+        return (row.priority_average, *tie)
+    if sort == "flag":
+        return (row.flag, *tie)
+    if sort == "added":
+        return (row.created_at, *tie)
+    if sort == "edited":
+        return (row.updated_at, *tie)
+    if sort == "tags":
+        return (", ".join(row.tags), *tie)
+    return (row.sort_field.casefold(), *tie)
+
+
+# Bump when the retrieval document composition changes; every vector then
+# becomes stale and is re-embedded with the new text.
+RETRIEVAL_DOCUMENT_VERSION = 1
+
+
+def _note_type_search_signature(note_type: NoteType | None) -> str:
+    """Stable fingerprint of the field metadata that shapes the index text."""
+    if note_type is None:
+        return "no-note-type"
+    payload = {
+        "key": note_type.key,
+        "fields": [
+            [field.ordinal, field.name, bool(field.exclude_from_search)]
+            for field in sorted(note_type.fields, key=lambda field: field.ordinal)
+        ],
+    }
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()
+    ).hexdigest()
+
+
+def _retrieval_content_hash(content_hash: str, signature: str) -> str:
+    return hashlib.sha256(
+        (
+            f"retrieval-document-v{RETRIEVAL_DOCUMENT_VERSION}"
+            f"\x1f{content_hash}\x1f{signature}"
+        ).encode()
+    ).hexdigest()
+
+
+def _index_document(
+    view: NoteView,
+    note_type: NoteType | None,
+) -> NoteIndexDocument:
+    excluded = (
+        {
+            field.name
+            for field in note_type.fields
+            if field.exclude_from_search
+        }
+        if note_type is not None
+        else set()
+    )
+    return NoteIndexDocument(
+        note_id=view.note.id,
+        note_type_key=view.note.note_type_key,
+        deck_id=view.note.deck_id,
+        fields=dict(view.note.fields),
+        index_fields={
+            name: value
+            for name, value in view.note.fields.items()
+            if name not in excluded
+        },
+        tags=view.tags,
+        content_hash=_retrieval_content_hash(
+            view.note.content_hash,
+            _note_type_search_signature(note_type),
+        ),
+    )
+
+
+def _study_day_start(
+    calendar: StudyCalendar | None,
+    now: datetime,
+    offset: int,
+) -> datetime:
+    """Return the UTC instant at which the offset study day starts."""
+    if calendar is None:
+        day = now.date() + timedelta(days=offset)
+        return datetime(day.year, day.month, day.day, tzinfo=UTC)
+    return calendar.day_start(calendar.study_day(now).add_days(offset))
+
+
+def _browser_counts_from_aggregates(
+    aggregates: BrowserAggregateCounts,
+    deck_paths: Mapping[UUID, str],
+    note_types: Mapping[UUID, NoteType],
+) -> BrowserCounts:
+    flags = {value: 0 for value in range(0, 7)}
+    for flag, count in aggregates.flags.items():
+        if flag in flags:
+            flags[flag] = count
+    decks: dict[str, int] = {}
+    for deck_id, count in aggregates.decks.items():
+        prefix = ""
+        for index, segment in enumerate(deck_paths.get(deck_id, "").split("::")):
+            prefix = segment if index == 0 else f"{prefix}::{segment}"
+            decks[prefix] = decks.get(prefix, 0) + count
+    note_type_counts: dict[str, int] = {}
+    for note_type_id, count in aggregates.note_types.items():
+        note_type = note_types.get(note_type_id)
+        name = note_type.name if note_type is not None else ""
+        note_type_counts[name] = note_type_counts.get(name, 0) + count
+    return BrowserCounts(
+        flags=flags,
+        states=dict(aggregates.states),
+        today=dict(aggregates.today),
+        decks=decks,
+        note_types=note_type_counts,
+    )
 
 
 def _validate_priority(priority: int) -> None:
     if not 1 <= priority <= 5:
         raise InvalidPriority(priority)
+
+
+def _validate_retention_override(retention: float | None) -> None:
+    if retention is not None and not MIN_RETENTION <= retention <= MAX_RETENTION:
+        raise InvalidNote("retention must be between 80% and 97%")
+
+
+def normalize_guid(value: str | None) -> str:
+    """Return a stable external note id, generating a UUID v7 when omitted."""
+    if value is None:
+        return new_note_guid()
+    guid = value.strip()
+    if not guid:
+        raise InvalidNote("note guid must not be empty")
+    if len(guid) > 64:
+        raise InvalidNote("note guid must be at most 64 characters")
+    return guid
 
 
 def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -97,19 +514,52 @@ def _normalize_filter(filter_json: Mapping[str, Any]) -> tuple[int, dict[str, An
     return version, dict(filter_json)
 
 
+@dataclass(frozen=True, slots=True)
+class _PreparedNote:
+    """Validated, normalized note input; writes nothing by itself."""
+
+    note_type: NoteType
+    deck: Deck
+    values: dict[str, str]
+    derived: tuple[DerivedOption, ...]
+    options: tuple[NoteOptionInput, ...]
+    specs: tuple[tuple[str, int], ...]
+    tag_names: tuple[str, ...]
+    content_hash: str
+
+
 class ContentService:
     def __init__(
         self,
         unit_of_work: ContentUnitOfWorkFactory,
         clock: Clock,
+        *,
+        browser_search_backend: str = "auto",
+        engine: SchedulerEngine | None = None,
+        optimizer: ParameterOptimizer | None = None,
     ) -> None:
+        if browser_search_backend not in {"auto", "python"}:
+            raise ValueError(
+                "browser_search_backend must be 'auto' or 'python'"
+            )
         self._uow = unit_of_work
         self._clock = clock
+        self._browser_search_backend = browser_search_backend
+        self._engine = engine
+        self._optimizer = optimizer or RustOptimizer()
+        self._defaults_ready: set[UserId] = set()
 
     # -- bootstrap ---------------------------------------------------------
 
     def ensure_defaults(self, user_id: UserId) -> None:
-        """Create the default preset, deck, settings, and labels once."""
+        """Create the default preset, deck, settings, and labels once.
+
+        Authenticated requests call this before every handler. After the first
+        success in this process the check is skipped; deleting a deck or preset
+        clears the guard so defaults can be recreated like before.
+        """
+        if user_id in self._defaults_ready:
+            return
         now = self._clock.now_utc()
         with self._uow() as uow:
             presets = uow.presets.list_for_user(user_id)
@@ -146,12 +596,891 @@ class ContentService:
                     now=now,
                 )
             uow.commit()
+        self._defaults_ready.add(user_id)
 
     # -- note types --------------------------------------------------------
 
-    def list_note_types(self) -> Sequence[NoteType]:
+    def list_note_types(
+        self,
+        user_id: UserId,
+        *,
+        include_hidden: bool = False,
+    ) -> Sequence[NoteType]:
         with self._uow() as uow:
-            return tuple(uow.note_types.list_all())
+            return tuple(
+                uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=include_hidden,
+                )
+            )
+
+    def note_type_note_counts(self, user_id: UserId) -> Mapping[UUID, int]:
+        with self._uow() as uow:
+            return {
+                note_type.id: uow.note_types.count_notes(user_id, note_type.id)
+                for note_type in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+            }
+
+    def get_note_type(self, user_id: UserId, note_type_id: UUID) -> NoteType:
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            return note_type
+
+    def get_note_type_by_key(
+        self,
+        user_id: UserId,
+        key: str,
+        *,
+        include_hidden: bool = False,
+    ) -> NoteType:
+        with self._uow() as uow:
+            note_type = uow.note_types.get_by_key(
+                user_id,
+                key,
+                include_hidden=include_hidden,
+            )
+            if note_type is None:
+                raise NoteTypeNotFound(key)
+            return note_type
+
+    # -- import support ----------------------------------------------------
+
+    def list_import_candidates(
+        self,
+        user_id: UserId,
+        note_type_key: str,
+        *,
+        deck_id: UUID | None = None,
+    ) -> tuple[NoteImportCandidate, ...]:
+        """Active notes of one type, optionally limited to a deck's subtree."""
+        with self._uow() as uow:
+            note_type = uow.note_types.get_by_key(user_id, note_type_key)
+            if note_type is None:
+                raise NoteTypeNotFound(note_type_key)
+            deck_ids: Collection[UUID] | None = None
+            if deck_id is not None:
+                deck_ids = self._deck_subtree_ids(uow, user_id, deck_id)
+            return tuple(
+                uow.notes.list_import_candidates(
+                    user_id,
+                    note_type.id,
+                    deck_ids,
+                )
+            )
+
+    def list_note_guid_index(self, user_id: UserId) -> tuple[NoteGuidEntry, ...]:
+        with self._uow() as uow:
+            return tuple(uow.notes.list_guid_index(user_id))
+
+    def get_note_by_guid(self, user_id: UserId, guid: str) -> Note | None:
+        with self._uow() as uow:
+            return uow.notes.get_by_guid(user_id, guid)
+
+    def deck_subtree_ids(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> tuple[UUID, ...]:
+        with self._uow() as uow:
+            return self._deck_subtree_ids(uow, user_id, deck_id)
+
+    def _deck_subtree_ids(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> tuple[UUID, ...]:
+        self._require_deck(uow, user_id, deck_id)
+        decks = uow.decks.list_for_user(user_id)
+        children: dict[UUID | None, list[UUID]] = {}
+        for deck in decks:
+            children.setdefault(deck.parent_id, []).append(deck.id)
+        found: list[UUID] = []
+        pending = [deck_id]
+        seen: set[UUID] = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            found.append(current)
+            pending.extend(children.get(current, ()))
+        return tuple(found)
+
+    def create_note_type(
+        self,
+        user_id: UserId,
+        name: str,
+        clone_from_key: str,
+    ) -> NoteType:
+        cleaned = self._clean_note_type_name(name)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            source = uow.note_types.get_by_key(user_id, clone_from_key)
+            if source is None:
+                raise NoteTypeNotFound(clone_from_key)
+            existing = {
+                note_type.name.casefold()
+                for note_type in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+            }
+            if cleaned.casefold() in existing:
+                raise DuplicateNoteType(cleaned)
+            clone = NoteType(
+                id=uuid4(),
+                user_id=user_id,
+                key=custom_note_type_key(cleaned, uuid4().hex[:8]),
+                name=cleaned,
+                schema_version=NOTE_TYPE_SCHEMA_VERSION,
+                fields=source.fields,
+                templates=tuple(
+                    CardTemplate(
+                        id=uuid4(),
+                        key=template.key,
+                        name=template.name,
+                        ordinal=template.ordinal,
+                        render=dict(template.render),
+                    )
+                    for template in source.templates
+                ),
+                latex_header=source.latex_header,
+                latex_footer=source.latex_footer,
+                latex_svg=source.latex_svg,
+                allows_multiple_correct=source.allows_multiple_correct,
+                quick_add=False,
+            )
+            uow.note_types.add(clone, now=now)
+            uow.commit()
+            return clone
+
+    def rename_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        name: str,
+    ) -> NoteType:
+        cleaned = self._clean_note_type_name(name)
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            existing = {
+                other.name.casefold()
+                for other in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+                if other.id != note_type_id
+            }
+            if cleaned.casefold() in existing:
+                raise DuplicateNoteType(cleaned)
+            renamed = replace(note_type, name=cleaned)
+            uow.note_types.save(user_id, renamed, now=now)
+            uow.commit()
+            return renamed
+
+    def update_note_type_options(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        latex_header: str | None,
+        latex_footer: str | None,
+        latex_svg: bool,
+        allows_multiple_correct: bool | None = None,
+        quick_add: bool | None = None,
+    ) -> NoteType:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            if (
+                allows_multiple_correct is not None
+                and allows_multiple_correct
+                and note_type.kind != "multiple_choice"
+            ):
+                raise InvalidNoteType(
+                    "only multiple-choice note types accept multiple correct answers"
+                )
+            updated = replace(
+                note_type,
+                latex_header=latex_header,
+                latex_footer=latex_footer,
+                latex_svg=latex_svg,
+                allows_multiple_correct=(
+                    note_type.allows_multiple_correct
+                    if allows_multiple_correct is None
+                    else allows_multiple_correct
+                ),
+                quick_add=(
+                    note_type.quick_add if quick_add is None else quick_add
+                ),
+            )
+            uow.note_types.save(user_id, updated, now=now)
+            uow.commit()
+            return updated
+
+    def delete_note_type(self, user_id: UserId, note_type_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            # Soft-deleted notes still reference the row, so deletion waits
+            # until every note of this type is gone (purge is deferred).
+            note_count = uow.note_types.count_notes(
+                user_id, note_type_id, include_deleted=True
+            )
+            if note_count:
+                raise NoteTypeInUse(note_type_id, note_count)
+            if note_type.is_builtin:
+                # Built-ins are shared rows; hiding removes them for this user
+                # so another profile cannot lose a default note type.
+                uow.note_types.hide(user_id, note_type_id, now=now)
+            else:
+                uow.note_types.delete(note_type_id)
+            uow.commit()
+
+    def update_note_type_fields(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        fields: Sequence[NoteTypeFieldEdit],
+        sort_field_index: int,
+    ) -> NoteType:
+        """Apply the Fields window's edits to one note type.
+
+        Built-in types are materialized as a user-owned copy on the first edit
+        (ADR 0032): the user's notes and card bindings move to the copy and the
+        shared built-in is hidden for this profile. Renames and deletions are
+        propagated to note field values and to template render documents.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            edits = self._validated_field_edits(note_type, fields)
+            if not 0 <= sort_field_index < len(edits):
+                raise InvalidNoteType("sort field index is out of range")
+
+            if note_type.is_builtin:
+                note_type = self._materialize_note_type(uow, user_id, note_type, now)
+
+            existing = {field.name: field for field in note_type.fields}
+            rename_map = {
+                edit.original_name: edit.name
+                for edit in edits
+                if edit.original_name is not None
+                and edit.original_name != edit.name
+            }
+            deleted = sorted(set(existing) - {edit.original_name for edit in edits})
+            added = [edit.name for edit in edits if edit.original_name is None]
+
+            new_fields = tuple(
+                NoteTypeField(
+                    name=edit.name,
+                    field_type=(
+                        existing[edit.original_name].field_type
+                        if edit.original_name is not None
+                        else "text"
+                    ),
+                    required=(
+                        existing[edit.original_name].required
+                        if edit.original_name is not None
+                        else False
+                    ),
+                    ordinal=index,
+                    description=(edit.description or None),
+                    font_name=(edit.font_name or None),
+                    font_size=edit.font_size,
+                    html_editor=edit.html_editor,
+                    rtl=edit.rtl,
+                    collapsed=edit.collapsed,
+                    exclude_from_search=edit.exclude_from_search,
+                )
+                for index, edit in enumerate(edits)
+            )
+
+            new_templates = tuple(
+                CardTemplate(
+                    id=template.id,
+                    key=template.key,
+                    name=template.name,
+                    ordinal=template.ordinal,
+                    render=self._rewrite_render(
+                        template.render,
+                        rename_map=rename_map,
+                        deleted=deleted,
+                        added=added,
+                    ),
+                )
+                for template in note_type.templates
+            )
+
+            self._migrate_note_fields(
+                uow, user_id, note_type.id, rename_map, deleted, added, now
+            )
+            updated = replace(
+                note_type,
+                fields=new_fields,
+                templates=new_templates,
+                sort_field_ordinal=sort_field_index,
+            )
+            uow.note_types.replace_fields(note_type.id, new_fields)
+            for template, original in zip(new_templates, note_type.templates, strict=True):
+                if dict(template.render) != dict(original.render):
+                    uow.note_types.update_template(template.id, render=template.render)
+            uow.note_types.save(user_id, updated, now=now)
+            # Metadata changes (rename, exclusion, sort field) do not always
+            # rewrite notes, so rebuild the derived projection for the type.
+            uow.notes.rebuild_search_index(user_id, note_type.id)
+            uow.commit()
+            return updated
+
+    _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
+    _FIELD_NAME_STRIP = str.maketrans({"{": None, "}": None, ":": None, '"': None})
+
+    @classmethod
+    def _validated_field_edits(
+        cls,
+        note_type: NoteType,
+        fields: Sequence[NoteTypeFieldEdit],
+    ) -> tuple[NoteTypeFieldEdit, ...]:
+        if not fields:
+            raise InvalidNoteType("a note type needs at least one field")
+        if len(fields) > 100:
+            raise InvalidNoteType("a note type can have at most 100 fields")
+        existing = {field.name for field in note_type.fields}
+        seen_originals: set[str] = set()
+        seen_names: set[str] = set()
+        cleaned: list[NoteTypeFieldEdit] = []
+        for edit in fields:
+            name = (
+                edit.name.strip()
+                .lstrip("#/^")
+                .translate(cls._FIELD_NAME_STRIP)
+                .strip()
+            )
+            if not name:
+                raise InvalidNoteType("field name must not be empty")
+            if len(name) > 50:
+                raise InvalidNoteType("field name must be at most 50 characters")
+            key = name.casefold()
+            if key in seen_names:
+                raise InvalidNoteType(f"duplicate field name {name!r}")
+            seen_names.add(key)
+            if edit.original_name is not None:
+                if edit.original_name not in existing:
+                    raise InvalidNoteType(f"unknown field {edit.original_name!r}")
+                if edit.original_name in seen_originals:
+                    raise InvalidNoteType(
+                        f"field {edit.original_name!r} appears twice"
+                    )
+                seen_originals.add(edit.original_name)
+            cleaned.append(replace(edit, name=name))
+        # A field that is absent from the submitted list is deleted; the
+        # Fields window always sends the complete list.
+        return tuple(cleaned)
+
+    @classmethod
+    def _rewrite_render(
+        cls,
+        render: Mapping[str, Any],
+        *,
+        rename_map: Mapping[str, str],
+        deleted: Sequence[str],
+        added: Sequence[str] = (),
+    ) -> Mapping[str, Any]:
+        removed = set(deleted)
+
+        def replace_token(match: re.Match[str]) -> str:
+            token = match.group(1)
+            if token in removed:
+                return ""
+            return "{{" + rename_map.get(token, token) + "}}"
+
+        rewritten: dict[str, Any] = dict(render)
+        for key in ("question", "answer"):
+            value = rewritten.get(key)
+            if isinstance(value, str):
+                rewritten[key] = cls._FIELD_TOKEN.sub(replace_token, value)
+        cloze_field = rewritten.get("field")
+        if isinstance(cloze_field, str):
+            if cloze_field in removed:
+                raise InvalidNoteType(
+                    f"the cloze field {cloze_field!r} cannot be deleted"
+                )
+            rewritten["field"] = rename_map.get(cloze_field, cloze_field)
+        elif rewritten.get("kind") == "cloze":
+            # Older rows predate the explicit cloze field.
+            if "text" in removed:
+                raise InvalidNoteType("the cloze field 'text' cannot be deleted")
+            rewritten["field"] = rename_map.get("text", "text")
+        required = rewritten.get("requires_field")
+        if isinstance(required, str):
+            if required in removed:
+                rewritten.pop("requires_field")
+            else:
+                rewritten["requires_field"] = rename_map.get(required, required)
+        choice_fields = rewritten.get("choice_fields")
+        if isinstance(choice_fields, list):
+            choices = [
+                rename_map.get(name, name)
+                for name in choice_fields
+                if isinstance(name, str) and name not in removed
+            ]
+            for name in added:
+                if name in choices:
+                    continue
+                if re.fullmatch(r"choice_[1-8]", name):
+                    choices.append(name)
+            choices.sort(
+                key=lambda name: (
+                    int(name.rsplit("_", 1)[1])
+                    if re.fullmatch(r"choice_[1-8]", name)
+                    else 99
+                )
+            )
+            if len(choices) < 2:
+                raise InvalidNoteType(
+                    "a field-based multiple-choice type needs at least two choice fields"
+                )
+            rewritten["choice_fields"] = choices
+        correct_field = rewritten.get("correct_field")
+        if isinstance(correct_field, str):
+            if correct_field in removed:
+                raise InvalidNoteType(
+                    f"the correct-answer field {correct_field!r} cannot be deleted"
+                )
+            rewritten["correct_field"] = rename_map.get(
+                correct_field, correct_field
+            )
+        return rewritten
+
+    def _migrate_note_fields(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type_id: UUID,
+        rename_map: Mapping[str, str],
+        deleted: Sequence[str],
+        added: Sequence[str],
+        now: datetime,
+    ) -> None:
+        removed = set(deleted)
+        for note in uow.notes.list_for_note_type(user_id, note_type_id):
+            # Rename in one pass over the original names: renaming field by
+            # field mutates the mapping being walked, so a swap (Front -> Back
+            # with Back -> Front in the same save) would overwrite a value.
+            values = {
+                rename_map.get(name, name): value
+                for name, value in note.fields.items()
+                if name not in removed
+            }
+            for name in added:
+                values.setdefault(name, "")
+            # Recompute even when the values are unchanged: materializing a
+            # built-in changes the note type key, which is part of the hash.
+            tags = uow.tags.list_for_note(user_id, note.id)
+            content_hash = note_content_hash(note.note_type_key, values, tags)
+            revision = note.revision + (
+                1 if content_hash != note.content_hash else 0
+            )
+            if values == dict(note.fields) and content_hash == note.content_hash:
+                continue
+            uow.notes.save(
+                user_id,
+                replace(
+                    note,
+                    fields=values,
+                    content_hash=content_hash,
+                    revision=revision,
+                    updated_at=now,
+                ),
+            )
+
+    def update_note_type_templates(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        templates: Sequence[NoteTypeTemplateEdit],
+    ) -> NoteType:
+        """Apply the Cards window's edits to one note type (Anki-style).
+
+        Adding a template creates a card for every existing note whose fields
+        satisfy it; removing one soft-deletes that card type's cards; renaming
+        and reordering touch no cards. Built-in types materialize first
+        (ADR 0032). Cloze note types keep their single template.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note_type = uow.note_types.get(user_id, note_type_id)
+            if note_type is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            edits = self._validated_template_edits(note_type, templates)
+
+            if note_type.is_builtin:
+                note_type = self._materialize_note_type(uow, user_id, note_type, now)
+
+            existing = {template.key: template for template in note_type.templates}
+            kept_keys = {edit.original_key for edit in edits if edit.original_key}
+
+            new_templates: list[CardTemplate] = []
+            added: list[CardTemplate] = []
+            for index, edit in enumerate(edits):
+                if edit.original_key is not None:
+                    source = existing[edit.original_key]
+                    new_templates.append(
+                        replace(
+                            source,
+                            name=edit.name,
+                            ordinal=index,
+                            render=self._template_render(
+                                edit, source.render, note_type.kind
+                            ),
+                        )
+                    )
+                else:
+                    template = CardTemplate(
+                        id=uuid4(),
+                        key=custom_note_type_key(edit.name, uuid4().hex[:8]),
+                        name=edit.name,
+                        ordinal=index,
+                        render=self._template_render(
+                            edit,
+                            self._template_base_render(note_type),
+                            note_type.kind,
+                        ),
+                    )
+                    new_templates.append(template)
+                    added.append(template)
+
+            for key, template in existing.items():
+                if key in kept_keys:
+                    continue
+                uow.card_definitions.soft_delete_for_template(
+                    user_id, template.id, now=now
+                )
+                uow.note_types.soft_delete_template(template.id, now=now)
+
+            for template, edit in zip(new_templates, edits, strict=True):
+                if edit.original_key is not None:
+                    uow.note_types.update_template(
+                        template.id,
+                        name=template.name,
+                        render=template.render,
+                    )
+                else:
+                    uow.note_types.add_template(
+                        note_type.id, template, ordinal=100_000 + template.ordinal
+                    )
+            uow.note_types.reorder_templates(
+                note_type.id, [template.id for template in new_templates]
+            )
+
+            self._generate_cards_for_new_templates(
+                uow, user_id, note_type, added, now
+            )
+
+            uow.commit()
+            return replace(note_type, templates=tuple(new_templates))
+
+    def _generate_cards_for_new_templates(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type: NoteType,
+        added: Sequence[CardTemplate],
+        now: datetime,
+    ) -> None:
+        if not added:
+            return
+        decks: dict[UUID, Any] = {}
+        for template in added:
+            if template.render.get("kind") == "cloze":
+                continue
+            requires = template.render.get("requires_field")
+            for note in uow.notes.list_for_note_type(user_id, note_type.id):
+                if note.deleted_at is not None:
+                    continue
+                if isinstance(requires, str) and not note.fields.get(
+                    requires, ""
+                ).strip():
+                    continue
+                deck = decks.get(note.deck_id)
+                if deck is None:
+                    deck = uow.decks.get(user_id, note.deck_id)
+                    if deck is None:
+                        continue
+                    decks[note.deck_id] = deck
+                active = uow.card_definitions.list_active_for_note(user_id, note.id)
+                if any(
+                    definition.template_id == template.id for definition in active
+                ):
+                    continue
+                # The new card belongs to a note that already has cards; it
+                # must share their priority and note-level retention so the
+                # note does not start reporting mixed values.
+                priority = 3
+                retention: float | None = None
+                if active:
+                    sibling = active[0].fsrs_card_id
+                    priority = uow.priorities.get(user_id, sibling)
+                    card = uow.cards.get(user_id, sibling)
+                    if card is not None:
+                        retention = card.retention_override
+                self._create_generated_card(
+                    uow,
+                    user_id,
+                    note.id,
+                    template,
+                    0,
+                    deck.preset_id,
+                    now,
+                    priority,
+                    retention,
+                )
+
+    _TEMPLATE_NAME_STRIP = str.maketrans({'"': None})
+
+    @classmethod
+    def _validated_template_edits(
+        cls,
+        note_type: NoteType,
+        templates: Sequence[NoteTypeTemplateEdit],
+    ) -> tuple[NoteTypeTemplateEdit, ...]:
+        if not templates:
+            raise InvalidNoteType("a note type needs at least one card type")
+        if len(templates) > 50:
+            raise InvalidNoteType("a note type can have at most 50 card types")
+        existing = {template.key for template in note_type.templates}
+        existing_render = {
+            template.key: template.render for template in note_type.templates
+        }
+        inherited_base = cls._template_base_render(note_type)
+        field_names = {field.name for field in note_type.fields}
+        seen_originals: set[str] = set()
+        seen_names: set[str] = set()
+        cleaned: list[NoteTypeTemplateEdit] = []
+        for edit in templates:
+            name = edit.name.replace('"', "").strip()
+            if not name:
+                raise InvalidNoteType("card type name must not be empty")
+            if len(name) > 100:
+                raise InvalidNoteType("card type name must be at most 100 characters")
+            key = name.casefold()
+            if key in seen_names:
+                raise InvalidNoteType(f"duplicate card type name {name!r}")
+            seen_names.add(key)
+            if edit.original_key is not None:
+                if edit.original_key not in existing:
+                    raise InvalidNoteType(
+                        f"unknown card type {edit.original_key!r}"
+                    )
+                if edit.original_key in seen_originals:
+                    raise InvalidNoteType(
+                        f"card type {edit.original_key!r} appears twice"
+                    )
+                seen_originals.add(edit.original_key)
+            requires = edit.requires_field
+            if requires is not None and requires not in field_names:
+                raise InvalidNoteType(f"unknown field {requires!r}")
+            answer_mode = edit.answer_mode
+            if answer_mode not in (None, "typed"):
+                raise InvalidNoteType("unsupported answer mode")
+            if note_type.kind != "cloze":
+                base_render = (
+                    existing_render[edit.original_key]
+                    if edit.original_key is not None
+                    else inherited_base
+                )
+                base_kind = str(base_render.get("kind", note_type.kind))
+                choice_fields = base_render.get("choice_fields")
+                correct_field = base_render.get("correct_field")
+                field_based_mc = (
+                    note_type.kind == "multiple_choice"
+                    and base_kind == "multiple_choice"
+                    and isinstance(choice_fields, list)
+                    and len(choice_fields) > 0
+                    and isinstance(correct_field, str)
+                    and bool(correct_field)
+                )
+                for source, is_front in (
+                    (edit.question, True),
+                    (edit.answer, False),
+                ):
+                    if source is None:
+                        continue
+                    virtual_counts: dict[str, int] = {}
+                    for raw_token in cls._FIELD_TOKEN.findall(source):
+                        token = raw_token.strip()
+                        if token in field_names:
+                            continue
+                        if field_based_mc and token in (
+                            CHOICES_TOKEN,
+                            CORRECT_ANSWERS_TOKEN,
+                        ):
+                            if token == CORRECT_ANSWERS_TOKEN and is_front:
+                                raise InvalidNoteType(
+                                    "the front template cannot use "
+                                    "{{correct_answers}}"
+                                )
+                            virtual_counts[token] = (
+                                virtual_counts.get(token, 0) + 1
+                            )
+                            if virtual_counts[token] > 1:
+                                raise InvalidNoteType(
+                                    f"the template may use {{{{{token}}}}} "
+                                    "only once"
+                                )
+                            continue
+                        raise InvalidNoteType(
+                            f"template references unknown field {token!r}"
+                        )
+                if not (edit.question or "").strip():
+                    raise InvalidNoteType("the front template must not be empty")
+                if answer_mode == "typed" and note_type.kind != "basic":
+                    raise InvalidNoteType(
+                        "typed answers are only available for basic card types"
+                    )
+            cleaned.append(replace(edit, name=name))
+
+        if note_type.kind == "cloze":
+            if len(cleaned) != 1 or not seen_originals:
+                raise InvalidNoteType(
+                    "cloze note types have exactly one, non-removable card type"
+                )
+            return tuple(cleaned)
+        # A template absent from the submitted list is removed; the Cards
+        # window always sends the complete list.
+        return tuple(cleaned)
+
+    @staticmethod
+    def _template_base_render(note_type: NoteType) -> Mapping[str, Any]:
+        """The render document a newly added card type starts from.
+
+        A new Multiple Choice card type inherits the field-based marker from the
+        note type's existing MC template instead of falling into the legacy
+        option-row path.
+        """
+        if note_type.kind == "multiple_choice":
+            for template in note_type.templates:
+                render = template.render
+                choice_fields = render.get("choice_fields")
+                correct_field = render.get("correct_field")
+                if (
+                    render.get("kind") == "multiple_choice"
+                    and isinstance(choice_fields, list)
+                    and len(choice_fields) > 0
+                    and isinstance(correct_field, str)
+                    and bool(correct_field)
+                ):
+                    return {
+                        "kind": "multiple_choice",
+                        "choice_fields": list(choice_fields),
+                        "correct_field": correct_field,
+                    }
+        return {"kind": note_type.kind}
+
+    @classmethod
+    def _template_render(
+        cls,
+        edit: NoteTypeTemplateEdit,
+        base_render: Mapping[str, Any],
+        note_type_kind: str,
+    ) -> Mapping[str, Any]:
+        kind = str(base_render.get("kind", note_type_kind))
+        if kind == "cloze":
+            cloze_render = dict(base_render)
+            if edit.css is not None:
+                cloze_render["css"] = edit.css
+            return cloze_render
+        render: dict[str, Any] = {"kind": kind}
+        if edit.question is not None:
+            render["question"] = edit.question
+        elif "question" in base_render:
+            render["question"] = base_render["question"]
+        if edit.answer is not None:
+            render["answer"] = edit.answer
+        elif "answer" in base_render:
+            render["answer"] = base_render["answer"]
+        elif kind == "multiple_choice":
+            render["answer"] = ""
+        if edit.requires_field:
+            render["requires_field"] = edit.requires_field
+        if kind == "basic" and edit.answer_mode:
+            render["answer_mode"] = edit.answer_mode
+        if edit.css is not None:
+            render["css"] = edit.css
+        elif "css" in base_render:
+            render["css"] = base_render["css"]
+        if kind == "multiple_choice":
+            # The choice-slot marker is structural, not part of the front/back
+            # text the Cards window edits, so it must survive a template save.
+            choice_fields = base_render.get("choice_fields")
+            if isinstance(choice_fields, list):
+                render["choice_fields"] = list(choice_fields)
+            correct_field = base_render.get("correct_field")
+            if isinstance(correct_field, str):
+                render["correct_field"] = correct_field
+        return render
+
+    def _materialize_note_type(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_type: NoteType,
+        now: datetime,
+    ) -> NoteType:
+        """Copy a shared built-in into a user-owned note type (ADR 0032)."""
+        clone = NoteType(
+            id=uuid4(),
+            user_id=user_id,
+            key=custom_note_type_key(note_type.name, uuid4().hex[:8]),
+            name=note_type.name,
+            schema_version=note_type.schema_version,
+            fields=note_type.fields,
+            templates=tuple(
+                CardTemplate(
+                    id=uuid4(),
+                    key=template.key,
+                    name=template.name,
+                    ordinal=template.ordinal,
+                    render=dict(template.render),
+                )
+                for template in note_type.templates
+            ),
+            latex_header=note_type.latex_header,
+            latex_footer=note_type.latex_footer,
+            latex_svg=note_type.latex_svg,
+            sort_field_ordinal=note_type.sort_field_ordinal,
+            allows_multiple_correct=note_type.allows_multiple_correct,
+            quick_add=note_type.quick_add,
+        )
+        uow.note_types.add(clone, now=now)
+        uow.notes.reassign_note_type(user_id, note_type.id, clone.id)
+        for original, copied in zip(note_type.templates, clone.templates, strict=True):
+            uow.card_definitions.reassign_template(user_id, original.id, copied.id)
+        uow.note_types.hide(user_id, note_type.id, now=now)
+        return clone
+
+    @staticmethod
+    def _clean_note_type_name(name: str) -> str:
+        cleaned = name.strip()
+        if not cleaned:
+            raise InvalidNoteType("note type name must not be empty")
+        if len(cleaned) > 100:
+            raise InvalidNoteType("note type name must be at most 100 characters")
+        return cleaned
 
     # -- decks -------------------------------------------------------------
 
@@ -181,6 +1510,79 @@ class ContentService:
         with self._uow() as uow:
             return tuple(uow.decks.list_for_user(user_id))
 
+    def deck_paths(self, user_id: UserId) -> dict[UUID, str]:
+        """Resolve every deck's ``Parent::Child`` path in one read."""
+        with self._uow() as uow:
+            return deck_paths(tuple(uow.decks.list_for_user(user_id)))
+
+    def default_preset_id(self, user_id: UserId) -> UUID:
+        with self._uow() as uow:
+            settings = uow.settings.get(user_id)
+            if settings is not None and settings.default_preset_id is not None:
+                return settings.default_preset_id
+            presets = uow.presets.list_for_user(user_id)
+            if not presets:
+                raise InvalidDeck("the library has no scheduling preset")
+            return presets[0].id
+
+    def ensure_deck_path(
+        self,
+        user_id: UserId,
+        path: str,
+        *,
+        preset_id: UUID | None = None,
+    ) -> UUID:
+        """Return the leaf deck for ``Parent::Child``, creating missing parts."""
+        parts = [part.strip() for part in path.split("::") if part.strip()]
+        if not parts:
+            raise InvalidDeck("deck path must not be empty")
+        resolved_preset = preset_id or self.default_preset_id(user_id)
+        parent_id: UUID | None = None
+        leaf_id: UUID | None = None
+        for name in parts:
+            decks = self.list_decks(user_id)
+            found = next(
+                (
+                    deck
+                    for deck in decks
+                    if deck.parent_id == parent_id and deck.name == name
+                ),
+                None,
+            )
+            if found is None:
+                found = self.create_deck(
+                    user_id,
+                    name=name,
+                    preset_id=resolved_preset,
+                    parent_id=parent_id,
+                )
+            parent_id = found.id
+            leaf_id = found.id
+        if leaf_id is None:  # pragma: no cover - guarded above
+            raise InvalidDeck("deck path must not be empty")
+        return leaf_id
+
+    def deck_counts(self, user_id: UserId) -> Sequence[DeckCounts]:
+        with self._uow() as uow:
+            now, today, calendar = self._browser_day_in(uow, user_id)
+            rows = uow.card_definitions.deck_state_counts(
+                user_id,
+                due_before=_study_day_start(calendar, now, 1),
+                today=today,
+            )
+        return tuple(
+            DeckCounts(
+                deck_id=deck_id,
+                new=new,
+                learn=learn,
+                due=due,
+                total=total,
+                mature=mature,
+                young=young,
+            )
+            for deck_id, new, learn, due, total, mature, young in rows
+        )
+
     def create_deck(
         self,
         user_id: UserId,
@@ -189,6 +1591,7 @@ class ContentService:
         preset_id: UUID,
         parent_id: UUID | None = None,
         retention_override: float | None = None,
+        priority_weight: int = 50,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -208,6 +1611,7 @@ class ContentService:
                 name=name,
                 preset_id=preset_id,
                 retention_override=retention_override,
+                priority_weight=priority_weight,
                 position=resolved_position,
                 created_at=now,
                 updated_at=now,
@@ -227,6 +1631,7 @@ class ContentService:
         change_parent: bool = False,
         retention_override: float | None = None,
         change_retention: bool = False,
+        priority_weight: int | None = None,
         position: int | None = None,
     ) -> Deck:
         now = self._clock.now_utc()
@@ -252,12 +1657,75 @@ class ContentService:
                 retention_override=(
                     retention_override if change_retention else deck.retention_override
                 ),
+                priority_weight=(
+                    priority_weight
+                    if priority_weight is not None
+                    else deck.priority_weight
+                ),
                 position=position if position is not None else deck.position,
                 updated_at=now,
             )
             uow.decks.save(user_id, updated)
             uow.commit()
             return updated
+
+    def move_deck(
+        self,
+        user_id: UserId,
+        deck_id: UUID,
+        *,
+        parent_id: UUID | None,
+        position: int,
+    ) -> Deck:
+        if position < 0:
+            raise InvalidDeck("deck position must be non-negative")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            if parent_id == deck_id:
+                raise InvalidDeck("a deck cannot be its own parent")
+            if parent_id is not None:
+                self._require_deck(uow, user_id, parent_id)
+                ancestors = uow.decks.list_ancestors(user_id, parent_id)
+                if any(candidate.id == deck_id for candidate in ancestors):
+                    raise InvalidDeck("a deck cannot move under its own descendant")
+            all_decks = list(uow.decks.list_for_user(user_id))
+
+            def ordered(target_parent: UUID | None) -> list[Deck]:
+                return sorted(
+                    (
+                        candidate
+                        for candidate in all_decks
+                        if candidate.parent_id == target_parent
+                        and candidate.id != deck_id
+                    ),
+                    key=lambda candidate: (candidate.position, candidate.name),
+                )
+
+            target = ordered(parent_id)
+            index = min(position, len(target))
+            moved = replace(
+                deck,
+                parent_id=parent_id,
+                position=index,
+                updated_at=now,
+            )
+            target.insert(index, moved)
+            for sibling_index, sibling in enumerate(target):
+                updated = replace(sibling, position=sibling_index)
+                uow.decks.save(user_id, updated)
+                if sibling.id == deck_id:
+                    moved = updated
+
+            if deck.parent_id != parent_id:
+                for sibling_index, sibling in enumerate(ordered(deck.parent_id)):
+                    if sibling.position != sibling_index:
+                        uow.decks.save(
+                            user_id,
+                            replace(sibling, position=sibling_index),
+                        )
+            uow.commit()
+            return moved
 
     def delete_deck(self, user_id: UserId, deck_id: UUID) -> None:
         now = self._clock.now_utc()
@@ -269,6 +1737,7 @@ class ContentService:
                 raise DeckHasNotes(deck_id)
             uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
             uow.commit()
+        self._defaults_ready.discard(user_id)
 
     # -- notes -------------------------------------------------------------
 
@@ -277,39 +1746,15 @@ class ContentService:
         note_type: NoteType,
         fields: Mapping[str, str],
     ) -> dict[str, str]:
-        known = {field.name: field for field in note_type.fields}
-        unknown = sorted(set(fields) - set(known))
-        if unknown:
-            raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
-        values: dict[str, str] = {}
-        for name, field in known.items():
-            raw = fields.get(name, "")
-            if not isinstance(raw, str):
-                raise InvalidNote(f"field {name!r} must be text")
-            if field.required and not raw.strip():
-                raise InvalidNote(f"field {name!r} is required")
-            values[name] = raw
-        return values
+        return validate_note_fields(note_type, fields)
 
     def _generation_specs(
         self,
         note_type: NoteType,
         fields: Mapping[str, str],
     ) -> tuple[tuple[str, int], ...]:
-        if note_type.key == "basic":
-            return (("basic_forward", 0),)
-        if note_type.key == "basic_reversed":
-            return (("basic_forward", 0), ("basic_reverse", 0))
-        if note_type.key == "cloze":
-            ordinals = cloze_ordinals(fields.get("text", ""))
-            if not ordinals:
-                raise InvalidNote(
-                    "cloze text must contain at least one {{cN::...}} deletion"
-                )
-            return tuple(("cloze", ordinal) for ordinal in ordinals)
-        if note_type.key == "multiple_choice":
-            return (("mc_single", 0),)
-        raise InvalidNote(f"unsupported note type: {note_type.key}")
+        """One (template key, ordinal) per card the note type calls for."""
+        return generation_specs(note_type, fields)
 
     def _validated_options(
         self,
@@ -351,8 +1796,11 @@ class ContentService:
         preset_id: UUID,
         now: datetime,
         priority: int,
+        retention_override: float | None = None,
     ) -> CardDefinition:
         card = Card.new(user_id, PresetId(preset_id), now)
+        if retention_override is not None:
+            card = replace(card, retention_override=retention_override)
         uow.cards.add(user_id, card)
         definition = CardDefinition(
             id=uuid4(),
@@ -375,73 +1823,298 @@ class ContentService:
         command: CreateNoteCommand,
     ) -> NoteView:
         _validate_priority(command.priority)
+        _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
-            note_type = uow.note_types.get_by_key(command.note_type_key)
-            if note_type is None:
-                raise NoteTypeNotFound(command.note_type_key)
-            deck = self._require_deck(uow, user_id, command.deck_id)
-            values = self._validate_fields(note_type, command.fields)
-            options: tuple[NoteOptionInput, ...] = ()
-            if note_type.key == "multiple_choice":
-                options = self._validated_options(command.options)
-                if any(option.option_id is not None for option in options):
-                    raise InvalidNote("new options must not carry ids")
-            elif command.options:
-                raise InvalidNote("only multiple-choice notes carry options")
-            specs = self._generation_specs(note_type, values)
+            prepared = self._prepare_note(uow, user_id, command)
+            note_id = self._create_prepared_note(uow, user_id, prepared, command, now)
+            uow.commit()
+        return self.get_note(user_id, note_id)
 
-            note_id = uuid4()
-            note = Note(
-                id=note_id,
-                user_id=user_id,
-                note_type_id=note_type.id,
-                note_type_key=note_type.key,
-                deck_id=deck.id,
-                fields=values,
-                created_at=now,
-                updated_at=now,
+    def preview_note(
+        self,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> NoteProposalPreview:
+        """Validate a note draft and report duplicates without writing."""
+        with self._uow() as uow:
+            return self.preview_note_in_uow(uow, user_id, command)
+
+    def preview_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> NoteProposalPreview:
+        _validate_priority(command.priority)
+        _validate_retention_override(command.retention_override)
+        prepared = self._prepare_note(uow, user_id, command)
+        duplicate = uow.notes.find_by_content_hash(
+            user_id,
+            prepared.note_type.key,
+            prepared.content_hash,
+        )
+        return NoteProposalPreview(
+            note_type_id=prepared.note_type.id,
+            note_type_key=prepared.note_type.key,
+            deck_id=prepared.deck.id,
+            fields=dict(prepared.values),
+            tags=prepared.tag_names,
+            content_hash=prepared.content_hash,
+            card_count=len(prepared.specs),
+            duplicate_note_id=duplicate.id if duplicate is not None else None,
+        )
+
+    def create_notes_batch(
+        self,
+        user_id: UserId,
+        commands: Sequence[CreateNoteCommand],
+    ) -> tuple[NoteView, ...]:
+        """Create a set of notes atomically and return their views."""
+        for command in commands:
+            _validate_priority(command.priority)
+            _validate_retention_override(command.retention_override)
+        with self._uow() as uow:
+            note_ids = self.create_notes_in_uow(uow, user_id, commands)
+            uow.commit()
+        return tuple(self.get_note(user_id, note_id) for note_id in note_ids)
+
+    def create_notes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        commands: Sequence[CreateNoteCommand],
+    ) -> tuple[UUID, ...]:
+        """Validate every note before writing any, without committing.
+
+        The caller owns the transaction, so a proposal batch and its status
+        change commit or roll back together.
+        """
+        for command in commands:
+            _validate_priority(command.priority)
+            _validate_retention_override(command.retention_override)
+        prepared = [self._prepare_note(uow, user_id, command) for command in commands]
+        now = self._clock.now_utc()
+        return tuple(
+            self._create_prepared_note(uow, user_id, item, command, now)
+            for item, command in zip(prepared, commands, strict=True)
+        )
+
+    def _prepare_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+    ) -> _PreparedNote:
+        note_type = uow.note_types.get_by_key(user_id, command.note_type_key)
+        if note_type is None:
+            raise NoteTypeNotFound(command.note_type_key)
+        deck = self._require_deck(uow, user_id, command.deck_id)
+        for tag in command.tags:
+            if len(tag.strip()) > 64:
+                raise InvalidNote("tags must be at most 64 characters")
+        values = self._validate_fields(note_type, command.fields)
+        spec = choice_spec(note_type)
+        derived: tuple[DerivedOption, ...] = ()
+        options: tuple[NoteOptionInput, ...] = ()
+        if spec is not None:
+            if command.options:
+                raise InvalidNote(
+                    "field-based multiple-choice notes author their choices in fields"
+                )
+            if command.strict_choices:
+                derived = derive_options(note_type, values, spec, strict=True)
+                values = normalize_fields(note_type, values)
+            else:
+                values = normalize_fields(note_type, values)
+                derived = derive_options(note_type, values, spec)
+        elif note_type.supports_options:
+            options = self._validated_options(command.options)
+            if any(option.option_id is not None for option in options):
+                raise InvalidNote("new options must not carry ids")
+        elif command.options:
+            raise InvalidNote("only multiple-choice notes carry options")
+        specs = self._generation_specs(note_type, values)
+        tag_names = tuple(
+            sorted(
+                {
+                    canonical_tag(tag)
+                    for tag in command.tags
+                    if canonical_tag(tag) != ""
+                }
             )
-            uow.notes.add(user_id, note)
+        )
+        return _PreparedNote(
+            note_type=note_type,
+            deck=deck,
+            values=values,
+            derived=derived,
+            options=options,
+            specs=specs,
+            tag_names=tag_names,
+            content_hash=note_content_hash(note_type.key, values, tag_names),
+        )
 
-            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
-            uow.tags.set_for_note(
+    def _create_prepared_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        prepared: _PreparedNote,
+        command: CreateNoteCommand,
+        now: datetime,
+    ) -> UUID:
+        note_type = prepared.note_type
+        tag_pairs = uow.tags.ensure(user_id, prepared.tag_names, now=now)
+        note_id = uuid4()
+        note = Note(
+            id=note_id,
+            guid=normalize_guid(command.guid),
+            user_id=user_id,
+            note_type_id=note_type.id,
+            note_type_key=note_type.key,
+            deck_id=prepared.deck.id,
+            fields=prepared.values,
+            content_hash=prepared.content_hash,
+            revision=1,
+            created_at=now,
+            updated_at=now,
+        )
+        uow.notes.add(user_id, note)
+        uow.tags.set_for_note(
+            user_id,
+            note_id,
+            [tag_id for _name, tag_id in tag_pairs],
+        )
+        if choice_spec(note_type) is not None:
+            self._sync_field_options(uow, user_id, note_id, prepared.derived, now)
+        elif note_type.supports_options:
+            for position, option in enumerate(prepared.options):
+                uow.options.add(
+                    user_id,
+                    NoteOption(
+                        id=uuid4(),
+                        user_id=user_id,
+                        note_id=note_id,
+                        position=position,
+                        text=option.text,
+                        is_correct=option.is_correct,
+                        created_at=now,
+                        updated_at=now,
+                    ),
+                )
+        for template_key, ordinal in prepared.specs:
+            template = note_type.template(template_key)
+            self._create_generated_card(
+                uow,
                 user_id,
                 note_id,
-                [tag_id for _name, tag_id in tag_pairs],
+                template,
+                ordinal,
+                prepared.deck.preset_id,
+                now,
+                command.priority,
+                command.retention_override,
+            )
+        return note_id
+
+    def delete_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        now: datetime | None = None,
+    ) -> None:
+        """Soft-delete a note and its cards without committing."""
+        stamp = now or self._clock.now_utc()
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
+            uow.card_definitions.save(
+                user_id,
+                replace(definition, deleted_at=stamp, updated_at=stamp),
+            )
+        uow.notes.save(user_id, replace(note, deleted_at=stamp, updated_at=stamp))
+
+    def _clear_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        now: datetime,
+    ) -> None:
+        for option in uow.options.list_for_note(user_id, note_id):
+            uow.options.save(
+                user_id,
+                replace(option, deleted_at=now, updated_at=now),
             )
 
-            if note_type.key == "multiple_choice":
-                for position, option in enumerate(options):
-                    uow.options.add(
-                        user_id,
-                        NoteOption(
-                            id=uuid4(),
-                            user_id=user_id,
-                            note_id=note_id,
-                            position=position,
-                            text=option.text,
-                            is_correct=option.is_correct,
-                            created_at=now,
-                            updated_at=now,
-                        ),
-                    )
+    def _sync_field_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        options: Sequence[DerivedOption],
+        now: datetime,
+    ) -> None:
+        """Mirror field-based choices onto one ``note_options`` row per slot.
 
-            for template_key, ordinal in specs:
-                template = note_type.template(template_key)
-                self._create_generated_card(
-                    uow,
+        Positions are the choice-slot indexes (never compacted), so an option
+        keeps its identity while the note lives and a refilled slot revives its
+        old row. Rows are written only when text/correctness/deletion changes,
+        so a no-op save does not invalidate unserved presentations.
+        """
+        existing = {
+            option.position: option
+            for option in uow.options.list_for_note(
+                user_id,
+                note_id,
+                include_deleted=True,
+            )
+        }
+        desired = {
+            option.slot: (option.text, option.is_correct) for option in options
+        }
+        for slot, (text, is_correct) in desired.items():
+            row = existing.get(slot)
+            if row is None:
+                uow.options.add(
                     user_id,
-                    note_id,
-                    template,
-                    ordinal,
-                    deck.preset_id,
-                    now,
-                    command.priority,
+                    NoteOption(
+                        id=uuid4(),
+                        user_id=user_id,
+                        note_id=note_id,
+                        position=slot,
+                        text=text,
+                        is_correct=is_correct,
+                        created_at=now,
+                        updated_at=now,
+                    ),
                 )
-            uow.commit()
-
-        return self.get_note(user_id, note_id)
+                continue
+            if (
+                row.deleted_at is None
+                and row.text == text
+                and row.is_correct == is_correct
+            ):
+                continue
+            uow.options.save(
+                user_id,
+                replace(
+                    row,
+                    text=text,
+                    is_correct=is_correct,
+                    deleted_at=None,
+                    updated_at=now,
+                ),
+            )
+        for slot, row in existing.items():
+            if slot not in desired and row.deleted_at is None:
+                uow.options.save(
+                    user_id,
+                    replace(row, deleted_at=now, updated_at=now),
+                )
 
     def _replace_options(
         self,
@@ -515,6 +2188,8 @@ class ContentService:
         preset_id: UUID,
         now: datetime,
         priority: int | None,
+        retention_override: float | None = None,
+        apply_retention: bool = False,
     ) -> None:
         existing = list(uow.card_definitions.list_active_for_note(user_id, note.id))
         by_key = {
@@ -535,26 +2210,212 @@ class ContentService:
                     preset_id,
                     now,
                     priority if priority is not None else 3,
+                    retention_override,
                 )
             else:
                 kept.add(current.id)
                 card = uow.cards.get(user_id, current.fsrs_card_id)
-                if card is not None and card.preset_id != preset_id:
-                    uow.cards.save(
-                        user_id,
-                        replace(
-                            card,
+                if card is not None:
+                    updated_card = card
+                    if card.preset_id != preset_id:
+                        updated_card = replace(
+                            updated_card,
                             preset_id=PresetId(preset_id),
-                            updated_at=now,
-                        ),
-                        expected_version=card.version,
-                    )
+                        )
+                    if (
+                        apply_retention
+                        and updated_card.retention_override != retention_override
+                    ):
+                        updated_card = replace(
+                            updated_card,
+                            retention_override=retention_override,
+                        )
+                    if updated_card is not card:
+                        uow.cards.save(
+                            user_id,
+                            replace(updated_card, updated_at=now),
+                            expected_version=card.version,
+                        )
         for definition in existing:
             if definition.id not in kept:
                 uow.card_definitions.save(
                     user_id,
                     replace(definition, deleted_at=now, updated_at=now),
                 )
+
+    def _validate_type_change(self, source: NoteType, target: NoteType) -> None:
+        """Apply the directional note-type rules for a saved note.
+
+        New notes may start on any type, but a saved Multiple Choice note may
+        not leave the Multiple Choice family: a positional mapping would turn
+        ordinary content into choice slots. Non-Multiple-Choice notes may still
+        convert *to* Multiple Choice; the client warns because the positional
+        mapping can move values into ``front``/``choice_1``.
+        """
+        if source.kind == "multiple_choice" and target.kind != "multiple_choice":
+            raise InvalidNote(
+                "Multiple Choice notes can only change between Multiple Choice variants"
+            )
+        if (
+            source.kind == "multiple_choice"
+            and target.kind == "multiple_choice"
+            and source.allows_multiple_correct
+            and not target.allows_multiple_correct
+        ):
+            raise InvalidNote(
+                "A multi-answer Multiple Choice note cannot change to a "
+                "single-answer type"
+            )
+
+    def _converted_fields(
+        self,
+        source: NoteType,
+        target: NoteType,
+        existing: Mapping[str, str],
+        provided: Mapping[str, str] | None,
+    ) -> dict[str, str]:
+        """Map a note's values onto another note type by field ordinal.
+
+        The rule is positional, not name-based: target field *i* takes the
+        source field *i* (in each type's declared field order). Extra target
+        fields become empty and extra source values are dropped. When the
+        caller supplies target fields explicitly (the editor does this on
+        Save), those values win and omitted target fields are empty; unknown
+        names are rejected.
+        """
+        if provided is not None:
+            unknown = sorted(set(provided) - set(target.field_names))
+            if unknown:
+                raise InvalidNote(f"unknown fields: {', '.join(unknown)}")
+            return {name: provided.get(name, "") for name in target.field_names}
+
+        source_names = source.field_names
+        values: dict[str, str] = {}
+        for index, name in enumerate(target.field_names):
+            values[name] = (
+                existing.get(source_names[index], "")
+                if index < len(source_names)
+                else ""
+            )
+        return values
+
+    def update_fields_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        fields: Mapping[str, str],
+        expected_hash: str,
+    ) -> tuple[bool, str]:
+        """Rewrite a note's fields atomically with a content-hash CAS.
+
+        Only field values change: note type, deck, tags, priority, and
+        retention are untouched. Card generation and MC option rows are
+        reconciled from the new fields. The caller owns the transaction.
+        """
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
+        if note_type is None:
+            raise NoteTypeNotFound(note.note_type_key)
+        if note_type.supports_options and choice_spec(note_type) is None:
+            raise InvalidNote(
+                "legacy option-row Multiple Choice rewrites are not supported"
+            )
+        values = self._validate_fields(note_type, fields)
+        spec = choice_spec(note_type)
+        derived: tuple[DerivedOption, ...] | None = None
+        if spec is not None:
+            values = normalize_fields(note_type, values)
+            derived = derive_options(note_type, values, spec)
+        tags = tuple(uow.tags.list_for_note(user_id, note_id))
+        new_hash = note_content_hash(note_type.key, values, tags)
+        if new_hash == note.content_hash:
+            return False, new_hash
+        now = self._clock.now_utc()
+        deck = self._require_deck(uow, user_id, note.deck_id)
+        if derived is not None:
+            self._sync_field_options(uow, user_id, note_id, derived, now)
+        specs = self._generation_specs(note_type, values)
+        self._sync_cards(
+            uow,
+            user_id,
+            note,
+            note_type,
+            specs,
+            preset_id=deck.preset_id,
+            now=now,
+            priority=None,
+            retention_override=None,
+            apply_retention=False,
+        )
+        updated = replace(
+            note,
+            fields=values,
+            content_hash=new_hash,
+            revision=note.revision + 1,
+            updated_at=now,
+        )
+        if not uow.notes.save_if_hash(user_id, updated, expected_hash):
+            raise ContentEditConflict(note_id)
+        return True, new_hash
+
+    def _convert_note_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        target: NoteType,
+        values: Mapping[str, str],
+        *,
+        preset_id: UUID,
+        now: datetime,
+        command: UpdateNoteCommand,
+    ) -> None:
+        """Replace a note's cards after a note-type change.
+
+        Old card bindings are soft-deleted so review history stays append-only;
+        new cards start fresh from the target templates (Anki's Change Note Type
+        also creates new cards).
+        """
+        definitions = list(uow.card_definitions.list_active_for_note(user_id, note.id))
+        priority = command.priority
+        if priority is None:
+            first = definitions[0] if definitions else None
+            priority = (
+                uow.priorities.get(user_id, first.fsrs_card_id) if first else 3
+            )
+        retention = command.retention_override if command.change_retention else None
+        if not command.change_retention:
+            overrides = {
+                card.retention_override
+                for card in (
+                    uow.cards.get(user_id, definition.fsrs_card_id)
+                    for definition in definitions
+                )
+                if card is not None
+            }
+            if len(overrides) == 1:
+                retention = next(iter(overrides))
+        specs = self._generation_specs(target, values)
+        for definition in definitions:
+            uow.card_definitions.save(
+                user_id, replace(definition, deleted_at=now, updated_at=now)
+            )
+        for template_key, ordinal in specs:
+            self._create_generated_card(
+                uow,
+                user_id,
+                note.id,
+                target.template(template_key),
+                ordinal,
+                preset_id,
+                now,
+                priority,
+                retention,
+            )
 
     def update_note(
         self,
@@ -567,15 +2428,48 @@ class ContentService:
             note = uow.notes.get(user_id, note_id)
             if note is None:
                 raise NoteNotFound(note_id)
-            note_type = uow.note_types.get_by_key(note.note_type_key)
+            note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
             if note_type is None:
                 raise NoteTypeNotFound(note.note_type_key)
 
-            values = (
-                self._validate_fields(note_type, command.fields)
-                if command.fields is not None
-                else dict(note.fields)
-            )
+            target_type = note_type
+            if (
+                command.note_type_key is not None
+                and command.note_type_key != note.note_type_key
+            ):
+                candidate = uow.note_types.get_by_key(
+                    user_id, command.note_type_key
+                )
+                if candidate is None:
+                    raise NoteTypeNotFound(command.note_type_key)
+                target_type = candidate
+            type_changed = target_type.id != note_type.id
+
+            if type_changed:
+                self._validate_type_change(note_type, target_type)
+                values = self._validate_fields(
+                    target_type,
+                    self._converted_fields(
+                        note_type, target_type, note.fields, command.fields
+                    ),
+                )
+            else:
+                values = (
+                    self._validate_fields(note_type, command.fields)
+                    if command.fields is not None
+                    else dict(note.fields)
+                )
+
+            spec = choice_spec(target_type)
+            derived: tuple[DerivedOption, ...] | None = None
+            if spec is not None:
+                if command.options:
+                    raise InvalidNote(
+                        "field-based multiple-choice notes author their choices in fields"
+                    )
+                if type_changed or command.fields is not None:
+                    values = normalize_fields(target_type, values)
+                    derived = derive_options(target_type, values, spec)
 
             new_preset_id: UUID | None = None
             deck_id = note.deck_id
@@ -588,10 +2482,16 @@ class ContentService:
                 new_preset_id if new_preset_id is not None else target_deck.preset_id
             )
 
-            if command.options is not None:
-                if note_type.key != "multiple_choice":
+            if derived is not None:
+                self._sync_field_options(uow, user_id, note_id, derived, now)
+            elif command.options is not None:
+                if not target_type.supports_options:
                     raise InvalidNote("only multiple-choice notes carry options")
                 self._replace_options(uow, user_id, note_id, command.options, now)
+            elif type_changed and not target_type.supports_options:
+                # Leaving a multiple-choice type must not leave the note's old
+                # option rows active behind a card that no longer presents them.
+                self._clear_options(uow, user_id, note_id, now)
 
             if command.tags is not None:
                 tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
@@ -600,21 +2500,49 @@ class ContentService:
                     note_id,
                     [tag_id for _name, tag_id in tag_pairs],
                 )
+                current_tags = tuple(name for name, _tag_id in tag_pairs)
+            else:
+                current_tags = tuple(uow.tags.list_for_note(user_id, note_id))
+
+            content_hash = note_content_hash(
+                target_type.key,
+                values,
+                current_tags,
+            )
+            revision = note.revision + (
+                1 if content_hash != note.content_hash else 0
+            )
 
             if command.priority is not None:
                 _validate_priority(command.priority)
+            if command.change_retention:
+                _validate_retention_override(command.retention_override)
 
-            specs = self._generation_specs(note_type, values)
-            self._sync_cards(
-                uow,
-                user_id,
-                note,
-                note_type,
-                specs,
-                preset_id=target_preset_id,
-                now=now,
-                priority=command.priority,
-            )
+            if type_changed:
+                self._convert_note_cards(
+                    uow,
+                    user_id,
+                    note,
+                    target_type,
+                    values,
+                    preset_id=target_preset_id,
+                    now=now,
+                    command=command,
+                )
+            else:
+                specs = self._generation_specs(note_type, values)
+                self._sync_cards(
+                    uow,
+                    user_id,
+                    note,
+                    note_type,
+                    specs,
+                    preset_id=target_preset_id,
+                    now=now,
+                    priority=command.priority,
+                    retention_override=command.retention_override,
+                    apply_retention=command.change_retention,
+                )
 
             if command.priority is not None:
                 for definition in uow.card_definitions.list_active_for_note(
@@ -630,8 +2558,12 @@ class ContentService:
 
             updated = replace(
                 note,
+                note_type_id=target_type.id,
+                note_type_key=target_type.key,
                 deck_id=deck_id,
                 fields=values,
+                content_hash=content_hash,
+                revision=revision,
                 updated_at=now,
             )
             uow.notes.save(user_id, updated)
@@ -707,18 +2639,603 @@ class ContentService:
             next_cursor = notes[-1].id if len(notes) == limit else None
             return NotePage(items=items, next_cursor=next_cursor)
 
-    def delete_note(self, user_id: UserId, note_id: UUID) -> None:
-        now = self._clock.now_utc()
+    def list_index_documents(
+        self,
+        user_id: UserId,
+        *,
+        cursor: UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[tuple[NoteIndexDocument, ...], UUID | None]:
+        """Page notes with the text, tags, and hash the retrieval index uses."""
+        page = self.list_notes(user_id, limit=limit, cursor=cursor)
+        with self._uow() as uow:
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+        docs = tuple(
+            _index_document(
+                view,
+                note_types.get(view.note.note_type_id),
+            )
+            for view in page.items
+        )
+        return docs, page.next_cursor
+
+    def get_index_document(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> NoteIndexDocument:
         with self._uow() as uow:
             note = uow.notes.get(user_id, note_id)
             if note is None:
                 raise NoteNotFound(note_id)
-            for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
-                uow.card_definitions.save(
+            view = self._note_view(uow, user_id, note)
+            note_type = uow.note_types.get(
+                user_id,
+                note.note_type_id,
+                include_hidden=True,
+            )
+            return _index_document(view, note_type)
+
+    def get_index_documents(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> dict[UUID, NoteIndexDocument]:
+        """Batch form of :meth:`get_index_document`.
+
+        Retrieval ranks many neighbours and only needs the note, its tags, and
+        its note type. Building a full ``NoteView`` (cards, priorities, options)
+        for each one costs several queries per hit; this reads each family in a
+        single statement. Missing notes are omitted, matching the per-note
+        ``NoteNotFound`` that callers treat as "skip".
+        """
+        if not note_ids:
+            return {}
+        with self._uow() as uow:
+            notes = uow.notes.get_many(user_id, note_ids)
+            if not notes:
+                return {}
+            tags = uow.tags.list_for_notes(
+                user_id,
+                [note.id for note in notes],
+            )
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
                     user_id,
-                    replace(definition, deleted_at=now, updated_at=now),
+                    include_hidden=True,
                 )
-            uow.notes.save(user_id, replace(note, deleted_at=now, updated_at=now))
+            }
+            return {
+                note.id: _index_document(
+                    NoteView(
+                        note=note,
+                        options=(),
+                        cards=(),
+                        tags=tags.get(note.id, ()),
+                    ),
+                    note_types.get(note.note_type_id),
+                )
+                for note in notes
+            }
+
+    def all_note_ids(self, user_id: UserId) -> tuple[UUID, ...]:
+        return tuple(self.search_note_ids(user_id, ""))
+
+    def note_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        with self._uow() as uow:
+            return dict(uow.notes.list_hashes(user_id))
+
+    def retrieval_hashes(self, user_id: UserId) -> dict[UUID, str]:
+        """Index hashes: canonical content plus note-type searchability metadata.
+
+        A field rename, reorder, or ``exclude_from_search`` change updates the
+        signature, so existing vectors become stale and are re-embedded with
+        the new document text.
+        """
+        with self._uow() as uow:
+            sources = uow.notes.list_retrieval_sources(user_id)
+            signatures = {
+                note_type.id: _note_type_search_signature(note_type)
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+        return {
+            note_id: _retrieval_content_hash(
+                content_hash,
+                signatures.get(note_type_id, "no-note-type"),
+            )
+            for note_id, (note_type_id, content_hash) in sources.items()
+        }
+
+    def _retrievability_for(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        records: Sequence[BrowserRecord],
+    ) -> dict[UUID, float | None]:
+        return self._retrievability_for_cards(
+            uow,
+            user_id,
+            [record.card_id for record in records],
+        )
+
+    def _retrievability_for_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, float | None]:
+        """Current FSRS retrievability for the given cards.
+
+        Only the visible page is computed. The calculation stays inside the
+        fsrs_core engine; this method only supplies the card, its preset, and
+        the study-day elapsed count.
+        """
+        if self._engine is None or not card_ids:
+            return {}
+        ids = [CardId(card_id) for card_id in card_ids]
+        cards: dict[CardId, Card] = {}
+        get_many = getattr(uow.cards, "get_many", None)
+        batch_loaded = False
+        if callable(get_many):
+            try:
+                for card in get_many(user_id, ids):
+                    cards[card.id] = card
+                batch_loaded = True
+            except FsrsValidationError:
+                cards.clear()
+        if not batch_loaded:
+            for candidate_id in ids:
+                try:
+                    card = uow.cards.get(user_id, candidate_id)
+                except FsrsValidationError:
+                    # Legacy or test rows can be internally inconsistent; the
+                    # browser still lists them and simply omits retrievability.
+                    continue
+                if card is not None:
+                    cards[card.id] = card
+        presets = {
+            preset.id: preset for preset in uow.presets.list_for_user(user_id)
+        }
+        settings = uow.settings.get(user_id)
+        if settings is None:
+            return {}
+        at = self._clock.now_utc()
+        resolver = EffectiveConfigResolver()
+        # The effective scheduler depends only on the preset and the card-level
+        # retention override, so resolve each pair once instead of rebuilding
+        # (and re-validating) a SchedulerConfig for every card.
+        resolved: dict[
+            tuple[PresetId, float | None], SchedulerConfig | None
+        ] = {}
+        values: dict[UUID, float | None] = {}
+        for card_id in card_ids:
+            card = cards.get(CardId(card_id))
+            if (
+                card is None
+                or card.state is State.NEW
+                or card.last_review is None
+            ):
+                values[card_id] = None
+                continue
+            preset = presets.get(card.preset_id)
+            if preset is None:
+                values[card_id] = None
+                continue
+            elapsed = settings.calendar.elapsed_study_days(
+                card.last_review,
+                at,
+            )
+            engine_days = (
+                0
+                if card.state in (State.LEARNING, State.RELEARNING)
+                and at - card.last_review < timedelta(days=1)
+                else elapsed
+            )
+            key = (card.preset_id, card.retention_override)
+            if key not in resolved:
+                try:
+                    resolved[key] = resolver.resolve(preset, card).scheduler
+                except (FsrsValidationError, InvalidRetention):
+                    resolved[key] = None
+            scheduler = resolved[key]
+            if scheduler is None:
+                values[card_id] = None
+                continue
+            values[card_id] = self._engine.retrievability(
+                card,
+                at,
+                engine_days,
+                scheduler,
+            )
+        return values
+
+    def browse_cards(
+        self,
+        user_id: UserId,
+        *,
+        query: str = "",
+        sort: str = "sort_field",
+        direction: str = "asc",
+        limit: int = 100,
+        offset: int = 0,
+        note_ids: Sequence[UUID] | None = None,
+        case_sensitive: bool = False,
+    ) -> BrowserPage:
+        if not _is_browser_sort(sort):
+            raise InvalidSearch(f"Unknown browser sort column: {sort!r}.")
+        if direction not in {"asc", "desc"}:
+            raise InvalidSearch("Sort direction must be ascending or descending.")
+        if sort == "relevance" and note_ids is None:
+            raise InvalidSearch("Relevance sort requires note_ids.")
+        expression = parse_search(query)
+        limit = max(1, min(limit, BROWSER_MAX_LIMIT))
+        offset = max(0, offset)
+        ordered_note_ids = (
+            tuple(dict.fromkeys(note_ids)) if note_ids is not None else None
+        )
+        note_id_set = (
+            frozenset(ordered_note_ids)
+            if ordered_note_ids is not None
+            else None
+        )
+        if note_id_set is not None and not note_id_set:
+            return BrowserPage(total=0, offset=offset, limit=limit, items=())
+        rank = (
+            {note_id: index for index, note_id in enumerate(ordered_note_ids)}
+            if sort == "relevance" and ordered_note_ids is not None
+            else None
+        )
+        with self._uow() as uow:
+            if self._browser_search_backend != "python":
+                context = self._browser_search_context_in(
+                    uow,
+                    user_id,
+                    case_sensitive=case_sensitive,
+                )
+                result = uow.browser.search_page(
+                    user_id,
+                    expression,
+                    context,
+                    sort=sort,
+                    direction=direction,
+                    limit=limit,
+                    offset=offset,
+                    note_ids=note_id_set,
+                    relevance_order=(
+                        ordered_note_ids if rank is not None else None
+                    ),
+                )
+                if result is not None:
+                    retrievability = self._retrievability_for(
+                        uow,
+                        user_id,
+                        result.records,
+                    )
+                    day_cache: dict[datetime, date] = {}
+                    items = [
+                        _browser_row(
+                            record,
+                            context.note_types,
+                            context.deck_paths,
+                            context.today,
+                            context.calendar,
+                            retrievability.get(record.card_id),
+                            day_cache,
+                        )
+                        for record in result.records
+                    ]
+                    if rank is not None:
+                        items.sort(
+                            key=lambda row: (
+                                rank.get(row.note_id, len(rank)),
+                                _browser_sort_key(row, "sort_field"),
+                            ),
+                            reverse=direction == "desc",
+                        )
+                    else:
+                        items.sort(
+                            key=lambda row: _browser_sort_key(row, sort),
+                            reverse=direction == "desc",
+                        )
+                    return BrowserPage(
+                        total=result.total,
+                        offset=offset,
+                        limit=limit,
+                        items=tuple(items),
+                    )
+            rows, now, today = self._browser_rows_in(uow, user_id)
+            matching = [
+                row
+                for row in rows
+                if (note_id_set is None or row.note_id in note_id_set)
+                and expression.matches(
+                    row,
+                    now=now,
+                    today=today,
+                    case_sensitive=case_sensitive,
+                )
+            ]
+            if rank is not None:
+                matching.sort(
+                    key=lambda row: (
+                        rank.get(row.note_id, len(rank)),
+                        _browser_sort_key(row, "sort_field"),
+                    ),
+                    reverse=direction == "desc",
+                )
+            else:
+                matching.sort(
+                    key=lambda row: _browser_sort_key(row, sort),
+                    reverse=direction == "desc",
+                )
+            page = matching[offset : offset + limit]
+            values = self._retrievability_for_cards(
+                uow,
+                user_id,
+                [row.card_id for row in page],
+            )
+            if values:
+                page = [
+                    replace(row, retrievability=values[row.card_id])
+                    if values.get(row.card_id) is not None
+                    else row
+                    for row in page
+                ]
+        return BrowserPage(
+            total=len(matching),
+            offset=offset,
+            limit=limit,
+            items=tuple(page),
+        )
+
+    def _browser_rows(
+        self,
+        user_id: UserId,
+        *,
+        include_retrievability: bool = False,
+    ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
+        with self._uow() as uow:
+            return self._browser_rows_in(
+                uow,
+                user_id,
+                include_retrievability=include_retrievability,
+            )
+
+    def _browser_day_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> tuple[datetime, date, StudyCalendar | None]:
+        now = self._clock.now_utc()
+        settings = uow.settings.get(user_id)
+        calendar = settings.calendar if settings is not None else None
+        today = calendar.study_day(now).value if calendar is not None else now.date()
+        return now, today, calendar
+
+    def _browser_search_context_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        case_sensitive: bool = False,
+    ) -> BrowserSearchContext:
+        now, today, calendar = self._browser_day_in(uow, user_id)
+        note_types = {
+            note_type.id: note_type
+            for note_type in uow.note_types.list_for_user(
+                user_id,
+                include_hidden=True,
+            )
+        }
+        return BrowserSearchContext(
+            user_id=user_id,
+            now=now,
+            today=today,
+            calendar=calendar,
+            note_types=note_types,
+            deck_paths=deck_paths(uow.decks.list_for_user(user_id)),
+            case_sensitive=case_sensitive,
+        )
+
+    def _browser_rows_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        include_retrievability: bool = False,
+    ) -> tuple[tuple[BrowserRow, ...], datetime, date]:
+        """Build browser rows inside an existing unit of work.
+
+        Scope resolution already holds a read unit of work, so opening another
+        one here would nest transactions on some backends. Retrievability is
+        opt-in because most callers only use the row's content and scheduling
+        fields; computing it costs one engine call per card.
+        """
+        now, today, calendar = self._browser_day_in(uow, user_id)
+        note_types = {
+            note_type.id: note_type
+            for note_type in uow.note_types.list_for_user(
+                user_id,
+                include_hidden=True,
+            )
+        }
+        deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
+        records = uow.browser.list_for_user(user_id)
+        retrievability = (
+            self._retrievability_for(uow, user_id, records)
+            if include_retrievability
+            else {}
+        )
+        day_cache: dict[datetime, date] = {}
+        rows = [
+            _browser_row(
+                record,
+                note_types,
+                deck_path_map,
+                today,
+                calendar,
+                retrievability.get(record.card_id),
+                day_cache,
+            )
+            for record in records
+        ]
+        return tuple(rows), now, today
+
+    def browse_counts(self, user_id: UserId) -> BrowserCounts:
+        """Count cards the way each sidebar filter would select them.
+
+        Deck totals roll up their descendants, like the ``deck:`` query. The
+        due buckets partition active study cards by study day, so all_due equals
+        due_today plus overdue; added/edited/rated mirror their query windows.
+        """
+        with self._uow() as uow:
+            now, today, calendar = self._browser_day_in(uow, user_id)
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(
+                    user_id,
+                    include_hidden=True,
+                )
+            }
+            deck_path_map = deck_paths(uow.decks.list_for_user(user_id))
+            aggregates = uow.browser.aggregate_counts(
+                user_id,
+                today=today,
+                today_start=_study_day_start(calendar, now, 0),
+                tomorrow_start=_study_day_start(calendar, now, 1),
+                yesterday_start=_study_day_start(calendar, now, -1),
+            )
+        return _browser_counts_from_aggregates(aggregates, deck_path_map, note_types)
+
+    def rebuild_search_index(self, user_id: UserId) -> None:
+        """Recompute every derived browser-search value for one user."""
+        with self._uow() as uow:
+            uow.notes.rebuild_search_index(user_id)
+            uow.decks.rebuild_paths(user_id)
+            uow.tags.rebuild_name_folds(user_id)
+            uow.note_types.rebuild_template_name_folds(user_id)
+            uow.commit()
+
+    def statistics_cards(
+        self,
+        user_id: UserId,
+        *,
+        deck_id: UUID | None = None,
+        search: str = "",
+    ) -> tuple[BrowserRow, ...]:
+        """Return active card rows within a deck subtree and browser search.
+
+        The graphics statistics window reuses the browser's search grammar and
+        its denormalized rows so both views agree on which cards exist.
+        """
+        expression = parse_search(search)
+        rows, now, today = self._browser_rows(user_id)
+        if deck_id is None:
+            deck_selector: set[UUID] | None = None
+        else:
+            with self._uow() as uow:
+                deck_selector = self._descendant_deck_ids(
+                    uow.decks.list_for_user(user_id),
+                    [deck_id],
+                    include_subdecks=True,
+                )
+        return tuple(
+            row
+            for row in rows
+            if (deck_selector is None or row.deck_id in deck_selector)
+            and expression.matches(row, now=now, today=today)
+        )
+
+    def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
+        """Resolve a browser search to the active notes that own matching cards.
+
+        This is the unbounded counterpart to ``browse_cards`` for scoped
+        exports; it reuses the same search grammar and denormalized rows.
+        """
+        expression = parse_search(query)
+        with self._uow() as uow:
+            context = self._browser_search_context_in(uow, user_id)
+            note_ids = uow.browser.note_ids_for_search(
+                user_id, expression, context
+            )
+        if note_ids is not None:
+            return set(note_ids)
+        rows, now, today = self._browser_rows(user_id)
+        return {
+            row.note_id
+            for row in rows
+            if expression.matches(row, now=now, today=today)
+        }
+
+    def search_card_ids(self, user_id: UserId, query: str) -> tuple[CardId, ...]:
+        """Resolve a browser search to every matching active card id.
+
+        Session scopes use this so a query reaches the same card universe as
+        the Browser and the filtered summary, including descendant tags.
+        """
+        expression = parse_search(query)
+        with self._uow() as uow:
+            context = self._browser_search_context_in(uow, user_id)
+            card_ids = uow.browser.card_ids_for_search(
+                user_id, expression, context
+            )
+        if card_ids is not None:
+            return tuple(CardId(card_id) for card_id in card_ids)
+        rows, now, today = self._browser_rows(user_id)
+        return tuple(
+            CardId(row.card_id)
+            for row in rows
+            if expression.matches(row, now=now, today=today)
+        )
+
+    def delete_note(self, user_id: UserId, note_id: UUID) -> None:
+        with self._uow() as uow:
+            self.delete_note_in_uow(uow, user_id, note_id)
+            uow.commit()
+
+    def delete_card(self, user_id: UserId, card_id: UUID) -> None:
+        """Soft-delete one card, and the note when it was the last card.
+
+        A note with other remaining cards keeps them; review history stays
+        append-only in both cases.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                raise CardDefinitionNotFound(card_id)
+            uow.card_definitions.save(
+                user_id,
+                replace(definition, deleted_at=now, updated_at=now),
+            )
+            siblings = [
+                other
+                for other in uow.card_definitions.list_active_for_note(
+                    user_id,
+                    definition.note_id,
+                )
+                if other.id != definition.id
+            ]
+            if not siblings:
+                note = uow.notes.get(user_id, definition.note_id)
+                if note is not None and note.deleted_at is None:
+                    uow.notes.save(
+                        user_id,
+                        replace(note, deleted_at=now, updated_at=now),
+                    )
             uow.commit()
 
     def delete_card_definition(self, user_id: UserId, card_definition_id: UUID) -> None:
@@ -734,6 +3251,129 @@ class ContentService:
             uow.commit()
 
     # -- tags --------------------------------------------------------------
+
+    def note_ids_for_query(self, user_id: UserId, query: str) -> tuple[UUID, ...]:
+        """Resolve a browser search to a deterministic note-id order."""
+        return tuple(sorted(self.search_note_ids(user_id, query), key=str))
+
+    def apply_tag_changes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        mode: str,
+        tags: Sequence[str],
+        note_ids: Sequence[UUID],
+        now: datetime | None = None,
+    ) -> tuple[
+        int,
+        dict[UUID, tuple[str, ...]],
+        dict[UUID, tuple[str, ...]],
+    ]:
+        """Apply one tag rule to a set of notes and return before/after tags.
+
+        Tag edits are content edits: they recompute the note's canonical hash
+        and advance its revision, exactly like an editor save. The reserved
+        ``marked`` tag is always preserved. The caller owns the transaction.
+        """
+        if mode not in ("add", "remove", "replace"):
+            raise InvalidNote("tag mode must be add, remove, or replace")
+        requested = {
+            canonical_tag(tag) for tag in tags if canonical_tag(tag) != ""
+        }
+        if len(requested) > 50:
+            raise InvalidNote("a tag proposal may carry at most 50 tags")
+        if any(len(tag) > 64 for tag in requested):
+            raise InvalidNote("tags must be at most 64 characters")
+        stamp = now or self._clock.now_utc()
+        before: dict[UUID, tuple[str, ...]] = {}
+        after: dict[UUID, tuple[str, ...]] = {}
+        changed = 0
+        for note_id in note_ids:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            current = set(uow.tags.list_for_note(user_id, note_id))
+            if mode == "add":
+                updated = current | requested
+            elif mode == "remove":
+                updated = current - requested
+            else:
+                updated = set(requested)
+            if "marked" in current:
+                updated.add("marked")
+            if updated == current:
+                continue
+            pairs = uow.tags.ensure(user_id, sorted(updated), now=stamp)
+            names = tuple(name for name, _tag_id in pairs)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            new_hash = note_content_hash(note.note_type_key, note.fields, names)
+            if new_hash != note.content_hash:
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=new_hash,
+                        revision=note.revision + 1,
+                        updated_at=stamp,
+                    ),
+                )
+            before[note_id] = tuple(sorted(current))
+            after[note_id] = tuple(sorted(names))
+            changed += 1
+        return changed, before, after
+
+    def restore_tags_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        before: Mapping[UUID, Sequence[str]],
+        expected_after: Mapping[UUID, Sequence[str]],
+        now: datetime | None = None,
+    ) -> int:
+        """Restore tags recorded by ``apply_tag_changes_in_uow``.
+
+        If a note's current tags no longer match the applied result, the undo
+        is refused rather than clobbering a later manual edit.
+        """
+        stamp = now or self._clock.now_utc()
+        restored = 0
+        for note_id, previous in before.items():
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                continue
+            current = set(uow.tags.list_for_note(user_id, note_id))
+            if current != set(expected_after.get(note_id, ())):
+                raise TagChangeConflict(note_id)
+            pairs = uow.tags.ensure(
+                user_id,
+                sorted(canonical_tag(tag) for tag in previous),
+                now=stamp,
+            )
+            names = tuple(name for name, _tag_id in pairs)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            new_hash = note_content_hash(note.note_type_key, note.fields, names)
+            if new_hash != note.content_hash:
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=new_hash,
+                        revision=note.revision + 1,
+                        updated_at=stamp,
+                    ),
+                )
+            restored += 1
+        return restored
 
     def list_tags(self, user_id: UserId) -> Sequence[TagSummary]:
         with self._uow() as uow:
@@ -816,6 +3456,73 @@ class ContentService:
                 retention=config.desired_retention,
                 source=config.retention_source.value,
             )
+
+    def set_card_retention(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        retention: float | None,
+    ) -> CardRetention:
+        """Set or clear the card's desired-retention override.
+
+        ``None`` clears the override and restores the deck/preset value. The
+        supported band is 0.80–0.95; higher targets add workload without a
+        meaningful recall gain.
+        """
+
+        if retention is not None and not MIN_RETENTION <= retention <= MAX_RETENTION:
+            raise InvalidCardAction(
+                "A card retention override must be between 80% and 97%."
+            )
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            updated = replace(
+                card,
+                retention_override=retention,
+                updated_at=now,
+            )
+            uow.cards.save(user_id, updated, expected_version=card.version)
+            uow.commit()
+        return self.resolve_card_retention(user_id, card_id)
+
+    def card_branch_weights(
+        self,
+        user_id: UserId,
+        root_deck_id: UUID,
+        card_ids: Sequence[UUID],
+    ) -> dict[UUID, int]:
+        """Return the first-level branch weight under ``root_deck_id`` per card.
+
+        Cards directly in the root, or outside its subtree, get the neutral 50.
+        The selected deck's own weight is deliberately not used.
+        """
+
+        with self._uow() as uow:
+            deck_map = uow.card_definitions.card_deck_map(
+                user_id,
+                [CardId(card_id) for card_id in card_ids],
+            )
+            decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
+            result: dict[UUID, int] = {}
+            for card_id, deck_id in deck_map.items():
+                current: UUID | None = deck_id
+                weight = 50
+                seen: set[UUID] = set()
+                while current is not None and current not in seen:
+                    seen.add(current)
+                    deck = decks.get(current)
+                    if deck is None:
+                        break
+                    if deck.parent_id == root_deck_id:
+                        weight = deck.priority_weight
+                        break
+                    if deck.id == root_deck_id:
+                        weight = 50
+                        break
+                    current = deck.parent_id
+                result[card_id] = weight
+            return result
 
     def deck_retention_override(self, user_id: UserId, card_id: UUID) -> float | None:
         context = self.card_contexts(user_id, (CardId(card_id),)).get(CardId(card_id))
@@ -908,6 +3615,26 @@ class ContentService:
         )
         if dynamic_allowed is not None:
             ids &= dynamic_allowed
+        query = (
+            card_filter.query.strip()
+            if card_filter.query and card_filter.query.strip()
+            else None
+        )
+        if query is not None:
+            expression = parse_search(query)
+            context = self._browser_search_context_in(uow, user_id)
+            matched_ids = uow.browser.card_ids_for_search(
+                user_id, expression, context
+            )
+            if matched_ids is not None:
+                ids &= {CardId(card_id) for card_id in matched_ids}
+            else:
+                rows, now, today = self._browser_rows_in(uow, user_id)
+                ids &= {
+                    CardId(row.card_id)
+                    for row in rows
+                    if expression.matches(row, now=now, today=today)
+                }
         return tuple(sorted(ids, key=str))
 
     def scope_card_ids(
@@ -917,6 +3644,15 @@ class ContentService:
     ) -> tuple[CardId, ...]:
         with self._uow() as uow:
             return self._scope_card_ids(uow, user_id, card_filter)
+
+    def active_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> set[CardId]:
+        """Return the ids that still have an active definition and note."""
+        with self._uow() as uow:
+            return set(uow.card_definitions.card_deck_map(user_id, card_ids))
 
     def card_contexts(
         self,
@@ -961,23 +3697,30 @@ class ContentService:
             )
             if not definitions:
                 return {}
-            note_types = {note_type.id: note_type for note_type in uow.note_types.list_all()}
-            notes: dict[UUID, Note] = {}
+            note_types = {
+                note_type.id: note_type
+                for note_type in uow.note_types.list_for_user(user_id)
+            }
+            note_ids = list(
+                dict.fromkeys(definition.note_id for definition in definitions)
+            )
+            notes: dict[UUID, Note] = {
+                note.id: note
+                for note in uow.notes.get_many(user_id, note_ids)
+            }
+            options_by_note = uow.options.list_for_notes(user_id, list(notes))
             contents: dict[CardId, CardContent] = {}
             for definition in definitions:
                 note = notes.get(definition.note_id)
                 if note is None:
-                    note = uow.notes.get(user_id, definition.note_id)
-                    if note is None:
-                        continue
-                    notes[note.id] = note
+                    continue
                 note_type = note_types.get(note.note_type_id)
                 if note_type is None:
                     continue
                 template = note_type.template(definition.template_key)
                 options = (
-                    uow.options.list_for_note(user_id, note.id)
-                    if note_type.key == "multiple_choice"
+                    options_by_note.get(note.id, ())
+                    if note_type.supports_options
                     else ()
                 )
                 contents[definition.fsrs_card_id] = build_card_content(
@@ -1141,6 +3884,911 @@ class ContentService:
                 expected_version=preset.version,
             )
             uow.commit()
+        self._defaults_ready.discard(user_id)
+
+    def optimization_status(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimization]:
+        with self._uow() as uow:
+            return tuple(uow.optimizations.latest_for_user(user_id))
+
+    def optimization_overview(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimizationStatus]:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            presets = tuple(uow.presets.list_for_user(user_id))
+            latest = {
+                PresetId(optimization.preset_id): optimization
+                for optimization in uow.optimizations.latest_for_user(user_id)
+            }
+            statuses: list[PresetOptimizationStatus] = []
+            for preset in presets:
+                review_count, card_count = uow.optimizations.review_stats(
+                    user_id,
+                    preset.id,
+                )
+                last = latest.get(preset.id)
+                state: Literal["insufficient", "due", "waiting"]
+                if review_count < MIN_OPTIMIZATION_REVIEWS:
+                    state = "insufficient"
+                elif last is None:
+                    state = "due"
+                elif (
+                    review_count >= last.review_count * 2
+                    and (now - last.created_at).days >= 30
+                ):
+                    state = "due"
+                else:
+                    state = "waiting"
+                statuses.append(
+                    PresetOptimizationStatus(
+                        preset_id=preset.id,
+                        review_count=review_count,
+                        card_count=card_count,
+                        state=state,
+                        recommended=(
+                            review_count >= RECOMMENDED_OPTIMIZATION_REVIEWS
+                        ),
+                        last_optimized_at=(
+                            last.created_at if last is not None else None
+                        ),
+                        last_review_count=(
+                            last.review_count if last is not None else None
+                        ),
+                    )
+                )
+            return tuple(statuses)
+
+    def optimize_preset(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptimizationOutcome:
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            logs = tuple(
+                uow.review_logs.list_for_user(
+                    user_id,
+                    preset_ids=(PresetId(preset_id),),
+                )
+            )
+        try:
+            fit = self._optimizer.optimize(
+                logs,
+                preset.scheduler.parameters,
+            )
+        except InsufficientReviewHistory as exc:
+            return PresetOptimizationOutcome(
+                preset_id=preset_id,
+                status="skipped",
+                review_count=len(logs),
+                card_count=len({log.card_id for log in logs}),
+                reason=str(exc),
+            )
+        now = self._clock.now_utc()
+        scheduler = replace(preset.scheduler, parameters=fit.parameters)
+        updated = replace(preset, scheduler=scheduler, updated_at=now)
+        optimization = PresetOptimization(
+            id=uuid4(),
+            user_id=user_id,
+            preset_id=preset_id,
+            preset_version_before=preset.version,
+            preset_version_after=preset.version + 1,
+            review_count=fit.review_count,
+            card_count=fit.card_count,
+            duration_ms=fit.duration_ms,
+            parameters=fit.parameters,
+            previous_parameters=tuple(preset.scheduler.parameters),
+            created_at=now,
+        )
+        with self._uow() as uow:
+            uow.presets.save(
+                user_id,
+                updated,
+                expected_version=preset.version,
+            )
+            uow.optimizations.add(user_id, optimization)
+            uow.commit()
+        return PresetOptimizationOutcome(
+            preset_id=preset_id,
+            status="optimized",
+            review_count=fit.review_count,
+            card_count=fit.card_count,
+            optimization=optimization,
+        )
+
+    def optimize_all_presets(
+        self,
+        user_id: UserId,
+    ) -> Sequence[PresetOptimizationOutcome]:
+        return tuple(
+            self.optimize_preset(user_id, preset.id)
+            for preset in self.list_presets(user_id)
+        )
+
+    # -- preset options, leeches, and suspension --------------------------
+
+    def get_preset_options(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+    ) -> PresetOptions:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            stored = uow.preset_options.get(user_id, preset_id)
+            if stored is not None:
+                return stored
+            return PresetOptions.defaults(user_id, preset_id, now)
+
+    def update_preset_options(
+        self,
+        user_id: UserId,
+        preset_id: UUID,
+        *,
+        expected_version: int,
+        **changes: Any,
+    ) -> PresetOptions:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            preset = uow.presets.get(user_id, PresetId(preset_id))
+            if preset is None:
+                raise PresetNotFound(preset_id)
+            stored = uow.preset_options.get(user_id, preset_id)
+            current = stored or PresetOptions.defaults(user_id, preset_id, now)
+            if current.version != expected_version:
+                raise ConcurrencyConflict(expected_version, current.version)
+            values = {
+                key: value
+                for key, value in changes.items()
+                if value is not None and key in current.__dataclass_fields__
+            }
+            if stored is None:
+                updated = replace(
+                    current,
+                    **values,
+                    version=1,
+                    updated_at=now,
+                )
+                uow.preset_options.add(user_id, updated)
+            else:
+                updated = replace(current, **values, updated_at=now)
+                updated = uow.preset_options.save(user_id, updated)
+            uow.commit()
+            return updated
+
+    def is_card_suspended(self, user_id: UserId, card_id: UUID) -> bool:
+        with self._uow() as uow:
+            return uow.suspensions.is_suspended(user_id, card_id)
+
+    def suspended_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        with self._uow() as uow:
+            return uow.suspensions.suspended_ids(user_id, card_ids)
+
+    def suspend_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        reason: str = "manual",
+    ) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            uow.suspensions.suspend(
+                user_id,
+                card_id,
+                reason=reason,
+                now=now,
+            )
+            uow.commit()
+
+    def unsuspend_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                raise CardNotFound(card_id)
+            uow.suspensions.unsuspend(user_id, card_id)
+            uow.commit()
+
+    # -- card actions ------------------------------------------------------
+
+    def _require_card(self, uow: ContentUnitOfWork, user_id: UserId, card_id: UUID) -> Card:
+        card = uow.cards.get(user_id, CardId(card_id))
+        if card is None:
+            raise CardNotFound(card_id)
+        return card
+
+    def _active_card_ids(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> list[CardId]:
+        return [
+            definition.fsrs_card_id
+            for definition in uow.card_definitions.list_active_for_note(user_id, note_id)
+        ]
+
+    def _study_clock(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+    ) -> tuple[datetime, Any]:
+        settings = uow.settings.get(user_id)
+        if settings is None:
+            raise SettingsNotFound(user_id)
+        return self._clock.now_utc(), settings.calendar
+
+    def get_card_flag(self, user_id: UserId, card_id: UUID) -> int:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            return uow.flags.get(user_id, card_id)
+
+    def set_card_flag(self, user_id: UserId, card_id: UUID, flag: int) -> int:
+        if not 0 <= flag <= 7:
+            raise InvalidCardAction("A card flag must be between 0 and 7.")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            uow.flags.set(user_id, card_id, flag, now=now)
+            uow.commit()
+            return flag
+
+    # -- bulk actions -------------------------------------------------------
+
+    def _require_cards(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> tuple[CardDefinition, ...]:
+        """Every requested card must be an active definition owned by the user."""
+        definitions = tuple(
+            uow.card_definitions.list_active_for_card_ids(
+                user_id,
+                [CardId(card_id) for card_id in card_ids],
+            )
+        )
+        found = {definition.fsrs_card_id for definition in definitions}
+        for card_id in card_ids:
+            if CardId(card_id) not in found:
+                raise CardNotFound(card_id)
+        return definitions
+
+    def _require_notes(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+    ) -> tuple[Note, ...]:
+        notes: list[Note] = []
+        for note_id in note_ids:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            notes.append(note)
+        return tuple(notes)
+
+    def _move_note_to_deck(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        deck: Deck,
+        *,
+        now: datetime,
+    ) -> None:
+        """Move a note and retarget its cards.
+
+        A deck move changes membership only: the note's content hash and
+        revision stay put, and each existing card follows the target deck's
+        preset. It deliberately does not regenerate cards, so a note whose
+        templates changed since it was saved cannot lose cards on a move.
+        """
+        target_preset = PresetId(deck.preset_id)
+        for definition in uow.card_definitions.list_active_for_note(
+            user_id,
+            note.id,
+        ):
+            card = uow.cards.get(user_id, definition.fsrs_card_id)
+            if card is None or card.preset_id == target_preset:
+                continue
+            uow.cards.save(
+                user_id,
+                replace(card, preset_id=target_preset, updated_at=now),
+                expected_version=card.version,
+            )
+        uow.notes.save(user_id, replace(note, deck_id=deck.id, updated_at=now))
+
+    def _add_tags_to_note(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note: Note,
+        requested: Sequence[str],
+        *,
+        now: datetime,
+    ) -> tuple[str, ...]:
+        """Add only missing tags; return the canonical tags the note gained."""
+        current = tuple(uow.tags.list_for_note(user_id, note.id))
+        present = set(current)
+        missing = tuple(name for name in requested if name not in present)
+        if not missing:
+            return ()
+        union = (*current, *missing)
+        pairs = uow.tags.ensure(user_id, union, now=now)
+        uow.tags.set_for_note(
+            user_id,
+            note.id,
+            [tag_id for _name, tag_id in pairs],
+        )
+        content_hash = note_content_hash(note.note_type_key, note.fields, union)
+        uow.notes.save(
+            user_id,
+            replace(
+                note,
+                content_hash=content_hash,
+                revision=note.revision
+                + (1 if content_hash != note.content_hash else 0),
+                updated_at=now,
+            ),
+        )
+        return missing
+
+    def set_cards_flag(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+        flag: int,
+    ) -> CardFlagBulkResult:
+        if not 0 <= flag <= 7:
+            raise InvalidCardAction("A card flag must be between 0 and 7.")
+        wanted = tuple(dict.fromkeys(card_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, int]] = []
+        with self._uow() as uow:
+            self._require_cards(uow, user_id, wanted)
+            for card_id in wanted:
+                previous = uow.flags.get(user_id, card_id)
+                if previous == flag:
+                    continue
+                changes.append((card_id, previous))
+                uow.flags.set(user_id, card_id, flag, now=now)
+            uow.commit()
+        return CardFlagBulkResult(cards=len(changes), changes=tuple(changes))
+
+    def move_notes_to_deck(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        deck_id: UUID,
+    ) -> NoteDeckBulkResult:
+        wanted = tuple(dict.fromkeys(note_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, UUID]] = []
+        with self._uow() as uow:
+            deck = self._require_deck(uow, user_id, deck_id)
+            notes = self._require_notes(uow, user_id, wanted)
+            for note in notes:
+                if note.deck_id == deck.id:
+                    continue
+                changes.append((note.id, note.deck_id))
+                self._move_note_to_deck(uow, user_id, note, deck, now=now)
+            uow.commit()
+        return NoteDeckBulkResult(notes=len(changes), changes=tuple(changes))
+
+    def create_deck_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        *,
+        name: str,
+        preset_id: UUID,
+        parent_id: UUID | None = None,
+        position: int | None = None,
+    ) -> Deck:
+        """Create one deck inside an existing transaction.
+
+        This is the proposal-approval path for organization batches. It applies
+        the same preset/parent checks as :meth:`create_deck` but never commits,
+        so a multi-deck batch is all-or-nothing with the batch status.
+        """
+        self._require_preset(uow, user_id, preset_id)
+        if parent_id is not None:
+            self._require_deck(uow, user_id, parent_id)
+        now = self._clock.now_utc()
+        deck = Deck(
+            id=uuid4(),
+            user_id=user_id,
+            parent_id=parent_id,
+            name=name,
+            preset_id=preset_id,
+            retention_override=None,
+            position=(
+                position
+                if position is not None
+                else uow.decks.max_position(user_id, parent_id) + 1
+            ),
+            created_at=now,
+            updated_at=now,
+        )
+        uow.decks.add(user_id, deck)
+        return deck
+
+    def delete_deck_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        deck_id: UUID,
+    ) -> None:
+        """Soft-delete an empty, childless deck inside a transaction."""
+        deck = self._require_deck(uow, user_id, deck_id)
+        if uow.decks.count_active_children(user_id, deck_id):
+            raise DeckHasChildren(deck_id)
+        if uow.notes.list_for_user(user_id, deck_id=deck_id, limit=1):
+            raise DeckHasNotes(deck_id)
+        now = self._clock.now_utc()
+        uow.decks.save(user_id, replace(deck, deleted_at=now, updated_at=now))
+        self._defaults_ready.discard(user_id)
+
+    def move_notes_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        deck_id: UUID,
+    ) -> tuple[tuple[UUID, UUID], ...]:
+        """Move notes to one deck inside a transaction.
+
+        Returns ``(note_id, previous_deck_id)`` for every note that changed, so
+        a proposal can store the before state for undo.
+        """
+        deck = self._require_deck(uow, user_id, deck_id)
+        notes = self._require_notes(
+            uow,
+            user_id,
+            tuple(dict.fromkeys(note_ids)),
+        )
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, UUID]] = []
+        for note in notes:
+            if note.deck_id == deck.id:
+                continue
+            changes.append((note.id, note.deck_id))
+            self._move_note_to_deck(uow, user_id, note, deck, now=now)
+        return tuple(changes)
+
+    def add_tags_to_notes(
+        self,
+        user_id: UserId,
+        note_ids: Sequence[UUID],
+        tags: Sequence[str],
+    ) -> NoteTagsBulkResult:
+        wanted = tuple(dict.fromkeys(note_ids))
+        now = self._clock.now_utc()
+        changes: list[tuple[UUID, tuple[str, ...]]] = []
+        with self._uow() as uow:
+            pairs = uow.tags.ensure(user_id, tags, now=now)
+            requested = tuple(dict.fromkeys(name for name, _tag_id in pairs))
+            notes = self._require_notes(uow, user_id, wanted)
+            for note in notes:
+                gained = self._add_tags_to_note(
+                    uow,
+                    user_id,
+                    note,
+                    requested,
+                    now=now,
+                )
+                if gained:
+                    changes.append((note.id, gained))
+            uow.commit()
+        return NoteTagsBulkResult(notes=len(changes), changes=tuple(changes))
+
+    def restore_cards_flag(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, int]],
+    ) -> int:
+        """Undo a bulk flag write: restore each card's previous flag."""
+        flags: dict[UUID, int] = {}
+        for card_id, flag in items:
+            if not 0 <= flag <= 7:
+                raise InvalidCardAction("A card flag must be between 0 and 7.")
+            if card_id in flags and flags[card_id] != flag:
+                raise InvalidCardAction(
+                    "a card appears twice with different flags"
+                )
+            flags[card_id] = flag
+        wanted = tuple(flags)
+        now = self._clock.now_utc()
+        changed = 0
+        with self._uow() as uow:
+            self._require_cards(uow, user_id, wanted)
+            for card_id in wanted:
+                if uow.flags.get(user_id, card_id) == flags[card_id]:
+                    continue
+                uow.flags.set(user_id, card_id, flags[card_id], now=now)
+                changed += 1
+            uow.commit()
+        return changed
+
+    def restore_notes_deck(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, UUID]],
+    ) -> int:
+        """Undo a bulk deck move by moving each note back to its prior deck."""
+        targets: dict[UUID, UUID] = {}
+        for note_id, deck_id in items:
+            if note_id in targets and targets[note_id] != deck_id:
+                raise InvalidNote(
+                    "a note appears twice with different decks"
+                )
+            targets[note_id] = deck_id
+        now = self._clock.now_utc()
+        moved = 0
+        with self._uow() as uow:
+            decks = {
+                deck_id: self._require_deck(uow, user_id, deck_id)
+                for deck_id in dict.fromkeys(targets.values())
+            }
+            notes = self._require_notes(uow, user_id, tuple(targets))
+            for note in notes:
+                deck = decks[targets[note.id]]
+                if note.deck_id == deck.id:
+                    continue
+                self._move_note_to_deck(uow, user_id, note, deck, now=now)
+                moved += 1
+            uow.commit()
+        return moved
+
+    def remove_tags_from_notes(
+        self,
+        user_id: UserId,
+        items: Sequence[tuple[UUID, Sequence[str]]],
+    ) -> int:
+        """Undo a bulk tag add by removing exactly the tags it added."""
+        removals: dict[UUID, list[str]] = {}
+        for note_id, names in items:
+            bucket = removals.setdefault(note_id, [])
+            for name in names:
+                canonical = canonical_tag(name)
+                if canonical and canonical not in bucket:
+                    bucket.append(canonical)
+        now = self._clock.now_utc()
+        changed = 0
+        with self._uow() as uow:
+            notes = self._require_notes(uow, user_id, tuple(removals))
+            for note in notes:
+                remove = set(removals[note.id])
+                current = tuple(
+                    uow.tags.list_pairs_for_note(user_id, note.id)
+                )
+                remaining = tuple(
+                    (name, tag_id)
+                    for name, tag_id in current
+                    if canonical_tag(name) not in remove
+                )
+                if len(remaining) == len(current):
+                    continue
+                uow.tags.set_for_note(
+                    user_id,
+                    note.id,
+                    [tag_id for _name, tag_id in remaining],
+                )
+                names = tuple(name for name, _tag_id in remaining)
+                content_hash = note_content_hash(
+                    note.note_type_key,
+                    note.fields,
+                    names,
+                )
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        content_hash=content_hash,
+                        revision=note.revision
+                        + (1 if content_hash != note.content_hash else 0),
+                        updated_at=now,
+                    ),
+                )
+                changed += 1
+            uow.commit()
+        return changed
+
+    def card_burial_until(self, user_id: UserId, card_id: UUID) -> str | None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(now)
+            return uow.burials.until_day(
+                user_id,
+                card_id,
+                on_day=day.value.isoformat(),
+            )
+
+    def buried_card_ids(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        if not card_ids:
+            return set()
+        with self._uow() as uow:
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(now)
+            return uow.burials.buried_ids(
+                user_id,
+                card_ids,
+                on_day=day.value.isoformat(),
+            )
+
+    def _bury(self, uow: ContentUnitOfWork, user_id: UserId, card_ids: Sequence[CardId]) -> None:
+        now, calendar = self._study_clock(uow, user_id)
+        day = calendar.study_day(now)
+        until_day = calendar.add_days(day, 1).value.isoformat()
+        for card_id in card_ids:
+            uow.burials.bury(user_id, card_id, now=now, until_day=until_day)
+
+    def bury_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            self._bury(uow, user_id, (CardId(card_id),))
+            uow.commit()
+
+    def bury_note(self, user_id: UserId, note_id: UUID) -> None:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            self._bury(uow, user_id, self._active_card_ids(uow, user_id, note_id))
+            uow.commit()
+
+    def unbury_card(self, user_id: UserId, card_id: UUID) -> None:
+        with self._uow() as uow:
+            self._require_card(uow, user_id, card_id)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+
+    def suspend_note(self, user_id: UserId, note_id: UUID) -> None:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            for card_id in self._active_card_ids(uow, user_id, note_id):
+                uow.suspensions.suspend(
+                    user_id,
+                    card_id,
+                    reason="manual",
+                    now=now,
+                )
+            uow.commit()
+
+    def unsuspend_note(self, user_id: UserId, note_id: UUID) -> None:
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            for card_id in self._active_card_ids(uow, user_id, note_id):
+                uow.suspensions.unsuspend(user_id, card_id)
+            uow.commit()
+
+    def reset_card(self, user_id: UserId, card_id: UUID) -> None:
+        """Return a card to the new queue; review logs stay append-only."""
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            reset = replace(
+                card,
+                state=State.NEW,
+                step=0,
+                stability=None,
+                difficulty=None,
+                due=now,
+                last_review=None,
+                reps=0,
+                lapses=0,
+                updated_at=now,
+            )
+            uow.cards.save(user_id, reset, expected_version=card.version)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+
+    def reschedule_card(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        days: int | None = None,
+        due_date: str | None = None,
+    ) -> tuple[datetime, Literal["postponed", "advanced", "unchanged"], int]:
+        """Move a reviewed card to an absolute study day.
+
+        ``days`` is counted from today's study day. The card's own due day is
+        only read to classify the move: a later target is a postponement, an
+        earlier target is an advance, and the same day is a no-op. Only ``due``
+        changes; stability, difficulty, steps, and the review log stay
+        untouched. New cards have no review due date and are rejected.
+        """
+
+        if (days is None) == (due_date is None):
+            raise InvalidCardAction("Provide either days or a date, not both.")
+        if days is not None and days < 0:
+            raise InvalidCardAction("Days must be zero or positive.")
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            if card.state is State.NEW:
+                raise InvalidCardAction(
+                    "A new card has no review due date; reschedule it after it enters learning."
+                )
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            calendar = settings.calendar
+            today = calendar.study_day(now)
+            if days is not None:
+                target = calendar.add_days(today, days)
+            else:
+                try:
+                    target = StudyDay(date.fromisoformat(due_date or ""))
+                except ValueError as exc:
+                    raise InvalidCardAction(
+                        "A due date must use the YYYY-MM-DD format."
+                    ) from exc
+            if target.value < today.value:
+                raise InvalidCardAction(
+                    "A reschedule target cannot be before today's study day."
+                )
+            new_due = calendar.day_start(target)
+            old_day = calendar.study_day(card.due)
+            count = uow.schedule_changes.count_for_card(
+                user_id,
+                card_id,
+                kind="postponed",
+            )
+            if target.value == old_day.value:
+                # Keep a learning card's exact due instant when the study day
+                # does not change.
+                return card.due, "unchanged", count
+            kind: Literal["postponed", "advanced"] = (
+                "postponed" if target.value > old_day.value else "advanced"
+            )
+            moved = abs((target.value - old_day.value).days)
+            count = uow.schedule_changes.add(
+                user_id,
+                card_id,
+                kind=kind,
+                old_due=card.due,
+                new_due=new_due,
+                days=moved,
+                created_at=now,
+            )
+            updated = replace(card, due=new_due, updated_at=now)
+            uow.cards.save(user_id, updated, expected_version=card.version)
+            uow.burials.unbury(user_id, card_id)
+            uow.commit()
+            return new_due, kind, count
+
+    def reschedule_context(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+    ) -> tuple[date, date, int, int, int]:
+        """Server-computed study-day context for the reschedule dialog.
+
+        The frontend must not re-derive the study day or the day-start rule, so
+        the dialog asks for today, the card's due day, and their difference.
+        """
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = self._require_card(uow, user_id, card_id)
+            settings = uow.settings.get(user_id)
+            if settings is None:
+                raise SettingsNotFound(user_id)
+            calendar = settings.calendar
+            today = calendar.study_day(now)
+            due_day = calendar.study_day(card.due)
+            return (
+                today.value,
+                due_day.value,
+                (due_day.value - today.value).days,
+                int(card.state),
+                uow.priorities.get(user_id, card.id),
+            )
+
+    def set_note_marked(
+        self,
+        user_id: UserId,
+        note_id: UUID,
+        *,
+        marked: bool,
+    ) -> tuple[str, ...]:
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            note = uow.notes.get(user_id, note_id)
+            if note is None:
+                raise NoteNotFound(note_id)
+            current = list(uow.tags.list_for_note(user_id, note_id))
+            wanted = [name for name in current if name != "marked"]
+            if marked:
+                wanted.append("marked")
+            if wanted == current:
+                return tuple(current)
+            pairs = uow.tags.ensure(user_id, wanted, now=now)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in pairs],
+            )
+            uow.commit()
+            return tuple(name for name, _tag_id in pairs)
+
+    def apply_leech_action(
+        self,
+        user_id: UserId,
+        card_id: UUID,
+        *,
+        lapses: int,
+    ) -> str | None:
+        """Apply the preset leech action after a lapse; return the action used."""
+
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            card = uow.cards.get(user_id, CardId(card_id))
+            if card is None:
+                return None
+            options = uow.preset_options.get(user_id, card.preset_id)
+            if options is None:
+                options = PresetOptions.defaults(user_id, card.preset_id, now)
+            threshold = options.leech_threshold
+            if threshold <= 0 or lapses < threshold:
+                return None
+            interval = max(1, threshold // 2)
+            if lapses != threshold and (lapses - threshold) % interval != 0:
+                return None
+            definition = uow.card_definitions.find_active_by_fsrs_card(
+                user_id,
+                CardId(card_id),
+            )
+            if definition is None:
+                return None
+            if options.leech_action == "suspend":
+                uow.suspensions.suspend(
+                    user_id,
+                    card_id,
+                    reason="leech",
+                    now=now,
+                )
+                uow.commit()
+                return "suspend"
+            existing = list(uow.tags.list_for_note(user_id, definition.note_id))
+            if "leech" not in existing:
+                ensured = uow.tags.ensure(user_id, (*existing, "leech"), now=now)
+                uow.tags.set_for_note(
+                    user_id,
+                    definition.note_id,
+                    [tag_id for _, tag_id in ensured],
+                )
+            uow.commit()
+            return "tag"
 
     # -- settings ----------------------------------------------------------
 
@@ -1151,6 +4799,106 @@ class ContentService:
                 raise SettingsNotFound(user_id)
             return settings
 
+    def get_retention_options(self, user_id: UserId) -> tuple[float, ...]:
+        with self._uow() as uow:
+            values = uow.retention_options.list_for_user(user_id)
+        return values or DEFAULT_RETENTION_OPTIONS
+
+    def get_rating_keys(self, user_id: UserId) -> dict[int, str]:
+        with self._uow() as uow:
+            bindings = uow.rating_keys.list_for_user(user_id)
+        return bindings or dict(DEFAULT_RATING_KEYS)
+
+    def get_suggestion_settings(self, user_id: UserId) -> SuggestionSettings:
+        with self._uow() as uow:
+            stored = uow.suggestion_settings.get_for_user(user_id)
+        return stored or DEFAULT_SUGGESTION_SETTINGS
+
+    def get_browser_settings(self, user_id: UserId) -> BrowserSettings:
+        with self._uow() as uow:
+            stored = uow.browser_settings.get_for_user(user_id)
+        return stored or DEFAULT_BROWSER_SETTINGS
+
+    def _save_browser_settings(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        patch: BrowserSettingsPatch,
+    ) -> None:
+        current = (
+            uow.browser_settings.get_for_user(user_id)
+            or DEFAULT_BROWSER_SETTINGS
+        )
+        merged = merge_browser_settings(current, patch)
+        uow.browser_settings.upsert_for_user(
+            user_id,
+            merged,
+            updated_at=self._clock.now_utc(),
+        )
+
+    def _save_suggestion_settings(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        patch: SuggestionSettingsPatch,
+    ) -> None:
+        current = (
+            uow.suggestion_settings.get_for_user(user_id)
+            or DEFAULT_SUGGESTION_SETTINGS
+        )
+        merged = merge_suggestion_settings(current, patch)
+        uow.suggestion_settings.upsert_for_user(
+            user_id,
+            merged,
+            updated_at=self._clock.now_utc(),
+        )
+
+    def _save_rating_keys(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        bindings: Mapping[int, str],
+    ) -> None:
+        if set(bindings) != set(DEFAULT_RATING_KEYS):
+            raise InvalidSettings("Bind a key for each of the four ratings.")
+        keys = list(bindings.values())
+        for key in keys:
+            if not isinstance(key, str) or len(key) != 1:
+                raise InvalidSettings("Each rating key must be a single character.")
+            if key.isspace():
+                raise InvalidSettings("Rating keys cannot be spaces.")
+            if not key.isprintable():
+                raise InvalidSettings("Rating keys must be printable characters.")
+        if len({key.lower() for key in keys}) != len(keys):
+            raise InvalidSettings("Each rating needs a different key.")
+        uow.rating_keys.replace_for_user(
+            user_id,
+            {rating: key.lower() for rating, key in bindings.items()},
+        )
+
+    def _save_retention_options(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        values: Sequence[float],
+    ) -> None:
+        if not 1 <= len(values) <= 5:
+            raise InvalidSettings("Provide between one and five retention choices.")
+        percents: list[int] = []
+        for value in values:
+            percent = round(value * 100)
+            if abs(value * 100 - percent) > 1e-6:
+                raise InvalidSettings("Retention choices must be whole percentages.")
+            if not round(MIN_RETENTION * 100) <= percent <= round(MAX_RETENTION * 100):
+                raise InvalidSettings("Retention choices must be between 80% and 97%.")
+            percents.append(percent)
+        if len(set(percents)) != len(percents):
+            raise InvalidSettings("Retention choices must be distinct.")
+        uow.retention_options.replace_for_user(
+            user_id,
+            tuple(sorted(percent / 100 for percent in percents)),
+        )
+
     def update_settings(
         self,
         user_id: UserId,
@@ -1160,6 +4908,10 @@ class ContentService:
         day_start_hour: int | None = None,
         default_preset_id: UUID | None = None,
         change_default_preset: bool = False,
+        retention_options: Sequence[float] | None = None,
+        rating_keys: Mapping[int, str] | None = None,
+        suggestion_settings: SuggestionSettingsPatch | None = None,
+        browser_settings: BrowserSettingsPatch | None = None,
     ) -> UserSettings:
         with self._uow() as uow:
             settings = uow.settings.get(user_id)
@@ -1169,6 +4921,14 @@ class ContentService:
                 raise ConcurrencyConflict(expected_version, settings.version)
             if change_default_preset and default_preset_id is not None:
                 self._require_preset(uow, user_id, default_preset_id)
+            if retention_options is not None:
+                self._save_retention_options(uow, user_id, retention_options)
+            if rating_keys is not None:
+                self._save_rating_keys(uow, user_id, rating_keys)
+            if suggestion_settings is not None:
+                self._save_suggestion_settings(uow, user_id, suggestion_settings)
+            if browser_settings is not None:
+                self._save_browser_settings(uow, user_id, browser_settings)
             updated = replace(
                 settings,
                 timezone=timezone if timezone is not None else settings.timezone,

@@ -3,12 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "api:dev": "cd apps/api && uv run uvicorn fsrs_cards_api.main:app --reload --port 8000",
+    "ci:backend": "cd apps/api && uv run ruff check . && uv run mypy src && uv run pytest",
+    "ci:frontend": "pnpm client:typecheck && pnpm client:test && pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build",
+    "ci:postgres": "cd apps/api && uv run --extra postgres pytest tests/integration/postgres",
+    "api:dev": "cd apps/api && uv run alembic upgrade head && uv run uvicorn fsrs_cards_api.main:app --reload --port 8000",
     "api:test": "cd apps/api && uv run pytest",
     "api:lint": "cd apps/api && uv run ruff check .",
     "api:typecheck": "cd apps/api && uv run mypy src",
     "db:init": "cd apps/api && uv run alembic upgrade head",
+    "db:status": "cd apps/api && uv run alembic current",
     "db:reset": "cd apps/api && uv run alembic downgrade base && uv run alembic upgrade head",
     "openapi:export": "cd apps/api && uv run python ../../scripts/export_openapi.py",
     "client:generate": "pnpm --filter @fsrs-cards/api-client generate",

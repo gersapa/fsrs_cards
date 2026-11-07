@@ -14,12 +14,13 @@ def _create_mc(client: TestClient) -> dict:
         json={
             "note_type": "multiple_choice",
             "deck_id": deck["deck_id"],
-            "fields": {"prompt": "Which is prime?"},
-            "options": [
-                {"text": "2", "is_correct": True},
-                {"text": "4", "is_correct": False},
-                {"text": "6", "is_correct": False},
-            ],
+            "fields": {
+                "front": "Which is prime?",
+                "choice_1": "2",
+                "choice_2": "4",
+                "choice_3": "6",
+                "correct": "a",
+            },
         },
     )
     assert created.status_code == 201, created.text

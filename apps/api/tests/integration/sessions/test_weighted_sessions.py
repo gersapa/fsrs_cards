@@ -145,7 +145,6 @@ def _start_weighted(
             scope=SessionScope(deck_ids=decks),
             settings=DETERMINISTIC,
             seed=seed,
-            mode="weighted",
             target_count=target,
             weights=weights,
             weight_profile_id=profile_id,
@@ -268,7 +267,7 @@ def test_weighted_validation(
     with pytest.raises(InvalidScope):
         sessions.start_session(
             user,  # type: ignore[arg-type]
-            StartSessionCommand(mode="weighted", target_count=5),
+            StartSessionCommand(target_count=5, weights={deck_b.id: 100}),
         )
     with pytest.raises(InvalidScope):
         _start_weighted(sessions, user, decks=(deck_b.id,), target=0, weights={deck_b.id: 1})
@@ -276,7 +275,6 @@ def test_weighted_validation(
         sessions.start_session(
             user,  # type: ignore[arg-type]
             StartSessionCommand(
-                mode="weighted",
                 target_count=5,
                 scope=SessionScope(deck_ids=(deck_b.id,), tag="x"),
                 weights={deck_b.id: 100},
@@ -298,8 +296,6 @@ def test_weighted_validation(
             target=5,
             weights={deck_b.id: 0},
         )
-    with pytest.raises(InvalidScope):
-        _start_weighted(sessions, user, decks=(deck_b.id,), target=5, weights=None)
     with pytest.raises(EmptySessionScope):
         _start_weighted(
             sessions,

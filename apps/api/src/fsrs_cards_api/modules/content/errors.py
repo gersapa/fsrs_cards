@@ -17,6 +17,25 @@ class NoteTypeNotFound(ContentError, LookupError):
         self.key = key
 
 
+class NoteTypeInUse(ContentError, ValueError):
+    def __init__(self, note_type_id: object, note_count: int) -> None:
+        super().__init__(
+            f"Note type {note_type_id} is still used by {note_count} note(s)"
+        )
+        self.note_type_id = note_type_id
+        self.note_count = note_count
+
+
+class DuplicateNoteType(ContentError, ValueError):
+    def __init__(self, name: str) -> None:
+        super().__init__(f"A note type named {name!r} already exists")
+        self.name = name
+
+
+class InvalidNoteType(ContentError, ValueError):
+    """A note type name or option value is invalid."""
+
+
 class DeckNotFound(ContentError, LookupError):
     def __init__(self, deck_id: object) -> None:
         super().__init__(f"Deck not found: {deck_id}")
@@ -33,6 +52,12 @@ class CardDefinitionNotFound(ContentError, LookupError):
     def __init__(self, card_definition_id: object) -> None:
         super().__init__(f"Card not found: {card_definition_id}")
         self.card_definition_id = card_definition_id
+
+
+class CardSuspended(ContentError, ValueError):
+    def __init__(self, card_id: object) -> None:
+        super().__init__(f"Card is suspended: {card_id}")
+        self.card_id = card_id
 
 
 class GroupNotFound(ContentError, LookupError):
@@ -95,3 +120,33 @@ class InvalidGroup(ContentError, ValueError):
 
 class InvalidWeightProfile(ContentError, ValueError):
     """Weight profile name or weights are invalid."""
+
+
+class InvalidCardAction(ContentError, ValueError):
+    """A card action is not valid for the card's current state."""
+
+
+class InvalidSettings(ContentError, ValueError):
+    """A user setting value is outside its supported range."""
+
+
+class InvalidSearch(ContentError, ValueError):
+    """A card-browser search expression is malformed."""
+
+
+class ContentEditConflict(ContentError, ValueError):
+    """A note changed after a field rewrite proposal was created."""
+
+    def __init__(self, note_id: object) -> None:
+        super().__init__(
+            f"Note {note_id} changed after the rewrite proposal was created"
+        )
+        self.note_id = note_id
+
+
+class TagChangeConflict(ContentError, ValueError):
+    """A note's tags changed after a tag proposal was applied."""
+
+    def __init__(self, note_id: object) -> None:
+        super().__init__(f"Note {note_id} changed after the tag batch was applied")
+        self.note_id = note_id

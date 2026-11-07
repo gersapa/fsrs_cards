@@ -1,23 +1,97 @@
 import type {
+  CardRetentionOut,
+  NoteOut,
+  PresetOptionsOut,
   PresentationOut,
   PreviewOut,
+  PriorityLabelOut,
   ReviewLogOut,
-  SessionItemOut,
+  ReviewStreamOut,
+  SessionSummaryOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import { TemplateSegments } from "../../noteTypes/TemplateSegments";
+import {
+  formatCorrectAnswers,
+  type ChoiceRow,
+} from "../../noteTypes/cardSegments";
+import { scopedCss } from "../../noteTypes/scopedCss";
 import { useServices } from "../../shell/PanelServicesContext";
+import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
+import type { RescheduleCard } from "../../shell/reschedule/rescheduleMath";
+import {
+  getReviewScope,
+  type ReviewScope,
+} from "../../shell/reviewScope";
+import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
+import { CardActionsMenu } from "./CardActionsMenu";
+import { typedAnswerMatches } from "./typedAnswer";
+
+const EXPLAIN_CARD_PROMPT =
+  "Explain this card. Give a concise explanation of the answer in plain language, one concrete example, and one common misconception. If the card is ambiguous, say what is unclear.";
+const REWRITE_CARD_PROMPT =
+  "Rewrite this card for clarity. Read the note first, then propose a rewrite of only the fields that need it: keep the tested fact the same, make the question unambiguous and the answer concise. Explain the change briefly. Do not change scheduling.";
+import {
+  currentSessionItem,
+  describeSessionCounts,
+  describeStreamCounts,
+  fromSessionItem,
+  fromStreamItem,
+  sessionDisplayKey,
+  streamDisplayKey,
+  streamFirstItem,
+  type ReviewCardView,
+} from "./reviewStream";
 import styles from "./ReviewPanel.module.css";
 
+const STATS_OPEN_KEY = "fsrs-cards.review.stats-open.v1";
+
+function readStatsOpen(): boolean {
+  try {
+    return localStorage.getItem(STATS_OPEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function persistStatsOpen(open: boolean): void {
+  try {
+    localStorage.setItem(STATS_OPEN_KEY, open ? "true" : "false");
+  } catch {
+    // Blocked storage must not break the review.
+  }
+}
+
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
+const FLAG_LABELS: Record<number, string> = {
+  0: "None",
+  1: "Red",
+  2: "Orange",
+  3: "Green",
+  4: "Blue",
+  5: "Yellow",
+  6: "White",
+};
 const RATING_LABELS: Record<number, string> = {
   1: "Again",
   2: "Hard",
   3: "Good",
   4: "Easy",
 };
+
+interface CardInfoData {
+  item: ReviewCardView;
+  note: NoteOut | null;
+  preview: PreviewOut | null;
+  history: ReviewLogOut[];
+  flag: number;
+  buriedUntil: string | null;
+  suspended: boolean;
+}
 
 function formatInterval(seconds: number): string {
   if (seconds < 60) {
@@ -32,20 +106,29 @@ function formatInterval(seconds: number): string {
   return `${Math.round(seconds / 86400)}d`;
 }
 
-function currentItem(state: SessionStateOut | null): SessionItemOut | null {
-  if (!state) {
-    return null;
-  }
-  return state.items.find((item) => item.item_id === state.next_item_id) ?? null;
+function formatDue(value: string): string {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
+
 
 export function ReviewPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [state, setState] = useState<SessionStateOut | null>(null);
+  const [stream, setStream] = useState<ReviewStreamOut | null>(null);
+  const [paused, setPaused] = useState<SessionSummaryOut[]>([]);
+  const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
+  const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
+  const [typedInput, setTypedInput] = useState("");
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
   const [revealed, setRevealed] = useState(false);
+  const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [reminder, setReminder] = useState<string | null>(null);
+  const shownAtRef = useRef(0);
+  const frozenMsRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,112 +136,512 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [aheadTarget, setAheadTarget] = useState("");
   const [aheadBusy, setAheadBusy] = useState(false);
   const [aheadError, setAheadError] = useState<string | null>(null);
-  const servedCardRef = useRef<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(readStatsOpen);
+  // Keyed by session/card so React StrictMode's double effect run reuses the
+  // first request instead of leaving the card stuck on "Shuffling options…".
+  const servedPresentationRef = useRef<{
+    key: string | null;
+    promise: Promise<PresentationOut>;
+  } | null>(null);
+  const [flag, setFlag] = useState(0);
+  const [buriedUntil, setBuriedUntil] = useState<string | null>(null);
+  const [cardSuspended, setCardSuspended] = useState(false);
+  const [note, setNote] = useState<NoteOut | null>(null);
+  // The activity bar's Add action prefills the editor with this card's deck.
+  useEffect(() => {
+    setReviewCardDeck(note?.deck_id ?? null);
+    return () => setReviewCardDeck(null);
+  }, [note]);
+  const [priority, setPriority] = useState(3);
+  const [priorityLabels, setPriorityLabels] = useState<PriorityLabelOut[]>([
+    { priority: 1, label: "Very low" },
+    { priority: 2, label: "Low" },
+    { priority: 3, label: "Normal" },
+    { priority: 4, label: "High" },
+    { priority: 5, label: "Very high" },
+  ]);
+  const [retentionOptions, setRetentionOptions] = useState<number[]>([
+    0.8, 0.85, 0.9, 0.95, 0.97,
+  ]);
+  const [ratingKeys, setRatingKeys] = useState<Record<number, string>>({
+    1: "1",
+    2: "2",
+    3: "3",
+    4: "4",
+  });
+  const [rescheduleCard, setRescheduleCard] = useState<RescheduleCard | null>(
+    null,
+  );
+  const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
+  const activeCardIdRef = useRef<string | null>(null);
+  const previousCardRef = useRef<ReviewCardView | null>(null);
+  const lastCardRef = useRef<ReviewCardView | null>(null);
+  const loadSeqRef = useRef(0);
+  const streamLogIdRef = useRef<{ key: string; id: string } | null>(null);
+  const cardActionVersionRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const active = await client.getActiveSession();
-      if (active) {
+      if (seq !== loadSeqRef.current) {
+        return;
+      }
+      if (active && active.session.status === "active") {
         setState(active);
+        setStream(null);
+        setPaused([]);
       } else {
-        const sessions = await client.listSessions(1);
-        if (sessions[0]?.status === "paused") {
-          setState(await client.getSession(sessions[0].session_id));
-        } else {
-          setState(null);
+        const scope = getReviewScope();
+        const [queue, sessions] = await Promise.all([
+          client.getReviewQueue({ deckId: scope.deckId }),
+          client
+            .listSessions(20)
+            .catch(() => [] as SessionSummaryOut[]),
+        ]);
+        if (seq !== loadSeqRef.current) {
+          return;
         }
+        setState(null);
+        setStream(queue);
+        setPaused(sessions.filter((session) => session.status === "paused"));
+        setDeckScope(scope);
       }
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not load the session.");
+      if (seq === loadSeqRef.current) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not load the review queue.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [client]);
 
   useEffect(() => {
     void load();
-    const offStarted = events.on("session.started", () => {
-      void load();
-    });
-    return offStarted;
+    const offs = [
+      events.on("session.started", () => void load()),
+      events.on("session.paused", () => void load()),
+      events.on("session.ended", () => void load()),
+      events.on("session.deleted", () => void load()),
+      events.on("session.restored", () => void load()),
+      events.on("review.scopeRequested", () => void load()),
+      events.on("cards.changed", () => void load()),
+      events.on("library.changed", () => void load()),
+    ];
+    return () => offs.forEach((off) => off());
   }, [events, load]);
 
-  const item = currentItem(state);
-  const cardId = item?.card_id ?? null;
-  const isMultipleChoice = item?.content.note_type === "multiple_choice";
-  const displayKey = state ? `${state.session.session_id}:${cardId}` : cardId;
+  const sessionItem = currentSessionItem(state);
+  const streamItem = streamFirstItem(stream);
+  const mode: "session" | "stream" =
+    state?.session.status === "active" ? "session" : "stream";
+  const item: ReviewCardView | null =
+    mode === "session" && sessionItem
+      ? fromSessionItem(sessionItem)
+      : streamItem
+        ? fromStreamItem(streamItem)
+        : null;
+  const sessionId = mode === "session" && state ? state.session.session_id : null;
+  const cardId = item?.cardId ?? null;
+  const noteId = item?.content.note_id ?? null;
+  const isMultipleChoice = item?.content.kind === "multiple_choice";
+  const frontSegments = item?.content.front_segments ?? [];
+  const answerSegments = item?.content.answer_segments ?? [];
+  const mcFreeRecall =
+    Boolean(isMultipleChoice) &&
+    !frontSegments.some((segment) => segment.kind === "choices");
+  const multiSelect = isMultipleChoice && (item?.content.allows_multiple_correct ?? false);
+  const orderedOptions = useMemo(() => {
+    if (!presentation) {
+      return [];
+    }
+    return [...presentation.options].sort(
+      (left, right) => left.display_position - right.display_position,
+    );
+  }, [presentation]);
+  const choiceRows = useMemo<ChoiceRow[]>(
+    () =>
+      orderedOptions.map((option, index) => ({
+        key: option.option_id,
+        text: option.text,
+        letter: `${String.fromCharCode(97 + index)})`,
+        isCorrect:
+          presentation?.answered_at !== null &&
+          presentation?.answered_at !== undefined
+            ? option.is_correct
+            : null,
+        selected:
+          option.selected || selectedOptionIds.includes(option.option_id),
+      })),
+    [orderedOptions, presentation?.answered_at, selectedOptionIds],
+  );
+  const correctAnswersText = useMemo(() => {
+    if (!presentation || presentation.answered_at === null) {
+      return "";
+    }
+    return formatCorrectAnswers(
+      orderedOptions.flatMap((option, index) =>
+        option.is_correct ? [String.fromCharCode(97 + index)] : [],
+      ),
+    );
+  }, [orderedOptions, presentation]);
+  const typedAnswer =
+    !isMultipleChoice && item?.content.answer_mode === "typed";
+  const typedCorrect = typedAnswer
+    ? typedAnswerMatches(typedInput, item?.content.answer ?? "")
+    : null;
+  const cardCss = useMemo(
+    () => scopedCss(item?.content.css ?? "", `.${styles.cardScope}`),
+    [item?.content.css],
+  );
+  const displayKey =
+    mode === "session" && sessionItem && state
+      ? sessionDisplayKey(state.session.session_id, sessionItem)
+      : streamItem
+        ? streamDisplayKey(streamItem)
+        : null;
   const shownKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!cardId) {
       setRevealed(false);
       setPresentation(null);
+      setSelectedOptionIds([]);
+      setTypedInput("");
       setPreview(null);
       setHistory([]);
-      servedCardRef.current = null;
+      setFlag(0);
+      setBuriedUntil(null);
+      setCardSuspended(false);
+      setNote(null);
+      setPriority(3);
+      setCardRetention(null);
+      servedPresentationRef.current = null;
       shownKeyRef.current = null;
+      shownAtRef.current = 0;
+      frozenMsRef.current = null;
+      setElapsedMs(0);
+      setReminder(null);
       return;
     }
     if (shownKeyRef.current !== displayKey) {
+      activeCardIdRef.current = cardId;
       shownKeyRef.current = displayKey;
       setRevealed(false);
       setPresentation(null);
+      setSelectedOptionIds([]);
+      setTypedInput("");
+      setFlag(0);
+      setBuriedUntil(null);
+      setCardSuspended(false);
+      setNote(null);
+      setPriority(3);
+      setCardRetention(null);
+      shownAtRef.current = Date.now();
+      frozenMsRef.current = null;
+      setElapsedMs(0);
+      setReminder(null);
     }
     let mounted = true;
-    if (isMultipleChoice && state) {
-      if (servedCardRef.current !== displayKey) {
-        servedCardRef.current = displayKey;
-        client
-          .servePresentation({
+    if (isMultipleChoice && !mcFreeRecall && cardId) {
+      let served = servedPresentationRef.current;
+      if (served?.key !== displayKey) {
+        served = {
+          key: displayKey,
+          promise: client.servePresentation({
             card_id: cardId,
-            session_id: state.session.session_id,
-          })
-          .then((served) => {
-            if (mounted) {
-              setPresentation(served);
-            }
-          })
-          .catch((caught: unknown) => {
-            if (mounted) {
-              setError(
-                caught instanceof Error ? caught.message : "Could not serve the card.",
-              );
-            }
-          });
+            session_id: sessionId,
+          }),
+        };
+        servedPresentationRef.current = served;
       }
+      served.promise
+        .then((result) => {
+          if (mounted) {
+            // A re-run of this effect must not replace an already answered
+            // presentation with the unanswered one that was served first.
+            setPresentation((current) =>
+              current !== null &&
+              current.card_id === result.card_id &&
+              current.answered_at !== null
+                ? current
+                : result,
+            );
+          }
+        })
+        .catch((caught: unknown) => {
+          if (servedPresentationRef.current?.key === displayKey) {
+            servedPresentationRef.current = null;
+          }
+          if (mounted) {
+            setError(
+              caught instanceof Error ? caught.message : "Could not serve the card.",
+            );
+          }
+        });
     } else {
-      servedCardRef.current = null;
+      servedPresentationRef.current = null;
     }
-    Promise.all([client.previewReview(cardId), client.getCardHistory(cardId, 5)])
-      .then(([previewResult, historyResult]) => {
-        if (mounted) {
-          setPreview(previewResult);
-          setHistory(historyResult);
-        }
-      })
+    const actionVersion = cardActionVersionRef.current;
+    Promise.all([
+      client.previewReview(cardId),
+      client.getCardHistory(cardId, 5),
+      client.getCardFlag(cardId),
+      client.getCardBurial(cardId),
+      client.getCardSuspension(cardId),
+      client.getCardPriority(cardId),
+      client.getCardRetention(cardId),
+    ])
+      .then(
+        ([
+          previewResult,
+          historyResult,
+          flagResult,
+          burialResult,
+          suspensionResult,
+          priorityResult,
+          retentionResult,
+        ]) => {
+          if (mounted) {
+            setPreview(previewResult);
+            setHistory(historyResult);
+            // A card action may have run while these reads were in flight; its
+            // newer value must win over the snapshot fetched before it.
+            if (cardActionVersionRef.current === actionVersion) {
+              setFlag(flagResult.flag);
+              setBuriedUntil(
+                burialResult.buried ? burialResult.until_day ?? null : null,
+              );
+              setCardSuspended(suspensionResult.suspended);
+              setPriority(priorityResult.priority);
+              setCardRetention(retentionResult);
+            }
+          }
+        },
+      )
       .catch(() => {
         if (mounted) {
           setPreview(null);
           setHistory([]);
         }
       });
+    if (noteId) {
+      client
+        .getNote(noteId)
+        .then((result) => {
+          if (mounted) {
+            setNote(result);
+          }
+        })
+        .catch(() => {
+          if (mounted) {
+            setNote(null);
+          }
+        });
+    }
     return () => {
       mounted = false;
     };
-  }, [cardId, client, displayKey, isMultipleChoice, state]);
+  }, [
+    cardId,
+    client,
+    displayKey,
+    isMultipleChoice,
+    mcFreeRecall,
+    noteId,
+    sessionId,
+  ]);
 
-  async function chooseOption(optionId: string) {
-    if (!presentation || presentation.answered_at !== null) {
+  useEffect(() => {
+    if (!item) {
+      lastCardRef.current = null;
+      previousCardRef.current = null;
+      return;
+    }
+    if (lastCardRef.current && lastCardRef.current.cardId !== item.cardId) {
+      previousCardRef.current = lastCardRef.current;
+    }
+    lastCardRef.current = item;
+  }, [item?.cardId, item?.due, item?.reps, item?.itemId]);
+
+  const presetId = item?.presetId ?? null;
+
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      void client
+        .listPriorityLabels()
+        .then((labels) => {
+          if (active && labels.length) {
+            setPriorityLabels(labels);
+          }
+        })
+        .catch(() => {
+          // Keep the built-in labels when the request fails.
+        });
+      void client
+        .getSettings()
+        .then((settings) => {
+          if (active) {
+            setRetentionOptions(settings.retention_options);
+            setRatingKeys({
+              1: settings.rating_keys["1"] ?? "1",
+              2: settings.rating_keys["2"] ?? "2",
+              3: settings.rating_keys["3"] ?? "3",
+              4: settings.rating_keys["4"] ?? "4",
+            });
+          }
+        })
+        .catch(() => {
+          // Keep the default retention choices.
+        });
+    };
+    load();
+    const off = events.on("settings.changed", load);
+    return () => {
+      active = false;
+      off();
+    };
+  }, [client, events]);
+
+  useEffect(() => {
+    if (!presetId) {
+      setPresetOptions(null);
+      return;
+    }
+    let active = true;
+    void client
+      .getPresetOptions(presetId)
+      .then((options) => {
+        if (active) {
+          setPresetOptions(options);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPresetOptions(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, presetId]);
+
+  useEffect(() => {
+    if (
+      !presetOptions?.show_timer ||
+      !item ||
+      frozenMsRef.current !== null
+    ) {
+      return;
+    }
+    const update = () =>
+      setElapsedMs(
+        Math.max(0, Date.now() - (shownAtRef.current || Date.now())),
+      );
+    update();
+    const handle = window.setInterval(update, 250);
+    return () => window.clearInterval(handle);
+  }, [item, presetOptions?.show_timer, revealed]);
+
+  useEffect(() => {
+    if (
+      revealed &&
+      presetOptions?.stop_timer_on_answer &&
+      frozenMsRef.current === null &&
+      shownAtRef.current > 0
+    ) {
+      frozenMsRef.current = Date.now() - shownAtRef.current;
+      setElapsedMs(frozenMsRef.current);
+    }
+  }, [presetOptions?.stop_timer_on_answer, revealed]);
+
+  useEffect(() => {
+    if (!item || !presetOptions || revealed) {
+      return;
+    }
+    const seconds = presetOptions.auto_advance_question_seconds;
+    if (seconds <= 0) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      if (isMultipleChoice && !mcFreeRecall) {
+        // Never reveal a recognition card without an answer submission.
+        if (presetOptions.auto_advance_question_action === "show_reminder") {
+          setReminder("Reminder: choose an answer when you are ready.");
+        }
+        return;
+      }
+      if (presetOptions.auto_advance_question_action === "show_reminder") {
+        setReminder("Reminder: reveal the answer when you are ready.");
+      } else {
+        setRevealed(true);
+      }
+    }, seconds * 1000);
+    return () => window.clearTimeout(handle);
+  }, [isMultipleChoice, item, mcFreeRecall, presetOptions, revealed]);
+
+  // Space or Enter reveals the answer from the question side, matching the
+  // Show answer button. Typing targets and focused buttons keep their keys.
+  useEffect(() => {
+    if (!item || revealed) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== " " && event.key !== "Enter") {
+        return;
+      }
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (isMultipleChoice && !mcFreeRecall) {
+        if (selectedOptionIds.length > 0) {
+          void answerWith(selectedOptionIds);
+        }
+        return;
+      }
+      setRevealed(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    isMultipleChoice,
+    item,
+    mcFreeRecall,
+    revealed,
+    selectedOptionIds,
+  ]);
+
+  async function answerWith(optionIds: string[]) {
+    if (!presentation || presentation.answered_at !== null || optionIds.length === 0) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const answered = await client.answerPresentation(presentation.presentation_id, {
-        selected_option_id: optionId,
+        selected_option_ids: optionIds,
       });
       setPresentation(answered);
+      setSelectedOptionIds(answered.selected_option_ids ?? []);
       setRevealed(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not record the answer.");
@@ -167,30 +650,59 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
+  function submitSelection() {
+    void answerWith(selectedOptionIds);
+  }
+
+  function streamLogId(key: string): string {
+    if (streamLogIdRef.current?.key !== key) {
+      streamLogIdRef.current = { key, id: crypto.randomUUID() };
+    }
+    return streamLogIdRef.current.id;
+  }
+
   async function submit(rating: number) {
-    if (!state || !item) {
+    if (!item) {
       return;
     }
+    const elapsed =
+      frozenMsRef.current ??
+      (shownAtRef.current > 0 ? Date.now() - shownAtRef.current : 0);
+    const maxSeconds = presetOptions?.max_answer_seconds ?? 0;
+    const durationMs =
+      maxSeconds > 0 ? Math.min(elapsed, maxSeconds * 1000) : elapsed;
+    const currentSessionId = sessionId;
+    const logId =
+      currentSessionId === null && displayKey !== null
+        ? streamLogId(displayKey)
+        : undefined;
     setBusy(true);
     setError(null);
     try {
       const result = await client.submitReview({
-        session_id: state.session.session_id,
-        card_id: item.card_id,
+        session_id: currentSessionId,
+        card_id: item.cardId,
         rating,
         expected_version: undefined,
+        duration_ms: Math.max(0, Math.round(durationMs)),
+        ...(logId ? { review_log_id: logId } : {}),
         ...(isMultipleChoice && presentation !== null
           ? { presentation_id: presentation.presentation_id }
           : {}),
       });
-      setState(result.session);
       setRevealed(false);
-      events.emit("review.submitted", { cardId: item.card_id, rating });
-      if (result.session && result.session.session.status !== "active") {
-        events.emit("session.ended", {
-          sessionId: result.session.session.session_id,
-          status: result.session.session.status,
-        });
+      events.emit("review.submitted", { cardId: item.cardId, rating });
+      if (currentSessionId === null) {
+        await load();
+      } else {
+        setState(result.session);
+        if (result.session && result.session.session.status !== "active") {
+          events.emit("session.ended", {
+            sessionId: result.session.session.session_id,
+            status: result.session.session.status,
+          });
+          await load();
+        }
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not submit the review.");
@@ -199,13 +711,85 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+
+  // On the answer side the configured rating keys submit that rating, and
+  // Enter or Space submit Good — Anki's convention. Typing targets, focused
+  // buttons, and open menus keep their keys so nothing fires twice.
+  useEffect(() => {
+    if (!item || !revealed || busy) {
+      return;
+    }
+    const keyToRating = new Map<string, number>();
+    for (const rating of [1, 2, 3, 4]) {
+      const key = ratingKeys[rating];
+      if (key) {
+        keyToRating.set(key.toLowerCase(), rating);
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+        )
+      ) {
+        return;
+      }
+      let rating: number | undefined;
+      if (event.key === " " || event.key === "Enter") {
+        // A focused button keeps its own activation so nothing fires twice.
+        if (target?.closest("button")) {
+          return;
+        }
+        rating = 3;
+      } else {
+        rating = keyToRating.get(event.key.toLowerCase());
+      }
+      if (rating === undefined) {
+        return;
+      }
+      event.preventDefault();
+      void submitRef.current(rating);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [item, revealed, busy, ratingKeys]);
+
+  useEffect(() => {
+    if (!item || !presetOptions || !revealed) {
+      return;
+    }
+    const seconds = presetOptions.auto_advance_answer_seconds;
+    if (seconds <= 0) {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      const action = presetOptions.auto_advance_answer_action;
+      if (action === "answer_again") {
+        void submitRef.current(1);
+      } else if (action === "answer_hard") {
+        void submitRef.current(2);
+      } else if (action === "answer_good") {
+        void submitRef.current(3);
+      } else {
+        setReminder("Reminder: rate this card when you are ready.");
+      }
+    }, seconds * 1000);
+    return () => window.clearTimeout(handle);
+  }, [item, presetOptions, revealed]);
+
   async function skip() {
-    if (!item) {
+    if (!item?.itemId) {
       return;
     }
     setBusy(true);
     try {
-      setState(await client.skipSessionItem(item.item_id));
+      setState(await client.skipSessionItem(item.itemId));
       setRevealed(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not skip the card.");
@@ -214,26 +798,24 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
-  async function lifecycle(action: "pause" | "resume" | "end") {
+  async function lifecycle(action: "pause" | "end") {
     if (!state) {
       return;
     }
     setBusy(true);
     try {
-      const sessionId = state.session.session_id;
-      const next =
-        action === "pause"
-          ? await client.pauseSession(sessionId)
-          : action === "resume"
-            ? await client.resumeSession(sessionId)
-            : await client.endSession(sessionId, { reason: "manual" });
-      setState(next);
-      if (action !== "pause") {
+      const currentId = state.session.session_id;
+      if (action === "pause") {
+        await client.pauseSession(currentId);
+        events.emit("session.paused", { sessionId: currentId });
+      } else {
+        const next = await client.endSession(currentId, { reason: "manual" });
         events.emit("session.ended", {
-          sessionId,
+          sessionId: currentId,
           status: next.session.status,
         });
       }
+      await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update the session.");
     } finally {
@@ -241,27 +823,21 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
-  async function quickStart() {
+  async function resumePaused(pausedId: string) {
     setBusy(true);
     try {
-      const started = await client.startSession({
-        mode: "normal",
-        scope: { include_new: true, include_subdecks: true },
-        include_new: false,
-        allow_ahead: false,
-        start_ahead: false,
-        ahead_horizon_days: 1,
-        settings: {
-          category_order: "learning_review_new",
-          within_category_order: "priority_first",
-          randomization_mode: "within_band",
-          exploration_percent: 10,
-        },
-      });
-      setState(started);
-      events.emit("session.started", { sessionId: started.session.session_id });
+      const next = await client.resumeSession(pausedId);
+      if (next.session.status === "active") {
+        setState(next);
+        setStream(null);
+        setPaused([]);
+        events.emit("session.started", { sessionId: pausedId });
+      } else {
+        // Reconciliation emptied the set, so it completed instead of resuming.
+        await load();
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start a session.");
+      setError(caught instanceof Error ? caught.message : "Could not resume the session.");
     } finally {
       setBusy(false);
     }
@@ -288,107 +864,445 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
+  async function refreshCardOptions(targetCardId: string) {
+    // A later card action increments the version. Without this guard, the
+    // reads started by an earlier action can resolve after the newer action
+    // and restore the value it just changed (for example a flag cleared with
+    // a second click on the same swatch).
+    const actionVersion = cardActionVersionRef.current;
+    try {
+      const [flagResult, burialResult, suspensionResult, priorityResult, retentionResult] =
+        await Promise.all([
+          client.getCardFlag(targetCardId),
+          client.getCardBurial(targetCardId),
+          client.getCardSuspension(targetCardId),
+          client.getCardPriority(targetCardId),
+          client.getCardRetention(targetCardId),
+        ]);
+      if (
+        activeCardIdRef.current !== targetCardId ||
+        cardActionVersionRef.current !== actionVersion
+      ) {
+        return;
+      }
+      setFlag(flagResult.flag);
+      setBuriedUntil(burialResult.buried ? burialResult.until_day ?? null : null);
+      setCardSuspended(suspensionResult.suspended);
+      setPriority(priorityResult.priority);
+      setCardRetention(retentionResult);
+    } catch {
+      // Keep the values already shown; the next card load retries.
+    }
+  }
+
+  async function applyAction(
+    action: () => Promise<unknown>,
+    options: { skipCurrent?: boolean; skipNote?: boolean } = {},
+  ) {
+    if (!item && !state) {
+      return;
+    }
+    setActionBusy(true);
+    cardActionVersionRef.current += 1;
+    setError(null);
+    try {
+      await action();
+      if (options.skipNote && noteId) {
+        if (state) {
+          const targets = state.items.filter(
+            (entry) =>
+              entry.status === "planned" &&
+              entry.content.note_id === noteId,
+          );
+          let next = state;
+          for (const target of targets) {
+            next = await client.skipSessionItem(target.item_id);
+          }
+          setState(next);
+        } else {
+          await load();
+        }
+        setRevealed(false);
+      } else if (options.skipCurrent) {
+        if (item?.itemId) {
+          setState(await client.skipSessionItem(item.itemId));
+        } else {
+          await load();
+        }
+        setRevealed(false);
+      } else if (cardId) {
+        void refreshCardOptions(cardId);
+      }
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not apply the action.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function setCardFlagValue(value: number) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardFlag(cardId, { flag: value });
+      setFlag(updated.flag);
+    });
+  }
+
+  async function openReschedule() {
+    if (!cardId) {
+      return;
+    }
+    try {
+      const context = await client.getCardRescheduleContext(cardId);
+      setRescheduleCard({
+        cardId,
+        state: context.state,
+        dueDay: context.due_day,
+        daysUntilDue: context.days_until_due,
+        priority: context.priority,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not open the reschedule dialog.",
+      );
+    }
+  }
+
+  async function setCardPriorityValue(value: number) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardPriority(cardId, { priority: value });
+      setPriority(updated.priority);
+    });
+  }
+
+  async function setCardRetentionValue(value: number | null) {
+    if (!cardId) {
+      return;
+    }
+    await applyAction(async () => {
+      const updated = await client.setCardRetention(cardId, { retention: value });
+      setCardRetention(updated);
+    });
+  }
+
+  async function toggleSuspendCard() {
+    if (!cardId) {
+      return;
+    }
+    const nextSuspended = !cardSuspended;
+    await applyAction(
+      async () => {
+        if (nextSuspended) {
+          await client.suspendCard(cardId);
+        } else {
+          await client.unsuspendCard(cardId);
+        }
+        setCardSuspended(nextSuspended);
+      },
+      { skipCurrent: nextSuspended },
+    );
+  }
+
+  async function toggleSuspendNote() {
+    if (!note) {
+      return false;
+    }
+    const nextSuspended = !cardSuspended;
+    await applyAction(
+      async () => {
+        if (nextSuspended) {
+          await client.suspendNote(note.note_id);
+        } else {
+          await client.unsuspendNote(note.note_id);
+        }
+        setCardSuspended(nextSuspended);
+      },
+      { skipNote: nextSuspended },
+    );
+    return nextSuspended;
+  }
+
+  async function toggleMarked() {
+    if (!note) {
+      return;
+    }
+    await applyAction(async () => {
+      const result = await client.setNoteMarked(note.note_id, {
+        marked: !note.tags.includes("marked"),
+      });
+      setNote((current) =>
+        current ? { ...current, tags: result.tags } : current,
+      );
+    });
+  }
+
+  async function createCopy() {
+    if (!note || actionBusy) {
+      return;
+    }
+    setActionBusy(true);
+    setError(null);
+    try {
+      const created = await client.createNote({
+        note_type: note.note_type,
+        deck_id: note.deck_id,
+        fields: { ...note.fields },
+        options: note.options.map((option) => ({
+          option_id: option.option_id,
+          text: option.text,
+          is_correct: option.is_correct,
+        })),
+        tags: [...note.tags],
+        priority: note.cards[0]?.priority ?? 3,
+      });
+      events.emit("cards.changed", {});
+      events.emit("note.editRequested", { noteId: created.note_id });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not copy the note.");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  function showCurrentCardInfo() {
+    if (!item) {
+      return;
+    }
+    setCardInfo({
+      item,
+      note,
+      preview,
+      history,
+      flag,
+      buriedUntil,
+      suspended: cardSuspended,
+    });
+  }
+
+  async function showPreviousCardInfo() {
+    const previousItem = previousCardRef.current;
+    if (!previousItem) {
+      return;
+    }
+    setActionBusy(true);
+    try {
+      const [previewResult, historyResult, flagResult, burialResult, suspensionResult, noteResult] =
+        await Promise.all([
+          client.previewReview(previousItem.cardId),
+          client.getCardHistory(previousItem.cardId, 5),
+          client.getCardFlag(previousItem.cardId),
+          client.getCardBurial(previousItem.cardId),
+          client.getCardSuspension(previousItem.cardId),
+          client.getNote(previousItem.content.note_id).catch(() => null),
+        ]);
+      setCardInfo({
+        item: previousItem,
+        note: noteResult,
+        preview: previewResult,
+        history: historyResult,
+        flag: flagResult.flag,
+        buriedUntil: burialResult.buried ? burialResult.until_day ?? null : null,
+        suspended: suspensionResult.suspended,
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not load the previous card.",
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  const scopeControls = (
+    <>
+      <span className={styles.scopeChip} data-testid="review-scope">
+        {deckScope.deckId ? `Deck: ${deckScope.label}` : "All decks"}
+        {deckScope.deckId ? (
+          <button
+            className={styles.linkButton}
+            type="button"
+            onClick={() => events.emit("review.requested", {})}
+          >
+            Show all
+          </button>
+        ) : null}
+      </span>
+      {paused.map((session) => (
+        <button
+          key={session.session_id}
+          className={styles.ghost}
+          type="button"
+          data-testid="resume-session"
+          onClick={() => void resumePaused(session.session_id)}
+          disabled={busy}
+        >
+          Resume {session.mode}
+        </button>
+      ))}
+    </>
+  );
+
+  const statsButton = (
+    <button
+      className={`${styles.ghost} ${statsOpen ? styles.statsActive : ""}`}
+      type="button"
+      aria-pressed={statsOpen}
+      onClick={() =>
+        setStatsOpen((open) => {
+          persistStatsOpen(!open);
+          return !open;
+        })
+      }
+    >
+      Stats
+    </button>
+  );
+
+  const aheadSection =
+    state?.session.status === "active" && state.session.allow_ahead ? (
+      <section className={styles.ahead}>
+        <h2>Review ahead</h2>
+        <p className={styles.warning}>
+          Reviewing early changes future intervals. Ahead reviews are real reviews
+          and do not consume the normal daily allowance.
+        </p>
+        <div className={styles.actions}>
+          <label className={styles.inline}>
+            Horizon days
+            <input
+              type="number"
+              min={1}
+              value={aheadHorizon}
+              onChange={(event) => setAheadHorizon(Number(event.target.value))}
+            />
+          </label>
+          <label className={styles.inline}>
+            Target (optional)
+            <input
+              type="number"
+              min={0}
+              placeholder="all in horizon"
+              value={aheadTarget}
+              onChange={(event) => setAheadTarget(event.target.value)}
+            />
+          </label>
+          <button
+            className={styles.primary}
+            type="button"
+            onClick={() => void requestAhead()}
+            disabled={aheadBusy}
+          >
+            {aheadBusy ? "Planning…" : "Review ahead"}
+          </button>
+        </div>
+        {aheadError ? (
+          <p className={styles.error} role="alert">
+            {aheadError}
+          </p>
+        ) : null}
+      </section>
+    ) : null;
+
   if (loading) {
     return (
       <section className={styles.panel} data-testid="review-panel">
-        <p>Loading session…</p>
+        <p>Loading review…</p>
       </section>
     );
   }
 
-  if (!state || !item) {
+  if (!item) {
+    const emptyMessage =
+      mode === "stream"
+        ? deckScope.deckId
+          ? `Nothing is due in ${deckScope.label}.`
+          : "Nothing is due today."
+        : state
+          ? `This session is ${state.session.status} with ${state.counts.remaining} planned cards.`
+          : "Nothing is due today.";
     return (
-      <section className={styles.panel} data-testid="review-panel">
-        <h1>Review</h1>
+      <section
+        className={styles.panel}
+        data-testid="review-panel"
+        aria-label={instance.title}
+      >
+        <header className={styles.header}>
+          <div>
+            <h1>Review</h1>
+            <p className={styles.muted}>{emptyMessage}</p>
+          </div>
+          <div className={styles.actions}>
+            {mode === "stream" ? scopeControls : null}
+          </div>
+        </header>
         {error ? (
           <p className={styles.error} role="alert">
             {error}
           </p>
         ) : null}
-        <p className={styles.muted}>
-          {state
-            ? `This session is ${state.session.status} with ${state.counts.remaining} planned cards.`
-            : "There is no active session."}
-        </p>
-        {state?.session.status === "active" && state.session.allow_ahead ? (
-          <section className={styles.ahead}>
-            <h2>Review ahead</h2>
-            <p className={styles.warning}>
-              Reviewing early changes future intervals. Ahead reviews are real reviews and do
-              not consume the normal daily allowance.
-            </p>
-            <div className={styles.actions}>
-              <label className={styles.inline}>
-                Horizon days
-                <input
-                  type="number"
-                  min={1}
-                  value={aheadHorizon}
-                  onChange={(event) => setAheadHorizon(Number(event.target.value))}
-                />
-              </label>
-              <label className={styles.inline}>
-                Target (optional)
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="all in horizon"
-                  value={aheadTarget}
-                  onChange={(event) => setAheadTarget(event.target.value)}
-                />
-              </label>
-              <button
-                className={styles.primary}
-                type="button"
-                onClick={() => void requestAhead()}
-                disabled={aheadBusy}
-              >
-                {aheadBusy ? "Planning…" : "Review ahead"}
-              </button>
+        <div className={styles.main}>
+          <article className={styles.card}>
+            <div className={styles.cardBody}>
+              {aheadSection}
+              <div className={styles.emptyBody} data-testid="review-empty">
+                <p className={styles.muted}>{emptyMessage}</p>
+              </div>
             </div>
-            {aheadError ? (
-              <p className={styles.error} role="alert">
-                {aheadError}
-              </p>
-            ) : null}
-          </section>
-        ) : null}
-        <button className={styles.primary} type="button" onClick={quickStart} disabled={busy}>
-          Start a session
-        </button>
+          </article>
+        </div>
       </section>
     );
   }
 
-  const total = state.counts.planned + state.counts.reviewed + state.counts.skipped;
-  const done = state.counts.reviewed + state.counts.skipped;
+  // Progress is reported as what is still pending, not as the in-session
+  // review count: a member may have been satisfied outside the set.
+  const headerCounts =
+    mode === "session" && state
+      ? describeSessionCounts(state.counts)
+      : stream
+        ? describeStreamCounts(stream.counts)
+        : "";
 
   return (
-    <section className={styles.panel} data-testid="review-panel" aria-label={instance.title}>
+    <section
+      className={styles.panel}
+      data-testid="review-panel"
+      data-card-deck={note?.deck_id ?? undefined}
+      aria-label={instance.title}
+    >
       <header className={styles.header}>
         <div>
           <h1>Review</h1>
           <p className={styles.muted}>
-            {done} / {total} done · {state.counts.remaining} remaining ·{" "}
-            {STATE_LABELS[item.state] ?? `State ${item.state}`} · priority {item.priority}
+            {headerCounts} · {STATE_LABELS[item.state] ?? `State ${item.state}`} · priority{" "}
+            {priority}
           </p>
         </div>
         <div className={styles.actions}>
-          {state.session.status === "active" ? (
-            <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
-              Pause
-            </button>
+          {mode === "session" ? (
+            <>
+              <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
+                Pause
+              </button>
+              <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy}>
+                End session
+              </button>
+              <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
+                Skip
+              </button>
+            </>
           ) : (
-            <button className={styles.ghost} type="button" onClick={() => void lifecycle("resume")} disabled={busy}>
-              Resume
-            </button>
+            scopeControls
           )}
-          <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy}>
-            End session
-          </button>
-          <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
-            Skip
-          </button>
+          {statsButton}
         </div>
       </header>
 
@@ -397,63 +1311,100 @@ export function ReviewPanel({ instance }: PanelProps) {
           {error}
         </p>
       ) : null}
+      {reminder ? <p className={styles.warning}>{reminder}</p> : null}
+      {presetOptions?.show_timer ? (
+        <p className={styles.muted}>
+          Time: {(elapsedMs / 1000).toFixed(1)}s
+          {presetOptions.max_answer_seconds > 0
+            ? ` / ${presetOptions.max_answer_seconds}s`
+            : ""}
+        </p>
+      ) : null}
 
-      <article className={styles.card}>
+      <div className={styles.main}>
+        <article className={`${styles.card} card ${styles.cardScope}`}>
+        <style>{cardCss}</style>
+        <div className={styles.cardBody}>
         <p className={styles.kicker}>
-          {item.content.note_type} · {item.content.template}
+          {flag ? (
+            <span
+              className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
+              title={`Flagged: ${FLAG_LABELS[flag] ?? `Flag ${flag}`}`}
+            />
+          ) : null}
+          {item.content.note_type_name} · {item.content.template_name}
+          {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
+          {cardSuspended ? " · suspended" : ""}
         </p>
-        <p className={styles.question}>
-          {isMultipleChoice
-            ? presentation?.question ?? item.content.question
-            : item.content.question}
-        </p>
-
         {isMultipleChoice ? (
-          presentation ? (
-            <ul className={styles.options}>
-              {presentation.options.map((option) => {
-                const answered = presentation.answered_at !== null;
-                const selected = presentation.selected_option_id === option.option_id;
-                const className = !answered
-                  ? styles.option
-                  : option.is_correct
-                    ? styles.optionCorrect
-                    : selected
-                      ? styles.optionWrong
-                      : styles.optionMuted;
-                return (
-                  <li key={option.option_id}>
-                    <button
-                      className={className}
-                      type="button"
-                      disabled={answered || busy}
-                      onClick={() => void chooseOption(option.option_id)}
-                    >
-                      {option.text}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          revealed ? (
+            <TemplateSegments
+              segments={answerSegments}
+              choices={choiceRows}
+              mode="result"
+              selectedKeys={selectedOptionIds}
+              correctAnswers={correctAnswersText}
+              className={styles.templateBack}
+            />
           ) : (
-            <p className={styles.muted}>Shuffling options…</p>
+            <TemplateSegments
+              segments={frontSegments}
+              choices={choiceRows}
+              mode="select"
+              selection={multiSelect ? "multiple" : "single"}
+              selectedKeys={selectedOptionIds}
+              onSelectionChange={setSelectedOptionIds}
+              disabled={busy}
+              pending={!mcFreeRecall && presentation === null}
+              className={styles.question}
+            />
           )
+        ) : (
+          <div className={styles.question}>
+            <CardMarkdown content={item.content.question} />
+          </div>
+        )}
+
+        {typedAnswer && !revealed ? (
+          <input
+            className={styles.typedInput}
+            aria-label="Type the answer"
+            autoFocus
+            value={typedInput}
+            onChange={(event) => setTypedInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                setRevealed(true);
+              }
+            }}
+          />
         ) : null}
 
         {revealed ? (
-          <p className={styles.answer}>
-            {isMultipleChoice
-              ? presentation?.is_correct
-                ? "Correct"
-                : "Incorrect"
-              : item.content.answer}
+          isMultipleChoice ? (
+            mcFreeRecall ? null : (
+              <p className={styles.answer}>
+                {presentation?.is_correct ? "Correct" : "Incorrect"}
+              </p>
+            )
+          ) : (
+            <div className={styles.answer}>
+              <CardMarkdown content={item.content.answer} />
+            </div>
+          )
+        ) : null}
+        {revealed && typedAnswer ? (
+          <p className={styles.typedResult}>
+            Your answer: “{typedInput}” —{" "}
+            {typedCorrect ? "Correct" : "Incorrect"}
           </p>
-        ) : isMultipleChoice ? null : (
-          <button className={styles.primary} type="button" onClick={() => setRevealed(true)}>
-            Show answer
-          </button>
-        )}
+        ) : null}
+        </div>
 
+        {/* The answer buttons sit on the bottom edge of the card: Show answer
+            closes the question side, the four ratings close the answer side. */}
+        <div className={styles.cardFooter}>
         {revealed ? (
           <div className={styles.ratings}>
             {[1, 2, 3, 4].map((rating) => {
@@ -464,6 +1415,8 @@ export function ReviewPanel({ instance }: PanelProps) {
                   className={styles.rating}
                   type="button"
                   disabled={busy}
+                  aria-keyshortcuts={ratingKeys[rating]}
+                  title={`${RATING_LABELS[rating]} (${ratingKeys[rating]})`}
                   onClick={() => void submit(rating)}
                 >
                   <span>{RATING_LABELS[rating]}</span>
@@ -472,10 +1425,154 @@ export function ReviewPanel({ instance }: PanelProps) {
               );
             })}
           </div>
-        ) : null}
+        ) : isMultipleChoice && !mcFreeRecall ? (
+          <>
+            <span className={styles.footerSpacer} aria-hidden="true" />
+            <button
+              className={`${styles.primary} ${styles.showAnswer}`}
+              type="button"
+              disabled={
+                busy ||
+                selectedOptionIds.length === 0 ||
+                presentation === null
+              }
+              onClick={submitSelection}
+            >
+              Show answer
+            </button>
+          </>
+        ) : (
+          <>
+            <span className={styles.footerSpacer} aria-hidden="true" />
+            <button
+              className={`${styles.primary} ${styles.showAnswer}`}
+              type="button"
+              onClick={() => setRevealed(true)}
+            >
+              Show answer
+            </button>
+          </>
+        )}
+
+        <span
+          className={revealed ? styles.footerMenu : styles.footerMenuWide}
+        >
+        <CardActionsMenu
+          cardState={item.state}
+          flag={flag}
+          buried={buriedUntil !== null}
+          suspended={cardSuspended}
+          noteSuspended={cardSuspended}
+          marked={note?.tags.includes("marked") ?? false}
+          priority={priority}
+          priorityLabels={priorityLabels}
+          retention={cardRetention}
+          retentionOptions={retentionOptions}
+          busy={busy || actionBusy}
+          onFlag={(value) => void setCardFlagValue(value)}
+          onBuryCard={() => {
+            if (cardId) {
+              void applyAction(() => client.buryCard(cardId), { skipCurrent: true });
+            }
+          }}
+          onResetCard={() => {
+            if (cardId) {
+              void applyAction(() => client.resetCard(cardId), { skipCurrent: true });
+            }
+          }}
+          onDeleteCard={() => {
+            if (cardId) {
+              void applyAction(
+                async () => {
+                  await client.deleteCard(cardId);
+                  if (noteId) {
+                    // The last card takes its note with it; tell the panels
+                    // that show notes so they drop it.
+                    try {
+                      await client.getNote(noteId);
+                    } catch {
+                      events.emit("note.deleted", { noteId });
+                    }
+                  }
+                },
+                { skipCurrent: true },
+              );
+            }
+          }}
+          onOpenReschedule={() => void openReschedule()}
+          onToggleSuspend={() => void toggleSuspendCard()}
+          onCardInfo={showCurrentCardInfo}
+          onPreviousCardInfo={
+            previousCardRef.current &&
+            previousCardRef.current.cardId !== item.cardId
+              ? () => void showPreviousCardInfo()
+              : null
+          }
+          onEdit={() => {
+            if (noteId) {
+              events.emit("note.editRequested", { noteId });
+            }
+          }}
+          onToggleMarked={() => void toggleMarked()}
+          onBuryNote={() => {
+            if (noteId) {
+              void applyAction(() => client.buryNote(noteId), { skipNote: true });
+            }
+          }}
+          onToggleNoteSuspended={() => void toggleSuspendNote()}
+          onCreateCopy={() => void createCopy()}
+          onExplain={() => {
+            events.emit("assistant.openRequested", {
+              prompt: EXPLAIN_CARD_PROMPT,
+              context: {
+                kind: "review_card",
+                noteId: item.content.note_id,
+                cardId: item.cardId,
+                deckId: note?.deck_id ?? null,
+                label: `${item.content.note_type_name} · ${item.content.template_name}`,
+              },
+            });
+          }}
+          onRewrite={() => {
+            events.emit("assistant.openRequested", {
+              prompt: REWRITE_CARD_PROMPT,
+              context: {
+                kind: "review_card",
+                noteId: item.content.note_id,
+                cardId: item.cardId,
+                deckId: note?.deck_id ?? null,
+                label: `${item.content.note_type_name} · ${item.content.template_name}`,
+              },
+            });
+          }}
+          onDeckOptions={
+            note
+              ? () =>
+                  events.emit("deck.optionsRequested", {
+                    deckId: note.deck_id,
+                  })
+              : null
+          }
+          onPriority={(value) => void setCardPriorityValue(value)}
+          onRetention={(value) => void setCardRetentionValue(value)}
+          onDeleteNote={() => {
+            if (noteId) {
+              void applyAction(
+                async () => {
+                  await client.deleteNote(noteId);
+                  events.emit("note.deleted", { noteId });
+                },
+                { skipNote: true },
+              );
+            }
+          }}
+        />
+        </span>
+        </div>
       </article>
 
-      <aside className={styles.sidebar}>
+        {statsOpen ? (
+          <aside className={styles.sidebar}>
         <h2>Preview</h2>
         {preview ? (
           <p className={styles.muted}>
@@ -499,7 +1596,134 @@ export function ReviewPanel({ instance }: PanelProps) {
         ) : (
           <p className={styles.muted}>No previous reviews.</p>
         )}
-      </aside>
+          </aside>
+        ) : null}
+      </div>
+
+      {cardInfo ? (
+        <div className={styles.dialogBackdrop} role="presentation" onClick={() => setCardInfo(null)}>
+          <div
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Card info"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className={styles.dialogHeader}>
+              <h2>Card info</h2>
+              <button
+                className={styles.ghost}
+                type="button"
+                onClick={() => setCardInfo(null)}
+              >
+                Close
+              </button>
+            </header>
+            <dl className={styles.infoGrid}>
+              <dt>Note type</dt>
+              <dd>{cardInfo.item.content.note_type_name}</dd>
+              <dt>Template</dt>
+              <dd>{cardInfo.item.content.template_name}</dd>
+              <dt>State</dt>
+              <dd>
+                {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
+              </dd>
+              <dt>Due</dt>
+              <dd>
+                {cardInfo.item.state === 0
+                  ? "New"
+                  : formatDue(cardInfo.item.due)}
+              </dd>
+              <dt>Original due</dt>
+              <dd>
+                {cardInfo.item.state === 0 || !cardInfo.item.originalDue
+                  ? "—"
+                  : formatDue(cardInfo.item.originalDue)}
+              </dd>
+              <dt>Priority</dt>
+              <dd>{cardInfo.item.priority}</dd>
+              <dt>Reviews / lapses</dt>
+              <dd>
+                {cardInfo.item.reps} / {cardInfo.item.lapses}
+              </dd>
+              <dt>Stability</dt>
+              <dd>{cardInfo.item.stability?.toFixed(2) ?? "—"}</dd>
+              <dt>Difficulty</dt>
+              <dd>{cardInfo.item.difficulty?.toFixed(2) ?? "—"}</dd>
+              <dt>Retrievability</dt>
+              <dd>
+                {cardInfo.preview
+                  ? `${(cardInfo.preview.retrievability * 100).toFixed(1)}%`
+                  : "—"}
+              </dd>
+              <dt>Desired retention</dt>
+              <dd>
+                {cardInfo.preview
+                  ? `${(cardInfo.preview.effective_desired_retention * 100).toFixed(0)}% (${cardInfo.preview.retention_source})`
+                  : "—"}
+              </dd>
+              <dt>Flag</dt>
+              <dd>
+                {cardInfo.flag
+                  ? FLAG_LABELS[cardInfo.flag] ?? `Flag ${cardInfo.flag}`
+                  : "None"}
+              </dd>
+              <dt>Buried</dt>
+              <dd>{cardInfo.buriedUntil ?? "No"}</dd>
+              <dt>Suspended</dt>
+              <dd>{cardInfo.suspended ? "Yes" : "No"}</dd>
+              <dt>Tags</dt>
+              <dd>{cardInfo.note?.tags.length ? cardInfo.note.tags.join(", ") : "—"}</dd>
+            </dl>
+            {cardInfo.note ? (
+              <section className={styles.infoFields}>
+                <h3>Fields</h3>
+                <dl className={styles.infoGrid}>
+                  {Object.entries(cardInfo.note.fields).map(([name, value]) => (
+                    <div key={name} className={styles.infoField}>
+                      <dt>{name}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+            <section className={styles.infoFields}>
+              <h3>Recent reviews</h3>
+              {cardInfo.history.length ? (
+                <ul className={styles.history}>
+                  {cardInfo.history.map((log) => (
+                    <li key={log.log_id}>
+                      <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
+                      <span>{new Date(log.review_time).toLocaleString()}</span>
+                      <span>{log.scheduled_interval_days}d</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.muted}>No previous reviews.</p>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : null}
+
+      {rescheduleCard ? (
+        <RescheduleDialog
+          cards={[rescheduleCard]}
+          onApply={(changes) => {
+            const change = changes[0];
+            if (change === undefined) {
+              return;
+            }
+            void applyAction(
+              () => client.rescheduleCard(rescheduleCard.cardId, change.body),
+              { skipCurrent: true },
+            );
+          }}
+          onClose={() => setRescheduleCard(null)}
+        />
+      ) : null}
     </section>
   );
 }

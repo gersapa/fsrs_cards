@@ -1,8 +1,66 @@
 import { z } from "zod";
 
-export const LAYOUT_VERSION = 1 as const;
+export const LAYOUT_VERSION = 9 as const;
 
-export const ACTIVITY_IDS = ["home", "library", "review", "statistics", "planner"] as const;
+export const DEFAULT_SIDEBAR_WIDTH = 350;
+export const DEFAULT_SECONDARY_SIDEBAR_WIDTH = 280;
+
+/**
+ * Narrow enough that only the deck-name column fits; the table's count columns
+ * drop one at a time as the sidebar narrows (see `shell/deckColumns.ts`).
+ * The 160px floor leaves room for the icon rail plus a compact sidebar on
+ * small windows; long deck and tag names truncate with their tooltip intact.
+ */
+export const MIN_SIDEBAR_WIDTH = 160;
+export const MIN_SECONDARY_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 600;
+
+export const deckColumnsSchema = z.strictObject({
+  new: z.boolean(),
+  learn: z.boolean(),
+  due: z.boolean(),
+});
+
+export type DeckColumns = z.infer<typeof deckColumnsSchema>;
+
+export const DEFAULT_DECK_COLUMNS: DeckColumns = {
+  new: true,
+  learn: true,
+  due: true,
+};
+
+export function clampSidebarWidth(
+  width: number,
+  min = MIN_SIDEBAR_WIDTH,
+): number {
+  if (!Number.isFinite(width)) {
+    return DEFAULT_SIDEBAR_WIDTH;
+  }
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(min, Math.round(width)));
+}
+
+export const sidebarWidthSchema = z
+  .number()
+  .int()
+  .min(MIN_SIDEBAR_WIDTH)
+  .max(MAX_SIDEBAR_WIDTH);
+
+export const secondarySidebarWidthSchema = z
+  .number()
+  .int()
+  .min(MIN_SECONDARY_SIDEBAR_WIDTH)
+  .max(MAX_SIDEBAR_WIDTH);
+
+export const ACTIVITY_IDS = [
+  "home",
+  "browse",
+  "decks",
+  "review",
+  "statistics",
+  "graphics",
+  "planner",
+  "noteTypes",
+] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
 export type ActivityId = z.infer<typeof activitySchema>;
 
@@ -13,10 +71,15 @@ const welcomePanelConfigSchema = z.strictObject({
 const notesPanelConfigSchema = z.strictObject({
   kind: z.literal("notes").optional(),
   deckId: z.string().uuid().nullable().optional(),
+  noteId: z.string().uuid().nullable().optional(),
 });
 
 const browserPanelConfigSchema = z.strictObject({
   kind: z.literal("browser").optional(),
+});
+
+const browsePanelConfigSchema = z.strictObject({
+  kind: z.literal("browse").optional(),
 });
 
 const reviewPanelConfigSchema = z.strictObject({
@@ -29,6 +92,10 @@ const historyPanelConfigSchema = z.strictObject({
 
 const statisticsPanelConfigSchema = z.strictObject({
   kind: z.literal("statistics").optional(),
+});
+
+const graphicsStatisticsPanelConfigSchema = z.strictObject({
+  kind: z.literal("graphics-statistics").optional(),
 });
 
 const settingsPanelConfigSchema = z.strictObject({
@@ -45,6 +112,39 @@ const plannerPanelConfigSchema = z.strictObject({
 
 const transferPanelConfigSchema = z.strictObject({
   kind: z.literal("transfer").optional(),
+  deckId: z.string().uuid().nullable().optional(),
+});
+
+const deckSummaryPanelConfigSchema = z.strictObject({
+  kind: z.literal("deck-summary").optional(),
+  deckId: z.string().uuid().nullable().optional(),
+});
+
+const noteTypesPanelConfigSchema = z.strictObject({
+  kind: z.literal("note-types").optional(),
+});
+
+const deckOptionsPanelConfigSchema = z.strictObject({
+  kind: z.literal("deck-options").optional(),
+  deckId: z.string().uuid().nullable().optional(),
+});
+
+const overviewPanelConfigSchema = z.strictObject({
+  kind: z.literal("overview").optional(),
+});
+
+const assistantInboxPanelConfigSchema = z.strictObject({
+  kind: z.literal("assistant-inbox").optional(),
+  batchId: z.string().uuid().nullable().optional(),
+});
+
+const relatedNotesPanelConfigSchema = z.strictObject({
+  kind: z.literal("related-notes").optional(),
+  noteId: z.string().uuid().nullable().optional(),
+});
+
+const quickSearchPanelConfigSchema = z.strictObject({
+  kind: z.literal("quick-search").optional(),
 });
 
 const panelBase = {
@@ -70,6 +170,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...panelBase,
+    type: z.literal("browse"),
+    config: browsePanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
     type: z.literal("review"),
     config: reviewPanelConfigSchema,
   }),
@@ -82,6 +187,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("statistics"),
     config: statisticsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("graphics-statistics"),
+    config: graphicsStatisticsPanelConfigSchema,
   }),
   z.strictObject({
     ...panelBase,
@@ -103,6 +213,41 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     type: z.literal("transfer"),
     config: transferPanelConfigSchema,
   }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("deck-summary"),
+    config: deckSummaryPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("deck-options"),
+    config: deckOptionsPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("note-types"),
+    config: noteTypesPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("overview"),
+    config: overviewPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("assistant-inbox"),
+    config: assistantInboxPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("related-notes"),
+    config: relatedNotesPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("quick-search"),
+    config: quickSearchPanelConfigSchema,
+  }),
 ]);
 
 export type PanelInstance = z.infer<typeof panelInstanceSchema>;
@@ -116,6 +261,10 @@ export const layoutSchema = z.strictObject({
   shell: z.strictObject({
     activity: activitySchema,
     sidebarOpen: z.boolean(),
+    sidebarWidth: sidebarWidthSchema,
+    secondarySidebarOpen: z.boolean(),
+    secondarySidebarWidth: secondarySidebarWidthSchema,
+    deckColumns: deckColumnsSchema,
   }),
 });
 

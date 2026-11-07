@@ -59,8 +59,8 @@ export function WelcomePanel({ instance }: PanelProps) {
             questions). Imported cards are NEW and due immediately.
           </li>
           <li>
-            Open <strong>Review</strong> and choose <strong>Start a session</strong> to rate
-            them with FSRS.
+            Open <strong>Review</strong> and rate the cards that are due with FSRS. The
+            stream recalculates whenever you open it.
           </li>
           <li>
             Use <strong>Settings → Data &amp; backups</strong> to snapshot or restore the
@@ -72,6 +72,14 @@ export function WelcomePanel({ instance }: PanelProps) {
           limit in Settings or the session allowance if you want more today.
         </p>
       </div>
+      <footer className={styles.slice}>
+        <h2>Current slice</h2>
+        <p>
+          v1 is complete: sessions in every mode, exam plans with staleness decisions,
+          statistics by kind, settings, import/export, and a hosted bearer-auth API over
+          PostgreSQL. Plans never change scheduling state.
+        </p>
+      </footer>
     </section>
   );
 }

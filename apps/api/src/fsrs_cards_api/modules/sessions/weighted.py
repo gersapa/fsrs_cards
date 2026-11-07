@@ -1,7 +1,9 @@
 """Weighted-review weight resolution and deck allocation (ADR 0015).
 
-Slice 5 allocates due REVIEW cards only. New cards are excluded; learning cards
-are handled outside this module. Ahead fill arrives in slice 6.
+The allocator works over any eligible-member counts: a due-driven set passes
+due REVIEW cards, and a filtered + weighted set passes every REVIEW card in
+the filtered universe (ADR 0045). New cards are excluded; learning cards are
+handled outside this module.
 """
 
 from __future__ import annotations
@@ -124,7 +126,7 @@ def allocate_weighted(
     buckets: Sequence[WeightedBucket],
     preset_allowances: Mapping[UUID, int],
 ) -> WeightedAllocation:
-    """Allocate a due-only target across positively weighted decks."""
+    """Allocate a target across positively weighted buckets."""
     if target < 0:
         raise InvalidScope("weighted target must be non-negative")
     positive = [bucket for bucket in buckets if bucket.weight_tenths > 0]
@@ -202,13 +204,21 @@ def allocate_weighted(
         if not progressed:
             break
 
+    total_weight = sum(bucket.weight_tenths for bucket in positive)
     allocations = tuple(
         BucketAllocation(
             deck_id=bucket.deck_id,
             weight_tenths=bucket.weight_tenths,
             eligible=bucket.due_total,
             allocated=selected[bucket.deck_id],
-            shortfall=max(0, quotas[bucket.deck_id] - selected[bucket.deck_id]),
+            # The share the bucket's weight earned from the effective target
+            # (floored) that redistribution did not fill: an empty or capped
+            # branch reports the slots it could not take.
+            shortfall=max(
+                0,
+                int(effective * bucket.weight_tenths / total_weight)
+                - selected[bucket.deck_id],
+            ),
             by_preset=dict(by_preset[bucket.deck_id]),
         )
         for bucket in positive

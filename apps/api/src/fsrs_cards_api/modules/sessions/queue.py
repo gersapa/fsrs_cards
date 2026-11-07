@@ -6,17 +6,21 @@ allowances are computed before this module runs.
 
 from __future__ import annotations
 
+import hashlib
 import random
 from collections.abc import Sequence
 from datetime import datetime
 
-from fsrs_core.kernel.ids import CardId
+from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_day import StudyDay
 
 from .models import QueueCandidate, SessionSettings
 
 
-def _priority(candidate: QueueCandidate) -> int:
-    return candidate.priority
+def _priority(candidate: QueueCandidate) -> float:
+    if candidate.weight is not None:
+        return candidate.weight
+    return float(candidate.priority * 50)
 
 
 def _time_key(candidate: QueueCandidate) -> datetime:
@@ -35,8 +39,8 @@ def strict_key(
     candidate: QueueCandidate,
     *,
     due_first: bool,
-) -> tuple[int, datetime, CardId] | tuple[datetime, int, CardId]:
-    # Priority 5 is most important, so higher values sort first.
+) -> tuple[float, datetime, CardId] | tuple[datetime, float, CardId]:
+    # Higher effective weight sorts first.
     priority_key = -_priority(candidate)
     if due_first:
         return (_time_key(candidate), priority_key, _id_key(candidate))
@@ -47,9 +51,9 @@ def _within_band(
     items: Sequence[QueueCandidate],
     rng: random.Random,
 ) -> list[QueueCandidate]:
-    bands: dict[int, list[QueueCandidate]] = {}
+    bands: dict[float, list[QueueCandidate]] = {}
     for item in items:
-        bands.setdefault(item.priority, []).append(item)
+        bands.setdefault(_priority(item), []).append(item)
     ordered: list[QueueCandidate] = []
     for priority in sorted(bands, reverse=True):
         band = bands[priority]
@@ -92,6 +96,13 @@ def randomize_group(
     return banded
 
 
+def stream_seed(user_id: UserId, day: StudyDay) -> int:
+    """Stable per-user, per-study-day seed for the sessionless review stream."""
+    payload = f"review-stream:v1:{user_id}:{day.value}".encode()
+    digest = hashlib.blake2b(payload, digest_size=8).digest()
+    return int.from_bytes(digest, "big") & ((1 << 62) - 1)
+
+
 def order_candidates(
     candidates: Sequence[QueueCandidate],
     settings: SessionSettings,
@@ -102,7 +113,7 @@ def order_candidates(
         (candidate for candidate in candidates if candidate.category == "learning"),
         key=lambda candidate: (
             candidate.card.due,
-            -candidate.priority,
+            -_priority(candidate),
             candidate.card.id,
         ),
     )

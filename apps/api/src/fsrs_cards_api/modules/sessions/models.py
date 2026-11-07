@@ -22,7 +22,7 @@ ItemKind = Literal["normal", "weighted", "ahead", "filtered"]
 ItemStatus = Literal["planned", "reviewed", "skipped"]
 
 SCOPE_SCHEMA_VERSION = 1
-SETTINGS_SCHEMA_VERSION = 1
+SETTINGS_SCHEMA_VERSION = 2
 
 CategoryOrder = Literal["learning_review_new", "learning_merged"]
 WithinCategoryOrder = Literal["priority_first", "due_first"]
@@ -37,6 +37,9 @@ class SessionScope:
     group_id: UUID | None = None
     card_ids: tuple[CardId, ...] = ()
     include_new: bool = True
+    # Browser search expression, resolved by the content service. Unlike
+    # ``tag`` (exact match), ``tag:parent`` also selects descendant tags.
+    query: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -47,6 +50,7 @@ class SessionScope:
             "group_id": str(self.group_id) if self.group_id is not None else None,
             "card_ids": [str(card_id) for card_id in self.card_ids],
             "include_new": self.include_new,
+            "query": self.query,
         }
 
     def to_card_filter(self) -> CardFilter:
@@ -56,6 +60,7 @@ class SessionScope:
             tag=self.tag,
             group_id=self.group_id,
             card_ids=self.card_ids,
+            query=self.query,
         )
 
     @classmethod
@@ -69,6 +74,7 @@ class SessionScope:
                 CardId(UUID(str(value))) for value in data.get("card_ids", ())
             ),
             include_new=bool(data.get("include_new", True)),
+            query=str(data["query"]) if data.get("query") else None,
         )
 
 
@@ -142,6 +148,9 @@ class ReviewSession:
     created_at: datetime
     updated_at: datetime
     ended_at: datetime | None = None
+    # Soft-deleted sessions stay in storage (and keep tagging their review logs
+    # for allowances and statistics) but disappear from every normal read.
+    deleted_at: datetime | None = None
 
     @property
     def scope(self) -> SessionScope:
@@ -185,6 +194,7 @@ class QueueCandidate:
     card: Card
     category: Literal["learning", "review", "new"]
     priority: int
+    weight: float | None = None
     source_kind: ItemKind = "normal"
 
 
@@ -211,11 +221,43 @@ class SessionState:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewStreamItem:
+    card: Card
+    content: CardContent
+    priority: int
+    category: Literal["learning", "review", "new"]
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewStreamCounts:
+    learning: int
+    review: int
+    new: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewStream:
+    items: tuple[ReviewStreamItem, ...]
+    counts: ReviewStreamCounts
+    as_of: datetime
+    study_day: StudyDay
+
+
+@dataclass(frozen=True, slots=True)
 class StartSessionCommand:
+    """A composable set: scope × weights × ahead × target.
+
+    ``filtered`` selects every matching card instead of only due cards; the
+    resulting items are tagged ``filtered`` and bypass the daily allowance.
+    ``weights`` (or ``weight_profile_id``) turns the set into a weighted
+    allocation, and ``target_count`` bounds any set.
+    """
+
     scope: SessionScope = field(default_factory=SessionScope)
     settings: SessionSettings = field(default_factory=SessionSettings)
     seed: int | None = None
-    mode: Literal["normal", "weighted", "filtered"] = "normal"
+    filtered: bool = False
     target_count: int | None = None
     weight_profile_id: UUID | None = None
     weights: Mapping[UUID, int] | None = None
@@ -223,4 +265,3 @@ class StartSessionCommand:
     start_ahead: bool = False
     ahead_horizon_days: int = 1
     ahead_target_count: int | None = None
-    include_new: bool = False

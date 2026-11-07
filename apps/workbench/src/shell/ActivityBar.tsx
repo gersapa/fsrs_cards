@@ -8,9 +8,14 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9.5Z",
   },
   {
-    id: "library",
-    label: "Library",
-    path: "M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm3 3v2h6V7H8Zm0 4v2h6v-2H8Z",
+    id: "browse",
+    label: "Browse",
+    path: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm5.4 10.2 4.6 4.6-1.4 1.4-4.6-4.6 1.4-1.4Z",
+  },
+  {
+    id: "decks",
+    label: "Decks",
+    path: "M12 4 3 9l9 5 9-5-9-5Zm-9 8 9 5 9-5M3 16l9 5 9-5",
   },
   {
     id: "review",
@@ -23,6 +28,16 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     path: "M5 20V10h3v10H5Zm5 0V4h3v16h-3Zm5 0v-7h3v7h-3Z",
   },
   {
+    id: "graphics",
+    label: "Graphics statistics",
+    path: "M4 20V4m0 16h16M7 16l4-6 3 3 5-8",
+  },
+  {
+    id: "noteTypes",
+    label: "Note types",
+    path: "M4 4h9v6H4V4Zm0 10h9v6H4v-6Zm13-10h3v16h-3V4Z",
+  },
+  {
     id: "planner",
     label: "Planner",
     path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",
@@ -31,34 +46,119 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
 
 export function ActivityBar({
   active,
+  sidebarOpen,
+  notesActive,
   onSelect,
+  onAddNote,
+  onOpenNotes,
+  onResetLayout,
 }: {
   active: ActivityId;
+  sidebarOpen: boolean;
+  notesActive: boolean;
   onSelect: (activity: ActivityId) => void;
+  onAddNote: () => void;
+  onOpenNotes: () => void;
+  onResetLayout: () => void;
 }) {
   return (
     <nav className={styles.bar} aria-label="Activities" data-testid="activity-bar">
-      {ACTIVITIES.map((activity) => (
-        <button
-          key={activity.id}
-          type="button"
-          className={styles.item}
-          aria-current={active === activity.id ? "page" : undefined}
-          aria-label={activity.label}
-          title={activity.label}
-          onClick={() => onSelect(activity.id)}
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d={activity.path}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      ))}
+      {ACTIVITIES.map((activity) => {
+        const isActiveActivity = active === activity.id;
+        return (
+          <button
+            key={activity.id}
+            type="button"
+            className={styles.item}
+            aria-current={isActiveActivity ? "page" : undefined}
+            aria-expanded={isActiveActivity ? sidebarOpen : undefined}
+            aria-controls={
+              isActiveActivity ? "contextual-sidebar" : undefined
+            }
+            aria-label={activity.label}
+            title={activity.label}
+            data-testid={`activity-${activity.id}`}
+            onClick={() => onSelect(activity.id)}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d={activity.path}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        );
+      })}
+      <span className={styles.divider} aria-hidden="true" />
+      <button
+        type="button"
+        className={`${styles.item} ${styles.addButton}`}
+        aria-label="Add note"
+        title="Quick note (Ctrl + Alt + N)"
+        aria-keyshortcuts="Control+Alt+N Meta+Alt+N"
+        data-testid="add-note-shortcut"
+        onClick={onAddNote}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <circle
+            cx="12"
+            cy="12"
+            r="8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M12 8v8M8 12h8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={styles.item}
+        aria-label="Note Editor"
+        title="Note Editor"
+        aria-pressed={notesActive}
+        data-active={notesActive ? "true" : undefined}
+        data-testid="notes-shortcut"
+        onClick={onOpenNotes}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 3h9l4 4v14H6V3Zm8 1.5V8h3.5M9 12h6M9 15h6M9 18h4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={`${styles.item} ${styles.bottom}`}
+        aria-label="Reset layout"
+        title="Reset layout"
+        data-testid="reset-layout"
+        onClick={onResetLayout}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
     </nav>
   );
 }

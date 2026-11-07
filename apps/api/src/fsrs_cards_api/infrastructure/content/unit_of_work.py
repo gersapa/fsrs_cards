@@ -1,4 +1,4 @@
-"""One transaction spanning content tables and the fsrs-core store.
+"""One transaction spanning content tables and the fsrs_core store.
 
 A single SQLAlchemy session backs both repository sets, so creating a note and
 its FSRS cards commits or rolls back together.
@@ -23,25 +23,48 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlUserSettingsRepository,
 )
 from fsrs_cards_api.modules.content.ports import (
+    BrowserRepository,
+    BrowserSettingsRepository,
+    CardBurialRepository,
     CardDefinitionRepository,
+    CardFlagRepository,
+    CardSuspensionRepository,
     DeckRepository,
     GroupRepository,
     NoteOptionRepository,
     NoteRepository,
     NoteTypeRepository,
+    PresetOptimizationRepository,
+    PresetOptionsRepository,
     PriorityRepository,
+    RetentionOptionRepository,
+    ReviewRatingKeyRepository,
+    ScheduleChangeRepository,
+    SuggestionSettingsRepository,
     TagRepository,
     WeightProfileRepository,
 )
 
+from .browser_index import discard_browser_index_changes, flush_browser_index
 from .repositories import (
+    SqlBrowserRepository,
+    SqlBrowserSettingsRepository,
+    SqlCardBurialRepository,
     SqlCardDefinitionRepository,
+    SqlCardFlagRepository,
+    SqlCardSuspensionRepository,
     SqlDeckRepository,
     SqlGroupRepository,
     SqlNoteOptionRepository,
     SqlNoteRepository,
     SqlNoteTypeRepository,
+    SqlPresetOptimizationRepository,
+    SqlPresetOptionsRepository,
     SqlPriorityRepository,
+    SqlRetentionOptionRepository,
+    SqlReviewRatingKeyRepository,
+    SqlScheduleChangeRepository,
+    SqlSuggestionSettingsRepository,
     SqlTagRepository,
     SqlWeightProfileRepository,
 )
@@ -65,6 +88,33 @@ class SqlContentUnitOfWork:
         self.weight_profiles: WeightProfileRepository = SqlWeightProfileRepository(
             self._session
         )
+        self.optimizations: PresetOptimizationRepository = (
+            SqlPresetOptimizationRepository(self._session)
+        )
+        self.preset_options: PresetOptionsRepository = SqlPresetOptionsRepository(
+            self._session
+        )
+        self.suspensions: CardSuspensionRepository = SqlCardSuspensionRepository(
+            self._session
+        )
+        self.flags: CardFlagRepository = SqlCardFlagRepository(self._session)
+        self.burials: CardBurialRepository = SqlCardBurialRepository(self._session)
+        self.browser: BrowserRepository = SqlBrowserRepository(self._session)
+        self.schedule_changes: ScheduleChangeRepository = (
+            SqlScheduleChangeRepository(self._session)
+        )
+        self.retention_options: RetentionOptionRepository = (
+            SqlRetentionOptionRepository(self._session)
+        )
+        self.rating_keys: ReviewRatingKeyRepository = SqlReviewRatingKeyRepository(
+            self._session
+        )
+        self.suggestion_settings: SuggestionSettingsRepository = (
+            SqlSuggestionSettingsRepository(self._session)
+        )
+        self.browser_settings: BrowserSettingsRepository = (
+            SqlBrowserSettingsRepository(self._session)
+        )
 
         self.cards: CardRepository = SqlCardRepository(self._session)
         self.presets: PresetRepository = SqlPresetRepository(self._session)
@@ -83,10 +133,12 @@ class SqlContentUnitOfWork:
             self._finished = True
 
     def commit(self) -> None:
+        flush_browser_index(self._session)
         self._session.commit()
         self._finished = True
 
     def rollback(self) -> None:
+        discard_browser_index_changes(self._session)
         self._session.rollback()
         self._finished = False
 

@@ -1,0 +1,95 @@
+import {
+  BROWSE_COLUMNS,
+  DEFAULT_VISIBLE_COLUMNS,
+  isFieldColumnId,
+  type BrowseColumnId,
+  type BrowseColumnKey,
+} from "./browseUtils";
+
+// Saved searches moved to the shell so the Transfer panel can offer them as
+// export scopes without importing another panel. Re-exported here to keep the
+// Browser's existing imports stable.
+export {
+  addSavedSearch,
+  loadSavedSearches,
+  normalizeSavedSearches,
+  removeSavedSearch,
+  saveSavedSearches,
+  type SavedSearch,
+} from "../../shell/savedSearches";
+
+const COLUMNS_KEY = "fsrs-cards.browse.columns";
+
+const LEGACY_DEFAULT_COLUMNS: BrowseColumnId[] = [
+  "sort_field",
+  "answer",
+  "card",
+  "deck",
+  "due",
+];
+
+function isLegacyDefault(columns: BrowseColumnKey[]): boolean {
+  return (
+    columns.length === LEGACY_DEFAULT_COLUMNS.length &&
+    LEGACY_DEFAULT_COLUMNS.every((id, index) => columns[index] === id)
+  );
+}
+
+function storageOrNull(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isColumnId(value: unknown): value is BrowseColumnKey {
+  return (
+    typeof value === "string" &&
+    (BROWSE_COLUMNS.some((column) => column.id === value) ||
+      isFieldColumnId(value))
+  );
+}
+
+export function normalizeColumns(value: unknown): BrowseColumnKey[] {
+  if (!Array.isArray(value)) {
+    return [...DEFAULT_VISIBLE_COLUMNS];
+  }
+  const ids: BrowseColumnKey[] = [];
+  for (const candidate of value) {
+    if (isColumnId(candidate) && !ids.includes(candidate)) {
+      ids.push(candidate);
+    }
+  }
+  return isLegacyDefault(ids) ? [...DEFAULT_VISIBLE_COLUMNS] : ids;
+}
+
+export function loadVisibleColumns(
+  storage = storageOrNull(),
+): BrowseColumnKey[] {
+  if (!storage) {
+    return [...DEFAULT_VISIBLE_COLUMNS];
+  }
+  try {
+    const raw = storage.getItem(COLUMNS_KEY);
+    return raw === null
+      ? [...DEFAULT_VISIBLE_COLUMNS]
+      : normalizeColumns(JSON.parse(raw));
+  } catch {
+    return [...DEFAULT_VISIBLE_COLUMNS];
+  }
+}
+
+export function saveVisibleColumns(
+  columns: BrowseColumnKey[],
+  storage = storageOrNull(),
+): void {
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(COLUMNS_KEY, JSON.stringify(normalizeColumns(columns)));
+  } catch {
+    // Storage can be unavailable; the choice simply does not persist.
+  }
+}

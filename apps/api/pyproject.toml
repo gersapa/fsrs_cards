@@ -13,9 +13,13 @@ dependencies = [
     "email-validator>=2.2,<3",
     "exam-revision",
     "fastapi>=0.115,<1",
-    "fsrs-core",
+    "fsrs-full>=0.2.0",
+    "mcp>=2.3.0",
+    "numpy>=2.4.6",
+    "onnxruntime>=1.31.1",
     "pydantic>=2.7,<3",
     "sqlalchemy>=2.0,<3",
+    "tokenizers>=0.23.3",
     "tzdata>=2025.2",
     "uvicorn[standard]>=0.30,<1",
 ]
@@ -33,7 +37,7 @@ dev = [
 build = ["pyinstaller>=6.10,<7"]
 
 [tool.uv.sources]
-fsrs-core = { path = "../../../Kuremo/fsrs-core", editable = true }
+fsrs-full = { path = "../../../Kuremo/fsrs-full", editable = true }
 exam-revision = { path = "../../../Kuremo/exam_revision", editable = true }
 
 [tool.hatch.build.targets.wheel]

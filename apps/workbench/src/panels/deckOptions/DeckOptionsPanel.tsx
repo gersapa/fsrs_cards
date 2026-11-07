@@ -1,0 +1,1045 @@
+import type {
+  DeckOut,
+  PresetOptimizationStatusOut,
+  PresetOptionsOut,
+  PresetOut,
+} from "@fsrs-cards/api-client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { deckPathLabel } from "../../shell/deckPath";
+import { useServices } from "../../shell/PanelServicesContext";
+import type { PanelProps } from "../../shell/types";
+import styles from "./DeckOptionsPanel.module.css";
+
+interface PresetDraft {
+  desired_retention: string;
+  new_per_day: string;
+  reviews_per_day: string;
+  learning_steps: string;
+  relearning_steps: string;
+  maximum_interval: string;
+  enable_fuzzing: boolean;
+}
+
+function optionDraftFrom(options: PresetOptionsOut) {
+  return {
+    leechThreshold: String(options.leech_threshold),
+    leechAction: options.leech_action,
+    maxAnswerSeconds: String(options.max_answer_seconds),
+    showTimer: options.show_timer,
+    stopTimerOnAnswer: options.stop_timer_on_answer,
+    autoQuestionSeconds: String(options.auto_advance_question_seconds),
+    autoAnswerSeconds: String(options.auto_advance_answer_seconds),
+    autoQuestionAction: options.auto_advance_question_action,
+    autoAnswerAction: options.auto_advance_answer_action,
+    newGatherOrder: options.new_gather_order,
+    newSortOrder: options.new_sort_order,
+    newReviewOrder: options.new_review_order,
+    interdayOrder: options.interday_order,
+    reviewSortOrder: options.review_sort_order,
+  };
+}
+
+const UNIT_SECONDS: Record<string, number> = {
+  s: 1,
+  m: 60,
+  h: 3600,
+  d: 86400,
+};
+
+function draftFrom(preset: PresetOut): PresetDraft {
+  return {
+    desired_retention: String(Math.round(preset.desired_retention * 100)),
+    new_per_day: String(preset.new_per_day),
+    reviews_per_day: String(preset.reviews_per_day),
+    learning_steps: formatSteps(preset.learning_steps),
+    relearning_steps: formatSteps(preset.relearning_steps),
+    maximum_interval: String(preset.maximum_interval),
+    enable_fuzzing: preset.enable_fuzzing,
+  };
+}
+
+function formatSteps(steps: number[]): string {
+  return steps
+    .map((seconds) => {
+      if (seconds % 86400 === 0) {
+        return `${seconds / 86400}d`;
+      }
+      if (seconds % 3600 === 0) {
+        return `${seconds / 3600}h`;
+      }
+      if (seconds % 60 === 0) {
+        return `${seconds / 60}m`;
+      }
+      return `${seconds}s`;
+    })
+    .join(" ");
+}
+
+function parseSteps(value: string): number[] | null {
+  const tokens = value.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) {
+    return [];
+  }
+  const steps: number[] = [];
+  for (const token of tokens) {
+    const match = /^(\d+(?:\.\d+)?)([smhd])$/i.exec(token);
+    if (!match) {
+      return null;
+    }
+    const amount = Number(match[1]);
+    const unit = (match[2] ?? "").toLowerCase();
+    const seconds = Math.round(amount * (UNIT_SECONDS[unit] ?? 0));
+    if (!Number.isFinite(seconds) || seconds <= 0) {
+      return null;
+    }
+    steps.push(seconds);
+  }
+  return steps;
+}
+
+function todayLabel(timestamp: string | null): string {
+  if (!timestamp) {
+    return "never";
+  }
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? "never" : date.toLocaleDateString();
+}
+
+export function DeckOptionsPanel({ instance }: PanelProps) {
+  const { client, events } = useServices();
+  const deckId =
+    instance.type === "deck-options" ? instance.config.deckId ?? "" : "";
+  const [decks, setDecks] = useState<DeckOut[]>([]);
+  const [presets, setPresets] = useState<PresetOut[]>([]);
+  const [statuses, setStatuses] = useState<PresetOptimizationStatusOut[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState("");
+  const [draft, setDraft] = useState<PresetDraft | null>(null);
+  const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
+  const [optionDraft, setOptionDraft] = useState<ReturnType<
+    typeof optionDraftFrom
+  > | null>(null);
+  const [deckRetention, setDeckRetention] = useState("");
+  const [deckPriority, setDeckPriority] = useState("50");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [deckList, presetList] = await Promise.all([
+        client.listDecks(),
+        client.listPresets(),
+      ]);
+      setDecks(deckList);
+      setPresets(presetList);
+      setStatus("ready");
+      setError(null);
+      try {
+        setStatuses(await client.listPresetOptimizationStatus());
+      } catch {
+        // An older library without the optimization table must still open the
+        // rest of the options pane; the optimizer buttons report their own error.
+        setStatuses([]);
+      }
+    } catch (caught) {
+      setStatus("error");
+      setError(
+        caught instanceof Error ? caught.message : "Could not load deck options.",
+      );
+    }
+  }, [client]);
+
+  useEffect(() => {
+    void load();
+    const offs = [
+      events.on("decks.changed", () => void load()),
+      events.on("library.changed", () => void load()),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [events, load]);
+
+  const deckById = useMemo(
+    () => new Map(decks.map((item) => [item.deck_id, item])),
+    [decks],
+  );
+  const deck = deckById.get(deckId);
+  const preset = presets.find((item) => item.preset_id === selectedPresetId);
+
+  useEffect(() => {
+    if (!deck) {
+      return;
+    }
+    setSelectedPresetId(deck.preset_id);
+    setDeckRetention(
+      deck.retention_override === null
+        ? ""
+        : String(Math.round(deck.retention_override * 100)),
+    );
+    setDeckPriority(String(deck.priority_weight));
+  }, [deck]);
+
+  useEffect(() => {
+    if (preset) {
+      setDraft(draftFrom(preset));
+    }
+    // Reset only when the selected preset changes; background reloads must not
+    // overwrite unsaved edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPresetId]);
+
+  useEffect(() => {
+    if (!selectedPresetId) {
+      return;
+    }
+    let active = true;
+    void client
+      .getPresetOptions(selectedPresetId)
+      .then((options) => {
+        if (!active) {
+          return;
+        }
+        setPresetOptions(options);
+        setOptionDraft(optionDraftFrom(options));
+      })
+      .catch((caught: unknown) =>
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Could not load preset options.",
+        ),
+      );
+    return () => {
+      active = false;
+    };
+  }, [client, selectedPresetId]);
+
+  const usedBy = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of decks) {
+      counts.set(item.preset_id, (counts.get(item.preset_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [decks]);
+
+  const optimization = statuses.find(
+    (item) => item.preset_id === selectedPresetId,
+  );
+
+  const descendants = useMemo(() => {
+    if (!deck) {
+      return [];
+    }
+    const children = new Map<string, string[]>();
+    for (const item of decks) {
+      if (item.parent_id) {
+        const list = children.get(item.parent_id) ?? [];
+        list.push(item.deck_id);
+        children.set(item.parent_id, list);
+      }
+    }
+    const found: string[] = [];
+    const queue = [...(children.get(deck.deck_id) ?? [])];
+    while (queue.length > 0) {
+      const id = queue.shift() as string;
+      found.push(id);
+      queue.push(...(children.get(id) ?? []));
+    }
+    return found;
+  }, [deck, decks]);
+
+  function update<K extends keyof PresetDraft>(key: K, value: PresetDraft[K]) {
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+  }
+
+  function updateOption<K extends keyof NonNullable<typeof optionDraft>>(
+    key: K,
+    value: NonNullable<typeof optionDraft>[K],
+  ) {
+    setOptionDraft((current) =>
+      current ? { ...current, [key]: value } : current,
+    );
+  }
+
+  async function assignPreset(presetId: string) {
+    if (!deck) {
+      return;
+    }
+    await client.updateDeck(deck.deck_id, { preset_id: presetId });
+    events.emit("decks.changed", {});
+    await load();
+  }
+
+  async function save() {
+    if (!preset || !draft || !deck) {
+      return;
+    }
+    const learning = parseSteps(draft.learning_steps);
+    const relearning = parseSteps(draft.relearning_steps);
+    if (learning === null || relearning === null) {
+      setError("Steps must look like 1m 10m, 10h, or 1d.");
+      return;
+    }
+    const retention = Number(draft.desired_retention);
+    const deckValue = deckRetention.trim();
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const updated = await client.updatePreset(preset.preset_id, {
+        version: preset.version,
+        desired_retention: retention / 100,
+        new_per_day: Number(draft.new_per_day),
+        reviews_per_day: Number(draft.reviews_per_day),
+        learning_steps: learning,
+        relearning_steps: relearning,
+        maximum_interval: Number(draft.maximum_interval),
+        enable_fuzzing: draft.enable_fuzzing,
+      });
+      const nextOverride =
+        deckValue === ""
+          ? null
+          : Math.max(0.01, Math.min(0.99, Number(deckValue) / 100));
+      if (nextOverride !== deck.retention_override) {
+        await client.updateDeck(deck.deck_id, {
+          retention_override: nextOverride,
+        });
+      }
+      const nextPriority = Number(deckPriority);
+      if (
+        Number.isFinite(nextPriority) &&
+        nextPriority !== deck.priority_weight
+      ) {
+        await client.updateDeck(deck.deck_id, {
+          priority_weight: Math.max(0, Math.min(100, nextPriority)),
+        });
+      }
+      if (presetOptions && optionDraft) {
+        const nextOptions = await client.updatePresetOptions(
+          preset.preset_id,
+          {
+            version: presetOptions.version,
+            leech_threshold: Number(optionDraft.leechThreshold),
+            leech_action: optionDraft.leechAction,
+            max_answer_seconds: Number(optionDraft.maxAnswerSeconds),
+            show_timer: optionDraft.showTimer,
+            stop_timer_on_answer: optionDraft.stopTimerOnAnswer,
+            auto_advance_question_seconds: Number(optionDraft.autoQuestionSeconds),
+            auto_advance_answer_seconds: Number(optionDraft.autoAnswerSeconds),
+            auto_advance_question_action: optionDraft.autoQuestionAction,
+            auto_advance_answer_action: optionDraft.autoAnswerAction,
+            new_gather_order: optionDraft.newGatherOrder,
+            new_sort_order: optionDraft.newSortOrder,
+            new_review_order: optionDraft.newReviewOrder,
+            interday_order: optionDraft.interdayOrder,
+            review_sort_order: optionDraft.reviewSortOrder,
+          },
+        );
+        setPresetOptions(nextOptions);
+        setOptionDraft(optionDraftFrom(nextOptions));
+      }
+      setPresets((current) =>
+        current.map((item) =>
+          item.preset_id === updated.preset_id ? updated : item,
+        ),
+      );
+      setMessage(`Saved ${updated.name}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPreset(mode: "new" | "clone") {
+    if (!preset || !draft || !deck) {
+      return;
+    }
+    const learning = parseSteps(draft.learning_steps) ?? [];
+    const relearning = parseSteps(draft.relearning_steps) ?? [];
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await client.createPreset({
+        name:
+          mode === "clone"
+            ? `${preset.name} copy`
+            : `Preset ${presets.length + 1}`,
+        desired_retention:
+          mode === "clone" ? preset.desired_retention : 0.9,
+        new_per_day: mode === "clone" ? preset.new_per_day : 20,
+        reviews_per_day: mode === "clone" ? preset.reviews_per_day : 200,
+        learning_steps: mode === "clone" ? learning : null,
+        relearning_steps: mode === "clone" ? relearning : null,
+        maximum_interval:
+          mode === "clone" ? preset.maximum_interval : 36500,
+        enable_fuzzing: mode === "clone" ? preset.enable_fuzzing : true,
+      });
+      await assignPreset(created.preset_id);
+      setSelectedPresetId(created.preset_id);
+      setMessage(`Created ${created.name}.`);
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not create a preset.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renamePreset() {
+    if (!preset) {
+      return;
+    }
+    const name = window.prompt("Rename preset", preset.name)?.trim();
+    if (!name || name === preset.name) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await client.updatePreset(preset.preset_id, {
+        version: preset.version,
+        name,
+      });
+      setPresets((current) =>
+        current.map((item) =>
+          item.preset_id === updated.preset_id ? updated : item,
+        ),
+      );
+      setMessage(`Renamed to ${updated.name}.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not rename.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removePreset() {
+    if (!preset) {
+      return;
+    }
+    if (!window.confirm(`Remove preset "${preset.name}"?`)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await client.deletePreset(preset.preset_id);
+      setMessage(`Removed ${preset.name}.`);
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "This preset is still used by a deck. Reassign those decks first.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveToSubdecks() {
+    if (!preset || !deck) {
+      return;
+    }
+    if (descendants.length === 0) {
+      setMessage("This deck has no subdecks.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Assign "${preset.name}" to ${descendants.length} subdeck(s) and save this preset?`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await save();
+      for (const id of descendants) {
+        await client.updateDeck(id, { preset_id: preset.preset_id });
+      }
+      events.emit("decks.changed", {});
+      setMessage(`Applied to ${descendants.length} subdeck(s).`);
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not update subdecks.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function optimizeCurrent() {
+    if (!preset) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await client.optimizePreset(preset.preset_id);
+      setMessage(
+        result.status === "optimized"
+          ? `Optimized ${preset.name} from ${result.review_count} reviews.`
+          : (result.reason ?? "Optimization was skipped."),
+      );
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Optimization failed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function optimizeAll() {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const results = await client.optimizeAllPresets();
+      const optimized = results.filter((item) => item.status === "optimized");
+      const skipped = results.filter((item) => item.status === "skipped");
+      setMessage(
+        `Optimized ${optimized.length} preset(s); skipped ${skipped.length}.`,
+      );
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Optimization failed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status === "loading") {
+    return <p className={styles.hint}>Loading deck options…</p>;
+  }
+  if (status === "error") {
+    return <p className={styles.error}>{error}</p>;
+  }
+  if (!deck) {
+    return <p className={styles.hint}>This deck no longer exists.</p>;
+  }
+
+  const statusLabel =
+    optimization?.state === "due"
+      ? "Optimization is due"
+      : optimization?.state === "insufficient"
+        ? `Needs ${Math.max(0, 400 - (optimization?.review_count ?? 0))} more reviews`
+        : "Optimized recently";
+
+  return (
+    <section className={styles.panel} data-testid="deck-options-panel">
+      <header className={styles.topbar}>
+        <div>
+          <h1 className={styles.title}>Options for {deckPathLabel(deck, deckById)}</h1>
+          <p className={styles.subtitle}>
+            Shared preset options; saving here updates every deck using it.
+          </p>
+        </div>
+        <div className={styles.presetBar}>
+          <select
+            aria-label="Preset"
+            value={selectedPresetId}
+            onChange={(event) => {
+              const next = event.target.value;
+              setSelectedPresetId(next);
+              void assignPreset(next);
+            }}
+            disabled={busy}
+          >
+            {presets.map((item) => (
+              <option key={item.preset_id} value={item.preset_id}>
+                {item.name} (used by {usedBy.get(item.preset_id) ?? 0} decks)
+              </option>
+            ))}
+          </select>
+          <button type="button" onClick={() => void save()} disabled={busy || !draft}>
+            Save
+          </button>
+          <details className={styles.menu}>
+            <summary aria-label="Preset actions">⌄</summary>
+            <div className={styles.menuList}>
+              <button type="button" onClick={() => void addPreset("new")} disabled={busy}>
+                Add preset
+              </button>
+              <button type="button" onClick={() => void addPreset("clone")} disabled={busy}>
+                Clone preset
+              </button>
+              <button type="button" onClick={() => void renamePreset()} disabled={busy}>
+                Rename preset
+              </button>
+              <button type="button" onClick={() => void removePreset()} disabled={busy}>
+                Remove preset
+              </button>
+              <button type="button" onClick={() => void saveToSubdecks()} disabled={busy}>
+                Save to all subdecks
+              </button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+      {message ? <p className={styles.message}>{message}</p> : null}
+
+      <div className={styles.sections}>
+        <section className={styles.card}>
+          <h2>Daily Limits</h2>
+          <div className={styles.scopeTabs} role="tablist" aria-label="Daily limit scope">
+            <button type="button" role="tab" aria-selected="true" className={styles.scopeActive}>
+              Preset
+            </button>
+            <button type="button" role="tab" aria-selected="false" disabled title="Per-deck limits are planned">
+              This deck
+            </button>
+            <button type="button" role="tab" aria-selected="false" disabled title="Today-only limits are planned">
+              Today only
+            </button>
+          </div>
+          <label className={styles.row}>
+            <span>New cards/day</span>
+            <input
+              type="number"
+              min={0}
+              value={draft?.new_per_day ?? ""}
+              onChange={(event) => update("new_per_day", event.target.value)}
+            />
+          </label>
+          <label className={styles.row}>
+            <span>Maximum reviews/day</span>
+            <input
+              type="number"
+              min={0}
+              value={draft?.reviews_per_day ?? ""}
+              onChange={(event) => update("reviews_per_day", event.target.value)}
+            />
+          </label>
+          <label className={styles.checkRow}>
+            <input type="checkbox" disabled />
+            <span>New cards ignore review limit (planned)</span>
+          </label>
+          <label className={styles.checkRow}>
+            <input type="checkbox" disabled />
+            <span>Limits start from top (planned with per-deck limits)</span>
+          </label>
+        </section>
+
+        <section className={styles.card}>
+          <h2>New Cards</h2>
+          <label className={styles.row}>
+            <span>Learning steps</span>
+            <input
+              value={draft?.learning_steps ?? ""}
+              placeholder="1m 10m"
+              onChange={(event) => update("learning_steps", event.target.value)}
+            />
+          </label>
+          <p className={styles.note}>Graduating and easy intervals are SM-2 only; FSRS controls them.</p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Lapses</h2>
+          <label className={styles.row}>
+            <span>Relearning steps</span>
+            <input
+              value={draft?.relearning_steps ?? ""}
+              placeholder="10m"
+              onChange={(event) => update("relearning_steps", event.target.value)}
+            />
+          </label>
+          <label className={styles.row}>
+            <span>Leech threshold</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={optionDraft?.leechThreshold ?? "8"}
+              onChange={(event) =>
+                updateOption("leechThreshold", event.target.value)
+              }
+            />
+          </label>
+          <label className={styles.row}>
+            <span>Leech action</span>
+            <select
+              value={optionDraft?.leechAction ?? "tag"}
+              onChange={(event) =>
+                updateOption(
+                  "leechAction",
+                  event.target.value as "tag" | "suspend",
+                )
+              }
+            >
+              <option value="tag">Tag Only</option>
+              <option value="suspend">Suspend Card</option>
+            </select>
+          </label>
+          <p className={styles.note}>
+            Tag Only adds a “leech” tag to the note. Suspend removes the card from
+            every queue until it is unsuspended.
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Display Order</h2>
+          <label className={styles.row}>
+            <span>New card gather order</span>
+            <select
+              value={optionDraft?.newGatherOrder ?? "random_notes"}
+              onChange={(event) =>
+                updateOption(
+                  "newGatherOrder",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["newGatherOrder"],
+                )
+              }
+            >
+              <option value="deck">Deck</option>
+              <option value="deck_random_notes">Deck, then random notes</option>
+              <option value="ascending_position">Ascending position</option>
+              <option value="descending_position">Descending position</option>
+              <option value="random_notes">Random notes</option>
+              <option value="random_cards">Random cards</option>
+            </select>
+          </label>
+          <label className={styles.row}>
+            <span>New card sort order</span>
+            <select
+              value={optionDraft?.newSortOrder ?? "order_gathered"}
+              onChange={(event) =>
+                updateOption(
+                  "newSortOrder",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["newSortOrder"],
+                )
+              }
+            >
+              <option value="card_type_order">Card type, then order gathered</option>
+              <option value="order_gathered">Order gathered</option>
+              <option value="card_type_random">Card type, then random</option>
+              <option value="random_note_card_type">Random note, then card type</option>
+              <option value="random">Random</option>
+            </select>
+          </label>
+          <label className={styles.row}>
+            <span>New/review order</span>
+            <select
+              value={optionDraft?.newReviewOrder ?? "after"}
+              onChange={(event) =>
+                updateOption(
+                  "newReviewOrder",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["newReviewOrder"],
+                )
+              }
+            >
+              <option value="mix">Mix with reviews</option>
+              <option value="before">Show before reviews</option>
+              <option value="after">Show after reviews</option>
+            </select>
+          </label>
+          <label className={styles.row}>
+            <span>Interday learning/review order</span>
+            <select
+              value={optionDraft?.interdayOrder ?? "before"}
+              onChange={(event) =>
+                updateOption(
+                  "interdayOrder",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["interdayOrder"],
+                )
+              }
+            >
+              <option value="mix">Mix with reviews</option>
+              <option value="before">Show before reviews</option>
+              <option value="after">Show after reviews</option>
+            </select>
+          </label>
+          <label className={styles.row}>
+            <span>Review sort order</span>
+            <select
+              value={optionDraft?.reviewSortOrder ?? "due_random"}
+              onChange={(event) =>
+                updateOption(
+                  "reviewSortOrder",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["reviewSortOrder"],
+                )
+              }
+            >
+              <option value="due_random">Due date, then random</option>
+              <option value="due_deck">Due date, then deck</option>
+              <option value="deck_due">Deck, then due date</option>
+              <option value="ascending_intervals">Ascending intervals</option>
+              <option value="descending_intervals">Descending intervals</option>
+              <option value="easy_first">Easy cards first</option>
+              <option value="difficult_first">Difficult cards first</option>
+              <option value="ascending_retrievability">Ascending retrievability</option>
+              <option value="descending_retrievability">Descending retrievability</option>
+              <option value="random">Random</option>
+              <option value="order_added">Order added</option>
+              <option value="latest_added">Latest added first</option>
+            </select>
+          </label>
+          <p className={styles.note}>
+            These are preset defaults. A session can still override the existing
+            category/priority settings until the queue wave lands.
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>FSRS</h2>
+          <label className={styles.row}>
+            <span>Desired retention (preset)</span>
+            <span className={styles.percentInput}>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={draft?.desired_retention ?? ""}
+                onChange={(event) =>
+                  update("desired_retention", event.target.value)
+                }
+              />
+              %
+            </span>
+          </label>
+          <label className={styles.row}>
+            <span>This deck (override)</span>
+            <span className={styles.percentInput}>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={deckRetention}
+                placeholder={draft?.desired_retention ?? "90"}
+                onChange={(event) => setDeckRetention(event.target.value)}
+              />
+              %
+            </span>
+          </label>
+          <div className={styles.parameters}>
+            <span>FSRS parameters</span>
+            <code>
+              {preset ? preset.parameters.map((value) => value.toFixed(4)).join(", ") : ""}
+            </code>
+          </div>
+          <div className={styles.optimization}>
+            <div>
+              <strong>{statusLabel}</strong>
+              <p className={styles.note}>
+                {optimization
+                  ? `${optimization.review_count} reviews across ${optimization.card_count} cards; last optimized ${todayLabel(optimization.last_optimized_at)}.`
+                  : "No optimization recorded yet."}
+              </p>
+            </div>
+            <div className={styles.actions}>
+              <button type="button" onClick={() => void optimizeCurrent()} disabled={busy}>
+                Optimize Current Preset
+              </button>
+              <button type="button" onClick={() => void optimizeAll()} disabled={busy}>
+                Optimize All Presets
+              </button>
+            </div>
+          </div>
+          <label className={styles.checkRow}>
+            <input type="checkbox" disabled />
+            <span>Reschedule cards on change (future; changes apply to future reviews only)</span>
+          </label>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Priority</h2>
+          <label className={styles.row}>
+            <span>Deck priority multiplier</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={deckPriority}
+              onChange={(event) => setDeckPriority(event.target.value)}
+            />
+          </label>
+          <p className={styles.note}>
+            A session scoped to one deck multiplies every card’s 1–5 priority by
+            the first-level subdeck weight containing it (50 is neutral). The
+            selected deck’s own weight is not used. Filtered sets that span
+            decks order by explicit card priority only.
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Burying</h2>
+          {["Bury new siblings", "Bury review siblings", "Bury interday learning siblings"].map((label) => (
+            <label className={styles.checkRow} key={label}>
+              <input type="checkbox" disabled />
+              <span>{label}</span>
+            </label>
+          ))}
+          <p className={styles.note}>Designed for a later wave.</p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Timers and Auto Advance</h2>
+          <label className={styles.row}>
+            <span>Maximum answer seconds</span>
+            <input
+              type="number"
+              min={0}
+              value={optionDraft?.maxAnswerSeconds ?? "60"}
+              onChange={(event) =>
+                updateOption("maxAnswerSeconds", event.target.value)
+              }
+            />
+          </label>
+          <label className={styles.checkRow}>
+            <input
+              type="checkbox"
+              checked={optionDraft?.showTimer ?? false}
+              onChange={(event) =>
+                updateOption("showTimer", event.target.checked)
+              }
+            />
+            <span>Show on-screen timer</span>
+          </label>
+          <label className={styles.checkRow}>
+            <input
+              type="checkbox"
+              checked={optionDraft?.stopTimerOnAnswer ?? true}
+              onChange={(event) =>
+                updateOption("stopTimerOnAnswer", event.target.checked)
+              }
+            />
+            <span>Stop timer on answer</span>
+          </label>
+          <label className={styles.row}>
+            <span>Seconds to show question for</span>
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              value={optionDraft?.autoQuestionSeconds ?? "0"}
+              onChange={(event) =>
+                updateOption("autoQuestionSeconds", event.target.value)
+              }
+            />
+          </label>
+          <label className={styles.row}>
+            <span>Seconds to show answer for</span>
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              value={optionDraft?.autoAnswerSeconds ?? "0"}
+              onChange={(event) =>
+                updateOption("autoAnswerSeconds", event.target.value)
+              }
+            />
+          </label>
+          <label className={styles.row}>
+            <span>Question action</span>
+            <select
+              value={optionDraft?.autoQuestionAction ?? "show_answer"}
+              onChange={(event) =>
+                updateOption(
+                  "autoQuestionAction",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["autoQuestionAction"],
+                )
+              }
+            >
+              <option value="show_answer">Show Answer</option>
+              <option value="show_reminder">Show Reminder</option>
+            </select>
+          </label>
+          <label className={styles.row}>
+            <span>Answer action</span>
+            <select
+              value={optionDraft?.autoAnswerAction ?? "answer_good"}
+              onChange={(event) =>
+                updateOption(
+                  "autoAnswerAction",
+                  event.target.value as NonNullable<
+                    typeof optionDraft
+                  >["autoAnswerAction"],
+                )
+              }
+            >
+              <option value="answer_again">Answer Again</option>
+              <option value="answer_hard">Answer Hard</option>
+              <option value="answer_good">Answer Good</option>
+              <option value="show_reminder">Show Reminder</option>
+            </select>
+          </label>
+          <p className={styles.note}>
+            Auto advance starts when the question/answer seconds are non-zero.
+            Show Reminder is accepted but currently pauses instead of rating.
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Advanced</h2>
+          <label className={styles.row}>
+            <span>Maximum interval (days)</span>
+            <input
+              type="number"
+              min={1}
+              value={draft?.maximum_interval ?? ""}
+              onChange={(event) =>
+                update("maximum_interval", event.target.value)
+              }
+            />
+          </label>
+          <label className={styles.checkRow}>
+            <input
+              type="checkbox"
+              checked={draft?.enable_fuzzing ?? false}
+              onChange={(event) => update("enable_fuzzing", event.target.checked)}
+            />
+            <span>Enable fuzzing</span>
+          </label>
+          <p className={styles.note}>Starting ease, easy bonus, interval modifier, hard interval, and new interval are SM-2 only. Custom scheduling is not available.</p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Audio</h2>
+          <label className={styles.checkRow}>
+            <input type="checkbox" disabled />
+            <span>Don't play audio automatically</span>
+          </label>
+          <label className={styles.checkRow}>
+            <input type="checkbox" disabled />
+            <span>Skip question when replaying answer</span>
+          </label>
+          <p className={styles.note}>Inactive for now; cards will gain audio fields later.</p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Easy Days</h2>
+          <p className={styles.note}>
+            Deferred until fsrs-core owns weekday load reduction. This pane reserves the space.
+          </p>
+        </section>
+      </div>
+    </section>
+  );
+}

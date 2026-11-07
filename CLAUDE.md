@@ -1,70 +1,101 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Always-on operating guide: repository identity, document routing, hard boundaries, commands,
+layout, and the verification gate. Task-specific behavior lives in [docs/](docs/README.md);
+read the owning document before changing a subject.
 
 ## What this repository is
 
 `fsrs_cards` is a local-first, card-only spaced-repetition application. It keeps Anki's
-note/card separation, uses `fsrs-core` as the authoritative FSRS-6 memory scheduler, and
-uses `exam_revision` to plan reviews toward a fixed date. The desktop UI is a VS Code-like
-React workbench shared with a future webapp; the backend is a FastAPI modular monolith
-over a portable SQLite library file.
+note/card separation, uses `fsrs-full` (import package `fsrs_core`) as the authoritative
+FSRS-6 scheduler and preset optimizer, and uses `exam_revision` to plan reviews toward a fixed
+date. The desktop UI is a VS Code-like React workbench shared with a future webapp; the
+backend is a FastAPI modular monolith over a portable SQLite library file (PostgreSQL when hosted).
 
-This is a fresh repository. Do not import or copy code from the sibling `learning-app`;
-reuse its proven patterns only.
+This is a fresh repository: do not import or copy code from the sibling `learning-app`;
+reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
+identity, library safety, refinements, browser search, and the browser column/metric/
+thumbnail/reschedule slices are complete; schema 35; ADRs 0001–0097; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
-Current state: **v1 slices (0–9), desktop packaging (10), hosted identity (11), and library
-safety (12) complete**. The local-first application and its hosted mode exist:
-SQLite/PostgreSQL storage, migrations `0001`–`0008`, fsrs-core adapter, content authoring,
-every session mode with daily accounting, reviews/statistics, multiple-choice presentations,
-Settings, exam planning/versions/staleness, native JSON and CSV/TSV import/export with a
-sample and post-import review flow, email/password registration, expiring bearer tokens,
-automatic and manual SQLite backups with in-app restore, CORS/logging, a Docker Compose
-deployment, and an unsigned Windows NSIS installer that launches a bundled PyInstaller
-backend. ADRs 0001–0024 record the settled decisions. `docs/tasks/slice-roadmap.md` is the
-handoff document; read it before starting work.
+## Read before you work
+
+Every substantial session reads this file, [docs/SDLC-GOVERNANCE.md](docs/SDLC-GOVERNANCE.md),
+and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by task:
+
+| Task area | Read first | Key ADRs |
+|---|---|---|
+| Requirements and scope | [Product brief](docs/product/PROJECT_BRIEF.md) | — |
+| Process, gates, releases | [SDLC governance](docs/SDLC-GOVERNANCE.md) | — |
+| Current slice and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md) | — |
+| System context, modules, runtime, auth | [Overview](docs/architecture/overview.md) | 0001, 0005, 0006, 0021–0024 |
+| Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058 |
+| Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
+| Storage, schema, migrations, backups | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024 |
+| UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
+| Note identity and future sync | [Synchronization](docs/architecture/synchronization.md) | 0053 |
+| Import/export formats and scopes | [Database](docs/architecture/database.md), [Transfer help](docs/help/transfer.md) | 0011, 0048, 0052, 0054, 0055 |
+| Tests and verification | [Testing](docs/testing.md) | — |
+
+Every document is indexed in [docs/README.md](docs/README.md), and decision history is in
+the [ADR index](docs/decisions/README.md). Do not restate a routed document here; add a
+routing row instead.
+
+## Hard boundaries
+
+- `fsrs_core` (shipped by `fsrs-full`) owns FSRS-6 scheduling and optimization;
+  `exam_revision` owns deadline planning. Never modify either sibling, never import
+  `learning_api`/`learning_app`; direction is `fsrs_cards → exam_revision → fsrs-full`.
+- Submit reviews only through `ReviewService`. Never reimplement FSRS math, import
+  `fsrs_core._native` or py-fsrs, use `Card.to_dict`/`from_dict`, call
+  `Scheduler.reschedule_card`, or bump versions by hand.
+- Plans never write cards, `due`, or review logs; plan versions are append-only. Never
+  replan silently: the user chooses replan or continue.
+- Store UTC instants plus the stored `study_day`; never re-derive timezone or day-start
+  rules in SQL or the frontend.
+- Review logs are append-only. One UnitOfWork per review; card and log commit atomically;
+  `Card`, `Preset`, and `UserSettings` versions are compare-and-set locks.
+- Notes and cards are separate: deleting a card never deletes its note, deleting a note
+  deletes its cards, and v1 deletion is soft. Content edits never touch FSRS state.
+- Card generation is template-driven; never branch on the note-type key.
+- Every user-owned row and query is `user_id`-scoped. Desired retention is the only
+  retention term; card level wins; the chain resolves to one scalar before `ReviewService`.
+- Priority and randomization change order only. Ahead/filtered reviews are real logs,
+  excluded from normal allowances at the claim level through `review_session_items`.
+- Portable SQLAlchemy types, UTC storage, and reversible migrations only; the schema is a
+  public contract. Never store or log plaintext credentials or enable local mode on a
+  shared host.
+- One error envelope: `{"error": {"code", "message", "details"}}`; never leak SQL/ORM.
+  Panels never import another panel, the registry, Dockview, or Tauri; events carry IDs; UI
+  uses `var(--token)`; desktop APIs stay behind `src/platform/`.
+- The assistant never writes directly: only validated proposals approved by a human in the AI Inbox. Never expose a direct write, delete, scheduling, settings, filesystem, or approval tool (ADR 0059).
+- No commits, tags, or pushes unless asked; never rewrite existing history.
+
+Full invariants: [Domain model §Invariants](docs/architecture/domain-model.md). Scheduling
+and storage detail: [Scheduling](docs/architecture/scheduling.md),
+[Database](docs/architecture/database.md).
 
 ## Sibling dependencies (read-only)
 
-Both are editable path dependencies from `apps/api`:
-
-- `../../../Kuremo/fsrs-core` — package `fsrs_core`, authoritative FSRS-6 and persistence
-  ports.
-- `../../../Kuremo/exam_revision` — package `exam_revision`, deadline planning library.
-
-Read before scheduling or planning work:
-
-- `../Kuremo/fsrs-core/CLAUDE.md`, `../Kuremo/fsrs-core/docs/architecture.md`,
-  `../Kuremo/fsrs-core/docs/db-contract.md`
-- `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
-  `../Kuremo/exam_revision/docs/api.md`
-
-Never modify either sibling from this repository. Never import `learning_api` or
-`learning_app`. Dependency direction is one-way:
-`fsrs_cards → exam_revision → fsrs_core`.
+From `apps/api`: `../../../Kuremo/fsrs-full` (`fsrs_core`, FSRS-6 scheduling, optimization,
+and persistence ports)
+and `../../../Kuremo/exam_revision` (`exam_revision`, deadline planning). Reading list and
+boundaries: [Overview §Sibling library references](docs/architecture/overview.md).
 
 ## Commands
 
 Backend, from `apps/api` (Python 3.11 pinned in `.python-version`, managed with `uv`):
 
 ```powershell
-uv sync                                             # install backend + both editable siblings
-uv sync --group build                               # add PyInstaller for the desktop backend
-uv run alembic upgrade head                         # create/upgrade data/library.sqlite
-uv run alembic downgrade base                       # migration round-trip (then upgrade again)
-uv run pytest                                       # full backend suite
-uv run pytest tests/test_health.py                  # one file
-uv run pytest tests/test_health.py::test_health_reports_dependency_versions
-uv run pytest -k "health or migration"              # keyword selection
-uv run pytest tests/integration/postgres            # gated by TEST_POSTGRES_URL
+uv sync                                       # backend + both editable siblings
+uv sync --group build                         # add PyInstaller for the desktop backend
+uv run alembic upgrade head                   # create/upgrade data/library.sqlite
+uv run alembic downgrade base                 # migration round-trip (then upgrade again)
+uv run pytest                                 # full backend suite
+uv run pytest tests/test_health.py            # one file
 uv run ruff check .
 uv run mypy src
 uv run uvicorn fsrs_cards_api.main:app --reload --port 8000
-```
-
-Hosted/PostgreSQL work:
-
-```powershell
+# hosted/PostgreSQL work, also from apps/api
 uv sync --extra postgres
 $env:TEST_POSTGRES_URL = "postgresql+psycopg://user:pass@127.0.0.1:5432/fsrs_cards_test"
 uv run pytest tests/integration/postgres
@@ -72,30 +103,16 @@ python ../../scripts/prepare_deploy_context.py      # stage Docker build context
 docker compose -f ../../deploy/docker-compose.yml up --build -d
 ```
 
-`AUTH_MODE=local` is the desktop default; hosted mode uses `AUTH_MODE=bearer`. Hosted users
-register when `REGISTRATION_ENABLED=1` or are created with
-`apps/api/scripts/create_user.py --email ... --password-stdin`; passwords are recovered with
-`reset_password.py`. Login tokens expire after `AUTH_TOKEN_TTL_HOURS` (default 720); the
-in-process limiter uses `LOGIN_MAX_ATTEMPTS`/`LOGIN_WINDOW_MINUTES` and
-`REGISTER_MAX_ATTEMPTS`/`REGISTER_WINDOW_MINUTES`. `CORS_ORIGINS` and `LOG_JSON` configure
-the hosted app. Management tokens remain available through `create_api_token.py`.
-
-Database-backed tests use a temporary SQLite file created by running Alembic by default. A
-separate PostgreSQL suite runs only when `TEST_POSTGRES_URL` points at a dedicated database
-(it drops/recreates the schema). `data/` is gitignored.
-
 Root orchestration (`pnpm`; pnpm 10 is required because Node 26 does not bundle Corepack):
 
 ```powershell
 pnpm install
-pnpm api:dev            # uvicorn on 127.0.0.1:8000
-pnpm api:test
-pnpm api:lint
-pnpm api:typecheck
-pnpm db:init            # alembic upgrade head
-pnpm db:reset           # downgrade base + upgrade head
+pnpm ci:backend         # local PR gate: ruff + mypy + pytest
+pnpm ci:frontend        # local PR gate: client/workbench typecheck + tests + build
+pnpm ci:postgres        # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+pnpm api:dev            # alembic upgrade head, then uvicorn on 127.0.0.1:8000
 pnpm openapi:export     # write docs/contracts/openapi.v1.json
-pnpm client:generate    # openapi-typescript -> packages/api-client/src/generated/schema.d.ts
+pnpm client:generate    # openapi-typescript -> generated schema.d.ts
 pnpm client:typecheck
 pnpm client:test
 pnpm workbench:dev      # Vite on 127.0.0.1:5173, /api proxied to 8000
@@ -103,11 +120,11 @@ pnpm workbench:test     # Vitest
 pnpm workbench:typecheck
 pnpm workbench:build
 pnpm workbench:e2e      # Playwright local-mode flows; install Chromium once
-pnpm workbench:e2e:auth # Playwright hosted register/login against a temp bearer DB
-pnpm desktop:dev        # Tauri window (starts the workbench dev server; run the API first)
+pnpm workbench:e2e:auth # Playwright hosted register/login
+pnpm desktop:dev        # Tauri window (starts the workbench dev server; API first)
 pnpm desktop:check      # cargo check
 pnpm desktop:build      # tauri build --no-bundle (compile check only)
-pnpm desktop:backend:build  # PyInstaller one-dir backend under src-tauri/backend-dist
+pnpm desktop:backend:build  # PyInstaller one-dir backend
 pnpm desktop:smoke      # frozen backend: readiness, token, schema, shutdown
 pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 ```
@@ -115,40 +132,33 @@ pnpm desktop:bundle     # workbench + backend + unsigned per-user NSIS installer
 Contract change order: edit the API → `pnpm openapi:export` → `pnpm client:generate` →
 `pnpm client:typecheck` → `pnpm client:test`. A backend test fails when the committed
 snapshot is stale. Never hand-edit `packages/api-client/src/generated/schema.d.ts`.
-
-The Playwright config starts the API and Vite itself, but the Chromium browser must be
-installed once:
-`pnpm --filter @fsrs-cards/workbench exec playwright install chromium`.
+Hosted environment variables, E2E ports, and Chromium installation are in
+[Testing](docs/testing.md) and [`deploy/README.md`](deploy/README.md).
 
 ## Repository layout
 
 ```text
 apps/api/          FastAPI backend
-  src/fsrs_cards_api/
-    main.py            module-level ASGI app
-    app_factory.py     create_app (safe to import without building an app)
-    desktop.py         frozen desktop entry: migrate, bind, announce, watch stdin
-    composition.py     AppContext, SQLite URL, environment
+  src/fsrs_cards_api/  main.py, app_factory.py, desktop.py, composition.py
     shared/            dependencies, error envelope, HTTPBearer principal
-    infrastructure/    database; fsrs_adapter; content, session, review, planning, import_export;
-                       identity (users, tokens, Argon2 passwords, rate limiting); backup snapshots
-    modules/           health, identity, maintenance, content, sessions, reviews, planning, import_export
-  migrations/          Alembic (0001–0008)
-  scripts/             OpenAPI export, user/token/password admin, deploy-context staging
+    infrastructure/    database; fsrs_adapter; content/session/review/statistics/
+                       planning/import_export/assistant/retrieval; identity; backups
+    modules/           health, identity, maintenance, content, sessions, reviews,
+                       statistics, planning, import_export, assistant, retrieval, bridge
+  migrations/          Alembic (0001–0033)
+  scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
-  src/app/           App composition, auth gate/login, services
+  src/app/           composition, auth gate/login, services
   src/shell/         Workbench, panel registry, events, layout, activity bar, sidebar
-  src/panels/        one directory per panel; transfer sample/header helpers, Settings backups
+  src/noteEditor/    shared NoteEditor (Notes panel + browser embedded editor)
+  src/panels/        one directory per panel
   src/platform/      browser/Tauri adapters, backend resolution, session/backup restore
-  src/styles/        tokens.css (authoritative), base.css, dockview theme
-apps/desktop/      thin Tauri 2 shell
-  backend/           PyInstaller spec and build work directory
-  src-tauri/         main.rs, backend.rs lifecycle, tauri.conf.json, icons
-  assets/            icon source
+  public/            popout.html; src/styles/ holds tokens.css (authoritative)
+apps/desktop/      thin Tauri 2 shell (backend spec, src-tauri, icons)
 packages/api-client/ generated OpenAPI types + hand-written client
-docs/              product brief, architecture, ADRs, contracts, slice roadmap
-scripts/           export_openapi.py, desktop backend build/smoke, deploy staging
+docs/              governance, brief, architecture, ADRs, contracts, roadmap, help
+scripts/           export_openapi.py, desktop build/smoke, deploy staging
 ```
 
 Create feature module directories only in the slice that uses them; avoid speculative
@@ -156,232 +166,35 @@ boilerplate.
 
 ## Target architecture
 
-Modular monolith: one React workbench (browser and Tauri), one FastAPI backend, one
-database, `fsrs_core` and `exam_revision` linked as libraries. No microservices, no second
-UI implementation, no background worker until a feature needs it.
+One React workbench (browser and Tauri), one FastAPI backend, one database, with
+`fsrs_core` and `exam_revision` linked as libraries. No microservices, no second UI, no
+background worker until a feature needs one, and no ADR-free architecture change. Modules
+talk through typed interfaces, never each other's tables. The Tauri shell is thin: it
+supervises the bundled PyInstaller backend and exposes its loopback URL plus a per-launch
+token; no scheduling or content logic moves into Rust. Details:
+[Overview](docs/architecture/overview.md), [Workbench](docs/architecture/workbench.md).
 
-The desktop shell is thin: Tauri starts and supervises the bundled PyInstaller backend,
-owns its lifecycle, and exposes the loopback URL plus a per-launch token to the workbench.
-All application logic stays in the FastAPI backend; no scheduling or content logic moves
-into Rust.
+## Verification gate
 
-Backend modules communicate through typed interfaces and application services, never by
-reading another module's tables. A module may use
-`api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py` (`Protocol`),
-`service.py`, and `errors.py`; SQLAlchemy adapters live under `infrastructure/<module>/`.
-Small modules skip the ceremony. The composition root assembles engines, adapters, and
-services once; endpoints receive `ContextDep`.
-
-API errors use one envelope: `{"error": {"code", "message", "details"}}`. Map storage
-errors to fsrs-core errors; map fsrs-core and module errors to 4xx/5xx; never leak
-SQL/ORM exceptions.
-
-## Domain invariants
-
-- A **note** is authored content; a **card** is an FSRS scheduling unit. One note can
-  generate multiple cards through templates.
-- v1 note types: Basic, Basic+Reversed, Cloze, Multiple Choice. Built-in types are
-  code-defined but stored in tables so custom types do not require a schema fork.
-- Creating a note creates all its cards atomically. Editing content never touches FSRS
-  memory state.
-- Deleting a card never deletes its note. Deleting a note deletes all cards generated from
-  it. v1 uses soft deletion so review logs stay append-only; deleted cards leave queues,
-  reviews, and statistics.
-- Multiple choice: 2–5 options normally, hard cap 8. Option positions are reshuffled on
-  every repetition and no carried option may stay in its previous position. Reviews are
-  reveal-then-self-rate; correctness never auto-selects a rating. See ADR 0007 for the
-  presentation tables and algorithm.
-- Decks are content taxonomy, not scheduling buckets. A deck may select a preset and a
-  retention override.
-- Card priority is app-owned **1–5, default 3**, labels configurable; percentile is a
-  computed view. Normal sessions use only the card’s own priority; deck/subdeck priority
-  values are not inherited and have no effect outside weighted review.
-- Desired retention is the only retention term; there is no forgetting-index column. A
-  card-level value always wins. Precedence is card > temporary session > persistent group
-  > nearest subdeck > deck > preset; the app resolves it into one scalar before calling
-  `ReviewService`.
-- A session is a scope plus a mode (`normal`/`weighted`/`filtered`), settings, an optional
-  ahead mode, and a seed. It is not a deck. Sessions persist item-level source kind and
-  status; one active session per user.
-- Every user-owned row and query is `user_id`-scoped. v1 has one local profile, but the
-  schema is multi-user-shaped.
-
-## Scheduling and planning boundaries
-
-Memory scheduling (`fsrs-core`):
-
-- Implement its persistence ports against SQLite under `infrastructure/fsrs_adapter/`.
-  The adapter must pass `fsrs_core.testing.contracts.run_store_contract()` plus
-  SQLite-specific concurrency and round-trip tests.
-- Submit reviews only through `fsrs_core.application.ReviewService`; use `StatsService`
-  for combined statistics and `QueueService` only where its unfiltered log-count
-  semantics are correct. Session queues use the app’s `SessionQueueService`. Never
-  reimplement FSRS math or call py-fsrs outside the adapter.
-- Store UTC instants plus the already-computed `study_day`. Never re-derive timezone or
-  day-start rules in SQL or the frontend.
-- Review logs are append-only. `Card.version`, `Preset.version`, and `UserSettings.version`
-  are compare-and-set locks. One UnitOfWork per review; card + log commit atomically.
-- Daily-slot claims must be atomic and keyed by the stored study day. Learning/relearning
-  steps bypass daily limits.
-- Do not use `fsrs.Card.to_dict`/`from_dict` or `Scheduler.reschedule_card`. Do not
-  increment versions by hand.
-
-Sessions, ordering, and daily accounting:
-
-- Build the session queue with the app’s `SessionQueueService` from
-  `CardRepository.list_due_cards`/`list_new_cards` and
-  `ReviewLogRepository.list_for_user`. Do **not** use `QueueService.get_counts`/`get_queue`
-  for session composition: its counts include ahead/filtered logs and its policy cannot
-  change caps.
-- Default category order is learning/relearning → review → new; priority orders within
-  review and new. `priority_first`/`due_first` is configurable. Exact sort keys are in
-  ADR 0012.
-- Weighted review is an explicit mode: target count, relative deck weights stored as
-  integer tenths, per-preset due allowances, due-then-ahead fill, bounded redistribution.
-  NEW cards are excluded; learning cards are shown outside the allocation (ADR 0015).
-- Ahead and filtered reviews are real reviews. They are excluded from normal daily
-  allowances at the **claim** level, not only in the queue; tag them via
-  `review_session_items`. Use a session-scoped `UnitOfWorkFactory` wrapper whose
-  `claim_daily_slot` returns true without incrementing, and pre-insert a pending session
-  item keyed by the pre-generated `review_log_id` so idempotent retries keep the tag
-  (ADR 0018).
-- The SQLite adapter’s `claim_daily_slot` counts logs atomically inside `BEGIN IMMEDIATE`
-  and excludes `ahead`/`filtered` item kinds for normal/weighted submissions. Keep
-  `count_reviews`/`count_new_introduced` faithful to the store contract.
-- Randomized order changes only the order of the selected set; it never changes plan
-  coverage or daily limits. Store the seed (ADR 0017).
-- Ahead/filtered reviews mark an active exam plan stale per ADR 0019; the user chooses
-  replan or continue. Never replan silently.
-
-Deadline planning (`exam_revision`):
-
-- Implement `PlanningReader` and `PlanRepository` against SQLite; pass the relevant
-  presets to `FsrsRetrievalModel`.
-- `generate_plan` is read-only; the caller saves `result.plan`. `replan` returns a new
-  version that the caller saves.
-- Plans are append-only versions with a reason and diff. Persist the full `PlanRequest` as
-  versioned JSON plus normalized rows; the SQL suggested in the library docs is lossy.
-- Plans never write cards, `due`, or review logs. Plan adjustments are stored separately;
-  actual reviews still go through `ReviewService`.
-- Rest days are blackout days with zero capacity. Plan input takes either a start day or
-  a number of days before the target; the derived window ends the day before the target
-  (unless `include_target_day`). Blackout is a count of trailing no-study days inside that
-  window; a count larger than the window is a 422. Resolve the count to concrete
-  `StudyDay`s in the service, and store only the resolved request. Report capacity
-  confidence and feasibility honestly; never present the all-good bound as the expected
-  result.
-
-Incremental reading, articles, and extracts are out of scope permanently. This is a
-card-only product.
-
-## Storage rules (SQLite desktop, PostgreSQL hosted)
-
-- One local library = one portable `.sqlite` file. Default: `apps/api/data/library.sqlite`
-  (`LIBRARY_PATH` overrides it). `DATABASE_URL` selects SQLite or PostgreSQL. The schema is
-  a public interoperability contract.
-- The packaged desktop app uses
-  `%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite`, logs to `logs/api.log`
-  beside it, and migrates on startup. It refuses a library newer than
-  `EXPECTED_SCHEMA_VERSION` and checkpoints WAL on clean shutdown.
-- SQLite connections must set `PRAGMA foreign_keys=ON`, `journal_mode=WAL`, and
-  `busy_timeout`. Scheduling write transactions use `BEGIN IMMEDIATE`. On PostgreSQL,
-  daily-slot claims lock the user's settings row (`SELECT ... FOR UPDATE`) before counting.
-- Use portable SQLAlchemy types only: `Uuid`, `DateTime(timezone=True)`, `String`, `Text`,
-  `Integer`, `Float`, `Boolean`, `JSON`. No `JSONB`, arrays, advisory locks, or PG-only
-  SQL. Store lists in child tables or versioned JSON.
-- All instants are normalized to UTC by `UtcDateTime`; naive datetimes are rejected. SQLite
-  stores canonical UTC and returns aware datetimes. `Uuid` is stored as 32-character hex on
-  SQLite; document that for external readers.
-- Alembic uses batch mode for table rewrites; `users` column changes use direct ALTERs
-  because most tables reference it. Every migration is reversible and tested
-  (`upgrade → downgrade base → upgrade`). `library_meta.schema_version` is the public
-  schema version (currently 8).
-- App-owned tables include `card_priorities`, `priority_labels`, `groups`,
-  `group_members`, `weight_profiles`, `weight_profile_decks`, `review_sessions`,
-  `review_session_items`, and `api_tokens`. Session items are the join point for daily-limit
-  exclusion, resume, plan staleness, and statistics breakdowns; a pending item without a
-  log is harmless.
-- Live SQLite libraries have `-wal` and `-shm` sidecars. The desktop creates online,
-  integrity-checked snapshots with `sqlite3.Connection.backup` under `<library_dir>/backups/`
-  (`daily`/`pre-migration`/`manual`/`pre-restore`), keeps ten daily snapshots, and restores
-  through Rust with a transient rollback copy. Manual/pre-migration/pre-restore snapshots are
-  not auto-pruned. Hosted backups remain `pg_dump`/`pg_restore`.
-- Hosted authentication: `AUTH_MODE=bearer` resolves SHA-256-hashed `api_tokens` only when
-  the token is unrevoked, unexpired, and belongs to an active user. Hosted passwords use
-  Argon2id (`infrastructure/identity/passwords.py`), never the token hash. Never store
-  plaintext tokens/passwords, log them, or enable local mode on a shared host.
-  `CORS_ORIGINS` and `LOG_JSON` are environment-driven; deployment files live under
-  `deploy/`.
-- Hosted users have a normalized unique email, optional display name, and `is_active`; local
-  profiles keep null credentials. Login tokens expire (`AUTH_TOKEN_TTL_HOURS`); logout
-  revokes only the current token; `reset_password.py` revokes all of a user's tokens.
-  Registration/login rate limiting is in-process and assumes one uvicorn worker.
-- The packaged desktop launcher sets `FSRS_API_TOKEN`; local-mode business endpoints then
-  require that per-launch bearer token, while `/health` stays unauthenticated. Other local
-  processes cannot call the library API without it.
-
-## Contracts and frontend rules
-
-- The committed OpenAPI snapshot is the API contract; the generated TypeScript schema is
-  committed and never hand-edited.
-- Every major feature is a panel registered in `PANEL_REGISTRY`. Panel instances are typed
-  values; multiple instances of one type are required.
-- Panels receive `{instance}` and use `useServices()` / `usePlatform()`. Panels never
-  import another panel, the registry, Dockview, or Tauri APIs.
-- Cross-panel communication uses the typed event bus with IDs, not whole objects.
-- Layouts are strict Zod schemas with a version and pure migrations. They contain no note
-  or card content; malformed/future layouts fall back to the default.
-- `src/styles/tokens.css` is authoritative. Production UI uses `var(--token)` only, no raw
-  colors. Desktop-only APIs stay behind `src/platform/` adapters.
-- The platform adapter resolves the backend asynchronously (`resolveBackend`), restarts it,
-  reveals paths, owns the browser session token (`canLogin`, `getSessionToken`,
-  `setSessionToken`), and exposes desktop-only restore (`canRestoreBackups`,
-  `restoreBackup`). The client receives the resulting `baseUrl` and `authToken`; the
-  browser keeps `/api` plus the Vite proxy. Panels never learn about sidecars or Tauri.
-- The auth gate fetches `/v1/auth/config`, probes `/v1/auth/me`, and only shows
-  `LoginScreen` when hosted login is enabled and no usable token exists. Browser sessions
-  store only the raw token in localStorage; the desktop uses its launch token and never
-  shows login. A session 401 clears the token and returns to login.
-- The typed event bus includes `library.changed` (after imports, for panel refresh) and
-  `review.requested` (shell focuses/adds Review). Panels never open other panels directly.
-
-## Testing
-
-- Backend: pytest. `tests/` holds health/snapshot/architecture tests; add
-  `tests/integration/` for database and HTTP flows and `tests/unit/` for pure logic. The
-  fsrs store contract test is the gate for the persistence adapter.
-- Identity tests: password hashing/strength, fixed-window rate limiting, email
-  normalization, register/login/me/logout, duplicate/weak/inactive/expired/revoked cases,
-  rate-limit rollover, reset-password revocation, local-mode rejection, migration 0008, and
-  the gated PostgreSQL identity suite.
-- Backup/import tests: WAL-inclusive online backups, integrity/schema, naming/listing,
-  24-hour daily rule, retention, pre-migration failure aborts, maintenance API/auth,
-  CSV-imported cards entering and completing a review, JSON schema-version validation, client
-  backup methods, import-review and Settings-backup Playwright specs, and Rust restore
-  name/path/rollback helpers. The packaged restore drill uses WebView2 debugging.
-- Frontend: Vitest for layout, registry, events, commands, backend config, auth precedence,
-  session storage, CSV headers, and client token/backup plumbing; Playwright for local-mode
-  flows and `pnpm workbench:e2e:auth` for hosted register/login; `cargo check`/`cargo test`,
-  `pnpm desktop:smoke`, and manual WebView2 checks for the desktop shell.
-  `pnpm desktop:bundle` builds the installer.
-- Session tests: exact ordering keys, randomization seed replay, weighted apportionment
-  with per-preset caps and redistribution, ahead horizon/DST boundaries, filtered
-  selection, retention precedence/conflicts, allowance unchanged by ahead/filtered at the
-  claim level, idempotent retry keeps the tag, one-active-session race, and migration
-  round-trip with the partial unique index.
-- Timezone/DST table tests are high risk; cover IANA zones with DST, 30-minute DST, and
-  non-hour offsets when scheduling code changes.
-- Run the full verification sequence in `docs/tasks/slice-roadmap.md` before declaring a
-  slice complete. Report exactly what was tested and what remains unimplemented.
+`pnpm ci:backend` and `pnpm ci:frontend` are the local gate (`pnpm ci:postgres` with a
+database). The full release sequence — migration round-trip, desktop build/smoke/bundle,
+both E2E suites, Rust tests — is in [Slice roadmap](docs/tasks/slice-roadmap.md). After
+documentation or help-topic changes run `uv run pytest
+tests/architecture/test_documentation.py -q` from `apps/api`. Report what was tested and
+what remains unimplemented.
 
 ## Documentation and repository practice
 
-- Accepted ADRs in `docs/decisions/` (0001–0024) are not re-litigated; a correction is a
-  new ADR. Update architecture docs when a contract changes.
-- `docs/product/PROJECT_BRIEF.md` is canonical for requirements; keep operational guidance
-  in this file and current work in the slice roadmap.
-- Do not create commits, tags, or pushes unless the user asks. Never amend or rewrite
-  history that already exists.
+- [SDLC governance](docs/SDLC-GOVERNANCE.md) is process authority. The [product
+  brief](docs/product/PROJECT_BRIEF.md) is canonical for requirements; accepted ADRs are
+  not re-litigated; a correction is a new ADR.
+- This file is capped at 200 lines. Task-specific behavior belongs in the owning
+  `docs/architecture/*.md` plus a routing row. Adding, moving, or deleting a document
+  requires a link in [docs/README.md](docs/README.md); a new ADR requires a row in
+  [docs/decisions/README.md](docs/decisions/README.md). Update architecture docs when a
+  contract or invariant changes, and the roadmap every slice. The documentation test
+  enforces index coverage, links, this budget, and help-topic parity.
+- Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
+  `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are
-  not source. Lockfiles (`uv.lock`, `pnpm-lock.yaml`) are committed and updated only by
-  the package managers.
+  not source. Lockfiles are committed and updated only by the package managers.

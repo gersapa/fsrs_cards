@@ -35,3 +35,21 @@ class LibraryNotEmpty(TransferError):
 
 class InvalidCsvRequest(TransferError, ValueError):
     """The CSV import request is structurally invalid."""
+
+
+class InvalidImportRequest(TransferError, ValueError):
+    """An import request (CSV, Notes JSON, or Library JSON) is malformed."""
+
+
+class ExportScopeError(TransferError, ValueError):
+    """The requested export scope is empty, unknown, or unsupported."""
+
+
+class LegacyJsonFormat(TransferError, ValueError):
+    """A v1 native JSON payload was supplied after the format was replaced."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Native JSON format version 1 is no longer supported; re-export "
+            "from this version."
+        )

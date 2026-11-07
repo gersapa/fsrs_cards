@@ -2,56 +2,114 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fsrs_core.domain.preset import SchedulingPreset
+from fsrs_core.domain.settings import UserSettings
+from fsrs_core.kernel.ids import UserId
 
+from fsrs_cards_api.modules.content.browser_settings import (
+    BrowserSettingsPatch,
+)
 from fsrs_cards_api.modules.content.models import (
+    BrowserPage,
+    BrowserRow,
     CreateNoteCommand,
     Deck,
     Group,
     NoteOptionInput,
     NoteType,
+    NoteTypeFieldEdit,
+    NoteTypeTemplateEdit,
     NoteView,
+    PresetOptimization,
+    PresetOptimizationOutcome,
+    PresetOptimizationStatus,
+    PresetOptions,
     PriorityLabel,
     UpdateNoteCommand,
     WeightProfile,
 )
 from fsrs_cards_api.modules.content.schemas import (
+    BrowserCountsOut,
+    BrowserPageOut,
+    BrowserPriorityOut,
+    BrowserRowOut,
+    BrowserSettingsOut,
+    CardBulkFlagOut,
+    CardBulkUpdateOut,
+    CardBurialOut,
+    CardFlagBulkUpdateSchema,
+    CardFlagChangeOut,
+    CardFlagOut,
+    CardFlagRestoreSchema,
+    CardFlagUpdateSchema,
     CardOut,
     CardPriorityOut,
     CardPriorityUpdateSchema,
+    CardRescheduleContextOut,
+    CardRescheduleOut,
+    CardRescheduleSchema,
     CardRetentionOut,
+    CardRetentionUpdateSchema,
+    CardSuspensionOut,
     CardTemplateOut,
+    DeckCountsOut,
     DeckCreateSchema,
+    DeckMoveSchema,
     DeckOut,
     DeckUpdateSchema,
     GroupCreateSchema,
     GroupMembersUpdateSchema,
     GroupOut,
     GroupUpdateSchema,
+    NoteBulkDeckOut,
+    NoteBulkTagsOut,
+    NoteBulkUpdateOut,
     NoteCreateSchema,
+    NoteDeckBulkUpdateSchema,
+    NoteDeckChangeOut,
+    NoteDeckRestoreSchema,
+    NoteMarkedUpdateSchema,
     NoteOptionOut,
     NoteOut,
     NotePageOut,
+    NoteTagsBulkUpdateSchema,
+    NoteTagsChangeOut,
+    NoteTagsOut,
+    NoteTagsRemoveSchema,
+    NoteTypeCreateSchema,
     NoteTypeFieldOut,
+    NoteTypeFieldsUpdateSchema,
+    NoteTypeOptionsUpdateSchema,
     NoteTypeOut,
+    NoteTypeTemplatesUpdateSchema,
+    NoteTypeUpdateSchema,
     NoteUpdateSchema,
     PresetCreateSchema,
+    PresetOptimizationOut,
+    PresetOptimizationStatusOut,
+    PresetOptimizeResultOut,
+    PresetOptionsOut,
+    PresetOptionsUpdateSchema,
     PresetOut,
     PresetUpdateSchema,
     PriorityLabelOut,
     PriorityLabelsUpdateSchema,
     SettingsOut,
     SettingsUpdateSchema,
+    SuggestionSettingsOut,
     TagOut,
     WeightProfileCreateSchema,
     WeightProfileOut,
     WeightProfileUpdateSchema,
 )
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.content.suggestion_settings import (
+    SuggestionSettingsPatch,
+)
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
 router = APIRouter(prefix="/v1", tags=["content"])
@@ -65,17 +123,33 @@ UserDep = LocalUserDep
 ServiceDep = Annotated[ContentService, Depends(_service)]
 
 
-def _note_type_out(note_type: NoteType) -> NoteTypeOut:
+def _note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
     return NoteTypeOut(
         note_type_id=note_type.id,
         key=note_type.key,
         name=note_type.name,
+        kind=note_type.kind,
+        is_builtin=note_type.is_builtin,
+        note_count=note_count,
+        latex_header=note_type.latex_header,
+        latex_footer=note_type.latex_footer,
+        latex_svg=note_type.latex_svg,
+        allows_multiple_correct=note_type.allows_multiple_correct,
+        quick_add=note_type.quick_add,
         fields=[
             NoteTypeFieldOut(
                 name=field.name,
                 field_type=field.field_type,
                 required=field.required,
                 ordinal=field.ordinal,
+                description=field.description,
+                font_name=field.font_name,
+                font_size=field.font_size,
+                html_editor=field.html_editor,
+                rtl=field.rtl,
+                collapsed=field.collapsed,
+                exclude_from_search=field.exclude_from_search,
+                sort_field=field.ordinal == note_type.sort_field_ordinal,
             )
             for field in note_type.fields
         ],
@@ -99,6 +173,7 @@ def _deck_out(deck: Deck) -> DeckOut:
         name=deck.name,
         preset_id=deck.preset_id,
         retention_override=deck.retention_override,
+        priority_weight=deck.priority_weight,
         position=deck.position,
         created_at=deck.created_at,
         updated_at=deck.updated_at,
@@ -106,8 +181,13 @@ def _deck_out(deck: Deck) -> DeckOut:
 
 
 def _note_out(view: NoteView) -> NoteOut:
+    overrides = {card.card.retention_override for card in view.cards}
+    common_retention = next(iter(overrides)) if len(overrides) == 1 else None
     return NoteOut(
         note_id=view.note.id,
+        guid=view.note.guid,
+        content_hash=view.note.content_hash,
+        revision=view.note.revision,
         note_type=view.note.note_type_key,
         deck_id=view.note.deck_id,
         fields=dict(view.note.fields),
@@ -134,11 +214,78 @@ def _note_out(view: NoteView) -> NoteOut:
                 lapses=card.card.lapses,
                 stability=card.card.stability,
                 difficulty=card.card.difficulty,
+                retention_override=card.card.retention_override,
             )
             for card in view.cards
         ],
+        retention_override=common_retention,
+        retention_mixed=len(overrides) > 1,
         created_at=view.note.created_at,
         updated_at=view.note.updated_at,
+    )
+
+
+def _browser_row_out(row: BrowserRow) -> BrowserRowOut:
+    return BrowserRowOut(
+        card_id=row.card_id,
+        card_definition_id=row.card_definition_id,
+        note_id=row.note_id,
+        note_type=row.note_type,
+        note_type_name=row.note_type_name,
+        template=row.template,
+        template_name=row.template_name,
+        template_ordinal=row.template_ordinal,
+        deck_id=row.deck_id,
+        deck_path=row.deck_path,
+        fields=dict(row.fields),
+        field_names=list(row.field_names),
+        sort_field_name=row.sort_field_name,
+        sort_field=row.sort_field,
+        answer=row.answer,
+        tags=list(row.tags),
+        state=row.state,
+        due=row.due,
+        reps=row.reps,
+        lapses=row.lapses,
+        stability=row.stability,
+        difficulty=row.difficulty,
+        priority=row.priority,
+        flag=row.flag,
+        suspended=row.suspended,
+        buried=row.buried,
+        marked=row.marked,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        last_review=row.last_review,
+        retention=row.retention,
+        interval_days=row.interval_days,
+        first_review=row.first_review,
+        first_review_day=row.first_review_day,
+        last_review_day=row.last_review_day,
+        review_count=row.review_count,
+        postponed_count=row.postponed_count,
+        priority_average=row.priority_average,
+        priority_breakdown=[
+            BrowserPriorityOut(
+                template_name=item.template_name,
+                ordinal=item.ordinal,
+                priority=item.priority,
+            )
+            for item in row.priority_breakdown
+        ],
+        time_average_seconds=row.time_average_seconds,
+        retrievability=row.retrievability,
+        due_day=row.due_day,
+        days_until_due=row.days_until_due,
+    )
+
+
+def _browser_page_out(page: BrowserPage) -> BrowserPageOut:
+    return BrowserPageOut(
+        total=page.total,
+        offset=page.offset,
+        limit=page.limit,
+        items=[_browser_row_out(row) for row in page.items],
     )
 
 
@@ -161,6 +308,78 @@ def _preset_out(preset: SchedulingPreset) -> PresetOut:
         version=preset.version,
         created_at=preset.created_at,
         updated_at=preset.updated_at,
+    )
+
+
+def _preset_options_out(options: PresetOptions) -> PresetOptionsOut:
+    return PresetOptionsOut(
+        preset_id=options.preset_id,
+        version=options.version,
+        leech_threshold=options.leech_threshold,
+        leech_action=options.leech_action,
+        max_answer_seconds=options.max_answer_seconds,
+        show_timer=options.show_timer,
+        stop_timer_on_answer=options.stop_timer_on_answer,
+        auto_advance_question_seconds=options.auto_advance_question_seconds,
+        auto_advance_answer_seconds=options.auto_advance_answer_seconds,
+        auto_advance_question_action=options.auto_advance_question_action,
+        auto_advance_answer_action=options.auto_advance_answer_action,
+        new_gather_order=options.new_gather_order,
+        new_sort_order=options.new_sort_order,
+        new_review_order=options.new_review_order,
+        interday_order=options.interday_order,
+        review_sort_order=options.review_sort_order,
+        updated_at=options.updated_at,
+    )
+
+
+def _optimization_out(
+    optimization: PresetOptimization,
+) -> PresetOptimizationOut:
+    return PresetOptimizationOut(
+        optimization_id=optimization.id,
+        preset_id=optimization.preset_id,
+        preset_version_before=optimization.preset_version_before,
+        preset_version_after=optimization.preset_version_after,
+        review_count=optimization.review_count,
+        card_count=optimization.card_count,
+        duration_ms=optimization.duration_ms,
+        parameters=list(optimization.parameters),
+        previous_parameters=list(optimization.previous_parameters),
+        optimized_at=optimization.created_at,
+    )
+
+
+def _optimization_status_out(
+    status: PresetOptimizationStatus,
+) -> PresetOptimizationStatusOut:
+    return PresetOptimizationStatusOut(
+        preset_id=status.preset_id,
+        review_count=status.review_count,
+        card_count=status.card_count,
+        state=status.state,
+        recommended=status.recommended,
+        last_optimized_at=status.last_optimized_at,
+        last_review_count=status.last_review_count,
+    )
+
+
+def _optimize_result_out(
+    outcome: PresetOptimizationOutcome,
+    preset: SchedulingPreset | None,
+) -> PresetOptimizeResultOut:
+    return PresetOptimizeResultOut(
+        preset_id=outcome.preset_id,
+        status=outcome.status,
+        review_count=outcome.review_count,
+        card_count=outcome.card_count,
+        reason=outcome.reason,
+        optimization=(
+            _optimization_out(outcome.optimization)
+            if outcome.optimization is not None
+            else None
+        ),
+        preset=_preset_out(preset) if preset is not None else None,
     )
 
 
@@ -196,8 +415,125 @@ def _priority_label_out(label: PriorityLabel) -> PriorityLabelOut:
 
 
 @router.get("/note-types", response_model=list[NoteTypeOut])
-def list_note_types(service: ServiceDep) -> list[NoteTypeOut]:
-    return [_note_type_out(note_type) for note_type in service.list_note_types()]
+def list_note_types(user: UserDep, service: ServiceDep) -> list[NoteTypeOut]:
+    counts = service.note_type_note_counts(user)
+    return [
+        _note_type_out(note_type, counts.get(note_type.id, 0))
+        for note_type in service.list_note_types(user)
+    ]
+
+
+@router.post(
+    "/note-types",
+    response_model=NoteTypeOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_note_type(
+    payload: NoteTypeCreateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.create_note_type(user, payload.name, payload.clone_from)
+    return _note_type_out(note_type)
+
+
+@router.patch("/note-types/{note_type_id}", response_model=NoteTypeOut)
+def rename_note_type(
+    note_type_id: UUID,
+    payload: NoteTypeUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.rename_note_type(user, note_type_id, payload.name)
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/options", response_model=NoteTypeOut)
+def update_note_type_options(
+    note_type_id: UUID,
+    payload: NoteTypeOptionsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_options(
+        user,
+        note_type_id,
+        latex_header=payload.latex_header,
+        latex_footer=payload.latex_footer,
+        latex_svg=payload.latex_svg,
+        allows_multiple_correct=payload.allows_multiple_correct,
+        quick_add=payload.quick_add,
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/fields", response_model=NoteTypeOut)
+def update_note_type_fields(
+    note_type_id: UUID,
+    payload: NoteTypeFieldsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_fields(
+        user,
+        note_type_id,
+        fields=tuple(
+            NoteTypeFieldEdit(
+                name=field.name,
+                original_name=field.original_name,
+                description=field.description,
+                font_name=field.font_name,
+                font_size=field.font_size,
+                html_editor=field.html_editor,
+                rtl=field.rtl,
+                collapsed=field.collapsed,
+                exclude_from_search=field.exclude_from_search,
+            )
+            for field in payload.fields
+        ),
+        sort_field_index=payload.sort_field_index,
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.put("/note-types/{note_type_id}/templates", response_model=NoteTypeOut)
+def update_note_type_templates(
+    note_type_id: UUID,
+    payload: NoteTypeTemplatesUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.update_note_type_templates(
+        user,
+        note_type_id,
+        templates=tuple(
+            NoteTypeTemplateEdit(
+                name=template.name,
+                original_key=template.original_key,
+                question=template.question,
+                answer=template.answer,
+                requires_field=template.requires_field,
+                answer_mode=template.answer_mode,
+                css=template.css,
+            )
+            for template in payload.templates
+        ),
+    )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.delete("/note-types/{note_type_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note_type(
+    note_type_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> Response:
+    service.delete_note_type(user, note_type_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # -- decks -----------------------------------------------------------------
@@ -206,6 +542,22 @@ def list_note_types(service: ServiceDep) -> list[NoteTypeOut]:
 @router.get("/decks", response_model=list[DeckOut])
 def list_decks(user: UserDep, service: ServiceDep) -> list[DeckOut]:
     return [_deck_out(deck) for deck in service.list_decks(user)]
+
+
+@router.get("/decks/counts", response_model=list[DeckCountsOut])
+def deck_counts(user: UserDep, service: ServiceDep) -> list[DeckCountsOut]:
+    return [
+        DeckCountsOut(
+            deck_id=counts.deck_id,
+            new=counts.new,
+            learn=counts.learn,
+            due=counts.due,
+            total=counts.total,
+            mature=counts.mature,
+            young=counts.young,
+        )
+        for counts in service.deck_counts(user)
+    ]
 
 
 @router.post("/decks", response_model=DeckOut, status_code=status.HTTP_201_CREATED)
@@ -220,6 +572,7 @@ def create_deck(
         preset_id=payload.preset_id,
         parent_id=payload.parent_id,
         retention_override=payload.retention_override,
+        priority_weight=payload.priority_weight,
         position=payload.position,
     )
     return _deck_out(deck)
@@ -241,6 +594,23 @@ def update_deck(
         change_parent="parent_id" in payload.model_fields_set,
         retention_override=payload.retention_override,
         change_retention="retention_override" in payload.model_fields_set,
+        priority_weight=payload.priority_weight,
+        position=payload.position,
+    )
+    return _deck_out(deck)
+
+
+@router.post("/decks/{deck_id}/move", response_model=DeckOut)
+def move_deck(
+    deck_id: UUID,
+    payload: DeckMoveSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> DeckOut:
+    deck = service.move_deck(
+        user,
+        deck_id,
+        parent_id=payload.parent_id,
         position=payload.position,
     )
     return _deck_out(deck)
@@ -275,6 +645,47 @@ def list_notes(
     )
 
 
+@router.get("/browser/counts", response_model=BrowserCountsOut)
+def browse_counts(user: UserDep, service: ServiceDep) -> BrowserCountsOut:
+    counts = service.browse_counts(user)
+    return BrowserCountsOut(
+        flags=dict(counts.flags),
+        states=dict(counts.states),
+        today=dict(counts.today),
+        decks=dict(counts.decks),
+        note_types=dict(counts.note_types),
+    )
+
+
+@router.get("/browser/cards", response_model=BrowserPageOut)
+def browse_cards(
+    user: UserDep,
+    service: ServiceDep,
+    query: str = "",
+    sort: str = "sort_field",
+    direction: Literal["asc", "desc"] = "asc",
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    note_ids: Annotated[list[UUID] | None, Query(max_length=200)] = None,
+    case_sensitive: bool = False,
+) -> BrowserPageOut:
+    page = service.browse_cards(
+        user,
+        query=query,
+        sort=sort,
+        direction=direction,
+        limit=limit,
+        offset=offset,
+        note_ids=(
+            None
+            if note_ids is None
+            else tuple(dict.fromkeys(note_ids))
+        ),
+        case_sensitive=case_sensitive,
+    )
+    return _browser_page_out(page)
+
+
 @router.post("/notes", response_model=NoteOut, status_code=status.HTTP_201_CREATED)
 def create_note(
     payload: NoteCreateSchema,
@@ -295,6 +706,7 @@ def create_note(
         ),
         tags=tuple(payload.tags),
         priority=payload.priority,
+        retention_override=payload.retention_override,
     )
     return _note_out(service.create_note(user, command))
 
@@ -312,6 +724,7 @@ def update_note(
     service: ServiceDep,
 ) -> NoteOut:
     command = UpdateNoteCommand(
+        note_type_key=payload.note_type,
         fields=payload.fields,
         options=(
             tuple(
@@ -328,6 +741,8 @@ def update_note(
         tags=tuple(payload.tags) if payload.tags is not None else None,
         deck_id=payload.deck_id,
         priority=payload.priority,
+        retention_override=payload.retention_override,
+        change_retention="retention_override" in payload.model_fields_set,
     )
     return _note_out(service.update_note(user, note_id, command))
 
@@ -335,6 +750,12 @@ def update_note(
 @router.delete("/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
     service.delete_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.delete_card(user, card_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -418,18 +839,135 @@ def delete_preset(preset_id: UUID, user: UserDep, service: ServiceDep) -> Respon
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/presets/{preset_id}/options", response_model=PresetOptionsOut)
+def get_preset_options(
+    preset_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptionsOut:
+    return _preset_options_out(service.get_preset_options(user, preset_id))
+
+
+@router.patch("/presets/{preset_id}/options", response_model=PresetOptionsOut)
+def update_preset_options(
+    preset_id: UUID,
+    payload: PresetOptionsUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptionsOut:
+    options = service.update_preset_options(
+        user,
+        preset_id,
+        expected_version=payload.version,
+        leech_threshold=payload.leech_threshold,
+        leech_action=payload.leech_action,
+        max_answer_seconds=payload.max_answer_seconds,
+        show_timer=payload.show_timer,
+        stop_timer_on_answer=payload.stop_timer_on_answer,
+        auto_advance_question_seconds=payload.auto_advance_question_seconds,
+        auto_advance_answer_seconds=payload.auto_advance_answer_seconds,
+        auto_advance_question_action=payload.auto_advance_question_action,
+        auto_advance_answer_action=payload.auto_advance_answer_action,
+        new_gather_order=payload.new_gather_order,
+        new_sort_order=payload.new_sort_order,
+        new_review_order=payload.new_review_order,
+        interday_order=payload.interday_order,
+        review_sort_order=payload.review_sort_order,
+    )
+    return _preset_options_out(options)
+
+
+@router.get("/presets/optimizations", response_model=list[PresetOptimizationOut])
+def list_preset_optimizations(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizationOut]:
+    return [
+        _optimization_out(optimization)
+        for optimization in service.optimization_status(user)
+    ]
+
+
+@router.get(
+    "/presets/optimization-status",
+    response_model=list[PresetOptimizationStatusOut],
+)
+def preset_optimization_status(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizationStatusOut]:
+    return [
+        _optimization_status_out(status)
+        for status in service.optimization_overview(user)
+    ]
+
+
+@router.post("/presets/optimize-all", response_model=list[PresetOptimizeResultOut])
+def optimize_all_presets(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[PresetOptimizeResultOut]:
+    outcomes = service.optimize_all_presets(user)
+    presets = list(service.list_presets(user))
+    return [
+        _optimize_result_out(
+            outcome,
+            next(
+                (preset for preset in presets if preset.id == outcome.preset_id),
+                None,
+            ),
+        )
+        for outcome in outcomes
+    ]
+
+
+@router.post(
+    "/presets/{preset_id}/optimize",
+    response_model=PresetOptimizeResultOut,
+)
+def optimize_preset(
+    preset_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> PresetOptimizeResultOut:
+    outcome = service.optimize_preset(user, preset_id)
+    preset = next(
+        (item for item in service.list_presets(user) if item.id == preset_id),
+        None,
+    )
+    return _optimize_result_out(outcome, preset)
+
+
 # -- settings --------------------------------------------------------------
 
 
-@router.get("/settings", response_model=SettingsOut)
-def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
-    settings = service.get_settings(user)
+def _settings_out(
+    service: ContentService,
+    user: UserId,
+    settings: UserSettings,
+) -> SettingsOut:
+    suggestions = service.get_suggestion_settings(user)
+    browser = service.get_browser_settings(user)
     return SettingsOut(
         timezone=settings.timezone,
         day_start_hour=settings.day_start_hour,
         default_preset_id=settings.default_preset_id,
+        retention_options=list(service.get_retention_options(user)),
+        rating_keys=service.get_rating_keys(user),
+        suggestions=SuggestionSettingsOut(
+            max_tags=suggestions.max_tags,
+            tag_min_similarity=suggestions.tag_min_similarity,
+            max_decks=suggestions.max_decks,
+            deck_min_similarity=suggestions.deck_min_similarity,
+        ),
+        browser=BrowserSettingsOut(editor_open=browser.editor_open),
         version=settings.version,
     )
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings(user: UserDep, service: ServiceDep) -> SettingsOut:
+    return _settings_out(service, user, service.get_settings(user))
 
 
 @router.patch("/settings", response_model=SettingsOut)
@@ -438,6 +976,16 @@ def update_settings(
     user: UserDep,
     service: ServiceDep,
 ) -> SettingsOut:
+    patch = (
+        SuggestionSettingsPatch(**payload.suggestions.model_dump())
+        if payload.suggestions is not None
+        else None
+    )
+    browser_patch = (
+        BrowserSettingsPatch(**payload.browser.model_dump())
+        if payload.browser is not None
+        else None
+    )
     settings = service.update_settings(
         user,
         expected_version=payload.version,
@@ -445,13 +993,12 @@ def update_settings(
         day_start_hour=payload.day_start_hour,
         default_preset_id=payload.default_preset_id,
         change_default_preset="default_preset_id" in payload.model_fields_set,
+        retention_options=payload.retention_options,
+        rating_keys=payload.rating_keys,
+        suggestion_settings=patch,
+        browser_settings=browser_patch,
     )
-    return SettingsOut(
-        timezone=settings.timezone,
-        day_start_hour=settings.day_start_hour,
-        default_preset_id=settings.default_preset_id,
-        version=settings.version,
-    )
+    return _settings_out(service, user, settings)
 
 
 # -- priorities ------------------------------------------------------------
@@ -484,6 +1031,110 @@ def save_priority_labels(
     ]
 
 
+# -- bulk actions -----------------------------------------------------------
+
+
+@router.post("/cards/bulk/flag", response_model=CardBulkFlagOut)
+def set_cards_flag(
+    payload: CardFlagBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBulkFlagOut:
+    result = service.set_cards_flag(user, payload.card_ids, payload.flag)
+    return CardBulkFlagOut(
+        cards=result.cards,
+        changes=[
+            CardFlagChangeOut(card_id=card_id, previous_flag=flag)
+            for card_id, flag in result.changes
+        ],
+    )
+
+
+@router.post("/cards/bulk/flag/restore", response_model=CardBulkUpdateOut)
+def restore_cards_flag(
+    payload: CardFlagRestoreSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBulkUpdateOut:
+    return CardBulkUpdateOut(
+        cards=service.restore_cards_flag(
+            user,
+            [(item.card_id, item.flag) for item in payload.items],
+        ),
+    )
+
+
+@router.post("/notes/bulk/deck", response_model=NoteBulkDeckOut)
+def move_notes_to_deck(
+    payload: NoteDeckBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkDeckOut:
+    result = service.move_notes_to_deck(
+        user,
+        payload.note_ids,
+        payload.deck_id,
+    )
+    return NoteBulkDeckOut(
+        notes=result.notes,
+        changes=[
+            NoteDeckChangeOut(
+                note_id=note_id,
+                previous_deck_id=previous_deck_id,
+            )
+            for note_id, previous_deck_id in result.changes
+        ],
+    )
+
+
+@router.post("/notes/bulk/deck/restore", response_model=NoteBulkUpdateOut)
+def restore_notes_deck(
+    payload: NoteDeckRestoreSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkUpdateOut:
+    return NoteBulkUpdateOut(
+        notes=service.restore_notes_deck(
+            user,
+            [(item.note_id, item.deck_id) for item in payload.items],
+        ),
+    )
+
+
+@router.post("/notes/bulk/tags", response_model=NoteBulkTagsOut)
+def add_tags_to_notes(
+    payload: NoteTagsBulkUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkTagsOut:
+    result = service.add_tags_to_notes(
+        user,
+        payload.note_ids,
+        payload.tags,
+    )
+    return NoteBulkTagsOut(
+        notes=result.notes,
+        changes=[
+            NoteTagsChangeOut(note_id=note_id, added=list(added))
+            for note_id, added in result.changes
+        ],
+    )
+
+
+@router.post("/notes/bulk/tags/remove", response_model=NoteBulkUpdateOut)
+def remove_tags_from_notes(
+    payload: NoteTagsRemoveSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteBulkUpdateOut:
+    return NoteBulkUpdateOut(
+        notes=service.remove_tags_from_notes(
+            user,
+            [(item.note_id, item.tags) for item in payload.items],
+        ),
+    )
+
+
 @router.get("/cards/{card_id}/priority", response_model=CardPriorityOut)
 def get_card_priority(
     card_id: UUID,
@@ -509,6 +1160,160 @@ def set_card_priority(
     )
 
 
+@router.get("/cards/{card_id}/suspension", response_model=CardSuspensionOut)
+def get_card_suspension(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardSuspensionOut:
+    return CardSuspensionOut(
+        card_id=card_id,
+        suspended=service.is_card_suspended(user, card_id),
+    )
+
+
+@router.post("/cards/{card_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def suspend_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.suspend_card(user, card_id, reason="manual")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def unsuspend_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unsuspend_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/cards/{card_id}/flag", response_model=CardFlagOut)
+def get_card_flag(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardFlagOut:
+    return CardFlagOut(
+        card_id=card_id,
+        flag=service.get_card_flag(user, card_id),
+    )
+
+
+@router.put("/cards/{card_id}/flag", response_model=CardFlagOut)
+def set_card_flag(
+    card_id: UUID,
+    payload: CardFlagUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardFlagOut:
+    return CardFlagOut(
+        card_id=card_id,
+        flag=service.set_card_flag(user, card_id, payload.flag),
+    )
+
+
+@router.get("/cards/{card_id}/burial", response_model=CardBurialOut)
+def get_card_burial(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardBurialOut:
+    until_day = service.card_burial_until(user, card_id)
+    return CardBurialOut(
+        card_id=card_id,
+        buried=until_day is not None,
+        until_day=until_day,
+    )
+
+
+@router.post("/cards/{card_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def bury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.bury_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/cards/{card_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def unbury_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unbury_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/cards/{card_id}/reset", status_code=status.HTTP_204_NO_CONTENT)
+def reset_card(card_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.reset_card(user, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/cards/{card_id}/reschedule", response_model=CardRescheduleOut)
+def reschedule_card(
+    card_id: UUID,
+    payload: CardRescheduleSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardRescheduleOut:
+    due, outcome, count = service.reschedule_card(
+        user,
+        card_id,
+        days=payload.days,
+        due_date=payload.date,
+    )
+    return CardRescheduleOut(
+        due=due,
+        outcome=outcome,
+        postponed_count=count,
+    )
+
+
+@router.get(
+    "/cards/{card_id}/reschedule-context",
+    response_model=CardRescheduleContextOut,
+)
+def reschedule_context(
+    card_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardRescheduleContextOut:
+    today, due_day, days_until_due, state, priority = service.reschedule_context(
+        user,
+        card_id,
+    )
+    return CardRescheduleContextOut(
+        today=today,
+        due_day=due_day,
+        days_until_due=days_until_due,
+        state=state,
+        priority=priority,
+    )
+
+
+@router.post("/notes/{note_id}/bury", status_code=status.HTTP_204_NO_CONTENT)
+def bury_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.bury_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/notes/{note_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def suspend_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.suspend_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/notes/{note_id}/suspend", status_code=status.HTTP_204_NO_CONTENT)
+def unsuspend_note(note_id: UUID, user: UserDep, service: ServiceDep) -> Response:
+    service.unsuspend_note(user, note_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/notes/{note_id}/marked", response_model=NoteTagsOut)
+def set_note_marked(
+    note_id: UUID,
+    payload: NoteMarkedUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTagsOut:
+    return NoteTagsOut(
+        note_id=note_id,
+        tags=list(service.set_note_marked(user, note_id, marked=payload.marked)),
+    )
+
+
 @router.get("/cards/{card_id}/retention", response_model=CardRetentionOut)
 def get_card_retention(
     card_id: UUID,
@@ -516,6 +1321,21 @@ def get_card_retention(
     service: ServiceDep,
 ) -> CardRetentionOut:
     retention = service.resolve_card_retention(user, card_id)
+    return CardRetentionOut(
+        card_id=retention.card_id,
+        retention=retention.retention,
+        source=retention.source,
+    )
+
+
+@router.put("/cards/{card_id}/retention", response_model=CardRetentionOut)
+def set_card_retention(
+    card_id: UUID,
+    payload: CardRetentionUpdateSchema,
+    user: UserDep,
+    service: ServiceDep,
+) -> CardRetentionOut:
+    retention = service.set_card_retention(user, card_id, payload.retention)
     return CardRetentionOut(
         card_id=retention.card_id,
         retention=retention.retention,

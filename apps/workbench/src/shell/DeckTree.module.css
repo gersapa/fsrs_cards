@@ -1,0 +1,494 @@
+.tree,
+.group {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.group {
+  padding-left: 0;
+}
+
+.treeWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pinnedSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pinnedTitle {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.pinnedTitle:hover,
+.pinnedTitle:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.pinnedCaret {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.pinnedHint {
+  padding: 0 4px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pinnedList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.morePins {
+  align-self: flex-start;
+  padding: 2px 4px;
+  margin-left: 20px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.morePins:hover,
+.morePins:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.pinButton {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  opacity: 0.55;
+}
+
+.pinButton:hover,
+.pinButton:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  opacity: 1;
+  outline: none;
+}
+
+.tableHeader {
+  display: grid;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.stickyHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sidebar-bg);
+}
+
+.headerCount {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.deckRow {
+  display: grid;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.deckRow:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.deckRow.selectedRow {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.deckRow.ancestorRow {
+  background: var(--surface-2);
+}
+
+/* Hovering a row marks it and the first-level deck it belongs to, the way the
+   selection reads: dark on both. A first-level deck with no subdecks has only
+   itself to mark, which falls out of the same rule. */
+.tree > li:has(.deckRow:hover) > .deckRow,
+.tree > li > .group .deckRow:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.deckRow.dropActive {
+  background: var(--surface-2);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+.dragging {
+  opacity: 0.5;
+}
+
+.deckCell {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.disclosure {
+  flex: 0 0 16px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.disclosure:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.disclosure:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.disclosureSpacer {
+  flex: 0 0 16px;
+  width: 16px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1px 2px;
+  overflow: hidden;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.name:hover {
+  color: var(--text-primary);
+}
+
+.name:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.dragGrip {
+  display: inline-flex;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: grab;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  opacity: 0.55;
+}
+
+.dragGrip:hover {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  opacity: 1;
+}
+
+.dragGrip:active {
+  cursor: grabbing;
+}
+
+.count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.count[data-zero="true"] {
+  color: var(--text-muted);
+}
+
+.countNew {
+  color: var(--accent);
+}
+
+.countLearn {
+  color: var(--warning);
+}
+
+.countDue {
+  color: var(--success);
+}
+
+.pinCell {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.popover {
+  position: absolute;
+  top: 22px;
+  right: 0;
+  z-index: 40;
+  width: 180px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 30%);
+}
+
+/* The popover is portaled out of the scrolling section body. */
+.popoverLayer {
+  position: fixed;
+  z-index: 60;
+  width: 180px;
+}
+
+.popoverLayer .popover {
+  position: static;
+  top: auto;
+  right: auto;
+  width: 100%;
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.menuItem:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.menuItem:disabled {
+  color: var(--text-muted);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.dangerItem {
+  color: var(--danger);
+}
+
+.organizeRow {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.organizeRow .rootDrop {
+  flex: 1;
+}
+
+.undoButton {
+  display: inline-flex;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.undoButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.undoButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.rootDrop {
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rootDrop:hover {
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+}
+
+.dropActive {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.insertZone {
+  display: block;
+  height: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 2px solid transparent;
+}
+
+.insertActive {
+  border-top-color: var(--accent);
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.error {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, 100%);
+  padding: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.modalLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.modalInput {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.modalActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.modalActions button {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.modalPrimary {
+  color: var(--status-text) !important;
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+}

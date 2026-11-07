@@ -1,0 +1,43 @@
+.layer {
+  position: fixed;
+  z-index: 70;
+  width: 180px;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 30%);
+}
+
+.item {
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: var(--surface-3);
+  outline: none;
+}
+
+.item:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.danger {
+  color: var(--danger);
+}

@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
 from fsrs_core.kernel.ids import CardId, UserId
+from fsrs_core.kernel.study_calendar import StudyCalendar
 
 from .errors import (
     InvalidDeck,
@@ -52,6 +53,41 @@ class NoteTypeField:
     field_type: str
     required: bool
     ordinal: int
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTypeTemplateEdit:
+    """One template row as submitted by the Cards window."""
+
+    name: str
+    original_key: str | None = None
+    question: str | None = None
+    answer: str | None = None
+    requires_field: str | None = None
+    answer_mode: str | None = None
+    css: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTypeFieldEdit:
+    """One field row as submitted by the Fields window."""
+
+    name: str
+    original_name: str | None = None
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,11 +102,22 @@ class CardTemplate:
 @dataclass(frozen=True, slots=True)
 class NoteType:
     id: UUID
+    user_id: UserId | None
     key: str
     name: str
     schema_version: int
     fields: tuple[NoteTypeField, ...]
     templates: tuple[CardTemplate, ...]
+    latex_header: str | None = None
+    latex_footer: str | None = None
+    latex_svg: bool = False
+    sort_field_ordinal: int = 0
+    allows_multiple_correct: bool = False
+    quick_add: bool = False
+
+    @property
+    def is_builtin(self) -> bool:
+        return self.user_id is None
 
     def template(self, key: str) -> CardTemplate:
         for template in self.templates:
@@ -81,6 +128,23 @@ class NoteType:
     @property
     def field_names(self) -> tuple[str, ...]:
         return tuple(field.name for field in self.fields)
+
+    @property
+    def kind(self) -> str:
+        """The presentation kind shared by this note type's templates."""
+        kinds = {str(template.render.get("kind", "basic")) for template in self.templates}
+        if "multiple_choice" in kinds:
+            return "multiple_choice"
+        if "cloze" in kinds:
+            return "cloze"
+        return "basic"
+
+    @property
+    def supports_options(self) -> bool:
+        return any(
+            template.render.get("kind") == "multiple_choice"
+            for template in self.templates
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +158,7 @@ class Deck:
     position: int
     created_at: datetime
     updated_at: datetime
+    priority_weight: int = 50
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
@@ -105,6 +170,19 @@ class Deck:
         _validate_retention(self.retention_override)
         if self.position < 0:
             raise InvalidDeck("deck position must be non-negative")
+        if not 0 <= self.priority_weight <= 100:
+            raise InvalidDeck("deck priority weight must be between 0 and 100")
+
+
+@dataclass(frozen=True, slots=True)
+class DeckCounts:
+    deck_id: UUID
+    new: int
+    learn: int
+    due: int
+    total: int
+    mature: int
+    young: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,11 +207,14 @@ class NoteOption:
 @dataclass(frozen=True, slots=True)
 class Note:
     id: UUID
+    guid: str
     user_id: UserId
     note_type_id: UUID
     note_type_key: str
     deck_id: UUID
     fields: Mapping[str, str]
+    content_hash: str
+    revision: int
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
@@ -180,9 +261,59 @@ class NotePage:
 
 
 @dataclass(frozen=True, slots=True)
+class NoteImportCandidate:
+    """A note plus the card/tag data the importer needs for matching."""
+
+    note_id: UUID
+    guid: str
+    note_type_key: str
+    deck_id: UUID
+    fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    priorities: tuple[int, ...]
+    retentions: tuple[float | None, ...]
+    content_hash: str
+    revision: int
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NoteGuidEntry:
+    guid: str
+    note_id: UUID
+    note_type_id: UUID
+    note_type_key: str
+    deleted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class TagSummary:
     name: str
     note_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class CardFlagBulkResult:
+    """A bulk flag write plus each card's flag before the write."""
+
+    cards: int
+    changes: tuple[tuple[UUID, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoteDeckBulkResult:
+    """A bulk deck move plus each moved note's previous deck."""
+
+    notes: int
+    changes: tuple[tuple[UUID, UUID], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NoteTagsBulkResult:
+    """A bulk tag add plus the canonical tags each changed note gained."""
+
+    notes: int
+    changes: tuple[tuple[UUID, tuple[str, ...]], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +353,150 @@ class Group:
         if self.filter_schema_version < 1:
             raise InvalidGroup("filter schema version must be at least 1")
         _validate_retention(self.retention_override)
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimization:
+    """One recorded FSRS parameter optimization for a preset."""
+
+    id: UUID
+    user_id: UserId
+    preset_id: UUID
+    preset_version_before: int
+    preset_version_after: int
+    review_count: int
+    card_count: int
+    duration_ms: int
+    parameters: tuple[float, ...]
+    previous_parameters: tuple[float, ...]
+    created_at: datetime
+
+    def __post_init__(self) -> None:
+        if len(self.parameters) != 21 or len(self.previous_parameters) != 21:
+            raise ValueError("optimization records must hold 21 FSRS-6 parameters")
+        if self.review_count < 0 or self.card_count < 0 or self.duration_ms < 0:
+            raise ValueError("optimization counts must be non-negative")
+        if self.preset_version_before < 0 or self.preset_version_after < 0:
+            raise ValueError("optimization preset versions must be non-negative")
+
+
+PresetOptimizationState = Literal["insufficient", "due", "waiting"]
+LeechAction = Literal["tag", "suspend"]
+AutoAdvanceQuestionAction = Literal["show_answer", "show_reminder"]
+AutoAdvanceAnswerAction = Literal[
+    "answer_again", "answer_hard", "answer_good", "show_reminder"
+]
+NewGatherOrder = Literal[
+    "deck",
+    "deck_random_notes",
+    "ascending_position",
+    "descending_position",
+    "random_notes",
+    "random_cards",
+]
+NewSortOrder = Literal[
+    "card_type_order",
+    "order_gathered",
+    "card_type_random",
+    "random_note_card_type",
+    "random",
+]
+NewReviewOrder = Literal["mix", "before", "after"]
+ReviewSortOrder = Literal[
+    "due_random",
+    "due_deck",
+    "deck_due",
+    "ascending_intervals",
+    "descending_intervals",
+    "easy_first",
+    "difficult_first",
+    "ascending_retrievability",
+    "descending_retrievability",
+    "random",
+    "order_added",
+    "latest_added",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptions:
+    user_id: UserId
+    preset_id: UUID
+    version: int
+    leech_threshold: int
+    leech_action: LeechAction
+    max_answer_seconds: int
+    show_timer: bool
+    stop_timer_on_answer: bool
+    auto_advance_question_seconds: float
+    auto_advance_answer_seconds: float
+    auto_advance_question_action: AutoAdvanceQuestionAction
+    auto_advance_answer_action: AutoAdvanceAnswerAction
+    new_gather_order: NewGatherOrder
+    new_sort_order: NewSortOrder
+    new_review_order: NewReviewOrder
+    interday_order: NewReviewOrder
+    review_sort_order: ReviewSortOrder
+    updated_at: datetime
+
+    @classmethod
+    def defaults(cls, user_id: UserId, preset_id: UUID, now: datetime) -> PresetOptions:
+        return cls(
+            user_id=user_id,
+            preset_id=preset_id,
+            version=0,
+            leech_threshold=8,
+            leech_action="tag",
+            max_answer_seconds=60,
+            show_timer=False,
+            stop_timer_on_answer=True,
+            auto_advance_question_seconds=0.0,
+            auto_advance_answer_seconds=0.0,
+            auto_advance_question_action="show_answer",
+            auto_advance_answer_action="answer_good",
+            new_gather_order="random_notes",
+            new_sort_order="order_gathered",
+            new_review_order="after",
+            interday_order="before",
+            review_sort_order="due_random",
+            updated_at=now,
+        )
+
+    def __post_init__(self) -> None:
+        if self.version < 0:
+            raise ValueError("preset option version must be non-negative")
+        if not 0 <= self.leech_threshold <= 100:
+            raise ValueError("leech threshold must be between 0 and 100")
+        if self.max_answer_seconds < 0:
+            raise ValueError("max answer seconds must be non-negative")
+        if (
+            self.auto_advance_question_seconds < 0
+            or self.auto_advance_answer_seconds < 0
+        ):
+            raise ValueError("auto advance seconds must be non-negative")
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimizationStatus:
+    preset_id: UUID
+    review_count: int
+    card_count: int
+    state: PresetOptimizationState
+    recommended: bool
+    last_optimized_at: datetime | None = None
+    last_review_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PresetOptimizationOutcome:
+    """Result of one optimize attempt, including a skip reason."""
+
+    preset_id: UUID
+    status: Literal["optimized", "skipped"]
+    review_count: int
+    card_count: int
+    reason: str | None = None
+    optimization: PresetOptimization | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +542,10 @@ class CardFilter:
     tag: str | None = None
     group_id: UUID | None = None
     card_ids: tuple[CardId, ...] = ()
+    # A Browser search expression (the same grammar as the Browser panel),
+    # intersected with the other selectors. Tag scopes use this rather than
+    # ``tag`` so a parent tag also selects its descendants.
+    query: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,16 +563,36 @@ class CardOptionContent:
 
 
 @dataclass(frozen=True, slots=True)
+class TemplateSegment:
+    """One piece of a rendered card template.
+
+    ``text`` segments carry rendered text; ``choices`` and ``correct_answers``
+    are virtual markers the client fills from the served presentation.
+    """
+
+    kind: str
+    text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class CardContent:
     card_id: CardId
     card_definition_id: UUID
     note_id: UUID
     note_type: str
+    note_type_name: str
     template: str
+    template_name: str
     ordinal: int
     question: str
     answer: str
     options: tuple[CardOptionContent, ...] = ()
+    kind: str = "basic"
+    answer_mode: str | None = None
+    allows_multiple_correct: bool = False
+    css: str = ""
+    front_segments: tuple[TemplateSegment, ...] = ()
+    answer_segments: tuple[TemplateSegment, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,12 +610,202 @@ class CreateNoteCommand:
     options: tuple[NoteOptionInput, ...] = ()
     tags: tuple[str, ...] = ()
     priority: int = 3
+    retention_override: float | None = None
+    # CSV imports require the a./b. choice prefix and the (c) correct format;
+    # the editor sends already-normalized fields.
+    strict_choices: bool = False
+    # Imports carry a stable external identity; editor-created notes omit it and
+    # receive a generated one.
+    guid: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteIndexDocument:
+    """The text and identity the retrieval index needs for one note."""
+
+    note_id: UUID
+    note_type_key: str
+    deck_id: UUID
+    # Every stored field; used for previews and hit payloads.
+    fields: Mapping[str, str]
+    # Fields embedded for retrieval; excludes fields marked exclude_from_search.
+    index_fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    content_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class NoteProposalPreview:
+    """A validated note draft, before any row is written."""
+
+    note_type_id: UUID
+    note_type_key: str
+    deck_id: UUID
+    fields: Mapping[str, str]
+    tags: tuple[str, ...]
+    content_hash: str
+    card_count: int
+    duplicate_note_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class UpdateNoteCommand:
+    note_type_key: str | None = None
     fields: Mapping[str, str] | None = None
     options: tuple[NoteOptionInput, ...] | None = None
     tags: tuple[str, ...] | None = None
     deck_id: UUID | None = None
     priority: int | None = None
+    retention_override: float | None = None
+    change_retention: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserPriority:
+    """One card type's priority in a note-level priority tooltip."""
+
+    template_name: str
+    ordinal: int
+    priority: int
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserRecord:
+    """One card row read from storage before search filtering and sorting."""
+
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type_id: UUID
+    deck_id: UUID
+    template_key: str
+    template_name: str
+    template_ordinal: int
+    fields: Mapping[str, str]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    last_review: datetime | None
+    priority: int
+    flag: int
+    suspended: bool
+    burial_until: str | None
+    created_at: datetime
+    updated_at: datetime
+    tags: tuple[str, ...]
+    note_type_name: str = ""
+    retention: float = 0.9
+    interval_days: float | None = None
+    first_review: datetime | None = None
+    first_review_day: date | None = None
+    last_review_day: date | None = None
+    review_count: int = 0
+    duration_total_ms: int = 0
+    duration_count: int = 0
+    priority_avg: float = 3.0
+    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    postponed_count: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserRow:
+    """A fully described browser row: content, scheduling, and app metadata."""
+
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type: str
+    note_type_name: str
+    template: str
+    template_name: str
+    template_ordinal: int
+    deck_id: UUID
+    deck_path: str
+    fields: Mapping[str, str]
+    field_names: tuple[str, ...]
+    searchable_field_names: tuple[str, ...]
+    sort_field_name: str
+    sort_field: str
+    answer: str
+    tags: tuple[str, ...]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    priority: int
+    flag: int
+    suspended: bool
+    buried: bool
+    marked: bool
+    created_at: datetime
+    updated_at: datetime
+    last_review: datetime | None
+    due_day: date
+    created_day: date
+    updated_day: date
+    last_review_day: date | None
+    retention: float = 0.9
+    interval_days: float | None = None
+    first_review: datetime | None = None
+    first_review_day: date | None = None
+    review_count: int = 0
+    postponed_count: int = 0
+    priority_average: float = 3.0
+    priority_breakdown: tuple[BrowserPriority, ...] = ()
+    time_average_seconds: float | None = None
+    retrievability: float | None = None
+    days_until_due: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserPage:
+    total: int
+    offset: int
+    limit: int
+    items: tuple[BrowserRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserCounts:
+    """Card totals for the browser's filter sidebar, matching its queries."""
+
+    flags: Mapping[int, int]
+    states: Mapping[str, int]
+    today: Mapping[str, int]
+    decks: Mapping[str, int]
+    note_types: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserSearchContext:
+    """Everything the SQL compiler needs beyond the parsed expression."""
+
+    user_id: UserId
+    now: datetime
+    today: date
+    calendar: StudyCalendar | None
+    note_types: Mapping[UUID, NoteType]
+    deck_paths: Mapping[UUID, str]
+    case_sensitive: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserSearchPage:
+    total: int
+    records: tuple[BrowserRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BrowserAggregateCounts:
+    """Raw grouped totals returned before deck paths and type names are joined."""
+
+    flags: Mapping[int, int]
+    states: Mapping[str, int]
+    today: Mapping[str, int]
+    decks: Mapping[UUID, int]
+    note_types: Mapping[UUID, int]

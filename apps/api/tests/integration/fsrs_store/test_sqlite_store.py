@@ -1,4 +1,4 @@
-"""SQLite-specific guarantees for the fsrs-core store adapter.
+"""SQLite-specific guarantees for the fsrs-full store adapter.
 
 The shared contract suite proves port behavior. These tests cover the
 properties SQLite adds: immediate write transactions, atomic daily-slot claims

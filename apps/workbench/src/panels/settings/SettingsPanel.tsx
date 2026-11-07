@@ -6,8 +6,27 @@ import type {
 import { useCallback, useEffect, useState } from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
+import {
+  loadDragConfirmSettings,
+  normalizeDragConfirmSettings,
+  saveDragConfirmSettings,
+  type DragConfirmSettings,
+} from "../../shell/dragConfirm";
+import {
+  loadStatisticsVisibility,
+  saveStatisticsVisibility,
+  STATISTICS_GRAPH_IDS,
+  STATISTICS_GRAPH_LABELS,
+  STATISTICS_TABS,
+  type StatisticsGraphId,
+} from "../../shell/statisticsPreferences";
 import type { PanelProps } from "../../shell/types";
+import { AutomationTokensSection } from "./AutomationTokensSection";
 import { BackupsSection } from "./BackupsSection";
+import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
+import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
+import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
+import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -26,8 +45,22 @@ function draftFrom(preset: PresetOut): PresetDraft {
   };
 }
 
+const RATING_KEY_FIELDS = [
+  { rating: 1, label: "Again" },
+  { rating: 2, label: "Hard" },
+  { rating: 3, label: "Good" },
+  { rating: 4, label: "Easy" },
+] as const;
+
+const DEFAULT_RATING_KEYS: Record<1 | 2 | 3 | 4, string> = {
+  1: "1",
+  2: "2",
+  3: "3",
+  4: "4",
+};
+
 export function SettingsPanel({ instance }: PanelProps) {
-  const { client } = useServices();
+  const { client, events } = useServices();
   const [settings, setSettings] = useState<SettingsOut | null>(null);
   const [presets, setPresets] = useState<PresetOut[]>([]);
   const [labels, setLabels] = useState<PriorityLabelOut[]>([]);
@@ -35,12 +68,24 @@ export function SettingsPanel({ instance }: PanelProps) {
   const [timezone, setTimezone] = useState("UTC");
   const [dayStart, setDayStart] = useState(4);
   const [defaultPreset, setDefaultPreset] = useState("");
+  const [retentionChoices, setRetentionChoices] = useState<Array<number | null>>([
+    80, 85, 90, 95, 97,
+  ]);
+  const [ratingKeys, setRatingKeys] = useState<Record<1 | 2 | 3 | 4, string>>(
+    DEFAULT_RATING_KEYS,
+  );
   const [newPreset, setNewPreset] = useState<PresetDraft>({
     name: "New preset",
     desired_retention: 0.9,
     new_per_day: 20,
     reviews_per_day: 200,
   });
+  const [visibleGraphs, setVisibleGraphs] = useState<Set<StatisticsGraphId>>(
+    () => loadStatisticsVisibility(),
+  );
+  const [dragConfirm, setDragConfirm] = useState<DragConfirmSettings>(() =>
+    loadDragConfirmSettings(),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -56,9 +101,22 @@ export function SettingsPanel({ instance }: PanelProps) {
       setTimezone(settingsResult.timezone);
       setDayStart(settingsResult.day_start_hour);
       setDefaultPreset(settingsResult.default_preset_id ?? "");
+      const choices = settingsResult.retention_options.map((value) =>
+        Math.round(value * 100),
+      );
+      setRetentionChoices([
+        ...choices,
+        ...Array<number | null>(Math.max(0, 5 - choices.length)).fill(null),
+      ].slice(0, 5));
       setPresets(presetResult);
       setDrafts(Object.fromEntries(presetResult.map((preset) => [preset.preset_id, draftFrom(preset)])));
       setLabels(labelResult);
+      setRatingKeys({
+        1: settingsResult.rating_keys["1"] ?? DEFAULT_RATING_KEYS[1],
+        2: settingsResult.rating_keys["2"] ?? DEFAULT_RATING_KEYS[2],
+        3: settingsResult.rating_keys["3"] ?? DEFAULT_RATING_KEYS[3],
+        4: settingsResult.rating_keys["4"] ?? DEFAULT_RATING_KEYS[4],
+      });
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load settings.");
@@ -81,12 +139,60 @@ export function SettingsPanel({ instance }: PanelProps) {
         timezone,
         day_start_hour: dayStart,
         default_preset_id: defaultPreset || null,
+        retention_options: retentionChoices
+          .filter((value): value is number => value !== null)
+          .map((value) => value / 100),
       });
       setSettings(updated);
       setMessage("Study settings saved.");
       setError(null);
+      events.emit("settings.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save settings.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveRatingKeys() {
+    if (!settings) {
+      return;
+    }
+    const values = RATING_KEY_FIELDS.map((field) => ratingKeys[field.rating] ?? "");
+    if (values.some((value) => [...value].length !== 1 || value.trim() === "")) {
+      setError("Each rating needs one non-space character.");
+      return;
+    }
+    if (new Set(values.map((value) => value.toLowerCase())).size !== values.length) {
+      setError("Each rating needs a different key.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const updated = await client.updateSettings({
+        version: settings.version,
+        rating_keys: Object.fromEntries(
+          RATING_KEY_FIELDS.map((field) => [
+            String(field.rating),
+            ratingKeys[field.rating],
+          ]),
+        ),
+      });
+      setSettings(updated);
+      setRatingKeys({
+        1: updated.rating_keys["1"] ?? DEFAULT_RATING_KEYS[1],
+        2: updated.rating_keys["2"] ?? DEFAULT_RATING_KEYS[2],
+        3: updated.rating_keys["3"] ?? DEFAULT_RATING_KEYS[3],
+        4: updated.rating_keys["4"] ?? DEFAULT_RATING_KEYS[4],
+      });
+      setMessage("Review shortcut keys saved.");
+      setError(null);
+      events.emit("settings.changed", {});
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not save the shortcut keys.",
+      );
     } finally {
       setBusy(false);
     }
@@ -156,6 +262,33 @@ export function SettingsPanel({ instance }: PanelProps) {
     }
   }
 
+  function toggleGraph(id: StatisticsGraphId, checked: boolean) {
+    setVisibleGraphs((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      saveStatisticsVisibility(next);
+      events.emit("statistics.visibilityChanged", {});
+      return next;
+    });
+  }
+
+  function updateDragConfirm(next: DragConfirmSettings) {
+    const normalized = normalizeDragConfirmSettings(next);
+    setDragConfirm(normalized);
+    saveDragConfirmSettings(normalized);
+  }
+
+  function showAllGraphs() {
+    const next = new Set<StatisticsGraphId>(STATISTICS_GRAPH_IDS);
+    setVisibleGraphs(next);
+    saveStatisticsVisibility(next);
+    events.emit("statistics.visibilityChanged", {});
+  }
+
   async function saveLabels() {
     setBusy(true);
     try {
@@ -168,6 +301,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       setLabels(saved);
       setMessage("Priority labels saved.");
       setError(null);
+      events.emit("settings.changed", {});
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save labels.");
     } finally {
@@ -180,7 +314,7 @@ export function SettingsPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <div>
           <h1>Settings</h1>
-          <p>Study calendar, presets, daily limits, and priority labels.</p>
+          <p>Study calendar, presets, daily limits, card retention choices, review shortcut keys, Fast Add suggestion caps, statistics graphs, and priority labels.</p>
         </div>
         <button className={styles.ghost} type="button" onClick={() => void load()}>
           Refresh
@@ -226,10 +360,79 @@ export function SettingsPanel({ instance }: PanelProps) {
             </select>
           </label>
         </div>
+        <p className={styles.hint}>
+          Card retention choices shown in the review card options. Use up to five whole
+          percentages between 80 and 97; leave a field blank to show fewer choices.
+        </p>
+        <div className={styles.row}>
+          {retentionChoices.map((value, index) => (
+            <label key={index}>
+              Choice {index + 1} (%)
+              <input
+                type="number"
+                min={80}
+                max={97}
+                step={1}
+                placeholder="—"
+                value={value ?? ""}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setRetentionChoices((current) =>
+                    current.map((entry, position) =>
+                      position === index
+                        ? raw === ""
+                          ? null
+                          : Number(raw)
+                        : entry,
+                    ),
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
         <button className={styles.primary} type="button" onClick={saveSettings} disabled={busy}>
           Save study settings
         </button>
       </section>
+
+      <section className={styles.block}>
+        <h2>Review shortcuts</h2>
+        <div className={styles.row}>
+          {RATING_KEY_FIELDS.map((field) => (
+            <label key={field.rating}>
+              {field.label}
+              <input
+                maxLength={1}
+                value={ratingKeys[field.rating]}
+                onChange={(event) =>
+                  setRatingKeys((current) => ({
+                    ...current,
+                    [field.rating]: event.target.value.slice(-1),
+                  }))
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <p className={styles.hint}>
+          Single keys that rate the card during review. Defaults follow Anki
+          (1 = Again, 2 = Hard, 3 = Good, 4 = Easy). Enter and Space always choose Good.
+          The keys are kept with your profile.
+        </p>
+        <button
+          className={styles.primary}
+          type="button"
+          onClick={() => void saveRatingKeys()}
+          disabled={busy}
+        >
+          Save review shortcuts
+        </button>
+      </section>
+
+      {settings ? (
+        <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
+      ) : null}
 
       <section className={styles.block}>
         <h2>Presets</h2>
@@ -405,6 +608,122 @@ export function SettingsPanel({ instance }: PanelProps) {
           Save labels
         </button>
       </section>
+
+      <section className={styles.block}>
+        <h2>Statistics</h2>
+        <p className={styles.blockHint}>
+          Choose which graphs appear in each Graphics Statistics tab. Hidden
+          graphs keep their controls out of the window; no data is deleted.
+        </p>
+        <div className={styles.statisticsGroups}>
+          {STATISTICS_TABS.map((tab) => (
+            <div key={tab.id}>
+              <h3 className={styles.statisticsGroupTitle}>{tab.title}</h3>
+              <div className={styles.checkboxGrid}>
+                {tab.graphIds.map((id) => (
+                  <label key={id} className={styles.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={visibleGraphs.has(id)}
+                      onChange={(event) =>
+                        toggleGraph(id, event.target.checked)
+                      }
+                    />
+                    <span>{STATISTICS_GRAPH_LABELS[id]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className={styles.actions}>
+          <button
+            className={styles.ghost}
+            type="button"
+            onClick={showAllGraphs}
+            disabled={visibleGraphs.size === STATISTICS_GRAPH_IDS.length}
+          >
+            Show all graphs
+          </button>
+        </div>
+      </section>
+
+      <section className={styles.block}>
+        <h2>Drag and drop</h2>
+        <p className={styles.blockHint}>
+          Choose which drops in the Browse panel ask before applying. Undo and
+          redo always cover the last drag updates. Stored in this browser
+          profile.
+        </p>
+        <div className={styles.checkboxGrid}>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.deck}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  deck: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before moving cards to another deck</span>
+          </label>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.tags}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  tags: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before adding a tag</span>
+          </label>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={dragConfirm.flags}
+              onChange={(event) =>
+                updateDragConfirm({
+                  ...dragConfirm,
+                  flags: event.target.checked,
+                })
+              }
+            />
+            <span>Ask before changing flags</span>
+          </label>
+        </div>
+        <label className={styles.threshold}>
+          Only when a drop affects at least
+          <input
+            type="number"
+            min={1}
+            max={500}
+            step={1}
+            value={dragConfirm.minCards}
+            onChange={(event) =>
+              updateDragConfirm({
+                ...dragConfirm,
+                minCards: Number(event.target.value),
+              })
+            }
+          />
+          cards
+        </label>
+      </section>
+
+      {settings ? (
+        <BrowserEditorSettingsSection settings={settings} onSaved={setSettings} />
+      ) : null}
+
+      <BrowserSearchSettingsSection />
+
+      <QuickSearchSettingsSection />
+
+      <AutomationTokensSection />
 
       <BackupsSection />
     </section>

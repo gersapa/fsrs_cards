@@ -1,8 +1,10 @@
-"""Built-in note types: code-defined definitions seeded into the library.
+"""Built-in note types.
 
-The tables are authoritative at runtime so custom note types can later be added
-without a schema fork; this module is the source for the built-in rows and for
-stable IDs used by migrations.
+Built-ins are shared rows (``note_types.user_id`` is NULL); each user's rename,
+LaTeX options, hidden flag, and (for Multiple Choice) multi-answer preference
+live in ``note_type_user_prefs``. Editing a built-in's fields or templates
+materializes a user-owned copy and moves that user's notes to it. This module is
+the canonical source for the seeded rows.
 """
 
 from __future__ import annotations
@@ -19,14 +21,41 @@ BASIC_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000001")
 BASIC_REVERSED_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000002")
 CLOZE_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000003")
 MULTIPLE_CHOICE_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000004")
+BASIC_OPTIONAL_REVERSED_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000005")
+BASIC_TYPE_IN_ANSWER_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000006")
 
 BASIC_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001101")
 BASIC_REVERSED_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001201")
 BASIC_REVERSED_REVERSE_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001202")
 CLOZE_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001301")
 MULTIPLE_CHOICE_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001401")
+BASIC_OPTIONAL_REVERSED_FORWARD_TEMPLATE_ID = UUID(
+    "00000000-0000-4000-8000-000000001501"
+)
+BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID = UUID(
+    "00000000-0000-4000-8000-000000001502"
+)
+BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
 
-CLOZE_PATTERN = re.compile(r"\{\{c(\d+)::(.+?)\}\}", re.DOTALL)
+CLOZE_PATTERN = re.compile(
+    r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
+    re.DOTALL,
+)
+
+DEFAULT_LATEX_HEADER = (
+    "\\documentclass[12pt]{article}\n"
+    "\\special{papersize=3in,5in}\n"
+    "\\usepackage[utf8]{inputenc}\n"
+    "\\usepackage{amssymb,amsmath}\n"
+    "\\pagestyle{empty}\n"
+    "\\setlength{\\parindent}{0in}\n"
+    "\\begin{document}"
+)
+DEFAULT_LATEX_FOOTER = "\\end{document}"
+
+# Fields that switch a card on when they hold text. The template carries the
+# name in ``render["requires_field"]``.
+OPTIONAL_REVERSE_FIELD = "add_reverse"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +81,11 @@ class BuiltinNoteType:
     name: str
     fields: tuple[BuiltinField, ...]
     templates: tuple[BuiltinTemplate, ...]
+    latex_header: str = DEFAULT_LATEX_HEADER
+    latex_footer: str = DEFAULT_LATEX_FOOTER
+    latex_svg: bool = False
+    allows_multiple_correct: bool = False
+    quick_add: bool = False
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -59,9 +93,10 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=BASIC_NOTE_TYPE_ID,
         key="basic",
         name="Basic",
+        quick_add=True,
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -76,10 +111,10 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
     BuiltinNoteType(
         id=BASIC_REVERSED_NOTE_TYPE_ID,
         key="basic_reversed",
-        name="Basic + Reversed",
+        name="Basic (and reversed card)",
         fields=(
             BuiltinField("front", "text", True),
-            BuiltinField("back", "text", True),
+            BuiltinField("back", "text", False),
         ),
         templates=(
             BuiltinTemplate(
@@ -99,9 +134,64 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         ),
     ),
     BuiltinNoteType(
+        id=BASIC_OPTIONAL_REVERSED_NOTE_TYPE_ID,
+        key="basic_optional_reversed",
+        name="Basic (optional reversed card)",
+        fields=(
+            BuiltinField("front", "text", True),
+            BuiltinField("back", "text", False),
+            BuiltinField(OPTIONAL_REVERSE_FIELD, "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=BASIC_OPTIONAL_REVERSED_FORWARD_TEMPLATE_ID,
+                key="basic_forward",
+                name="Forward",
+                ordinal=0,
+                render={"kind": "basic", "question": "{{front}}", "answer": "{{back}}"},
+            ),
+            BuiltinTemplate(
+                id=BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID,
+                key="basic_reverse",
+                name="Reverse",
+                ordinal=1,
+                render={
+                    "kind": "basic",
+                    "question": "{{back}}",
+                    "answer": "{{front}}",
+                    "requires_field": OPTIONAL_REVERSE_FIELD,
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
+        id=BASIC_TYPE_IN_ANSWER_NOTE_TYPE_ID,
+        key="basic_type_in_answer",
+        name="Basic (type in the answer)",
+        fields=(
+            BuiltinField("front", "text", True),
+            BuiltinField("back", "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=BASIC_TYPE_IN_ANSWER_TEMPLATE_ID,
+                key="basic_type_answer",
+                name="Type Answer",
+                ordinal=0,
+                render={
+                    "kind": "basic",
+                    "question": "{{front}}",
+                    "answer": "{{back}}",
+                    "answer_mode": "typed",
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
         id=CLOZE_NOTE_TYPE_ID,
         key="cloze",
         name="Cloze",
+        quick_add=True,
         fields=(BuiltinField("text", "text", True),),
         templates=(
             BuiltinTemplate(
@@ -109,7 +199,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                 key="cloze",
                 name="Cloze",
                 ordinal=0,
-                render={"kind": "cloze"},
+                render={"kind": "cloze", "field": "text"},
             ),
         ),
     ),
@@ -117,18 +207,52 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=MULTIPLE_CHOICE_NOTE_TYPE_ID,
         key="multiple_choice",
         name="Multiple Choice",
-        fields=(BuiltinField("prompt", "text", True),),
+        fields=(
+            BuiltinField("front", "text", True),
+            BuiltinField("choice_1", "text", True),
+            BuiltinField("choice_2", "text", True),
+            BuiltinField("choice_3", "text", False),
+            BuiltinField("choice_4", "text", False),
+            BuiltinField("choice_5", "text", False),
+            BuiltinField("choice_6", "text", False),
+            BuiltinField("choice_7", "text", False),
+            BuiltinField("choice_8", "text", False),
+            BuiltinField("correct", "text", False),
+            BuiltinField("explanation", "text", False),
+        ),
         templates=(
             BuiltinTemplate(
                 id=MULTIPLE_CHOICE_TEMPLATE_ID,
                 key="mc_single",
                 name="Multiple Choice",
                 ordinal=0,
-                render={"kind": "multiple_choice", "question": "{{prompt}}"},
+                render={
+                    "kind": "multiple_choice",
+                    "question": "{{front}}\n{{choices}}",
+                    "answer": (
+                        "{{front}}\n{{choices}}\n"
+                        "Correct answer(s): {{correct_answers}}\n{{explanation}}"
+                    ),
+                    "choice_fields": [
+                        "choice_1",
+                        "choice_2",
+                        "choice_3",
+                        "choice_4",
+                        "choice_5",
+                        "choice_6",
+                        "choice_7",
+                        "choice_8",
+                    ],
+                    "correct_field": "correct",
+                },
             ),
         ),
     ),
 )
+
+# The four note types that existed before note types became per-user. They keep
+# their fixed IDs so migration 0014 can remap existing libraries.
+LEGACY_BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = BUILTIN_NOTE_TYPES[:4]
 
 
 def cloze_ordinals(text: str) -> tuple[int, ...]:
@@ -141,3 +265,20 @@ def note_type_by_key(key: str) -> BuiltinNoteType | None:
         if note_type.key == key:
             return note_type
     return None
+
+
+_SLUG = re.compile(r"[^a-z0-9]+")
+
+# `note_types.key` is String(40) and every payload that carries a key caps it
+# at 40 characters; the generated key must fit inside that budget.
+NOTE_TYPE_KEY_MAX_LENGTH = 40
+
+
+def custom_note_type_key(name: str, suffix: str) -> str:
+    """Build a stable, user-unique key for a cloned note type."""
+    suffix = suffix.strip()
+    budget = NOTE_TYPE_KEY_MAX_LENGTH - len(suffix) - 1
+    if budget < 1:
+        return suffix[:NOTE_TYPE_KEY_MAX_LENGTH]
+    slug = _SLUG.sub("_", name.strip().lower()).strip("_")[:budget] or "note_type"
+    return f"{slug}_{suffix}"[:NOTE_TYPE_KEY_MAX_LENGTH]

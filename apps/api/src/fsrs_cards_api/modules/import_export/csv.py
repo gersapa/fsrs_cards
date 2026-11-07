@@ -1,28 +1,34 @@
-"""CSV/TSV import with explicit field mapping."""
+"""CSV/TSV import built on the shared note engine.
+
+Columns are positional. Header text is only a label in the UI; every mapping is
+a 0-based column index (``None`` means not mapped).
+"""
 
 from __future__ import annotations
 
-import csv
-import io
-from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.modules.content.models import (
-    CreateNoteCommand,
-    NoteOptionInput,
-)
+from fsrs_cards_api.modules.content.models import NoteOptionInput
 from fsrs_cards_api.modules.content.service import ContentService
 
+from .csv_parse import ParsedCsv, parse_csv
 from .errors import InvalidCsvRequest
+from .notes import (
+    ImportIssue,
+    ImportReport,
+    IncomingNote,
+    NoteImportOptions,
+    import_notes,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class CsvOptionColumn:
-    header: str
-    is_correct: bool
+    column: int
+    is_correct: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,102 +36,249 @@ class CsvImportCommand:
     content: str
     note_type: str
     deck_id: UUID
-    field_mapping: Mapping[str, str]
-    delimiter: str = ","
-    tags_column: str | None = None
-    priority_column: str | None = None
+    field_columns: tuple[int | None, ...]
+    delimiter: str | None = None
+    has_header: bool | None = None
+    guid_column: int | None = None
+    tags_column: int | None = None
+    priority_column: int | None = None
+    retention_column: int | None = None
     option_columns: tuple[CsvOptionColumn, ...] = ()
+    existing_notes: str = "update"
+    match_scope: str = "notetype"
+    tag_all: tuple[str, ...] = ()
+    tag_updated: tuple[str, ...] = ()
+    default_priority: int = 3
+    default_retention: float | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class CsvRowError:
-    row: int
-    message: str
+def _cell(row: tuple[str, ...], column: int | None) -> str:
+    if column is None or column < 0 or column >= len(row):
+        return ""
+    return row[column]
 
 
-@dataclass(frozen=True, slots=True)
-class CsvImportReport:
-    imported: int
-    errors: tuple[CsvRowError, ...]
+def _parse_priority(raw: str) -> int | None:
+    value = raw.strip()
+    if not value:
+        return None
+    return int(value)
+
+
+def _parse_retention(raw: str) -> float | None:
+    value = raw.strip()
+    if not value:
+        return None
+    if value.endswith("%"):
+        return float(value[:-1].strip()) / 100
+    number = float(value)
+    return number / 100 if number > 1 else number
+
+
+def _resolve_column(
+    value: int | None,
+    *,
+    name: str,
+    column_count: int,
+) -> int | None:
+    if value is None:
+        return None
+    if not 0 <= value < column_count:
+        raise InvalidCsvRequest(
+            f"{name} column {value} is outside the file's {column_count} columns"
+        )
+    return value
+
+
+def _validate_mapping(
+    command: CsvImportCommand,
+    field_count: int,
+    column_count: int,
+) -> tuple[int | None, ...]:
+    if len(command.field_columns) != field_count:
+        raise InvalidCsvRequest(
+            f"the note type has {field_count} fields but the mapping has "
+            f"{len(command.field_columns)} entries"
+        )
+    if not command.field_columns or command.field_columns[0] is None:
+        raise InvalidCsvRequest("the first note-type field must be mapped")
+
+    used: dict[int, str] = {}
+    resolved: list[int | None] = []
+    for index, value in enumerate(command.field_columns):
+        column = _resolve_column(
+            value,
+            name=f"field {index + 1}",
+            column_count=column_count,
+        )
+        resolved.append(column)
+        if column is not None:
+            if column in used:
+                raise InvalidCsvRequest(
+                    f"column {column} is mapped to both {used[column]} and "
+                    f"field {index + 1}"
+                )
+            used[column] = f"field {index + 1}"
+
+    metadata = {
+        "GUID": command.guid_column,
+        "tags": command.tags_column,
+        "priority": command.priority_column,
+        "retention": command.retention_column,
+        **{
+            f"option {index + 1}": option.column
+            for index, option in enumerate(command.option_columns)
+        },
+    }
+    for name, value in metadata.items():
+        column = _resolve_column(
+            value,
+            name=name,
+            column_count=column_count,
+        )
+        if column is None:
+            continue
+        if column in used:
+            raise InvalidCsvRequest(
+                f"column {column} is mapped to both {used[column]} and {name}"
+            )
+        used[column] = name
+    return tuple(resolved)
+
+
+def inspect_csv(
+    content: str,
+    content_service: ContentService,
+    user_id: UserId,
+    note_type_key: str | None,
+    *,
+    delimiter: str | None = None,
+    has_header: bool | None = None,
+) -> ParsedCsv:
+    field_names: tuple[str, ...] = ()
+    if note_type_key:
+        note_type = content_service.get_note_type_by_key(
+            user_id, note_type_key
+        )
+        field_names = note_type.field_names
+    return parse_csv(
+        content,
+        delimiter=delimiter,
+        has_header=has_header,
+        field_names=field_names,
+    )
 
 
 def import_csv(
     content_service: ContentService,
     user_id: UserId,
     command: CsvImportCommand,
-) -> CsvImportReport:
-    if len(command.delimiter) != 1:
-        raise InvalidCsvRequest("delimiter must be a single character")
-    if not command.field_mapping:
-        raise InvalidCsvRequest("field mapping must not be empty")
-    reader = csv.DictReader(
-        io.StringIO(command.content),
+) -> ImportReport:
+    note_type = content_service.get_note_type_by_key(
+        user_id, command.note_type
+    )
+    parsed = parse_csv(
+        command.content,
         delimiter=command.delimiter,
+        has_header=command.has_header,
+        field_names=note_type.field_names,
     )
-    if reader.fieldnames is None:
-        raise InvalidCsvRequest("CSV content has no header row")
-    headers = set(reader.fieldnames)
-    missing = sorted(
-        {
-            *command.field_mapping.values(),
-            *(
-                [command.tags_column]
-                if command.tags_column is not None
-                else []
-            ),
-            *(
-                [command.priority_column]
-                if command.priority_column is not None
-                else []
-            ),
-            *(option.header for option in command.option_columns),
-        }
-        - headers
+    columns = _validate_mapping(
+        command,
+        len(note_type.fields),
+        parsed.column_count,
     )
-    if missing:
-        raise InvalidCsvRequest(f"CSV is missing headers: {', '.join(missing)}")
 
-    imported = 0
-    errors: list[CsvRowError] = []
-    for line_number, row in enumerate(reader, start=2):
+    base_errors: list[ImportIssue] = []
+    items: list[IncomingNote] = []
+    for row in parsed.rows:
+        if row.error is not None:
+            base_errors.append(
+                ImportIssue(
+                    code="too_many_columns",
+                    message=row.error,
+                    row=row.record_number,
+                )
+            )
+            continue
         try:
             fields = {
-                field: (row.get(header) or "")
-                for field, header in command.field_mapping.items()
+                field.name: (row.cells[column] if column is not None else "")
+                for field, column in zip(note_type.fields, columns, strict=True)
+                if column is not None
             }
-            tags: tuple[str, ...] = ()
-            if command.tags_column is not None:
-                tags = tuple(
-                    tag.strip()
-                    for tag in (row.get(command.tags_column) or "").split(";")
-                    if tag.strip()
-                )
-            priority = 3
-            if command.priority_column is not None:
-                raw_priority = (row.get(command.priority_column) or "").strip()
-                if raw_priority:
-                    priority = int(raw_priority)
-            options: tuple[NoteOptionInput, ...] = ()
-            if command.option_columns:
-                options = tuple(
+            guid = _cell(row.cells, command.guid_column).strip() or None
+            if guid is not None and len(guid) > 64:
+                raise ValueError("the GUID must be at most 64 characters")
+            tags = tuple(
+                tag.strip()
+                for tag in _cell(row.cells, command.tags_column).split(";")
+                if tag.strip()
+            )
+            priority = _parse_priority(
+                _cell(row.cells, command.priority_column)
+            )
+            retention = _parse_retention(
+                _cell(row.cells, command.retention_column)
+            )
+            options = (
+                tuple(
                     NoteOptionInput(
-                        text=(row.get(column.header) or "").strip(),
-                        is_correct=column.is_correct,
+                        text=_cell(row.cells, option.column).strip(),
+                        is_correct=option.is_correct,
                     )
-                    for column in command.option_columns
+                    for option in command.option_columns
                 )
-            content_service.create_note(
-                user_id,
-                CreateNoteCommand(
-                    note_type_key=command.note_type,
-                    deck_id=command.deck_id,
+                if command.option_columns
+                else None
+            )
+            items.append(
+                IncomingNote(
                     fields=fields,
-                    options=options,
+                    guid=guid,
                     tags=tags,
                     priority=priority,
-                ),
+                    retention=retention,
+                    options=options,
+                    row=row.record_number,
+                )
             )
-            imported += 1
-        except Exception as exc:  # noqa: BLE001 - row-level report
-            errors.append(CsvRowError(row=line_number, message=str(exc)))
-    return CsvImportReport(imported=imported, errors=tuple(errors))
+        except (TypeError, ValueError) as exc:
+            base_errors.append(
+                ImportIssue(
+                    code="invalid_row",
+                    message=str(exc),
+                    row=row.record_number,
+                )
+            )
+
+    report = import_notes(
+        content_service,
+        user_id,
+        NoteImportOptions(
+            note_type_key=command.note_type,
+            deck_id=command.deck_id,
+            existing_notes=command.existing_notes,
+            match_scope=command.match_scope,
+            tag_all=command.tag_all,
+            tag_updated=command.tag_updated,
+            default_priority=command.default_priority,
+            default_retention=command.default_retention,
+        ),
+        items,
+        skipped=parsed.blank_count,
+    )
+    if base_errors:
+        report = ImportReport(
+            added=report.added,
+            updated=report.updated,
+            unchanged=report.unchanged,
+            ignored=report.ignored,
+            skipped=report.skipped,
+            total_rows=report.total_rows + len(base_errors),
+            cards_added=report.cards_added,
+            errors=(*base_errors, *report.errors),
+            warnings=report.warnings,
+            errors_total=report.errors_total + len(base_errors),
+        )
+    return report

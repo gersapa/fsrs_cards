@@ -1,0 +1,21 @@
+.button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.button:hover,
+.button:focus-visible {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  outline: none;
+}

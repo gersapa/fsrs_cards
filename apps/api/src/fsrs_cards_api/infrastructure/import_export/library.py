@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fsrs_core.domain.card import Card
 from fsrs_core.domain.config import DailyLimits, SchedulerConfig
@@ -16,7 +16,7 @@ from fsrs_core.domain.settings import UserSettings
 from fsrs_core.kernel.enums import Rating, State
 from fsrs_core.kernel.ids import CardId, PresetId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,6 @@ from fsrs_cards_api.infrastructure.content.mappers import (
     deck_from_row,
     group_from_row,
     note_from_row,
-    note_type_from_rows,
     option_from_row,
     weight_profile_from_row,
 )
@@ -39,12 +38,19 @@ from fsrs_cards_api.infrastructure.content.models import (
     note_options,
     note_tags,
     note_type_fields,
+    note_type_prefs,
     note_types,
     notes,
     priority_labels,
     tags,
     weight_profile_decks,
     weight_profiles,
+)
+from fsrs_cards_api.infrastructure.content.repositories import (
+    SqlDeckRepository,
+    SqlNoteRepository,
+    SqlNoteTypeRepository,
+    SqlTagRepository,
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import (
     card_from_row,
@@ -71,6 +77,11 @@ from fsrs_cards_api.infrastructure.sessions.models import (
     review_sessions,
 )
 from fsrs_cards_api.modules.content.models import Deck, Note, NoteType
+from fsrs_cards_api.modules.content.multiple_choice import (
+    choice_spec,
+    derive_options,
+    normalize_fields,
+)
 from fsrs_cards_api.modules.import_export.errors import (
     ImportValidationError,
     LibraryNotEmpty,
@@ -79,7 +90,7 @@ from fsrs_cards_api.modules.import_export.errors import (
 )
 
 FORMAT_VERSION = 1
-LIBRARY_SCHEMA_VERSION = 8
+LIBRARY_SCHEMA_VERSION = 9
 
 
 def _instant(value: datetime | None) -> str | None:
@@ -308,6 +319,9 @@ def _note_dict(
 ) -> dict[str, Any]:
     return {
         "note_id": str(note.id),
+        "guid": note.guid,
+        "content_hash": note.content_hash,
+        "revision": note.revision,
         "note_type": note_type_key,
         "deck_id": str(note.deck_id),
         "fields": dict(note.fields),
@@ -322,14 +336,28 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
     return {
         "note_type_id": str(note_type.id),
         "key": note_type.key,
+        "builtin": note_type.is_builtin,
         "name": note_type.name,
         "schema_version": note_type.schema_version,
+        "latex_header": note_type.latex_header,
+        "latex_footer": note_type.latex_footer,
+        "latex_svg": note_type.latex_svg,
+        "sort_field_ordinal": note_type.sort_field_ordinal,
+        "allows_multiple_correct": note_type.allows_multiple_correct,
+        "quick_add": note_type.quick_add,
         "fields": [
             {
                 "name": field.name,
                 "field_type": field.field_type,
                 "required": field.required,
                 "ordinal": field.ordinal,
+                "description": field.description,
+                "font_name": field.font_name,
+                "font_size": field.font_size,
+                "html_editor": field.html_editor,
+                "rtl": field.rtl,
+                "collapsed": field.collapsed,
+                "exclude_from_search": field.exclude_from_search,
             }
             for field in note_type.fields
         ],
@@ -344,6 +372,63 @@ def _note_type_dict(note_type: NoteType) -> dict[str, Any]:
             for template in note_type.templates
         ],
     }
+
+
+def _insert_imported_note_type(
+    session: Session,
+    user_id: UserId,
+    data: Mapping[str, Any],
+) -> None:
+    """Recreate a custom note type carried by an export payload."""
+    note_type_id = _uuid(data["note_type_id"])
+    now = datetime.now(UTC)
+    session.execute(
+        insert(note_types).values(
+            note_type_id=note_type_id,
+            user_id=user_id,
+            key=data["key"],
+            name=data["name"],
+            schema_version=int(data.get("schema_version", 1)),
+            latex_header=data.get("latex_header"),
+            latex_footer=data.get("latex_footer"),
+            latex_svg=bool(data.get("latex_svg", False)),
+            sort_field_ordinal=int(data.get("sort_field_ordinal", 0)),
+            allows_multiple_correct=bool(
+                data.get("allows_multiple_correct", False)
+            ),
+            quick_add=bool(data.get("quick_add", False)),
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    for field in data.get("fields", []):
+        session.execute(
+            insert(note_type_fields).values(
+                note_type_id=note_type_id,
+                ordinal=int(field["ordinal"]),
+                name=field["name"],
+                field_type=field["field_type"],
+                required=bool(field["required"]),
+                description=field.get("description"),
+                font_name=field.get("font_name"),
+                font_size=field.get("font_size"),
+                html_editor=bool(field.get("html_editor", False)),
+                rtl=bool(field.get("rtl", False)),
+                collapsed=bool(field.get("collapsed", False)),
+                exclude_from_search=bool(field.get("exclude_from_search", False)),
+            )
+        )
+    for template in data.get("templates", []):
+        session.execute(
+            insert(card_templates).values(
+                template_id=_uuid(template["template_id"]),
+                note_type_id=note_type_id,
+                key=template["key"],
+                name=template["name"],
+                ordinal=int(template["ordinal"]),
+                render=dict(template["render"]),
+            )
+        )
 
 
 def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
@@ -366,34 +451,11 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
     ).mappings().first()
     settings_value = settings_from_row(settings_row) if settings_row is not None else None
 
-    note_type_rows = session.execute(
-        select(note_types).order_by(note_types.c.key)
-    ).mappings().all()
-    field_rows = session.execute(
-        select(note_type_fields).order_by(
-            note_type_fields.c.note_type_id,
-            note_type_fields.c.ordinal,
-        )
-    ).mappings().all()
-    template_rows = session.execute(
-        select(card_templates).order_by(
-            card_templates.c.note_type_id,
-            card_templates.c.ordinal,
-        )
-    ).mappings().all()
-    fields_by_type: dict[UUID, list[dict[str, Any]]] = {}
-    for row in field_rows:
-        fields_by_type.setdefault(row["note_type_id"], []).append(dict(row))
-    templates_by_type: dict[UUID, list[dict[str, Any]]] = {}
-    for row in template_rows:
-        templates_by_type.setdefault(row["note_type_id"], []).append(dict(row))
     note_type_values = [
-        note_type_from_rows(
-            row,
-            fields_by_type.get(row["note_type_id"], []),
-            templates_by_type.get(row["note_type_id"], []),
+        note_type
+        for note_type in SqlNoteTypeRepository(session).list_for_user(
+            user_id, include_hidden=True
         )
-        for row in note_type_rows
     ]
 
     deck_rows = session.execute(
@@ -602,6 +664,7 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
                 "created_at": _instant(session.created_at),
                 "updated_at": _instant(session.updated_at),
                 "ended_at": _instant(session.ended_at),
+                "deleted_at": _instant(session.deleted_at),
             }
             for session in session_values
         ],
@@ -623,6 +686,66 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
             for item in item_values
         ],
     }
+
+
+def _sync_restored_field_options(
+    session: Session,
+    user_id: UserId,
+    payload: Mapping[str, Any],
+) -> None:
+    """Rebuild the note_options mirror for restored field-based Multiple Choice.
+
+    The v2 format derives choices from note fields and does not export the
+    mirror. The mirror is required for presentations, so it is regenerated here
+    for every restored field-based MC note. Existing positions (for example from
+    a legacy payload) are preserved.
+    """
+    note_rows = payload.get("notes", [])
+    keys = {str(data["note_type"]) for data in note_rows}
+    if not keys:
+        return
+    repository = SqlNoteTypeRepository(session)
+    specs = {}
+    for key in keys:
+        note_type = repository.get_by_key(user_id, key, include_hidden=True)
+        if note_type is not None and choice_spec(note_type) is not None:
+            specs[key] = note_type
+    if not specs:
+        return
+    for data in note_rows:
+        note_type = specs.get(str(data["note_type"]))
+        if note_type is None:
+            continue
+        note_id = _uuid(data["note_id"])
+        values = normalize_fields(note_type, dict(data.get("fields", {})))
+        derived = derive_options(note_type, values)
+        existing = {
+            int(position)
+            for position in session.execute(
+                select(note_options.c.position).where(
+                    note_options.c.user_id == user_id,
+                    note_options.c.note_id == note_id,
+                )
+            ).scalars()
+        }
+        created_at = _parse_instant(data.get("created_at")) or datetime.now(UTC)
+        updated_at = _parse_instant(data.get("updated_at")) or created_at
+        for option in derived:
+            if option.slot in existing:
+                continue
+            session.execute(
+                insert(note_options).values(
+                    option_id=uuid4(),
+                    user_id=user_id,
+                    note_id=note_id,
+                    position=option.slot,
+                    text=option.text,
+                    is_correct=option.is_correct,
+                    deleted_at=None,
+                    created_at=created_at,
+                    updated_at=updated_at,
+                )
+            )
 
 
 def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]) -> dict[str, int]:
@@ -702,6 +825,100 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     }
     counts: dict[str, int] = {}
 
+    # Built-in note types already exist; custom ones travel with the payload.
+    for data in payload.get("note_types", []):
+        key = data["key"]
+        if key in note_type_keys:
+            continue
+        _insert_imported_note_type(session, user_id, data)
+        note_type_keys.add(key)
+
+    # A built-in's multi-answer choice is a per-user preference; carry it over
+    # from the payload when the exported profile had enabled it.
+    prefs_now = datetime.now(UTC)
+    for data in payload.get("note_types", []):
+        if not data.get("allows_multiple_correct"):
+            continue
+        row = session.execute(
+            select(note_types.c.note_type_id, note_types.c.user_id).where(
+                note_types.c.key == data["key"]
+            )
+        ).first()
+        if row is None or row[1] is not None:
+            continue
+        existing_pref = session.execute(
+            select(note_type_prefs.c.user_id).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == row[0],
+            )
+        ).first()
+        if existing_pref is None:
+            session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=row[0],
+                    allows_multiple_correct=True,
+                    hidden=False,
+                    updated_at=prefs_now,
+                )
+            )
+        else:
+            session.execute(
+                update(note_type_prefs)
+                .where(
+                    note_type_prefs.c.user_id == user_id,
+                    note_type_prefs.c.note_type_id == row[0],
+                )
+                .values(
+                    allows_multiple_correct=True,
+                    updated_at=prefs_now,
+                )
+            )
+
+    # v2 payloads carry the full per-user built-in overrides.
+    for pref in payload.get("note_type_prefs", []):
+        row = session.execute(
+            select(note_types.c.note_type_id, note_types.c.user_id).where(
+                note_types.c.key == pref["key"]
+            )
+        ).first()
+        if row is None or row[1] is not None:
+            continue
+        note_type_id = row[0]
+        values = {
+            "name": pref.get("name"),
+            "latex_header": pref.get("latex_header"),
+            "latex_footer": pref.get("latex_footer"),
+            "latex_svg": pref.get("latex_svg"),
+            "allows_multiple_correct": pref.get("allows_multiple_correct"),
+            "quick_add": pref.get("quick_add"),
+            "hidden": bool(pref.get("hidden", False)),
+            "updated_at": prefs_now,
+        }
+        existing_pref = session.execute(
+            select(note_type_prefs.c.user_id).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == note_type_id,
+            )
+        ).first()
+        if existing_pref is None:
+            session.execute(
+                insert(note_type_prefs).values(
+                    user_id=user_id,
+                    note_type_id=note_type_id,
+                    **values,
+                )
+            )
+        else:
+            session.execute(
+                update(note_type_prefs)
+                .where(
+                    note_type_prefs.c.user_id == user_id,
+                    note_type_prefs.c.note_type_id == note_type_id,
+                )
+                .values(**values)
+            )
+
     try:
         for data in payload.get("presets", []):
             preset = _preset_from_dict(data)
@@ -750,6 +967,10 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                 )
             )
 
+        options_by_note: dict[UUID, list[Mapping[str, Any]]] = {}
+        for option in payload.get("note_options", []):
+            options_by_note.setdefault(_uuid(option["note_id"]), []).append(option)
+
         for data in payload.get("notes", []):
             if data["note_type"] not in note_type_keys:
                 raise ImportValidationError(
@@ -760,15 +981,40 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     note_types.c.key == data["note_type"]
                 )
             ).scalar_one()
+            fields = dict(data.get("fields", {}))
+            if (
+                data["note_type"] == "multiple_choice"
+                and "prompt" in fields
+                and "front" not in fields
+            ):
+                # Reconcile an export written before choices became fields.
+                fields["front"] = fields.pop("prompt")
+                letters: list[str] = []
+                for option in sorted(
+                    options_by_note.get(_uuid(data["note_id"]), []),
+                    key=lambda item: int(item["position"]),
+                ):
+                    position = int(option["position"])
+                    if not 0 <= position <= 7:
+                        continue
+                    fields.setdefault(
+                        f"choice_{position + 1}", str(option["text"])
+                    )
+                    if option.get("is_correct"):
+                        letters.append(chr(ord("a") + position))
+                fields.setdefault("correct", ",".join(sorted(set(letters))))
             session.execute(
                 insert(notes).values(
                     note_id=_uuid(data["note_id"]),
                     user_id=user_id,
                     note_type_id=note_type_id,
                     deck_id=_uuid(data["deck_id"]),
+                    guid=str(data.get("guid") or uuid4().hex),
+                    content_hash=str(data.get("content_hash") or ""),
+                    revision=int(data.get("revision", 1)),
                     fields={
                         "schema_version": 1,
-                        "values": dict(data.get("fields", {})),
+                        "values": fields,
                     },
                     deleted_at=_parse_instant(data.get("deleted_at")),
                     created_at=_parse_instant(data["created_at"]),
@@ -802,6 +1048,8 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     updated_at=_parse_instant(data["updated_at"]),
                 )
             )
+
+        _sync_restored_field_options(session, user_id, payload)
 
         for data in payload.get("cards", []):
             card = replace(_card_from_dict(data), user_id=user_id)
@@ -895,6 +1143,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                 )
 
         for data in payload.get("sessions", []):
+            deleted_at = _parse_instant(data.get("deleted_at"))
+            status = data["status"]
+            if deleted_at is not None and status == "active":
+                # A deleted session must never hold the one-active slot. Older
+                # or hand-edited payloads may carry this combination.
+                status = "paused"
             session.execute(
                 insert(review_sessions).values(
                     session_id=_uuid(data["session_id"]),
@@ -909,11 +1163,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     target_count=data.get("target_count"),
                     coverage_json=dict(data["coverage_json"]),
                     queue_as_of=_parse_instant(data["queue_as_of"]),
-                    status=data["status"],
+                    status=status,
                     ended_reason=data.get("ended_reason"),
                     created_at=_parse_instant(data["created_at"]),
                     updated_at=_parse_instant(data["updated_at"]),
                     ended_at=_parse_instant(data.get("ended_at")),
+                    deleted_at=deleted_at,
                 )
             )
             counts["sessions"] = counts.get("sessions", 0) + 1
@@ -943,6 +1198,12 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
     except (KeyError, TypeError, ValueError) as exc:
         raise ImportValidationError(f"invalid import payload: {exc}") from exc
 
+    # The restore path writes tables directly; derive the search projections
+    # once inside the same transaction before the caller commits.
+    SqlNoteRepository(session).rebuild_search_index(user_id)
+    SqlDeckRepository(session).rebuild_paths(user_id)
+    SqlTagRepository(session).rebuild_name_folds(user_id)
+    SqlNoteTypeRepository(session).rebuild_template_name_folds(user_id)
     return counts
 
 

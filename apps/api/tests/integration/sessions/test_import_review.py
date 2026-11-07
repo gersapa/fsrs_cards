@@ -24,15 +24,14 @@ def test_imported_question_is_reviewable(client: TestClient) -> None:
             ),
             "note_type": "basic",
             "deck_id": deck_id,
-            "field_mapping": {"front": "front", "back": "back"},
+            "field_columns": [0, 1],
             "delimiter": ",",
-            "tags_column": "tags",
-            "priority_column": "priority",
-            "option_columns": [],
+            "tags_column": 2,
+            "priority_column": 3,
         },
     )
     assert imported.status_code == 200, imported.text
-    assert imported.json()["imported"] == 2
+    assert imported.json()["added"] == 2
     assert imported.json()["errors"] == []
 
     session = client.post(

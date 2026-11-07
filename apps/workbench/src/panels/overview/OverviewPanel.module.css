@@ -1,0 +1,472 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  color: var(--text-secondary);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.panelHeader {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, var(--overview-width, 725px));
+  margin: 0 auto;
+}
+
+.headerLeft {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.scopeButton {
+  padding: 2px 9px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.scopeButton:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.summaryCard {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--overview-width, 725px));
+  padding: 16px 18px;
+  margin: 0 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.summaryBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.summaryTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.summarySection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 44px;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+
+.summaryLabel {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.summaryValue {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryPercent {
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryTotalSection {
+  width: 100%;
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.summaryTotalRow .summaryValue {
+  font-weight: 700;
+}
+
+.summaryTiming {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.summaryTiming .summaryValue {
+  text-align: left;
+}
+
+.summaryCard .error {
+  padding: 0;
+}
+
+.headerActions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.addButton {
+  min-width: 0;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.addButton:hover {
+  background: var(--surface-3);
+}
+
+.addButton:focus-visible {
+  outline: 1px solid var(--focus);
+}
+
+.studyButton {
+  min-width: 0;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+}
+
+.studyButton:hover:not(:disabled) {
+  background: var(--focus);
+}
+
+.studyButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.studyCard {
+  display: grid;
+  width: min(100%, var(--overview-width, 725px));
+  grid-template-areas:
+    "studied average"
+    "counts minutes"
+    "time time";
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 24px;
+  padding: 16px 18px;
+  margin: 0 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.studiedLine {
+  grid-area: studied;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.studiedLine strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.average {
+  grid-area: average;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-secondary);
+}
+
+.average strong {
+  font-size: 13px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.minutesMore {
+  grid-area: minutes;
+  align-self: start;
+  justify-self: end;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.countsRow {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: counts;
+  gap: 6px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.countItem {
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.countLabel {
+  color: var(--text-primary);
+}
+
+.countItem strong {
+  font-weight: 700;
+}
+
+.newValue {
+  color: var(--chart-blue);
+}
+
+.learnValue {
+  color: var(--chart-orange);
+}
+
+.reviewValue {
+  color: var(--chart-yellow);
+}
+
+.dueValue {
+  color: var(--chart-green);
+}
+
+.totalValue {
+  color: var(--chart-red);
+}
+
+.timeRow {
+  display: grid;
+  grid-area: time;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.timeItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.timeLabel {
+  color: var(--text-secondary);
+}
+
+.timeValue {
+  font-size: 13px;
+  color: var(--chart-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmapCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, var(--overview-width, 725px));
+  min-width: 0;
+  padding: 14px 18px 12px;
+  margin: 0 auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.heatmapHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heatmapTitle {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.heatmapTotal {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.heatmapScroll {
+  padding-bottom: 4px;
+  overflow-x: auto;
+}
+
+.monthRow {
+  position: relative;
+  height: 14px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.monthLabel {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.weeks {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+}
+
+.week {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  gap: 2px;
+}
+
+.cell,
+.blank {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}
+
+.blank {
+  background: transparent;
+}
+
+.cell:hover {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.level0 {
+  background: var(--heat-0);
+}
+
+.level1 {
+  background: var(--heat-1);
+}
+
+.level2 {
+  background: var(--heat-2);
+}
+
+.level3 {
+  background: var(--heat-3);
+}
+
+.level4 {
+  background: var(--heat-4);
+}
+
+.heatmapSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+}
+
+.summaryItem {
+  display: flex;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.summaryItem dt {
+  color: var(--text-secondary);
+}
+
+.summaryItem dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--chart-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  padding: 16px;
+  color: var(--text-muted);
+}
+
+.error {
+  margin: 0;
+  padding: 16px;
+  color: var(--danger);
+}
+
+@media (max-width: 520px) {
+  .studyCard {
+    grid-template-areas:
+      "studied"
+      "average"
+      "counts"
+      "minutes"
+      "time";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .average {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .minutesMore {
+    justify-self: start;
+  }
+}

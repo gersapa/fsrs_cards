@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .suggestion_settings import (
+    MAX_MAX_DECKS,
+    MAX_MAX_TAGS,
+    MAX_SIMILARITY,
+    MIN_MAX_DECKS,
+    MIN_MAX_TAGS,
+    MIN_SIMILARITY,
+)
 
 
 class OptionInputSchema(BaseModel):
@@ -22,14 +31,17 @@ class NoteCreateSchema(BaseModel):
     options: list[OptionInputSchema] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     priority: int = Field(default=3, ge=1, le=5)
+    retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
 class NoteUpdateSchema(BaseModel):
+    note_type: str | None = Field(default=None, min_length=1, max_length=40)
     fields: dict[str, str] | None = None
     options: list[OptionInputSchema] | None = None
     tags: list[str] | None = None
     deck_id: UUID | None = None
     priority: int | None = Field(default=None, ge=1, le=5)
+    retention_override: float | None = Field(default=None, ge=0.80, le=0.97)
 
 
 class DeckCreateSchema(BaseModel):
@@ -37,6 +49,7 @@ class DeckCreateSchema(BaseModel):
     preset_id: UUID
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
+    priority_weight: int = Field(default=50, ge=0, le=100)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -45,7 +58,13 @@ class DeckUpdateSchema(BaseModel):
     preset_id: UUID | None = None
     parent_id: UUID | None = None
     retention_override: float | None = Field(default=None, gt=0, lt=1)
+    priority_weight: int | None = Field(default=None, ge=0, le=100)
     position: int | None = Field(default=None, ge=0)
+
+
+class DeckMoveSchema(BaseModel):
+    parent_id: UUID | None = None
+    position: int = Field(default=0, ge=0)
 
 
 class PresetCreateSchema(BaseModel):
@@ -73,11 +92,45 @@ class PresetUpdateSchema(BaseModel):
     reviews_per_day: int | None = Field(default=None, ge=0)
 
 
+class SuggestionSettingsOut(BaseModel):
+    max_tags: int
+    tag_min_similarity: float
+    max_decks: int
+    deck_min_similarity: float
+
+
+class SuggestionSettingsUpdateSchema(BaseModel):
+    max_tags: int | None = Field(
+        default=None, ge=MIN_MAX_TAGS, le=MAX_MAX_TAGS
+    )
+    tag_min_similarity: float | None = Field(
+        default=None, ge=MIN_SIMILARITY, le=MAX_SIMILARITY
+    )
+    max_decks: int | None = Field(
+        default=None, ge=MIN_MAX_DECKS, le=MAX_MAX_DECKS
+    )
+    deck_min_similarity: float | None = Field(
+        default=None, ge=MIN_SIMILARITY, le=MAX_SIMILARITY
+    )
+
+
+class BrowserSettingsOut(BaseModel):
+    editor_open: bool
+
+
+class BrowserSettingsUpdateSchema(BaseModel):
+    editor_open: bool | None = None
+
+
 class SettingsUpdateSchema(BaseModel):
     version: int = Field(ge=0)
     timezone: str | None = Field(default=None, min_length=1, max_length=64)
     day_start_hour: int | None = Field(default=None, ge=0, le=23)
     default_preset_id: UUID | None = None
+    retention_options: list[float] | None = None
+    rating_keys: dict[int, str] | None = None
+    suggestions: SuggestionSettingsUpdateSchema | None = None
+    browser: BrowserSettingsUpdateSchema | None = None
 
 
 class PriorityLabelSchema(BaseModel):
@@ -128,6 +181,45 @@ class NoteTypeFieldOut(BaseModel):
     field_type: str
     required: bool
     ordinal: int
+    description: str | None
+    font_name: str | None
+    font_size: int | None
+    html_editor: bool
+    rtl: bool
+    collapsed: bool
+    exclude_from_search: bool
+    sort_field: bool
+
+
+class NoteTypeFieldEditSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=50)
+    original_name: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    font_name: str | None = Field(default=None, max_length=100)
+    font_size: int | None = Field(default=None, ge=6, le=72)
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+class NoteTypeFieldsUpdateSchema(BaseModel):
+    fields: list[NoteTypeFieldEditSchema] = Field(min_length=1, max_length=100)
+    sort_field_index: int = Field(default=0, ge=0)
+
+
+class NoteTypeTemplateEditSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    original_key: str | None = Field(default=None, max_length=50)
+    question: str | None = Field(default=None, max_length=10000)
+    answer: str | None = Field(default=None, max_length=10000)
+    requires_field: str | None = Field(default=None, max_length=50)
+    answer_mode: Literal["typed"] | None = None
+    css: str | None = Field(default=None, max_length=20000)
+
+
+class NoteTypeTemplatesUpdateSchema(BaseModel):
+    templates: list[NoteTypeTemplateEditSchema] = Field(min_length=1, max_length=50)
 
 
 class CardTemplateOut(BaseModel):
@@ -142,8 +234,33 @@ class NoteTypeOut(BaseModel):
     note_type_id: UUID
     key: str
     name: str
+    kind: str
+    is_builtin: bool
+    note_count: int
+    latex_header: str | None
+    latex_footer: str | None
+    latex_svg: bool
+    allows_multiple_correct: bool = False
+    quick_add: bool = False
     fields: list[NoteTypeFieldOut]
     templates: list[CardTemplateOut]
+
+
+class NoteTypeCreateSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    clone_from: str = Field(min_length=1, max_length=40)
+
+
+class NoteTypeUpdateSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class NoteTypeOptionsUpdateSchema(BaseModel):
+    latex_header: str | None = None
+    latex_footer: str | None = None
+    latex_svg: bool = False
+    allows_multiple_correct: bool | None = None
+    quick_add: bool | None = None
 
 
 class DeckOut(BaseModel):
@@ -152,9 +269,20 @@ class DeckOut(BaseModel):
     name: str
     preset_id: UUID
     retention_override: float | None
+    priority_weight: int
     position: int
     created_at: datetime
     updated_at: datetime
+
+
+class DeckCountsOut(BaseModel):
+    deck_id: UUID
+    new: int
+    learn: int
+    due: int
+    total: int
+    mature: int
+    young: int
 
 
 class NoteOptionOut(BaseModel):
@@ -176,16 +304,22 @@ class CardOut(BaseModel):
     lapses: int
     stability: float | None
     difficulty: float | None
+    retention_override: float | None
 
 
 class NoteOut(BaseModel):
     note_id: UUID
+    guid: str
+    content_hash: str
+    revision: int
     note_type: str
     deck_id: UUID
     fields: dict[str, str]
     options: list[NoteOptionOut]
     tags: list[str]
     cards: list[CardOut]
+    retention_override: float | None
+    retention_mixed: bool
     created_at: datetime
     updated_at: datetime
 
@@ -195,15 +329,214 @@ class NotePageOut(BaseModel):
     next_cursor: UUID | None
 
 
+class BrowserPriorityOut(BaseModel):
+    template_name: str
+    ordinal: int
+    priority: int
+
+
+class BrowserRowOut(BaseModel):
+    card_id: UUID
+    card_definition_id: UUID
+    note_id: UUID
+    note_type: str
+    note_type_name: str
+    template: str
+    template_name: str
+    template_ordinal: int
+    deck_id: UUID
+    deck_path: str
+    fields: dict[str, str]
+    field_names: list[str]
+    sort_field_name: str
+    sort_field: str
+    answer: str
+    tags: list[str]
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    priority: int
+    flag: int
+    suspended: bool
+    buried: bool
+    marked: bool
+    created_at: datetime
+    updated_at: datetime
+    last_review: datetime | None
+    retention: float
+    interval_days: float | None
+    first_review: datetime | None
+    first_review_day: date | None
+    last_review_day: date | None
+    review_count: int
+    postponed_count: int
+    priority_average: float
+    priority_breakdown: list[BrowserPriorityOut]
+    time_average_seconds: float | None
+    retrievability: float | None
+    due_day: date
+    days_until_due: int
+
+
+class BrowserPageOut(BaseModel):
+    total: int
+    offset: int
+    limit: int
+    items: list[BrowserRowOut]
+
+
+class BrowserCountsOut(BaseModel):
+    flags: dict[int, int]
+    states: dict[str, int]
+    today: dict[str, int]
+    decks: dict[str, int]
+    note_types: dict[str, int]
+
+
 class CardPriorityOut(BaseModel):
     card_id: UUID
     priority: int
+
+
+class CardSuspensionOut(BaseModel):
+    card_id: UUID
+    suspended: bool
 
 
 class CardRetentionOut(BaseModel):
     card_id: UUID
     retention: float
     source: str
+
+
+class CardRetentionUpdateSchema(BaseModel):
+    retention: float | None = Field(default=None, ge=0.80, le=0.97)
+
+
+class CardFlagOut(BaseModel):
+    card_id: UUID
+    flag: int
+
+
+class CardFlagUpdateSchema(BaseModel):
+    flag: int = Field(ge=0, le=7)
+
+
+class CardFlagBulkUpdateSchema(BaseModel):
+    card_ids: list[UUID] = Field(min_length=1, max_length=500)
+    flag: int = Field(ge=0, le=7)
+
+
+class CardFlagRestoreItemSchema(BaseModel):
+    card_id: UUID
+    flag: int = Field(ge=0, le=7)
+
+
+class CardFlagRestoreSchema(BaseModel):
+    items: list[CardFlagRestoreItemSchema] = Field(min_length=1, max_length=500)
+
+
+class NoteDeckBulkUpdateSchema(BaseModel):
+    note_ids: list[UUID] = Field(min_length=1, max_length=500)
+    deck_id: UUID
+
+
+class NoteDeckRestoreItemSchema(BaseModel):
+    note_id: UUID
+    deck_id: UUID
+
+
+class NoteDeckRestoreSchema(BaseModel):
+    items: list[NoteDeckRestoreItemSchema] = Field(min_length=1, max_length=500)
+
+
+class NoteTagsBulkUpdateSchema(BaseModel):
+    note_ids: list[UUID] = Field(min_length=1, max_length=500)
+    tags: list[str] = Field(min_length=1, max_length=32)
+
+
+class NoteTagsRemoveItemSchema(BaseModel):
+    note_id: UUID
+    tags: list[str] = Field(min_length=1, max_length=32)
+
+
+class NoteTagsRemoveSchema(BaseModel):
+    items: list[NoteTagsRemoveItemSchema] = Field(min_length=1, max_length=500)
+
+
+class CardFlagChangeOut(BaseModel):
+    card_id: UUID
+    previous_flag: int
+
+
+class CardBulkFlagOut(BaseModel):
+    cards: int
+    changes: list[CardFlagChangeOut]
+
+
+class NoteDeckChangeOut(BaseModel):
+    note_id: UUID
+    previous_deck_id: UUID
+
+
+class NoteBulkDeckOut(BaseModel):
+    notes: int
+    changes: list[NoteDeckChangeOut]
+
+
+class NoteTagsChangeOut(BaseModel):
+    note_id: UUID
+    added: list[str]
+
+
+class NoteBulkTagsOut(BaseModel):
+    notes: int
+    changes: list[NoteTagsChangeOut]
+
+
+class CardBulkUpdateOut(BaseModel):
+    cards: int
+
+
+class NoteBulkUpdateOut(BaseModel):
+    notes: int
+
+
+class CardBurialOut(BaseModel):
+    card_id: UUID
+    buried: bool
+    until_day: str | None
+
+
+class CardRescheduleSchema(BaseModel):
+    days: int | None = Field(default=None, ge=0)
+    date: str | None = None
+
+
+class CardRescheduleOut(BaseModel):
+    due: datetime
+    outcome: Literal["postponed", "advanced", "unchanged"]
+    postponed_count: int
+
+
+class CardRescheduleContextOut(BaseModel):
+    today: date
+    due_day: date
+    days_until_due: int
+    state: int
+    priority: int
+
+
+class NoteMarkedUpdateSchema(BaseModel):
+    marked: bool
+
+
+class NoteTagsOut(BaseModel):
+    note_id: UUID
+    tags: list[str]
 
 
 class PriorityLabelOut(BaseModel):
@@ -229,10 +562,153 @@ class PresetOut(BaseModel):
     updated_at: datetime
 
 
+class PresetOptionsOut(BaseModel):
+    preset_id: UUID
+    version: int
+    leech_threshold: int
+    leech_action: Literal["tag", "suspend"]
+    max_answer_seconds: int
+    show_timer: bool
+    stop_timer_on_answer: bool
+    auto_advance_question_seconds: float
+    auto_advance_answer_seconds: float
+    auto_advance_question_action: Literal["show_answer", "show_reminder"]
+    auto_advance_answer_action: Literal[
+        "answer_again",
+        "answer_hard",
+        "answer_good",
+        "show_reminder",
+    ]
+    new_gather_order: Literal[
+        "deck",
+        "deck_random_notes",
+        "ascending_position",
+        "descending_position",
+        "random_notes",
+        "random_cards",
+    ]
+    new_sort_order: Literal[
+        "card_type_order",
+        "order_gathered",
+        "card_type_random",
+        "random_note_card_type",
+        "random",
+    ]
+    new_review_order: Literal["mix", "before", "after"]
+    interday_order: Literal["mix", "before", "after"]
+    review_sort_order: Literal[
+        "due_random",
+        "due_deck",
+        "deck_due",
+        "ascending_intervals",
+        "descending_intervals",
+        "easy_first",
+        "difficult_first",
+        "ascending_retrievability",
+        "descending_retrievability",
+        "random",
+        "order_added",
+        "latest_added",
+    ]
+    updated_at: datetime
+
+
+class PresetOptionsUpdateSchema(BaseModel):
+    version: int = Field(ge=0)
+    leech_threshold: int | None = Field(default=None, ge=0, le=100)
+    leech_action: Literal["tag", "suspend"] | None = None
+    max_answer_seconds: int | None = Field(default=None, ge=0)
+    show_timer: bool | None = None
+    stop_timer_on_answer: bool | None = None
+    auto_advance_question_seconds: float | None = Field(default=None, ge=0)
+    auto_advance_answer_seconds: float | None = Field(default=None, ge=0)
+    auto_advance_question_action: Literal["show_answer", "show_reminder"] | None = None
+    auto_advance_answer_action: (
+        Literal["answer_again", "answer_hard", "answer_good", "show_reminder"] | None
+    ) = None
+    new_gather_order: (
+        Literal[
+            "deck",
+            "deck_random_notes",
+            "ascending_position",
+            "descending_position",
+            "random_notes",
+            "random_cards",
+        ]
+        | None
+    ) = None
+    new_sort_order: (
+        Literal[
+            "card_type_order",
+            "order_gathered",
+            "card_type_random",
+            "random_note_card_type",
+            "random",
+        ]
+        | None
+    ) = None
+    new_review_order: Literal["mix", "before", "after"] | None = None
+    interday_order: Literal["mix", "before", "after"] | None = None
+    review_sort_order: (
+        Literal[
+            "due_random",
+            "due_deck",
+            "deck_due",
+            "ascending_intervals",
+            "descending_intervals",
+            "easy_first",
+            "difficult_first",
+            "ascending_retrievability",
+            "descending_retrievability",
+            "random",
+            "order_added",
+            "latest_added",
+        ]
+        | None
+    ) = None
+
+
+class PresetOptimizationOut(BaseModel):
+    optimization_id: UUID
+    preset_id: UUID
+    preset_version_before: int
+    preset_version_after: int
+    review_count: int
+    card_count: int
+    duration_ms: int
+    parameters: list[float]
+    previous_parameters: list[float]
+    optimized_at: datetime
+
+
+class PresetOptimizationStatusOut(BaseModel):
+    preset_id: UUID
+    review_count: int
+    card_count: int
+    state: Literal["insufficient", "due", "waiting"]
+    recommended: bool
+    last_optimized_at: datetime | None
+    last_review_count: int | None
+
+
+class PresetOptimizeResultOut(BaseModel):
+    preset_id: UUID
+    status: Literal["optimized", "skipped"]
+    review_count: int
+    card_count: int
+    reason: str | None = None
+    optimization: PresetOptimizationOut | None = None
+    preset: PresetOut | None = None
+
+
 class SettingsOut(BaseModel):
     timezone: str
     day_start_hour: int
     default_preset_id: UUID | None
+    retention_options: list[float]
+    rating_keys: dict[int, str]
+    suggestions: SuggestionSettingsOut
+    browser: BrowserSettingsOut
     version: int
 
 

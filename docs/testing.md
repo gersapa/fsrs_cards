@@ -1,0 +1,233 @@
+# Testing and Verification
+
+- **Status:** Operational test map: layers, local gates, per-area expectations, and E2E
+  notes. Governance remains the process authority; the canonical release sequence lives in
+  `docs/tasks/slice-roadmap.md`.
+- **Date:** 2026-11-07
+
+## Layers and locations
+
+- **Backend:** pytest under `apps/api/tests/`. `tests/` holds health, snapshot, and
+  architecture checks; `tests/integration/` covers database and HTTP flows;
+  `tests/unit/` covers pure logic. Database-backed tests build a temporary SQLite library by
+  running Alembic; the gated PostgreSQL suite runs only when `TEST_POSTGRES_URL` points at a
+  dedicated database.
+- **Contract gate:** the `fsrs_core.testing.contracts.run_store_contract()` suite from
+  `fsrs-full` is the gate for the persistence adapter, alongside SQLite-specific concurrency
+  and round-trip tests.
+- **Architecture gates:** import boundaries (`tests/architecture/test_import_boundaries.py`)
+  and documentation integrity (`tests/architecture/test_documentation.py`).
+- **Frontend:** Vitest for layout, registry, events, commands, backend config, auth
+  precedence, session storage, CSV headers, statistics visibility, scoped export helpers,
+  shared selection/intent modules, and client token/backup plumbing.
+- **End-to-end:** Playwright local-mode flows (`pnpm workbench:e2e`) and hosted
+  register/login (`pnpm workbench:e2e:auth`).
+- **Desktop:** `cargo check` / `cargo test`, `pnpm desktop:smoke`, and manual WebView2
+  checks; `pnpm desktop:bundle` builds the unsigned installer.
+
+## Local gates
+
+```powershell
+pnpm ci:backend     # ruff + mypy + pytest
+pnpm ci:frontend    # client/workbench typecheck + tests + build
+pnpm ci:postgres    # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+cd apps/api; uv run python scripts/benchmark_retrieval.py --notes 10000 --queries 20
+```
+
+The full release sequence (migrations round-trip, desktop build/smoke/bundle, both E2E
+suites, Rust tests) is in `docs/tasks/slice-roadmap.md`. Run it before declaring a slice
+complete.
+
+## Contract changes
+
+Edit the API → `pnpm openapi:export` → `pnpm client:generate` → `pnpm client:typecheck` →
+`pnpm client:test`. A backend test fails when the committed snapshot is stale. Never
+hand-edit `packages/api-client/src/generated/schema.d.ts`.
+
+## Per-area expectations
+
+- **Identity:** password hashing and strength, fixed-window rate limiting, email
+  normalization, register/login/me/logout, duplicate/weak/inactive/expired/revoked cases,
+  rate-limit rollover, reset-password revocation, local-mode rejection, migration `0008`,
+  and the gated PostgreSQL identity suite.
+- **Activity bar and sidebar:** every icon selects/switches or collapses/expands only the
+  contextual sidebar; the middle pane and scopes are unchanged by icon clicks; the active
+  icon stays current while collapsed; a collapsed state and activity survive reload; the
+  Notes shortcut uses `aria-pressed`; each activity sidebar's explicit **Open <panel>
+  panel** action opens/focuses exactly one panel without duplicates; Decks' **Open
+  Overview panel** preserves scope while **All decks** resets it; the deck menu's **Open
+  deck summary** reaches `deck-summary`. Playwright coverage lives in `shell.spec.ts`,
+  `browse.spec.ts`, and the shared `e2e/support/activity.ts` helpers.
+- **Decks sidebar and query scopes:** stack defaults, persistence, caps/redistribution,
+  mandatory sections, and the one-open invariant; Study Mode default, plan gate, fallback,
+  and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
+  log/heatmap scoping, no-match and invalid-query cases; descendant-tag filtered sessions
+  versus exact `scope.tag`; and Playwright coverage for the action list/focus, section
+  collapse and splitter drag/reload, portaled deck menus, tag filtered summary plus
+  filtered Study Now, Today's filtered summary/session path, the All due / Due today /
+  Overdue partition (counts match the three queries; `all_due = due_today + overdue`;
+  new, suspended, and buried cards excluded), the All due tooltip, and
+  deck/pinned/tag/Today right-click **Open in Browser** actions, pin undo/redo from the
+  row and section menus, and the retired deck cog.
+- **Quick Search:** the new `quick-search` panel type and layout acceptance, preference
+  defaults/clamps/subscription (rows 1–20, default 10), card and semantic row normalization,
+  range selection and card-id de-dupe, retrieval adapter capability/error handling,
+  type-ahead Browser search, exact match totals with **Show more** expansion and the Browser
+  handoff, filtered Review from selected cards, hover delay/size/0-off behavior, the
+  preview's right-edge alignment with the search box, semantic availability and Index-now
+  progress, and the deck typography/no-duplicate-header checks.
+- **Browse drag updates:** drag planning and no-op pruning, confirmation defaults,
+  clamping, and threshold rules, the 50-entry undo/redo history transitions, forward and
+  inverse request bodies, atomic flag/deck restore with mixed prior state, tag removal
+  with hash/revision monotonicity, deleted-deck 404, and Playwright coverage for
+  confirmation Cancel/Continue, toolbar and inline undo/redo, keyboard history, and the
+  reload reset. Semantic mode is covered by the `note_ids` browser-filter contract test,
+  the profile preference normalization test, and Playwright coverage that gates the icon on
+  retrieval availability, checks the four toolbar tooltips, indexes on demand, projects a
+  semantic note hit onto its card rows, and confirms the sidebar is inert until semantic
+  mode is turned off. Search settings cover the `fsrs-cards.search.v1` defaults/clamps/
+  subscription, the retrieval limit 100 and `min_score` contract, relevance ordering over
+  ordered `note_ids` (SQL and Python paths), the Match column, semantic scope and minimum
+  similarity in Playwright, the browser-search Settings fields, and the Quick Search full
+  list handoff. The pinned filter covers its profile preference normalization/subscription,
+  `combineFilters` grouping with OR/negation, the menu Pin/Unpin state, and Playwright flows
+  for pin → clear → rows stay, text typed inside the pin, unpin back to the box, reload
+  persistence, a sidebar click changing the pin, and semantic search carrying the pin as the
+  retrieval filter. The section-title split covers chevron-only collapse and a title click
+  that clears the query and pin (a no-op when already unfiltered). The sidebar's
+  multi-select parser (`sidebarSelection.test.ts`) covers same-facet OR, cross-facet AND,
+  exclusion polarity and Untagged, Today buckets, quoting and `is:`/`notetype:` aliases,
+  opaque clauses, canonical serialization and round-trip, toggle/replace/range operations,
+  and case collisions. Playwright covers Ctrl/Alt toggles and moves, a plain reset, typed
+  queries re-deriving the checks, opaque text surviving a click, Shift ranges inside one
+  section plus the cross-section fallback, the pinned layer's checks, and Untagged exclusion
+  including `aria-pressed="mixed"`, the struck-through label, and semantic-mode disabling.
+- **Browse menu:** pure menu-model tests for category order, selection/count-driven
+  enabled states, checked search/view/editor states, planned `soon` items, submenu
+  contents (flags, priority, retention, columns, sort, saved searches, layout, export), and
+  focus navigation; shortcut-resolver tests for the Alt-safe chords, browser-reserved
+  keys, editable targets, AltGr, and repeats; filter-sidebar preference normalization.
+  Playwright `e2e/browse-menu.spec.ts` covers opening and keyboard traversal, select/invert,
+  sidebar and column toggles, sort and editor layout, tag and deck dialogs with API checks,
+  mark, card info, disabled planned items, Go navigation, shortcuts, and a detached popout
+  that keeps its menu and row menu in the popup window.
+- **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
+  short/long labels, formatting of retention/interval/first-last/reviews/postponed/
+  retrievability/difficulty/ED/time, note-average priority and its tooltip, width
+  clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
+  columns at 20ch, old-default migration), every column being removable (including zero),
+  field-column insertion and lookup, and pinned-column fallback/storage. Reschedule math
+  tests cover the `d/w/m/y` parser, relative-due formatting, study-day label arithmetic,
+  per-card postponed/advanced/unchanged classification, and priority-sorted spread.
+  Backend integration covers the projection metric columns, the retention chain, review-log
+  aggregates, priority averages, every new sort key including `none` and `field:<name>`,
+  and the reschedule endpoint (absolute target, per-card classification, new-card refusal,
+  past-target refusal, counter growth for postponed only, unchanged FSRS state). Playwright
+  covers the default column order, right-click header
+  chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width
+  changes and reset, the measured full-content minimums (deck breadcrumb, Tags and field
+  columns at 20ch) and the empty table and restore, pin/scroll/unpin, the 3ch/4ch
+  minimums, and the 500 ms cursor-anchored thumbnail — 20 px right of the pointer,
+  content-fit height under a 4:3 cap, right-edge right → below → left fallback that never
+  opens above the pointer — with dismissal, plus postponed counts from the Browser
+  Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`). The
+  Review card menu exposes Reschedule and keeps it disabled for new cards.
+- **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
+  stored open flag being ignored, and geometry-only persistence. Backend integration
+  covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping
+  the stored value, and the stale-version 409; migration `0037` round-trips the table and
+  schema 35. Playwright `e2e/browse-editor-setting.spec.ts` checks the hidden default, the
+  Settings checkbox, a fresh Browser opening with the pane, and the pane toggle recording
+  the account setting.
+- **Fast Add:** pure model tests for eligible-type resolution (basic types with optional
+  extra fields and single-field cloze; skips Multiple Choice and types with required
+  extra fields), the marked-type selector
+  and its all-compatible fallback, ordinal and template-field mapping, question-only and
+  cloze-deletion validation, cloze ordinal/insertion helpers, tag parsing/merge/removal,
+  deck precedence and stale ids, the exact create payload, keyboard action mapping
+  (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr), per-profile draft isolation,
+  the user-scoped last-deck and last-type keys, the 100-neighbour suggestion request,
+  and suggestion gating. Playwright
+  `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only saves,
+  clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
+  question errors, double-submit protection, the Basic/Cloze selector and remembered type,
+  braces-button cloze insertion, missing-deletion errors, auto-included semantic tags,
+  opt-in chips after typing a tag, the restored included state after clearing the tags
+  field, and the muted diagnostics for a thin index or unavailable search. `zz-note-types-panel.spec.ts` covers the options
+  checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
+  type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
+  `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
+  includes Basic create/update with a blank `back`, CSV import of a question-only row, the
+  quick-add defaults and per-user overrides, materialization/clone behavior, migration
+  0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
+  short-draft, thin-index, unavailable-model, tag/deck cap, per-type minimum-similarity,
+  and 100-neighbour-window cases; the settings API and migration 0033 cover the nested
+  suggestion settings, defaults, validation, and version compare-and-set.
+- **AI assistant and retrieval:** proposal creation/approval/undo for note drafts, tags,
+  field rewrites, deck trees, and note moves; selection confinement; `content_hash`
+  compare-and-set conflicts; the hourly proposal cap; prompt-injection fixtures proving
+  injected note text stays data and the bridge has no approval route; malformed-payload
+  fuzzing across every proposal endpoint; the retrieval golden set (recall@1/@3 and MRR on
+  the deterministic hashing embedder); retrieval index/status/rebuild and filter plumbing;
+  exclude-from-search fields omitted from the embedded text and marking the index stale
+  when the flag changes (ADR 0083); the search response's exact `matched` count before the
+  limit (ADR 0084);
+  bulk-job cursor, sizing, persistence, and cancellation boundaries; and Playwright flows
+  for Explain, Ask assistant, Related, rewrite → approve, deck proposal → approve, and a
+  multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
+  50k notes; it is not part of the gate.
+- **Browser search:** the shared corpus in
+  `tests/integration/content/search_corpus.py` runs the SQL and Python paths side by
+  side (every query, sort, direction, and paging offset) and compares totals, ordered
+  card ids, note ids, scoped card ids, and counts on SQLite; the gated PostgreSQL suite
+  reuses the same corpus. Projection tests check note-level derivation, the migration
+  backfill, and a maintenance matrix that mutates notes, tags, decks, and note-type
+  fields, then compares the stored `note_search_fields` and `browser_cards` rows with a
+  full rebuild. Deterministic guards avoid wall-clock assertions;
+  `scripts/benchmark_browser_search.py` records p50/p95 at 30k/100k for Browse and
+  counts and is not part of the gate. Match case covers raw/folded text, wildcards, and
+  the client query parameter.
+- **Backups and import:** WAL-inclusive online backups, integrity/schema, naming and
+  listing, the 24-hour daily rule, retention, pre-migration failure aborts, maintenance
+  API/auth, CSV-imported cards entering and completing a review, malformed CSV rows whose
+  parsed column count differs from the header being reported and skipped, Notes JSON and
+  Library JSON restore/merge, GUID and first-field matching, Update/Ignore/Duplicate, JSON
+  schema-version validation, client backup methods, the import-review and Settings-backup
+  Playwright specs, and Rust restore name/path/rollback helpers. Import is idempotent for
+  unchanged content under Update.
+- **Scoped export:** JSON by note GUID/ID, Browser search, exact deck, and deck plus
+  subdecks (including an empty subdeck); scope metadata; dependency closure (note
+  types/prefs, deck ancestors, presets/settings, cards/logs, groups/profiles/sessions);
+  unknown or deleted notes (422); empty scopes; unchanged collection output; scoped JSON
+  restore/merge; full and simple CSV (search, note IDs, note type, delimiter, raw Multiple
+  Choice values, header-only no-match); and the client POST bodies.
+- **Graphics statistics:** the report contract for every section and scope, deck/search
+  filtering, all range parameters, Settings visibility storage, the six tab definitions and
+  counts, every graph in its tab, range changes, Alt+Left/Right and drag-and-drop
+  reordering, active-tab and per-tab order persistence, empty tabs, reload persistence,
+  search narrowing, and Clear.
+- **Sessions:** exact ordering keys, randomization seed replay, weighted apportionment with
+  per-preset caps and redistribution, ahead horizon and DST boundaries, filtered selection,
+  retention precedence and conflicts, allowances unchanged by ahead/filtered at the claim
+  level, idempotent retry keeping the tag, the one-active-session race, and the migration
+  round-trip with the partial unique index.
+- **Time and timezone:** table tests are high risk. Cover IANA zones with DST, 30-minute
+  DST, and non-hour offsets whenever scheduling code changes.
+
+## E2E operations
+
+- Install Chromium once:
+  `pnpm --filter @fsrs-cards/workbench exec playwright install chromium`.
+- The local E2E API uses a temporary `DATABASE_URL`/`LIBRARY_PATH` with
+  `reuseExistingServer: false`, so it never writes a real library. Stop a running dev API
+  first, or set `E2E_API_PORT` and `E2E_WEB_PORT` (for example `8010`/`5180`) to run
+  alongside it; the Vite proxy follows the alternate API port.
+- Playwright is pinned to one worker because the suite shares one local profile and
+  library. The hosted auth suite uses its own temporary database.
+- The packaged restore drill uses WebView2 debugging.
+
+## Reporting
+
+Report exactly what was tested and what remains unimplemented. The governance completion
+report also records commands and outcomes, assumptions, decisions, documentation changes,
+and the next task.

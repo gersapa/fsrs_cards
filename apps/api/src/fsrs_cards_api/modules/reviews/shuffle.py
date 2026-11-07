@@ -1,9 +1,11 @@
 """Multiple-choice option reshuffling (ADR 0007).
 
 The rule is positional: no option present in both the previous and the new
-presentation may keep its previous display position. Two options must swap.
-Rejection sampling is bounded; the fallback rotates the permutation by one,
-which moves every option and is therefore always valid.
+presentation may keep its previous display position. Correct options are placed
+first into random distinct positions, then the distractors fill the remaining
+positions; the caller renders the result in position order with a, b, c, …
+labels. Rejection sampling is bounded; the fallback rotates the permutation by
+one, which moves every option and is therefore always valid.
 """
 
 from __future__ import annotations
@@ -26,14 +28,41 @@ def _valid(
     return True
 
 
+def _correct_first_order(
+    options: Sequence[UUID],
+    correct_ids: frozenset[UUID],
+    rng: random.Random,
+) -> list[UUID]:
+    """Place correct options into random positions, then fill the rest."""
+    positions = list(range(len(options)))
+    rng.shuffle(positions)
+    correct = [option_id for option_id in options if option_id in correct_ids]
+    others = [option_id for option_id in options if option_id not in correct_ids]
+    placement: dict[UUID, int] = {}
+    for option_id in correct:
+        placement[option_id] = positions.pop()
+    for option_id in others:
+        placement[option_id] = positions.pop()
+    order: list[UUID | None] = [None] * len(options)
+    for option_id, position in placement.items():
+        order[position] = option_id
+    return [option_id for option_id in order if option_id is not None]
+
+
 def shuffle_options(
     option_ids: Sequence[UUID],
     previous_positions: Mapping[UUID, int],
     rng: random.Random,
     *,
+    correct_ids: frozenset[UUID] = frozenset(),
     max_attempts: int = _MAX_ATTEMPTS,
 ) -> tuple[UUID, ...]:
-    """Return a permutation with no carried option fixed in place."""
+    """Return a permutation with no carried option fixed in place.
+
+    Correct options are assigned random display positions first; the remaining
+    options fill the other positions at random. The returned order is indexed by
+    display position, so the client labels positions a, b, c, … in order.
+    """
     options = list(option_ids)
     if len(options) < 2:
         return tuple(options)
@@ -43,13 +72,12 @@ def shuffle_options(
         if option_id in options
     }
     if not carried:
-        rng.shuffle(options)
-        return tuple(options)
+        return tuple(_correct_first_order(options, correct_ids, rng))
 
     for _ in range(max_attempts):
-        rng.shuffle(options)
-        if _valid(options, carried):
-            return tuple(options)
+        candidate = _correct_first_order(options, correct_ids, rng)
+        if _valid(candidate, carried):
+            return tuple(candidate)
 
     rotated = options[1:] + options[:1]
     if _valid(rotated, carried):

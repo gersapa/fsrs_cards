@@ -79,31 +79,33 @@ class PlanningService:
         self,
         settings: UserSettings,
         target: ExamTarget,
-        command: CreatePlanCommand,
+        *,
+        start_day: StudyDay | None,
+        available_days: int | None,
+        include_target_day: bool,
     ) -> tuple[StudyDay, int]:
-        if command.start_day is not None and command.available_days is not None:
+        if start_day is not None and available_days is not None:
             raise PlanRequestInvalid(
                 "provide either start_day or available_days, not both"
             )
-        if command.start_day is not None:
+        if start_day is not None:
             return (
-                command.start_day,
+                start_day,
                 max(
                     0,
                     review_days_for_target(
                         target,
-                        command.start_day,
+                        start_day,
                         settings=settings,
-                        include_target_day=command.include_target_day,
+                        include_target_day=include_target_day,
                     ),
                 ),
             )
-        if command.available_days is not None:
-            available_days = command.available_days
+        if available_days is not None:
             target_day = settings.calendar.study_day(target.at_utc)
             last_day = (
                 target_day
-                if command.include_target_day
+                if include_target_day
                 else target_day.add_days(-1)
             )
             return last_day.add_days(1 - available_days), available_days
@@ -116,7 +118,7 @@ class PlanningService:
                     target,
                     start_day,
                     settings=settings,
-                    include_target_day=command.include_target_day,
+                    include_target_day=include_target_day,
                 ),
             ),
         )
@@ -133,10 +135,16 @@ class PlanningService:
             )
         if count == 0:
             return ()
-        if count > available_days:
+        if count >= available_days:
+            if available_days <= 0:
+                raise PlanRequestInvalid(
+                    "blackout_before_target_days must be 0 when the "
+                    "revision window has no days"
+                )
             raise PlanRequestInvalid(
-                f"blackout of {count} day(s) exceeds the "
-                f"{available_days}-day revision window"
+                f"blackout of {count} day(s) must be fewer than the "
+                f"{available_days}-day revision window "
+                f"(maximum {available_days - 1})"
             )
         return tuple(
             start_day.add_days(offset)
@@ -157,7 +165,13 @@ class PlanningService:
             timezone=command.target_timezone,
             label=command.label,
         )
-        start_day, available_days = self._resolve_window(settings, target, command)
+        start_day, available_days = self._resolve_window(
+            settings,
+            target,
+            start_day=command.start_day,
+            available_days=command.available_days,
+            include_target_day=command.include_target_day,
+        )
         blackout_days = self._resolve_blackouts(
             start_day,
             available_days,
@@ -195,6 +209,36 @@ class PlanningService:
         )
 
     # -- public API --------------------------------------------------------
+
+    def resolve_window(
+        self,
+        user_id: UserId,
+        *,
+        target_at: datetime,
+        start_day: StudyDay | None,
+        available_days: int | None,
+        include_target_day: bool,
+    ) -> tuple[StudyDay, int, StudyDay]:
+        """Resolve the start/day pair without creating or saving a plan."""
+        if target_at.tzinfo is None:
+            target_at = target_at.replace(tzinfo=UTC)
+        settings = self._reader.get_settings(user_id)
+        # The preview only uses the settings calendar; the target timezone is
+        # create-time metadata and cannot affect the study-day window.
+        target = ExamTarget(
+            at_utc=target_at,
+            timezone=settings.timezone,
+            label=None,
+        )
+        resolved_start, resolved_days = self._resolve_window(
+            settings,
+            target,
+            start_day=start_day,
+            available_days=available_days,
+            include_target_day=include_target_day,
+        )
+        target_day = settings.calendar.study_day(target_at)
+        return resolved_start, resolved_days, target_day
 
     def create_plan(self, user_id: UserId, command: CreatePlanCommand) -> PlanResult:
         request = self._build_request(user_id, command)

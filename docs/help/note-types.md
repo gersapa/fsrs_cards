@@ -1,0 +1,72 @@
+# Note types
+
+A **note** is the content you author: one value per field. Its **note type** is the
+schema — the fields and one or more templates. Each template creates one **card type**
+(Forward, Reverse, Cloze…), and each **card** is one repetition unit of a card type that
+owns its own repetition data.
+
+## Pick a note type
+
+Click the **Type** control above the editor. The Choose Note Type window filters the
+list by name or field, and Choose applies the selection. A new note may switch freely. A
+saved note changes type on Save: fields map positionally, the editor keeps a per-type draft
+so switching away and back restores values, and refused targets (Multiple Choice to another
+family, or multi- to single-answer MC) are disabled with a reason.
+
+## The Note types activity
+
+The activity bar's **Note types** item opens its sidebar; choose **Open Note Types panel**
+for a filterable list of note types with New…, Rename…, and Delete, and Fields / Templates
+/ Options tabs for the selected type. It is the same editing surface as the dialogs in the
+Notes panel.
+
+## Manage note types
+
+**Manage…** in the picker opens the Note Types window:
+
+- **Add…** creates a new note type by copying one that already exists. Fields and card
+  templates are copied; they are not editable yet.
+- **Rename…** changes the display name. Saved notes keep their content.
+- **Delete** removes the type. It is refused while any note still uses it, because
+  deleted notes are kept for review history.
+- **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch,
+  (for Multiple Choice) **Accepts multiple correct answers**, and **Include in quick note
+  type selector**. The quick-selector option controls which types appear in Fast Add; the
+  shared Basic and Cloze types are selected by default. Any type may be marked, but Fast
+  Add only offers basic types whose extra fields are optional and single-field cloze
+  types; the
+  dialog says when a marked type cannot be authored there. Cards do not render math yet;
+  the LaTeX values are kept for later. The same multi-answer setting appears below the
+  field-option list in the Fields window.
+
+## Edit fields
+
+**Fields…** opens the field editor for the current note type: a floating two-pane window
+you can move, resize, and detach. The left pane lists the fields with Add, Delete (press
+Delete twice), and Rename along the bottom. Turn on **Organize fields** in the ☰ menu, then
+drag rows to reorder them; the same menu sets one Font and Size for every field of the note
+type. Select a field to edit its description, the browser sort field, right-to-left text,
+the legacy HTML-editor flag (kept for compatibility; fields render Markdown and safe HTML),
+collapsing, and exclusion from unqualified searches. An excluded field is skipped by bare
+keyword terms **and by semantic search**, but `field:name` can still find it explicitly.
+The divider between the two panes is draggable.
+
+Renaming a field moves every note's content to the new name and updates the card
+templates that use it. Deleting a field removes its content from notes and its references
+from templates. The first time you edit a built-in note type, it is copied into your
+profile and your notes move with the copy, so nobody else's defaults change.
+
+Adding a field does not put it on a card by itself; open **Cards…** and insert the field
+token into a template to use it.
+
+## Default types
+
+| Type | Fields | Card types created |
+| Basic | front, back | one forward card |
+| Basic (and reversed card) | front, back | forward and reverse |
+| Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
+| Basic (type in the answer) | front, back | one card with a typed-answer box |
+| Cloze | text | one card per `{{cN::…}}` deletion (hints allowed) |
+| Multiple Choice | front, choice_1…choice_8, correct, explanation | one card; choices 1 and 2 required; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
+
+Renaming a built-in note type and deleting it affect only your profile.

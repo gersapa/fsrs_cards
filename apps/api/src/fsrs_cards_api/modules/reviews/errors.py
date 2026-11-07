@@ -34,5 +34,8 @@ class NotMultipleChoice(PresentationError, ValueError):
 
 
 class InvalidPresentationOption(PresentationError, ValueError):
-    def __init__(self) -> None:
-        super().__init__("The selected option is not part of this presentation")
+    def __init__(
+        self,
+        message: str = "The selected option is not part of this presentation",
+    ) -> None:
+        super().__init__(message)

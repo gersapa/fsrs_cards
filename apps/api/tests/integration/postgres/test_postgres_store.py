@@ -21,6 +21,7 @@ from sqlalchemy import insert, text
 
 from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.infrastructure.database.models import users
+from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
 from fsrs_cards_api.infrastructure.fsrs_adapter.harness import SqlStoreHarness
 from fsrs_cards_api.infrastructure.identity.tokens import create_api_token
 from fsrs_cards_api.main import create_app
@@ -83,7 +84,7 @@ def test_schema_version_on_postgres(pg_store: PgStore) -> None:
                 )
             )
         }
-    assert version == 8
+    assert version == EXPECTED_SCHEMA_VERSION
     assert {"cards", "review_logs", "review_sessions", "api_tokens"} <= tables
 
 

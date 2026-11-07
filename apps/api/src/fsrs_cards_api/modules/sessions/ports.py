@@ -24,7 +24,14 @@ from .models import ReviewSession, SessionCounts, SessionItem
 
 
 class SessionRepository(Protocol):
-    def get(self, user_id: UserId, session_id: UUID) -> ReviewSession | None: ...
+    def get(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        *,
+        include_deleted: bool = False,
+        for_update: bool = False,
+    ) -> ReviewSession | None: ...
 
     def get_active(self, user_id: UserId) -> ReviewSession | None: ...
 
@@ -33,11 +40,14 @@ class SessionRepository(Protocol):
         user_id: UserId,
         *,
         limit: int,
+        deleted: bool = False,
     ) -> Sequence[ReviewSession]: ...
 
     def add(self, user_id: UserId, session: ReviewSession) -> None: ...
 
     def save(self, user_id: UserId, session: ReviewSession) -> None: ...
+
+    def purge(self, user_id: UserId, session_id: UUID) -> None: ...
 
 
 class SessionItemRepository(Protocol):

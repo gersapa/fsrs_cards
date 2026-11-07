@@ -5,16 +5,57 @@ import {
   type DockviewReadyEvent,
   type IDockviewPanelProps,
 } from "dockview-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { ActivityBar } from "./ActivityBar";
+import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
+import { FastAddDialog } from "./fastAdd/FastAddDialog";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
-import type { ActivityId, Layout } from "./layout/schema";
+import {
+  clampSidebarWidth,
+  DEFAULT_DECK_COLUMNS,
+  DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  LAYOUT_VERSION,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SECONDARY_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  type ActivityId,
+  type DeckColumns,
+  type Layout,
+} from "./layout/schema";
 import { loadLayout, saveLayout } from "./layout/storage";
 import { PANEL_REGISTRY, createPanelInstance } from "./panelRegistry";
+import {
+  getOverviewDeck,
+  setOverviewScope,
+} from "./overviewScope";
+import {
+  setPendingBrowseSearchIntent,
+  type BrowseSearchIntent,
+} from "./browseSearchIntent";
+import {
+  setPendingQuickSearchIntent,
+  type QuickSearchIntent,
+} from "./quickSearchIntent";
+import { resetReviewScope, setReviewScope } from "./reviewScope";
+import { getReviewCardDeck } from "./reviewCardScope";
+import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
+import {
+  setPendingExportIntent,
+  type TransferExportIntent,
+} from "./transferExport";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
 import styles from "./Workbench.module.css";
 
@@ -23,28 +64,80 @@ type DockviewPanelParams = { instance: PanelInstance };
 function PanelHost(props: IDockviewPanelProps) {
   const { instance } = props.params as DockviewPanelParams;
   const Component = PANEL_REGISTRY[instance.type].component;
-  return <Component instance={instance} />;
+  const { api, containerApi } = props;
+  // Panels that listen on the window (Session History's Ctrl/Cmd+A) must only
+  // act while their pane is the active one. Dockview can activate the panel
+  // before this view mounts, so seed from the live API and resync once the
+  // subscription is in place.
+  const [active, setActive] = useState(
+    () => containerApi.activePanel?.id === api.id,
+  );
+  useEffect(() => {
+    const sync = () => setActive(containerApi.activePanel?.id === api.id);
+    sync();
+    const subscription = containerApi.onDidActivePanelChange(sync);
+    return () => subscription.dispose();
+  }, [api, containerApi]);
+  return <Component instance={instance} active={active} />;
 }
 
-const dockviewComponents = {
+function HeaderIcon({
+  label,
+  path,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  path: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d={path}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   welcome: PanelHost,
   notes: PanelHost,
   browser: PanelHost,
+  browse: PanelHost,
   review: PanelHost,
   history: PanelHost,
   statistics: PanelHost,
+  "graphics-statistics": PanelHost,
   settings: PanelHost,
   weighted: PanelHost,
   planner: PanelHost,
   transfer: PanelHost,
-};
-
-const ACTIVITY_PANEL: Record<ActivityId, PanelType> = {
-  home: "welcome",
-  library: "notes",
-  review: "review",
-  statistics: "statistics",
-  planner: "planner",
+  "deck-summary": PanelHost,
+  "deck-options": PanelHost,
+  "note-types": PanelHost,
+  overview: PanelHost,
+  "assistant-inbox": PanelHost,
+  "related-notes": PanelHost,
+  "quick-search": PanelHost,
 };
 
 export function Workbench({
@@ -61,13 +154,49 @@ export function Workbench({
   const activePanelRef = useRef<string | null>(null);
   const activityRef = useRef<ActivityId>("home");
   const sidebarRef = useRef(true);
+  const sidebarWidthRef = useRef(DEFAULT_SIDEBAR_WIDTH);
+  const sidebarDragRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const secondarySidebarRef = useRef(false);
+  const secondarySidebarWidthRef = useRef(DEFAULT_SECONDARY_SIDEBAR_WIDTH);
+  const secondarySidebarDragRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const deckColumnsRef = useRef<DeckColumns>({ ...DEFAULT_DECK_COLUMNS });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSelectedDeckRef = useRef<string | null>(null);
+  const fastAddOpenRef = useRef(false);
 
   const [panels, setPanelsState] = useState<PanelInstance[]>([]);
   const [activePanelId, setActivePanelId] = useState<string | null>(null);
   const [activity, setActivityState] = useState<ActivityId>("home");
   const [sidebarOpen, setSidebarOpenState] = useState(true);
+  const [sidebarWidth, setSidebarWidthState] = useState(
+    DEFAULT_SIDEBAR_WIDTH,
+  );
+  const [secondarySidebarOpen, setSecondarySidebarOpenState] = useState(false);
+  const [secondarySidebarWidth, setSecondarySidebarWidthState] = useState(
+    DEFAULT_SECONDARY_SIDEBAR_WIDTH,
+  );
+  const [deckColumns, setDeckColumnsState] = useState<DeckColumns>({
+    ...DEFAULT_DECK_COLUMNS,
+  });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [fastAddOpen, setFastAddOpen] = useState(false);
+  const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
+  const [statusHint, setStatusHint] = useState<string | null>(null);
+  // Panes replace each other, so "previous pane" means the last pane shown,
+  // even when opening another panel removed it. History keeps the full
+  // instance so Back/Forward and the editor's Close can restore it.
+  const paneHistoryRef = useRef<{ entries: PanelInstance[]; index: number }>({
+    entries: [],
+    index: -1,
+  });
+  const [paneNav, setPaneNav] = useState({ back: false, forward: false });
+  const [layoutReady, setLayoutReady] = useState(false);
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -89,15 +218,41 @@ export function Workbench({
     setSidebarOpenState(next);
   }, []);
 
+  const setSidebarWidth = useCallback((next: number) => {
+    const width = clampSidebarWidth(next);
+    sidebarWidthRef.current = width;
+    setSidebarWidthState(width);
+  }, []);
+
+  const setSecondarySidebarOpen = useCallback((next: boolean) => {
+    secondarySidebarRef.current = next;
+    setSecondarySidebarOpenState(next);
+  }, []);
+
+  const setSecondarySidebarWidth = useCallback((next: number) => {
+    const width = clampSidebarWidth(next, MIN_SECONDARY_SIDEBAR_WIDTH);
+    secondarySidebarWidthRef.current = width;
+    setSecondarySidebarWidthState(width);
+  }, []);
+
+  const setDeckColumns = useCallback((next: DeckColumns) => {
+    deckColumnsRef.current = next;
+    setDeckColumnsState(next);
+  }, []);
+
   const buildLayout = useCallback(
     (): Layout => ({
-      version: 1,
+      version: LAYOUT_VERSION,
       panels: panelsRef.current,
       activePanelId: activePanelRef.current,
       dockview: apiRef.current?.toJSON() ?? null,
       shell: {
         activity: activityRef.current,
         sidebarOpen: sidebarRef.current,
+        sidebarWidth: sidebarWidthRef.current,
+        secondarySidebarOpen: secondarySidebarRef.current,
+        secondarySidebarWidth: secondarySidebarWidthRef.current,
+        deckColumns: deckColumnsRef.current,
       },
     }),
     [],
@@ -118,6 +273,10 @@ export function Workbench({
   }, [saveNow]);
 
   useEffect(() => {
+    scheduleSave();
+  }, [deckColumns, scheduleSave]);
+
+  useEffect(() => {
     return () => {
       if (saveTimer.current) {
         clearTimeout(saveTimer.current);
@@ -134,29 +293,195 @@ export function Workbench({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveNow]);
 
+  /** The deck a Fast Add started from: the active pane, else the sidebar. */
+  const resolveContextDeck = useCallback((): string | null => {
+    const panel = panelsRef.current.find(
+      (candidate) => candidate.id === activePanelRef.current,
+    );
+    if (panel?.type === "overview") {
+      return getOverviewDeck();
+    }
+    if (panel?.type === "review") {
+      return getReviewCardDeck();
+    }
+    return lastSelectedDeckRef.current;
+  }, []);
+
+  const openFastAdd = useCallback(() => {
+    setPaletteOpen(false);
+    setFastAddDeckId(resolveContextDeck());
+    setFastAddOpen(true);
+  }, [resolveContextDeck]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.isComposing) {
+        return;
+      }
+      const commandKey = event.ctrlKey || event.metaKey;
+      if (
+        commandKey &&
+        event.altKey &&
+        event.key.toLowerCase() === "n"
+      ) {
+        // Ctrl+Alt is AltGr on many layouts; never steal a character. The
+        // chord is used instead of Ctrl/Cmd+N because browsers reserve that
+        // for a new window.
+        if (event.getModifierState("AltGraph") || fastAddOpenRef.current) {
+          return;
+        }
+        const modal = document.querySelector(
+          '[role="dialog"][aria-modal="true"]',
+        );
+        if (
+          modal &&
+          modal.getAttribute("aria-label") !== "Command palette"
+        ) {
+          return;
+        }
+        event.preventDefault();
+        openFastAdd();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        if (fastAddOpenRef.current) {
+          return;
+        }
         event.preventDefault();
         setPaletteOpen((open) => !open);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openFastAdd]);
+
+  const refreshPaneHistoryState = useCallback(() => {
+    const { entries, index } = paneHistoryRef.current;
+    const back = index > 0;
+    const forward = index >= 0 && index < entries.length - 1;
+    setPaneNav((current) =>
+      current.back === back && current.forward === forward
+        ? current
+        : { back, forward },
+    );
   }, []);
 
-  const addPanel = useCallback(
-    (type: PanelType) => {
+  /** Appends a pane to the navigation history, dropping any forward branch. */
+  const recordPane = useCallback(
+    (instance: PanelInstance) => {
+      const history = paneHistoryRef.current;
+      if (history.entries[history.index]?.id === instance.id) {
+        return;
+      }
+      const entries = [
+        ...history.entries.slice(0, history.index + 1),
+        instance,
+      ].slice(-40);
+      paneHistoryRef.current = { entries, index: entries.length - 1 };
+      refreshPaneHistoryState();
+    },
+    [refreshPaneHistoryState],
+  );
+
+  /**
+   * Shows a pane in the active group, replacing what is there. Reuses the
+   * instance's id so a pane restored from history keeps its identity.
+   */
+  const showPanelInstance = useCallback(
+    (instance: PanelInstance) => {
       const api = apiRef.current;
       if (!api) {
         return;
       }
-      const instance = createPanelInstance(type);
+      const existing = api.getPanel(instance.id);
+      if (existing) {
+        existing.api.setActive();
+        setActivePanel(instance.id);
+        return;
+      }
+      const active = api.activePanel;
+      const activeGroup = active?.group;
+      if (active && activeGroup) {
+        api.addPanel({
+          id: instance.id,
+          component: instance.type,
+          title: instance.title,
+          params: { instance },
+          position: { referenceGroup: activeGroup, direction: "within" },
+        });
+        api.removePanel(active);
+        setPanels([
+          ...panelsRef.current.filter((panel) => panel.id !== active.id),
+          instance,
+        ]);
+      } else {
+        api.addPanel({
+          id: instance.id,
+          component: instance.type,
+          title: instance.title,
+          params: { instance },
+        });
+        setPanels([...panelsRef.current, instance]);
+      }
+      setActivePanel(instance.id);
+      scheduleSave();
+    },
+    [scheduleSave, setActivePanel, setPanels],
+  );
+
+  /**
+   * Opens a panel in the active group and removes what was there. The central
+   * area has no tabs: one panel per group, and opening another replaces it.
+   * Splitting is explicit through the dock controls.
+   */
+  const addPanel = useCallback(
+    (type: PanelType, config?: PanelInstance["config"]) => {
+      const instance = createPanelInstance(
+        type,
+        config ? { config } : {},
+      );
+      showPanelInstance(instance);
+      recordPane(instance);
+    },
+    [recordPane, showPanelInstance],
+  );
+
+  const navigatePane = useCallback(
+    (step: -1 | 1) => {
+      const history = paneHistoryRef.current;
+      const index = history.index + step;
+      const entry = history.entries[index];
+      if (!entry) {
+        return;
+      }
+      paneHistoryRef.current = { ...history, index };
+      refreshPaneHistoryState();
+      showPanelInstance(entry);
+    },
+    [refreshPaneHistoryState, showPanelInstance],
+  );
+
+  /** Splits the active panel's group in two; each group keeps a single panel. */
+  const splitPanel = useCallback(
+    (direction: "right" | "below") => {
+      const api = apiRef.current;
+      const active = api?.activePanel;
+      if (!api || !active) {
+        return;
+      }
+      const source = panelsRef.current.find((panel) => panel.id === active.id);
+      if (!source) {
+        return;
+      }
+      const instance = createPanelInstance(source.type, {
+        config: source.config,
+      });
       api.addPanel({
         id: instance.id,
         component: instance.type,
         title: instance.title,
         params: { instance },
+        position: { referencePanel: active.id, direction },
       });
       setPanels([...panelsRef.current, instance]);
       setActivePanel(instance.id);
@@ -165,26 +490,329 @@ export function Workbench({
     [scheduleSave, setActivePanel, setPanels],
   );
 
+  const closeActivePane = useCallback(() => {
+    const api = apiRef.current;
+    const active = api?.activePanel;
+    if (!api || !active) {
+      return;
+    }
+    api.removePanel(active);
+    setPanels(panelsRef.current.filter((panel) => panel.id !== active.id));
+    setActivePanel(null);
+    scheduleSave();
+  }, [scheduleSave, setActivePanel, setPanels]);
+
+  /** Opens the active pane in its own same-origin window for a second screen. */
+  const detachActivePane = useCallback(() => {
+    const api = apiRef.current;
+    const active = api?.activePanel;
+    if (!api || !active) {
+      return;
+    }
+    void api
+      .addPopoutGroup(active, {
+        onDidOpen: (event) => {
+          const root = event.window.document.documentElement;
+          const theme = document.documentElement.dataset.theme;
+          if (theme) {
+            root.dataset.theme = theme;
+          }
+          root.classList.add("popout-window");
+        },
+      })
+      .then((opened) => {
+        if (!opened) {
+          services.events.emit("status.hint", {
+            text: "The browser blocked the detached window. Allow popups for this app.",
+          });
+        }
+      });
+  }, [services.events]);
+
   const focusPanel = useCallback(
     (panelId: string) => {
-      apiRef.current?.getPanel(panelId)?.api.setActive();
+      const panel = apiRef.current?.getPanel(panelId);
+      if (!panel) {
+        return;
+      }
+      panel.api.setActive();
       setActivePanel(panelId);
     },
     [setActivePanel],
   );
 
-  const selectActivity = useCallback(
-    (next: ActivityId) => {
-      setActivity(next);
-      const panelType = ACTIVITY_PANEL[next];
-      const existing = panelsRef.current.find((panel) => panel.type === panelType);
+  /**
+   * Opens the activity's companion panel from an explicit sidebar control.
+   * An existing live panel of the same type is focused instead of duplicated;
+   * splitting remains the intentional way to make a second instance.
+   */
+  const openPanelOfType = useCallback(
+    (type: PanelType) => {
+      const active = panelsRef.current.find(
+        (panel) => panel.id === activePanelRef.current,
+      );
+      if (active?.type === type) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === type && apiRef.current?.getPanel(panel.id) !== undefined,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        return;
+      }
+      addPanel(type);
+    },
+    [addPanel, focusPanel],
+  );
+
+  /**
+   * Closes the pane that asked to be closed (the Notes editor's Close button)
+   * and returns to the pane shown before it, restoring that pane in the same
+   * group when opening another panel had replaced it.
+   */
+  const requestPaneClose = useCallback(
+    (payload: { panelId: string }) => {
+      const api = apiRef.current;
+      const panel = api?.getPanel(payload.panelId);
+      if (!api || !panel) {
+        return;
+      }
+      const history = paneHistoryRef.current;
+      let closedIndex = history.index;
+      while (
+        closedIndex >= 0 &&
+        history.entries[closedIndex]?.id !== payload.panelId
+      ) {
+        closedIndex -= 1;
+      }
+      if (closedIndex > 0) {
+        const entries = history.entries.slice(0, closedIndex);
+        const previous = entries[entries.length - 1];
+        if (previous) {
+          // Move the history first so the restored pane's activation is not
+          // recorded as a new entry.
+          paneHistoryRef.current = { entries, index: entries.length - 1 };
+          const existing = api.getPanel(previous.id);
+          if (existing) {
+            existing.api.setActive();
+          } else {
+            // Fill the closed pane's group instead of the active one, so a
+            // split layout keeps every other group untouched.
+            api.addPanel({
+              id: previous.id,
+              component: previous.type,
+              title: previous.title,
+              params: { instance: previous },
+              position: { referenceGroup: panel.group, direction: "within" },
+            });
+          }
+          api.removePanel(panel);
+          setPanels([
+            ...panelsRef.current.filter(
+              (item) => item.id !== payload.panelId && item.id !== previous.id,
+            ),
+            previous,
+          ]);
+          setActivePanel(previous.id);
+          refreshPaneHistoryState();
+          scheduleSave();
+          return;
+        }
+      }
+      // No previous pane: just close it and drop it from the history.
+      const entries = history.entries.filter(
+        (entry, index) => index !== closedIndex,
+      );
+      paneHistoryRef.current = entries.length
+        ? {
+            entries,
+            index: Math.min(Math.max(closedIndex - 1, 0), entries.length - 1),
+          }
+        : { entries: [], index: -1 };
+      api.removePanel(panel);
+      setPanels(panelsRef.current.filter((item) => item.id !== payload.panelId));
+      setActivePanel(null);
+      refreshPaneHistoryState();
+      scheduleSave();
+    },
+    [
+      refreshPaneHistoryState,
+      scheduleSave,
+      setActivePanel,
+      setPanels,
+    ],
+  );
+
+  useEffect(() => {
+    return services.events.on("pane.closeRequested", requestPaneClose);
+  }, [requestPaneClose, services.events]);
+
+  useEffect(() => {
+    return services.events.on("pane.openRequested", ({ type }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === type,
+      );
       if (existing) {
         focusPanel(existing.id);
       } else {
-        addPanel(panelType);
+        addPanel(type);
       }
+    });
+  }, [addPanel, focusPanel, services.events]);
+
+  useEffect(() => {
+    return services.events.on("palette.openRequested", () => {
+      setPaletteOpen(true);
+    });
+  }, [services.events]);
+
+  const selectActivity = useCallback(
+    (next: ActivityId) => {
+      const action = resolveActivityClick(
+        activityRef.current,
+        sidebarRef.current,
+        next,
+      );
+      // Activity icons only manage the contextual sidebar. They never open,
+      // focus, replace, or re-scope a middle pane.
+      if (action.kind === "collapse") {
+        setSidebarOpen(false);
+        scheduleSave();
+        return;
+      }
+      setActivity(action.activity);
+      setSidebarOpen(true);
+      scheduleSave();
     },
-    [addPanel, focusPanel, setActivity],
+    [scheduleSave, setActivity, setSidebarOpen],
+  );
+
+  const beginSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      sidebarDragRef.current = {
+        startX: event.clientX,
+        startWidth: sidebarWidthRef.current,
+      };
+    },
+    [],
+  );
+
+  const moveSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = sidebarDragRef.current;
+      if (drag === null) {
+        return;
+      }
+      setSidebarWidth(drag.startWidth + event.clientX - drag.startX);
+    },
+    [setSidebarWidth],
+  );
+
+  const endSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (sidebarDragRef.current === null) {
+        return;
+      }
+      sidebarDragRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const keySidebarResize = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      let next: number | null = null;
+      if (event.key === "ArrowLeft") {
+        next = sidebarWidthRef.current - 16;
+      } else if (event.key === "ArrowRight") {
+        next = sidebarWidthRef.current + 16;
+      } else if (event.key === "Home") {
+        next = MIN_SIDEBAR_WIDTH;
+      } else if (event.key === "End") {
+        next = MAX_SIDEBAR_WIDTH;
+      }
+      if (next === null) {
+        return;
+      }
+      event.preventDefault();
+      setSidebarWidth(next);
+      scheduleSave();
+    },
+    [scheduleSave, setSidebarWidth],
+  );
+
+  const beginSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      secondarySidebarDragRef.current = {
+        startX: event.clientX,
+        startWidth: secondarySidebarWidthRef.current,
+      };
+    },
+    [],
+  );
+
+  const moveSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = secondarySidebarDragRef.current;
+      if (drag === null) {
+        return;
+      }
+      setSecondarySidebarWidth(
+        drag.startWidth - (event.clientX - drag.startX),
+      );
+    },
+    [setSecondarySidebarWidth],
+  );
+
+  const endSecondarySidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (secondarySidebarDragRef.current === null) {
+        return;
+      }
+      secondarySidebarDragRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  const keySecondarySidebarResize = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      let next: number | null = null;
+      if (event.key === "ArrowLeft") {
+        next = secondarySidebarWidthRef.current + 16;
+      } else if (event.key === "ArrowRight") {
+        next = secondarySidebarWidthRef.current - 16;
+      } else if (event.key === "Home") {
+        next = MIN_SECONDARY_SIDEBAR_WIDTH;
+      } else if (event.key === "End") {
+        next = MAX_SIDEBAR_WIDTH;
+      }
+      if (next === null) {
+        return;
+      }
+      event.preventDefault();
+      setSecondarySidebarWidth(next);
+      scheduleSave();
+    },
+    [scheduleSave, setSecondarySidebarWidth],
   );
 
   const requestReview = useCallback(() => {
@@ -196,9 +824,379 @@ export function Workbench({
     }
   }, [addPanel, focusPanel]);
 
+  const requestReviewScope = useCallback(
+    ({ deckId, label }: { deckId: string | null; label: string }) => {
+      setReviewScope({ deckId, label });
+      requestReview();
+    },
+    [requestReview],
+  );
+
   useEffect(() => {
-    return services.events.on("review.requested", requestReview);
+    return services.events.on("review.requested", () => {
+      resetReviewScope();
+      services.events.emit("review.scopeRequested", {
+        deckId: null,
+        label: "All decks",
+      });
+      requestReview();
+    });
   }, [requestReview, services.events]);
+
+  useEffect(() => {
+    return services.events.on(
+      "review.scopeRequested",
+      requestReviewScope,
+    );
+  }, [requestReviewScope, services.events]);
+
+  // Starting a session focuses Review: the central area shows one pane, so the
+  // queue must replace the launcher rather than wait behind a tab.
+  useEffect(() => {
+    return services.events.on("session.started", requestReview);
+  }, [requestReview, services.events]);
+
+  useEffect(() => {
+    return services.events.on("status.hint", ({ text }) => setStatusHint(text));
+  }, [services.events]);
+
+  // A panel can ask the assistant to open with a card or selection attached.
+  useEffect(() => {
+    return services.events.on("assistant.openRequested", () => {
+      setSecondarySidebarOpen(true);
+      scheduleSave();
+    });
+  }, [scheduleSave, services.events, setSecondarySidebarOpen]);
+
+  // Browse can hand a selection to the assistant's bulk-job setup.
+  useEffect(() => {
+    return services.events.on("assistant.bulkRequested", () => {
+      setSecondarySidebarOpen(true);
+      scheduleSave();
+    });
+  }, [scheduleSave, services.events, setSecondarySidebarOpen]);
+
+  const requestAssistantInbox = useCallback(
+    (payload: { batchId: string | null }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "assistant-inbox",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("assistant-inbox", {
+          kind: "assistant-inbox",
+          batchId: payload.batchId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "assistant.inboxRequested",
+      requestAssistantInbox,
+    );
+  }, [requestAssistantInbox, services.events]);
+
+  const requestRelatedNotes = useCallback(
+    (payload: { noteId: string | null }) => {
+      if (!payload.noteId) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "related-notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("related-notes", {
+          kind: "related-notes",
+          noteId: payload.noteId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "retrieval.relatedRequested",
+      requestRelatedNotes,
+    );
+  }, [requestRelatedNotes, services.events]);
+
+  useEffect(() => {
+    // A hint belongs to the dialog that showed it; switching panels clears it.
+    setStatusHint(null);
+  }, [activePanelId]);
+
+  const openNotes = useCallback(() => {
+    const existing = panelsRef.current.find(
+      (panel) => panel.type === "notes",
+    );
+    if (existing) {
+      focusPanel(existing.id);
+    } else {
+      addPanel("notes");
+    }
+  }, [addPanel, focusPanel]);
+
+  const requestNoteEdit = useCallback(
+    (payload: { noteId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("note.edit", payload);
+      } else {
+        addPanel("notes", { kind: "notes", noteId: payload.noteId });
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("note.editRequested", requestNoteEdit);
+  }, [requestNoteEdit, services.events]);
+
+  const requestNoteAdd = useCallback(
+    (payload: { deckId: string | null }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "notes",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("note.add", payload);
+      } else {
+        addPanel("notes", { kind: "notes", deckId: payload.deckId });
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("note.addRequested", requestNoteAdd);
+  }, [requestNoteAdd, services.events]);
+
+  useEffect(() => {
+    return services.events.on("deck.selected", ({ deckId }) => {
+      if (deckId) {
+        lastSelectedDeckRef.current = deckId;
+      }
+    });
+  }, [services.events]);
+
+  useEffect(() => {
+    fastAddOpenRef.current = fastAddOpen;
+  }, [fastAddOpen]);
+
+  /**
+   * The activity bar's + action: always the small Fast Add dialog, with the
+   * active pane's deck as its starting deck when there is one.
+   */
+  const addNoteFromContext = useCallback(() => {
+    openFastAdd();
+  }, [openFastAdd]);
+
+  /**
+   * Opens a browser editor note in its own pane beside the browser (a split,
+   * not a replacement), so the card editor leaves the browser area.
+   */
+  const detachEditor = useCallback(
+    (payload: { noteId: string }) => {
+      const api = apiRef.current;
+      if (!api) {
+        return;
+      }
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "notes" && panel.config.noteId === payload.noteId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        return;
+      }
+      const instance = createPanelInstance("notes", {
+        config: { kind: "notes", noteId: payload.noteId },
+      });
+      const active = api.activePanel;
+      api.addPanel({
+        id: instance.id,
+        component: instance.type,
+        title: instance.title,
+        params: { instance },
+        ...(active
+          ? {
+              position: {
+                referencePanel: active.id,
+                direction: "right" as const,
+              },
+            }
+          : {}),
+      });
+      setPanels([...panelsRef.current, instance]);
+      setActivePanel(instance.id);
+      scheduleSave();
+    },
+    [focusPanel, scheduleSave, setActivePanel, setPanels],
+  );
+
+  useEffect(() => {
+    return services.events.on("editor.detachRequested", detachEditor);
+  }, [detachEditor, services.events]);
+
+  const requestOverviewScope = useCallback(
+    (payload: {
+      deckId: string | null;
+      query: string;
+      label: string | null;
+    }) => {
+      setOverviewScope(payload);
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "overview",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("overview");
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("overview.scopeRequested", requestOverviewScope);
+  }, [requestOverviewScope, services.events]);
+
+  const requestBrowseSearch = useCallback(
+    (intent: BrowseSearchIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "browse",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("browse.searchIntent", intent);
+      } else {
+        setPendingBrowseSearchIntent(intent);
+        addPanel("browse");
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("browse.searchRequested", requestBrowseSearch);
+  }, [requestBrowseSearch, services.events]);
+
+  const requestQuickSearch = useCallback(
+    (intent: QuickSearchIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "quick-search",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("quickSearch.searchIntent", intent);
+      } else {
+        setPendingQuickSearchIntent(intent);
+        addPanel("quick-search");
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on("quickSearch.requested", requestQuickSearch);
+  }, [requestQuickSearch, services.events]);
+
+  const requestDeckOptions = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "deck-options" &&
+          panel.config.deckId === payload.deckId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("deck-options", {
+          kind: "deck-options",
+          deckId: payload.deckId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.optionsRequested", requestDeckOptions);
+  }, [requestDeckOptions, services.events]);
+
+  const requestDeckSummary = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) =>
+          panel.type === "deck-summary" &&
+          panel.config.deckId === payload.deckId,
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("deck-summary", {
+          kind: "deck-summary",
+          deckId: payload.deckId,
+        });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("deck.summaryRequested", requestDeckSummary);
+  }, [requestDeckSummary, services.events]);
+
+  const requestTransfer = useCallback(
+    (payload: { deckId: string }) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "transfer",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+      } else {
+        addPanel("transfer", { kind: "transfer", deckId: payload.deckId });
+      }
+    },
+    [addPanel, focusPanel],
+  );
+
+  useEffect(() => {
+    return services.events.on("transfer.deckRequested", requestTransfer);
+  }, [requestTransfer, services.events]);
+
+  const requestTransferExport = useCallback(
+    (intent: TransferExportIntent) => {
+      const existing = panelsRef.current.find(
+        (panel) => panel.type === "transfer",
+      );
+      if (existing) {
+        focusPanel(existing.id);
+        services.events.emit("transfer.exportIntent", intent);
+      } else {
+        setPendingExportIntent(intent);
+        addPanel("transfer", { kind: "transfer" });
+      }
+    },
+    [addPanel, focusPanel, services.events],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "transfer.exportRequested",
+      requestTransferExport,
+    );
+  }, [requestTransferExport, services.events]);
 
   const resetLayout = useCallback(() => {
     const api = apiRef.current;
@@ -211,6 +1209,10 @@ export function Workbench({
     setActivePanel(next.activePanelId);
     setActivity(next.shell.activity);
     setSidebarOpen(next.shell.sidebarOpen);
+    setSidebarWidth(next.shell.sidebarWidth);
+    setSecondarySidebarOpen(next.shell.secondarySidebarOpen);
+    setSecondarySidebarWidth(next.shell.secondarySidebarWidth);
+    setDeckColumns(next.shell.deckColumns);
     for (const panel of next.panels) {
       api.addPanel({
         id: panel.id,
@@ -219,8 +1221,25 @@ export function Workbench({
         params: { instance: panel },
       });
     }
+    const restoredPanel = next.panels.find(
+      (panel) => panel.id === next.activePanelId,
+    );
+    paneHistoryRef.current = restoredPanel
+      ? { entries: [restoredPanel], index: 0 }
+      : { entries: [], index: -1 };
+    refreshPaneHistoryState();
     scheduleSave();
-  }, [scheduleSave, setActivity, setPanels, setSidebarOpen]);
+  }, [
+    refreshPaneHistoryState,
+    scheduleSave,
+    setActivity,
+    setDeckColumns,
+    setPanels,
+    setSecondarySidebarOpen,
+    setSecondarySidebarWidth,
+    setSidebarOpen,
+    setSidebarWidth,
+  ]);
 
   const onReady = useCallback(
     (event: DockviewReadyEvent) => {
@@ -230,6 +1249,10 @@ export function Workbench({
       setActivePanel(initial.activePanelId);
       setActivity(initial.shell.activity);
       setSidebarOpen(initial.shell.sidebarOpen);
+      setSidebarWidth(initial.shell.sidebarWidth);
+      setSecondarySidebarOpen(initial.shell.secondarySidebarOpen);
+      setSecondarySidebarWidth(initial.shell.secondarySidebarWidth);
+      setDeckColumns(initial.shell.deckColumns);
 
       let restored = false;
       if (initial.dockview) {
@@ -253,23 +1276,58 @@ export function Workbench({
 
       event.api.onDidActivePanelChange((change) => {
         setActivePanel(change.panel?.id ?? null);
+        const instance = panelsRef.current.find(
+          (panel) => panel.id === change.panel?.id,
+        );
+        if (instance) {
+          recordPane(instance);
+        }
+        refreshPaneHistoryState();
       });
       event.api.onDidRemovePanel((panel) => {
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();
+        refreshPaneHistoryState();
       });
       event.api.onDidLayoutChange(() => scheduleSave());
+
+      // Seed the history with the pane the layout restored so Back has a base.
+      const initialPanel = initial.panels.find(
+        (panel) => panel.id === initial.activePanelId,
+      );
+      if (initialPanel) {
+        paneHistoryRef.current = { entries: [initialPanel], index: 0 };
+        refreshPaneHistoryState();
+      }
+      setLayoutReady(true);
     },
-    [scheduleSave, setActivity, setPanels, setSidebarOpen],
+    [
+      recordPane,
+      refreshPaneHistoryState,
+      scheduleSave,
+      setActivity,
+      setDeckColumns,
+      setPanels,
+      setSecondarySidebarOpen,
+      setSecondarySidebarWidth,
+      setSidebarOpen,
+      setSidebarWidth,
+    ],
   );
 
   const commands = useMemo<WorkbenchCommand[]>(
     () => [
       {
+        id: "note.fastAdd",
+        label: "Add note (Fast Add)",
+        group: "Notes",
+        run: openFastAdd,
+      },
+      {
         id: "panel.add.welcome",
-        label: "Add Welcome panel",
+        label: "Open Welcome panel",
         group: "Panels",
-        run: () => addPanel("welcome"),
+        run: () => openPanelOfType("welcome"),
       },
       {
         id: "panel.add.notes",
@@ -279,51 +1337,81 @@ export function Workbench({
       },
       {
         id: "panel.add.browser",
-        label: "Add Browse & Start panel",
+        label: "Open Start Session panel",
         group: "Panels",
-        run: () => addPanel("browser"),
+        run: () => openPanelOfType("browser"),
+      },
+      {
+        id: "panel.add.browse",
+        label: "Open Browse panel",
+        group: "Panels",
+        run: () => openPanelOfType("browse"),
       },
       {
         id: "panel.add.review",
-        label: "Add Review panel",
+        label: "Open Review panel",
         group: "Panels",
-        run: () => addPanel("review"),
+        run: () => openPanelOfType("review"),
       },
       {
         id: "panel.add.history",
-        label: "Add Session History panel",
+        label: "Open Session History panel",
         group: "Panels",
-        run: () => addPanel("history"),
+        run: () => openPanelOfType("history"),
       },
       {
         id: "panel.add.statistics",
-        label: "Add Statistics panel",
+        label: "Open Statistics panel",
         group: "Panels",
-        run: () => addPanel("statistics"),
+        run: () => openPanelOfType("statistics"),
+      },
+      {
+        id: "panel.add.graphics-statistics",
+        label: "Open Graphics Statistics panel",
+        group: "Panels",
+        run: () => openPanelOfType("graphics-statistics"),
+      },
+      {
+        id: "panel.add.overview",
+        label: "Open Overview panel",
+        group: "Panels",
+        run: () => openPanelOfType("overview"),
       },
       {
         id: "panel.add.settings",
-        label: "Add Settings panel",
+        label: "Open Settings panel",
         group: "Panels",
-        run: () => addPanel("settings"),
+        run: () => openPanelOfType("settings"),
       },
       {
         id: "panel.add.weighted",
-        label: "Add Weighted Review panel",
+        label: "Open Weighted Review panel",
         group: "Panels",
-        run: () => addPanel("weighted"),
+        run: () => openPanelOfType("weighted"),
       },
       {
         id: "panel.add.planner",
-        label: "Add Planner panel",
+        label: "Open Planner panel",
         group: "Panels",
-        run: () => addPanel("planner"),
+        run: () => openPanelOfType("planner"),
       },
       {
         id: "panel.add.transfer",
-        label: "Add Import / Export panel",
+        label: "Open Import / Export panel",
         group: "Panels",
-        run: () => addPanel("transfer"),
+        run: () => openPanelOfType("transfer"),
+      },
+      {
+        id: "panel.add.note-types",
+        label: "Open Note Types panel",
+        group: "Panels",
+        run: () => openPanelOfType("note-types"),
+      },
+      {
+        id: "panel.add.quick-search",
+        label: "Open Quick Search panel",
+        group: "Panels",
+        run: () => requestQuickSearch({ focusSearch: true }),
       },
       ...panels.map((panel) => ({
         id: `panel.focus.${panel.id}`,
@@ -335,7 +1423,43 @@ export function Workbench({
         id: "workspace.toggleSidebar",
         label: "Toggle sidebar",
         group: "Workspace",
-        run: () => setSidebarOpen(!sidebarRef.current),
+        run: () => {
+          setSidebarOpen(!sidebarRef.current);
+          scheduleSave();
+        },
+      },
+      {
+        id: "workspace.toggleSecondarySidebar",
+        label: "Toggle secondary sidebar",
+        group: "Workspace",
+        run: () => {
+          setSecondarySidebarOpen(!secondarySidebarRef.current);
+          scheduleSave();
+        },
+      },
+      {
+        id: "workspace.splitVertical",
+        label: "Split pane vertically",
+        group: "Workspace",
+        run: () => splitPanel("right"),
+      },
+      {
+        id: "workspace.splitHorizontal",
+        label: "Split pane horizontally",
+        group: "Workspace",
+        run: () => splitPanel("below"),
+      },
+      {
+        id: "workspace.detachPane",
+        label: "Detach pane to a window",
+        group: "Workspace",
+        run: detachActivePane,
+      },
+      {
+        id: "workspace.closePane",
+        label: "Close pane",
+        group: "Workspace",
+        run: closeActivePane,
       },
       {
         id: "workspace.reset",
@@ -354,19 +1478,50 @@ export function Workbench({
           ]
         : []),
     ],
-    [addPanel, focusPanel, panels, resetLayout, setSidebarOpen, user, onSignOut],
+    [
+      addPanel,
+      closeActivePane,
+      detachActivePane,
+      focusPanel,
+      openFastAdd,
+      openPanelOfType,
+      panels,
+      requestQuickSearch,
+      resetLayout,
+      scheduleSave,
+      setSecondarySidebarOpen,
+      setSidebarOpen,
+      splitPanel,
+      user,
+      onSignOut,
+    ],
   );
 
-  const activeTitle = panels.find((panel) => panel.id === activePanelId)?.title ?? "Welcome";
+  const activePanel = panels.find((panel) => panel.id === activePanelId);
+  const activeTitle = activePanel?.title ?? "Welcome";
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-workbench-ready={layoutReady ? "true" : "false"}
+    >
       <header className={styles.header}>
-        <span className={styles.brand}>FSRS Cards</span>
-        <span className={styles.subtitle}>
-          {user && !user.is_local ? "Hosted library" : "Local library"}
-        </span>
-        <span className={styles.spacer} />
+        <div className={styles.headerLeft}>
+          <span className={styles.brand}>FSRS Cards</span>
+          <span className={styles.subtitle}>
+            {user && !user.is_local ? "Hosted library" : "Local library"}
+          </span>
+        </div>
+        <div className={styles.headerCenter}>
+          <button
+            className={styles.commandButton}
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+          >
+            Commands <kbd>Ctrl K</kbd>
+          </button>
+        </div>
+        <div className={styles.headerRight}>
         {user && !user.is_local ? (
           <span className={styles.account}>{user.display_name}</span>
         ) : null}
@@ -379,36 +1534,169 @@ export function Workbench({
             Sign out
           </button>
         ) : null}
-        <button
-          className={styles.commandButton}
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-        >
-          Commands <kbd>Ctrl K</kbd>
-        </button>
+        <div className={styles.iconGroup} role="group" aria-label="Workspace controls">
+          <HeaderIcon
+            label="Notifications (coming soon)"
+            path="M12 4a5 5 0 0 0-5 5v3l-2 3h14l-2-3V9a5 5 0 0 0-5-5Zm0 16a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Z"
+            disabled
+          />
+          <HeaderIcon
+            label="Help (coming soon)"
+            path="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 12h.01M9.5 9a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 1.5-2 3"
+            disabled
+          />
+          <HeaderIcon
+            label="Previous pane"
+            path="M15 6l-6 6 6 6"
+            disabled={!paneNav.back}
+            onClick={() => navigatePane(-1)}
+          />
+          <HeaderIcon
+            label="Next pane"
+            path="M9 6l6 6-6 6"
+            disabled={!paneNav.forward}
+            onClick={() => navigatePane(1)}
+          />
+          <HeaderIcon
+            label="Toggle primary sidebar"
+            path="M4 5h16v14H4V5Zm4 0v14"
+            pressed={sidebarOpen}
+            onClick={() => {
+              setSidebarOpen(!sidebarRef.current);
+              scheduleSave();
+            }}
+          />
+          <HeaderIcon
+            label="Toggle secondary sidebar"
+            path="M4 5h16v14H4V5Zm12 0v14"
+            pressed={secondarySidebarOpen}
+            onClick={() => {
+              setSecondarySidebarOpen(!secondarySidebarRef.current);
+              scheduleSave();
+            }}
+          />
+        </div>
+        </div>
       </header>
       <div className={styles.body}>
-        <ActivityBar active={activity} onSelect={selectActivity} />
+        <ActivityBar
+          active={activity}
+          sidebarOpen={sidebarOpen}
+          notesActive={activePanel?.type === "notes"}
+          onSelect={selectActivity}
+          onAddNote={addNoteFromContext}
+          onOpenNotes={openNotes}
+          onResetLayout={resetLayout}
+        />
+        <ContextualSidebar
+          activity={activity}
+          width={sidebarWidth}
+          hidden={!sidebarOpen}
+          deckColumns={deckColumns}
+          onDeckColumnsChange={setDeckColumns}
+          onOpenPanel={openPanelOfType}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
         {sidebarOpen ? (
-          <ContextualSidebar
-            activity={activity}
-            onAddPanel={addPanel}
-            onResetLayout={resetLayout}
-            onOpenPalette={() => setPaletteOpen(true)}
+          <div
+            className={styles.sidebarResizer}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize primary sidebar"
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            data-testid="sidebar-resizer"
+            onPointerDown={beginSidebarResize}
+            onPointerMove={moveSidebarResize}
+            onPointerUp={endSidebarResize}
+            onPointerCancel={endSidebarResize}
+            onKeyDown={keySidebarResize}
           />
         ) : null}
         <div className={styles.dock}>
-          <DockviewReact
-            components={dockviewComponents}
-            onReady={onReady}
-            className="dockview-theme-dark"
-          />
+          <div className={styles.dockBar}>
+            <span className={styles.spacer} />
+            <div
+              className={styles.dockControls}
+              role="group"
+              aria-label="Pane layout"
+            >
+              <HeaderIcon
+                label="Split vertically"
+                path="M4 5h16v14H4V5Zm8 0v14"
+                disabled={activePanelId === null}
+                onClick={() => splitPanel("right")}
+              />
+              <HeaderIcon
+                label="Split horizontally"
+                path="M4 5h16v14H4V5Zm0 7h16"
+                disabled={activePanelId === null}
+                onClick={() => splitPanel("below")}
+              />
+              <HeaderIcon
+                label="Detach pane to a window"
+                path="M14 4h6v6m0-6-9 9M5 6h6v13H5z"
+                disabled={activePanelId === null}
+                onClick={detachActivePane}
+              />
+              <HeaderIcon
+                label="Close pane"
+                path="M6 6l12 12M18 6 6 18"
+                disabled={panels.length <= 1}
+                onClick={closeActivePane}
+              />
+            </div>
+          </div>
+          <div className={styles.dockHost}>
+            <DockviewReact
+              components={dockviewComponents}
+              onReady={onReady}
+              className="dockview-theme-dark"
+            />
+          </div>
         </div>
+        {secondarySidebarOpen ? (
+          <div
+            className={styles.sidebarResizer}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize secondary sidebar"
+            aria-valuemin={MIN_SECONDARY_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            aria-valuenow={secondarySidebarWidth}
+            tabIndex={0}
+            data-testid="secondary-sidebar-resizer"
+            onPointerDown={beginSecondarySidebarResize}
+            onPointerMove={moveSecondarySidebarResize}
+            onPointerUp={endSecondarySidebarResize}
+            onPointerCancel={endSecondarySidebarResize}
+            onKeyDown={keySecondarySidebarResize}
+          />
+        ) : null}
+        <SecondarySidebar
+          hidden={!secondarySidebarOpen}
+          width={secondarySidebarWidth}
+        />
       </div>
-      <StatusBar activeTitle={activeTitle} />
+      <StatusBar activeTitle={activeTitle} hint={statusHint} />
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       ) : null}
+      <FastAddDialog
+        key={user?.user_id ?? "anonymous"}
+        open={fastAddOpen}
+        client={services.client}
+        events={services.events}
+        userId={user?.user_id ?? "anonymous"}
+        initialDeckId={fastAddDeckId}
+        onClose={() => setFastAddOpen(false)}
+        onOpenEditor={() => {
+          setFastAddOpen(false);
+          openNotes();
+        }}
+      />
     </div>
   );
 }

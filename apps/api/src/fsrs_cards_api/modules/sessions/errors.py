@@ -13,6 +13,12 @@ class SessionNotFound(SessionError, LookupError):
         self.session_id = session_id
 
 
+class SessionNotDeleted(SessionError):
+    def __init__(self, session_id: object) -> None:
+        super().__init__(f"Session is not in the recycle bin: {session_id}")
+        self.session_id = session_id
+
+
 class SessionItemNotFound(SessionError, LookupError):
     def __init__(self, item_id: object) -> None:
         super().__init__(f"Session item not found: {item_id}")

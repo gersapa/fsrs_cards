@@ -1,0 +1,118 @@
+# Architecture Decision Records
+
+- **Status:** 97 accepted records, numbered 0001–0097; this page indexes every ADR.
+- **Date:** 2026-11-07
+
+Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
+new ADR that supersedes or amends it, and update this index. The record itself remains the
+authority for its decision, status, and supersession history.
+
+## Index
+
+| ADR | Decision |
+|---|---|
+| 0001 | [Repository, stack, and monorepo layout](0001-repository-stack-and-monorepo.md) |
+| 0002 | [Local profile and user scoping](0002-local-profile-and-user-scoping.md) |
+| 0003 | [SQLite-first portable library](0003-sqlite-first-portable-schema.md) |
+| 0004 | [Notes, cards, and built-in note types](0004-notes-cards-and-note-types.md) |
+| 0005 | [fsrs-core boundary](0005-fsrs-core-boundary.md) |
+| 0006 | [exam_revision boundary and persistence](0006-exam-revision-boundary.md) |
+| 0007 | [Multiple-choice storage and presentation](0007-multiple-choice-storage-and-presentation.md) |
+| 0008 | [OpenAPI snapshot and generated client](0008-openapi-snapshot-and-generated-client.md) |
+| 0009 | [Dockview workbench shell and versioned layout](0009-workbench-shell.md) |
+| 0010 | [Tauri dev shell and deferred packaging](0010-tauri-dev-shell.md) |
+| 0011 | [Import/export scope](0011-import-export-scope.md) |
+| 0012 | [Priority model and session ordering](0012-priority-model-and-ordering.md) |
+| 0013 | [Desired retention scopes and rescheduling](0013-desired-retention-scopes.md) |
+| 0014 | [Sessions, scopes, and persistence](0014-sessions-scopes-and-persistence.md) |
+| 0015 | [Weighted review allocation](0015-weighted-review-allocation.md) |
+| 0016 | [Review ahead and filtered review](0016-review-ahead-and-filtered-review.md) |
+| 0017 | [Session randomization](0017-randomization.md) |
+| 0018 | [Daily-limit accounting and the session queue](0018-daily-limit-accounting-and-session-queue.md) |
+| 0019 | [Statistics, plan staleness, and notifications](0019-statistics-and-plan-staleness.md) |
+| 0020 | [Exam priority versus user priority](0020-exam-priority-versus-user-priority.md) |
+| 0021 | [Hosted authentication and PostgreSQL deployment](0021-hosted-auth-and-postgresql.md) |
+| 0022 | [Desktop backend sidecar and Windows installer](0022-desktop-sidecar-and-installer.md) |
+| 0023 | [Hosted email/password identity](0023-hosted-identity.md) |
+| 0024 | [Desktop library backups and in-app restore](0024-desktop-backups-and-restore.md) |
+| 0025 | [Deck/subdeck priority weighting](0025-deck-priority-weighting.md) |
+| 0026 | [Anki-style display order as preset defaults](0026-anki-display-order-defaults.md) |
+| 0027 | [Leeches, suspension, timers, and auto advance](0027-leeches-suspension-timers.md) |
+| 0028 | [Review card-actions menu, flags, burials, and note actions](0028-review-card-actions.md) |
+| 0029 | [Note editor preview, card options, and note-level card defaults](0029-note-editor-preview-and-card-options.md) |
+| 0030 | [Note-type management, default types, and dialog help](0030-note-type-management.md) |
+| 0031 | [Terminology: note, note type, template, card type, card](0031-terminology-note-type-template-card.md) |
+| 0032 | [Editable note-type fields and copy-on-write built-ins](0032-field-customization.md) |
+| 0033 | [Editable card templates (card types)](0033-template-editing.md) |
+| 0034 | [Changing a saved note's type, and the Note Types panel](0034-change-note-type.md) |
+| 0035 | [Editor toolbar and stacked card preview](0035-editor-toolbar-and-stacked-preview.md) |
+| 0036 | [Card browser and its search syntax](0036-card-browser.md) |
+| 0037 | [Assistant chat layout and local conversation history](0037-assistant-chat-layout.md) |
+| 0038 | [Tab-free central workspace with splits and detached panes](0038-single-pane-workspace.md) |
+| 0039 | [Embedded card editor in the browser](0039-browser-card-editor.md) |
+| 0040 | [Per-card-type template CSS](0040-per-template-css.md) |
+| 0041 | [DeepSeek web search for the assistant](0041-assistant-deepseek-web-search.md) |
+| 0042 | [Assistant library read tools](0042-assistant-library-read-tools.md) |
+| 0043 | [Six-color flag palette shown inline in the review menu](0043-review-flag-palette.md) |
+| 0044 | [Assistant web search across providers](0044-assistant-web-search-all-providers.md) |
+| 0045 | [Review stream, sets, and sessions](0045-review-stream-sets-and-sessions.md) |
+| 0046 | [Field-based Multiple Choice and multi-select presentations](0046-field-based-multiple-choice.md) |
+| 0047 | [Positional note-type conversion and editor draft retention](0047-positional-note-type-conversion.md) |
+| 0048 | [Multiple Choice CSV column convention](0048-multiple-choice-csv-convention.md) |
+| 0049 | [Typed-answer review and cloze hints](0049-typed-answer-and-cloze-hints.md) |
+| 0050 | [Template-driven Multiple Choice virtual fields](0050-template-driven-multiple-choice.md) |
+| 0051 | [Deck options entry and audio placeholders in the review menu](0051-review-menu-deck-options-and-audio-placeholders.md) |
+| 0052 | [Import formats, positional mapping, and stable note identity](0052-import-formats-and-note-identity.md) |
+| 0053 | [Note identity, revisions, and canonical content hashing](0053-note-identity-and-content-hashing.md) |
+| 0054 | [Library JSON v2 and positional CSV export](0054-library-json-v2-and-positional-csv-export.md) |
+| 0055 | [Scoped export levels and simple CSV](0055-scoped-export-levels.md) |
+| 0056 | [Study Mode selector and dormant exam-optimized review](0056-study-mode-selector.md) |
+| 0057 | [Query-scoped summaries and filtered sessions](0057-query-scoped-summaries-and-filtered-sessions.md) |
+| 0058 | [Markdown and a safe HTML subset for card fields](0058-markdown-and-safe-html-fields.md) |
+| 0059 | [Assistant capability broker and proposal approval boundary](0059-assistant-capability-broker-and-proposals.md) |
+| 0060 | [AI Inbox and schema-aware note proposals](0060-ai-inbox-and-schema-aware-note-proposals.md) |
+| 0061 | [Local semantic retrieval](0061-local-semantic-retrieval.md) |
+| 0062 | [External assistant bridge (MCP)](0062-external-assistant-mcp-bridge.md) |
+| 0063 | [Browser card drag updates for flags, decks, and tags](0063-browser-card-drag-updates.md) |
+| 0064 | [Quick Search panel and card-level review](0064-quick-search-panel.md) |
+| 0065 | [Browse drag confirmation, undo, and redo](0065-browse-drag-confirmation-and-history.md) |
+| 0066 | [Browser row keyboard navigation and context menu](0066-browser-row-keyboard-and-context-menu.md) |
+| 0067 | [Today buckets use query-scoped summaries](0067-today-buckets-use-query-summaries.md) |
+| 0068 | [Sidebar row context menus and pin undo/redo](0068-sidebar-row-context-menus-and-pin-undo.md) |
+| 0069 | [Quick Search hover preview overlays the result rows](0069-quick-search-preview-overlays-results.md) |
+| 0070 | [Multilingual local embedding model](0070-multilingual-embedding-model.md) |
+| 0071 | [Activity icons toggle the sidebar only](0071-sidebar-only-activity-bar.md) |
+| 0072 | [Semantic mode in the card browser](0072-browse-semantic-mode.md) |
+| 0073 | [Fast Add note capture](0073-fast-add-note-capture.md) |
+| 0074 | [Optional answer on the basic note types](0074-optional-basic-answer.md) |
+| 0075 | [Local semantic suggestions in Fast Add](0075-fast-add-semantic-suggestions.md) |
+| 0076 | [Browser search query plan, maintained read model, and Match case](0076-browser-search-read-model.md) |
+| 0077 | [One-row-per-card browser projection](0077-browser-card-projection.md) |
+| 0078 | [Browse menu bar and detached-pane overlays](0078-browse-menu-bar.md) |
+| 0079 | [Today due buckets partition active cards by study day](0079-today-due-buckets-by-study-day.md) |
+| 0080 | [Search settings, semantic ranking display, and scope](0080-search-settings-and-semantic-ranking.md) |
+| 0081 | [Session recycle bin, soft delete, and permanent purge](0081-session-recycle-bin.md) |
+| 0082 | [Quick note types and cloze capture in Fast Add](0082-quick-note-types-and-cloze-capture.md) |
+| 0083 | [Exclude-from-search fields are excluded from semantic indexing](0083-exclude-from-search-semantic.md) |
+| 0084 | [Quick Search totals and expansion; semantic default 40](0084-quick-search-totals-and-expansion.md) |
+| 0085 | [Ctrl/Cmd+N opens Fast Add (superseded by 0086)](0085-ctrl-n-fast-add.md) |
+| 0086 | [Fast Add uses Ctrl/Cmd+Alt+N](0086-fast-add-shortcut.md) |
+| 0087 | [Review cards are due for their whole study day](0087-review-due-for-whole-study-day.md) |
+| 0088 | [Suggestion neighbourhood, seven tags, and the advisory deck hint](0088-suggestion-neighbourhood-and-diagnostics.md) |
+| 0089 | [Pinned live Browse filter and unified semantic scope](0089-pinned-browse-filter.md) |
+| 0090 | [Configurable Fast Add suggestion caps and minimum similarity](0090-configurable-fast-add-suggestions.md) |
+| 0091 | [Browser column model, derived metrics, and postpone](0091-browser-column-model-and-metrics.md) |
+| 0092 | [Per-user Browser editor default](0092-per-user-browser-editor-default.md) |
+| 0093 | [Unified Reschedule action](0093-unified-reschedule.md) |
+| 0094 | [Browse sidebar section-title reset and Untagged filter](0094-browse-sidebar-title-reset.md) |
+| 0095 | [Mercy capacity rebalancing](0095-mercy-capacity-rebalancing.md) |
+| 0096 | [Browse sidebar multi-select facets](0096-browse-sidebar-multi-select.md) |
+| 0097 | [Use fsrs-full for scheduling and preset optimization](0097-fsrs-full-single-library.md) |
+
+## Adding a decision
+
+1. Copy the structure of a recent ADR: H1 `# NNNN — Title`, `**Status:**`, `**Date:**`, then
+   `## Context`, `## Decision`, and `## Consequences`.
+2. Use the next four-digit number and a kebab-case filename.
+3. Add a row to the table above.
+4. Run `cd apps/api && uv run pytest tests/architecture/test_documentation.py`.

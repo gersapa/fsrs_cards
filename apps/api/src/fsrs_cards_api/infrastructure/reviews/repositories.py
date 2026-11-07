@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
@@ -38,6 +39,7 @@ class SqlPresentationRepository:
                 card_presentation_options.c.display_position,
                 card_presentation_options.c.text,
                 card_presentation_options.c.is_correct,
+                card_presentation_options.c.selected,
             )
             .where(card_presentation_options.c.presentation_id == presentation_id)
             .order_by(card_presentation_options.c.display_position)
@@ -48,8 +50,9 @@ class SqlPresentationRepository:
                 display_position=position,
                 text=text,
                 is_correct=is_correct,
+                selected=bool(selected),
             )
-            for option_id, position, text, is_correct in rows
+            for option_id, position, text, is_correct, selected in rows
         )
 
     def add(self, user_id: UserId, record: PresentationRecord) -> None:
@@ -67,6 +70,7 @@ class SqlPresentationRepository:
                         display_position=option.display_position,
                         text=option.text,
                         is_correct=option.is_correct,
+                        selected=option.selected,
                     )
                 )
         except IntegrityError as exc:
@@ -113,7 +117,7 @@ class SqlPresentationRepository:
         user_id: UserId,
         presentation_id: UUID,
         *,
-        selected_option_id: UUID,
+        selected_option_id: UUID | None,
         is_correct: bool,
         answered_at: datetime,
     ) -> bool:
@@ -132,6 +136,30 @@ class SqlPresentationRepository:
             ),
         )
         return updated == 1
+
+    def mark_selected(
+        self,
+        presentation_id: UUID,
+        *,
+        selected_option_ids: Sequence[UUID],
+    ) -> None:
+        """Record the chosen option set on the presentation snapshot."""
+        self._session.execute(
+            update(card_presentation_options)
+            .where(
+                card_presentation_options.c.presentation_id == presentation_id,
+            )
+            .values(selected=False)
+        )
+        if selected_option_ids:
+            self._session.execute(
+                update(card_presentation_options)
+                .where(
+                    card_presentation_options.c.presentation_id == presentation_id,
+                    card_presentation_options.c.option_id.in_(selected_option_ids),
+                )
+                .values(selected=True)
+            )
 
     def link_review_log(
         self,

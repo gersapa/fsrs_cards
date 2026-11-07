@@ -16,7 +16,6 @@ from fsrs_cards_api.infrastructure.sessions.models import review_sessions
 from fsrs_cards_api.modules.content.models import (
     CardFilter,
     CreateNoteCommand,
-    NoteOptionInput,
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
@@ -187,7 +186,7 @@ def test_daily_new_limit_bounds_the_planned_queue(
     assert state.counts.planned == 1
 
 
-def test_starting_again_abandons_the_previous_session(
+def test_starting_again_pauses_the_previous_session(
     context: AppContext,
     content: ContentService,
     user: object,
@@ -199,7 +198,7 @@ def test_starting_again_abandons_the_previous_session(
 
     sessions_list = sessions.list_sessions(user, limit=10)  # type: ignore[arg-type]
     statuses = {session.id: session.status for session in sessions_list}
-    assert statuses[first.session.id] == "abandoned"
+    assert statuses[first.session.id] == "paused"
     assert statuses[second.session.id] == "active"
     assert first.session.id != second.session.id
 
@@ -389,6 +388,48 @@ def test_scope_deck_tag_group_and_selection(
     assert [item.card.id for item in by_dynamic.items] == [card_id]
 
 
+def test_query_scope_matches_descendant_tags(
+    content: ContentService,
+    user: object,
+    sessions: SessionService,
+) -> None:
+    _basic(content, user, front="Parent", tags=("physiology",))
+    _basic(content, user, front="Child", tags=("physiology::cardio",))
+    _basic(content, user, front="Other", tags=("other",))
+
+    by_query = sessions.start_session(
+        user,  # type: ignore[arg-type]
+        StartSessionCommand(
+            scope=SessionScope(query="tag:physiology", include_new=True),
+            settings=DETERMINISTIC,
+            seed=42,
+            filtered=True,
+        ),
+    )
+    assert {item.content.question for item in by_query.items} == {
+        "Parent",
+        "Child",
+    }
+    assert by_query.session.scope_json["query"] == "tag:physiology"
+    assert by_query.session.scope.query == "tag:physiology"
+
+    # The legacy ``tag`` scope stays an exact match, so the parent tag alone
+    # does not include its descendants. The sidebar therefore uses ``query``.
+    exact = sessions.start_session(
+        user,  # type: ignore[arg-type]
+        StartSessionCommand(
+            scope=SessionScope(tag="physiology", include_new=True),
+            settings=DETERMINISTIC,
+            seed=42,
+            filtered=True,
+        ),
+    )
+    assert {item.content.question for item in exact.items} == {"Parent"}
+
+    card_ids = {item.card.id for item in by_query.items}
+    assert set(content.search_card_ids(user, "tag:physiology")) == card_ids  # type: ignore[arg-type]
+
+
 def test_empty_scope_is_rejected(
     content: ContentService,
     user: object,
@@ -462,11 +503,12 @@ def test_rendering_for_each_note_type(
         CreateNoteCommand(
             note_type_key="multiple_choice",
             deck_id=_deck_id(content, user),  # type: ignore[arg-type]
-            fields={"prompt": "Which is prime?"},
-            options=(
-                NoteOptionInput("2", True),
-                NoteOptionInput("4", False),
-            ),
+            fields={
+                "front": "Which is prime?",
+                "choice_1": "2",
+                "choice_2": "4",
+                "correct": "a",
+            },
         ),
     )
     content_view = content.card_contents(
@@ -475,4 +517,37 @@ def test_rendering_for_each_note_type(
     )[CardId(multiple_choice.cards[0].card.id)]
     assert content_view.question == "Which is prime?"
     assert [option.text for option in content_view.options] == ["2", "4"]
-    assert content_view.answer == "2"
+    assert content_view.answer == "Which is prime?\n\nCorrect answer(s):"
+    assert [segment.kind for segment in content_view.front_segments] == [
+        "text",
+        "choices",
+    ]
+    assert [segment.kind for segment in content_view.answer_segments] == [
+        "text",
+        "choices",
+        "text",
+        "correct_answers",
+        "text",
+    ]
+
+
+def test_buried_cards_leave_new_sessions(
+    content: ContentService,
+    sessions: SessionService,
+    user: UUID,
+) -> None:
+    buried = _basic(content, user, front="Buried")
+    kept = _basic(content, user, front="Kept")
+    buried_card_id = buried.cards[0].card.id
+    content.bury_card(user, buried_card_id)
+
+    state = sessions.start_session(
+        user,
+        StartSessionCommand(
+            scope=SessionScope(include_new=True),
+            settings=DETERMINISTIC,
+        ),
+    )
+    card_ids = {item.card.id for item in state.items}
+    assert buried_card_id not in card_ids
+    assert kept.cards[0].card.id in card_ids

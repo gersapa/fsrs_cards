@@ -62,3 +62,38 @@ def test_first_presentation_is_a_permutation() -> None:
     options = _ids(5)
     result = shuffle_options(options, {}, random.Random(3))
     assert sorted(result) == sorted(options)
+
+
+def test_correct_first_placement_moves_the_correct_answers() -> None:
+    options = _ids(5)
+    correct = frozenset({options[1], options[3]})
+    patterns: set[tuple[int, ...]] = set()
+    for seed in range(100):
+        result = shuffle_options(
+            options,
+            {},
+            random.Random(seed),
+            correct_ids=correct,
+        )
+        assert sorted(result) == sorted(options)
+        patterns.add(tuple(index for index, option in enumerate(result) if option in correct))
+    # The correct answers may land anywhere; they are not pinned to the front.
+    assert len(patterns) > 1
+    assert patterns != {(0, 1)}
+
+
+@pytest.mark.parametrize("count", [3, 4, 5, 6, 7, 8])
+def test_correct_first_placement_still_avoids_fixed_points(count: int) -> None:
+    options = _ids(count)
+    previous = {option: index for index, option in enumerate(options)}
+    correct = frozenset(options[:2])
+    for seed in range(100):
+        result = shuffle_options(
+            options,
+            previous,
+            random.Random(seed),
+            correct_ids=correct,
+        )
+        assert sorted(result) == sorted(options)
+        for index, option in enumerate(result):
+            assert previous[option] != index

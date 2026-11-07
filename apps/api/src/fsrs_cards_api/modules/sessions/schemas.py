@@ -8,7 +8,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from .models import ReviewSession, SessionState
+from fsrs_cards_api.modules.content.models import CardContent, TemplateSegment
+
+from .models import ReviewSession, ReviewStream, SessionState
 
 
 class ScopeSchema(BaseModel):
@@ -18,6 +20,8 @@ class ScopeSchema(BaseModel):
     group_id: UUID | None = None
     card_ids: list[UUID] = Field(default_factory=list)
     include_new: bool = True
+    # Browser search grammar; a parent ``tag:`` also matches descendants.
+    query: str | None = Field(default=None, max_length=500)
 
 
 class SessionSettingsSchema(BaseModel):
@@ -32,10 +36,17 @@ class SessionSettingsSchema(BaseModel):
 
 
 class StartSessionSchema(BaseModel):
+    """A composable set: scope × weights × ahead × target.
+
+    ``filtered`` selects every matching card instead of only due cards.
+    ``weights``/``weight_profile_id`` request a weighted allocation, and
+    ``target_count`` bounds the set (and is required for a weighted set).
+    """
+
     scope: ScopeSchema = Field(default_factory=ScopeSchema)
     settings: SessionSettingsSchema = Field(default_factory=SessionSettingsSchema)
     seed: int | None = None
-    mode: Literal["normal", "weighted", "filtered"] = "normal"
+    filtered: bool = False
     target_count: int | None = Field(default=None, ge=0)
     weight_profile_id: UUID | None = None
     weights: dict[UUID, int] | None = None
@@ -43,7 +54,6 @@ class StartSessionSchema(BaseModel):
     start_ahead: bool = False
     ahead_horizon_days: int = Field(default=1, ge=1)
     ahead_target_count: int | None = Field(default=None, ge=0)
-    include_new: bool = False
 
 
 class AddAheadSchema(BaseModel):
@@ -70,6 +80,7 @@ class SessionSummaryOut(BaseModel):
     updated_at: datetime
     ended_at: datetime | None
     ended_reason: str | None
+    deleted_at: datetime | None = None
 
 
 class SessionCountsOut(BaseModel):
@@ -82,22 +93,44 @@ class SessionCountsOut(BaseModel):
 class SessionOptionOut(BaseModel):
     option_id: UUID
     text: str
-    is_correct: bool
+    # Correctness is revealed only after the presentation is answered; the
+    # session payload must not leak it while the card is being served.
+    is_correct: bool | None = None
+
+
+class TemplateSegmentOut(BaseModel):
+    """A rendered template run or a marker the client fills in.
+
+    ``choices`` and ``correct_answers`` are virtual markers; ``text`` runs are
+    the template text with field tokens already substituted.
+    """
+
+    kind: Literal["text", "choices", "correct_answers"]
+    text: str = ""
 
 
 class SessionCardContentOut(BaseModel):
     card_definition_id: UUID
     note_id: UUID
     note_type: str
+    note_type_name: str
     template: str
+    template_name: str
+    kind: str = "basic"
+    answer_mode: str | None = None
+    allows_multiple_correct: bool = False
     question: str
     answer: str
     options: list[SessionOptionOut]
+    css: str = ""
+    front_segments: list[TemplateSegmentOut] = []
+    answer_segments: list[TemplateSegmentOut] = []
 
 
 class SessionItemOut(BaseModel):
     item_id: UUID
     card_id: UUID
+    preset_id: UUID
     ordinal: int
     source_kind: str
     status: str
@@ -119,6 +152,79 @@ class SessionStateOut(BaseModel):
     next_item_id: UUID | None
 
 
+class ReviewStreamCountsOut(BaseModel):
+    learning: int
+    review: int
+    new: int
+    total: int
+
+
+class ReviewStreamItemOut(BaseModel):
+    card_id: UUID
+    preset_id: UUID
+    category: Literal["learning", "review", "new"]
+    priority: int
+    state: int
+    due: datetime
+    reps: int
+    lapses: int
+    stability: float | None
+    difficulty: float | None
+    content: SessionCardContentOut
+
+
+class ReviewStreamOut(BaseModel):
+    as_of: datetime
+    counts: ReviewStreamCountsOut
+    items: list[ReviewStreamItemOut]
+
+
+def _segment_out(segment: TemplateSegment) -> TemplateSegmentOut:
+    kind: Literal["text", "choices", "correct_answers"]
+    if segment.kind == "choices":
+        kind = "choices"
+    elif segment.kind == "correct_answers":
+        kind = "correct_answers"
+    else:
+        kind = "text"
+    return TemplateSegmentOut(kind=kind, text=segment.text)
+
+
+def card_content_out(content: CardContent) -> SessionCardContentOut:
+    return SessionCardContentOut(
+        card_definition_id=content.card_definition_id,
+        note_id=content.note_id,
+        note_type=content.note_type,
+        note_type_name=content.note_type_name,
+        template=content.template,
+        template_name=content.template_name,
+        kind=content.kind,
+        answer_mode=content.answer_mode,
+        allows_multiple_correct=content.allows_multiple_correct,
+        question=content.question,
+        # Multiple Choice renders its back from the template segments. The
+        # blank answer keeps normal-mode correctness out of the bulk payload;
+        # free-recall cards carry their self-graded key in the segments, like a
+        # Basic answer.
+        answer="" if content.kind == "multiple_choice" else content.answer,
+        options=[
+            SessionOptionOut(
+                option_id=option.option_id,
+                text=option.text,
+                is_correct=None,
+            )
+            for option in content.options
+        ],
+        css=content.css,
+        front_segments=[
+            _segment_out(segment) for segment in content.front_segments
+        ],
+        answer_segments=[
+            _segment_out(segment) for segment in content.answer_segments
+        ],
+    )
+
+
 def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
     return SessionSummaryOut(
         session_id=session.id,
@@ -135,6 +241,7 @@ def session_to_summary(session: ReviewSession) -> SessionSummaryOut:
         updated_at=session.updated_at,
         ended_at=session.ended_at,
         ended_reason=session.ended_reason,
+        deleted_at=session.deleted_at,
     )
 
 
@@ -155,6 +262,7 @@ def session_state_out(state: SessionState) -> SessionStateOut:
             SessionItemOut(
                 item_id=item.item.id,
                 card_id=item.card.id,
+                preset_id=item.card.preset_id,
                 ordinal=item.item.ordinal,
                 source_kind=item.item.source_kind,
                 status=item.item.status,
@@ -166,24 +274,37 @@ def session_state_out(state: SessionState) -> SessionStateOut:
                 stability=item.card.stability,
                 difficulty=item.card.difficulty,
                 original_due=item.item.original_due,
-                content=SessionCardContentOut(
-                    card_definition_id=item.content.card_definition_id,
-                    note_id=item.content.note_id,
-                    note_type=item.content.note_type,
-                    template=item.content.template,
-                    question=item.content.question,
-                    answer=item.content.answer,
-                    options=[
-                        SessionOptionOut(
-                            option_id=option.option_id,
-                            text=option.text,
-                            is_correct=option.is_correct,
-                        )
-                        for option in item.content.options
-                    ],
-                ),
+                content=card_content_out(item.content),
             )
             for item in state.items
         ],
         next_item_id=state.next_item.item.id if state.next_item is not None else None,
+    )
+
+
+def review_stream_out(stream: ReviewStream) -> ReviewStreamOut:
+    return ReviewStreamOut(
+        as_of=stream.as_of,
+        counts=ReviewStreamCountsOut(
+            learning=stream.counts.learning,
+            review=stream.counts.review,
+            new=stream.counts.new,
+            total=stream.counts.total,
+        ),
+        items=[
+            ReviewStreamItemOut(
+                card_id=item.card.id,
+                preset_id=item.card.preset_id,
+                category=item.category,
+                priority=item.priority,
+                state=int(item.card.state),
+                due=item.card.due,
+                reps=item.card.reps,
+                lapses=item.card.lapses,
+                stability=item.card.stability,
+                difficulty=item.card.difficulty,
+                content=card_content_out(item.content),
+            )
+            for item in stream.items
+        ],
     )

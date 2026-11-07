@@ -1,0 +1,64 @@
+# Templates and card types
+
+A **note type** presents a note's content through one or more **templates**. Each
+template creates one **card type** — the presentation shape you review, such as Forward,
+Reverse, Cloze, or Multiple Choice. A **card** is one repetition unit of a card type, and
+it owns its repetition data: memory state, review history, priority, retention, flags,
+burial, and suspension.
+
+Content is rendered from the note's current field values through the template; it is not
+copied into the card. Editing a note changes what every one of its cards displays without
+touching repetition data.
+
+## Edit card types
+
+**Cards…** opens the floating card-types window. Drag its title bar to move it and resize
+it from the bottom-right corner.
+Its bottom row holds the card-type selector, **Generate**, and the **Type the answer**
+Yes/No toggle; the three-line menu at the left of the template tabs mirrors Anki:
+
+- **Restore to Default** discards your edits to the selected card type.
+- **Add Card Type…** copies the selected template and appends it. Saving creates its card
+  for every existing note whose fields satisfy it.
+- **Rename Card Type…** changes the name only.
+- **Remove Card Type…** is refused when only one card type remains. Confirming deletes
+  that card type's cards from every note; the notes and their other cards stay, and the
+  review history is kept.
+- **Reposition Card Type…** moves it to the position you enter.
+- **Copy Info to Clipboard** copies the selected card type's front and back text.
+- **Deck Override…(off)** and **Browser Appearance…** are placeholders.
+
+The window splits into two halves — **Template** and **Preview** — and you can drag the
+divider to resize them. The Template half has **Front**, **Back**, and **Styling** tabs,
+with the field box and insert (+) button at the right of the tab strip. Select a field and
+press + to append its token to the active template. The
+**Styling** tab holds the CSS for this card type; cards created by the template inherit it,
+other card types keep their own styling, and the preview applies it without changing the
+app itself. Multiple Choice choice rows inherit the card's font size and family by default;
+style `ul` or `label` in this tab to adapt their font, spacing, or layout. The Preview half
+previews the card with **Front** and **Back** tabs;
+its ⋯ menu toggles **Fill Empty Fields** (blanks show as field names), **Night Mode**, and
+**Add Mobile Class**. The swap icon left of the template tabs cycles between both halves,
+preview only, and template only when space is tight.
+
+**Generate** makes the card conditional: choose a field and the card type exists only
+while that field has text (this is how Basic (optional reversed card) works). **Type the
+answer** marks a basic card type so Review shows a Type the answer input; the comparison
+ignores case and repeated whitespace, then you still rate the card yourself.
+
+A field-based Multiple Choice template carries a hidden `choice_fields`/`correct_field`
+marker. Editing its front/back text preserves the marker; the Fields window updates it when
+a choice or the correct field is renamed, and refuses to delete the correct field or reduce
+the list below two choices. Such templates can also use two generated tokens: `{{choices}}`
+renders the choice list and `{{correct_answers}}` the correct letters (`c)`, `c), d)`).
+The insert (+) menu offers both, and a **Generated** chip row beneath the editor inserts or
+removes them and marks the ones in use; `{{correct_answers}}` is back-only. The word that
+introduces the letters is ordinary template text — the built-in back reads
+`Correct answer(s): {{correct_answers}}` — so you can translate or delete it. The built-in
+type also has an optional `explanation` field rendered below that line. A front without
+`{{choices}}` makes a self-graded free-recall card; the label stays and the generated
+`a) text` key rows follow on the next line. **Restore Factory Template** in the ⋯ menu
+restores the built-in Multiple Choice front/back text without touching your CSS.
+
+Editing a built-in note type copies it into your profile the first time, and your notes
+move with the copy.

@@ -1,0 +1,243 @@
+"""Unit tests for the Anki-style browser search language."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+
+import pytest
+
+from fsrs_cards_api.modules.content.errors import InvalidSearch
+from fsrs_cards_api.modules.content.models import BrowserRow
+from fsrs_cards_api.modules.content.search import parse_search
+
+NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 1)
+CARD = UUID("00000000-0000-4000-8000-0000000000aa")
+NOTE = UUID("00000000-0000-4000-8000-0000000000bb")
+
+
+def row(**overrides: object) -> BrowserRow:
+    base = BrowserRow(
+        card_id=CARD,
+        card_definition_id=UUID("00000000-0000-4000-8000-0000000000cc"),
+        note_id=NOTE,
+        note_type="basic",
+        note_type_name="Basic",
+        template="card-1",
+        template_name="Card 1",
+        template_ordinal=0,
+        deck_id=UUID("00000000-0000-4000-8000-0000000000dd"),
+        deck_path="Default::Spanish",
+        fields={"front": "Capital of France?", "back": "Paris"},
+        field_names=("front", "back"),
+        searchable_field_names=("front", "back"),
+        sort_field_name="front",
+        sort_field="Capital of France?",
+        answer="Paris",
+        tags=("geography", "geo::europe"),
+        state=0,
+        due=NOW + timedelta(days=2),
+        reps=0,
+        lapses=0,
+        stability=None,
+        difficulty=None,
+        priority=3,
+        flag=0,
+        suspended=False,
+        buried=False,
+        marked=False,
+        created_at=NOW - timedelta(days=1),
+        updated_at=NOW - timedelta(days=1),
+        last_review=None,
+        due_day=(NOW + timedelta(days=2)).date(),
+        created_day=(NOW - timedelta(days=1)).date(),
+        updated_day=(NOW - timedelta(days=1)).date(),
+        last_review_day=None,
+    )
+    return replace(base, **overrides)  # type: ignore[arg-type]
+
+
+def matches(query: str, card: BrowserRow | None = None) -> bool:
+    return parse_search(query).matches(card or row(), now=NOW, today=TODAY)
+
+
+def test_empty_query_matches_everything() -> None:
+    assert matches("")
+    assert matches("   ")
+
+
+def test_bare_terms_match_searchable_fields_only() -> None:
+    assert matches("paris")
+    assert matches("CAPITAL")
+    assert not matches("Madrid")
+    card = row(searchable_field_names=("front",))
+    assert not matches("paris", card)
+
+
+def test_quoted_terms_and_wildcards() -> None:
+    assert matches('"of france"')
+    assert matches("Cap*France*")
+    assert not matches("Cap*Spain*")
+
+
+def test_field_and_tag_and_deck_and_note_type_terms() -> None:
+    assert matches("back:Paris")
+    assert not matches("back:France")
+    assert matches("front:france")
+    assert matches("tag:geo")
+    assert matches("tag:geography")
+    assert matches("tag:geo::europe")
+    assert not matches("tag:history")
+    assert matches("deck:Default")
+    assert matches("deck:Spanish")
+    assert matches("deck:default::spanish")
+    assert not matches("deck:Other")
+    assert matches("note:basic")
+    assert matches("note:Basic")
+    assert not matches("note:cloze")
+
+
+def test_is_conditions() -> None:
+    due = row(state=2, due=NOW - timedelta(days=1), stability=40.0)
+    assert matches("is:new")
+    assert not matches("is:new", due)
+    assert matches("is:review", due)
+    assert matches("is:due", due)
+    assert matches("is:mature", due)
+    assert matches("is:young", row(stability=10.0, state=2))
+    assert matches("is:suspended", row(suspended=True))
+    assert matches("is:buried", row(buried=True))
+    assert matches("is:flagged", row(flag=3))
+    assert matches("is:marked", row(marked=True))
+    assert not matches("is:due", row(suspended=True, state=2))
+    assert matches("is:learn", row(state=3))
+
+
+def test_flag_term() -> None:
+    assert matches("flag:0")
+    assert matches("flag:2", row(flag=2))
+    assert not matches("flag:2")
+
+
+def test_day_terms() -> None:
+    assert matches("added:1")
+    assert matches("added:2")
+    assert not matches("added:0")
+    assert matches("edited:1")
+    assert matches(
+        "rated:3",
+        row(
+            last_review=NOW - timedelta(days=2),
+            last_review_day=(NOW - timedelta(days=2)).date(),
+        ),
+    )
+    assert not matches("rated:3", row(last_review=None))
+    assert matches(
+        "due:0",
+        row(due=NOW - timedelta(days=1), due_day=(NOW - timedelta(days=1)).date(), state=2),
+    )
+    assert matches(
+        "due:3",
+        row(due=NOW + timedelta(days=2), due_day=(NOW + timedelta(days=2)).date()),
+    )
+    assert not matches(
+        "due:1",
+        row(due=NOW + timedelta(days=2), due_day=(NOW + timedelta(days=2)).date()),
+    )
+
+
+def test_property_terms() -> None:
+    card = row(reps=4, lapses=2, difficulty=6.5, stability=30.0, priority=5, flag=2)
+    assert matches("prop:reps>=4", card)
+    assert not matches("prop:reps>4", card)
+    assert matches("prop:lapses=2", card)
+    assert matches("prop:difficulty<7", card)
+    assert matches("prop:stability>=21", card)
+    assert matches("prop:priority=5", card)
+    assert matches("prop:flag!=0", card)
+    assert matches(
+        "prop:due<=2",
+        row(due=NOW + timedelta(days=2), due_day=(NOW + timedelta(days=2)).date(), state=2),
+    )
+    assert not matches("prop:difficulty<7", row(difficulty=None))
+
+
+def test_today_due_buckets_partition_active_cards() -> None:
+    all_due = "prop:due<=0 -is:new -is:suspended -is:buried"
+    due_today = "prop:due=0 -is:new -is:suspended -is:buried"
+    overdue = "prop:due<0 -is:new -is:suspended -is:buried"
+
+    overdue_card = row(
+        state=2,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+        stability=10.0,
+    )
+    today_card = row(
+        state=3,
+        due=NOW + timedelta(hours=3),
+        due_day=TODAY,
+    )
+    new_card = row(
+        state=0,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+    suspended = row(
+        state=2,
+        suspended=True,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+    buried = row(
+        state=2,
+        buried=True,
+        due=NOW - timedelta(days=1),
+        due_day=TODAY - timedelta(days=1),
+    )
+
+    assert matches(all_due, overdue_card)
+    assert not matches(due_today, overdue_card)
+    assert matches(overdue, overdue_card)
+
+    assert matches(all_due, today_card)
+    assert matches(due_today, today_card)
+    assert not matches(overdue, today_card)
+
+    for excluded in (new_card, suspended, buried):
+        assert not matches(all_due, excluded)
+        assert not matches(due_today, excluded)
+        assert not matches(overdue, excluded)
+
+
+def test_boolean_syntax() -> None:
+    assert matches("is:new or deck:Other")
+    assert matches("tag:history or tag:geo")
+    assert not matches("tag:history and tag:geo")
+    assert matches("-tag:history")
+    assert not matches("-tag:geo")
+    assert matches("(tag:history or tag:geo) is:new")
+    assert not matches("-(tag:history or tag:geo)")
+    assert matches("-(tag:history or is:review)")
+    assert not matches("-(tag:geo or is:new)")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "is:unknown",
+        "flag:9",
+        "flag:x",
+        "added:-1",
+        "prop:reps",
+        "prop:unknown>=2",
+        "(tag:geo",
+        '"unterminated',
+        "tag:geo or",
+    ],
+)
+def test_invalid_queries_raise(query: str) -> None:
+    with pytest.raises(InvalidSearch):
+        parse_search(query)

@@ -1,0 +1,87 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { CardMarkdown } from "../src/noteTypes/CardMarkdown";
+
+function render(content: string, inline = false): string {
+  return renderToStaticMarkup(
+    createElement(CardMarkdown, { content, inline }),
+  );
+}
+
+describe("CardMarkdown", () => {
+  it("renders GFM formatting into elements", () => {
+    const html = render(
+      "**Bold** and `code`\n\n- one\n- two\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+    );
+
+    expect(html).toContain("<strong>Bold</strong>");
+    expect(html).toContain("<code>code</code>");
+    expect(html).toContain("<li>one</li>");
+    expect(html).toContain("<table>");
+    expect(html).toContain("<td>1</td>");
+  });
+
+  it("turns a single newline into a line break", () => {
+    const html = render("line one\nline two");
+
+    expect(html).toContain("<br");
+    expect(html).toContain("line two");
+  });
+
+  it("allows the safe formatting subset", () => {
+    const html = render(
+      '<u>under</u> <mark>high</mark> <span class="c-red">red</span> ' +
+        '<div class="align-center">\n\n**centered**\n\n</div>',
+    );
+
+    expect(html).toContain("<u>under</u>");
+    expect(html).toContain("<mark>high</mark>");
+    expect(html).toContain('<span class="c-red">red</span>');
+    expect(html).toContain('class="align-center"');
+    expect(html).toContain("<strong>centered</strong>");
+  });
+
+  it("strips scripts, event handlers, styles, and dangerous URLs", () => {
+    const html = render(
+      '<script>alert("x")</script>' +
+        '<iframe src="https://evil.example"></iframe>' +
+        '<img src="https://example.com/x.png" onerror="alert(1)" style="color:red">' +
+        '<a href="javascript:alert(1)">bad</a>' +
+        '<span class="unknown-class" style="position:fixed">x</span>',
+    );
+
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toContain("onerror");
+    expect(html).not.toContain("style=");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("unknown-class");
+  });
+
+  it("renders alt text instead of an unsafe image", () => {
+    const html = render("![diagram](http://example.com/diagram.png)");
+
+    expect(html).not.toContain("<img");
+    expect(html).toContain("[diagram]");
+  });
+
+  it("renders a safe https image with lazy loading", () => {
+    const html = render("![diagram](https://example.com/diagram.png)");
+
+    expect(html).toContain("<img");
+    expect(html).toContain('src="https://example.com/diagram.png"');
+    expect(html).toContain('alt="diagram"');
+    expect(html).toContain('loading="lazy"');
+  });
+
+  it("keeps inline mode free of block wrappers", () => {
+    const html = render("- one\n- two", true);
+
+    expect(html).not.toContain("<ul>");
+    expect(html).not.toContain("<p>");
+    expect(html).toContain("one");
+    expect(html).toContain("two");
+  });
+});

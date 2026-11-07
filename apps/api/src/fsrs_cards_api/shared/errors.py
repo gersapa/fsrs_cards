@@ -33,28 +33,51 @@ from fsrs_core.kernel.errors import (
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from fsrs_cards_api.modules.assistant.errors import (
+    AssistantError,
+    AutomationTokenLimit,
+    AutomationTokenNotFound,
+    AutomationTokenScopeError,
+    BridgeRateLimited,
+    InsufficientScope,
+    ProposalConflict,
+    ProposalLimitExceeded,
+    ProposalNotFound,
+    ProposalRateLimited,
+    SelectionEmpty,
+    UnsupportedProposalKind,
+)
 from fsrs_cards_api.modules.content.errors import (
     CardDefinitionNotFound,
+    CardSuspended,
+    ContentEditConflict,
     ContentError,
     DeckHasChildren,
     DeckHasNotes,
     DeckNotFound,
     DuplicateName,
+    DuplicateNoteType,
     GroupNotFound,
     InvalidDeck,
     InvalidGroup,
     InvalidNote,
+    InvalidNoteType,
     InvalidPriority,
     InvalidPriorityLabels,
     InvalidWeightProfile,
     NoteNotFound,
+    NoteTypeInUse,
     NoteTypeNotFound,
     PresetReferencedByDeck,
+    TagChangeConflict,
     WeightProfileNotFound,
 )
 from fsrs_cards_api.modules.import_export.errors import (
+    ExportScopeError,
     ImportValidationError,
     InvalidCsvRequest,
+    InvalidImportRequest,
+    LegacyJsonFormat,
     LibraryNotEmpty,
     TransferError,
     UnsupportedFormatVersion,
@@ -66,6 +89,10 @@ from fsrs_cards_api.modules.planning.errors import (
     PlanningError,
     PlanRequestInvalid,
     PlanStaleResolutionInvalid,
+)
+from fsrs_cards_api.modules.retrieval.errors import (
+    RetrievalError,
+    RetrievalUnavailable,
 )
 from fsrs_cards_api.modules.reviews.errors import (
     InvalidPresentationOption,
@@ -88,6 +115,7 @@ from fsrs_cards_api.modules.sessions.errors import (
     SessionItemNotFound,
     SessionItemNotPlanned,
     SessionNotActive,
+    SessionNotDeleted,
     SessionNotFound,
 )
 
@@ -161,6 +189,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (DeckNotFound, 404, "not_found"),
         (NoteNotFound, 404, "not_found"),
         (CardDefinitionNotFound, 404, "not_found"),
+        (CardSuspended, 409, "card_suspended"),
         (GroupNotFound, 404, "not_found"),
         (WeightProfileNotFound, 404, "not_found"),
         (ConcurrencyConflict, 409, "conflict"),
@@ -170,7 +199,12 @@ def install_error_handlers(app: FastAPI) -> None:
         (DeckHasNotes, 409, "conflict"),
         (PresetReferencedByDeck, 409, "conflict"),
         (DuplicateName, 409, "conflict"),
+        (DuplicateNoteType, 409, "conflict"),
+        (NoteTypeInUse, 409, "conflict"),
+        (ContentEditConflict, 409, "conflict"),
+        (TagChangeConflict, 409, "conflict"),
         (InvalidNote, 422, "validation_error"),
+        (InvalidNoteType, 422, "validation_error"),
         (InvalidDeck, 422, "validation_error"),
         (InvalidGroup, 422, "validation_error"),
         (InvalidPriority, 422, "validation_error"),
@@ -181,6 +215,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (SessionItemNotFound, 404, "not_found"),
         (NoActiveSession, 409, "no_active_session"),
         (SessionNotActive, 409, "conflict"),
+        (SessionNotDeleted, 409, "conflict"),
         (SessionItemNotPlanned, 409, "conflict"),
         (SessionConflict, 409, "conflict"),
         (EmptySessionScope, 422, "empty_session"),
@@ -211,17 +246,34 @@ def install_error_handlers(app: FastAPI) -> None:
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
         (UnsupportedLibrarySchema, 422, "unsupported_library_schema_version"),
+        (LegacyJsonFormat, 422, "legacy_json_format"),
         (ImportValidationError, 422, "import_validation_error"),
         (InvalidCsvRequest, 422, "validation_error"),
+        (InvalidImportRequest, 422, "validation_error"),
+        (ExportScopeError, 422, "invalid_export_scope"),
         (TransferError, 422, "transfer_error"),
         (BackupError, 500, "backup_failed"),
+        (ProposalNotFound, 404, "not_found"),
+        (ProposalConflict, 409, "proposal_conflict"),
+        (UnsupportedProposalKind, 422, "unsupported_proposal_kind"),
+        (ProposalLimitExceeded, 422, "proposal_limit"),
+        (ProposalRateLimited, 429, "rate_limited"),
+        (SelectionEmpty, 422, "empty_selection"),
+        (AutomationTokenNotFound, 404, "not_found"),
+        (AutomationTokenLimit, 422, "automation_token_limit"),
+        (AutomationTokenScopeError, 422, "automation_token_scope"),
+        (InsufficientScope, 403, "insufficient_scope"),
+        (BridgeRateLimited, 429, "rate_limited"),
+        (AssistantError, 422, "assistant_error"),
+        (RetrievalUnavailable, 503, "retrieval_unavailable"),
+        (RetrievalError, 422, "retrieval_error"),
     ]
     for error_type, status, code in mappings:
         app.add_exception_handler(error_type, _domain_handler(status, code))
 
     @app.exception_handler(FsrsCoreError)
     async def fsrs_handler(request: Request, exc: FsrsCoreError) -> JSONResponse:
-        logger.exception("Unmapped fsrs-core error")
+        logger.exception("Unmapped fsrs_core error")
         return JSONResponse(status_code=500, content=envelope("scheduling_error", str(exc)))
 
     @app.exception_handler(Exception)

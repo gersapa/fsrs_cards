@@ -1,0 +1,942 @@
+/* Shared note-type editing surfaces (Fields, Templates, Options). */
+
+.editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+}
+
+/* Match the left header row (which holds the 28px menu button) so both
+ * section titles sit on the same horizontal line. */
+.settingsHeader {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.sectionMeta {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldsSplit {
+  display: flex;
+  /* Hug the content so the Options border wraps its rows exactly; the left
+   * list stretches to the same row height and grows when it has more fields. */
+  flex: 0 0 auto;
+  min-height: 260px;
+}
+
+.fieldsLeft {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: var(--fields-split, 50%);
+  min-width: 0;
+  min-height: 0;
+  /* Symmetry with .fieldsRight's left padding across the splitter line. */
+  padding-right: 12px;
+}
+
+.fieldsSplitter {
+  position: relative;
+  flex: 0 0 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.fieldsSplitter::after {
+  position: absolute;
+  inset: 0 5px;
+  width: 2px;
+  margin: auto;
+  content: "";
+  background: var(--border);
+  border-radius: 1px;
+}
+
+.fieldsSplitter:hover::after,
+.fieldsSplitter:focus-visible::after {
+  background: var(--accent);
+}
+
+.fieldsSplitter:focus-visible {
+  outline: none;
+}
+
+.fieldsRight {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 200px;
+  min-height: 0;
+  padding-left: 12px;
+}
+
+.listBox {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 200px;
+  overflow: hidden;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.list > li + li {
+  margin-top: 2px;
+}
+
+.list > li[draggable="true"] {
+  cursor: grab;
+}
+
+.list > li[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.dropTarget {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.dragHandle {
+  font-size: 10px;
+  letter-spacing: -1px;
+  color: var(--text-muted);
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.row:hover {
+  background: var(--surface-3);
+}
+
+.rowActive {
+  composes: row;
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+
+.rowActive:hover {
+  background: var(--accent-soft);
+}
+
+.ordinal {
+  min-width: 18px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.rowMeta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.descriptionInput {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  resize: none;
+  background: transparent;
+  border: none;
+}
+
+.descriptionInput:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.field input,
+.field select,
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-primary);
+  letter-spacing: normal;
+  text-transform: none;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.fontRow {
+  display: grid;
+  grid-template-columns: 1fr 90px;
+  gap: 10px;
+}
+
+.inlineField {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--text-muted);
+  text-transform: none;
+}
+
+.inlineField select {
+  height: 30px;
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-primary);
+  letter-spacing: normal;
+  text-transform: none;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.optionSet {
+  display: block;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+
+.optionLine + .optionLine {
+  margin-top: 6px;
+}
+
+.optionSet legend {
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.optionLine {
+  display: flex;
+  /* Panels define global `label` rules with column direction; keep the
+   * checkbox and its text on one row. */
+  flex-direction: row;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+
+.optionLine input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+
+.note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.warning {
+  margin: 0;
+  padding: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.promptRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.promptRow input {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.primary,
+.secondary {
+  height: 30px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.primary {
+  color: var(--status-text);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.secondary {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.danger {
+  height: 30px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab,
+.tabActive {
+  display: flex;
+  height: 30px;
+  padding: 0 8px;
+  align-items: center;
+  font-family: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+
+.tab {
+  color: var(--text-muted);
+}
+
+.tabActive {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 150px;
+  padding: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-primary);
+  resize: vertical;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.previewCard {
+  flex: 1 1 auto;
+  min-height: 120px;
+  padding: 12px;
+  overflow: auto;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.previewQuestion {
+  margin: 0;
+  font-size: 14pt;
+}
+
+.previewAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.answerLabel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.placeholder {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.optionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+.statusText {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.latexBadge {
+  align-self: center;
+  padding: 4px 14px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.menuWrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-overlay);
+}
+
+.menuLeft {
+  right: auto;
+  left: 0;
+}
+
+.menuWide {
+  min-width: 240px;
+}
+
+.menuItem {
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.menuItem:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.menuItem[role="menuitemcheckbox"] {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.menuItem .menuCheck {
+  flex: 0 0 14px;
+  margin-right: 0;
+}
+
+.menuValue {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.menuSection {
+  padding: 6px 8px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.menuField {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.menuField > span {
+  flex: 0 0 auto;
+  min-width: 34px;
+}
+
+.menuField select,
+.menuField input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.menuHint {
+  margin: 4px 8px 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shortTextarea {
+  min-height: 60px;
+}
+
+/* Cards window: panes split by a draggable divider, options along the bottom. */
+.footerBar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: flex-end;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.segmented {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.segment,
+.segmentActive {
+  height: 28px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  background: var(--surface-2);
+  border: none;
+}
+
+.segment {
+  color: var(--text-secondary);
+}
+
+.segmentActive {
+  color: var(--status-text);
+  background: var(--accent);
+}
+
+.workspace {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 260px;
+}
+
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px;
+}
+
+.paneTitle {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.paneHeader {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.paneHeader .tabs {
+  flex: 1 1 auto;
+  border-bottom: none;
+}
+
+.insertTools {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  align-items: center;
+}
+
+.insertTools select {
+  width: 72px;
+  height: 28px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.insButton {
+  display: grid;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-primary);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.insButton:hover {
+  background: var(--surface-3);
+}
+
+.generatedChips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.generatedLabel {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.generatedChip,
+.generatedChipActive {
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.generatedChip:hover {
+  background: var(--surface-3);
+}
+
+.generatedChipActive {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.swapButton {
+  display: grid;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.swapButton:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border);
+}
+
+.swapButton:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.previewTools {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.moreButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.moreButton:hover,
+.moreButton[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border);
+}
+
+/*
+ * Several panels style bare `label` elements, which CSS modules leave global.
+ * Keep the card editor's labels explicitly scoped so they never inherit that.
+ */
+.footerBar .inlineField {
+  flex-direction: row;
+  align-items: center;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.menuCheck {
+  display: inline-block;
+  width: 14px;
+  margin-right: 2px;
+  color: var(--text-primary);
+}
+
+.previewNight {
+  color: var(--preview-night-text);
+  background: var(--preview-night-bg);
+}
+
+/* Scoping root for a template's own CSS. */
+.previewScope {
+  isolation: isolate;
+}
+
+.previewMobile {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.splitter {
+  position: relative;
+  flex: 0 0 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.splitter::after {
+  position: absolute;
+  inset: 0 4px;
+  width: 1px;
+  margin: auto;
+  content: "";
+  background: var(--border);
+}
+
+.splitter:hover::after,
+.splitter:focus-visible::after {
+  background: var(--accent);
+}
+
+.splitter:focus-visible {
+  outline: none;
+}
+
+.codeInput {
+  composes: textarea;
+  flex: 1 1 auto;
+  min-height: 140px;
+  resize: none;
+}
+
+.menuSeparator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border);
+}
+
+@media (width <= 640px) {
+  .fieldsSplit {
+    flex-direction: column;
+  }
+
+  .fieldsLeft {
+    width: auto;
+    padding-right: 0;
+  }
+
+  .fieldsSplitter {
+    display: none;
+  }
+
+  .fieldsRight {
+    padding-top: 10px;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    border-left: none;
+  }
+}

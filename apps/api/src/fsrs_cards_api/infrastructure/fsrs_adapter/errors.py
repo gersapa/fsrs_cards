@@ -1,4 +1,4 @@
-"""Translate storage exceptions into fsrs-core domain errors.
+"""Translate storage exceptions into fsrs_core domain errors.
 
 SQL/ORM exception types never cross the port boundary. SQLite reports
 constraint failures as messages; PostgreSQL uses constraint names. These

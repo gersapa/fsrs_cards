@@ -1,0 +1,13 @@
+.sidebar {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--border);
+}
+
+.sidebar[hidden] {
+  display: none;
+}

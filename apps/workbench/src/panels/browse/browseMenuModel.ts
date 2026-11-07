@@ -1,0 +1,704 @@
+/**
+ * Pure model for the Browse pane's menu.
+ *
+ * Labels, enabled/checked states, shortcuts, and submenu contents depend only
+ * on the browser's current state, so they are computed here and unit tested;
+ * the menu component renders the result and BrowsePanel runs the actions.
+ */
+
+import {
+  BROWSE_COLUMNS,
+  FLAG_LABELS,
+  type BrowseColumnId,
+  type BrowseColumnKey,
+} from "./browseUtils";
+import type { SavedSearch } from "./savedSearches";
+
+export type BrowseMenuId =
+  | "edit"
+  | "view"
+  | "notes"
+  | "cards"
+  | "go"
+  | "assistant"
+  | "help";
+
+export type BrowseSubmenuId =
+  | "saved"
+  | "sort"
+  | "columns"
+  | "layout"
+  | "export"
+  | "flags"
+  | "priority"
+  | "retention";
+
+export type BrowseMenuActionId =
+  | "undo"
+  | "redo"
+  | "select-all"
+  | "select-none"
+  | "invert-selection"
+  | "select-notes"
+  | "create-filtered-deck"
+  | "close-pane"
+  | "back"
+  | "saved"
+  | "sort"
+  | "columns"
+  | "layout"
+  | "export"
+  | "flags"
+  | "priority"
+  | "retention"
+  | "filters-toggle"
+  | "live-toggle"
+  | "match-case-toggle"
+  | "filter-pin"
+  | "semantic-toggle"
+  | "semantic-index"
+  | "search-save"
+  | "search-clear"
+  | "search-focus"
+  | "sort-reverse"
+  | "editor-bottom"
+  | "editor-right"
+  | "editor-toggle"
+  | "editor-window"
+  | "editor-detach"
+  | "cards-mode"
+  | "full-screen"
+  | "zoom"
+  | "note-add"
+  | "note-edit"
+  | "note-edit-panel"
+  | "note-copy"
+  | "tags-add"
+  | "tags-remove"
+  | "tags-clear-unused"
+  | "mark-toggle"
+  | "note-suspend"
+  | "note-unsuspend"
+  | "note-bury"
+  | "note-type-change"
+  | "note-types-open"
+  | "find-duplicates"
+  | "find-replace"
+  | "export-json"
+  | "export-csv-full"
+  | "export-csv-simple"
+  | "notes-delete"
+  | "review-set"
+  | "deck-change"
+  | "reschedule"
+  | "grade-now"
+  | "reset-cards"
+  | "reposition"
+  | "suspend-toggle"
+  | "bury-toggle"
+  | "card-info"
+  | "go-find"
+  | "go-filter"
+  | "go-card-list"
+  | "go-first"
+  | "go-prev"
+  | "go-next"
+  | "go-last"
+  | "go-quick-search"
+  | "assistant-ask"
+  | "assistant-bulk"
+  | "assistant-related"
+  | "assistant-open"
+  | "assistant-inbox"
+  | "help-guide"
+  | "help-shortcuts"
+  | "help-command-palette"
+  | `flag:${number}`
+  | `priority:${number}`
+  | `retention:${number | "inherit"}`
+  | `column:${BrowseColumnId}`
+  | `sort:${string}`
+  | `saved:${string}`;
+
+export interface BrowseMenuHeading {
+  kind: "heading";
+  label: string;
+}
+
+export interface BrowseMenuSeparator {
+  kind: "separator";
+}
+
+export interface BrowseMenuItem {
+  kind: "item";
+  id: BrowseMenuActionId;
+  label: string;
+  shortcut?: string;
+  disabled?: boolean;
+  checked?: boolean;
+  radio?: boolean;
+  danger?: boolean;
+  /** Right-aligned qualifier, e.g. "soon", "80%", "▲". */
+  hint?: string;
+  /** Tooltip for the item, mainly to explain a disabled entry. */
+  description?: string;
+  submenu?: BrowseSubmenuId;
+  flag?: number;
+}
+
+export type BrowseMenuEntry = BrowseMenuHeading | BrowseMenuSeparator | BrowseMenuItem;
+
+export interface BrowseMenu {
+  id: BrowseMenuId;
+  label: string;
+  entries: BrowseMenuEntry[];
+}
+
+export interface BrowseMenuContext {
+  busy: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  rowCount: number;
+  total: number;
+  cardCount: number;
+  noteCount: number;
+  allSelected: boolean;
+  allSuspended: boolean;
+  anySuspended: boolean;
+  allBuried: boolean;
+  anyBuried: boolean;
+  allMarked: boolean;
+  commonFlag: number | null;
+  anyNonNew: boolean;
+  hasQuery: boolean;
+  liveSearch: boolean;
+  matchCase: boolean;
+  pinnedFilter: string;
+  semanticActive: boolean;
+  semanticAvailable: boolean;
+  semanticIndexed: number;
+  semanticTotal: number;
+  indexing: boolean;
+  filtersVisible: boolean;
+  editorOpen: boolean;
+  editorDock: "bottom" | "right";
+  editorNoteId: string | null;
+  sort: string;
+  direction: "asc" | "desc";
+  columns: BrowseColumnKey[];
+  savedSearches: SavedSearch[];
+  priorityLabels: Array<{ priority: number; label: string }>;
+  retentionOptions: number[];
+  activePriority: number | null;
+  activeRetention: number | null;
+  hasFocusRow: boolean;
+  focusAtStart: boolean;
+  focusAtEnd: boolean;
+}
+
+export const BROWSE_MENU_LABELS: Record<BrowseMenuId, string> = {
+  edit: "Edit",
+  view: "View",
+  notes: "Notes",
+  cards: "Cards",
+  go: "Go",
+  assistant: "Assistant",
+  help: "Help",
+};
+
+const SOON = "soon";
+
+function soon(
+  id: BrowseMenuActionId,
+  label: string,
+  description: string,
+): BrowseMenuItem {
+  return {
+    kind: "item",
+    id,
+    label,
+    disabled: true,
+    hint: SOON,
+    description,
+  };
+}
+
+function item(
+  id: BrowseMenuActionId,
+  label: string,
+  patch: Partial<Omit<BrowseMenuItem, "kind" | "id" | "label">> = {},
+): BrowseMenuItem {
+  return { kind: "item", id, label, ...patch };
+}
+
+const separator: BrowseMenuSeparator = { kind: "separator" };
+
+function heading(label: string): BrowseMenuHeading {
+  return { kind: "heading", label };
+}
+
+function counts(context: BrowseMenuContext): string {
+  const cards = `${context.cardCount} card${context.cardCount === 1 ? "" : "s"}`;
+  const notes = `${context.noteCount} note${context.noteCount === 1 ? "" : "s"}`;
+  return `${cards} · ${notes}`;
+}
+
+function busy(context: BrowseMenuContext): boolean {
+  return context.busy;
+}
+
+export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
+  const idle = !busy(context);
+  const cards = context.cardCount;
+  const notes = context.noteCount;
+  const flagLabel =
+    context.commonFlag === null
+      ? cards > 1
+        ? "mixed"
+        : undefined
+      : FLAG_LABELS[context.commonFlag];
+
+  return [
+    {
+      id: "edit",
+      label: BROWSE_MENU_LABELS.edit,
+      entries: [
+        item("undo", context.undoLabel ? `Undo ${context.undoLabel}` : "Undo", {
+          shortcut: "Ctrl+Z",
+          disabled: !idle || !context.canUndo,
+        }),
+        item("redo", context.redoLabel ? `Redo ${context.redoLabel}` : "Redo", {
+          shortcut: "Ctrl+Shift+Z",
+          disabled: !idle || !context.canRedo,
+        }),
+        separator,
+        item("select-all", "Select All (this page)", {
+          shortcut: "Ctrl+A",
+          disabled: context.rowCount === 0,
+        }),
+        item("select-none", "Select None", { disabled: cards === 0 }),
+        item("invert-selection", "Invert Selection", {
+          shortcut: "Ctrl+Alt+S",
+          disabled: context.rowCount === 0,
+        }),
+        soon(
+          "select-notes",
+          "Select Notes",
+          "Needs a note-level browser mode, which is not implemented.",
+        ),
+        separator,
+        soon(
+          "create-filtered-deck",
+          "Create Filtered Deck…",
+          "Filtered sets need explicit card ids; use Review Set Now instead.",
+        ),
+        separator,
+        item("close-pane", "Close Pane"),
+      ],
+    },
+    {
+      id: "view",
+      label: BROWSE_MENU_LABELS.view,
+      entries: [
+        item("filters-toggle", "Toggle Sidebar", {
+          checked: context.filtersVisible,
+        }),
+        separator,
+        item("live-toggle", "Live Search", { checked: context.liveSearch }),
+        item("match-case-toggle", "Match Case", {
+          checked: context.matchCase,
+        }),
+        item("filter-pin", context.pinnedFilter ? "Unpin Filter" : "Pin Filter", {
+          checked: context.pinnedFilter !== "",
+          disabled: context.pinnedFilter === "" && !context.hasQuery,
+        }),
+        item("semantic-toggle", "Semantic Search", {
+          checked: context.semanticActive,
+          disabled: !context.semanticAvailable,
+        }),
+        item("semantic-index", "Index Semantic Library", {
+          disabled: !context.semanticAvailable || context.indexing,
+          hint: `${context.semanticIndexed}/${context.semanticTotal}`,
+        }),
+        item("search-save", "Save Search…", {
+          disabled: context.semanticActive,
+        }),
+        item("search-clear", "Clear Search", { disabled: !context.hasQuery }),
+        item("search-focus", "Focus Search", { shortcut: "Ctrl+F" }),
+        separator,
+        item("saved", "Saved Searches", {
+          submenu: "saved",
+          disabled: context.savedSearches.length === 0,
+          hint: context.savedSearches.length
+            ? String(context.savedSearches.length)
+            : undefined,
+        }),
+        item("sort-reverse", "Reverse Sort Direction", {
+          hint: context.direction === "asc" ? "▲" : "▼",
+        }),
+        item("sort", "Sort By", { submenu: "sort" }),
+        item("columns", "Columns", { submenu: "columns" }),
+        separator,
+        item("layout", "Editor Layout", { submenu: "layout" }),
+        item("editor-toggle", "Show Card Editor", {
+          checked: context.editorOpen,
+        }),
+        item("editor-window", "Open Editor in Window", {
+          disabled: context.editorNoteId === null,
+        }),
+        item("editor-detach", "Detach Editor to Notes Pane", {
+          disabled: context.editorNoteId === null,
+        }),
+        separator,
+        soon(
+          "cards-mode",
+          "Cards / Notes Mode",
+          "The table is one row per card; a Notes mode is not implemented.",
+        ),
+        soon("full-screen", "Full Screen", "Not implemented for the workbench pane."),
+        soon("zoom", "Zoom", "The workbench does not scale a single pane."),
+      ],
+    },
+    {
+      id: "notes",
+      label: BROWSE_MENU_LABELS.notes,
+      entries: [
+        item("note-add", "Add Note…"),
+        item("note-edit", "Edit Note", { disabled: cards === 0 }),
+        item("note-edit-panel", "Edit in Notes Panel", {
+          disabled: notes !== 1,
+        }),
+        item("note-copy", "Copy Note", {
+          shortcut: "Ctrl+Alt+E",
+          disabled: !idle || notes !== 1,
+        }),
+        separator,
+        item("tags-add", "Add Tags…", {
+          shortcut: "Ctrl+Alt+T",
+          disabled: !idle || notes === 0,
+        }),
+        item("tags-remove", "Remove Tags…", {
+          shortcut: "Ctrl+Alt+Shift+T",
+          disabled: !idle || notes === 0,
+        }),
+        soon(
+          "tags-clear-unused",
+          "Clear Unused Tags",
+          "Tags are derived from notes; there is no unused-tag store to clear.",
+        ),
+        item("mark-toggle", context.allMarked ? "Unmark Notes" : "Mark Notes", {
+          shortcut: "Ctrl+Alt+K",
+          checked: context.allMarked,
+          disabled: !idle || notes === 0,
+        }),
+        separator,
+        item("note-suspend", "Suspend Note", {
+          disabled: !idle || notes === 0 || context.allSuspended,
+        }),
+        item("note-unsuspend", "Unsuspend Note", {
+          disabled: !idle || !context.anySuspended,
+        }),
+        item("note-bury", "Bury Note", { disabled: !idle || notes === 0 }),
+        separator,
+        soon(
+          "note-type-change",
+          "Change Note Type…",
+          "Convert a single note in the Notes editor; bulk conversion is not implemented.",
+        ),
+        item("note-types-open", "Manage Note Types…"),
+        separator,
+        item("export", "Export Notes", { submenu: "export" }),
+        separator,
+        soon(
+          "find-duplicates",
+          "Find Duplicates",
+          "No duplicate-field search is implemented.",
+        ),
+        soon(
+          "find-replace",
+          "Find & Replace…",
+          "No bulk field-rewrite endpoint is implemented.",
+        ),
+        separator,
+        item("notes-delete", "Delete Notes…", {
+          shortcut: "Delete",
+          danger: true,
+          disabled: !idle || notes === 0,
+        }),
+      ],
+    },
+    {
+      id: "cards",
+      label: BROWSE_MENU_LABELS.cards,
+      entries: [
+        heading(counts(context)),
+        item("review-set", "Review Set Now", {
+          disabled: !idle || cards === 0,
+        }),
+        separator,
+        item("deck-change", "Change Deck…", {
+          shortcut: "Ctrl+Alt+D",
+          disabled: !idle || notes === 0,
+        }),
+        item("reschedule", "Reschedule…", {
+          shortcut: "Ctrl+Alt+Shift+D",
+          disabled: !idle || cards === 0 || !context.anyNonNew,
+          hint: context.anyNonNew ? undefined : "new cards",
+        }),
+        item("reset-cards", "Reset Cards… (Forget)", {
+          disabled: !idle || cards === 0,
+        }),
+        soon(
+          "grade-now",
+          "Grade Now",
+          "Reviews must go through a review session; no direct grade endpoint exists.",
+        ),
+        soon(
+          "reposition",
+          "Reposition",
+          "New-card ordering is not implemented.",
+        ),
+        separator,
+        item(
+          "suspend-toggle",
+          context.anySuspended ? "Unsuspend" : "Suspend",
+          {
+            shortcut: "Ctrl+Alt+J",
+            checked: context.allSuspended,
+            disabled: !idle || cards === 0,
+          },
+        ),
+        item("bury-toggle", context.anyBuried ? "Unbury" : "Bury", {
+          shortcut: "Ctrl+Alt+B",
+          checked: context.allBuried,
+          disabled: !idle || cards === 0,
+        }),
+        separator,
+        item("flags", "Flag", {
+          submenu: "flags",
+          hint: flagLabel,
+          disabled: !idle || cards === 0,
+        }),
+        item("priority", "Priority", {
+          submenu: "priority",
+          disabled: !idle || cards !== 1,
+          hint:
+            context.activePriority === null
+              ? undefined
+              : String(context.activePriority),
+        }),
+        item("retention", "Retention", {
+          submenu: "retention",
+          disabled: !idle || cards !== 1,
+          hint:
+            context.activeRetention === null
+              ? "inherit"
+              : `${Math.round(context.activeRetention * 100)}%`,
+        }),
+        item("card-info", "Card Info", {
+          shortcut: "Ctrl+Alt+I",
+          disabled: cards !== 1,
+        }),
+      ],
+    },
+    {
+      id: "go",
+      label: BROWSE_MENU_LABELS.go,
+      entries: [
+        item("go-find", "Find", { shortcut: "Ctrl+F" }),
+        item("go-filter", "Sidebar Filter", { shortcut: "Ctrl+Shift+F" }),
+        item("go-card-list", "Card List", {
+          shortcut: "Ctrl+Shift+L",
+          disabled: context.rowCount === 0,
+        }),
+        item("go-quick-search", "Quick Search Panel"),
+        separator,
+        item("go-first", "First Card", {
+          shortcut: "Home",
+          disabled: context.rowCount === 0,
+        }),
+        item("go-prev", "Previous Card", {
+          disabled: !context.hasFocusRow || context.focusAtStart,
+        }),
+        item("go-next", "Next Card", {
+          disabled: !context.hasFocusRow || context.focusAtEnd,
+        }),
+        item("go-last", "Last Card", {
+          shortcut: "End",
+          disabled: context.rowCount === 0,
+        }),
+      ],
+    },
+    {
+      id: "assistant",
+      label: BROWSE_MENU_LABELS.assistant,
+      entries: [
+        item("assistant-ask", "Ask Assistant", {
+          disabled: !idle || (notes === 0 && !context.hasQuery),
+        }),
+        item("assistant-bulk", "Bulk Edit with Assistant", {
+          disabled: !idle || (notes === 0 && !context.hasQuery),
+        }),
+        item("assistant-related", "Find Related Notes", {
+          disabled: !idle || notes !== 1,
+        }),
+        separator,
+        item("assistant-open", "Open Assistant"),
+        item("assistant-inbox", "AI Inbox"),
+      ],
+    },
+    {
+      id: "help",
+      label: BROWSE_MENU_LABELS.help,
+      entries: [
+        item("help-guide", "Browse Guide", { shortcut: "Ctrl+Alt+H" }),
+        item("help-shortcuts", "Keyboard Shortcuts…"),
+        item("help-command-palette", "Command Palette", {
+          shortcut: "Ctrl+K",
+        }),
+      ],
+    },
+  ];
+}
+
+export function buildSubmenuEntries(
+  submenu: BrowseSubmenuId,
+  context: BrowseMenuContext,
+): BrowseMenuEntry[] {
+  switch (submenu) {
+    case "saved":
+      return context.savedSearches.length === 0
+        ? [heading("No saved searches yet")]
+        : context.savedSearches.map((search) =>
+            item(`saved:${search.name}` as BrowseMenuActionId, search.name, {
+              checked: false,
+              description: search.query,
+            }),
+          );
+    case "sort": {
+      const entries = BROWSE_COLUMNS.filter(
+        (column) => column.sort !== undefined,
+      ).map((column) =>
+        item(`sort:${column.sort}` as BrowseMenuActionId, column.label, {
+          checked: context.sort === column.sort,
+          hint:
+            context.sort === column.sort
+              ? context.direction === "asc"
+                ? "▲"
+                : "▼"
+              : undefined,
+          radio: true,
+        }),
+      );
+      if (context.semanticActive) {
+        entries.unshift(
+          item("sort:relevance" as BrowseMenuActionId, "Match", {
+            checked: context.sort === "relevance",
+            hint:
+              context.sort === "relevance"
+                ? context.direction === "asc"
+                  ? "▲"
+                  : "▼"
+                : undefined,
+            radio: true,
+          }),
+        );
+      }
+      return entries;
+    }
+    case "columns":
+      return BROWSE_COLUMNS.map((column) =>
+        item(`column:${column.id}` as BrowseMenuActionId, column.label, {
+          checked: context.columns.includes(column.id),
+        }),
+      );
+    case "layout":
+      return [
+        item("editor-bottom", "Bottom", {
+          checked: context.editorDock === "bottom",
+          radio: true,
+        }),
+        item("editor-right", "Right", {
+          checked: context.editorDock === "right",
+          radio: true,
+        }),
+      ];
+    case "export":
+      return [
+        item("export-json", "Export JSON"),
+        item("export-csv-full", "Export CSV (full)"),
+        item("export-csv-simple", "Export CSV (simple)"),
+      ];
+    case "flags":
+      return FLAG_LABELS.map((label, flag) =>
+        item(`flag:${flag}` as BrowseMenuActionId, label, {
+          flag,
+          radio: true,
+          checked: context.commonFlag === flag,
+        }),
+      );
+    case "priority":
+      return [...context.priorityLabels]
+        .sort((left, right) => right.priority - left.priority)
+        .map((label) =>
+          item(`priority:${label.priority}` as BrowseMenuActionId, label.label, {
+            radio: true,
+            checked: context.activePriority === label.priority,
+            hint: String(label.priority),
+          }),
+        );
+    case "retention":
+      return [
+        item("retention:inherit", "Inherit", {
+          radio: true,
+          checked: context.activeRetention === null,
+        }),
+        ...[...context.retentionOptions]
+          .sort((left, right) => left - right)
+          .map((value) =>
+            item(
+              `retention:${value}` as BrowseMenuActionId,
+              `${Math.round(value * 100)}%`,
+              {
+                radio: true,
+                checked:
+                  context.activeRetention !== null &&
+                  Math.abs(context.activeRetention - value) < 1e-6,
+              },
+            ),
+          ),
+      ];
+  }
+}
+
+export function firstEnabledIndex(entries: readonly BrowseMenuEntry[]): number {
+  return entries.findIndex(
+    (entry) => entry.kind === "item" && !entry.disabled,
+  );
+}
+
+export function nextEnabledIndex(
+  entries: readonly BrowseMenuEntry[],
+  from: number,
+  delta: 1 | -1,
+): number {
+  const count = entries.length;
+  if (count === 0) {
+    return -1;
+  }
+  let index = from;
+  for (let step = 0; step < count; step += 1) {
+    index = (index + delta + count) % count;
+    const candidate = entries[index];
+    if (
+      candidate !== undefined &&
+      candidate.kind === "item" &&
+      !candidate.disabled
+    ) {
+      return index;
+    }
+  }
+  return -1;
+}

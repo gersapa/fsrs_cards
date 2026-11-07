@@ -1,7 +1,7 @@
-"""fsrs-core persistence adapter over SQLite.
+"""fsrs-full persistence adapter over SQLite.
 
-Application code depends on the fsrs-core ports; only this package knows the
-concrete tables. py-fsrs itself stays inside ``fsrs_core``.
+Application code depends on the fsrs_core ports; only this package knows the
+concrete tables. The Rust scheduler and optimizer stay inside fsrs-full.
 """
 
 from __future__ import annotations

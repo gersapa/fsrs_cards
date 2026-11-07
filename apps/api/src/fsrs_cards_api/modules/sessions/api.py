@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from fsrs_core.kernel.ids import CardId
 
 from fsrs_cards_api.modules.sessions.models import (
@@ -16,9 +16,11 @@ from fsrs_cards_api.modules.sessions.models import (
 from fsrs_cards_api.modules.sessions.schemas import (
     AddAheadSchema,
     EndSessionSchema,
+    ReviewStreamOut,
     SessionStateOut,
     SessionSummaryOut,
     StartSessionSchema,
+    review_stream_out,
     session_state_out,
     session_to_summary,
 )
@@ -35,6 +37,20 @@ def _service(context: ContextDep) -> SessionService:
 ServiceDep = Annotated[SessionService, Depends(_service)]
 
 
+@router.get("/review/queue", response_model=ReviewStreamOut)
+def review_queue(
+    user: LocalUserDep,
+    service: ServiceDep,
+    deck_id: UUID | None = None,
+    include_new: bool = True,
+) -> ReviewStreamOut:
+    scope = SessionScope(
+        deck_ids=(deck_id,) if deck_id is not None else (),
+        include_new=include_new,
+    )
+    return review_stream_out(service.stream_queue(user, scope))
+
+
 @router.post(
     "/sessions",
     response_model=SessionStateOut,
@@ -45,13 +61,20 @@ def start_session(
     user: LocalUserDep,
     service: ServiceDep,
 ) -> SessionStateOut:
+    # ADR 0016: a filtered set skips NEW cards unless the caller explicitly
+    # includes them. A due-driven set keeps the scope's normal default (new
+    # cards enter through the daily allowance).
+    include_new = payload.scope.include_new
+    if payload.filtered and "include_new" not in payload.scope.model_fields_set:
+        include_new = False
     scope = SessionScope(
         deck_ids=tuple(payload.scope.deck_ids),
         include_subdecks=payload.scope.include_subdecks,
         tag=payload.scope.tag,
         group_id=payload.scope.group_id,
         card_ids=tuple(CardId(value) for value in payload.scope.card_ids),
-        include_new=payload.scope.include_new,
+        include_new=include_new,
+        query=payload.scope.query,
     )
     settings = SessionSettings(
         category_order=payload.settings.category_order,
@@ -67,7 +90,7 @@ def start_session(
             scope=scope,
             settings=settings,
             seed=payload.seed,
-            mode=payload.mode,
+            filtered=payload.filtered,
             target_count=payload.target_count,
             weight_profile_id=payload.weight_profile_id,
             weights=payload.weights,
@@ -75,7 +98,6 @@ def start_session(
             start_ahead=payload.start_ahead,
             ahead_horizon_days=payload.ahead_horizon_days,
             ahead_target_count=payload.ahead_target_count,
-            include_new=payload.include_new,
         ),
     )
     return session_state_out(state)
@@ -112,10 +134,15 @@ def list_sessions(
     user: LocalUserDep,
     service: ServiceDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
+    deleted: Annotated[bool, Query()] = False,
 ) -> list[SessionSummaryOut]:
     return [
         session_to_summary(session)
-        for session in service.list_sessions(user, limit=limit)
+        for session in service.list_sessions(
+            user,
+            limit=limit,
+            deleted=deleted,
+        )
     ]
 
 
@@ -124,8 +151,15 @@ def get_session(
     session_id: UUID,
     user: LocalUserDep,
     service: ServiceDep,
+    include_deleted: Annotated[bool, Query()] = False,
 ) -> SessionStateOut:
-    return session_state_out(service.get_session_state(user, session_id))
+    return session_state_out(
+        service.get_session_state(
+            user,
+            session_id,
+            include_deleted=include_deleted,
+        )
+    )
 
 
 @router.post("/sessions/{session_id}/end", response_model=SessionStateOut)
@@ -156,6 +190,45 @@ def resume_session(
     service: ServiceDep,
 ) -> SessionStateOut:
     return session_state_out(service.resume_session(user, session_id))
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.delete_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/sessions/{session_id}/restore",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def restore_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.restore_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/sessions/{session_id}/purge",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def purge_session(
+    session_id: UUID,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> Response:
+    service.purge_session(user, session_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/session-items/{item_id}/skip", response_model=SessionStateOut)

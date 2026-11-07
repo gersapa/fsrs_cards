@@ -1,10 +1,9 @@
 # Database and Persistence
 
-- **Status:** All v1 slices, desktop packaging, hosted identity, and library safety
-  implemented: full library schema, import/export, PostgreSQL portability, hosted
-  email/password accounts and expiring tokens, a bundled desktop library that migrates on
-  startup, and automatic/manual SQLite snapshots with in-app restore.
-- **Date:** 2026-10-31
+- **Status:** Architecture of record for the library file, schema, migrations, backups,
+  import/export storage, and PostgreSQL portability. Current slice and refinement state
+  lives in `docs/tasks/slice-roadmap.md`.
+- **Date:** 2026-11-07
 
 ## Library file
 
@@ -56,6 +55,8 @@ Every application connection sets:
 - `PRAGMA foreign_keys=ON`
 - `PRAGMA journal_mode=WAL`
 - `PRAGMA busy_timeout=5000`
+- `PRAGMA case_sensitive_like=ON` (search matches folded text, or raw text when
+  Match case is on; SQLite's default ASCII-insensitive `LIKE` would break the latter)
 
 Every SQLite transaction starts with `BEGIN IMMEDIATE`. The adapter reads then writes
 inside one transaction (daily-slot claims, compare-and-set updates), so taking the write
@@ -65,8 +66,8 @@ behavior is covered by the store tests.
 
 ## Slice 1 tables
 
-Migration `0002_fsrs_store` adds the fsrs-core persistence contract
-(`fsrs-core/docs/db-contract.md`). Emitted by `infrastructure/fsrs_adapter/models.py`.
+Migration `0002_fsrs_store` adds the fsrs-full persistence contract
+(`fsrs-full/docs/db-contract.md`). Emitted by `infrastructure/fsrs_adapter/models.py`.
 
 | Table | Contract notes |
 |---|---|
@@ -115,36 +116,58 @@ version bump and migration.
 
 ## Slice 2 content tables
 
+The content vocabulary is fixed by ADR 0031: notes are divided by note types, each note
+type presents content through one or more templates, each template creates one card
+type, and each card is one repetition unit that owns its repetition data.
+
 Migration `0003_content` adds authored content and app-owned metadata. Built-in note
-types are seeded with stable IDs from `modules/content/note_types.py`; they are library
-rows, not per-user rows, so custom note types can be added later without a schema fork.
+types are seeded with stable IDs from `modules/content/note_types.py`. They are shared
+library rows; per-user renames and LaTeX options live in `note_type_user_prefs`, and
+custom note types are `note_types` rows owned by one profile (ADR 0030).
 
 | Area | Tables |
 |---|---|
-| Note types | `note_types`, `note_type_fields`, `card_templates` (render spec JSON). |
-| Authoring | `notes` (versioned `fields` JSON), `note_options` (immutable authoring position), `card_definitions` (note + template + FSRS card, `ordinal` for cloze), `tags`, `note_tags`. |
-| Taxonomy | `decks` (self-referencing hierarchy, preset, nullable retention override, soft delete). |
+| Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
+| Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
+| Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
+| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1..8`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per choice slot with an immutable position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
 | Weighted review | `weight_profiles`, `weight_profile_decks` (integer tenths 0–1000). |
+| Assistant proposals | `assistant_proposal_batches` (user, client request id, kind, status, title, source provider/model, timestamps), `assistant_proposal_items` (ordinal, kind, status, target note/deck/note-type ids, payload, validation, before/result JSON, content hash), `assistant_proposal_events` (insert-only audit: event, item, actor detail, timestamp). Migration `0023_assistant_proposals`; the AI Inbox reads these tables, and approval applies notes through the content service in the same transaction. Tag proposals reuse the same tables: the item payload carries the resolved note ids, mode, and uniform tags; approval writes tags, hashes, and revisions in one transaction and stores before/after tag maps for undo. |
+| Retrieval index | Desktop: a derived sidecar beside the library, `<library>.assistant-index.sqlite`, with one row per note (`user_id`, `note_id`, `model_id`, `content_hash`, float32 vector, updated time). It is a rebuildable cache, not canonical data, and backups do not include it. Hosted: `retrieval_documents` in the library (migration `0024_retrieval_documents`, PostgreSQL only), user-scoped with a portable `LargeBinary` vector. |
+| Automation tokens | `automation_tokens` (hashed raw token, prefix, name, comma-separated `read`/`propose` scopes, expiry, last-used, revoked), `automation_token_events` (append-only `created`/`call`/`denied`/`revoked` audit with endpoint and detail). Migration `0025_automation_tokens`; the external bridge accepts only these tokens, never API/session or desktop launch tokens. |
+| Preset optimization | `preset_optimizations` (append-only audit: preset versions before/after, review and card counts, duration, old and new 21-parameter vectors, time). Migration `0009_preset_optimization`. |
+| Preset options | `preset_options` (versioned leech threshold/action, timer and auto-advance settings, and the five display-order values). Migration `0010_preset_options_and_suspensions`. |
+| Suspension | `card_suspensions` (user + card key, reason `manual`/`leech`, suspended time). Suspended cards are excluded from normal, weighted, and ahead queues. Migration `0010`. |
+| Deck priority | `decks.priority_weight` (0–100, default 50); used only for single-deck scope ordering as the first-level branch multiplier. Migration `0011_deck_priority_weight`. |
 
 Rules enforced by the module:
 
-- Note creation generates every card its note type calls for (Basic 1, Basic+Reversed 2,
-  Cloze one per authored ordinal, Multiple Choice 1) and commits note, options, tags,
-  card definitions, FSRS cards, and default priorities in one transaction.
+- Note creation generates every card the note type's templates call for (template-driven
+  since ADR 0030: Basic 1, Basic (and reversed) 2, Basic (optional reversed) 1 or 2
+  depending on `add_reverse`, Cloze one per authored ordinal, Multiple Choice 1) and
+  commits note, options, tags, card definitions, FSRS cards, and default priorities in
+  one transaction.
 - Editing fields, options, or tags never changes FSRS memory state. A deck move updates
   each card's `preset_id` (scheduling configuration) but keeps due/stability/difficulty.
 - Editing cloze text reconciles cards by ordinal: retained ordinals keep their FSRS card,
   new ordinals get a new card, removed ordinals are soft-deleted.
-- Notes and card definitions use soft deletion (`deleted_at`). The FSRS card rows remain
+- Notes and their card bindings (`card_definitions`) use soft deletion (`deleted_at`). The FSRS card rows remain
   so review logs stay append-only; session composition filters through active card
   definitions in the session slice.
 - Retention resolution is card > nearest deck/subdeck override > preset
   (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
-- Multiple-choice authoring allows 2–5 options normally and a hard cap of 8; option
-  positions are immutable, removed options keep their position, and new options take the
-  next free position.
+- Field-based Multiple Choice authors `front`, `choice_1…choice_8`, `correct`, and an
+  optional `explanation`; choices 1 and 2 are required, 3–8 optional. `note_options` is a
+  mirror with one row per slot
+  (`position = slot - 1`); refilled slots revive their row rather than taking a new free
+  position, so presentation IDs and history stay stable. The template may use the virtual
+  `{{choices}}`/`{{correct_answers}}` tokens, which are computed on every render and never
+  stored (ADR 0050); the label before the letters is template text, and `explanation` is an
+  ordinary field. Legacy custom MC types still allow 2–8 options with the old
+  free-position allocator.
 - The default preset, deck, settings row, and priority labels are created lazily by
   `ContentService.ensure_defaults` on the first content request.
 
@@ -157,13 +180,13 @@ weighted, ahead, and filtered modes later.
 
 | Table | Notes |
 |---|---|
-| `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`. |
+| `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps, and nullable `deleted_at` for the recycle bin. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`; `ix_review_sessions_user_id_deleted_at` serves the bin list. Deleted sessions keep their item rows and logs (ADR 0081). |
 | `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id`, `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
 
 Rules enforced by the module:
 
-- Start is one transaction: an existing active session becomes `abandoned` (reason
-  `replaced`), then the new session and all planned items are inserted. The partial index
+- Start is one transaction: an existing active session becomes `paused` (never
+  `abandoned`), then the new session and all planned items are inserted. The partial index
   rejects a concurrent second active session.
 - Normal planning applies the per-preset new/review allowances from stored study-day
   counts; learning/relearning cards bypass them. Session-level limit overrides are
@@ -173,7 +196,7 @@ Rules enforced by the module:
 - A review submission uses a session-aware UnitOfWork whose commit hook marks the item
   `reviewed`, links the review log, and ends the session as `completed` when no planned
   items remain. The hook runs in the same transaction as the card update and log append.
-- A supplied `review_log_id` makes retries idempotent; the fsrs-core idempotency path
+- A supplied `review_log_id` makes retries idempotent; the `fsrs_core` idempotency path
   returns before commit, so the existing item link stays intact.
 - Weighted sessions reuse these tables: `mode='weighted'`, `target_count`, source kind
   `weighted`, and `coverage_json` storing the requested/effective target, per-deck
@@ -186,7 +209,7 @@ Rules enforced by the module:
   `claim_daily_slot`; normal/weighted claims exclude logs whose session item kind is
   `ahead`/`filtered` through `NOT EXISTS`, so early/filtered work never consumes the normal
   allowance.
-- Filtered sessions replace the active session (`abandoned`/`replaced`) and cover every
+- Starting a filtered session pauses the active session; filtered sessions cover every
   matching card except NEW by default. Ahead eligibility is `now < due < end_of_local_day`
   and never includes overdue cards.
 
@@ -197,7 +220,7 @@ Migration `0005_presentations` adds:
 | Table | Notes |
 |---|---|
 | `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
-| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. |
+| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`, `selected`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. `selected` records the learner's set for multi-answer Multiple Choice. |
 
 Rules:
 
@@ -262,42 +285,208 @@ There is no email verification or email-based reset; an operator resets a passwo
 `scripts/reset_password.py`, which updates the hash and revokes all of that user's tokens.
 Downgrading `0008_identity` drops these columns and destroys credentials and expiries.
 
+## Card actions
+
+Migration `0012_card_actions` adds two app-owned tables. Neither modifies the `fsrs_core`
+`cards` table.
+
+| Table | Columns | Notes |
+|---|---|---|
+| `card_flags` | `user_id`, `card_id`, `flag`, `updated_at` | Primary key `(user_id, card_id)`; `flag` is 1–7; clearing deletes the row. Cascades with the card. |
+| `card_burials` | `user_id`, `card_id`, `buried_at`, `until_day` | Primary key `(user_id, card_id)`; `until_day` is an ISO study day (`String(10)`). The card is hidden while `until_day` is later than the user's current study day. Cascades with the card. |
+
+Reset and set-due-date write the FSRS card through the card repository with its version as
+the compare-and-set guard; review logs are never rewritten. The note editor's Retention
+control writes each card's existing `retention_override`; there is no note-level retention
+row. Note suspension reuses `card_suspensions`; note burial inserts a row per active card. These app-level actions are
+not part of JSON/CSV export (like `card_suspensions`).
+
+`retention_options` (added by `0013_retention_options`) stores one to five whole
+percentages per user (`user_id`, `position` 1–5, `retention` 0.80–0.97). When a user has no
+rows, the API returns the defaults 80, 85, 90, 95, 97. The list is edited in Settings and
+drives the review card menu's Retention choices; the settings API exposes it as
+`retention_options`.
+
+`review_rating_keys` (added by `0017_review_rating_keys`) stores one single-character key
+per user and rating (`user_id`, `rating` 1–4, `key`, at most 8 characters in the column but
+validated to one). When a user has no rows, the API returns Anki's default mapping
+`1 → "1"`, `2 → "2"`, `3 → "3"`, `4 → "4"`. The settings API exposes it as `rating_keys`
+(a rating-to-key object); the Review pane uses it for the rating shortcuts, and Settings
+edits it. Enter and Space are not stored — they always submit Good.
+
 ## Import and export
 
-- **Native JSON** (`format_version: 1`) exports the interoperability contract: note
-  types/fields/templates, user settings, presets, decks, notes/options/tags, card
-  definitions, FSRS cards, review logs, priorities/labels, groups/members, weight profiles,
-  and sessions/items. Requests and plans are excluded from this envelope.
-- JSON import restores into an **empty** library only: bootstrap defaults are replaced,
-  every `user_id` is remapped to the current local profile, entity IDs are preserved, and
-  cards/logs are validated against fsrs-core domain invariants. The whole import is one
-  transaction; any invalid row rolls everything back. Import never fabricates reviews.
-- **CSV/TSV** import maps headers to a chosen note type and deck, with optional tags and
-  priority columns and optional multiple-choice option columns. It is additive, reports
-  per-row errors, and creates no scheduling history beyond the cards generated by content
-  authoring. CSV export writes one row per card with note fields, tags, priority, and a
-  scheduling summary.
-- Plans are not part of JSON import/export in v1; the planning history remains in the
-  originating library. The schema itself stays directly readable by other applications.
+ADR 0052 defines the import formats, ADR 0054 defines the export formats, and ADR 0055 defines
+the export scopes (single note, search/selection/saved search/GUID list, deck or deck + subdecks,
+whole collection) and the content-only simple CSV.
+
+- **CSV/TSV** import is positional: `field_columns` holds 0-based source-column indices aligned
+  with the chosen note type's fields, and header text is a label only. One note type and one
+  deck per file; optional GUID, tags (`;`-split), priority, and retention columns. The separator
+  is guessed or chosen, a header row is optional, and row errors carry the logical record number
+  and column. Multiple Choice keeps one column per choice and a separate correct column
+  (`a.`/`a)` cells, `(c)`/`(b)(c)` correct), per ADR 0048.
+- **Notes JSON** (`format: "fsrs-cards-notes"`, `format_version: 1`) is the CSV-equivalent
+  note-centric document: `fields` by name or position, optional `guid`, tags, priority, and
+  retention.
+- **Library JSON** (`format: "fsrs-cards"`, `format_version: 2`) is the full portable document:
+  note types by key, note-type prefs, decks by path, notes by GUID, cards and review logs with
+  per-card priority/retention, groups, weight profiles, sessions, and settings. **Restore**
+  requires an empty content library, preserves scheduling and history, validates notes against
+  their note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
+  missing custom note types and deck paths, generates fresh cards, and ignores scheduling,
+  history, sessions, groups, profiles, settings, and presets with a warning. The old
+  `format_version: 1` payload is rejected.
+- **Identity:** `notes.guid` is a non-null string, unique per user. New application notes use a
+  UUID v7 (canonical text, `modules/content/identifiers.py`); importer-supplied and legacy GUIDs are
+  preserved. Import matches a supplied GUID first (authoritative, same note type, across decks),
+  otherwise the note type's first field normalized (NFC, trim, collapse whitespace, case-fold)
+  within the match scope. `Update` merges mapped fields and preserves deck/cards/FSRS state;
+  `Ignore` skips; `Duplicate` always creates a new note with a fresh GUID. A changed first field in
+  a GUID-less file becomes a new note.
+- **Versions:** `notes.revision` starts at 1 and increments only when the canonical
+  `notes.content_hash` changes. The hash is SHA-256 over a versioned allowlist: note type key,
+  fields sorted by name with NFC values, and sorted normalized tags. Deck, priority, retention,
+  card state, and review history are excluded. CSV export includes `note_guid`, `revision`, and
+  `content_hash`; Notes JSON may carry a base `revision` and `content_hash`, and a stale base
+  revision with different content is a row error. See ADR 0053 and
+  `docs/architecture/synchronization.md`.
+- Imported cards are NEW and have no review history beyond the cards generated by content
+  authoring, except a Library JSON restore, which carries explicit card state and review logs.
+  Import never fabricates reviews.
+- **Library JSON export** writes the same v2 document from the current library: note types
+  (including hidden ones) with `builtin` and `note_type_prefs`, decks by path, notes with GUID,
+  revision, content hash, fields/tags/options, nested cards and review logs, groups, weight
+  profiles, sessions, settings, and presets. It restores with the v2 importer; field-based
+  Multiple Choice does not export the `note_options` mirror, so restore regenerates it from the
+  note fields. `POST /v1/export/json` accepts a collection, deck (exact or subtree), search, or
+  note GUID/ID scope; it keeps the selected active notes plus their dependency closure (used note
+  types/prefs, decks and ancestors, referenced presets and the settings default, cards, logs,
+  options, priorities). Groups, weight profiles, and sessions are kept only when every member
+  card/deck is in scope. A non-collection payload carries a `scope` object; the collection GET is
+  unchanged.
+- **CSV export** writes one row per note. The full format is `note_guid, revision, content_hash,
+  note_type, deck_path, tags, priority, retention`, then the selected note type's fields in
+  ordinal order (or the union when no type is selected); it round-trips through Import. The
+  simple format writes only field columns (header = field names, raw stored values, no metadata)
+  for another SRS system. `POST /v1/export/csv` accepts search or note scopes (not deck/collection)
+  and a `format` of `full` or `simple`; the legacy GET keeps the exact-deck/note-type filters.
+  Priority comes from the first active card; retention is written only when all active cards share
+  one override. Scheduling state is a Library JSON concern.
+- Plans are not part of Library JSON; the planning history remains in the originating library.
+  The schema itself stays directly readable by other applications.
+
+## Derived browser read model
+
+Schema 27 (`0027_browser_search_index`) and schema 28 (`0028_browser_cards`) add
+derived search structures. They are not source data and are excluded from JSON/CSV
+export; restore rebuilds them.
+
+- `note_search_fields` stores one row per note field (including fields excluded
+  from bare-term search, with a `searchable` flag), the canonical and casefolded
+  field name, and the raw/casefolded value. Field sort keys (`field:<name>`) outer-join
+  it by note and field name and order by `field_fold`/`field_text`.
+- `notes` gains `search_text_raw`, `search_text_fold`, `has_searchable_fields`,
+  `sort_text`, `answer_text`, and `tags_text`. Search text frames each searchable
+  field with U+001F and doubles literal delimiters, so substring and anchored
+  wildcard matches cannot cross a field boundary.
+- `decks.path_text`/`path_fold`, `card_templates.name_fold`, and `tags.name_fold`
+  carry matching and sorting projections.
+- `browser_cards` stores one row per actionable card: card state and scheduling
+  values, priority/flag/suspension/burial, deck/type/template identity, note
+  fields and tags, the search/sort text, and fixed-length sort prefixes. The
+  browser, sidebar counts, exports/assistant selections, and session query scopes
+  read it; `infrastructure/content/browser_index.py` maintains it transactionally
+  from note, card, review, tag, flag, suspension, burial, priority, definition,
+  and note-type writes. Raw restore and `ContentService.rebuild_search_index`
+  rebuild it. The Decks sidebar's per-deck New/Learn/Due counts do not use this
+  projection: `deck_state_counts` reads `cards` with correlated `NOT EXISTS`
+  checks against `card_suspensions` and `card_burials`, so suspended and buried
+  cards are excluded from every count.
+- Since schema 32, `browser_cards` also carries the derived metric columns:
+  note-type name/fold, resolved desired retention, current interval,
+  first/last review instants and study days, review-phase count, duration
+  totals/count, note-average priority and its card breakdown, and the postponed
+  count. Review-derived values refresh from `SqlReviewLogRepository.add` because
+  the core review service saves the card before appending its log.
+- `card_schedule_changes` (schema 34) is an append-only event table for explicit
+  postponements and advances, with a `kind` and direction; only `kind='postponed'`
+  rows increment the per-card postponed count projected into `browser_cards`.
+- Migrations backfill through the same projection code, run `ANALYZE` so the
+  planner has statistics, and downgrade by dropping only derived data.
+
+Text sort keys are not indexed in full (PostgreSQL btree entries are size-capped);
+fixed prefixes provide indexed order while the full key preserves exact order.
 
 ## Migrations
 
 Alembic owns the schema. Revisions are reversible, use `render_as_batch=True` for SQLite
 ALTER support, and are verified with `upgrade head` → `downgrade base` → `upgrade head`.
-Tests run the same sequence against a temporary library file.
+Tests run the same sequence against a temporary library file. `users` column changes use
+direct ALTERs because most tables reference that table; every other table rewrite uses
+batch mode.
 
-The baseline is `0001_baseline`. `0002_fsrs_store` adds the fsrs-core tables and bumps
+The baseline is `0001_baseline`. `0002_fsrs_store` adds the `fsrs_core` scheduling tables and bumps
 `library_meta.schema_version` to **2**. `0003_content` adds content, priority, group, and
 weight tables, seeds the four built-in note types, and bumps to **3**. `0004_sessions` adds
 review sessions/items and bumps to **4**. `0005_presentations` adds multiple-choice
 presentations and bumps to **5**. `0006_planning` adds plans, versions, capacity
 observations, and staleness and bumps to **6**. `0007_auth` adds API tokens and bumps to
 **7**. `0008_identity` adds account credentials, active flags, and token expiry and bumps to
-**8**. Each downgrade drops its tables/columns and restores the previous version. All
-revisions round-trip through `upgrade head → downgrade base → upgrade head` in tests and
-against the development library. The packaged desktop sidecar also migrates on startup and refuses a
-library newer than `EXPECTED_SCHEMA_VERSION` (currently 8); that constant must be bumped with
-each schema version.
+**8**. `0009_preset_optimization` adds optimization runs and bumps to **9**.
+`0010_preset_options_and_suspensions` adds preset options and card suspensions and bumps to
+**10**. `0011_deck_priority_weight` adds the deck priority weight and bumps to **11**.
+`0012_card_actions` adds card flags and burials and bumps to **12**.
+`0013_retention_options` adds per-user retention choices and bumps to **13**.
+`0014_note_type_management` adds note-type ownership, per-user overrides, the LaTeX
+options, and the two extra default note types, and bumps to **14**.
+`0015_field_customization` adds field metadata columns and the browser sort field, and
+bumps to **15**. `0016_template_editing` adds `card_templates.deleted_at` for removable
+card types and bumps to **16**. `0017_review_rating_keys` adds the per-user rating-key
+bindings and bumps to **17**. `0018_field_multiple_choice` adds the field-based Multiple
+Choice shape (converting the built-in type and its notes), `allows_multiple_correct` on note
+types and per-user preferences, and `card_presentation_options.selected`, and bumps to
+**18**. `0019_mc_template_tokens` updates the seeded Multiple Choice template text to the
+virtual-token front/back (and untouched user copies) and bumps to **19**.
+`0020_note_guid` adds the non-null `notes.guid` column, backfills every existing note with a
+`uuid4().hex` value, creates the unique `(user_id, guid)` index, and bumps to **20**.
+`0021_note_content_hash` adds `content_hash` and `revision`, backfills every note with its canonical
+hash at revision 1, and bumps to **21**. `0022_mc_explanation` inserts the built-in Multiple
+Choice `explanation` field and updates only the shared built-in template answer to the
+labelled form (idempotent; clones untouched), and bumps to **22**.
+`0023_assistant_proposals` adds the assistant proposal batches, items, and append-only
+events (schema 23); it changes no existing table. `0024_retrieval_documents` adds the
+hosted `retrieval_documents` table on PostgreSQL and bumps the schema to **24** on every
+dialect; SQLite keeps its vectors in the derived sidecar. `0025_automation_tokens` adds the
+scoped automation token and append-only event tables and bumps to **25**.
+`0026_optional_basic_back` clears the required flag on the shared built-in basic types'
+`back` field (user-owned copies keep their own flags) and bumps to **26** (ADR 0074).
+`0027_browser_search_index` adds the note-level search/sort projections and
+`note_search_fields`, backfills them, runs `ANALYZE`, and bumps to **27** (ADR 0076).
+`0028_browser_cards` adds the one-row-per-card browser projection, backfills it
+through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to **28** (ADR 0077).
+`0029_quick_add_note_types` adds the canonical and per-user quick-add flags, marks the
+shared Basic and Cloze rows true, and bumps to **29** (ADR 0082). `0030_session_soft_delete` adds `review_sessions.deleted_at` and its
+`(user_id, deleted_at)` index and bumps to **30** (ADR 0081); existing sessions start
+non-deleted, and the downgrade drops the column and resurfaces any deleted rows in
+history. `0031_quick_add_materialized_defaults` is a data-only migration: when a user
+has hidden the shared Basic or Cloze by materializing it, it marks that user's copy for
+Fast Add. `0032_optional_basic_copy_back` is also data-only: it clears the required
+flag on `back` for user-owned basic types created before ADR 0074, so question-only
+capture works on materialized copies too. Neither changes the schema version (ADR 0082).
+`0033_suggestion_settings` adds per-user Fast Add suggestion settings and bumps to
+**31** (ADR 0090). `0034_browser_metrics` adds the browser metric projection columns,
+backfills them through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to **32**
+(ADR 0091). `0035_card_postponements` adds the append-only postponement table, rebuilds
+the projection, and bumps to **33** (ADR 0091). `0036_card_schedule_changes` renames the
+postponement events to schedule changes and adds the advance/postpone direction, bumping
+to **34** (ADR 0093). `0037_browser_settings` adds the per-user Browser panel settings
+and bumps to **35** (ADR 0092). Each downgrade reverses its changes and
+restores the previous version. All
+revisions round-trip through `upgrade head → downgrade base → upgrade head`
+in tests and against the development library. The packaged desktop sidecar also migrates on
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 35);
+that constant must be bumped with each schema version.
 
 ## PostgreSQL portability
 
@@ -320,7 +509,8 @@ branch; business rules stay unchanged.
 - Map storage errors to `fsrs_core.kernel.errors`; never leak SQL/ORM exceptions.
 - `Card.version`, `Preset.version`, and `UserSettings.version` are compare-and-set locks.
 - Roll back the whole UnitOfWork on any failure.
-- Do not use `fsrs.Card.to_dict`/`from_dict` or `Scheduler.reschedule_card`.
+- Do not call `fsrs_core._native` or py-fsrs directly, or use `Card.to_dict`/`from_dict`
+  or `Scheduler.reschedule_card`.
 - `claim_daily_slot` counts matching logs plus in-transaction reservations inside
   `BEGIN IMMEDIATE`. For normal/weighted submissions it will exclude logs tagged
   `ahead`/`filtered` via `review_session_items`; the contract suite has no tags and remains

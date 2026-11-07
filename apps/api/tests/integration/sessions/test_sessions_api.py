@@ -36,6 +36,10 @@ def test_session_and_review_flow(client: TestClient) -> None:
     assert state["counts"]["planned"] == 1
     assert state["items"][0]["card_id"] == card_id
     assert state["items"][0]["content"]["question"] == "API question"
+    assert state["items"][0]["content"]["note_type"] == "basic"
+    assert state["items"][0]["content"]["note_type_name"] == "Basic"
+    assert state["items"][0]["content"]["template"] == "basic_forward"
+    assert state["items"][0]["content"]["template_name"] == "Forward"
     session_id = state["session"]["session_id"]
     assert state["next_item_id"] == state["items"][0]["item_id"]
 

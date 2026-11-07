@@ -11,14 +11,19 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from fsrs_cards_api.composition import AppContext, create_app_context
 from fsrs_cards_api.logging_config import configure_logging
+from fsrs_cards_api.modules.assistant.api import router as assistant_router
+from fsrs_cards_api.modules.assistant.tokens_api import router as tokens_router
+from fsrs_cards_api.modules.bridge.api import router as bridge_router
 from fsrs_cards_api.modules.content.api import router as content_router
 from fsrs_cards_api.modules.health.api import router as health_router
 from fsrs_cards_api.modules.identity.api import router as identity_router
 from fsrs_cards_api.modules.import_export.api import router as transfer_router
 from fsrs_cards_api.modules.maintenance.api import router as maintenance_router
 from fsrs_cards_api.modules.planning.api import router as planning_router
+from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
 from fsrs_cards_api.modules.reviews.api import router as reviews_router
 from fsrs_cards_api.modules.sessions.api import router as sessions_router
+from fsrs_cards_api.modules.statistics.api import router as statistics_router
 from fsrs_cards_api.shared.errors import install_error_handlers
 
 
@@ -38,8 +43,13 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(identity_router)
     application.include_router(maintenance_router)
     application.include_router(content_router)
+    application.include_router(assistant_router)
+    application.include_router(tokens_router)
+    application.include_router(bridge_router)
+    application.include_router(retrieval_router)
     application.include_router(sessions_router)
     application.include_router(reviews_router)
+    application.include_router(statistics_router)
     application.include_router(planning_router)
     application.include_router(transfer_router)
     install_error_handlers(application)

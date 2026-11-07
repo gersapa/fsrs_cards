@@ -1,4 +1,4 @@
-"""A ``StoreHarness`` for running the fsrs-core contract suite against SQLite."""
+"""A ``StoreHarness`` for running the fsrs-full contract suite against SQLite."""
 
 from __future__ import annotations
 

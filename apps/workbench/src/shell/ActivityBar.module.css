@@ -26,7 +26,8 @@
   color: var(--text-primary);
 }
 
-.item[aria-current="page"] {
+.item[aria-current="page"],
+.item[aria-pressed="true"] {
   color: var(--text-primary);
   border-left-color: var(--accent);
   background: var(--surface-1);
@@ -35,4 +36,23 @@
 .item:focus-visible {
   outline: 1px solid var(--focus);
   outline-offset: -2px;
+}
+
+.addButton {
+  color: var(--text-primary);
+}
+
+.addButton:hover {
+  color: var(--accent);
+}
+
+.bottom {
+  margin-top: auto;
+}
+
+.divider {
+  width: 24px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
 }

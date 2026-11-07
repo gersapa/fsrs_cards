@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from uuid import UUID, uuid4
 
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import CardId, UserId
 
-from fsrs_cards_api.modules.content.errors import CardDefinitionNotFound
+from fsrs_cards_api.modules.content.errors import (
+    CardDefinitionNotFound,
+    CardSuspended,
+)
 from fsrs_cards_api.modules.content.models import CardContent
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.sessions.errors import (
@@ -60,7 +63,7 @@ class PresentationService:
         content = self._content_for(user_id, card_id)
         if content is None:
             raise CardDefinitionNotFound(card_id)
-        if content.note_type != "multiple_choice":
+        if content.kind != "multiple_choice":
             raise NotMultipleChoice()
         return content
 
@@ -71,6 +74,14 @@ class PresentationService:
         *,
         revealed: bool,
     ) -> PresentationView:
+        selected_ids = tuple(
+            option.option_id for option in record.options if option.selected
+        )
+        if not selected_ids and record.selected_option_id is not None:
+            # Presentations answered before the multi-select model stored only
+            # the single selected ID.
+            selected_ids = (record.selected_option_id,)
+        selected_set = set(selected_ids)
         return PresentationView(
             presentation_id=record.id,
             card_id=record.card_id,
@@ -82,10 +93,12 @@ class PresentationService:
                     text=option.text,
                     display_position=option.display_position,
                     is_correct=option.is_correct if revealed else None,
+                    selected=option.option_id in selected_set,
                 )
                 for option in record.options
             ),
             selected_option_id=record.selected_option_id,
+            selected_option_ids=selected_ids,
             is_correct=record.is_correct,
             served_at=record.served_at,
             answered_at=record.answered_at,
@@ -114,13 +127,22 @@ class PresentationService:
             if item.status != "planned":
                 raise SessionItemNotPlanned(item.id)
 
+    def _validate_stream_card(self, user_id: UserId, card_id: UUID) -> None:
+        if self._content_for(user_id, card_id) is None:
+            raise CardDefinitionNotFound(card_id)
+        if self._content.is_card_suspended(user_id, card_id):
+            raise CardSuspended(card_id)
+
     def serve(
         self,
         user_id: UserId,
         card_id: UUID,
-        session_id: UUID,
+        session_id: UUID | None = None,
     ) -> PresentationView:
-        self._validate_session(user_id, session_id, card_id)
+        if session_id is not None:
+            self._validate_session(user_id, session_id, card_id)
+        else:
+            self._validate_stream_card(user_id, card_id)
         content = self._require_content(user_id, card_id)
         now = self._clock.now_utc()
         with self._uow() as uow:
@@ -138,6 +160,11 @@ class PresentationService:
                 option_ids,
                 previous_positions,
                 self._rng_factory(),
+                correct_ids=frozenset(
+                    option.option_id
+                    for option in content.options
+                    if option.is_correct
+                ),
             )
             by_id = {option.option_id: option for option in content.options}
             record = PresentationRecord(
@@ -183,7 +210,7 @@ class PresentationService:
         user_id: UserId,
         presentation_id: UUID,
         *,
-        selected_option_id: UUID,
+        selected_option_ids: Sequence[UUID],
     ) -> PresentationView:
         with self._uow() as uow:
             record = uow.presentations.get(user_id, presentation_id)
@@ -202,29 +229,51 @@ class PresentationService:
         ):
             raise PresentationStale()
 
-        selected = next(
-            (option for option in record.options if option.option_id == selected_option_id),
-            None,
-        )
-        if selected is None:
+        chosen = tuple(dict.fromkeys(selected_option_ids))
+        if not chosen:
+            raise InvalidPresentationOption("Select at least one option")
+        if not content.allows_multiple_correct and len(chosen) != 1:
+            raise InvalidPresentationOption(
+                "This card accepts exactly one answer choice"
+            )
+        by_id = {option.option_id: option for option in record.options}
+        if any(option_id not in by_id for option_id in chosen):
             raise InvalidPresentationOption()
+
+        chosen_set = set(chosen)
+        correct_set = {
+            option.option_id for option in record.options if option.is_correct
+        }
+        is_correct = chosen_set == correct_set
+        # Keep the legacy single-selection column meaningful for one choice;
+        # multi-answer presentations record the set in the snapshot flags.
+        legacy_selected = chosen[0] if len(chosen) == 1 else None
 
         now = self._clock.now_utc()
         with self._uow() as uow:
             updated = uow.presentations.answer(
                 user_id,
                 presentation_id,
-                selected_option_id=selected_option_id,
-                is_correct=selected.is_correct,
+                selected_option_id=legacy_selected,
+                is_correct=is_correct,
                 answered_at=now,
             )
+            if updated:
+                uow.presentations.mark_selected(
+                    presentation_id,
+                    selected_option_ids=chosen,
+                )
             uow.commit()
         if not updated:
             return self.get(user_id, presentation_id)
         answered = replace(
             record,
-            selected_option_id=selected_option_id,
-            is_correct=selected.is_correct,
+            selected_option_id=legacy_selected,
+            is_correct=is_correct,
             answered_at=now,
+            options=tuple(
+                replace(option, selected=option.option_id in chosen_set)
+                for option in record.options
+            ),
         )
         return self._view(answered, content, revealed=True)

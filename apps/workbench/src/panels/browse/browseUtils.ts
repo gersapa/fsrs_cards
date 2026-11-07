@@ -1,0 +1,677 @@
+import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
+
+import { displayDeckPath } from "../../shell/deckPath";
+
+export {
+  deckSearch,
+  noteTypeSearch,
+  quoteValue,
+  tagSearch,
+} from "../../shell/searchSyntax";
+
+export const FLAG_LABELS = [
+  "No flag",
+  "Red",
+  "Orange",
+  "Green",
+  "Blue",
+  "Yellow",
+  "White",
+] as const;
+
+export function flagColor(flag: number): string | undefined {
+  if (flag < 1 || flag > 6) {
+    return undefined;
+  }
+  return `var(--flag-${flag})`;
+}
+
+/** AND two complete expressions without letting `or`/negation leak across them. */
+export function combineFilters(scope: string, text: string): string {
+  const pinned = scope.trim();
+  const typed = text.trim();
+  if (pinned === "") {
+    return typed;
+  }
+  if (typed === "") {
+    return pinned;
+  }
+  return `(${pinned}) (${typed})`;
+}
+
+/** Row accent color, in Anki's precedence: flag, suspended, marked. */
+export function rowAccent(row: {
+  flag: number;
+  suspended: boolean;
+  marked: boolean;
+}): string | undefined {
+  if (row.flag > 0) {
+    return flagColor(row.flag);
+  }
+  if (row.suspended) {
+    return "var(--warning)";
+  }
+  if (row.marked) {
+    return "var(--flag-7)";
+  }
+  return undefined;
+}
+
+export function stateLabel(state: number): string {
+  switch (state) {
+    case 0:
+      return "New";
+    case 1:
+      return "Learning";
+    case 2:
+      return "Review";
+    case 3:
+      return "Relearning";
+    default:
+      return "Unknown";
+  }
+}
+
+export function cardLabel(row: BrowserRowOut): string {
+  return row.template_ordinal > 0
+    ? `${row.template_name} ${row.template_ordinal + 1}`
+    : row.template_name;
+}
+
+export function formatTimestamp(value: string | null): string {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export type BrowseColumnId =
+  | "sort_field"
+  | "deck"
+  | "priority"
+  | "retention"
+  | "due"
+  | "interval"
+  | "last_review"
+  | "first_review"
+  | "reps"
+  | "reviews"
+  | "lapses"
+  | "postponed"
+  | "retrievability"
+  | "difficulty"
+  | "easyness"
+  | "stability"
+  | "answer"
+  | "card"
+  | "card_type"
+  | "note_type"
+  | "state"
+  | "tags"
+  | "flag"
+  | "added"
+  | "edited"
+  | "time_average";
+
+export type BrowseFieldColumnId = `field:${string}`;
+export type BrowseColumnKey = BrowseColumnId | BrowseFieldColumnId;
+
+export interface BrowseColumn {
+  id: BrowseColumnKey;
+  /** Narrow header text. The selector and tooltip use the full label. */
+  heading: string;
+  label: string;
+  description: string;
+  defaultVisible: boolean;
+  numeric?: boolean;
+  /** The API sort key; omit when the column is display-only. */
+  sort?: BrowserSort;
+  /** Character-based floor for the width, before the 8px side padding. */
+  minChars: number;
+}
+
+export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
+  {
+    id: "sort_field",
+    heading: "Sort Field",
+    label: "Sort Field",
+    description: "The note type's configured sort/front field.",
+    defaultVisible: true,
+    sort: "sort_field",
+    minChars: 12,
+  },
+  {
+    id: "deck",
+    heading: "Decks",
+    label: "Decks",
+    description: "The card's deck path.",
+    defaultVisible: true,
+    sort: "deck",
+    minChars: 6,
+  },
+  {
+    id: "priority",
+    heading: "p",
+    label: "Priority",
+    description:
+      "The card's priority, or the note average for notes with several cards.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "priority",
+    minChars: 3,
+  },
+  {
+    id: "retention",
+    heading: "RI",
+    label: "Desired Retention",
+    description: "Effective desired retention (card, deck, then preset).",
+    defaultVisible: true,
+    numeric: true,
+    sort: "retention",
+    minChars: 3,
+  },
+  {
+    id: "due",
+    heading: "Due",
+    label: "Next Repetition (Due)",
+    description:
+      "The next due date and the relative time until it; new cards show New.",
+    defaultVisible: true,
+    sort: "due",
+    minChars: 6,
+  },
+  {
+    id: "interval",
+    heading: "Int",
+    label: "Interval",
+    description: "Days from the last repetition to the current next due date.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "interval",
+    minChars: 3,
+  },
+  {
+    id: "last_review",
+    heading: "NR",
+    label: "Last Repetition",
+    description: "The study day of the most recent repetition.",
+    defaultVisible: true,
+    sort: "last_review",
+    minChars: 6,
+  },
+  {
+    id: "first_review",
+    heading: "1R",
+    label: "First Repetition",
+    description: "The study day of the first real repetition.",
+    defaultVisible: true,
+    sort: "first_review",
+    minChars: 6,
+  },
+  {
+    id: "reps",
+    heading: "Rep",
+    label: "Repetitions",
+    description: "All repetitions, including learning and relearning.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "reps",
+    minChars: 3,
+  },
+  {
+    id: "reviews",
+    heading: "Rev",
+    label: "Reviews",
+    description:
+      "Review-phase and relearning repetitions, excluding learning (estimated from review logs).",
+    defaultVisible: true,
+    numeric: true,
+    sort: "reviews",
+    minChars: 3,
+  },
+  {
+    id: "lapses",
+    heading: "Lap",
+    label: "Lapses",
+    description: "Number of times the card was forgotten from review.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "lapses",
+    minChars: 3,
+  },
+  {
+    id: "postponed",
+    heading: "Pos",
+    label: "Postponed",
+    description: "How many times the card was postponed.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "postponed",
+    minChars: 3,
+  },
+  {
+    id: "retrievability",
+    heading: "Ret",
+    label: "Retrievability",
+    description:
+      "Current FSRS retrievability. Time-dependent, so this column is display-only.",
+    defaultVisible: true,
+    numeric: true,
+    minChars: 3,
+  },
+  {
+    id: "difficulty",
+    heading: "Dif",
+    label: "Difficulty",
+    description: "FSRS difficulty on its native 1–10 scale, up to one decimal.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "difficulty",
+    minChars: 3,
+  },
+  {
+    id: "easyness",
+    heading: "ED",
+    label: "Easyness derived",
+    description:
+      "Experimental: interval ÷ stability × 10, one decimal (relative ED).",
+    defaultVisible: false,
+    numeric: true,
+    sort: "easyness",
+    minChars: 4,
+  },
+  {
+    id: "stability",
+    heading: "Sta",
+    label: "Stability",
+    description: "FSRS stability in days, shown in days, months, or years.",
+    defaultVisible: true,
+    numeric: true,
+    sort: "stability",
+    minChars: 3,
+  },
+  {
+    id: "answer",
+    heading: "Back",
+    label: "Back",
+    description: "The raw answer field source.",
+    defaultVisible: false,
+    sort: "answer",
+    minChars: 6,
+  },
+  {
+    id: "card",
+    heading: "Card",
+    label: "Card",
+    description: "The card template name and ordinal.",
+    defaultVisible: false,
+    sort: "card",
+    minChars: 6,
+  },
+  {
+    id: "card_type",
+    heading: "Type",
+    label: "Card Type",
+    description: "The card template name.",
+    defaultVisible: false,
+    sort: "card_type",
+    minChars: 6,
+  },
+  {
+    id: "note_type",
+    heading: "Note",
+    label: "Note Type",
+    description: "The note type name.",
+    defaultVisible: false,
+    sort: "note_type",
+    minChars: 6,
+  },
+  {
+    id: "state",
+    heading: "State",
+    label: "State",
+    description: "New, learning, review, or relearning.",
+    defaultVisible: false,
+    sort: "state",
+    minChars: 6,
+  },
+  {
+    id: "tags",
+    heading: "Tags",
+    label: "Tags",
+    description: "The note's tags.",
+    defaultVisible: false,
+    sort: "tags",
+    minChars: 20,
+  },
+  {
+    id: "flag",
+    heading: "Flag",
+    label: "Flag",
+    description: "The card's flag.",
+    defaultVisible: false,
+    sort: "flag",
+    minChars: 6,
+  },
+  {
+    id: "added",
+    heading: "Added",
+    label: "Added",
+    description: "When the note was created.",
+    defaultVisible: false,
+    sort: "added",
+    minChars: 6,
+  },
+  {
+    id: "edited",
+    heading: "Edited",
+    label: "Edited",
+    description: "When the note was last edited.",
+    defaultVisible: false,
+    sort: "edited",
+    minChars: 6,
+  },
+  {
+    id: "time_average",
+    heading: "Time",
+    label: "Time average",
+    description: "Mean review duration for this card, in seconds.",
+    defaultVisible: false,
+    numeric: true,
+    sort: "time_average",
+    minChars: 4,
+  },
+];
+
+export const DEFAULT_VISIBLE_COLUMNS: BrowseColumnKey[] = BROWSE_COLUMNS
+  .filter((column) => column.defaultVisible)
+  .map((column) => column.id);
+
+export const FIELD_COLUMN_PREFIX = "field:";
+
+export function fieldColumnId(name: string): BrowseFieldColumnId {
+  return `${FIELD_COLUMN_PREFIX}${name}`;
+}
+
+export function isFieldColumnId(
+  id: BrowseColumnKey | string,
+): id is BrowseFieldColumnId {
+  return (
+    id.startsWith(FIELD_COLUMN_PREFIX) &&
+    id.length > FIELD_COLUMN_PREFIX.length
+  );
+}
+
+export function fieldNameOf(id: BrowseFieldColumnId): string {
+  return id.slice(FIELD_COLUMN_PREFIX.length);
+}
+
+export function fieldColumn(name: string): BrowseColumn {
+  return {
+    id: fieldColumnId(name),
+    heading: name,
+    label: name,
+    description: `Note field “${name}”, shown raw.`,
+    defaultVisible: false,
+    sort: fieldColumnId(name),
+    minChars: 20,
+  };
+}
+
+export function browserColumn(
+  id: BrowseColumnKey,
+): BrowseColumn | undefined {
+  if (isFieldColumnId(id)) {
+    return fieldColumn(fieldNameOf(id));
+  }
+  return BROWSE_COLUMNS.find((column) => column.id === id);
+}
+
+export function visibleColumns(
+  ids: BrowseColumnKey[],
+  fieldOrder: readonly string[] = [],
+): BrowseColumn[] {
+  const wanted = new Set<BrowseColumnKey>(ids);
+  const fixed = BROWSE_COLUMNS.filter((column) => wanted.has(column.id));
+  const names = [
+    ...new Set(
+      ids.filter(isFieldColumnId).map((id) => fieldNameOf(id)),
+    ),
+  ];
+  if (names.length === 0) {
+    return fixed;
+  }
+  const order = new Map(fieldOrder.map((name, index) => [name, index]));
+  names.sort((left, right) => {
+    const leftOrder = order.get(left) ?? Number.MAX_SAFE_INTEGER;
+    const rightOrder = order.get(right) ?? Number.MAX_SAFE_INTEGER;
+    return leftOrder === rightOrder
+      ? left.localeCompare(right)
+      : leftOrder - rightOrder;
+  });
+  const fields = names.map(fieldColumn);
+  const sortIndex = fixed.findIndex(
+    (column) => column.id === "sort_field",
+  );
+  const insertAt = sortIndex >= 0 ? sortIndex + 1 : 0;
+  return [
+    ...fixed.slice(0, insertAt),
+    ...fields,
+    ...fixed.slice(insertAt),
+  ];
+}
+
+function oneDecimal(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/** A locale short date from an ISO study day (`YYYY-MM-DD`). */
+export function formatShortDay(day: string | null | undefined): string {
+  if (!day) {
+    return "—";
+  }
+  const date = new Date(`${day}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+}
+
+/** Relative due time in days, months, or years (no weeks), one decimal. */
+export function formatRelativeDays(days: number): string {
+  if (days === 0) {
+    return "0 d";
+  }
+  const sign = days < 0 ? "-" : "";
+  const absolute = Math.abs(days);
+  if (absolute < 30) {
+    return `${sign}${oneDecimal(absolute)} d`;
+  }
+  if (absolute < 365) {
+    return `${sign}${oneDecimal(absolute / 30.4)} mo`;
+  }
+  return `${sign}${oneDecimal(absolute / 365)} y`;
+}
+
+function formatDueTime(value: string): string {
+  const due = new Date(value);
+  if (Number.isNaN(due.getTime())) {
+    return "—";
+  }
+  return due.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Anki-style due cell. A new card has never been studied, so its stored due
+ * instant is only its creation time: it is never due or overdue and reads New.
+ * Learning and relearning keep their minute-level time; a step that crossed a
+ * study-day boundary also shows the day.
+ */
+export function formatDueCell(row: BrowserRowOut): string {
+  if (row.state === 0) {
+    return "New";
+  }
+  const relative = `(${formatRelativeDays(row.days_until_due)})`;
+  if (row.state === 1 || row.state === 3) {
+    const time = formatDueTime(row.due);
+    return row.days_until_due === 0
+      ? `${time} ${relative}`
+      : `${formatShortDay(row.due_day)} ${time} ${relative}`;
+  }
+  return `${formatShortDay(row.due_day)} ${relative}`;
+}
+
+/** The Card info Due fact: the grid cell plus the absolute instant, except NEW. */
+export function formatDueFact(row: BrowserRowOut): string {
+  return row.state === 0
+    ? "New"
+    : `${formatDueCell(row)} · ${formatTimestamp(row.due)}`;
+}
+
+export function formatIntervalDays(days: number | null): string {
+  if (days === null) {
+    return "—";
+  }
+  if (days < 0.1) {
+    return "<0.1 d";
+  }
+  if (days < 10) {
+    return `${oneDecimal(days)} d`;
+  }
+  return `${Math.round(days)} d`;
+}
+
+export function formatStability(days: number | null): string {
+  if (days === null) {
+    return "—";
+  }
+  if (days < 30) {
+    return `${oneDecimal(days)} d`;
+  }
+  if (days < 365) {
+    return `${oneDecimal(days / 30.4)} mo`;
+  }
+  return `${oneDecimal(days / 365)} y`;
+}
+
+export function formatPercent(fraction: number | null): string {
+  return fraction === null ? "—" : `${Math.round(fraction * 100)}%`;
+}
+
+export function formatTimeAverage(seconds: number | null): string {
+  return seconds === null ? "—" : `${seconds.toFixed(1)} s`;
+}
+
+export function priorityCell(row: BrowserRowOut): string {
+  return row.priority_breakdown.length <= 1
+    ? String(row.priority)
+    : oneDecimal(row.priority_average);
+}
+
+export function priorityTitle(row: BrowserRowOut): string {
+  if (row.priority_breakdown.length <= 1) {
+    return `Priority ${row.priority}`;
+  }
+  const lines = row.priority_breakdown.map((item) => {
+    const ordinal = item.ordinal > 0 ? ` ${item.ordinal + 1}` : "";
+    return `${item.template_name}${ordinal}: ${item.priority}`;
+  });
+  return [
+    `Priority ${oneDecimal(row.priority_average)} (note average)`,
+    ...lines,
+  ].join("\n");
+}
+
+export function easynessCell(row: BrowserRowOut): string {
+  if (
+    row.interval_days === null ||
+    row.stability === null ||
+    row.stability <= 0
+  ) {
+    return "—";
+  }
+  return oneDecimal((row.interval_days / row.stability) * 10);
+}
+
+export function cellText(
+  row: BrowserRowOut,
+  column: BrowseColumnKey,
+): string {
+  if (isFieldColumnId(column)) {
+    return row.fields[fieldNameOf(column)] ?? "—";
+  }
+  switch (column) {
+    case "sort_field":
+      return row.sort_field;
+    case "answer":
+      return row.answer;
+    case "card":
+      return cardLabel(row);
+    case "card_type":
+      return row.template_name;
+    case "note_type":
+      return row.note_type_name;
+    case "deck":
+      return displayDeckPath(row.deck_path);
+    case "priority":
+      return priorityCell(row);
+    case "retention":
+      return formatPercent(row.retention);
+    case "due":
+      return formatDueCell(row);
+    case "interval":
+      return formatIntervalDays(row.interval_days);
+    case "last_review":
+      return formatShortDay(row.last_review_day);
+    case "first_review":
+      return formatShortDay(row.first_review_day);
+    case "reps":
+      return String(row.reps);
+    case "reviews":
+      return String(row.review_count);
+    case "lapses":
+      return String(row.lapses);
+    case "postponed":
+      return String(row.postponed_count);
+    case "retrievability":
+      return formatPercent(row.retrievability);
+    case "difficulty":
+      return row.difficulty === null ? "—" : oneDecimal(row.difficulty);
+    case "easyness":
+      return easynessCell(row);
+    case "stability":
+      return formatStability(row.stability);
+    case "state":
+      return stateLabel(row.state);
+    case "tags":
+      return row.tags.join(", ");
+    case "flag":
+      return row.flag === 0 ? "—" : FLAG_LABELS[row.flag] ?? String(row.flag);
+    case "added":
+      return formatTimestamp(row.created_at);
+    case "edited":
+      return formatTimestamp(row.updated_at);
+    case "time_average":
+      return formatTimeAverage(row.time_average_seconds);
+    default:
+      return "";
+  }
+}

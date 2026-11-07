@@ -1,4 +1,4 @@
-"""SQLAlchemy repositories implementing the fsrs-core persistence ports.
+"""SQLAlchemy repositories implementing the fsrs-full persistence ports.
 
 Repositories are transaction-bound: they share one :class:`~sqlalchemy.orm.Session`
 and never commit. Daily-slot claims count committed logs plus reservations made
@@ -36,6 +36,11 @@ from sqlalchemy import ColumnElement, and_, delete, func, insert, or_, select, u
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from fsrs_cards_api.infrastructure.content.browser_index import (
+    SqlBrowserIndexRepository,
+    mark_card_dirty,
+)
 
 from .errors import (
     describe,
@@ -118,6 +123,7 @@ def _stats_conditions(
 class SqlCardRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def _preset_exists(self, user_id: UserId, preset_id: PresetId) -> bool:
         found = self._session.execute(
@@ -168,6 +174,7 @@ class SqlCardRepository:
             if columns and "cards.card_id" in columns:
                 raise ValidationError(f"card already exists: {card.id}") from exc
             raise ValidationError(describe(exc)) from exc
+        mark_card_dirty(self._session, user_id, card.id)
 
     def save(self, user_id: UserId, card: Card, *, expected_version: int) -> Card:
         existing = self.get(user_id, card.id)
@@ -194,6 +201,25 @@ class SqlCardRepository:
             current = self.get(user_id, card.id)
             actual = current.version if current is not None else -1
             raise ConcurrencyConflict(expected_version, actual)
+        if (
+            saved.preset_id == existing.preset_id
+            and saved.retention_override == existing.retention_override
+        ):
+            # A review or a reschedule only touches the scheduling columns; the
+            # note-level projection (retention, priority, text) is unchanged.
+            self._browser_index.sync_card_scheduling(
+                user_id,
+                saved.id,
+                state=int(saved.state),
+                due=saved.due,
+                reps=saved.reps,
+                lapses=saved.lapses,
+                stability=saved.stability,
+                difficulty=saved.difficulty,
+                last_review=saved.last_review,
+            )
+        else:
+            mark_card_dirty(self._session, user_id, card.id)
         return saved
 
     def list_due_cards(
@@ -342,6 +368,7 @@ class SqlReviewLogRepository:
         self._session = session
         self._bypass_claims = bypass_claims
         self._reservations: dict[SlotKey, int] = {}
+        self._browser_index = SqlBrowserIndexRepository(session)
 
     def add(self, user_id: UserId, log: ReviewLog) -> None:
         if log.user_id != user_id:
@@ -360,6 +387,10 @@ class SqlReviewLogRepository:
             if columns and "review_logs.log_id" in columns:
                 raise DuplicateReview(log.id) from exc
             raise ValidationError(describe(exc)) from exc
+        # The core review service saves the card before appending its log, so
+        # the card-row sync cannot see this review yet. Refresh the derived
+        # review columns after the log insert, inside the same transaction.
+        self._browser_index.sync_review_stats(user_id, log.card_id)
 
     def get(self, user_id: UserId, log_id: ReviewLogId) -> ReviewLog | None:
         row = self._session.execute(

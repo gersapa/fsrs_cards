@@ -1,17 +1,18 @@
 .panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 24px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   height: 100%;
-  padding: 24px clamp(16px, 4vw, 48px);
-  overflow: auto;
+  padding: 16px clamp(16px, 3vw, 32px);
+  overflow: hidden;
   color: var(--text-primary);
   background: var(--surface-0);
 }
 
 .header {
   display: flex;
-  grid-column: 1 / -1;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-start;
@@ -35,11 +36,177 @@
   color: var(--text-muted);
 }
 
+.main {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* Scoping root for the card type's own CSS (ADR 0040). */
+.cardScope {
+  isolation: isolate;
+}
+
 .card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
   padding: 20px;
+  overflow: hidden;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+.cardBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The no-session card centers its message; the footer carries Start a session. */
+.emptyBody {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+}
+
+/* Show answer (front) and the four ratings (back) close the card at its
+   bottom edge instead of floating mid-card. */
+.cardFooter {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: flex-end;
+  padding-top: 12px;
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* The front keeps the button only as wide as its label and centers it in the
+   bar; the actions button still sits at the right edge. */
+.showAnswer {
+  flex: 0 0 auto;
+  padding: 10px 18px;
+  font-size: 13px;
+}
+
+.footerSpacer,
+.footerMenuWide {
+  flex: 1;
+  min-width: 0;
+}
+
+.footerMenu,
+.footerMenuWide {
+  display: flex;
+  align-items: flex-end;
+}
+
+.footerMenu {
+  flex: 0 0 auto;
+}
+
+.footerMenuWide {
+  justify-content: flex-end;
+}
+
+.cardFooter .muted {
+  flex: 1;
+}
+
+.flagBadge {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: baseline;
+  border-radius: 50%;
+}
+
+.flag1 { background: var(--flag-1); }
+.flag2 { background: var(--flag-2); }
+.flag3 { background: var(--flag-3); }
+.flag4 { background: var(--flag-4); }
+.flag5 { background: var(--flag-5); }
+.flag6 { background: var(--flag-6); }
+.flag7 { background: var(--flag-7); }
+
+.dialogBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, 100%);
+  max-height: 100%;
+  padding: 16px;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialogHeader h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.infoGrid {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.infoGrid dt {
+  color: var(--text-muted);
+}
+
+.infoGrid dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.infoFields h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.infoField {
+  display: contents;
+}
+
+.infoField dd {
+  white-space: pre-wrap;
 }
 
 .kicker {
@@ -53,9 +220,8 @@
 
 .question {
   margin: 0 0 18px;
-  font-size: 22px;
+  font-size: 14pt;
   line-height: 1.4;
-  white-space: pre-wrap;
 }
 
 .answer {
@@ -67,7 +233,6 @@
   background: var(--surface-2);
   border-left: 3px solid var(--success);
   border-radius: var(--radius-sm);
-  white-space: pre-wrap;
 }
 
 .options {
@@ -80,6 +245,7 @@
 }
 
 .option,
+.optionSelected,
 .optionCorrect,
 .optionWrong,
 .optionMuted {
@@ -97,6 +263,37 @@
 
 .option:hover {
   border-color: var(--focus);
+}
+
+.optionSelected {
+  background: var(--surface-3);
+  border-color: var(--focus);
+}
+
+.typedInput {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.typedInput:focus {
+  outline: 1px solid var(--focus);
+  border-color: var(--focus);
+}
+
+.typedResult {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.optionLetter {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .optionCorrect {
@@ -118,6 +315,7 @@
 }
 
 .option:disabled,
+.optionSelected:disabled,
 .optionCorrect:disabled,
 .optionWrong:disabled,
 .optionMuted:disabled {
@@ -126,9 +324,10 @@
 
 .ratings {
   display: grid;
+  flex: 1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 18px;
+  min-width: 0;
 }
 
 .rating {
@@ -159,7 +358,9 @@
 }
 
 .sidebar {
-  padding-left: 20px;
+  flex: 0 0 260px;
+  padding-left: 16px;
+  overflow: auto;
   border-left: 1px solid var(--border);
 }
 
@@ -227,8 +428,13 @@
   opacity: 0.55;
 }
 
+.statsActive {
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
 .error {
-  grid-column: 1 / -1;
   padding: 8px 10px;
   margin: 0;
   color: var(--danger);
@@ -278,12 +484,43 @@
 }
 
 @media (width <= 800px) {
-  .panel {
-    grid-template-columns: 1fr;
+  .main {
+    flex-direction: column;
   }
 
   .sidebar {
+    flex: 0 0 auto;
+    padding-top: 12px;
     padding-left: 0;
+    border-top: 1px solid var(--border);
     border-left: none;
   }
+}
+
+.scopeChip {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.linkButton {
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.templateBack {
+  margin: 0 0 18px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--text-primary);
 }

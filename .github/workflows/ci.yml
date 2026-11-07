@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.12.17"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  backend:
+    name: Backend (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_FROZEN: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: fsrs_cards
+          persist-credentials: false
+
+      - name: Check out sibling libraries
+        uses: ./fsrs_cards/.github/actions/checkout-siblings
+        with:
+          fsrs_full_repository: ${{ vars.FSRS_FULL_REPOSITORY }}
+          fsrs_full_ref: ${{ vars.FSRS_FULL_REF }}
+          exam_revision_repository: ${{ vars.EXAM_REVISION_REPOSITORY }}
+          exam_revision_ref: ${{ vars.EXAM_REVISION_REF }}
+          token: ${{ secrets.SIBLING_REPOS_TOKEN }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: fsrs_cards/apps/api/uv.lock
+
+      - name: Install Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.0"
+
+      - name: Verify lockfile
+        working-directory: fsrs_cards/apps/api
+        run: uv lock --check
+
+      - name: Install dependencies
+        working-directory: fsrs_cards/apps/api
+        run: uv sync --frozen
+
+      - name: Lint
+        working-directory: fsrs_cards/apps/api
+        run: uv run ruff check .
+
+      - name: Typecheck
+        working-directory: fsrs_cards/apps/api
+        run: uv run mypy src
+
+      - name: Migration round-trip
+        working-directory: fsrs_cards/apps/api
+        env:
+          DATABASE_URL: sqlite+pysqlite:///${{ runner.temp }}/ci-library.sqlite
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Tests
+        working-directory: fsrs_cards/apps/api
+        run: uv run pytest
+
+  postgres:
+    name: Backend (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_FROZEN: "1"
+      TEST_POSTGRES_URL: postgresql+psycopg://postgres:postgres@localhost:5432/fsrs_cards_test
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fsrs_cards_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fsrs_cards_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: fsrs_cards
+          persist-credentials: false
+
+      - name: Check out sibling libraries
+        uses: ./fsrs_cards/.github/actions/checkout-siblings
+        with:
+          fsrs_full_repository: ${{ vars.FSRS_FULL_REPOSITORY }}
+          fsrs_full_ref: ${{ vars.FSRS_FULL_REF }}
+          exam_revision_repository: ${{ vars.EXAM_REVISION_REPOSITORY }}
+          exam_revision_ref: ${{ vars.EXAM_REVISION_REF }}
+          token: ${{ secrets.SIBLING_REPOS_TOKEN }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: fsrs_cards/apps/api/uv.lock
+
+      - name: Install Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.0"
+
+      - name: Verify lockfile
+        working-directory: fsrs_cards/apps/api
+        run: uv lock --check
+
+      - name: Install dependencies
+        working-directory: fsrs_cards/apps/api
+        run: uv sync --frozen --extra postgres
+
+      - name: PostgreSQL tests
+        working-directory: fsrs_cards/apps/api
+        run: uv run pytest tests/integration/postgres
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: fsrs_cards
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10.34.9"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: fsrs_cards/.nvmrc
+          cache: pnpm
+          cache-dependency-path: fsrs_cards/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: fsrs_cards
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, test, and build
+        working-directory: fsrs_cards
+        run: pnpm ci:frontend
+
+      - name: Check generated client is current
+        working-directory: fsrs_cards
+        run: |
+          pnpm client:generate
+          git diff --exit-code -- packages/api-client/src/generated

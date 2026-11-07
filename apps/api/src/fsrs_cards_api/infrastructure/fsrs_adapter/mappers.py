@@ -1,4 +1,4 @@
-"""Row/domain mapping for the fsrs-core adapter.
+"""Row/domain mapping for the fsrs-full adapter.
 
 Mappers are the only place that knows how domain values encode into portable
 SQL columns. Timestamps stay UTC; study days are stored as plain dates; step

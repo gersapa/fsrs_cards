@@ -129,9 +129,8 @@ export function WeightedPanel({ instance }: PanelProps) {
         throw new Error("The target count must be at least 1.");
       }
       const state: SessionStateOut = await client.startSession({
-        mode: "weighted",
         target_count: target,
-        include_new: false,
+        filtered: false,
         allow_ahead: allowAhead || startAhead,
         start_ahead: startAhead,
         ahead_horizon_days: aheadHorizon,
