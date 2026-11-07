@@ -555,6 +555,11 @@ class ContentService:
         # definitions; rebuild them after any committed write.
         self._retrieval_hashes: dict[UserId, dict[UUID, str]] = {}
         self._retrieval_generation = -1
+        # The statistics panel asks for the same collection rows on every
+        # open/refresh; rebuild them only after a committed write.
+        self._statistics_cards: dict[
+            UserId, tuple[int, tuple[StatisticsCard, ...]]
+        ] = {}
 
     # -- bootstrap ---------------------------------------------------------
 
@@ -3160,8 +3165,14 @@ class ContentService:
         equivalent by ``test_search_equivalence``.
         """
         query = search.strip()
+        generation = library_generation()
+        cached = self._statistics_cards.get(user_id)
+        if cached is not None and cached[0] == generation:
+            cards = cached[1]
+        else:
+            cards = self._build_statistics_cards(user_id)
+            self._statistics_cards[user_id] = (generation, cards)
         with self._uow() as uow:
-            now, today, calendar = self._browser_day_in(uow, user_id)
             if deck_id is None:
                 deck_selector: set[UUID] | None = None
             else:
@@ -3170,6 +3181,7 @@ class ContentService:
                     [deck_id],
                     include_subdecks=True,
                 )
+            allowed: set[UUID] | None = None
             if query:
                 expression = parse_search(query)
                 context = self._browser_search_context_in(uow, user_id)
@@ -3203,15 +3215,20 @@ class ContentService:
                         and expression.matches(row, now=now, today=today)
                     )
                 allowed = set(matched)
-                sources = [
-                    source
-                    for source in uow.browser.list_statistics_for_user(user_id)
-                    if source.card_id in allowed
-                ]
-            else:
-                sources = list(
-                    uow.browser.list_statistics_for_user(user_id)
-                )
+        return tuple(
+            card
+            for card in cards
+            if (deck_selector is None or card.deck_id in deck_selector)
+            and (allowed is None or card.card_id in allowed)
+        )
+
+    def _build_statistics_cards(
+        self,
+        user_id: UserId,
+    ) -> tuple[StatisticsCard, ...]:
+        with self._uow() as uow:
+            _now, today, calendar = self._browser_day_in(uow, user_id)
+            sources = uow.browser.list_statistics_for_user(user_id)
             day_cache: dict[datetime, date] = {}
 
             def day_of(value: datetime) -> date:
@@ -3242,7 +3259,6 @@ class ContentService:
                     ),
                 )
                 for source in sources
-                if deck_selector is None or source.deck_id in deck_selector
             )
 
     def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
