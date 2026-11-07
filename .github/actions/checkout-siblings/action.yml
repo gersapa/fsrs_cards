@@ -8,13 +8,13 @@ inputs:
     description: GitHub repository for fsrs-full, for example owner/fsrs-full.
     required: true
   fsrs_full_ref:
-    description: Branch or commit SHA to check out for fsrs-full.
+    description: Commit SHA to check out for fsrs-full.
     required: true
   exam_revision_repository:
     description: GitHub repository for exam_revision, for example owner/exam_revision.
     required: true
   exam_revision_ref:
-    description: Branch or commit SHA to check out for exam_revision.
+    description: Commit SHA to check out for exam_revision.
     required: true
   token:
     description: Read-only token with access to both private sibling repositories.
