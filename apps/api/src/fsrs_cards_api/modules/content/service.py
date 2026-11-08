@@ -2545,6 +2545,25 @@ class ContentService:
         now: datetime | None = None,
     ) -> NoteView:
         """Update one note without committing; the caller owns the transaction."""
+        updated = self.apply_note_update_in_uow(
+            uow,
+            user_id,
+            note_id,
+            command,
+            now=now,
+        )
+        return self._note_view(uow, user_id, updated)
+
+    def apply_note_update_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        command: UpdateNoteCommand,
+        *,
+        now: datetime | None = None,
+    ) -> Note:
+        """Update one note without committing or reading it back."""
         now = now or self._clock.now_utc()
         note = uow.notes.get(user_id, note_id)
         if note is None:
@@ -2688,7 +2707,7 @@ class ContentService:
             updated_at=now,
         )
         uow.notes.save(user_id, updated)
-        return self._note_view(uow, user_id, updated)
+        return updated
 
     def _note_view(
         self,
@@ -3367,26 +3386,26 @@ class ContentService:
                 day_cache[value] = cached
             return cached
 
-        return tuple(
-            StatisticsCard(
-                card_id=source.card_id,
-                note_id=source.note_id,
-                deck_id=source.deck_id,
-                state=source.state,
-                due=source.due,
-                due_day=day_of(source.due),
-                stability=source.stability,
-                difficulty=source.difficulty,
-                last_review=source.last_review,
-                created_day=day_of(source.created_at),
-                suspended=source.suspended,
-                buried=(
+        cards: list[StatisticsCard] = []
+        for source in sources:
+            cards.append(
+                StatisticsCard(
+                    source.card_id,
+                    source.note_id,
+                    source.deck_id,
+                    source.state,
+                    source.due,
+                    day_of(source.due),
+                    source.stability,
+                    source.difficulty,
+                    source.last_review,
+                    day_of(source.created_at),
+                    source.suspended,
                     source.burial_until is not None
-                    and source.burial_until > today.isoformat()
-                ),
+                    and source.burial_until > today.isoformat(),
+                )
             )
-            for source in sources
-        )
+        return tuple(cards)
 
     def search_note_ids(self, user_id: UserId, query: str) -> set[UUID]:
         """Resolve a browser search to the active notes that own matching cards.

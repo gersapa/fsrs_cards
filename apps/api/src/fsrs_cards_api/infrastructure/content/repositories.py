@@ -2740,22 +2740,7 @@ class SqlBrowserRepository:
                 browser_cards.c.suspended,
             ).where(browser_cards.c.user_id == user_id)
         )
-        return tuple(
-            StatisticsCardSource(
-                card_id=row.card_id,
-                note_id=row.note_id,
-                deck_id=row.deck_id,
-                state=int(row.state),
-                due=row.due,
-                stability=row.stability,
-                difficulty=row.difficulty,
-                last_review=row.last_review,
-                created_at=row.created_at,
-                burial_until=row.burial_until,
-                suspended=bool(row.suspended),
-            )
-            for row in rows
-        )
+        return tuple(StatisticsCardSource(*row) for row in rows)
 
     def _records_for_card_ids(
         self,

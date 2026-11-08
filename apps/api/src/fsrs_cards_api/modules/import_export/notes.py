@@ -533,7 +533,7 @@ def _update_note(
     final_hash = note_content_hash(note_type.key, merged, tuple(base_tags))
     tags_changed = base_tags != set(candidate.tags)
 
-    content_service.update_note_in_uow(
+    content_service.apply_note_update_in_uow(
         uow,
         user_id,
         candidate.note_id,

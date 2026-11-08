@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 from fsrs_core.domain.card import Card
@@ -762,12 +762,12 @@ class BrowserRow:
     days_until_due: int = 0
 
 
-@dataclass(frozen=True, slots=True)
-class StatisticsCardSource:
+class StatisticsCardSource(NamedTuple):
     """Narrow projection of a card for statistics reads.
 
     Statistics never needs note text, tags, note-type metadata, or priorities;
-    selecting only these columns avoids decoding them for every card.
+    selecting only these columns avoids decoding them for every card. A tuple
+    type is used because a cold build constructs one per card in the library.
     """
 
     card_id: UUID
@@ -783,8 +783,7 @@ class StatisticsCardSource:
     suspended: bool
 
 
-@dataclass(frozen=True, slots=True)
-class StatisticsCard:
+class StatisticsCard(NamedTuple):
     """A statistics card with its study-day values resolved."""
 
     card_id: UUID
