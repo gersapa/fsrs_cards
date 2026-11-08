@@ -713,13 +713,16 @@ class SqlNoteRepository:
         user_id: UserId,
         note_id: UUID,
         fields: Collection[SearchFieldProjection],
+        *,
+        replace: bool = True,
     ) -> None:
-        self._session.execute(
-            delete(note_search_fields).where(
-                note_search_fields.c.user_id == user_id,
-                note_search_fields.c.note_id == note_id,
+        if replace:
+            self._session.execute(
+                delete(note_search_fields).where(
+                    note_search_fields.c.user_id == user_id,
+                    note_search_fields.c.note_id == note_id,
+                )
             )
-        )
         if not fields:
             return
         self._session.execute(
@@ -876,7 +879,9 @@ class SqlNoteRepository:
             )
         except IntegrityError as exc:
             _raise_storage_error(exc)
-        self._replace_search_fields(user_id, note.id, fields)
+        self._replace_search_fields(
+            user_id, note.id, fields, replace=False
+        )
         mark_note_dirty(self._session, user_id, note.id)
         bump_retrieval_generation()
 
@@ -1231,6 +1236,9 @@ class SqlTagRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._browser_index = SqlBrowserIndexRepository(session)
+        # Tag ids resolved in this unit of work; an import resolves the same
+        # names once per chunk instead of once per note.
+        self._resolved: dict[tuple[UserId, str], UUID] = {}
 
     def ensure(
         self,
@@ -1250,6 +1258,10 @@ class SqlTagRepository:
             if name in seen:
                 continue
             seen.add(name)
+            cached = self._resolved.get((user_id, name))
+            if cached is not None:
+                result.append((name, cached))
+                continue
             existing = self._session.execute(
                 select(tags.c.tag_id).where(
                     tags.c.user_id == user_id,
@@ -1267,8 +1279,10 @@ class SqlTagRepository:
                         created_at=now,
                     )
                 )
+                self._resolved[(user_id, name)] = tag_id
                 result.append((name, tag_id))
             else:
+                self._resolved[(user_id, name)] = existing
                 result.append((name, existing))
         return tuple(result)
 
@@ -1277,39 +1291,48 @@ class SqlTagRepository:
         user_id: UserId,
         note_id: UUID,
         tag_ids: Collection[UUID],
+        *,
+        replace: bool = True,
+        names: Sequence[str] | None = None,
     ) -> None:
-        self._session.execute(
-            delete(note_tags).where(
-                note_tags.c.user_id == user_id,
-                note_tags.c.note_id == note_id,
+        if replace:
+            self._session.execute(
+                delete(note_tags).where(
+                    note_tags.c.user_id == user_id,
+                    note_tags.c.note_id == note_id,
+                )
             )
-        )
         unique_ids = list(dict.fromkeys(tag_ids))
-        for tag_id in unique_ids:
+        if unique_ids:
             self._session.execute(
-                insert(note_tags).values(
-                    user_id=user_id,
-                    note_id=note_id,
-                    tag_id=tag_id,
-                )
+                insert(note_tags),
+                [
+                    {"user_id": user_id, "note_id": note_id, "tag_id": tag_id}
+                    for tag_id in unique_ids
+                ],
             )
-        names = (
-            self._session.execute(
-                select(tags.c.name).where(
-                    tags.c.user_id == user_id,
-                    tags.c.tag_id.in_(unique_ids),
+        if names is not None:
+            known: Sequence[str] = names
+        else:
+            known = (
+                list(
+                    self._session.execute(
+                        select(tags.c.name).where(
+                            tags.c.user_id == user_id,
+                            tags.c.tag_id.in_(unique_ids),
+                        )
+                    ).scalars()
                 )
-            ).scalars()
-            if unique_ids
-            else ()
-        )
+                if unique_ids
+                else []
+            )
         self._session.execute(
             update(notes)
             .where(
                 notes.c.user_id == user_id,
                 notes.c.note_id == note_id,
             )
-            .values(tags_text=project_tags([str(name) for name in names]))
+            .values(tags_text=project_tags([str(name) for name in known]))
         )
         mark_note_dirty(self._session, user_id, note_id)
 
@@ -1847,6 +1870,31 @@ class SqlPriorityRepository:
                 )
                 .values(priority=priority, updated_at=now)
             )
+        mark_card_dirty(self._session, user_id, card_id)
+
+    def set_new(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        priority: int,
+        *,
+        now: datetime,
+    ) -> None:
+        """Set the priority of a card created in this unit of work.
+
+        The card is new, so no row can exist and the existence check is skipped.
+        """
+        if not 1 <= priority <= 5:
+            raise InvalidPriority(priority)
+        self._session.execute(
+            insert(card_priorities).values(
+                user_id=user_id,
+                card_id=card_id,
+                priority=priority,
+                created_at=now,
+                updated_at=now,
+            )
+        )
         mark_card_dirty(self._session, user_id, card_id)
 
     def labels(self, user_id: UserId) -> Sequence[PriorityLabel]:

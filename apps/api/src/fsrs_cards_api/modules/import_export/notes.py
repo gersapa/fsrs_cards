@@ -18,7 +18,6 @@ from fsrs_cards_api.modules.content.models import (
     NoteImportCandidate,
     NoteOptionInput,
     NoteType,
-    NoteView,
     UpdateNoteCommand,
 )
 from fsrs_cards_api.modules.content.multiple_choice import (
@@ -29,7 +28,7 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     strip_letter_prefix,
 )
 from fsrs_cards_api.modules.content.ports import ContentUnitOfWork
-from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.content.service import ContentService, CreatedNote
 from fsrs_cards_api.modules.content.validation import validate_note_fields
 
 from .errors import InvalidImportRequest
@@ -223,26 +222,22 @@ def _complete_fields(
     return complete
 
 
-def _candidate_from_view(
-    view: NoteView,
-    guid: str,
+def _candidate_from_summary(
+    summary: CreatedNote,
 ) -> NoteImportCandidate:
-    note = view.note
-    cards = view.cards
+    """The same candidate a full note read would produce, from the write values."""
     return NoteImportCandidate(
-        note_id=note.id,
-        guid=guid,
-        note_type_key=note.note_type_key,
-        deck_id=note.deck_id,
-        fields=dict(note.fields),
-        tags=tuple(sorted(view.tags)),
-        priorities=tuple(card.priority for card in cards),
-        retentions=tuple(
-            card.card.retention_override for card in cards
-        ),
-        content_hash=note.content_hash,
-        revision=note.revision,
-        created_at=note.created_at,
+        note_id=summary.note_id,
+        guid=summary.guid,
+        note_type_key=summary.note_type_key,
+        deck_id=summary.deck_id,
+        fields=dict(summary.fields),
+        tags=tuple(sorted(summary.tags)),
+        priorities=summary.priorities,
+        retentions=summary.retentions,
+        content_hash=summary.content_hash,
+        revision=summary.revision,
+        created_at=summary.created_at,
     )
 
 
@@ -430,11 +425,12 @@ def _create_note(
         strict_choices=False,
         guid=guid,
     )
-    note_id = content_service.create_note_in_uow(uow, user_id, command)
-    view = content_service.note_view_in_uow(uow, user_id, note_id)
+    summary = content_service.create_note_with_summary_in_uow(
+        uow, user_id, command
+    )
     report.added += 1
-    report.cards_added += len(view.cards)
-    index.add(_candidate_from_view(view, view.note.guid))
+    report.cards_added += summary.card_count
+    index.add(_candidate_from_summary(summary))
 
 
 def _update_note(

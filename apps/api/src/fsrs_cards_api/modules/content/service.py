@@ -534,6 +534,27 @@ class _PreparedNote:
     content_hash: str
 
 
+@dataclass(frozen=True, slots=True)
+class CreatedNote:
+    """What a note creation wrote, without re-reading it from storage."""
+
+    note_id: UUID
+    guid: str
+    note_type_key: str
+    deck_id: UUID
+    fields: dict[str, str]
+    tags: tuple[str, ...]
+    priorities: tuple[int, ...]
+    retentions: tuple[float | None, ...]
+    content_hash: str
+    revision: int
+    created_at: datetime
+
+    @property
+    def card_count(self) -> int:
+        return len(self.priorities)
+
+
 class ContentService:
     def __init__(
         self,
@@ -1834,7 +1855,7 @@ class ContentService:
             updated_at=now,
         )
         uow.card_definitions.add(user_id, definition)
-        uow.priorities.set(user_id, CardId(card.id), priority, now=now)
+        uow.priorities.set_new(user_id, CardId(card.id), priority, now=now)
         return definition
 
     def unit_of_work(self) -> ContentUnitOfWork:
@@ -1868,6 +1889,22 @@ class ContentService:
         now: datetime | None = None,
     ) -> UUID:
         """Create one note without committing; the caller owns the transaction."""
+        return self.create_note_with_summary_in_uow(
+            uow,
+            user_id,
+            command,
+            now=now,
+        ).note_id
+
+    def create_note_with_summary_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+        *,
+        now: datetime | None = None,
+    ) -> CreatedNote:
+        """Create one note and report what was written without re-reading it."""
         _validate_priority(command.priority)
         _validate_retention_override(command.retention_override)
         prepared = self._prepare_note(uow, user_id, command)
@@ -1944,7 +1981,7 @@ class ContentService:
         prepared = [self._prepare_note(uow, user_id, command) for command in commands]
         now = self._clock.now_utc()
         return tuple(
-            self._create_prepared_note(uow, user_id, item, command, now)
+            self._create_prepared_note(uow, user_id, item, command, now).note_id
             for item, command in zip(prepared, commands, strict=True)
         )
 
@@ -2010,13 +2047,14 @@ class ContentService:
         prepared: _PreparedNote,
         command: CreateNoteCommand,
         now: datetime,
-    ) -> UUID:
+    ) -> CreatedNote:
         note_type = prepared.note_type
         tag_pairs = uow.tags.ensure(user_id, prepared.tag_names, now=now)
         note_id = uuid4()
+        guid = normalize_guid(command.guid)
         note = Note(
             id=note_id,
-            guid=normalize_guid(command.guid),
+            guid=guid,
             user_id=user_id,
             note_type_id=note_type.id,
             note_type_key=note_type.key,
@@ -2032,6 +2070,8 @@ class ContentService:
             user_id,
             note_id,
             [tag_id for _name, tag_id in tag_pairs],
+            replace=False,
+            names=prepared.tag_names,
         )
         if choice_spec(note_type) is not None:
             self._sync_field_options(uow, user_id, note_id, prepared.derived, now)
@@ -2063,7 +2103,19 @@ class ContentService:
                 command.priority,
                 command.retention_override,
             )
-        return note_id
+        return CreatedNote(
+            note_id=note_id,
+            guid=guid,
+            note_type_key=note_type.key,
+            deck_id=prepared.deck.id,
+            fields=dict(prepared.values),
+            tags=prepared.tag_names,
+            priorities=(command.priority,) * len(prepared.specs),
+            retentions=(command.retention_override,) * len(prepared.specs),
+            content_hash=prepared.content_hash,
+            revision=1,
+            created_at=now,
+        )
 
     def delete_note_in_uow(
         self,

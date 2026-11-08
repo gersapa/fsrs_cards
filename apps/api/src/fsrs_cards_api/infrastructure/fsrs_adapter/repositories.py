@@ -124,14 +124,22 @@ class SqlCardRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._browser_index = SqlBrowserIndexRepository(session)
+        # Presets resolved in this unit of work; a note import creates every
+        # card in one UoW, so the same preset is checked once, not per card.
+        self._presets: set[tuple[UserId, PresetId]] = set()
 
     def _preset_exists(self, user_id: UserId, preset_id: PresetId) -> bool:
+        key = (user_id, preset_id)
+        if key in self._presets:
+            return True
         found = self._session.execute(
             select(presets.c.preset_id).where(
                 presets.c.user_id == user_id,
                 presets.c.preset_id == preset_id,
             )
         ).scalar_one_or_none()
+        if found is not None:
+            self._presets.add(key)
         return found is not None
 
     def _require_preset(self, user_id: UserId, preset_id: PresetId) -> None:

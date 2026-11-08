@@ -288,7 +288,15 @@ class TagRepository(Protocol):
         user_id: UserId,
         note_id: UUID,
         tag_ids: Collection[UUID],
-    ) -> None: ...
+        *,
+        replace: bool = True,
+        names: Sequence[str] | None = None,
+    ) -> None:
+        """Replace (or, with ``replace=False``, add to) a note's tags.
+
+        ``names`` lets a caller that just resolved the names skip the lookup.
+        """
+        ...
 
     def list_for_note(self, user_id: UserId, note_id: UUID) -> tuple[str, ...]: ...
 
@@ -403,6 +411,17 @@ class PriorityRepository(Protocol):
         *,
         now: datetime,
     ) -> None: ...
+
+    def set_new(
+        self,
+        user_id: UserId,
+        card_id: CardId,
+        priority: int,
+        *,
+        now: datetime,
+    ) -> None:
+        """Set the priority of a card created in this unit of work."""
+        ...
 
     def labels(self, user_id: UserId) -> Sequence[PriorityLabel]: ...
 
