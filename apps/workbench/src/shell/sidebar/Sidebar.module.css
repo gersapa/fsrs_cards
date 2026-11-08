@@ -135,7 +135,7 @@
 
 .splitter:hover,
 .splitter:focus-visible {
-  background: var(--accent);
+  background: var(--accent-hover);
   outline: none;
 }
 

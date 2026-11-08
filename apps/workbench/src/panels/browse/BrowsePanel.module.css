@@ -52,7 +52,7 @@
 }
 
 .searchButton:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .searchButton:disabled {
@@ -258,7 +258,7 @@
   height: 6px;
   margin-right: 5px;
   vertical-align: 1px;
-  background: var(--focus);
+  background: var(--accent);
   border-radius: 50%;
 }
 
@@ -316,7 +316,7 @@
 }
 
 .floatButton:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
   border-color: var(--focus);
 }
 
@@ -530,11 +530,51 @@
 }
 
 .filters {
-  flex: 0 1 230px;
+  flex: 0 0 auto;
+  width: 230px;
   min-width: 150px;
+  max-width: 60%;
   overflow: auto;
   background: var(--surface-1);
   border-right: 1px solid var(--border);
+}
+
+/*
+ * A 1px handle pulled back over the pane's existing 1px border, so its outer
+ * layout size is zero and the current appearance does not move or widen. Its
+ * invisible hit area straddles the border, and hovering paints the handle
+ * without changing the line's geometry.
+ */
+.filterResizer {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 1px;
+  align-self: stretch;
+  width: 1px;
+  margin-left: -1px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  transition: background 100ms ease;
+}
+
+.filterResizer::before {
+  position: absolute;
+  top: 0;
+  right: -10px;
+  bottom: 0;
+  left: 1px;
+  content: "";
+  cursor: col-resize;
+}
+
+.filterResizer:hover,
+.filterResizer:focus-visible,
+.filterResizer[data-active="true"] {
+  background: var(--accent-text);
 }
 
 .sidebarSearch {
@@ -948,7 +988,7 @@
 .editorResizerHorizontal:focus-visible,
 .editorResizerVertical:hover,
 .editorResizerVertical:focus-visible {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .tableWrap {
@@ -1026,7 +1066,7 @@
 
 .columnResizer:hover::after,
 .columnResizer:focus-visible::after {
-  background: var(--accent);
+  background: var(--accent-hover);
 }
 
 .columnResizer:focus-visible {
@@ -1138,15 +1178,13 @@
 }
 
 .pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
   align-items: center;
-  min-width: 0;
-  padding: 3px 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
-  border-top: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .modalBackdrop {

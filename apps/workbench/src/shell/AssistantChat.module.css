@@ -268,7 +268,7 @@
 }
 
 .emptyAction:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .userTurn {
@@ -769,7 +769,7 @@
 }
 
 .sendButton:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .voiceButton:disabled {
@@ -1014,7 +1014,7 @@
 }
 
 .newChatPill:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .avatar {
@@ -1222,7 +1222,7 @@
 }
 
 .primaryButton:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .dialogRow {
@@ -1310,7 +1310,7 @@
 }
 
 .primaryButton:hover:not(:disabled) {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .secondaryButton {

@@ -439,7 +439,7 @@
 .resizeHandleHorizontal:hover,
 .resizeHandleHorizontal:focus-visible,
 .resizeHandleHorizontal[data-active="true"] {
-  background: var(--focus);
+  background: var(--accent-hover);
   outline: none;
 }
 
@@ -728,7 +728,7 @@
 
 .toolButton:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: 0.7;
 }
 
 .ordinal {
@@ -889,7 +889,7 @@
 }
 
 .primary:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .ghost:hover {
@@ -1597,7 +1597,7 @@
   height: 32px;
   padding: 0 6px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-primary);
   cursor: pointer;
   background: var(--surface-2);
@@ -1611,7 +1611,7 @@
 
 .iconButton:disabled {
   cursor: default;
-  opacity: 0.45;
+  opacity: 0.7;
 }
 
 .toolDivider {
@@ -1676,7 +1676,7 @@
 
 .fieldCorrectRadio:disabled {
   cursor: default;
-  opacity: 0.3;
+  opacity: 0.55;
 }
 
 .fieldCount {
@@ -1694,7 +1694,7 @@
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  opacity: 0.55;
+  opacity: 0.8;
 }
 
 .fieldTextarea {
@@ -1931,7 +1931,7 @@
 }
 
 .previewReviewPrimary:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .previewSplitHandle {
@@ -1945,7 +1945,7 @@
 .previewSplitHandle:hover,
 .previewSplitHandle:focus-visible,
 .previewSplitHandle[data-active="true"] {
-  background: var(--accent);
+  background: var(--accent-hover);
   outline: none;
 }
 

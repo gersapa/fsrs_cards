@@ -86,7 +86,7 @@
 
 .fieldsSplitter:hover::after,
 .fieldsSplitter:focus-visible::after {
-  background: var(--accent);
+  background: var(--accent-hover);
 }
 
 .fieldsSplitter:focus-visible {
@@ -899,7 +899,7 @@
 
 .splitter:hover::after,
 .splitter:focus-visible::after {
-  background: var(--accent);
+  background: var(--accent-hover);
 }
 
 .splitter:focus-visible {

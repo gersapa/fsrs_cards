@@ -341,20 +341,70 @@
   padding: 5px 7px;
 }
 
-.statisticsGroups {
+.statisticsToolbar {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.statisticsSummary {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.statisticsGroups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.statisticsGroup {
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.statisticsGroupHeader {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
 }
 
 .statisticsGroupTitle {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
   text-transform: uppercase;
+}
+
+.statisticsGroupCount {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.statisticsGroupDescription {
+  margin: 3px 0 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.checkboxList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.checkboxList .checkbox {
+  padding: 2px 0;
 }
 
 /* Theme picker. The preview nests its own data-theme, so it renders with the

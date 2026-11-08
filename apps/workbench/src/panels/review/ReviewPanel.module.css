@@ -409,7 +409,7 @@
 }
 
 .primary:hover {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .ghost {

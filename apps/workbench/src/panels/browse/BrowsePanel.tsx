@@ -196,6 +196,14 @@ import {
   type EditorPanePrefs,
 } from "./editorPane";
 import {
+  MAX_FILTER_WIDTH,
+  MIN_FILTER_WIDTH,
+  MIN_TABLE_WIDTH,
+  clampFilterWidth,
+  loadFilterWidth,
+  saveFilterWidth,
+} from "./filterPane";
+import {
   LIVE_SEARCH_DELAY_MS,
   loadLiveSearch,
   saveLiveSearch,
@@ -492,6 +500,13 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [refreshToken, setRefreshToken] = useState(0);
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [filtersVisible, setFiltersVisible] = useState(loadFiltersVisible);
+  const [filterWidth, setFilterWidth] = useState(loadFilterWidth);
+  const filterWidthRef = useRef(filterWidth);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const filterDragRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
   const sidebarFilterRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const [priorityLabels, setPriorityLabels] = useState<
@@ -4178,6 +4193,77 @@ export function BrowsePanel({ instance }: PanelProps) {
     updateEditorPane({ size: clampEditorSize(next) });
   }
 
+  function filterWidthUpperBound(): number {
+    const bodyWidth =
+      bodyRef.current?.clientWidth ?? MAX_FILTER_WIDTH + MIN_TABLE_WIDTH;
+    return Math.max(
+      MIN_FILTER_WIDTH,
+      Math.min(MAX_FILTER_WIDTH, bodyWidth - MIN_TABLE_WIDTH),
+    );
+  }
+
+  function updateFilterWidth(width: number): number {
+    const next = clampFilterWidth(width, filterWidthUpperBound());
+    filterWidthRef.current = next;
+    setFilterWidth(next);
+    return next;
+  }
+
+  function beginFilterResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.active = "true";
+    filterDragRef.current = {
+      startX: event.clientX,
+      startWidth:
+        filtersRef.current?.getBoundingClientRect().width ??
+        filterWidthRef.current,
+    };
+  }
+
+  function moveFilterResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = filterDragRef.current;
+    if (!drag) {
+      return;
+    }
+    updateFilterWidth(drag.startWidth + event.clientX - drag.startX);
+  }
+
+  function endFilterResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!filterDragRef.current) {
+      return;
+    }
+    filterDragRef.current = null;
+    delete event.currentTarget.dataset.active;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    saveFilterWidth(filterWidthRef.current);
+  }
+
+  function keyFilterResize(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 40 : 10;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") {
+      next = filterWidthRef.current - step;
+    } else if (event.key === "ArrowRight") {
+      next = filterWidthRef.current + step;
+    } else if (event.key === "Home") {
+      next = MIN_FILTER_WIDTH;
+    } else if (event.key === "End") {
+      next = filterWidthUpperBound();
+    }
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    updateFilterWidth(next);
+    saveFilterWidth(filterWidthRef.current);
+  }
+
   /**
    * The embedded editor is a 3.4k-line component. It used to receive fresh
    * callbacks and a fresh controls object on every Browse render (typing in
@@ -4518,8 +4604,45 @@ export function BrowsePanel({ instance }: PanelProps) {
             ? loading
               ? "Searching…"
               : "0 cards"
-            : `${page.total} card${page.total === 1 ? "" : "s"}`}
+            : page.total > pageSize
+              ? `${start}–${end} of ${page.total}`
+              : `${page.total} card${page.total === 1 ? "" : "s"}`}
         </span>
+        {(page?.total ?? 0) > pageSize ? (
+          <div
+            className={styles.pager}
+            role="group"
+            aria-label="Page navigation"
+            data-testid="browse-pager"
+          >
+            <button
+              type="button"
+              className={styles.textButton}
+              disabled={offset === 0}
+              onClick={() => {
+                setOffset(Math.max(0, offset - pageSize));
+                setSelected([]);
+                anchorRef.current = null;
+                setFocusedCardId(null);
+              }}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className={styles.textButton}
+              disabled={(page?.total ?? 0) <= offset + pageSize}
+              onClick={() => {
+                setOffset(offset + pageSize);
+                setSelected([]);
+                anchorRef.current = null;
+                setFocusedCardId(null);
+              }}
+            >
+              Next
+            </button>
+          </div>
+        ) : null}
         <button
           type="button"
           className={styles.editorToggle}
@@ -4641,10 +4764,11 @@ export function BrowsePanel({ instance }: PanelProps) {
         </p>
       ) : null}
 
-      <div className={styles.body}>
+      <div className={styles.body} ref={bodyRef}>
         {filtersVisible ? (
         <aside
           className={styles.filters}
+          style={{ width: filterWidth }}
           aria-label="Browse filters"
           ref={filtersRef}
         >
@@ -4791,6 +4915,25 @@ export function BrowsePanel({ instance }: PanelProps) {
             </FilterSection>
           ))}
         </aside>
+        ) : null}
+        {filtersVisible ? (
+          <div
+            className={styles.filterResizer}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize filter pane"
+            aria-valuemin={MIN_FILTER_WIDTH}
+            aria-valuemax={MAX_FILTER_WIDTH}
+            aria-valuenow={Math.round(filterWidth)}
+            tabIndex={0}
+            title="Drag to resize the filter pane; use Left/Right arrows"
+            data-testid="browse-filter-resizer"
+            onPointerDown={beginFilterResize}
+            onPointerMove={moveFilterResize}
+            onPointerUp={endFilterResize}
+            onPointerCancel={endFilterResize}
+            onKeyDown={keyFilterResize}
+          />
         ) : null}
 
         <div className={styles.main}>
@@ -5140,6 +5283,7 @@ export function BrowsePanel({ instance }: PanelProps) {
             ) : null}
           </div>
 
+          {!editorPane.open ? (
           <div className={styles.selectionBar} data-testid="browse-selection">
             <span>
               {selected.length} of {page?.total ?? 0} card
@@ -5259,39 +5403,6 @@ export function BrowsePanel({ instance }: PanelProps) {
               onClick={() => void deleteNotes()}
             >
               Delete
-            </button>
-          </div>
-
-          {(page?.total ?? 0) > pageSize ? (
-          <div className={styles.pager}>
-            <span>
-              {start}–{end} of {page?.total ?? 0}
-            </span>
-            <button
-              type="button"
-              className={styles.textButton}
-              disabled={offset === 0}
-              onClick={() => {
-                setOffset(Math.max(0, offset - pageSize));
-                setSelected([]);
-                anchorRef.current = null;
-                setFocusedCardId(null);
-              }}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className={styles.textButton}
-              disabled={(page?.total ?? 0) <= offset + pageSize}
-              onClick={() => {
-                setOffset(offset + pageSize);
-                setSelected([]);
-                anchorRef.current = null;
-                setFocusedCardId(null);
-              }}
-            >
-              Next
             </button>
           </div>
           ) : null}

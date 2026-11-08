@@ -38,6 +38,58 @@
   2/2 on isolated ports 8123/5293; the settings-adjacent specs (`backups`,
   `browse-editor-setting`, `review-shortcuts`, `suggestion-settings`) pass 5/5 on
   8124/5294; `tests/architecture/test_documentation.py` passes 5/5.
+- **Post-slice refinement (2026-11-08, theme contrast audit):** every palette now keeps
+  normal text at or above WCAG AA (4.5:1) on the surfaces it is used on. `--text-muted`
+  was raised across all 12 themes and `--text-secondary`/`--text-primary` were rebalanced
+  so primary > secondary > muted stays ordered in dark themes and reversed in light
+  themes. New `--accent-text` separates readable accent text/icons from the solid
+  `--accent` button background; accent-colored text moved to it, and primary button
+  backgrounds that wrongly used `--focus` now use `--accent`. Placeholders follow
+  `--text-muted`, and danger/success/warning/activity-bar/status tokens were tuned to pass
+  on surface-0/1/2. Traceability: `styles/{tokens,base}.css`,
+  `shell/{ActivityBar,StatusBar}.module.css`, 16 component CSS modules using accent/focus
+  as text or background, `tests/themeTokens.test.ts`, `e2e/theme-contrast.spec.ts`,
+  `docs/architecture/workbench.md`, `docs/testing.md`.
+  Evidence (2026-11-08): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  510 tests across 60 files (including 25 token-contrast assertions); `pnpm workbench:build`
+  succeeds; `e2e/theme.spec.ts` 2/2 on 8139/5309; the full 12-theme
+  `e2e/theme-contrast.spec.ts` audit passes 1/1 with 0 failures on 8142/5312 across the
+  shell, Welcome, every activity sidebar, all main panels (including Related Notes),
+  menus, card-info/reschedule/Fast Add dialogs, the assistant sidebar, AI Inbox, Deck
+  Summary/Options, and the command palette.
+- **Post-slice refinement (2026-11-08, toolbar legibility and resizable Browse filters):**
+  the note editor's formatting toolbar is legible without changing its layout: disabled
+  icons use 0.7 opacity (was 0.45), glyphs are 15px (was 14px), the always-disabled field
+  source chip is 0.8 (was 0.55), the choice radio is 0.55 (was 0.3), and the disabled
+  Cloze/tool button matches 0.7. The Browse filter pane now has a draggable 1px separator
+  that overlays the existing border with zero layout size, so the default 230px width and
+  the current appearance do not change. It clamps to 150–480px and leaves at least 240px
+  for the table; drag, pointer capture, and Left/Right (10px, Shift 40px) / Home/End
+  keyboard control all persist the choice per browser profile under
+  `fsrs-cards.browse.filter-width.v1`. Traceability:
+  `panels/browse/{BrowsePanel.tsx,BrowsePanel.module.css,filterPane.ts}`,
+  `noteEditor/NoteEditor.module.css`, `tests/filterPane.test.ts`,
+  `e2e/browse-filter-resize.spec.ts`; docs `docs/architecture/workbench.md`,
+  `docs/help/browse.md`, `docs/testing.md`.
+  Evidence (2026-11-08): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  515 tests across 61 files; `pnpm workbench:build` succeeds; `e2e/browse-filter-resize`
+  passes 1/1 on 8151/5321 (drag width, reload persistence, keyboard adjustment), and the
+  affected Browse/search specs pass after the separator label and revealed-row color
+  updates.
+- **Post-slice refinement (2026-11-08, Settings statistics layout):** the Statistics
+  section is now a compact card grid grouped by the six Graphics Statistics tabs instead
+  of six full-width checkbox grids. Each card carries the tab description, a
+  visible/total count, and its checkbox list; a summary line reports the total visible and
+  the **Show all graphs** action sits in the toolbar. The grid is three columns at the
+  900px Settings content width and collapses to two or one in a narrow pane. The stored
+  preference, immediate `statistics.visibilityChanged` behavior, and hidden-graph
+  semantics are unchanged. Traceability:
+  `panels/settings/{SettingsPanel.tsx,SettingsPanel.module.css}`; docs
+  `docs/architecture/workbench.md`.
+  Evidence (2026-11-08): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  515 tests across 61 files; `pnpm workbench:build` succeeds; `e2e/graphics-statistics.spec.ts`
+  2/2 and the light `e2e/theme-contrast.spec.ts` 1/1 on 8152/5322; the full 12-theme
+  contrast audit passes with 0 failures on 8153/5323.
 - **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
   `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
   `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged

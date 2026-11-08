@@ -163,8 +163,10 @@ const TOKEN_PAIRS: TokenPair[] = [
       "surface-0",
       "surface-1",
       "surface-2",
+      "surface-3",
       "sidebar-bg",
       "title-bar-bg",
+      "accent-soft",
     ],
     threshold: 4.5,
   },
@@ -203,12 +205,12 @@ const TOKEN_PAIRS: TokenPair[] = [
   },
   {
     foreground: "on-accent",
-    backgrounds: ["accent"],
+    backgrounds: ["accent", "accent-hover"],
     threshold: 4.5,
   },
   {
     foreground: "status-text",
-    backgrounds: ["status-bg", "accent"],
+    backgrounds: ["status-bg", "accent", "accent-hover"],
     threshold: 4.5,
   },
   {
@@ -276,6 +278,22 @@ describe("theme token contrast", () => {
         }
       }
       expect(failures).toEqual([]);
+    });
+
+    it(`${themeId} keeps primary, secondary, and muted text ordered`, () => {
+      const primary = parseColor(resolve("--text-primary", theme))!;
+      const secondary = parseColor(resolve("--text-secondary", theme))!;
+      const muted = parseColor(resolve("--text-muted", theme))!;
+      const surface = parseColor(resolve("--surface-0", theme))!;
+      const dark = luminance(surface) < 0.2;
+      const values = [primary, secondary, muted].map(luminance);
+      if (dark) {
+        expect(values[0]).toBeGreaterThan(values[1]!);
+        expect(values[1]).toBeGreaterThan(values[2]!);
+      } else {
+        expect(values[0]).toBeLessThan(values[1]!);
+        expect(values[1]).toBeLessThan(values[2]!);
+      }
     });
   }
 });

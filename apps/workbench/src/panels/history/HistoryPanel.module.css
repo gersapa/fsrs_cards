@@ -217,7 +217,7 @@
 }
 
 .primaryButton:hover:not(:disabled) {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .primaryButton:disabled {

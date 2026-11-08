@@ -148,14 +148,17 @@ test("the browse panel lists, searches, and filters cards", async ({
     .evaluate((element) => element.parentElement!.getBoundingClientRect().width);
   const editorBox = await editor.boundingBox();
   expect(editorBox!.width).toBeGreaterThan(tableAreaWidth - 20);
-  await expect(browse.getByTestId("browse-selection")).toContainText(
-    "1 of 1 card selected",
-  );
+  // The open pane owns the space; no selection/action bar sits under the table.
+  await expect(browse.getByTestId("browse-selection")).toHaveCount(0);
 
   // The editor pane floats at the bottom, resizes, and collapses.
   await expect(browse.getByTestId("browse-editor-resizer")).toBeVisible();
   await browse.getByRole("button", { name: "Hide card editor", exact: true }).click();
   await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
+  // Collapsing the pane restores the selection bar with the selection intact.
+  await expect(browse.getByTestId("browse-selection")).toContainText(
+    "1 of 1 card selected",
+  );
   // The browser's top bar always carries a restore control.
   await browse.getByRole("button", { name: "Show card editor pane" }).click();
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
@@ -164,6 +167,7 @@ test("the browse panel lists, searches, and filters cards", async ({
   // Edit in the selection bar is a second way back; its controls sit on its top bar.
   await browse.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
+  await expect(browse.getByTestId("browse-selection")).toHaveCount(0);
   await browse.getByRole("button", { name: "Dock right" }).click();
   await expect(browse.getByRole("button", { name: "Dock bottom" })).toBeVisible();
   // Docked right, the fields stack above the preview; its divider is horizontal.
@@ -419,7 +423,7 @@ test("the browse panel lists, searches, and filters cards", async ({
   ).toHaveCSS("background-color", "rgb(60, 60, 60)");
   await expect(
     filters.getByRole("button", { name: "leaf (1)", exact: true }),
-  ).toHaveCSS("color", "rgb(169, 169, 169)");
+  ).toHaveCSS("color", "rgb(181, 181, 181)");
   // The parent is revealed too, so the nested path is readable, and the child
   // is indented one level under it.
   await expect(
@@ -1700,4 +1704,80 @@ test("a pinned filter survives clearing and scopes the next search", async ({
   await expect(
     reloaded.locator("tbody tr", { hasText: otherFront }),
   ).toHaveCount(1);
+});
+
+test("the pager lives in the top toolbar and moves pages", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const stamp = Date.now();
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const front = `Pager card ${stamp}`;
+  const created = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: decks[0]!.deck_id,
+      fields: { front, back: "Pager answer" },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const seeded = (await (
+    await request.get(
+      `${API}/v1/browser/cards?query=${encodeURIComponent(`front:${stamp}`)}&sort=sort_field&direction=asc&limit=1&offset=0`,
+    )
+  ).json()) as { items: Array<Record<string, unknown>> };
+  expect(seeded.items.length).toBeGreaterThan(0);
+  const template = seeded.items[0]!;
+  const cardId = (index: number) =>
+    `${String(template.card_id).slice(0, -12)}${(index + 1)
+      .toString(16)
+      .padStart(12, "0")}`;
+
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 50 }),
+    );
+  });
+  // A synthetic three-page result proves the pager's placement and handlers
+  // without growing the shared library past the other tests' page size.
+  await page.route("**/v1/browser/cards**", async (route) => {
+    const url = new URL(route.request().url());
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const total = 120;
+    const count = Math.max(0, Math.min(limit, total - offset));
+    await route.fulfill({
+      json: {
+        items: Array.from({ length: count }, (_, index) => ({
+          ...template,
+          card_id: cardId(offset + index),
+        })),
+        limit,
+        offset,
+        total,
+      },
+    });
+  });
+
+  await page.goto("/");
+  await openActivityPanel(page, "Browse", "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const pager = browse.getByTestId("browse-pager");
+  await expect(pager).toBeVisible();
+  await expect(browse).toContainText("1–50 of 120");
+  const previous = pager.getByRole("button", { name: "Previous" });
+  const next = pager.getByRole("button", { name: "Next" });
+  await expect(previous).toBeDisabled();
+
+  await next.click();
+  await expect(browse).toContainText("51–100 of 120");
+  await expect(previous).toBeEnabled();
+
+  await next.click();
+  await expect(browse).toContainText("101–120 of 120");
+  await expect(next).toBeDisabled();
 });

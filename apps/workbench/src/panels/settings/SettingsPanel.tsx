@@ -756,34 +756,16 @@ export function SettingsPanel({ instance }: PanelProps) {
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[2]}>
-              <section className={styles.block}>
+              <section className={styles.block} data-testid="statistics-settings">
                 <h2>Statistics</h2>
                 <p className={styles.blockHint}>
                   Choose which graphs appear in each Graphics Statistics tab. Hidden
                   graphs keep their controls out of the window; no data is deleted.
                 </p>
-                <div className={styles.statisticsGroups}>
-                  {STATISTICS_TABS.map((tab) => (
-                    <div key={tab.id}>
-                      <h3 className={styles.statisticsGroupTitle}>{tab.title}</h3>
-                      <div className={styles.checkboxGrid}>
-                        {tab.graphIds.map((id) => (
-                          <label key={id} className={styles.checkbox}>
-                            <input
-                              type="checkbox"
-                              checked={visibleGraphs.has(id)}
-                              onChange={(event) =>
-                                toggleGraph(id, event.target.checked)
-                              }
-                            />
-                            <span>{STATISTICS_GRAPH_LABELS[id]}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className={styles.actions}>
+                <div className={styles.statisticsToolbar}>
+                  <span className={styles.statisticsSummary}>
+                    {visibleGraphs.size} of {STATISTICS_GRAPH_IDS.length} graphs visible
+                  </span>
                   <button
                     className={styles.ghost}
                     type="button"
@@ -792,6 +774,46 @@ export function SettingsPanel({ instance }: PanelProps) {
                   >
                     Show all graphs
                   </button>
+                </div>
+                <div className={styles.statisticsGroups}>
+                  {STATISTICS_TABS.map((tab) => {
+                    const shown = tab.graphIds.filter((id) =>
+                      visibleGraphs.has(id),
+                    ).length;
+                    return (
+                      <section
+                        key={tab.id}
+                        className={styles.statisticsGroup}
+                        aria-label={`${tab.title} graphs`}
+                      >
+                        <header className={styles.statisticsGroupHeader}>
+                          <h3 className={styles.statisticsGroupTitle}>
+                            {tab.title}
+                          </h3>
+                          <span className={styles.statisticsGroupCount}>
+                            {shown}/{tab.graphIds.length}
+                          </span>
+                        </header>
+                        <p className={styles.statisticsGroupDescription}>
+                          {tab.description}
+                        </p>
+                        <div className={styles.checkboxList}>
+                          {tab.graphIds.map((id) => (
+                            <label key={id} className={styles.checkbox}>
+                              <input
+                                type="checkbox"
+                                checked={visibleGraphs.has(id)}
+                                onChange={(event) =>
+                                  toggleGraph(id, event.target.checked)
+                                }
+                              />
+                              <span>{STATISTICS_GRAPH_LABELS[id]}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
               </section>
 

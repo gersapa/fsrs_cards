@@ -273,7 +273,7 @@
 }
 
 .modalPrimary:hover:not(:disabled) {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .modalButton:hover:not(:disabled) {

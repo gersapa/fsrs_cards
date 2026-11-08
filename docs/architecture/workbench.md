@@ -150,6 +150,11 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   anchor across consecutive Shift-clicks; an anchor in another facet falls back to adding
   the target only. Saved-search rows are whole-query macros: they replace the filter and
   ignore modifiers.
+  The 1px separator between the filter sidebar and the card table is draggable without
+  changing its layout size or the default appearance: the pane stays 230px wide by default,
+  can be set between 150px and 480px, and always leaves at least 240px for the table. The
+  choice persists per browser profile under `fsrs-cards.browse.filter-width.v1`; with the
+  separator focused, Left/Right adjust by 10px (Shift 40px) and Home/End jump to the limits.
   The search box remains the source of truth. The frontend parser mirrors the tree-relevant
   backend grammar (implicit AND, `or`, parentheses, leading `-`, quotes) and the known
   facet values (deck, note type, tag, `is:`, `flag:`, the six Today buckets, and Untagged);
@@ -289,8 +294,13 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   stays above the editor content; the portaled Fields and Card types windows also cover
   the floating window's own chrome. Escape closes the topmost overlay first, and ×/Escape
   confirm unsaved edits through the editor's close path. Opening
-  it collapses the embedded pane; closing restores that pane only if it had been visible. The bottom
-  pager (Previous/Next) only appears when the library exceeds the 100-row page. Visible
+  it collapses the embedded pane; closing restores that pane only if it had been visible.
+  While the embedded pane is open, the selection/action bar below the table is not rendered,
+  so the table and pane keep its space; hiding the pane renders it again with the selection
+  intact. The floating window is an overlay: opening it closes the embedded pane, so the bar
+  is visible while the floating window is open. The top bar's pager (Previous/Next) only
+  appears when the result exceeds the page size; the result count then reads `1–100 of 240`
+  instead of the total. Visible
   columns, column widths, saved searches, and the pane's dock/size geometry persist in
   this browser profile under `fsrs-cards.browse.*`; the split/preview toggle is
   host-owned while embedded. The pane starts hidden when the Browser opens unless the
@@ -532,7 +542,15 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   tokens. Palettes live in `src/styles/tokens.css` under `[data-theme]`; the choice is
   profile-local under `fsrs-cards.theme.v1`, applies immediately to the document and every
   registered detached window, follows the operating system for System, and never reaches
-  the backend or the library.
+  the backend or the library. Each palette tunes `text-primary`, `text-secondary`, and
+  `text-muted` to at least WCAG AA (4.5:1) on every surface it is used on, keeps the three
+  levels ordered, and provides `--accent-text` for accent-colored text and icons so the
+  button accent (`--accent`) can stay a solid background color. Input placeholders follow
+  `--text-muted`, and `--danger`, `--success`, and `--warning` are text-safe on the card
+  and input surfaces. `tests/themeTokens.test.ts` guards these token pairs for every
+  palette; `e2e/theme-contrast.spec.ts` audits the rendered shell, sidebars, panels,
+  menus, and dialogs, and accepts `AUDIT_THEMES` to cover more than the default light
+  theme.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.
@@ -553,7 +571,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   (count/time), Card Counts (with a suspended/buried split), Review Intervals, Card
   Stability, Card Difficulty, Card Retrievability, Retention (Young/Mature/All), Hourly
   Breakdown (counts plus success-rate line), Answer Buttons, and Added. Settings →
-  Statistics is a checkbox list of the same thirteen graphs, grouped by tab; the choice is
+  Statistics is a compact card grid grouped by tab: each card shows the tab's description,
+  a visible/total count, and its graphs as checkboxes; a summary line shows the total
+  visible and **Show all graphs** restores every graph. The grid uses three columns at the
+  Settings content width and collapses to two or one in a narrow pane. The choice is
   stored in this browser profile under `fsrs-cards.statistics.visible-graphs.v1`, applies
   immediately through `statistics.visibilityChanged`, and never deletes data. The panel
   splits into six tabs — **Calendar**; **Workload** (Today, Added, Future Due);

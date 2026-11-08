@@ -19,7 +19,9 @@
   and documentation integrity (`tests/architecture/test_documentation.py`).
 - **Frontend:** Vitest for layout, registry, events, commands, backend config, auth
   precedence, session storage, CSV headers, statistics visibility, scoped export helpers,
-  shared selection/intent modules, and client token/backup plumbing.
+  shared selection/intent modules, client token/backup plumbing, theme choice/storage,
+  WCAG AA contrast for every theme token pair (`tests/themeTokens.test.ts`), and Browse
+  filter-pane width normalization/storage (`tests/filterPane.test.ts`).
 - **End-to-end:** Playwright local-mode flows (`pnpm workbench:e2e`) and hosted
   register/login (`pnpm workbench:e2e:auth`).
 - **Desktop:** `cargo check` / `cargo test`, `pnpm desktop:smoke`, and manual WebView2
@@ -224,6 +226,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   alongside it; the Vite proxy follows the alternate API port.
 - Playwright is pinned to one worker because the suite shares one local profile and
   library. The hosted auth suite uses its own temporary database.
+- `e2e/theme.spec.ts` covers theme application, reload persistence, and the System
+  preference. `e2e/theme-contrast.spec.ts` computes effective text/background contrast for
+  the shell, every activity sidebar, the main panels, menus, card-info/reschedule/Fast Add
+  dialogs, the assistant sidebar, and Settings. It defaults to the light theme; set
+  `AUDIT_THEMES=dark,light,dracula,...` to audit more palettes. Failures are written to
+  `test-results/contrast-<theme>.json` and also fail the test.
+  `e2e/browse-filter-resize.spec.ts` drags the Browse filter separator, checks the
+  per-profile persistence and the keyboard arrows, and verifies the table keeps its room.
 - The packaged restore drill uses WebView2 debugging.
 
 ## Reporting

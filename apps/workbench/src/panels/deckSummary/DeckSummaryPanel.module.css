@@ -95,7 +95,7 @@
 }
 
 .studyButton:hover:not(:disabled) {
-  background: var(--focus);
+  background: var(--accent-hover);
 }
 
 .studyButton:disabled {

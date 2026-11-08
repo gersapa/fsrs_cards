@@ -175,6 +175,11 @@ The search box stays the source of truth. Typing or pasting a query updates the 
 the terms the tree can show; anything else (bare words, `prop:` terms, an OR across
 sections) stays in the box as text and is ANDed with the selection. A sidebar click
 rewrites the query in a normalized order, so it may move or regroup clauses. The
+Drag the thin separator between the filter sidebar and the card table to change the
+sidebar width (150–480px; the default 230px and the separator itself look unchanged). The
+choice is remembered in this browser profile. With the separator focused, Left/Right adjust
+by 10px, Shift+Left/Right by 40px, and Home/End jump to the limits.
+
 **Filter…** box at the top narrows the sidebar lists by name; press Enter to open only the
 sections and collapsed tag/deck parents that hide a match, shade each matched row like the
 selected deck, and scroll the first match to the middle of the sidebar. Other rows keep the
@@ -364,6 +369,10 @@ first field until you hover or focus it. To return after hiding, click the alway
 **pane toggle icon** in the browser's top search row (next to Columns) — it works even with
 no row selected — or choose a row and use **Edit** in the selection bar.
 
+While the pane is open, the selection/action bar below the table is hidden so the table and
+pane keep its space; hide the pane (its **Hide** button or the top-bar pane toggle) and the
+bar returns with the selection intact.
+
 When docked right, the fields stay on top and the **Front of the Card** / **Back of the
 Card** preview moves below them, with a draggable horizontal separator. Docked at the
 bottom, the preview stays beside the fields. Save before selecting another note: switching
@@ -384,7 +393,8 @@ floating window.
 
 ## Actions
 
-The bar below the table acts on every selected card:
+The bar below the table acts on every selected card. It is hidden while the card editor
+pane is open and returns when the pane is hidden:
 
 - **Edit** reveals the card editor pane with the first selected note loaded.
 - **Suspend** and **Unsuspend** remove a card from every queue and bring it back.
@@ -425,5 +435,6 @@ the editor.
 
 ## Paging
 
-The browser loads 100 cards per page. **Previous** and **Next** move through the result at
-the bottom of the pane; the header shows the total number of matching cards.
+The browser loads 100 cards per page. When a result has more than one page, the top bar's
+result count reads a range such as **1–100 of 240**, and **Previous** and **Next** beside it
+move through the result. With a single page the count shows the total, such as **72 cards**.
