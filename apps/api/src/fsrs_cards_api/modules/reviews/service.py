@@ -35,6 +35,7 @@ from fsrs_cards_api.modules.sessions.ports import (
     SessionUnitOfWorkFactory,
 )
 from fsrs_cards_api.modules.sessions.service import SessionService
+from fsrs_cards_api.shared.generation import library_generation
 
 from .errors import PresentationConflict, PresentationNotAnswered
 from .models import ReviewSubmission, StatsReport, SubmitReviewCommand
@@ -203,6 +204,9 @@ class ReviewSubmissionService:
             hook,
             bypass_claims=source_kind in ("ahead", "filtered"),
         )
+        # Captured before the commit: the post-review state can be patched only
+        # when the cached state came from this exact generation.
+        pre_generation = library_generation()
         result = self._submit_with_factory(
             user_id,
             command,
@@ -231,7 +235,12 @@ class ReviewSubmissionService:
             except Exception:  # noqa: BLE001 - never fail a committed review
                 logger.exception("Plan staleness check failed after review")
         self._apply_leech(user_id, command, result)
-        state = self._sessions.get_session_state(user_id, session_id)
+        state = self._sessions.state_after_review(
+            user_id,
+            session_id,
+            command.card_id,
+            expected_generation=pre_generation,
+        )
         return ReviewSubmission(result=result, state=state)
 
     def _submit_stream(

@@ -19,6 +19,7 @@ from fsrs_core.kernel.study_day import StudyDay
 from fsrs_cards_api.modules.content.errors import DeckNotFound
 from fsrs_cards_api.modules.content.models import CardFilter, Deck
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.shared.generation import library_generation
 
 from .errors import (
     EmptyAheadHorizon,
@@ -153,6 +154,11 @@ class SessionService:
         self._uow = unit_of_work
         self._content = content
         self._clock = clock
+        # Last built state per (user, session, include_deleted). Any committed
+        # write bumps the library generation and invalidates it.
+        self._state_cache: dict[
+            tuple[UserId, UUID, bool], tuple[int, SessionState]
+        ] = {}
 
     # -- planning ----------------------------------------------------------
 
@@ -1464,6 +1470,13 @@ class SessionService:
         *,
         include_deleted: bool = False,
     ) -> SessionState:
+        cache_key = (user_id, session_id, include_deleted)
+        generation = library_generation()
+        cached = self._state_cache.get(cache_key)
+        if cached is not None and cached[0] == generation:
+            # No committed write since this state was built, so reconciliation
+            # would be a no-op.
+            return cached[1]
         # Deleted sessions are frozen: the recycle bin reads their counts, but
         # browsing the bin must not reconcile or otherwise mutate them.
         if not include_deleted:
@@ -1499,11 +1512,76 @@ class SessionService:
                     priority=priorities.get(item.card_id, 3),
                 )
             )
-        return SessionState(
+        state = SessionState(
             session=session,
             items=tuple(queue_items),
             counts=counts,
         )
+        self._state_cache[cache_key] = (library_generation(), state)
+        return state
+
+    def state_after_review(
+        self,
+        user_id: UserId,
+        session_id: UUID,
+        card_id: UUID,
+        *,
+        expected_generation: int,
+    ) -> SessionState:
+        """Patch the last built state after one review instead of rebuilding it.
+
+        Only valid when the cached state predates the review commit and no other
+        write happened in between; any other write bumps the generation and the
+        caller falls back to a full read.
+        """
+        cache_key = (user_id, session_id, False)
+        cached = self._state_cache.get(cache_key)
+        if cached is None or cached[0] != expected_generation:
+            return self.get_session_state(user_id, session_id)
+        state = cached[1]
+        card_key = CardId(card_id)
+        with self._uow() as uow:
+            item = uow.session_items.find_for_card(
+                user_id,
+                session_id,
+                card_key,
+            )
+            card = uow.cards.get(user_id, card_key)
+            session = uow.sessions.get(user_id, session_id)
+            counts = uow.session_items.counts(user_id, session_id)
+            priority = (
+                uow.priorities.get(user_id, card_key)
+                if card is not None
+                else 3
+            )
+        if item is None or card is None or session is None:
+            return self.get_session_state(user_id, session_id)
+        content = self._content.card_contents(user_id, (card_key,)).get(card_key)
+        if content is None:
+            return self.get_session_state(user_id, session_id)
+        replaced = SessionQueueItem(
+            item=item,
+            card=card,
+            content=content,
+            priority=priority,
+        )
+        found = False
+        items: list[SessionQueueItem] = []
+        for entry in state.items:
+            if entry.item.card_id == card_key:
+                found = True
+                items.append(replaced)
+            else:
+                items.append(entry)
+        if not found:
+            return self.get_session_state(user_id, session_id)
+        patched = SessionState(
+            session=session,
+            items=tuple(items),
+            counts=counts,
+        )
+        self._state_cache[cache_key] = (library_generation(), patched)
+        return patched
 
     def add_ahead(
         self,
