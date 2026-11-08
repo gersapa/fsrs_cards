@@ -1202,6 +1202,7 @@ class SqlNoteOptionRepository:
             )
         except IntegrityError as exc:
             _raise_storage_error(exc)
+        bump_retrieval_generation()
 
     def save(self, user_id: UserId, option: NoteOption) -> None:
         if option.user_id != user_id:
@@ -1214,6 +1215,7 @@ class SqlNoteOptionRepository:
             )
             .values(**option_to_values(option))
         )
+        bump_retrieval_generation()
 
     def max_updated_at(self, user_id: UserId, note_id: UUID) -> datetime | None:
         value = self._session.execute(
@@ -1436,6 +1438,7 @@ class SqlCardDefinitionRepository:
         )
         for note_id in note_ids:
             mark_note_dirty(self._session, user_id, note_id)
+        bump_retrieval_generation()
 
     def reassign_template(
         self,
@@ -1451,6 +1454,7 @@ class SqlCardDefinitionRepository:
             )
             .values(template_id=new_template_id)
         )
+        bump_retrieval_generation()
 
     def _select(self) -> Any:
         return (
@@ -1759,6 +1763,7 @@ class SqlCardDefinitionRepository:
         except IntegrityError as exc:
             _raise_storage_error(exc)
         mark_note_dirty(self._session, user_id, definition.note_id)
+        bump_retrieval_generation()
 
     def save(self, user_id: UserId, definition: CardDefinition) -> None:
         if definition.user_id != user_id:
@@ -1772,6 +1777,7 @@ class SqlCardDefinitionRepository:
             .values(**card_definition_to_values(definition))
         )
         mark_note_dirty(self._session, user_id, definition.note_id)
+        bump_retrieval_generation()
 
 
 class SqlPriorityRepository:

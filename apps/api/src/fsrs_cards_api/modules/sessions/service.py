@@ -1425,9 +1425,11 @@ class SessionService:
                 card.id: card
                 for card in uow.session_cards.get_many(user_id, card_ids)
             }
-        active_card_ids = self._content.active_card_ids(user_id, card_ids)
-        suspended_ids = self._content.suspended_card_ids(user_id, card_ids)
-        buried_ids = self._content.buried_card_ids(user_id, card_ids)
+        (
+            active_card_ids,
+            suspended_ids,
+            buried_ids,
+        ) = self._content.card_membership(user_id, card_ids)
         resolutions = resolve_pending_items(
             items,
             cards,

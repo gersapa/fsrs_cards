@@ -564,6 +564,10 @@ class ContentService:
         self._statistics_cards: dict[
             UserId, tuple[int, date, tuple[StatisticsCard, ...]]
         ] = {}
+        # Rendered card content depends only on authored data, not scheduling.
+        # Keyed by user as well as card id to keep queries user-scoped.
+        self._card_contents: dict[tuple[UserId, CardId], CardContent] = {}
+        self._card_contents_generation = -1
 
     # -- bootstrap ---------------------------------------------------------
 
@@ -3830,6 +3834,33 @@ class ContentService:
         with self._uow() as uow:
             return set(uow.card_definitions.card_deck_map(user_id, card_ids))
 
+    def card_membership(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> tuple[set[CardId], set[UUID], set[UUID]]:
+        """Active, suspended, and buried sets in one unit of work.
+
+        The session reconcile needs all three; asking separately opened three
+        transactions on every state read.
+        """
+        ids = tuple(card_ids)
+        if not ids:
+            return set(), set(), set()
+        with self._uow() as uow:
+            active = set(uow.card_definitions.card_deck_map(user_id, ids))
+            suspended = set(uow.suspensions.suspended_ids(user_id, ids))
+            now, calendar = self._study_clock(uow, user_id)
+            day = calendar.study_day(now)
+            buried = set(
+                uow.burials.buried_ids(
+                    user_id,
+                    ids,
+                    on_day=day.value.isoformat(),
+                )
+            )
+        return active, suspended, buried
+
     def card_contexts(
         self,
         user_id: UserId,
@@ -3866,6 +3897,44 @@ class ContentService:
         user_id: UserId,
         card_ids: Sequence[CardId],
     ) -> Mapping[CardId, CardContent]:
+        """Render card content, reusing it until authored content changes.
+
+        The content (definition, template, note fields, options) carries no
+        scheduling state, so a review does not invalidate it. Any note,
+        note-type, option, or card-definition write bumps the content
+        generation and clears the cache.
+        """
+        generation = retrieval_generation()
+        if generation != self._card_contents_generation:
+            self._card_contents.clear()
+            self._card_contents_generation = generation
+        missing = [
+            card_id
+            for card_id in card_ids
+            if (user_id, card_id) not in self._card_contents
+        ]
+        if missing:
+            self._card_contents.update(
+                {
+                    (user_id, card_id): content
+                    for card_id, content in self._build_card_contents(
+                        user_id,
+                        missing,
+                    ).items()
+                }
+            )
+        return {
+            card_id: content
+            for card_id in card_ids
+            if (content := self._card_contents.get((user_id, card_id)))
+            is not None
+        }
+
+    def _build_card_contents(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> dict[CardId, CardContent]:
         with self._uow() as uow:
             definitions = uow.card_definitions.list_active_for_card_ids(
                 user_id,
