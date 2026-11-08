@@ -131,7 +131,10 @@ export function AutomationTokensSection() {
   }
 
   return (
-    <section className={styles.section}>
+    <section
+      className={styles.section}
+      data-testid="external-assistant-settings"
+    >
       <h2>External assistant</h2>
       <p className={styles.hint}>
         Create a scoped token for a local MCP client such as Claude Desktop.

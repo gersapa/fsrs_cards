@@ -1491,19 +1491,20 @@ test("Settings creates and revokes an external assistant token", async ({
   await page.keyboard.press("Enter");
 
   const settings = page.getByTestId("settings-panel");
+  const external = settings.getByTestId("external-assistant-settings");
   await expect(
-    settings.getByRole("heading", { name: "External assistant" }),
+    external.getByRole("heading", { name: "External assistant" }),
   ).toBeVisible();
-  await settings
+  await external
     .getByRole("textbox", { name: "Name", exact: true })
     .fill(`E2E token ${Date.now()}`);
-  await settings
+  await external
     .getByRole("combobox", { name: "Access", exact: true })
     .selectOption("read");
-  await settings.getByRole("button", { name: "Create token" }).click();
-  await expect(settings.getByText(/^fsrs_at_/).first()).toBeVisible();
-  await settings.getByRole("button", { name: "Revoke" }).first().click();
-  await expect(settings.getByText(/revoked/)).toBeVisible();
+  await external.getByRole("button", { name: "Create token" }).click();
+  await expect(external.getByText(/^fsrs_at_/).first()).toBeVisible();
+  await external.getByRole("button", { name: "Revoke" }).first().click();
+  await expect(external.getByText(/revoked/)).toBeVisible();
 });
 
 test("a Browse filter becomes an approved tag proposal", async ({

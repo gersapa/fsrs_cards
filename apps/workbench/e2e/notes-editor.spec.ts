@@ -274,11 +274,19 @@ test("the pane toggle keeps the right corner and the control level", async ({
           : Number.POSITIVE_INFINITY;
       })
       .toBeLessThan(1.5);
+    await expect
+      .poll(async () => {
+        const toggleBox = await toggle.boundingBox();
+        const panelBox = await notes.boundingBox();
+        return toggleBox && panelBox
+          ? panelBox.x + panelBox.width - (toggleBox.x + toggleBox.width)
+          : Number.NEGATIVE_INFINITY;
+      })
+      .toBeGreaterThan(8);
     const toggleBox = await toggle.boundingBox();
     const panelBox = await notes.boundingBox();
     const inset =
       panelBox!.x + panelBox!.width - (toggleBox!.x + toggleBox!.width);
-    expect(inset).toBeGreaterThan(8);
     expect(inset).toBeLessThan(30);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
