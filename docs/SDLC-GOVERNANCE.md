@@ -363,6 +363,10 @@ The pinned SHAs are the audited commits. Update them deliberately and record the
 in this table. A pinned SHA must remain reachable from a pushed branch, even if it is not on
 the default branch.
 
+The simulation commit `a1c10c45d81c8fffd0272a6063997fea25e3800b` is the next audited
+`fsrs-full` pin. The current CI pin predates simulation; update `FSRS_FULL_REF` and this
+table when the simulation slice starts.
+
 The workflow checks the main repository out into `fsrs_cards/` and the siblings into
 `Kuremo/fsrs-full` and `Kuremo/exam_revision` so the `../../../Kuremo/...` path dependencies
 resolve. Every checkout uses `persist-credentials: false`. The token is read-only and should

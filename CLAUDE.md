@@ -29,7 +29,7 @@ and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by ta
 | Current slice and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md) | — |
 | System context, modules, runtime, auth | [Overview](docs/architecture/overview.md) | 0001, 0005, 0006, 0021–0024 |
 | Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058 |
-| Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
+| Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [Simulation](docs/architecture/simulation.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
 | Storage, schema, migrations, backups | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024 |
 | UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
 | Note identity and future sync | [Synchronization](docs/architecture/synchronization.md) | 0053 |

@@ -4,7 +4,7 @@
   sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
   accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
   retention precedence and plan-aware daily session shaping remain pending (G-002).
-- **Date:** 2026-11-07
+- **Date:** 2026-11-08
 
 ## Three separate responsibilities
 
@@ -65,6 +65,14 @@ service then applies the weights through the normal preset compare-and-set and a
 `preset_optimizations` row. Fitting never schedules a card and never persists by itself.
 The 400/1,000-review thresholds and the "30 days and twice the reviews" due rule live in
 `fsrs-full`; the overview's SQL counts are evaluated against the same thresholds.
+
+### Simulation and forecasting
+
+`fsrs-full` also exposes a read-only forecast and simulation surface: schedule and upstream
+workload projections, retention comparisons, what-if scenarios, and synthetic histories.
+No simulation code is implemented in this application yet. The integration assessment,
+the app-side scoped UnitOfWork gap, the planned first slice, and the dependency/pin notes
+are in [Simulation](simulation.md).
 
 ## Deadline planning
 

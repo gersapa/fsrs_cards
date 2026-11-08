@@ -6,6 +6,16 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
+  `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
+  forecasting, retention experiments, and synthetic histories. The integration assessment
+  is in [Simulation](../architecture/simulation.md): no new Python or frontend dependency,
+  the existing fsrs ports already satisfy `ForecastService`, and the only pin change is
+  `FSRS_FULL_REF` (currently `790cb53…`; the simulation commit is `a1c10c4…`). The first
+  slice would add a scoped simulation UnitOfWork (suspension/burial and optional
+  deck/query filtering), a `modules/simulation/` API, and a read-only Simulation panel.
+  It needs a product-brief revision and an ADR before implementation. No code, API, schema,
+  dependency, or configuration change has been made yet.
 - **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
   `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
   `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged

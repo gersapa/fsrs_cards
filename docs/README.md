@@ -2,7 +2,7 @@
 
 - **Status:** Complete inventory of `docs/`; kept current by
   `apps/api/tests/architecture/test_documentation.py`.
-- **Date:** 2026-11-05
+- **Date:** 2026-11-08
 
 [`CLAUDE.md`](../CLAUDE.md) is the always-on entry point. This page is the complete map of
 the repository documentation: read the owning document before changing a subject, and do
@@ -18,6 +18,7 @@ authority.
 | Planning or closing a slice | [Slice roadmap](tasks/slice-roadmap.md), [SDLC governance](SDLC-GOVERNANCE.md) |
 | Changing an API, schema, or invariant | [Database](architecture/database.md), [Synchronization](architecture/synchronization.md), [Scheduling](architecture/scheduling.md), ADRs |
 | Integrating or changing exam planning | [exam_revision integration](architecture/exam-revision-integration.md), [Scheduling](architecture/scheduling.md), ADRs 0006, 0019, 0020, 0056 |
+| Simulating workload or retention | [Simulation](architecture/simulation.md), [Scheduling](architecture/scheduling.md) |
 | Working on the frontend | [Frontend workbench](architecture/workbench.md), [Help topics](help/) |
 | Verifying work | [Testing](testing.md), [Slice roadmap §How to resume](tasks/slice-roadmap.md#how-to-resume-in-a-new-session) |
 | Hosting or deploying | [`deploy/README.md`](../deploy/README.md) |
@@ -43,6 +44,9 @@ authority.
   app-owned integration contract: data mapping, request construction, capacity
   precedence, persistence, plan-aware queue, workbench defaults, verification,
   and the current gaps.
+- [Simulation and forecasting](architecture/simulation.md) — fsrs-full forecast,
+  retention, and scenario capabilities; the planned read-only Simulation area;
+  dependency and pin notes. Assessment only, not implemented.
 - [Database and persistence](architecture/database.md) — library file, schema, migrations,
   backups, import/export storage, PostgreSQL portability.
 - [Frontend workbench](architecture/workbench.md) — shell, panels, layout, events,

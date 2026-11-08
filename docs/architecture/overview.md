@@ -4,7 +4,7 @@
   workbench, thin desktop shell, hosted mode, and library safety. Current slice and
   refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
   design that exists, not a delivery log.
-- **Date:** 2026-11-07
+- **Date:** 2026-11-08
 
 ## System context
 
@@ -48,7 +48,8 @@ Both are editable path dependencies from `apps/api`:
 Read before scheduling or planning work (paths are relative to the repository root):
 
 - `../Kuremo/fsrs-full/AGENTS.md`, `../Kuremo/fsrs-full/docs/architecture.md`,
-  `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`
+  `../Kuremo/fsrs-full/docs/db-contract.md`, `../Kuremo/fsrs-full/docs/optimization.md`,
+  `../Kuremo/fsrs-full/docs/simulation.md`
 - `../Kuremo/exam_revision/CLAUDE.md`, `../Kuremo/exam_revision/docs/architecture.md`,
   `../Kuremo/exam_revision/docs/api.md`
 - [exam_revision integration](exam-revision-integration.md) — this repository's
