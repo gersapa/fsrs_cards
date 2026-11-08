@@ -154,7 +154,7 @@
 .check {
   flex: 0 0 12px;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .flagDot {

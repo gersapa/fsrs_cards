@@ -37,6 +37,7 @@ import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
+import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { HelpButton } from "../shell/HelpButton";
 import {
@@ -1316,10 +1317,7 @@ export function NoteEditor({
     }
     const doc = popup.document;
     doc.title = `Fields for ${selectedType.name}`;
-    const theme = document.documentElement.dataset.theme;
-    if (theme) {
-      doc.documentElement.dataset.theme = theme;
-    }
+    const unregisterTheme = registerThemeRoot(doc.documentElement);
     doc.documentElement.classList.add("popout-window");
     for (const node of Array.from(
       document.querySelectorAll('style, link[rel="stylesheet"]'),
@@ -1365,6 +1363,7 @@ export function NoteEditor({
     );
     fieldsPopupRef.current = { window: popup, root };
     popup.addEventListener("beforeunload", () => {
+      unregisterTheme();
       fieldsPopupRef.current = null;
       try {
         root.unmount();
@@ -1393,10 +1392,7 @@ export function NoteEditor({
     }
     const doc = popup.document;
     doc.title = `Card types for ${selectedType.name}`;
-    const theme = document.documentElement.dataset.theme;
-    if (theme) {
-      doc.documentElement.dataset.theme = theme;
-    }
+    const unregisterTheme = registerThemeRoot(doc.documentElement);
     doc.documentElement.classList.add("popout-window");
     for (const node of Array.from(
       document.querySelectorAll('style, link[rel="stylesheet"]'),
@@ -1443,6 +1439,7 @@ export function NoteEditor({
     );
     cardsPopupRef.current = { window: popup, root };
     popup.addEventListener("beforeunload", () => {
+      unregisterTheme();
       cardsPopupRef.current = null;
       try {
         root.unmount();

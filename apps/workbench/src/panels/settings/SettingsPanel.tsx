@@ -3,7 +3,13 @@ import type {
   PriorityLabelOut,
   SettingsOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useServices } from "../../shell/PanelServicesContext";
 import {
@@ -27,6 +33,7 @@ import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
+import { ThemeSettingsSection } from "./ThemeSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
 interface PresetDraft {
@@ -59,6 +66,60 @@ const DEFAULT_RATING_KEYS: Record<1 | 2 | 3 | 4, string> = {
   4: "4",
 };
 
+const SETTINGS_CATEGORIES = [
+  {
+    id: "appearance",
+    title: "Appearance",
+    summary: "Color theme and visual presentation.",
+  },
+  {
+    id: "study",
+    title: "Study",
+    summary:
+      "Calendar, presets, daily limits, review shortcuts, and priority labels.",
+  },
+  {
+    id: "review",
+    title: "Review & search",
+    summary:
+      "Statistics, the Browser editor, drag behavior, and the search tools.",
+  },
+  {
+    id: "assistant",
+    title: "Assistant & automation",
+    summary: "Fast Add suggestions and external assistant access.",
+  },
+  {
+    id: "data",
+    title: "Data & backups",
+    summary: "Library backup history and restore.",
+  },
+] as const;
+
+type SettingsCategoryId = (typeof SETTINGS_CATEGORIES)[number]["id"];
+
+function SettingsCategory({
+  category,
+  children,
+}: {
+  category: (typeof SETTINGS_CATEGORIES)[number];
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={styles.category}
+      data-settings-category={category.id}
+      aria-label={category.title}
+    >
+      <header className={styles.categoryHeader}>
+        <h2>{category.title}</h2>
+        <p>{category.summary}</p>
+      </header>
+      {children}
+    </section>
+  );
+}
+
 export function SettingsPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [settings, setSettings] = useState<SettingsOut | null>(null);
@@ -89,6 +150,9 @@ export function SettingsPanel({ instance }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] =
+    useState<SettingsCategoryId>("appearance");
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +190,52 @@ export function SettingsPanel({ instance }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const sections = SETTINGS_CATEGORIES.map((category) =>
+      root.querySelector<HTMLElement>(
+        `[data-settings-category="${category.id}"]`,
+      ),
+    ).filter((section): section is HTMLElement => section !== null);
+    if (sections.length === 0) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const top = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (left, right) =>
+              left.boundingClientRect.top - right.boundingClientRect.top,
+          )[0];
+        if (!top) {
+          return;
+        }
+        const id = (top.target as HTMLElement).dataset.settingsCategory;
+        const match = SETTINGS_CATEGORIES.find((category) => category.id === id);
+        if (match) {
+          setActiveCategory(match.id);
+        }
+      },
+      { root, rootMargin: "0px 0px -65% 0px" },
+    );
+    for (const section of sections) {
+      observer.observe(section);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  function jumpToCategory(categoryId: SettingsCategoryId) {
+    const section = contentRef.current?.querySelector<HTMLElement>(
+      `[data-settings-category="${categoryId}"]`,
+    );
+    section?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveCategory(categoryId);
+  }
 
   async function saveSettings() {
     if (!settings) {
@@ -310,147 +420,236 @@ export function SettingsPanel({ instance }: PanelProps) {
   }
 
   return (
-    <section className={styles.panel} data-testid="settings-panel" aria-label={instance.title}>
+    <section
+      className={styles.panel}
+      data-testid="settings-panel"
+      aria-label={instance.title}
+    >
       <header className={styles.header}>
         <div>
           <h1>Settings</h1>
-          <p>Study calendar, presets, daily limits, card retention choices, review shortcut keys, Fast Add suggestion caps, statistics graphs, and priority labels.</p>
+          <p>
+            Theme, study calendar, presets, review tools, search, automation,
+            and data backups.
+          </p>
         </div>
         <button className={styles.ghost} type="button" onClick={() => void load()}>
           Refresh
         </button>
       </header>
 
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className={styles.message}>{message}</p> : null}
+      <div className={styles.body}>
+        <div className={styles.layout}>
+          <nav className={styles.nav} aria-label="Settings sections">
+            <ul className={styles.navList}>
+              {SETTINGS_CATEGORIES.map((category) => {
+                const active = category.id === activeCategory;
+                return (
+                  <li key={category.id}>
+                    <button
+                      type="button"
+                      className={
+                        active
+                          ? `${styles.navButton} ${styles.navButtonActive}`
+                          : styles.navButton
+                      }
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => jumpToCategory(category.id)}
+                    >
+                      {category.title}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
-      <section className={styles.block}>
-        <h2>Study calendar</h2>
-        <div className={styles.row}>
-          <label>
-            IANA timezone
-            <input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-          </label>
-          <label>
-            Day starts at hour
-            <input
-              type="number"
-              min={0}
-              max={23}
-              value={dayStart}
-              onChange={(event) => setDayStart(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Default preset
-            <select
-              value={defaultPreset}
-              onChange={(event) => setDefaultPreset(event.target.value)}
-            >
-              <option value="">None</option>
-              {presets.map((preset) => (
-                <option key={preset.preset_id} value={preset.preset_id}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p className={styles.hint}>
-          Card retention choices shown in the review card options. Use up to five whole
-          percentages between 80 and 97; leave a field blank to show fewer choices.
-        </p>
-        <div className={styles.row}>
-          {retentionChoices.map((value, index) => (
-            <label key={index}>
-              Choice {index + 1} (%)
-              <input
-                type="number"
-                min={80}
-                max={97}
-                step={1}
-                placeholder="—"
-                value={value ?? ""}
-                onChange={(event) => {
-                  const raw = event.target.value;
-                  setRetentionChoices((current) =>
-                    current.map((entry, position) =>
-                      position === index
-                        ? raw === ""
-                          ? null
-                          : Number(raw)
-                        : entry,
-                    ),
-                  );
-                }}
-              />
-            </label>
-          ))}
-        </div>
-        <button className={styles.primary} type="button" onClick={saveSettings} disabled={busy}>
-          Save study settings
-        </button>
-      </section>
+          <div className={styles.content} ref={contentRef}>
+            {error ? (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            ) : null}
+            {message ? <p className={styles.message}>{message}</p> : null}
 
-      <section className={styles.block}>
-        <h2>Review shortcuts</h2>
-        <div className={styles.row}>
-          {RATING_KEY_FIELDS.map((field) => (
-            <label key={field.rating}>
-              {field.label}
-              <input
-                maxLength={1}
-                value={ratingKeys[field.rating]}
-                onChange={(event) =>
-                  setRatingKeys((current) => ({
-                    ...current,
-                    [field.rating]: event.target.value.slice(-1),
-                  }))
-                }
-              />
-            </label>
-          ))}
-        </div>
-        <p className={styles.hint}>
-          Single keys that rate the card during review. Defaults follow Anki
-          (1 = Again, 2 = Hard, 3 = Good, 4 = Easy). Enter and Space always choose Good.
-          The keys are kept with your profile.
-        </p>
-        <button
-          className={styles.primary}
-          type="button"
-          onClick={() => void saveRatingKeys()}
-          disabled={busy}
-        >
-          Save review shortcuts
-        </button>
-      </section>
+            <SettingsCategory category={SETTINGS_CATEGORIES[0]}>
+              <ThemeSettingsSection />
+            </SettingsCategory>
 
-      {settings ? (
-        <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
-      ) : null}
-
-      <section className={styles.block}>
-        <h2>Presets</h2>
-        <div className={styles.presetList}>
-          {presets.map((preset) => {
-            const draft = drafts[preset.preset_id] ?? draftFrom(preset);
-            return (
-              <div className={styles.preset} key={preset.preset_id}>
+            <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
+              <section className={styles.block}>
+                <h2>Study calendar</h2>
                 <div className={styles.row}>
                   <label>
-                    Name
+                    IANA timezone
+                    <input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
+                  </label>
+                  <label>
+                    Day starts at hour
                     <input
-                      value={draft.name}
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={dayStart}
+                      onChange={(event) => setDayStart(Number(event.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Default preset
+                    <select
+                      value={defaultPreset}
+                      onChange={(event) => setDefaultPreset(event.target.value)}
+                    >
+                      <option value="">None</option>
+                      {presets.map((preset) => (
+                        <option key={preset.preset_id} value={preset.preset_id}>
+                          {preset.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <p className={styles.hint}>
+                  Card retention choices shown in the review card options. Use up to five whole
+                  percentages between 80 and 97; leave a field blank to show fewer choices.
+                </p>
+                <div className={styles.row}>
+                  {retentionChoices.map((value, index) => (
+                    <label key={index}>
+                      Choice {index + 1} (%)
+                      <input
+                        type="number"
+                        min={80}
+                        max={97}
+                        step={1}
+                        placeholder="—"
+                        value={value ?? ""}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          setRetentionChoices((current) =>
+                            current.map((entry, position) =>
+                              position === index
+                                ? raw === ""
+                                  ? null
+                                  : Number(raw)
+                                : entry,
+                            ),
+                          );
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button className={styles.primary} type="button" onClick={saveSettings} disabled={busy}>
+                  Save study settings
+                </button>
+              </section>
+
+              <section className={styles.block}>
+                <h2>Presets</h2>
+                <div className={styles.presetList}>
+                  {presets.map((preset) => {
+                    const draft = drafts[preset.preset_id] ?? draftFrom(preset);
+                    return (
+                      <div className={styles.preset} key={preset.preset_id}>
+                        <div className={styles.row}>
+                          <label>
+                            Name
+                            <input
+                              value={draft.name}
+                              onChange={(event) =>
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [preset.preset_id]: { ...draft, name: event.target.value },
+                                }))
+                              }
+                            />
+                          </label>
+                          <label>
+                            Retention
+                            <input
+                              type="number"
+                              step="0.01"
+                              min={0.01}
+                              max={0.99}
+                              value={draft.desired_retention}
+                              onChange={(event) =>
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [preset.preset_id]: {
+                                    ...draft,
+                                    desired_retention: Number(event.target.value),
+                                  },
+                                }))
+                              }
+                            />
+                          </label>
+                          <label>
+                            New/day
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.new_per_day}
+                              onChange={(event) =>
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [preset.preset_id]: {
+                                    ...draft,
+                                    new_per_day: Number(event.target.value),
+                                  },
+                                }))
+                              }
+                            />
+                          </label>
+                          <label>
+                            Reviews/day
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.reviews_per_day}
+                              onChange={(event) =>
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [preset.preset_id]: {
+                                    ...draft,
+                                    reviews_per_day: Number(event.target.value),
+                                  },
+                                }))
+                              }
+                            />
+                          </label>
+                          <span className={styles.hint}>v{preset.version}</span>
+                        </div>
+                        <div className={styles.actions}>
+                          <button
+                            className={styles.primary}
+                            type="button"
+                            onClick={() => void savePreset(preset)}
+                            disabled={busy}
+                          >
+                            Save preset
+                          </button>
+                          <button
+                            className={styles.danger}
+                            type="button"
+                            onClick={() => void deletePreset(preset)}
+                            disabled={busy}
+                          >
+                            Delete preset
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className={styles.row}>
+                  <label>
+                    New preset name
+                    <input
+                      value={newPreset.name}
                       onChange={(event) =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [preset.preset_id]: { ...draft, name: event.target.value },
-                        }))
+                        setNewPreset({ ...newPreset, name: event.target.value })
                       }
                     />
                   </label>
@@ -459,17 +658,12 @@ export function SettingsPanel({ instance }: PanelProps) {
                     <input
                       type="number"
                       step="0.01"
-                      min={0.01}
-                      max={0.99}
-                      value={draft.desired_retention}
+                      value={newPreset.desired_retention}
                       onChange={(event) =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [preset.preset_id]: {
-                            ...draft,
-                            desired_retention: Number(event.target.value),
-                          },
-                        }))
+                        setNewPreset({
+                          ...newPreset,
+                          desired_retention: Number(event.target.value),
+                        })
                       }
                     />
                   </label>
@@ -477,16 +671,9 @@ export function SettingsPanel({ instance }: PanelProps) {
                     New/day
                     <input
                       type="number"
-                      min={0}
-                      value={draft.new_per_day}
+                      value={newPreset.new_per_day}
                       onChange={(event) =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [preset.preset_id]: {
-                            ...draft,
-                            new_per_day: Number(event.target.value),
-                          },
-                        }))
+                        setNewPreset({ ...newPreset, new_per_day: Number(event.target.value) })
                       }
                     />
                   </label>
@@ -494,238 +681,210 @@ export function SettingsPanel({ instance }: PanelProps) {
                     Reviews/day
                     <input
                       type="number"
-                      min={0}
-                      value={draft.reviews_per_day}
+                      value={newPreset.reviews_per_day}
                       onChange={(event) =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [preset.preset_id]: {
-                            ...draft,
-                            reviews_per_day: Number(event.target.value),
-                          },
-                        }))
+                        setNewPreset({
+                          ...newPreset,
+                          reviews_per_day: Number(event.target.value),
+                        })
                       }
                     />
                   </label>
-                  <span className={styles.hint}>v{preset.version}</span>
+                </div>
+                <button className={styles.ghost} type="button" onClick={() => void createPreset()} disabled={busy}>
+                  Create preset
+                </button>
+              </section>
+
+              <section className={styles.block}>
+                <h2>Review shortcuts</h2>
+                <div className={styles.row}>
+                  {RATING_KEY_FIELDS.map((field) => (
+                    <label key={field.rating}>
+                      {field.label}
+                      <input
+                        maxLength={1}
+                        value={ratingKeys[field.rating]}
+                        onChange={(event) =>
+                          setRatingKeys((current) => ({
+                            ...current,
+                            [field.rating]: event.target.value.slice(-1),
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className={styles.hint}>
+                  Single keys that rate the card during review. Defaults follow Anki
+                  (1 = Again, 2 = Hard, 3 = Good, 4 = Easy). Enter and Space always choose Good.
+                  The keys are kept with your profile.
+                </p>
+                <button
+                  className={styles.primary}
+                  type="button"
+                  onClick={() => void saveRatingKeys()}
+                  disabled={busy}
+                >
+                  Save review shortcuts
+                </button>
+              </section>
+
+              <section className={styles.block}>
+                <h2>Priority labels</h2>
+                <div className={styles.labels}>
+                  {labels.map((label, index) => (
+                    <label key={label.priority}>
+                      {label.priority}
+                      <input
+                        value={label.label}
+                        onChange={(event) =>
+                          setLabels((current) =>
+                            current.map((item, position) =>
+                              position === index ? { ...item, label: event.target.value } : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button className={styles.primary} type="button" onClick={() => void saveLabels()} disabled={busy}>
+                  Save labels
+                </button>
+              </section>
+            </SettingsCategory>
+
+            <SettingsCategory category={SETTINGS_CATEGORIES[2]}>
+              <section className={styles.block}>
+                <h2>Statistics</h2>
+                <p className={styles.blockHint}>
+                  Choose which graphs appear in each Graphics Statistics tab. Hidden
+                  graphs keep their controls out of the window; no data is deleted.
+                </p>
+                <div className={styles.statisticsGroups}>
+                  {STATISTICS_TABS.map((tab) => (
+                    <div key={tab.id}>
+                      <h3 className={styles.statisticsGroupTitle}>{tab.title}</h3>
+                      <div className={styles.checkboxGrid}>
+                        {tab.graphIds.map((id) => (
+                          <label key={id} className={styles.checkbox}>
+                            <input
+                              type="checkbox"
+                              checked={visibleGraphs.has(id)}
+                              onChange={(event) =>
+                                toggleGraph(id, event.target.checked)
+                              }
+                            />
+                            <span>{STATISTICS_GRAPH_LABELS[id]}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
                 <div className={styles.actions}>
                   <button
-                    className={styles.primary}
+                    className={styles.ghost}
                     type="button"
-                    onClick={() => void savePreset(preset)}
-                    disabled={busy}
+                    onClick={showAllGraphs}
+                    disabled={visibleGraphs.size === STATISTICS_GRAPH_IDS.length}
                   >
-                    Save preset
-                  </button>
-                  <button
-                    className={styles.danger}
-                    type="button"
-                    onClick={() => void deletePreset(preset)}
-                    disabled={busy}
-                  >
-                    Delete preset
+                    Show all graphs
                   </button>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              </section>
 
-        <div className={styles.row}>
-          <label>
-            New preset name
-            <input
-              value={newPreset.name}
-              onChange={(event) =>
-                setNewPreset({ ...newPreset, name: event.target.value })
-              }
-            />
-          </label>
-          <label>
-            Retention
-            <input
-              type="number"
-              step="0.01"
-              value={newPreset.desired_retention}
-              onChange={(event) =>
-                setNewPreset({
-                  ...newPreset,
-                  desired_retention: Number(event.target.value),
-                })
-              }
-            />
-          </label>
-          <label>
-            New/day
-            <input
-              type="number"
-              value={newPreset.new_per_day}
-              onChange={(event) =>
-                setNewPreset({ ...newPreset, new_per_day: Number(event.target.value) })
-              }
-            />
-          </label>
-          <label>
-            Reviews/day
-            <input
-              type="number"
-              value={newPreset.reviews_per_day}
-              onChange={(event) =>
-                setNewPreset({
-                  ...newPreset,
-                  reviews_per_day: Number(event.target.value),
-                })
-              }
-            />
-          </label>
-        </div>
-        <button className={styles.ghost} type="button" onClick={() => void createPreset()} disabled={busy}>
-          Create preset
-        </button>
-      </section>
+              {settings ? (
+                <BrowserEditorSettingsSection settings={settings} onSaved={setSettings} />
+              ) : null}
 
-      <section className={styles.block}>
-        <h2>Priority labels</h2>
-        <div className={styles.labels}>
-          {labels.map((label, index) => (
-            <label key={label.priority}>
-              {label.priority}
-              <input
-                value={label.label}
-                onChange={(event) =>
-                  setLabels((current) =>
-                    current.map((item, position) =>
-                      position === index ? { ...item, label: event.target.value } : item,
-                    ),
-                  )
-                }
-              />
-            </label>
-          ))}
-        </div>
-        <button className={styles.primary} type="button" onClick={() => void saveLabels()} disabled={busy}>
-          Save labels
-        </button>
-      </section>
-
-      <section className={styles.block}>
-        <h2>Statistics</h2>
-        <p className={styles.blockHint}>
-          Choose which graphs appear in each Graphics Statistics tab. Hidden
-          graphs keep their controls out of the window; no data is deleted.
-        </p>
-        <div className={styles.statisticsGroups}>
-          {STATISTICS_TABS.map((tab) => (
-            <div key={tab.id}>
-              <h3 className={styles.statisticsGroupTitle}>{tab.title}</h3>
-              <div className={styles.checkboxGrid}>
-                {tab.graphIds.map((id) => (
-                  <label key={id} className={styles.checkbox}>
+              <section className={styles.block}>
+                <h2>Drag and drop</h2>
+                <p className={styles.blockHint}>
+                  Choose which drops in the Browse panel ask before applying. Undo and
+                  redo always cover the last drag updates. Stored in this browser
+                  profile.
+                </p>
+                <div className={styles.checkboxGrid}>
+                  <label className={styles.checkbox}>
                     <input
                       type="checkbox"
-                      checked={visibleGraphs.has(id)}
+                      checked={dragConfirm.deck}
                       onChange={(event) =>
-                        toggleGraph(id, event.target.checked)
+                        updateDragConfirm({
+                          ...dragConfirm,
+                          deck: event.target.checked,
+                        })
                       }
                     />
-                    <span>{STATISTICS_GRAPH_LABELS[id]}</span>
+                    <span>Ask before moving cards to another deck</span>
                   </label>
-                ))}
-              </div>
-            </div>
-          ))}
+                  <label className={styles.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={dragConfirm.tags}
+                      onChange={(event) =>
+                        updateDragConfirm({
+                          ...dragConfirm,
+                          tags: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Ask before adding a tag</span>
+                  </label>
+                  <label className={styles.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={dragConfirm.flags}
+                      onChange={(event) =>
+                        updateDragConfirm({
+                          ...dragConfirm,
+                          flags: event.target.checked,
+                        })
+                      }
+                    />
+                    <span>Ask before changing flags</span>
+                  </label>
+                </div>
+                <label className={styles.threshold}>
+                  Only when a drop affects at least
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={1}
+                    value={dragConfirm.minCards}
+                    onChange={(event) =>
+                      updateDragConfirm({
+                        ...dragConfirm,
+                        minCards: Number(event.target.value),
+                      })
+                    }
+                  />
+                  cards
+                </label>
+              </section>
+
+              <BrowserSearchSettingsSection />
+
+              <QuickSearchSettingsSection />
+            </SettingsCategory>
+
+            <SettingsCategory category={SETTINGS_CATEGORIES[3]}>
+              {settings ? (
+                <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
+              ) : null}
+
+              <AutomationTokensSection />
+            </SettingsCategory>
+
+            <SettingsCategory category={SETTINGS_CATEGORIES[4]}>
+              <BackupsSection />
+            </SettingsCategory>
+          </div>
         </div>
-        <div className={styles.actions}>
-          <button
-            className={styles.ghost}
-            type="button"
-            onClick={showAllGraphs}
-            disabled={visibleGraphs.size === STATISTICS_GRAPH_IDS.length}
-          >
-            Show all graphs
-          </button>
-        </div>
-      </section>
-
-      <section className={styles.block}>
-        <h2>Drag and drop</h2>
-        <p className={styles.blockHint}>
-          Choose which drops in the Browse panel ask before applying. Undo and
-          redo always cover the last drag updates. Stored in this browser
-          profile.
-        </p>
-        <div className={styles.checkboxGrid}>
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={dragConfirm.deck}
-              onChange={(event) =>
-                updateDragConfirm({
-                  ...dragConfirm,
-                  deck: event.target.checked,
-                })
-              }
-            />
-            <span>Ask before moving cards to another deck</span>
-          </label>
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={dragConfirm.tags}
-              onChange={(event) =>
-                updateDragConfirm({
-                  ...dragConfirm,
-                  tags: event.target.checked,
-                })
-              }
-            />
-            <span>Ask before adding a tag</span>
-          </label>
-          <label className={styles.checkbox}>
-            <input
-              type="checkbox"
-              checked={dragConfirm.flags}
-              onChange={(event) =>
-                updateDragConfirm({
-                  ...dragConfirm,
-                  flags: event.target.checked,
-                })
-              }
-            />
-            <span>Ask before changing flags</span>
-          </label>
-        </div>
-        <label className={styles.threshold}>
-          Only when a drop affects at least
-          <input
-            type="number"
-            min={1}
-            max={500}
-            step={1}
-            value={dragConfirm.minCards}
-            onChange={(event) =>
-              updateDragConfirm({
-                ...dragConfirm,
-                minCards: Number(event.target.value),
-              })
-            }
-          />
-          cards
-        </label>
-      </section>
-
-      {settings ? (
-        <BrowserEditorSettingsSection settings={settings} onSaved={setSettings} />
-      ) : null}
-
-      <BrowserSearchSettingsSection />
-
-      <QuickSearchSettingsSection />
-
-      <AutomationTokensSection />
-
-      <BackupsSection />
+      </div>
     </section>
   );
 }

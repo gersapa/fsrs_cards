@@ -16,6 +16,28 @@
   deck/query filtering), a `modules/simulation/` API, and a read-only Simulation panel.
   It needs a product-brief revision and an ADR before implementation. No code, API, schema,
   dependency, or configuration change has been made yet.
+- **Post-slice refinement (2026-11-08, theme system and organized Settings):** Settings
+  is now a two-column surface with a category list (Appearance, Study, Review & search,
+  Assistant & automation, Data & backups) and card-style sections instead of one long
+  stack. Appearance offers System, Default Dark, Default Light, One Dark, Dracula,
+  Catppuccin Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine, Catppuccin Latte,
+  Solarized Light, and GitHub Light; each option previews the real palette by nesting
+  `[data-theme]`. The choice is profile-local under `fsrs-cards.theme.v1`; `initTheme`
+  applies it before React renders, follows the operating system for System, syncs detached
+  windows through registered roots and storage events, and dispatches
+  `fsrs-cards:theme-changed`. Theme blocks in `styles/tokens.css` add the missing
+  `--on-accent`, `--accent-hover`, `--text-xs`, `--text-sm`, and activity-bar tokens, fix
+  light-theme activity-bar and status-hint contrast, and let dockview inherit
+  `color-scheme`. Traceability: `src/theme/theme.ts`,
+  `src/panels/settings/{SettingsPanel,ThemeSettingsSection}.*`,
+  `src/styles/{tokens,dockview-theme}.css`, `src/shell/{Workbench,ActivityBar,StatusBar}`,
+  `src/noteEditor/NoteEditor.tsx`, `src/main.tsx`, `public/theme-init.js`, `index.html` →
+  `tests/theme.test.ts`, `e2e/theme.spec.ts`; docs `docs/architecture/workbench.md`.
+  Evidence (2026-11-08): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  485 tests across 59 files; `pnpm workbench:build` succeeds; `e2e/theme.spec.ts` passes
+  2/2 on isolated ports 8123/5293; the settings-adjacent specs (`backups`,
+  `browse-editor-setting`, `review-shortcuts`, `suggestion-settings`) pass 5/5 on
+  8124/5294; `tests/architecture/test_documentation.py` passes 5/5.
 - **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
   `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
   `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged

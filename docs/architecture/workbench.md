@@ -45,7 +45,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
-| Settings | study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the Browser editor's default open state | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the Browser editor's default open state | implemented |
 | Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
@@ -523,6 +523,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention
   submenu lists only the configured choices, lowest to highest, plus Inherit.
+- **Settings layout and themes:** the panel is a two-column surface: a category list
+  (Appearance, Study, Review & search, Assistant & automation, Data & backups) that
+  highlights the section in view and jumps to it on click, and a scrolling content column
+  of card-style sections. Appearance offers System, Default Dark, Default Light, One Dark,
+  Dracula, Catppuccin Mocha, Tokyo Night, Nord, Gruvbox Dark, Rosé Pine, Catppuccin Latte,
+  Solarized Light, and GitHub Light, each shown as a miniature rendered with the real
+  tokens. Palettes live in `src/styles/tokens.css` under `[data-theme]`; the choice is
+  profile-local under `fsrs-cards.theme.v1`, applies immediately to the document and every
+  registered detached window, follows the operating system for System, and never reaches
+  the backend or the library.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.

@@ -21,7 +21,7 @@
 .hint {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-primary);
+  color: var(--status-text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -786,7 +786,7 @@
 }
 
 .generatedChipActive {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
   border-color: var(--accent);
 }

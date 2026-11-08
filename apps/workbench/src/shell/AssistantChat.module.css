@@ -390,7 +390,7 @@
   margin-left: 6px;
   padding: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   cursor: pointer;
   background: transparent;
@@ -446,7 +446,7 @@
 }
 
 .markdown a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 

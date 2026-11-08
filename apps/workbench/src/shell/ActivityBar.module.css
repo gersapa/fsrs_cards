@@ -17,13 +17,13 @@
   place-items: center;
   border: 0;
   border-left: 2px solid transparent;
-  color: var(--text-muted);
+  color: var(--activity-bar-fg, var(--text-muted));
   background: transparent;
   cursor: pointer;
 }
 
 .item:hover {
-  color: var(--text-primary);
+  color: var(--activity-bar-fg-hover, var(--text-primary));
 }
 
 .item[aria-current="page"],
@@ -39,11 +39,11 @@
 }
 
 .addButton {
-  color: var(--text-primary);
+  color: var(--activity-bar-fg-hover, var(--text-primary));
 }
 
 .addButton:hover {
-  color: var(--accent);
+  color: var(--activity-bar-accent, var(--accent));
 }
 
 .bottom {
@@ -54,5 +54,5 @@
   width: 24px;
   height: 1px;
   margin: 4px 0;
-  background: var(--border);
+  background: var(--activity-bar-border, var(--border));
 }

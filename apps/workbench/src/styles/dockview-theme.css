@@ -1,4 +1,7 @@
 .dockview-theme-dark {
+  /* The class name is structural: it carries dockview's layout variables.
+   * Colors come from the active workbench theme, including color-scheme. */
+  color-scheme: inherit;
   --dv-background-color: var(--surface-0);
   --dv-group-view-background-color: var(--surface-1);
   --dv-tabs-and-actions-container-background-color: var(--surface-1);

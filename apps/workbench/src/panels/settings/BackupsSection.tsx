@@ -107,7 +107,7 @@ export function BackupsSection() {
 
   return (
     <section className={styles.block} data-testid="settings-backups">
-      <h2>Data &amp; backups</h2>
+      <h2>Library backups</h2>
       <p className={styles.hint}>
         Backups are complete copies of the desktop library. They are created before schema
         upgrades, once per launch day, and whenever you ask. Restoring a backup replaces the

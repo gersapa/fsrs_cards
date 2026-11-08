@@ -57,6 +57,7 @@ import {
   type TransferExportIntent,
 } from "./transferExport";
 import type { PanelInstance, PanelServices, PanelType } from "./types";
+import { registerThemeRoot } from "../theme/theme";
 import styles from "./Workbench.module.css";
 
 type DockviewPanelParams = { instance: PanelInstance };
@@ -513,10 +514,10 @@ export function Workbench({
       .addPopoutGroup(active, {
         onDidOpen: (event) => {
           const root = event.window.document.documentElement;
-          const theme = document.documentElement.dataset.theme;
-          if (theme) {
-            root.dataset.theme = theme;
-          }
+          const unregister = registerThemeRoot(root);
+          event.window.addEventListener("beforeunload", unregister, {
+            once: true,
+          });
           root.classList.add("popout-window");
         },
       })

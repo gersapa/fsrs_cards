@@ -276,7 +276,7 @@
 }
 
 .countNew {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .countLearn {
