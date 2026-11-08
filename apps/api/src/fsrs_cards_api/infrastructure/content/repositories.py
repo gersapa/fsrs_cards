@@ -58,6 +58,7 @@ from fsrs_cards_api.modules.content.search_projection import (
     project_tags,
 )
 from fsrs_cards_api.modules.content.suggestion_settings import SuggestionSettings
+from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
 from .browser_index import (
     SqlBrowserIndexRepository,
@@ -133,6 +134,7 @@ class SqlNoteTypeRepository:
 
     def _invalidate(self) -> None:
         self._catalogue.clear()
+        bump_retrieval_generation()
 
     def _visible_rows(
         self,
@@ -876,6 +878,7 @@ class SqlNoteRepository:
             _raise_storage_error(exc)
         self._replace_search_fields(user_id, note.id, fields)
         mark_note_dirty(self._session, user_id, note.id)
+        bump_retrieval_generation()
 
     def save(self, user_id: UserId, note: Note) -> None:
         if note.user_id != user_id:
@@ -892,6 +895,7 @@ class SqlNoteRepository:
             () if note.deleted_at is not None else fields,
         )
         mark_note_dirty(self._session, user_id, note.id)
+        bump_retrieval_generation()
 
     def save_if_hash(
         self,
@@ -919,6 +923,7 @@ class SqlNoteRepository:
         if bool(getattr(result, "rowcount", 0)):
             self._replace_search_fields(user_id, note.id, fields)
             mark_note_dirty(self._session, user_id, note.id)
+            bump_retrieval_generation()
             return True
         return False
 

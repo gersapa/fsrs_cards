@@ -14,6 +14,7 @@ from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
 )
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
 from .csv import CsvImportCommand, import_csv
 from .errors import ExportScopeError
@@ -217,6 +218,7 @@ class TransferService:
                 user_id,
                 payload,
             )
+            bump_retrieval_generation()
             return resolved, report, counts
         report, counts = merge_library_json(
             self._session_factory,
@@ -228,6 +230,7 @@ class TransferService:
             tag_all=tag_all,
             tag_updated=tag_updated,
         )
+        bump_retrieval_generation()
         return resolved, report, counts
 
     def import_notes_json(

@@ -28,11 +28,17 @@ from fsrs_cards_api.modules.content.multiple_choice import (
     parse_correct,
     strip_letter_prefix,
 )
+from fsrs_cards_api.modules.content.ports import ContentUnitOfWork
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.content.validation import validate_note_fields
 
 from .errors import InvalidImportRequest
 from .identity import ImportCandidateIndex
+
+# Rows applied per transaction. Each row keeps its own savepoint, so one bad
+# row rolls back alone; the chunk reuses the note-type catalogue and commits
+# once, and the browser projection rebuilds all dirty notes together.
+_IMPORT_CHUNK = 200
 
 MAX_ERRORS = 100
 MIN_RETENTION = 0.80
@@ -285,80 +291,87 @@ def import_notes(
     tag_all = _normalize_tags(options.tag_all)
     tag_updated = _normalize_tags(options.tag_updated)
 
-    for item in items:
-        row = item.row
-        try:
-            guid = (item.guid or "").strip() or None
-            if guid is not None and len(guid) > 64:
-                report.error(
-                    "invalid_guid",
-                    "the GUID must be at most 64 characters",
-                    row=row,
-                )
-                continue
-            incoming = _normalize_incoming_choices(
-                note_type, dict(item.fields)
-            )
-            match = index.match(
-                guid=guid,
-                first_value=incoming.get(first_field, ""),
-                duplicate=options.existing_notes == "duplicate",
-            )
-            if match.error_code is not None:
-                report.error(
-                    match.error_code,
-                    match.error_message or "the row could not be matched",
-                    row=row,
-                )
-                continue
-            if match.warning is not None:
-                report.warning("ambiguous_match", match.warning, row=row)
+    for start in range(0, len(items), _IMPORT_CHUNK):
+        chunk = items[start : start + _IMPORT_CHUNK]
+        with content_service.unit_of_work() as uow:
+            for item in chunk:
+                row = item.row
+                try:
+                    with uow.savepoint():
+                        guid = (item.guid or "").strip() or None
+                        if guid is not None and len(guid) > 64:
+                            report.error(
+                                "invalid_guid",
+                                "the GUID must be at most 64 characters",
+                                row=row,
+                            )
+                            continue
+                        incoming = _normalize_incoming_choices(
+                            note_type, dict(item.fields)
+                        )
+                        match = index.match(
+                            guid=guid,
+                            first_value=incoming.get(first_field, ""),
+                            duplicate=options.existing_notes == "duplicate",
+                        )
+                        if match.error_code is not None:
+                            report.error(
+                                match.error_code,
+                                match.error_message or "the row could not be matched",
+                                row=row,
+                            )
+                            continue
+                        if match.warning is not None:
+                            report.warning("ambiguous_match", match.warning, row=row)
 
-            if match.candidate is None:
-                _create_note(
-                    content_service,
-                    user_id,
-                    note_type,
-                    options,
-                    item,
-                    incoming,
-                    guid=(
-                        None
-                        if match.fresh_guid
-                        or options.existing_notes == "duplicate"
-                        else guid
-                    ),
-                    tag_all=tag_all,
-                    report=report,
-                    index=index,
-                    first_field=first_field,
-                    legacy_options=legacy_options,
-                )
-            else:
-                _update_note(
-                    content_service,
-                    user_id,
-                    note_type,
-                    options,
-                    item,
-                    incoming,
-                    match.candidate,
-                    tag_all=tag_all,
-                    tag_updated=tag_updated,
-                    report=report,
-                    index=index,
-                    first_field=first_field,
-                )
-        except InvalidPriority:
-            report.error(
-                "invalid_priority",
-                "priority must be between 1 and 5",
-                row=row,
-            )
-        except InvalidNote as exc:
-            report.error("invalid_note", str(exc), row=row)
-        except Exception as exc:  # noqa: BLE001 - row-level report
-            report.error("import_error", str(exc), row=row)
+                        if match.candidate is None:
+                            _create_note(
+                                content_service,
+                                user_id,
+                                note_type,
+                                options,
+                                item,
+                                incoming,
+                                guid=(
+                                    None
+                                    if match.fresh_guid
+                                    or options.existing_notes == "duplicate"
+                                    else guid
+                                ),
+                                tag_all=tag_all,
+                                report=report,
+                                index=index,
+                                first_field=first_field,
+                                legacy_options=legacy_options,
+                                uow=uow,
+                            )
+                        else:
+                            _update_note(
+                                content_service,
+                                user_id,
+                                note_type,
+                                options,
+                                item,
+                                incoming,
+                                match.candidate,
+                                tag_all=tag_all,
+                                tag_updated=tag_updated,
+                                report=report,
+                                index=index,
+                                first_field=first_field,
+                                uow=uow,
+                            )
+                except InvalidPriority:
+                    report.error(
+                        "invalid_priority",
+                        "priority must be between 1 and 5",
+                        row=row,
+                    )
+                except InvalidNote as exc:
+                    report.error("invalid_note", str(exc), row=row)
+                except Exception as exc:  # noqa: BLE001 - row-level report
+                    report.error("import_error", str(exc), row=row)
+            uow.commit()
     return report.build()
 
 
@@ -376,6 +389,7 @@ def _create_note(
     index: ImportCandidateIndex,
     first_field: str,
     legacy_options: bool,
+    uow: ContentUnitOfWork,
 ) -> None:
     if legacy_options and item.options is None:
         report.error(
@@ -405,20 +419,19 @@ def _create_note(
     )
     _validate_priority(priority)
     _validate_retention(retention)
-    view = content_service.create_note(
-        user_id,
-        CreateNoteCommand(
-            note_type_key=note_type.key,
-            deck_id=options.deck_id,
-            fields=incoming,
-            options=item.options or (),
-            tags=tuple(dict.fromkeys((*_normalize_tags(item.tags), *tag_all))),
-            priority=priority,
-            retention_override=retention,
-            strict_choices=False,
-            guid=guid,
-        ),
+    command = CreateNoteCommand(
+        note_type_key=note_type.key,
+        deck_id=options.deck_id,
+        fields=incoming,
+        options=item.options or (),
+        tags=tuple(dict.fromkeys((*_normalize_tags(item.tags), *tag_all))),
+        priority=priority,
+        retention_override=retention,
+        strict_choices=False,
+        guid=guid,
     )
+    note_id = content_service.create_note_in_uow(uow, user_id, command)
+    view = content_service.note_view_in_uow(uow, user_id, note_id)
     report.added += 1
     report.cards_added += len(view.cards)
     index.add(_candidate_from_view(view, view.note.guid))
@@ -438,6 +451,7 @@ def _update_note(
     report: _ReportBuilder,
     index: ImportCandidateIndex,
     first_field: str,
+    uow: ContentUnitOfWork,
 ) -> None:
     if options.existing_notes == "ignore":
         report.ignored += 1
@@ -523,7 +537,8 @@ def _update_note(
     final_hash = note_content_hash(note_type.key, merged, tuple(base_tags))
     tags_changed = base_tags != set(candidate.tags)
 
-    content_service.update_note(
+    content_service.update_note_in_uow(
+        uow,
         user_id,
         candidate.note_id,
         UpdateNoteCommand(

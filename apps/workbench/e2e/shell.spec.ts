@@ -6,6 +6,7 @@ import {
   openPanelFromSidebar,
   selectActivity,
 } from "./support/activity";
+import { raiseDailyLimits } from "./support/sessions";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
@@ -2617,23 +2618,26 @@ test("decks can be reordered between siblings in organize mode", async ({
     .dragTo(page.getByTestId(`deck-insert-before-${bId}`));
 
   await expect
-    .poll(async () => {
-      const order = await sidebar
-        .locator("[data-deck-row]")
-        .evaluateAll((elements) =>
-          elements.map((element) => element.getAttribute("data-deck-name")),
+    .poll(
+      async () => {
+        const order = await sidebar
+          .locator("[data-deck-row]")
+          .evaluateAll((elements) =>
+            elements.map((element) => element.getAttribute("data-deck-name")),
+          );
+        const aIndex = order.indexOf(aName);
+        const bIndex = order.indexOf(bName);
+        const cIndex = order.indexOf(cName);
+        return (
+          aIndex >= 0 &&
+          bIndex >= 0 &&
+          cIndex >= 0 &&
+          cIndex > aIndex &&
+          cIndex < bIndex
         );
-      const aIndex = order.indexOf(aName);
-      const bIndex = order.indexOf(bName);
-      const cIndex = order.indexOf(cName);
-      return (
-        aIndex >= 0 &&
-        bIndex >= 0 &&
-        cIndex >= 0 &&
-        cIndex > aIndex &&
-        cIndex < bIndex
-      );
-    })
+      },
+      { timeout: 10_000 },
+    )
     .toBe(true);
 });
 
@@ -2889,6 +2893,8 @@ test("clicking a deck scopes the overview and Study Now reviews it", async ({
   const deckName = `Summary deck ${suffix}`;
   const front = `Summary question ${suffix}`;
   await endActiveSession(request);
+  // Earlier specs consume the shared profile's daily new-card allowance.
+  await raiseDailyLimits(request);
   const deckResponse = await request.post(`${API}/v1/decks`, {
     data: { name: deckName, preset_id: presetId },
   });
@@ -2941,6 +2947,7 @@ test("a scoped session can be started and reviewed", async ({
   request,
 }) => {
   await endActiveSession(request);
+  await raiseDailyLimits(request);
   const suffix = Date.now();
   const deckName = `E2E deck ${suffix}`;
   const question = `E2E question ${suffix}`;

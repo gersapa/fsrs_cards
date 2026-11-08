@@ -7,8 +7,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort  # type: ignore[import-untyped]
-from tokenizers import Tokenizer
 
 MAX_TOKENS = 256
 BATCH_SIZE = 16
@@ -27,6 +25,11 @@ class OnnxTextEmbedder:
     dimension = 384
 
     def __init__(self, model_dir: Path) -> None:
+        # Imported here so importing this module (for the lazy wrapper and its
+        # class constants) does not pay the onnxruntime start-up cost.
+        import onnxruntime as ort  # type: ignore[import-untyped]
+        from tokenizers import Tokenizer
+
         model_path = model_dir / "model.onnx"
         tokenizer_path = model_dir / "tokenizer.json"
         if not model_path.is_file() or not tokenizer_path.is_file():

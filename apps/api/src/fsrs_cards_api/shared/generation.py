@@ -14,11 +14,26 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
 _generation = 0
+_retrieval_generation = 0
 
 
 def library_generation() -> int:
     """Monotonic counter bumped by every committed transaction."""
     return _generation
+
+
+def retrieval_generation() -> int:
+    """Counter bumped only by writes that change note retrieval content.
+
+    Card state, sessions, reviews, plans, and settings do not change a note's
+    retrieval signature, so they must not invalidate that cache.
+    """
+    return _retrieval_generation
+
+
+def bump_retrieval_generation() -> None:
+    global _retrieval_generation
+    _retrieval_generation += 1
 
 
 def _bump_generation(_connection: Any) -> None:

@@ -32,7 +32,6 @@ from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
-from fsrs_cards_api.infrastructure.retrieval.onnx import LazyOnnxTextEmbedder
 from fsrs_cards_api.infrastructure.retrieval.repositories import SqlRetrievalStore
 from fsrs_cards_api.infrastructure.retrieval.sidecar import SqliteSidecarStore
 from fsrs_cards_api.infrastructure.reviews.unit_of_work import (
@@ -158,6 +157,10 @@ def _select_embedder(
         return HashingTextEmbedder()
     model_dir = _embedding_model_dir(library_file)
     try:
+        from fsrs_cards_api.infrastructure.retrieval.onnx import (
+            LazyOnnxTextEmbedder,
+        )
+
         return LazyOnnxTextEmbedder(model_dir)
     except FileNotFoundError:
         logger.info(

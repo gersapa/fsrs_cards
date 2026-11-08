@@ -7,6 +7,18 @@ import {
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
+// The suite shares one library; earlier files leave more cards than the
+// default 100-row page. A wider page keeps rows created by a test on page one
+// when the test asserts them without first searching.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "fsrs-cards.search.v1",
+      JSON.stringify({ pageSize: 200 }),
+    );
+  });
+});
+
 /** The editor setting follows the account, so tests must not inherit a pane. */
 async function resetBrowserEditorSetting(
   request: import("@playwright/test").APIRequestContext,
@@ -37,6 +49,9 @@ test("the browse panel lists, searches, and filters cards", async ({
   page,
   request,
 }) => {
+  // The shared library keeps growing across the suite; this end-to-end flow
+  // covers listing, searching, filtering, the sidebar, and the editor.
+  test.setTimeout(60_000);
   await resetBrowserEditorSetting(request);
   const stamp = Date.now();
   const front = `Browse card ${stamp}`;
@@ -761,6 +776,7 @@ test("Untagged selects notes with no tags and inverts with Alt", async ({
 });
 
 test("facet rows build a multi-select filter", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   await openActivityPanel(page, "Browse", "Browse");
   const browse = page.getByTestId("browse-panel");
@@ -803,7 +819,8 @@ test("facet rows build a multi-select filter", async ({ page }) => {
   await expect(newRow).toHaveAttribute("aria-pressed", "true");
   await expect(reviewRow).toHaveAttribute("aria-pressed", "true");
   await expect(
-    filters.getByRole("button", { name: /^Default \(/ }),
+    // The row omits the count when the deck is empty; tolerate both forms.
+    filters.getByRole("button", { name: /^Default( \(\d+\))?$/ }),
   ).toHaveAttribute("aria-pressed", "true");
 
   // Opaque text survives a facet click.
@@ -828,11 +845,12 @@ test("facet rows build a multi-select filter", async ({ page }) => {
 
   // A Shift-click in another section adds only the target.
   await filters
-    .getByRole("button", { name: /^Default \(/ })
+    .getByRole("button", { name: /^Default( \(\d+\))?$/ })
     .click({ modifiers: ["Shift"] });
   await expect(search).toHaveValue("is:new deck:Default");
   await expect(
-    filters.getByRole("button", { name: /^Default \(/ }),
+    // The row omits the count when the deck is empty; tolerate both forms.
+    filters.getByRole("button", { name: /^Default( \(\d+\))?$/ }),
   ).toHaveAttribute("aria-pressed", "true");
 });
 

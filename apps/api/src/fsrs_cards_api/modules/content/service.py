@@ -43,7 +43,10 @@ from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.optimizer import ParameterOptimizer
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
 
-from fsrs_cards_api.shared.generation import library_generation
+from fsrs_cards_api.shared.generation import (
+    library_generation,
+    retrieval_generation,
+)
 
 from .browser_settings import (
     DEFAULT_BROWSER_SETTINGS,
@@ -1830,6 +1833,10 @@ class ContentService:
         uow.priorities.set(user_id, CardId(card.id), priority, now=now)
         return definition
 
+    def unit_of_work(self) -> ContentUnitOfWork:
+        """Open a unit of work the caller owns (bulk import, previews)."""
+        return self._uow()
+
     def create_note(
         self,
         user_id: UserId,
@@ -1839,10 +1846,34 @@ class ContentService:
         _validate_retention_override(command.retention_override)
         now = self._clock.now_utc()
         with self._uow() as uow:
-            prepared = self._prepare_note(uow, user_id, command)
-            note_id = self._create_prepared_note(uow, user_id, prepared, command, now)
+            note_id = self.create_note_in_uow(
+                uow,
+                user_id,
+                command,
+                now=now,
+            )
             uow.commit()
         return self.get_note(user_id, note_id)
+
+    def create_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        command: CreateNoteCommand,
+        *,
+        now: datetime | None = None,
+    ) -> UUID:
+        """Create one note without committing; the caller owns the transaction."""
+        _validate_priority(command.priority)
+        _validate_retention_override(command.retention_override)
+        prepared = self._prepare_note(uow, user_id, command)
+        return self._create_prepared_note(
+            uow,
+            user_id,
+            prepared,
+            command,
+            now or self._clock.now_utc(),
+        )
 
     def preview_note(
         self,
@@ -2438,151 +2469,170 @@ class ContentService:
     ) -> NoteView:
         now = self._clock.now_utc()
         with self._uow() as uow:
-            note = uow.notes.get(user_id, note_id)
-            if note is None:
-                raise NoteNotFound(note_id)
-            note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
-            if note_type is None:
-                raise NoteTypeNotFound(note.note_type_key)
-
-            target_type = note_type
-            if (
-                command.note_type_key is not None
-                and command.note_type_key != note.note_type_key
-            ):
-                candidate = uow.note_types.get_by_key(
-                    user_id, command.note_type_key
-                )
-                if candidate is None:
-                    raise NoteTypeNotFound(command.note_type_key)
-                target_type = candidate
-            type_changed = target_type.id != note_type.id
-
-            if type_changed:
-                self._validate_type_change(note_type, target_type)
-                values = self._validate_fields(
-                    target_type,
-                    self._converted_fields(
-                        note_type, target_type, note.fields, command.fields
-                    ),
-                )
-            else:
-                values = (
-                    self._validate_fields(note_type, command.fields)
-                    if command.fields is not None
-                    else dict(note.fields)
-                )
-
-            spec = choice_spec(target_type)
-            derived: tuple[DerivedOption, ...] | None = None
-            if spec is not None:
-                if command.options:
-                    raise InvalidNote(
-                        "field-based multiple-choice notes author their choices in fields"
-                    )
-                if type_changed or command.fields is not None:
-                    values = normalize_fields(target_type, values)
-                    derived = derive_options(target_type, values, spec)
-
-            new_preset_id: UUID | None = None
-            deck_id = note.deck_id
-            if command.deck_id is not None and command.deck_id != note.deck_id:
-                deck = self._require_deck(uow, user_id, command.deck_id)
-                deck_id = deck.id
-                new_preset_id = deck.preset_id
-            target_deck = self._require_deck(uow, user_id, deck_id)
-            target_preset_id = (
-                new_preset_id if new_preset_id is not None else target_deck.preset_id
+            view = self.update_note_in_uow(
+                uow,
+                user_id,
+                note_id,
+                command,
+                now=now,
             )
-
-            if derived is not None:
-                self._sync_field_options(uow, user_id, note_id, derived, now)
-            elif command.options is not None:
-                if not target_type.supports_options:
-                    raise InvalidNote("only multiple-choice notes carry options")
-                self._replace_options(uow, user_id, note_id, command.options, now)
-            elif type_changed and not target_type.supports_options:
-                # Leaving a multiple-choice type must not leave the note's old
-                # option rows active behind a card that no longer presents them.
-                self._clear_options(uow, user_id, note_id, now)
-
-            if command.tags is not None:
-                tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
-                uow.tags.set_for_note(
-                    user_id,
-                    note_id,
-                    [tag_id for _name, tag_id in tag_pairs],
-                )
-                current_tags = tuple(name for name, _tag_id in tag_pairs)
-            else:
-                current_tags = tuple(uow.tags.list_for_note(user_id, note_id))
-
-            content_hash = note_content_hash(
-                target_type.key,
-                values,
-                current_tags,
-            )
-            revision = note.revision + (
-                1 if content_hash != note.content_hash else 0
-            )
-
-            if command.priority is not None:
-                _validate_priority(command.priority)
-            if command.change_retention:
-                _validate_retention_override(command.retention_override)
-
-            if type_changed:
-                self._convert_note_cards(
-                    uow,
-                    user_id,
-                    note,
-                    target_type,
-                    values,
-                    preset_id=target_preset_id,
-                    now=now,
-                    command=command,
-                )
-            else:
-                specs = self._generation_specs(note_type, values)
-                self._sync_cards(
-                    uow,
-                    user_id,
-                    note,
-                    note_type,
-                    specs,
-                    preset_id=target_preset_id,
-                    now=now,
-                    priority=command.priority,
-                    retention_override=command.retention_override,
-                    apply_retention=command.change_retention,
-                )
-
-            if command.priority is not None:
-                for definition in uow.card_definitions.list_active_for_note(
-                    user_id,
-                    note_id,
-                ):
-                    uow.priorities.set(
-                        user_id,
-                        definition.fsrs_card_id,
-                        command.priority,
-                        now=now,
-                    )
-
-            updated = replace(
-                note,
-                note_type_id=target_type.id,
-                note_type_key=target_type.key,
-                deck_id=deck_id,
-                fields=values,
-                content_hash=content_hash,
-                revision=revision,
-                updated_at=now,
-            )
-            uow.notes.save(user_id, updated)
             uow.commit()
+        return view
 
-        return self.get_note(user_id, note_id)
+    def update_note_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+        command: UpdateNoteCommand,
+        *,
+        now: datetime | None = None,
+    ) -> NoteView:
+        """Update one note without committing; the caller owns the transaction."""
+        now = now or self._clock.now_utc()
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        note_type = uow.note_types.get_by_key(user_id, note.note_type_key)
+        if note_type is None:
+            raise NoteTypeNotFound(note.note_type_key)
+
+        target_type = note_type
+        if (
+            command.note_type_key is not None
+            and command.note_type_key != note.note_type_key
+        ):
+            candidate = uow.note_types.get_by_key(
+                user_id, command.note_type_key
+            )
+            if candidate is None:
+                raise NoteTypeNotFound(command.note_type_key)
+            target_type = candidate
+        type_changed = target_type.id != note_type.id
+
+        if type_changed:
+            self._validate_type_change(note_type, target_type)
+            values = self._validate_fields(
+                target_type,
+                self._converted_fields(
+                    note_type, target_type, note.fields, command.fields
+                ),
+            )
+        else:
+            values = (
+                self._validate_fields(note_type, command.fields)
+                if command.fields is not None
+                else dict(note.fields)
+            )
+
+        spec = choice_spec(target_type)
+        derived: tuple[DerivedOption, ...] | None = None
+        if spec is not None:
+            if command.options:
+                raise InvalidNote(
+                    "field-based multiple-choice notes author their choices in fields"
+                )
+            if type_changed or command.fields is not None:
+                values = normalize_fields(target_type, values)
+                derived = derive_options(target_type, values, spec)
+
+        new_preset_id: UUID | None = None
+        deck_id = note.deck_id
+        if command.deck_id is not None and command.deck_id != note.deck_id:
+            deck = self._require_deck(uow, user_id, command.deck_id)
+            deck_id = deck.id
+            new_preset_id = deck.preset_id
+        target_deck = self._require_deck(uow, user_id, deck_id)
+        target_preset_id = (
+            new_preset_id if new_preset_id is not None else target_deck.preset_id
+        )
+
+        if derived is not None:
+            self._sync_field_options(uow, user_id, note_id, derived, now)
+        elif command.options is not None:
+            if not target_type.supports_options:
+                raise InvalidNote("only multiple-choice notes carry options")
+            self._replace_options(uow, user_id, note_id, command.options, now)
+        elif type_changed and not target_type.supports_options:
+            # Leaving a multiple-choice type must not leave the note's old
+            # option rows active behind a card that no longer presents them.
+            self._clear_options(uow, user_id, note_id, now)
+
+        if command.tags is not None:
+            tag_pairs = uow.tags.ensure(user_id, command.tags, now=now)
+            uow.tags.set_for_note(
+                user_id,
+                note_id,
+                [tag_id for _name, tag_id in tag_pairs],
+            )
+            current_tags = tuple(name for name, _tag_id in tag_pairs)
+        else:
+            current_tags = tuple(uow.tags.list_for_note(user_id, note_id))
+
+        content_hash = note_content_hash(
+            target_type.key,
+            values,
+            current_tags,
+        )
+        revision = note.revision + (
+            1 if content_hash != note.content_hash else 0
+        )
+
+        if command.priority is not None:
+            _validate_priority(command.priority)
+        if command.change_retention:
+            _validate_retention_override(command.retention_override)
+
+        if type_changed:
+            self._convert_note_cards(
+                uow,
+                user_id,
+                note,
+                target_type,
+                values,
+                preset_id=target_preset_id,
+                now=now,
+                command=command,
+            )
+        else:
+            specs = self._generation_specs(note_type, values)
+            self._sync_cards(
+                uow,
+                user_id,
+                note,
+                note_type,
+                specs,
+                preset_id=target_preset_id,
+                now=now,
+                priority=command.priority,
+                retention_override=command.retention_override,
+                apply_retention=command.change_retention,
+            )
+
+        if command.priority is not None:
+            for definition in uow.card_definitions.list_active_for_note(
+                user_id,
+                note_id,
+            ):
+                uow.priorities.set(
+                    user_id,
+                    definition.fsrs_card_id,
+                    command.priority,
+                    now=now,
+                )
+
+        updated = replace(
+            note,
+            note_type_id=target_type.id,
+            note_type_key=target_type.key,
+            deck_id=deck_id,
+            fields=values,
+            content_hash=content_hash,
+            revision=revision,
+            updated_at=now,
+        )
+        uow.notes.save(user_id, updated)
+        return self._note_view(uow, user_id, updated)
 
     def _note_view(
         self,
@@ -2614,10 +2664,18 @@ class ContentService:
 
     def get_note(self, user_id: UserId, note_id: UUID) -> NoteView:
         with self._uow() as uow:
-            note = uow.notes.get(user_id, note_id)
-            if note is None:
-                raise NoteNotFound(note_id)
-            return self._note_view(uow, user_id, note)
+            return self.note_view_in_uow(uow, user_id, note_id)
+
+    def note_view_in_uow(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        note_id: UUID,
+    ) -> NoteView:
+        note = uow.notes.get(user_id, note_id)
+        if note is None:
+            raise NoteNotFound(note_id)
+        return self._note_view(uow, user_id, note)
 
     def list_notes(
         self,
@@ -2755,7 +2813,7 @@ class ContentService:
         Computing this is O(notes) (a hash per note) and every retrieval request
         asks for it, so the result is cached until the next committed write.
         """
-        generation = library_generation()
+        generation = retrieval_generation()
         if generation != self._retrieval_generation:
             self._retrieval_hashes.clear()
             self._retrieval_generation = generation

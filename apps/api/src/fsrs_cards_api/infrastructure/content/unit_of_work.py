@@ -6,6 +6,7 @@ its FSRS cards commits or rolls back together.
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from typing import Self
 
 from fsrs_core.ports.repositories import (
@@ -131,6 +132,10 @@ class SqlContentUnitOfWork:
         finally:
             self._session.close()
             self._finished = True
+
+    def savepoint(self) -> AbstractContextManager[object]:
+        """Nest a savepoint so a failed row rolls back without aborting the unit."""
+        return self._session.begin_nested()
 
     def commit(self) -> None:
         flush_browser_index(self._session)

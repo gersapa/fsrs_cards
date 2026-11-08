@@ -9,6 +9,7 @@ atomically.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import AbstractContextManager
 from datetime import date, datetime
 from typing import Any, Protocol, Self
 from uuid import UUID
@@ -688,6 +689,10 @@ class ContentUnitOfWork(Protocol):
     def __enter__(self) -> Self: ...
 
     def __exit__(self, *exc: object) -> None: ...
+
+    def savepoint(self) -> AbstractContextManager[object]:
+        """Nest a savepoint so one row can fail without aborting the unit of work."""
+        ...
 
     def commit(self) -> None: ...
 
