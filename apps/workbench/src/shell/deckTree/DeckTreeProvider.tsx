@@ -10,10 +10,8 @@ import {
   useRef,
   useState,
   type DragEvent,
-  type Dispatch,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  type SetStateAction,
 } from "react";
 
 import {
@@ -42,13 +40,12 @@ import {
 } from "../deckTreeBuilder";
 import type { DeckColumns } from "../layout/schema";
 import styles from "../DeckTree.module.css";
-
-type DropTarget = string | "root" | null;
-
-interface InsertTarget {
-  parentId: string | null;
-  index: number;
-}
+import {
+  getDragState,
+  resetDragState,
+  setDragState,
+  useDragFlag,
+} from "./deckDragStore";
 
 interface DeckPoint {
   x: number;
@@ -104,12 +101,8 @@ interface DeckTreeContextValue {
   canUndo: boolean;
   undoBusy: boolean;
   undoLastMove: () => void;
-  draggingIds: Set<string>;
-  dropTarget: DropTarget;
-  setDropTarget: Dispatch<SetStateAction<DropTarget>>;
   dragOverRoot: (event: DragEvent) => void;
   dropOnRoot: (event: DragEvent) => void;
-  insertTarget: InsertTarget | null;
   startDrag: (event: DragEvent, deckId: string) => void;
   endDrag: () => void;
   dragOverDeck: (event: DragEvent, parentId: string) => void;
@@ -174,14 +167,11 @@ export function DeckTreeProvider({
   );
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null);
   const [popover, setPopover] = useState<DeckPopover>(null);
-  const [draggingIds, setDraggingIds] = useState<Set<string>>(new Set());
   const draggingIdsRef = useRef<Set<string>>(new Set());
   const [undoStack, setUndoStack] = useState<
     Array<Array<{ deckId: string; parentId: string | null; position: number }>>
   >([]);
   const [undoBusy, setUndoBusy] = useState(false);
-  const [dropTarget, setDropTarget] = useState<DropTarget>(null);
-  const [insertTarget, setInsertTarget] = useState<InsertTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<DeckOut | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
@@ -288,27 +278,27 @@ export function DeckTreeProvider({
     setSelectionAnchor(null);
     setPopover(null);
     draggingIdsRef.current = new Set();
-    setDraggingIds(new Set());
-    setDropTarget(null);
-    setInsertTarget(null);
+    resetDragState();
     events.emit("deck.selected", { deckId: null });
   }, [organize, events]);
 
   useEffect(() => {
+    // The drag state now lives outside this component, so a mount must not
+    // inherit a drag left behind by an unmounted tree.
+    resetDragState();
     const reset = () => {
       if (draggingIdsRef.current.size === 0) {
         return;
       }
       draggingIdsRef.current = new Set();
-      setDraggingIds(new Set());
-      setDropTarget(null);
-      setInsertTarget(null);
+      resetDragState();
     };
     window.addEventListener("dragend", reset);
     window.addEventListener("blur", reset);
     return () => {
       window.removeEventListener("dragend", reset);
       window.removeEventListener("blur", reset);
+      resetDragState();
     };
   }, []);
 
@@ -318,10 +308,13 @@ export function DeckTreeProvider({
       const next = new Set([...current].filter((id) => known.has(id)));
       return next.size === current.size ? current : next;
     });
-    setDraggingIds((current) => {
-      const next = new Set([...current].filter((id) => known.has(id)));
-      return next.size === current.size ? current : next;
-    });
+    const currentDragging = getDragState().draggingIds;
+    const nextDragging = new Set(
+      [...currentDragging].filter((id) => known.has(id)),
+    );
+    if (nextDragging.size !== currentDragging.size) {
+      setDragState({ draggingIds: nextDragging });
+    }
   }, [decks]);
 
   useEffect(() => {
@@ -548,9 +541,7 @@ export function DeckTreeProvider({
 
   function clearDrag() {
     draggingIdsRef.current = new Set();
-    setDraggingIds(new Set());
-    setDropTarget(null);
-    setInsertTarget(null);
+    resetDragState();
   }
 
   function topmostDeckIds(ids: string[]): string[] {
@@ -619,7 +610,7 @@ export function DeckTreeProvider({
       if (draggingIdsRef.current.size === 0) {
         return;
       }
-      setDraggingIds(new Set(ids));
+      setDragState({ draggingIds: new Set(ids) });
       setMoveError(null);
     }, 0);
   }
@@ -656,8 +647,9 @@ export function DeckTreeProvider({
     }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    setDropTarget((current) => (current === parentId ? current : parentId));
-    setInsertTarget(null);
+    if (getDragState().dropTarget !== parentId) {
+      setDragState({ dropTarget: parentId, insertTarget: null });
+    }
   }
 
   function dragOverInsert(
@@ -674,12 +666,10 @@ export function DeckTreeProvider({
     }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    setDropTarget(null);
-    setInsertTarget((current) =>
-      current?.parentId === parentId && current.index === index
-        ? current
-        : { parentId, index },
-    );
+    const current = getDragState().insertTarget;
+    if (current?.parentId !== parentId || current.index !== index) {
+      setDragState({ dropTarget: null, insertTarget: { parentId, index } });
+    }
   }
 
   function dropOnDeck(event: DragEvent, parentId: string) {
@@ -714,8 +704,9 @@ export function DeckTreeProvider({
     }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    setDropTarget((current) => (current === "root" ? current : "root"));
-    setInsertTarget(null);
+    if (getDragState().dropTarget !== "root") {
+      setDragState({ dropTarget: "root", insertTarget: null });
+    }
   }
 
   function dropOnRoot(event: DragEvent) {
@@ -977,25 +968,24 @@ export function DeckTreeProvider({
     canUndo: undoStack.length > 0 && !undoBusy,
     undoBusy,
     undoLastMove,
-    draggingIds,
-    dropTarget,
-    setDropTarget,
     dragOverRoot,
     dropOnRoot,
-    insertTarget,
     startDrag,
     endDrag: clearDrag,
     dragOverDeck,
-    dragLeaveDeck: (deckId) =>
-      setDropTarget((current) => (current === deckId ? null : current)),
+    dragLeaveDeck: (deckId) => {
+      if (getDragState().dropTarget === deckId) {
+        setDragState({ dropTarget: null });
+      }
+    },
     dropOnDeck,
     dragOverInsert,
-    dragLeaveInsert: (parentId, index) =>
-      setInsertTarget((current) =>
-        current?.parentId === parentId && current.index === index
-          ? null
-          : current,
-      ),
+    dragLeaveInsert: (parentId, index) => {
+      const current = getDragState().insertTarget;
+      if (current?.parentId === parentId && current.index === index) {
+        setDragState({ insertTarget: null });
+      }
+    },
     dropOnInsert,
   };
 
@@ -1138,10 +1128,12 @@ export function InsertZone({
   index: number;
   testId: string;
 }) {
-  const { insertTarget, dragOverInsert, dragLeaveInsert, dropOnInsert } =
-    useDeckTree();
-  const active =
-    insertTarget?.parentId === parentId && insertTarget.index === index;
+  const { dragOverInsert, dragLeaveInsert, dropOnInsert } = useDeckTree();
+  const active = useDragFlag(
+    (drag) =>
+      drag.insertTarget?.parentId === parentId &&
+      drag.insertTarget.index === index,
+  );
   return (
     <li
       className={`${styles.insertZone}${
@@ -1167,8 +1159,6 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
     firstLevelAncestorId,
     activateDeck,
     openPopover,
-    draggingIds,
-    dropTarget,
     startDrag,
     endDrag,
     dragOverDeck,
@@ -1182,6 +1172,12 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
   const isOpen = expanded.has(node.deck.deck_id);
   const count = counts.get(node.deck.deck_id) ?? ZERO_COUNTS;
   const selected = selectedDeckIds.has(node.deck.deck_id);
+  const isDragging = useDragFlag((drag) =>
+    drag.draggingIds.has(node.deck.deck_id),
+  );
+  const isDropTarget = useDragFlag(
+    (drag) => drag.dropTarget === node.deck.deck_id,
+  );
   const ancestor =
     selectedDeckIds.size === 1 &&
     !selected &&
@@ -1202,8 +1198,8 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
     styles.deckRow,
     selected ? styles.selectedRow : null,
     ancestor ? styles.ancestorRow : null,
-    dropTarget === node.deck.deck_id ? styles.dropActive : null,
-    draggingIds.has(node.deck.deck_id) ? styles.dragging : null,
+    isDropTarget ? styles.dropActive : null,
+    isDragging ? styles.dragging : null,
   ]
     .filter(Boolean)
     .join(" ");

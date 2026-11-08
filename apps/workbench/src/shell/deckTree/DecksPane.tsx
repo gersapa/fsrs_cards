@@ -2,6 +2,7 @@ import { Fragment } from "react";
 
 import styles from "../DeckTree.module.css";
 import { DeckNode, InsertZone, useDeckTree } from "./DeckTreeProvider";
+import { getDragState, setDragState, useDragFlag } from "./deckDragStore";
 
 function UndoIcon() {
   return (
@@ -24,6 +25,7 @@ function UndoIcon() {
 
 /** The Decks section's body. The stack header supplies the title and chevron. */
 export function DecksPane() {
+  const rootDropActive = useDragFlag((drag) => drag.dropTarget === "root");
   const {
     organize,
     status,
@@ -33,8 +35,6 @@ export function DecksPane() {
     roots,
     effectiveColumns,
     gridTemplate,
-    dropTarget,
-    setDropTarget,
     dragOverRoot,
     dropOnRoot,
     canUndo,
@@ -58,15 +58,15 @@ export function DecksPane() {
         <div className={styles.organizeRow}>
           <div
             className={`${styles.rootDrop} ${
-              dropTarget === "root" ? styles.dropActive : ""
+              rootDropActive ? styles.dropActive : ""
             }`}
             data-testid="deck-root-drop"
             onDragOver={dragOverRoot}
-            onDragLeave={() =>
-              setDropTarget((current) =>
-                current === "root" ? null : current,
-              )
-            }
+            onDragLeave={() => {
+              if (getDragState().dropTarget === "root") {
+                setDragState({ dropTarget: null });
+              }
+            }}
             onDrop={dropOnRoot}
           >
             Top level
