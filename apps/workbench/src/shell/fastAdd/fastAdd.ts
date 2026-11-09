@@ -32,7 +32,7 @@ export function orderedFields(type: NoteTypeOut): NoteTypeFieldOut[] {
   return orderedQuickAddFields(type);
 }
 
-/** Fast Add supports basic types with optional extra fields and single-field cloze. */
+/** Fast Add supports basic types with optional extra fields and cloze types whose extra fields are optional. */
 export function isFastAddCompatible(type: NoteTypeOut): boolean {
   return isQuickAddCompatible(type);
 }

@@ -71,7 +71,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_schedule_changes",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (35, "0.1.0")
+        assert row == (36, "0.1.0")
         note_columns = {
             row[1] for row in connection.execute("pragma table_info(notes)")
         }
@@ -125,6 +125,15 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "correct",
             "explanation",
         } <= mc_fields
+        cloze_fields = {
+            row[0]
+            for row in connection.execute(
+                "select f.name from note_type_fields f "
+                "join note_types t on t.note_type_id = f.note_type_id "
+                "where t.key = 'cloze'"
+            )
+        }
+        assert cloze_fields == {"text", "back_extra"}
         note_type_columns = {
             row[1] for row in connection.execute("pragma table_info(note_types)")
         }

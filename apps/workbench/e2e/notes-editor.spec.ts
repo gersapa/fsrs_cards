@@ -145,6 +145,12 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
   await expect(
     preview.getByText("The powerhouse of the cell is the [...].", { exact: false }),
   ).toBeVisible();
+
+  // Anki's stock Cloze answer follows the revealed text with Back Extra.
+  await notes.getByRole("textbox", { name: "back_extra" }).fill("ATP is produced here");
+  await expect(
+    preview.getByText("ATP is produced here", { exact: false }),
+  ).toBeVisible();
 });
 
 test("the note type manager adds, renames, and configures a note type", async ({

@@ -55,6 +55,10 @@ function draftsFrom(noteType: NoteTypeOut): TemplateDraft[] {
     answerMode: template.render.answer_mode === "typed",
     kind: String(template.render.kind ?? "basic"),
     css: String(template.render.css ?? ""),
+    extraField:
+      typeof template.render.extra_field === "string"
+        ? template.render.extra_field
+        : undefined,
     choiceFields: Array.isArray(template.render.choice_fields)
       ? template.render.choice_fields.map(String)
       : undefined,
@@ -676,8 +680,11 @@ export function TemplatesEditor({
         </>
       ) : selected?.kind === "cloze" ? (
         <p className={styles.note}>
-          Cloze templates render the field named “{clozeFieldName}”. Rename that field in
-          Fields…; the template text is generated from it.
+          Cloze templates render the field named “{clozeFieldName}”.
+          {selected.extraField
+            ? ` The answer also appends “${selected.extraField}” when it has text.`
+            : ""}{" "}
+          Rename that field in Fields…; the template text is generated from it.
         </p>
       ) : (
         <>

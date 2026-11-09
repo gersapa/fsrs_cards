@@ -54,3 +54,58 @@ export function joinMediaMarkdown(
     .map((entry) => mediaMarkdown(entry.alt, entry.mediaId))
     .join("\n\n");
 }
+
+/** A textarea selection captured before an asynchronous upload starts. */
+export interface TextInsertionTarget {
+  start: number;
+  end: number;
+  snapshot: string;
+}
+
+export function captureTextInsertion(
+  element:
+    | Pick<HTMLTextAreaElement, "selectionStart" | "selectionEnd">
+    | null
+    | undefined,
+  value: string,
+): TextInsertionTarget {
+  return {
+    start: element?.selectionStart ?? value.length,
+    end: element?.selectionEnd ?? value.length,
+    snapshot: value,
+  };
+}
+
+/**
+ * Insert at the captured selection, or append when the field changed while an
+ * upload was in flight. Shared by the Note Editor and Fast Add.
+ */
+export function applyTextInsertion(
+  value: string,
+  target: TextInsertionTarget,
+  text: string,
+): { value: string; caret: number } {
+  if (value !== target.snapshot) {
+    const separator = value && !value.endsWith("\n") ? "\n\n" : "";
+    const next = `${value}${separator}${text}`;
+    return { value: next, caret: next.length };
+  }
+  const length = value.length;
+  const start = Math.max(0, Math.min(target.start, length));
+  const end = Math.max(start, Math.min(target.end, length));
+  return {
+    value: `${value.slice(0, start)}${text}${value.slice(end)}`,
+    caret: start + text.length,
+  };
+}
+
+const MEDIA_REFERENCE_PATTERN =
+  /!\[[^\]]*\]\(media:[^)]+\)|<img\b[^>]*\bsrc=["']media:[^"']+["'][^>]*>/gi;
+
+/** Remove image references for semantic-suggestion input only. */
+export function stripMediaReferences(text: string): string {
+  return text
+    .replace(MEDIA_REFERENCE_PATTERN, " ")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}

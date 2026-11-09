@@ -92,6 +92,10 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
     assert len(note_types["cloze"].templates) == 1
     assert len(note_types["multiple_choice"].templates) == 1
     assert [field.name for field in note_types["basic"].fields] == ["front", "back"]
+    assert [field.name for field in note_types["cloze"].fields] == [
+        "text",
+        "back_extra",
+    ]
     assert note_types["basic"].quick_add is True
     assert note_types["cloze"].quick_add is True
     assert all(
@@ -217,6 +221,38 @@ def test_cloze_creates_one_card_per_ordinal_and_reconciles_on_edit(
         UpdateNoteCommand(fields={"text": "{{c1::One}} only"}),
     )
     assert {card.definition.ordinal for card in only_one.cards} == {1}
+
+
+def test_cloze_answer_appends_back_extra(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="cloze",
+            deck_id=_deck_id(content, user),
+            fields={
+                "text": "The {{c1::heart}} pumps blood",
+                "back_extra": "**Note**",
+            },
+        ),
+    )
+    card_id = note.cards[0].card.id
+    rendered = content.card_contents(user, (card_id,))[card_id]
+    assert rendered.question == "The [...] pumps blood"
+    assert rendered.answer == "The heart pumps blood<br>\n**Note**"
+
+    updated = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            fields={"text": "The {{c1::heart}} pumps blood", "back_extra": "  "}
+        ),
+    )
+    blank_card_id = updated.cards[0].card.id
+    blank = content.card_contents(user, (blank_card_id,))[blank_card_id]
+    assert blank.answer == "The heart pumps blood"
 
 
 def test_cloze_requires_a_deletion(content: ContentService, user: UserId) -> None:

@@ -997,6 +997,12 @@ class ContentService:
                 rewritten.pop("requires_field")
             else:
                 rewritten["requires_field"] = rename_map.get(required, required)
+        extra = rewritten.get("extra_field")
+        if isinstance(extra, str):
+            if extra in removed:
+                rewritten.pop("extra_field")
+            else:
+                rewritten["extra_field"] = rename_map.get(extra, extra)
         choice_fields = rewritten.get("choice_fields")
         if isinstance(choice_fields, list):
             choices = [

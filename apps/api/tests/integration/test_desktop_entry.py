@@ -25,7 +25,7 @@ def test_migrate_creates_the_expected_schema_version(tmp_path: Path) -> None:
     desktop.migrate(url)
 
     assert desktop.read_schema_version(url) == desktop.EXPECTED_SCHEMA_VERSION
-    assert desktop.EXPECTED_SCHEMA_VERSION == 35
+    assert desktop.EXPECTED_SCHEMA_VERSION == 36
 
 
 def test_migrate_ignores_an_inherited_database_url(
@@ -87,7 +87,7 @@ def test_pre_migration_backup_is_created_for_an_older_library(
     assert entry.schema_version == 7
 
     desktop.migrate(url)
-    assert desktop.read_schema_version(url) == 35
+    assert desktop.read_schema_version(url) == desktop.EXPECTED_SCHEMA_VERSION
 
 
 def test_pre_migration_backup_pairs_the_media_companion(tmp_path: Path) -> None:

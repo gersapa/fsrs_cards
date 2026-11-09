@@ -35,6 +35,48 @@
   strict mypy clean); `pnpm ci:frontend` passes (client 32 tests, workbench 590 tests across
   74 files, both typechecks, Vite build); `e2e/media.spec.ts` passes 4/4 on isolated ports;
   `cargo test` passes 7/7; the documentation test passes 5/5.
+- **Delivered — Slice 23 (2026-11-09, Cloze Back Extra — ADR 0106):** the built-in Cloze
+  note type gains Anki's optional `back_extra` field. The answer appends it below the
+  revealed cloze (`<br>\n`) and the question is unchanged; an empty field renders exactly
+  as before. Renaming the field rewrites the template's `extra_field`; deleting it drops
+  the key. Migration `0038_cloze_back_extra` adds the field to the shared built-in only
+  (schema **36**); materialized Cloze copies keep their own definition (ADR 0032). Fast Add
+  accepts a cloze type when every non-cloze field is optional, so the stock Cloze stays
+  authorable there, and the editor's Cloze toolbar only inserts deletions into the cloze
+  field. The Browser Answer column shows Back Extra for Cloze. **Known limits:** older
+  Library JSON Cloze exports restore as a suffixed custom copy; an old Cloze note's first
+  content save bumps its revision once; fuzzy typed answers, Back Extra authoring in Fast
+  Add, and image occlusion remain out of scope. Traceability: ADR 0106 →
+  `modules/content/{note_types,rendering,service}.py`, `migrations/versions/0038_cloze_back_extra.py`,
+  `src/noteTypes/{preview,quickAdd}.ts`, `src/noteEditor/NoteEditor.tsx`,
+  `src/shell/fastAdd/FastAddDialog.tsx`, `docs/architecture/{database,domain-model}.md`,
+  `docs/help/{note-types,note-editor,card-types}.md`. Evidence (2026-11-09): the backend
+  gate passes (ruff and strict mypy clean; pytest 634 passed with 7 PostgreSQL skipped);
+  `pnpm ci:frontend` passes (client 32 tests, workbench 602 tests across 74 files, both
+  typechecks, Vite build); the focused `e2e/notes-editor.spec.ts` passes 8/8 on isolated
+  ports; the documentation test passes 5/5. No OpenAPI or generated-client diff.
+- **Delivered — Refinement (2026-11-09, Fast Add image paste/drop — ADR 0107):** the Fast
+  Add question and answer textareas now accept PNG, JPEG, or WebP images pasted or dropped
+  onto the field, up to 10 MB. Uploads go through the existing `POST /v1/media` endpoint and
+  insert `![name](media:<uuid>)` at the captured selection (append if the field changed
+  during the upload; multiple files are joined with blank lines). A muted live line shows
+  the upload, Save and `Ctrl/Cmd+Enter` wait for it, and unsupported files or failures are
+  reported inline (a failure after close goes to `status.hint`). The captured-selection
+  insertion is now a shared pure helper used by the Note Editor and Fast Add; media
+  references are stripped from semantic-suggestion input. **Scope:** no image picker or
+  preview in Fast Add; no change to formats, limits, storage, or the note payload.
+  Traceability: ADR 0107 →
+  `src/media/editorMedia.ts`, `src/noteEditor/NoteEditor.tsx`,
+  `src/shell/fastAdd/FastAddDialog.tsx`, `tests/editorMedia.test.ts`,
+  `e2e/fast-add.spec.ts`, `docs/architecture/workbench.md`, `docs/help/media.md`,
+  `docs/testing.md`, `docs/decisions/{README.md,0107-fast-add-image-paste-drop.md}`.
+  Evidence (2026-11-09): recorded after the verification gate.
+- **Planned — Image Occlusion (not started):** the only Anki stock note type still missing.
+  The design assessment is in [Image Occlusion](../architecture/image-occlusion.md):
+  single-note JSON masks over one image, one card per shape or grouped shape, native Hide
+  All/Guess One and Hide One/Guess One plus IO Enhanced's Hide All/Reveal All, and a shape
+  editor. It builds on the delivered media store (ADR 0105) but needs a product-brief
+  revision and an ADR amending ADR 0030/ADR 0105 before work starts.
 - **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
   `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
   forecasting, retention experiments, and synthetic histories. The integration assessment
@@ -2815,7 +2857,7 @@ The desktop packaging verification (2026-10-31):
 ## Planned slices 20–21 — Mercy capacity rebalancing (ADR 0095)
 
 - **Status:** Planned, not started. The owner approved the design on 2026-11-06. Implement
-  one bounded slice at a time; migration `0038`, schema 36, ADR 0095.
+  one bounded slice at a time; migration `0039`, schema 37, ADR 0095.
 - **Requirement IDs:** proposed `REQ-SESS-020` (capacity profile and session ceiling),
   `REQ-SESS-021` (mercy preview/apply/undo), `REQ-SESS-022` (automatic mercy). Add them to
   the product brief when the first slice starts.
@@ -2861,7 +2903,7 @@ The desktop packaging verification (2026-10-31):
   every row and query is user-scoped; the migration round-trips.
 - Tests: unit — cost, priority weighting, advance bound, spillover, residual, determinism;
   integration — settings and capacity resolution, preview/apply/undo, concurrency skip,
-  Pos/projection, plan conflict, migration `0038`; workbench — pure math, dialog, settings
+  Pos/projection, plan conflict, migration `0039`; workbench — pure math, dialog, settings
   section, row/Quick Search menu items, scope switch; e2e — right-click in Browse and Quick
   Search, configure capacity, preview, apply, undo; docs gate and the gated PostgreSQL
   suite.
@@ -2911,7 +2953,7 @@ The desktop packaging verification (2026-10-31):
   snapshots while the desktop app is running.
 - CSV duplicate handling and JSON import into non-empty libraries are now delivered by
   Slice 16 (ADR 0052); the legacy `option_columns` API remains for pre-0046 custom MC types.
-- Cloze Back Extra (the optional second cloze field) and a fuzzy typed-answer policy.
+- A fuzzy typed-answer policy.
 - OAuth, email verification and email-based reset, refresh-token rotation, and
   account-deactivation UI.
 - Per-user browser layout scoping (accounts on one browser currently share the layout key).

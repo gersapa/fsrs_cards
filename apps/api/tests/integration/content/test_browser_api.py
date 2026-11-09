@@ -46,7 +46,10 @@ def _seed(client: TestClient) -> dict[str, object]:
         json={
             "note_type": "cloze",
             "deck_id": deck["deck_id"],
-            "fields": {"text": "Alpha {{c1::beta}} and {{c2::gamma}}"},
+            "fields": {
+                "text": "Alpha {{c1::beta}} and {{c2::gamma}}",
+                "back_extra": "Greek letters",
+            },
             "tags": ["Science"],
         },
     )
@@ -97,6 +100,10 @@ def test_browser_lists_one_row_per_card(client: TestClient) -> None:
     assert basic["priority_breakdown"][0]["priority"] == 4
     assert basic["time_average_seconds"] is None
     assert basic["retrievability"] is None
+    cloze = by_note[seeded["cloze"]["note_id"]]
+    assert cloze["sort_field_name"] == "text"
+    # Cloze's sort field is the cloze text, so the Answer column is Back Extra.
+    assert cloze["answer"] == "Greek letters"
     assert basic["days_until_due"] == 0
 
     assert len([row for row in page["items"] if row["note_id"] == seeded["cloze"]["note_id"]]) == 2

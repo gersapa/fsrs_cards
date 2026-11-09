@@ -89,15 +89,15 @@ describe("positional note-type mapping", () => {
     ).toEqual({ front: "{{c1::Paris}}", back: "" });
   });
 
-  it("drops a non-empty basic back when moving to cloze", () => {
+  it("maps the basic answer into Cloze Back Extra", () => {
     const basic = noteType("basic", ["front", "back"]);
-    const cloze = noteType("cloze", ["text"]);
+    const cloze = noteType("cloze", ["text", "back_extra"]);
 
     expect(
       mapFieldsPositionally(basic, cloze, { front: "Q", back: "A" }),
-    ).toEqual({ text: "Q" });
+    ).toEqual({ text: "Q", back_extra: "A" });
     expect(
       droppedPositionalValues(basic, cloze, { front: "Q", back: "A" }),
-    ).toEqual(["back"]);
+    ).toEqual([]);
   });
 });

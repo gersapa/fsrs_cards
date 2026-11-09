@@ -57,6 +57,10 @@ DEFAULT_LATEX_FOOTER = "\\end{document}"
 # name in ``render["requires_field"]``.
 OPTIONAL_REVERSE_FIELD = "add_reverse"
 
+# Anki's stock Cloze answer appends this second field below the revealed text.
+# The template carries the name in ``render["extra_field"]``.
+CLOZE_BACK_EXTRA_FIELD = "back_extra"
+
 
 @dataclass(frozen=True, slots=True)
 class BuiltinField:
@@ -192,14 +196,21 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         key="cloze",
         name="Cloze",
         quick_add=True,
-        fields=(BuiltinField("text", "text", True),),
+        fields=(
+            BuiltinField("text", "text", True),
+            BuiltinField(CLOZE_BACK_EXTRA_FIELD, "text", False),
+        ),
         templates=(
             BuiltinTemplate(
                 id=CLOZE_TEMPLATE_ID,
                 key="cloze",
                 name="Cloze",
                 ordinal=0,
-                render={"kind": "cloze", "field": "text"},
+                render={
+                    "kind": "cloze",
+                    "field": "text",
+                    "extra_field": CLOZE_BACK_EXTRA_FIELD,
+                },
             ),
         ),
     ),

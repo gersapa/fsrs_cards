@@ -164,6 +164,15 @@ def build_card_content(
         text = fields.get(cloze_field, "")
         question = cloze_question(text, definition.ordinal)
         answer = cloze_answer(text)
+        extra_field = template.render.get("extra_field")
+        if isinstance(extra_field, str) and extra_field:
+            extra = render_template(
+                "{{" + extra_field + "}}", fields
+            ).strip()
+            if extra:
+                # Anki's stock Cloze template appends Back Extra below the
+                # revealed text: ``{{cloze:Text}}<br>\n{{Back Extra}}``.
+                answer = f"{answer}<br>\n{extra}"
         return CardContent(
             card_id=definition.fsrs_card_id,
             card_definition_id=definition.id,

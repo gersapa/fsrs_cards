@@ -31,6 +31,8 @@ export interface TemplateDraft {
   answerMode: boolean;
   kind: string;
   css: string;
+  /** Cloze field whose text the answer appends below the revealed cloze. */
+  extraField?: string;
   /** Preserved field-based Multiple Choice marker for draft previews. */
   choiceFields?: string[];
   correctField?: string;
@@ -166,6 +168,7 @@ const FIELD_DESCRIPTIONS: Record<string, string> = {
   back: "Answer shown on the back of the card.",
   add_reverse: "Fill this in to also create the reverse card.",
   text: "Text with {{c1::cloze}} deletions; each ordinal generates a card.",
+  back_extra: "Extra text shown below the revealed cloze on the answer.",
   prompt: "Question or prompt; the options are authored below.",
 };
 
@@ -212,7 +215,15 @@ export function templateDraftRender(
   clozeField: string,
 ): Record<string, unknown> {
   if (draft.kind === "cloze") {
-    return { kind: "cloze", field: clozeField, css: draft.css };
+    const render: Record<string, unknown> = {
+      kind: "cloze",
+      field: clozeField,
+      css: draft.css,
+    };
+    if (draft.extraField) {
+      render.extra_field = draft.extraField;
+    }
+    return render;
   }
   const render: Record<string, unknown> = {
     kind: draft.kind,
@@ -378,7 +389,18 @@ export function renderPreview(
   if (noteType.kind === "cloze") {
     const text = fields[clozeFieldNameOf(noteType)] ?? "";
     const question = clozeQuestion(text, card.ordinal);
-    const answer = clozeAnswer(text);
+    const template =
+      noteType.templates.find((entry) => entry.key === card.templateKey) ??
+      noteType.templates.find((entry) => entry.render.kind === "cloze") ??
+      noteType.templates[0];
+    const rawExtra = template?.render.extra_field;
+    const extraField = typeof rawExtra === "string" ? rawExtra : "";
+    const extra = extraField ? (fields[extraField] ?? "").trim() : "";
+    // Match the server: Anki's stock Cloze answer appends Back Extra below the
+    // revealed text, and only when it has content.
+    const answer = extra
+      ? `${clozeAnswer(text)}<br>\n${extra}`
+      : clozeAnswer(text);
     return {
       question,
       answer,

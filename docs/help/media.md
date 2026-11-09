@@ -23,6 +23,9 @@ hover previews, Quick Search, and the Preview window.
 You can select several files at once. Each one is inserted on its own line. **Image from
 URL** still inserts a remote `https://` image.
 
+In the quick note window (`Ctrl/Cmd+Alt+N`) there is no toolbar: paste or drop the image
+into the question or answer field. The note saves only after the upload finishes.
+
 The text in square brackets is the alt text. It is what you see if the image cannot be
 loaded, so keep it meaningful.
 

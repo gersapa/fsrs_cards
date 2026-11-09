@@ -39,6 +39,8 @@ import {
 } from "../noteTypes/preview";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
 import {
+  applyTextInsertion,
+  captureTextInsertion,
   joinMediaMarkdown,
   MEDIA_ACCEPT,
   mediaAltFromName,
@@ -1699,27 +1701,19 @@ export function NoteEditor({
   ): FieldSelection {
     const target = element ?? fieldRefs.current[field];
     const value = fields[field] ?? "";
-    const start = target?.selectionStart ?? value.length;
-    const end = target?.selectionEnd ?? value.length;
-    return { field, start, end, snapshot: value };
+    return { field, ...captureTextInsertion(target, value) };
   }
 
   function insertAtCapturedSelection(target: FieldSelection, text: string) {
     let caret = 0;
     setFields((current) => {
-      const value = current[target.field] ?? "";
-      let next: string;
-      if (value !== target.snapshot) {
-        // The field changed while an upload was in flight; append instead of
-        // replacing a stale range.
-        const separator = value && !value.endsWith("\n") ? "\n\n" : "";
-        next = `${value}${separator}${text}`;
-        caret = next.length;
-      } else {
-        next = `${value.slice(0, target.start)}${text}${value.slice(target.end)}`;
-        caret = target.start + text.length;
-      }
-      return { ...current, [target.field]: next };
+      const result = applyTextInsertion(
+        current[target.field] ?? "",
+        target,
+        text,
+      );
+      caret = result.caret;
+      return { ...current, [target.field]: result.value };
     });
     window.requestAnimationFrame(() => {
       const element = fieldRefs.current[target.field];
@@ -1998,7 +1992,9 @@ export function NoteEditor({
   }
 
   function wrapCloze() {
-    const name = focusedField ?? selectedType?.fields[0]?.name;
+    // Only the template's cloze field generates cards; a deletion inserted in
+    // any other field (for example Back Extra) would never be rendered.
+    const name = clozeFieldName;
     if (!name) {
       return;
     }
@@ -2777,7 +2773,10 @@ export function NoteEditor({
                     className={styles.toolButton}
                     type="button"
                     onClick={wrapCloze}
-                    disabled={!focusedField}
+                    disabled={
+                      !clozeFieldName ||
+                      (focusedField !== null && focusedField !== clozeFieldName)
+                    }
                     title="Wrap the selection in {{cN::…}}"
                   >
                     Cloze

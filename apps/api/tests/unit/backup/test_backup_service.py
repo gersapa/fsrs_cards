@@ -51,7 +51,7 @@ def test_backup_includes_committed_wal_data(tmp_path: Path) -> None:
     entry = service.create("manual")
 
     assert entry.reason == "manual"
-    assert entry.schema_version == 35
+    assert entry.schema_version == 36
     assert entry.size_bytes > 0
     assert entry.name.startswith("library-20261031-090000-manual")
     assert entry.name.endswith(".sqlite")

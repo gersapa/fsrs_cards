@@ -12,14 +12,16 @@ export function orderedQuickAddFields(
 
 /**
  * Fast Add authors the first two fields of a basic note (any later fields must
- * be optional) and single-field cloze notes whose template field resolves to
- * that field. Everything else stays in the full editor.
+ * be optional) and cloze notes whose template field it can fill while every
+ * other field is optional. Everything else stays in the full editor.
  */
 export function isQuickAddCompatible(type: NoteTypeOut): boolean {
   const fields = orderedQuickAddFields(type);
   if (type.kind === "cloze") {
+    const clozeField = clozeFieldNameOf(type);
     return (
-      fields.length === 1 && fields[0]?.name === clozeFieldNameOf(type)
+      fields.some((field) => field.name === clozeField) &&
+      fields.every((field) => field.name === clozeField || !field.required)
     );
   }
   if (type.kind !== "basic" || fields.length === 0) {

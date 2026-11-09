@@ -366,7 +366,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   uploads a PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped
   directly onto a field. Uploads insert `![name](media:<uuid>)` at the captured selection
   (append if the field changed during the upload), cache the local blob for an immediate
-  preview, and emit one `media.changed`. **Image from URL** keeps the HTTPS-only path, and
+  preview, and emit one `media.changed`. The captured-selection insertion is a shared pure
+  helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
   **Open media manager** opens the Media panel. The preview stacks “Front of the Card” and “Back of the
   Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
   adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
@@ -1138,8 +1139,9 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   order) listing the types
   marked **Include in quick note type selector** (ADR 0082) that Fast Add can author: a
   `basic` type with at least one field whose fields after the first two are optional
-  (Fast Add fills the first two and leaves the rest empty), or a single-field `cloze`
-  type whose template names that field. The shared Basic and Cloze types are marked by default; any type may be
+  (Fast Add fills the first two and leaves the rest empty), or a `cloze` type whose
+  template names its text field and whose other fields are optional. The shared Basic and
+  Cloze types are marked by default; any type may be
   marked in either Options surface, but ineligible types stay hidden there. If nothing is
   marked, every eligible type is offered as a fallback; if only ineligible types are
   marked, the selector is empty and the dialog offers **Open Note Editor**.
@@ -1151,12 +1153,24 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   `fsrs-cards.fast-add.last-type.v1.<user_id>` until they change it. A hidden, deleted, or
   newly ineligible type falls back to the first basic-family type, then the first
   available type.
-- **Cloze.** A single-field cloze type shows one textarea and no answer row. A braces
+- **Cloze.** A cloze type shows one textarea for the template's cloze field and no
+  answer row; extra fields such as Back Extra stay empty in Fast Add. A braces
   button at the top-right of the field wraps the selected text in `{{cN::…}}`; with no
   selection it inserts `{{cN::text}}` and selects the placeholder. The ordinal is one
   past the highest existing deletion. The button preserves the textarea selection and
   sits before the textarea in DOM, so forward Tab is unchanged. Saving a cloze note with
   no deletion shows a local error instead of calling the API.
+- **Images.** The question and answer textareas accept PNG, JPEG, or WebP images pasted
+  from the clipboard or dropped onto the field, up to 10 MB each (ADR 0107). Each file
+  uploads through `POST /v1/media` and inserts `![name](media:<uuid>)` at the captured
+  selection; if the field changed during the upload the reference is appended instead,
+  and several files are joined with blank lines. A muted “Uploading N image(s)… Save after
+  it finishes.” line shows while an upload runs; Save and `Ctrl/Cmd+Enter` do nothing until
+  it settles. Unsupported or oversized files and upload failures appear inline while the
+  dialog is open (a failure completing after close goes to `status.hint`). Fast Add has no
+  image picker or preview: the reference is saved verbatim and rendered by the editor,
+  Browse/Quick Search previews, Review, and the template preview. Media references are
+  stripped from the text sent to the semantic-suggestion endpoint.
 - **Deck.** Context deck (active Overview/Review or the sidebar's last `deck.selected`) →
   the profile's last Fast Add deck (`fsrs-cards.fast-add.last-deck.v1.<user_id>`) → the
   root `Default` deck → the first deck. The last-used value is validated against the live

@@ -517,11 +517,14 @@ backfills them through `SqlBrowserIndexRepository`, runs `ANALYZE`, and bumps to
 the projection, and bumps to **33** (ADR 0091). `0036_card_schedule_changes` renames the
 postponement events to schedule changes and adds the advance/postpone direction, bumping
 to **34** (ADR 0093). `0037_browser_settings` adds the per-user Browser panel settings
-and bumps to **35** (ADR 0092). Each downgrade reverses its changes and
+and bumps to **35** (ADR 0092). `0038_cloze_back_extra` adds the optional `back_extra`
+field to the built-in Cloze note type and renders it below the revealed cloze on the
+answer, bumping to **36** (ADR 0106); user-owned Cloze copies are untouched. Each
+downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 35);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 36);
 that constant must be bumped with each schema version.
 
 The media companion is deliberately outside this chain: its schema is created and

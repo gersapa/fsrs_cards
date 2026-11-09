@@ -86,7 +86,9 @@ generated `{{choices}}`/`{{correct_answers}}` tokens described below, and the fr
 must not be empty. Each template creates one card type. The render spec is keyed by `kind`
 (`basic`, `cloze`, `multiple_choice`); an optional `requires_field` makes the card type
 conditional (the reverse card type of Basic (optional reversed card) requires
-`add_reverse`), and `answer_mode: "typed"` marks a typed-answer card type. A field-based
+`add_reverse`), `answer_mode: "typed"` marks a typed-answer card type, and a cloze
+template's `extra_field` names the field appended below the revealed cloze on the answer
+(the built-in Cloze's `back_extra`, ADR 0106). A field-based
 Multiple Choice template names its choice slots and correct field in
 `render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
 keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may

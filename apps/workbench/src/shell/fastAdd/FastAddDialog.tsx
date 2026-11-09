@@ -11,11 +11,24 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
 import { deckPathLabel } from "../deckPath";
 import type { WorkbenchEventBus } from "../events";
+import {
+  applyTextInsertion,
+  captureTextInsertion,
+  joinMediaMarkdown,
+  mediaAltFromName,
+  mediaRejectionHint,
+  pickMediaFiles,
+  stripMediaReferences,
+  type TextInsertionTarget,
+} from "../../media/editorMedia";
+import { useMediaContext } from "../../media/MediaContext";
 import {
   insertClozeDeletion,
   quickAddTypes,
@@ -54,6 +67,8 @@ interface FormError {
   field: FastAddValidation["field"] | "load" | null;
 }
 
+type FastAddField = "question" | "answer";
+
 export function FastAddDialog({
   open,
   client,
@@ -87,7 +102,10 @@ export function FastAddDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(0);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
+  const media = useMediaContext();
   const questionRef = useRef<HTMLTextAreaElement>(null);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const deckRef = useRef<HTMLSelectElement>(null);
@@ -96,6 +114,7 @@ export function FastAddDialog({
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(false);
   const openRef = useRef(open);
+  const pendingUploadsRef = useRef(0);
 
   const availableTypes = useMemo(() => quickAddTypes(types), [types]);
   const type = useMemo(
@@ -209,6 +228,7 @@ export function FastAddDialog({
           ? document.activeElement
           : null;
       setError(null);
+      setMediaNotice(null);
       window.setTimeout(() => questionRef.current?.focus(), 0);
     }
     openRef.current = open;
@@ -236,10 +256,10 @@ export function FastAddDialog({
   const suggestionFields = useMemo(() => {
     const fields: Record<string, string> = {};
     if (first) {
-      fields[first.name] = question;
+      fields[first.name] = stripMediaReferences(question);
     }
     if (second) {
-      fields[second.name] = answer;
+      fields[second.name] = stripMediaReferences(answer);
     }
     return fields;
   }, [first, second, question, answer]);
@@ -312,6 +332,158 @@ export function FastAddDialog({
     });
   }
 
+  function captureTarget(
+    field: FastAddField,
+    element: HTMLTextAreaElement,
+  ): TextInsertionTarget {
+    const value = field === "question" ? question : answer;
+    if (document.activeElement !== element) {
+      // A drop can target an unfocused field; append instead of using a stale
+      // or zero selection range.
+      return { start: value.length, end: value.length, snapshot: value };
+    }
+    return captureTextInsertion(element, value);
+  }
+
+  function insertMediaAt(
+    field: FastAddField,
+    target: TextInsertionTarget,
+    markdown: string,
+  ) {
+    let caret = 0;
+    const apply = (current: string) => {
+      const result = applyTextInsertion(current, target, markdown);
+      caret = result.caret;
+      return result.value;
+    };
+    if (field === "question") {
+      setQuestion(apply);
+    } else {
+      setAnswer(apply);
+    }
+    window.requestAnimationFrame(() => {
+      const element =
+        field === "question" ? questionRef.current : answerRef.current;
+      // Do not steal focus if the user moved on while the upload was running.
+      if (element && document.activeElement === element) {
+        element.setSelectionRange(caret, caret);
+      }
+    });
+  }
+
+  function adjustUploads(delta: number) {
+    pendingUploadsRef.current = Math.max(
+      0,
+      pendingUploadsRef.current + delta,
+    );
+    setUploadingMedia(pendingUploadsRef.current);
+  }
+
+  async function uploadMediaFiles(
+    field: FastAddField,
+    target: TextInsertionTarget,
+    files: readonly File[],
+  ) {
+    if (media === null) {
+      setMediaNotice("Image uploads are unavailable.");
+      return;
+    }
+    adjustUploads(files.length);
+    try {
+      const results = await Promise.allSettled(
+        files.map(async (file) => {
+          const uploaded = await client.uploadMedia(file);
+          media.putLocal(uploaded.media_id, file);
+          return {
+            alt: mediaAltFromName(file.name),
+            mediaId: uploaded.media_id,
+          };
+        }),
+      );
+      const successes: { alt: string; mediaId: string }[] = [];
+      let failures = 0;
+      let firstFailure: unknown = null;
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          successes.push(result.value);
+        } else {
+          failures += 1;
+          if (firstFailure === null) {
+            firstFailure = result.reason;
+          }
+        }
+      }
+      if (successes.length > 0) {
+        insertMediaAt(field, target, joinMediaMarkdown(successes));
+        events.emit("media.changed", {
+          mediaIds: successes.map((entry) => entry.mediaId),
+          deleted: false,
+        });
+      }
+      if (failures > 0) {
+        const text =
+          failures === 1 && firstFailure instanceof Error
+            ? firstFailure.message
+            : failures === 1
+              ? "One image upload failed."
+              : `${failures} image uploads failed.`;
+        if (openRef.current) {
+          setMediaNotice(text);
+        } else {
+          events.emit("status.hint", { text });
+        }
+      }
+    } finally {
+      adjustUploads(-files.length);
+    }
+  }
+
+  function attachMedia(
+    field: FastAddField,
+    element: HTMLTextAreaElement,
+    files: readonly File[],
+  ): boolean {
+    if (files.length === 0) {
+      return false;
+    }
+    if (savingRef.current) {
+      setMediaNotice("The note is saving; add the image after it saves.");
+      return true;
+    }
+    const target = captureTarget(field, element);
+    const { accepted, rejected } = pickMediaFiles(files);
+    setMediaNotice(mediaRejectionHint(rejected));
+    if (accepted.length > 0) {
+      void uploadMediaFiles(field, target, accepted);
+    }
+    return true;
+  }
+
+  function mediaHandlers(field: FastAddField) {
+    return {
+      onPaste: (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
+        const files = Array.from(event.clipboardData.items)
+          .filter((item) => item.kind === "file")
+          .map((item) => item.getAsFile())
+          .filter((file): file is File => file !== null);
+        if (attachMedia(field, event.currentTarget, files)) {
+          event.preventDefault();
+        }
+      },
+      onDragOver: (event: ReactDragEvent<HTMLTextAreaElement>) => {
+        if (event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+        }
+      },
+      onDrop: (event: ReactDragEvent<HTMLTextAreaElement>) => {
+        const files = Array.from(event.dataTransfer.files);
+        if (attachMedia(field, event.currentTarget, files)) {
+          event.preventDefault();
+        }
+      },
+    };
+  }
+
   const focusField = useCallback((field: FastAddValidation["field"]) => {
     const target =
       field === "question"
@@ -341,10 +513,14 @@ export function FastAddDialog({
       if (savingRef.current) {
         return;
       }
+      if (pendingUploadsRef.current > 0) {
+        return;
+      }
       if (!type) {
         setError({
           field: null,
-          message: "Fast Add needs a basic or single-field cloze note type.",
+          message:
+            "Fast Add needs a basic or cloze note type whose extra fields are optional.",
         });
         return;
       }
@@ -388,6 +564,7 @@ export function FastAddDialog({
         setTagsText("");
         setTagsTouched(false);
         setRemovedSuggestions(new Set());
+        setMediaNotice(null);
         setSavedMessage(`Saved to ${deckLabel}`);
         if (closeAfter) {
           close();
@@ -567,6 +744,7 @@ export function FastAddDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Add note"
+        aria-busy={uploadingMedia > 0}
         onKeyDown={onKeyDown}
       >
         <header className={styles.header}>
@@ -595,8 +773,9 @@ export function FastAddDialog({
         ) : showBlocker ? (
           <div className={styles.notice}>
             <p>
-              Fast Add needs a basic or single-field cloze note type. Mark one
-              in Note Types → Options, or use the full editor.
+              Fast Add needs a basic or cloze note type whose extra fields are
+              optional. Mark one in Note Types → Options, or use the full
+              editor.
             </p>
             <div className={styles.noticeActions}>
               <button
@@ -650,6 +829,7 @@ export function FastAddDialog({
                 aria-label={questionLabel}
                 placeholder={questionPlaceholder}
                 value={question}
+                {...mediaHandlers("question")}
                 onChange={(event) => {
                   setQuestion(event.target.value);
                   if (error?.field === "question") {
@@ -669,6 +849,7 @@ export function FastAddDialog({
                   aria-label={answerLabel}
                   placeholder="Answer (optional)"
                   value={answer}
+                  {...mediaHandlers("answer")}
                   onChange={(event) => {
                     setAnswer(event.target.value);
                     if (error?.field === "answer") {
@@ -677,6 +858,20 @@ export function FastAddDialog({
                   }}
                 />
               </label>
+            ) : null}
+
+            {uploadingMedia > 0 || mediaNotice ? (
+              <p
+                className={styles.suggestionHint}
+                role="status"
+                aria-live="polite"
+              >
+                {uploadingMedia > 0
+                  ? `Uploading ${uploadingMedia} image${
+                      uploadingMedia === 1 ? "" : "s"
+                    }… Save after it finishes.`
+                  : mediaNotice}
+              </p>
             ) : null}
 
             <div className={styles.metaRow}>
@@ -836,8 +1031,19 @@ export function FastAddDialog({
               <button
                 className={styles.save}
                 type="button"
-                disabled={busy || !type || !deckId || deckOptions.length === 0}
+                disabled={
+                  busy ||
+                  uploadingMedia > 0 ||
+                  !type ||
+                  !deckId ||
+                  deckOptions.length === 0
+                }
                 aria-keyshortcuts="Control+Enter Meta+Enter"
+                title={
+                  uploadingMedia > 0
+                    ? "Wait for the image upload to finish."
+                    : undefined
+                }
                 onClick={() => void save(false)}
               >
                 {busy ? "Saving…" : "Save"}

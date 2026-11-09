@@ -1,6 +1,62 @@
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+
+import { PNG_1X1, WEBP_1X1 } from "./support/media";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+interface ImageFile {
+  name: string;
+  type: string;
+  buffer: Buffer;
+}
+
+async function dispatchImageFiles(
+  field: Locator,
+  eventName: "paste" | "drop",
+  files: readonly ImageFile[],
+) {
+  await field.evaluate(
+    (element, payload) => {
+      const data = new DataTransfer();
+      for (const file of payload.files) {
+        const bytes = Uint8Array.from(atob(file.base64), (character) =>
+          character.charCodeAt(0),
+        );
+        data.items.add(new File([bytes], file.name, { type: file.type }));
+      }
+      if (payload.eventName === "paste") {
+        element.dispatchEvent(
+          new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: data,
+          }),
+        );
+      } else {
+        element.dispatchEvent(
+          new DragEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: data,
+          }),
+        );
+      }
+    },
+    {
+      eventName,
+      files: files.map((file) => ({
+        name: file.name,
+        type: file.type,
+        base64: file.buffer.toString("base64"),
+      })),
+    },
+  );
+}
 
 async function openFastAdd(page: Page) {
   await page.goto("/");
@@ -378,4 +434,149 @@ test("Fast Add rejects a cloze note without a deletion", async ({ page }) => {
   await expect(dialog.getByRole("alert")).toContainText("deletion");
   await expect(dialog).toBeVisible();
   await expect(text).toBeFocused();
+});
+
+test("Fast Add uploads a pasted image and saves the reference", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const token = `Pasted image ${Date.now()}`;
+  await question.fill(`${token} `);
+
+  await dispatchImageFiles(question, "paste", [
+    { name: "paste.png", type: "image/png", buffer: PNG_1X1 },
+  ]);
+  await expect(question).toHaveValue(
+    /!\[paste\]\(media:[0-9a-f-]{36}\)/,
+  );
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.front).toContain("media:");
+});
+
+test("Fast Add uploads a dropped image into the answer", async ({
+  page,
+  request,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const answer = dialog.getByRole("textbox", { name: "Back" });
+  const token = `Dropped image ${Date.now()}`;
+  await question.fill(token);
+  await answer.fill("Drop answer ");
+  await answer.click();
+
+  await dispatchImageFiles(answer, "drop", [
+    { name: "drop.webp", type: "image/webp", buffer: WEBP_1X1 },
+  ]);
+  await expect(answer).toHaveValue(/media:[0-9a-f-]{36}/);
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.back).toContain("media:");
+});
+
+test("Fast Add inserts several pasted images in order", async ({ page }) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await question.fill("Two images ");
+
+  await dispatchImageFiles(question, "paste", [
+    { name: "one.png", type: "image/png", buffer: PNG_1X1 },
+    { name: "two.webp", type: "image/webp", buffer: WEBP_1X1 },
+  ]);
+
+  await expect
+    .poll(async () => (await question.inputValue()).match(/media:/g)?.length ?? 0)
+    .toBe(2);
+  expect(await question.inputValue()).toContain("\n\n");
+});
+
+test("Fast Add reports an unsupported image and inserts nothing", async ({
+  page,
+}) => {
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  await question.fill("Unsupported ");
+
+  await dispatchImageFiles(question, "paste", [
+    {
+      name: "animation.gif",
+      type: "image/gif",
+      buffer: Buffer.from("R0lGODlhAQABAAAAACw=", "base64"),
+    },
+  ]);
+
+  await expect(dialog.getByText(/PNG, JPEG, or WebP/)).toBeVisible();
+  await expect(question).toHaveValue("Unsupported ");
+  await expect(question).not.toHaveValue(/media:/);
+});
+
+test("Fast Add waits for an image upload before saving", async ({
+  page,
+  request,
+}) => {
+  let releaseUpload: () => void = () => {};
+  const uploadGate = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
+  await page.route("**/api/v1/media", async (route) => {
+    if (route.request().method() === "POST") {
+      await uploadGate;
+    }
+    await route.continue();
+  });
+
+  const dialog = await openFastAdd(page);
+  const question = dialog.getByRole("textbox", { name: "Front" });
+  const token = `Slow image ${Date.now()}`;
+  await question.fill(`${token} `);
+
+  await dispatchImageFiles(question, "paste", [
+    { name: "slow.png", type: "image/png", buffer: PNG_1X1 },
+  ]);
+  const save = dialog.getByRole("button", { name: "Save" });
+  await expect(dialog.getByText(/Uploading 1 image/)).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue(`${token} `);
+
+  releaseUpload();
+  await expect(question).toHaveValue(/media:[0-9a-f-]{36}/);
+  await expect(save).toBeEnabled();
+
+  await page.keyboard.press("Control+Enter");
+  await expect(question).toHaveValue("");
+
+  const response = await request.get(`${API}/v1/browser/cards`, {
+    params: { query: token },
+  });
+  const body = (await response.json()) as {
+    total: number;
+    items: Array<{ fields: Record<string, string> }>;
+  };
+  expect(body.total).toBe(1);
+  expect(body.items[0]!.fields.front).toContain("media:");
 });

@@ -55,10 +55,12 @@ authority.
   context bridge, local retrieval, external MCP bridge, and the slice traceability.
 - [Synchronization](architecture/synchronization.md) — note GUID, content hash, revision,
   and the future master/student model.
+- [Image Occlusion](architecture/image-occlusion.md) — design assessment for the missing
+  Anki stock note type; not implemented.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0105.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0107.
 
 ## Online help
 

@@ -151,24 +151,28 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping
   the stored value, and the stale-version 409; migration `0037` round-trips the table and
-  schema 35. Playwright `e2e/browse-editor-setting.spec.ts` checks the hidden default, the
+  schema 36. Playwright `e2e/browse-editor-setting.spec.ts` checks the hidden default, the
   Settings checkbox, a fresh Browser opening with the pane, and the pane toggle recording
   the account setting.
 - **Fast Add:** pure model tests for eligible-type resolution (basic types with optional
-  extra fields and single-field cloze; skips Multiple Choice and types with required
-  extra fields), the marked-type selector
+  extra fields and cloze types whose non-cloze fields are optional; skips Multiple Choice
+  and types with required extra fields), the marked-type selector
   and its all-compatible fallback, ordinal and template-field mapping, question-only and
   cloze-deletion validation, cloze ordinal/insertion helpers, tag parsing/merge/removal,
   deck precedence and stale ids, the exact create payload, keyboard action mapping
   (Ctrl/Cmd+Enter, Shift, Escape, composition, repeat, AltGr), per-profile draft isolation,
   the user-scoped last-deck and last-type keys, the 100-neighbour suggestion request,
-  and suggestion gating. Playwright
+  suggestion gating, and the shared captured-selection insertion and media-reference
+  stripping helpers. Playwright
   `e2e/fast-add.spec.ts` covers icon entry, keyboard-only capture, question-only saves,
   clear-and-refocus, Escape focus restoration and draft retention, auto-grow, empty
   question errors, double-submit protection, the Basic/Cloze selector and remembered type,
   braces-button cloze insertion, missing-deletion errors, auto-included semantic tags,
   opt-in chips after typing a tag, the restored included state after clearing the tags
-  field, and the muted diagnostics for a thin index or unavailable search. `zz-note-types-panel.spec.ts` covers the options
+  field, the muted diagnostics for a thin index or unavailable search, pasting an image
+  into the question, dropping one into the answer, several images in one batch, an
+  unsupported GIF, and Save (including Ctrl+Enter) waiting for an in-flight upload.
+  `zz-note-types-panel.spec.ts` covers the options
   checkbox, a marked custom type appearing in Fast Add, and an ineligible Multiple Choice
   type staying hidden; `notes-editor.spec.ts` checks the Manage Options checkbox;
   `shell.spec.ts` covers the activity-bar entry and context decks. Backend coverage
@@ -177,7 +181,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   0029, import/export, and the `POST /v1/retrieval/suggest` contract, aggregation,
   short-draft, thin-index, unavailable-model, tag/deck cap, per-type minimum-similarity,
   and 100-neighbour-window cases; the settings API and migration 0033 cover the nested
-  suggestion settings, defaults, validation, and version compare-and-set.
+  suggestion settings, defaults, validation, and version compare-and-set. Cloze Back Extra
+  is covered by migration `0038`, the content-service answer assertion, the Browser Answer
+  column, the preview/quick-add unit tests, and the `notes-editor.spec.ts` Back Extra
+  preview flow.
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,
@@ -243,8 +250,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   415/413/422/409/404, ETag/304 serving, note usage counts and the unused-delete rule,
   paired backup creation/verification/retention, Rust paired restore and rollback,
   resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
-  the Media panel's protected and bulk delete, and the Playwright picker/drop/manager/WebP
-  flows in `e2e/media.spec.ts`.
+  the shared captured-selection insertion helper, the Media panel's protected and bulk
+  delete, Fast Add paste/drop and upload-gated saves, and the Playwright
+  picker/drop/manager/WebP flows in `e2e/media.spec.ts`.
 
 ## E2E operations
 

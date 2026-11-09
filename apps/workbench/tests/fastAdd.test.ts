@@ -19,6 +19,7 @@ function type(
   key: string,
   kind: string,
   fieldNames: string[],
+  optionalFields: string[] = [],
 ): NoteTypeOut {
   return {
     note_type_id: `id-${key}`,
@@ -34,7 +35,7 @@ function type(
     fields: fieldNames.map((name, ordinal) => ({
       name,
       ordinal,
-      required: true,
+      required: !optionalFields.includes(name),
       field_type: "text",
       rtl: false,
       font_name: null,
@@ -99,9 +100,16 @@ describe("Fast Add type resolution", () => {
     expect(resolveFastAddType([choice, three])).toBeNull();
   });
 
-  it("accepts basic types and single-field cloze, not MC or required extra fields", () => {
+  it("accepts basic types and cloze types with optional extras, not MC or required extras", () => {
     expect(isFastAddCompatible(type("one", "basic", ["front"]))).toBe(true);
     expect(isFastAddCompatible(type("cloze", "cloze", ["text"]))).toBe(true);
+    expect(
+      isFastAddCompatible(
+        type("cloze-back-extra", "cloze", ["text", "back_extra"], [
+          "back_extra",
+        ]),
+      ),
+    ).toBe(true);
     expect(
       isFastAddCompatible(type("cloze-extra", "cloze", ["text", "source"])),
     ).toBe(false);

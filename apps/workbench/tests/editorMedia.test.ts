@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  applyTextInsertion,
+  captureTextInsertion,
   joinMediaMarkdown,
   MAX_MEDIA_BYTES,
   mediaAltFromName,
   mediaMarkdown,
   mediaRejectionHint,
   pickMediaFiles,
+  stripMediaReferences,
 } from "../src/media/editorMedia";
 
 function file(name: string, type: string, size = 4): File {
@@ -46,5 +49,83 @@ describe("editorMedia", () => {
         { alt: "two", mediaId: "id-2" },
       ]),
     ).toBe("![one](media:id-1)\n\n![two](media:id-2)");
+  });
+});
+
+describe("text insertion", () => {
+  it("captures the live selection", () => {
+    expect(
+      captureTextInsertion({ selectionStart: 2, selectionEnd: 5 }, "abcdef"),
+    ).toEqual({ start: 2, end: 5, snapshot: "abcdef" });
+  });
+
+  it("falls back to the end without an element", () => {
+    expect(captureTextInsertion(null, "abc")).toEqual({
+      start: 3,
+      end: 3,
+      snapshot: "abc",
+    });
+    expect(captureTextInsertion(undefined, "abc")).toEqual({
+      start: 3,
+      end: 3,
+      snapshot: "abc",
+    });
+  });
+
+  it("splices at the captured selection and reports the caret", () => {
+    expect(
+      applyTextInsertion(
+        "abcdef",
+        { start: 2, end: 4, snapshot: "abcdef" },
+        "XY",
+      ),
+    ).toEqual({ value: "abXYef", caret: 4 });
+  });
+
+  it("inserts at a collapsed caret", () => {
+    expect(
+      applyTextInsertion("ab", { start: 1, end: 1, snapshot: "ab" }, "!"),
+    ).toEqual({ value: "a!b", caret: 2 });
+  });
+
+  it("appends when the field changed during the upload", () => {
+    expect(
+      applyTextInsertion("abc!", { start: 1, end: 2, snapshot: "abc" }, "X"),
+    ).toEqual({ value: "abc!\n\nX", caret: 7 });
+  });
+
+  it("does not double the separator after a newline", () => {
+    expect(
+      applyTextInsertion("abc\n", { start: 1, end: 2, snapshot: "abc" }, "X"),
+    ).toEqual({ value: "abc\nX", caret: 5 });
+  });
+
+  it("clamps out-of-range selections", () => {
+    expect(
+      applyTextInsertion("abc", { start: 10, end: 12, snapshot: "abc" }, "X"),
+    ).toEqual({ value: "abcX", caret: 4 });
+    expect(
+      applyTextInsertion("abc", { start: -2, end: -1, snapshot: "abc" }, "X"),
+    ).toEqual({ value: "Xabc", caret: 1 });
+  });
+});
+
+describe("stripping media references", () => {
+  it("removes Markdown references and collapses spaces", () => {
+    expect(
+      stripMediaReferences(
+        "See ![a](media:id-1) and ![b](media:id-2)!",
+      ),
+    ).toBe("See and !");
+  });
+
+  it("removes raw media images", () => {
+    expect(
+      stripMediaReferences('A <img src="media:id-1" alt="x"> B'),
+    ).toBe("A B");
+  });
+
+  it("keeps plain prose and newlines", () => {
+    expect(stripMediaReferences("  plain\nprose  ")).toBe("plain\nprose");
   });
 });

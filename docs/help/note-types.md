@@ -33,8 +33,8 @@ Notes panel.
   (for Multiple Choice) **Accepts multiple correct answers**, and **Include in quick note
   type selector**. The quick-selector option controls which types appear in Fast Add; the
   shared Basic and Cloze types are selected by default. Any type may be marked, but Fast
-  Add only offers basic types whose extra fields are optional and single-field cloze
-  types; the
+  Add only offers basic types whose extra fields are optional and cloze types whose
+  non-cloze fields are optional (Back Extra stays empty in Fast Add); the
   dialog says when a marked type cannot be authored there. Cards do not render math yet;
   the LaTeX values are kept for later. The same multi-answer setting appears below the
   field-option list in the Fields window.
@@ -66,7 +66,7 @@ token into a template to use it.
 | Basic (and reversed card) | front, back | forward and reverse |
 | Basic (optional reversed card) | front, back, add_reverse | forward, plus reverse when add_reverse has text |
 | Basic (type in the answer) | front, back | one card with a typed-answer box |
-| Cloze | text | one card per `{{cN::…}}` deletion (hints allowed) |
+| Cloze | text, back_extra | one card per `{{cN::…}}` deletion (hints allowed); back_extra, when filled, follows the revealed text on the answer |
 | Multiple Choice | front, choice_1…choice_8, correct, explanation | one card; choices 1 and 2 required; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
 
 Renaming a built-in note type and deleting it affect only your profile.

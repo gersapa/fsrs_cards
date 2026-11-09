@@ -82,8 +82,15 @@ describe("quick-add compatibility", () => {
     ).toBe(true);
   });
 
-  it("accepts a single-field cloze whose template names its field", () => {
+  it("accepts a cloze type when its non-cloze fields are optional", () => {
     expect(isQuickAddCompatible(type("cloze", "cloze", ["text"]))).toBe(true);
+    expect(
+      isQuickAddCompatible(
+        type("cloze-back-extra", "cloze", ["text", "back_extra"], {
+          optionalFields: ["back_extra"],
+        }),
+      ),
+    ).toBe(true);
     expect(
       isQuickAddCompatible(
         type("cloze-extra", "cloze", ["text", "source"]),

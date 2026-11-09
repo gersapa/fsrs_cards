@@ -44,7 +44,9 @@ preview only, and template only when space is tight.
 **Generate** makes the card conditional: choose a field and the card type exists only
 while that field has text (this is how Basic (optional reversed card) works). **Type the
 answer** marks a basic card type so Review shows a Type the answer input; the comparison
-ignores case and repeated whitespace, then you still rate the card yourself.
+ignores case and repeated whitespace, then you still rate the card yourself. A Cloze
+template renders the template's cloze field and appends the note type's Back Extra field
+below the revealed text when it is filled (ADR 0106).
 
 A field-based Multiple Choice template carries a hidden `choice_fields`/`correct_field`
 marker. Editing its front/back text preserves the marker; the Fields window updates it when

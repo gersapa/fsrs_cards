@@ -283,7 +283,7 @@ be audited. Ordinary review does not create one.
 | Basic (and reversed card) | front, back | 2 (forward, reverse) |
 | Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
 | Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
-| Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints | 1 per cloze ordinal |
+| Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
 | Multiple Choice | front, choice_1…choice_8, correct | 1; choices 1 and 2 are required, 3–8 optional |
 
 Note types are managed in-app (ADR 0030): a user can add one by cloning an existing
@@ -375,7 +375,8 @@ Multiple Choice rules (ADRs 0046 and 0050):
 - Typed-answer cards (`answer_mode: "typed"`) show a **Type the answer** input; Enter or
   Show answer reveals the back, compares case-insensitively and whitespace-insensitively,
   and still requires a manual rating. Cloze hints (`{{c1::text::hint}}`) show `[hint]` on the
-  question and the text on the answer (ADR 0049).
+  question and the text on the answer (ADR 0049); a non-empty Cloze Back Extra follows the
+  revealed text on the answer (ADR 0106).
 - A session is built by the app’s session queue from an arbitrary scope, not by
   `QueueService` alone. The actual review still flows through `ReviewService`.
 - Ordering defaults to learning/relearning → review → new, with priority inside review and

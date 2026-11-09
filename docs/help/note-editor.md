@@ -51,7 +51,9 @@ The Notes panel is a create/edit window, not a library list.
   the input (including saved tags) are hidden. The row is capped at about two lines and
   scrolls. Turn the chips off in Settings → Assistant & automation → **Note editor tag
   suggestions**. Typed-answer cards show their input in Review; cloze
-  `{{c1::text::hint}}` shows `[hint]` on the question.
+  `{{c1::text::hint}}` shows `[hint]` on the question. A filled **back_extra** field
+  follows the revealed cloze on the answer; the Cloze toolbar only inserts deletions into
+  the cloze text field, because deletions elsewhere never generate cards.
 
 Multiple Choice templates can place the generated `{{choices}}` and `{{correct_answers}}`
 tokens. The text before the letters is template text, so the built-in back shows
