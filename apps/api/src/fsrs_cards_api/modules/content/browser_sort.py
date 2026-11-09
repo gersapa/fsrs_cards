@@ -180,7 +180,7 @@ def browser_value_key(row: Any, sort: str) -> Any:
     if sort == "edited":
         return (row.updated_at, *tie)
     if sort == "tags":
-        return (", ".join(row.tags), *tie)
+        return (", ".join(sorted(row.tags)), *tie)
     return (row.sort_field.casefold(), *tie)
 
 

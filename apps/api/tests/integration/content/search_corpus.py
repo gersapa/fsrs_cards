@@ -109,6 +109,7 @@ SORTS = (
     "edited",
     "tags",
     "field:front",
+    "field:text",
 )
 
 
@@ -179,11 +180,17 @@ def seed_mixed_browser_corpus(
             "fields": {"front": "Beta new", "back": "Answer B"},
             "tags": ["mixed"],
         },
+        "case_variant_h": {
+            "note_type": "basic",
+            "deck_id": deck_id,
+            "fields": {"front": "alpha reviewed", "back": "Answer H"},
+            "tags": [],
+        },
         "reviewed_c": {
             "note_type": "basic",
             "deck_id": deck_id,
             "fields": {"front": "Gamma reviewed", "back": "Answer C"},
-            "tags": [],
+            "tags": ["zeta", "Alpha"],
         },
         "blank_answer_d": {
             "note_type": "basic",

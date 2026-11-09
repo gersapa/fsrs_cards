@@ -544,9 +544,15 @@ def _order_parts(
     del context  # kept in the signature for the compiler API
     missing = _missing_expression(sort)
     if sort.startswith("field:"):
+        # The Python oracle orders a field sort by the folded value and then
+        # the shared tie-breakers. Coalescing the outer-join miss to "" keeps
+        # NULL and blank values in the same missing partition, and dropping the
+        # original text keeps case variants tied instead of ordering by case.
         keys: list[ColumnElement[Any]] = [
-            _collated(note_search_fields.c.field_fold, dialect),
-            _collated(note_search_fields.c.field_text, dialect),
+            _collated(
+                func.coalesce(note_search_fields.c.field_fold, ""),
+                dialect,
+            ),
         ]
     elif sort == "answer":
         keys = [
