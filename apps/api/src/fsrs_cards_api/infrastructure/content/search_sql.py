@@ -18,6 +18,7 @@ from fsrs_core.kernel.study_day import StudyDay
 from sqlalchemy import and_, case, false, func, not_, or_, select, true
 from sqlalchemy.sql.elements import ColumnElement
 
+from fsrs_cards_api.modules.content.browser_sort import MISSING_RULES
 from fsrs_cards_api.modules.content.models import BrowserSearchContext
 from fsrs_cards_api.modules.content.search import (
     And,
@@ -194,6 +195,9 @@ def _compile_field(
                 note_search_fields.c.field_name == canonical,
                 _field_column(context).like(pattern, escape="!"),
             )
+            # A field sort also joins note_search_fields in the outer query;
+            # pin the correlation so this EXISTS keeps its own FROM.
+            .correlate(browser_cards)
             .exists()
         )
         clauses.append(
@@ -471,35 +475,76 @@ def _collated(
     return column.collate("BINARY" if dialect == "sqlite" else "C")
 
 
-def compile_order(
+def _order_column(name: str) -> ColumnElement[Any]:
+    if name == "path_fold":
+        return func.coalesce(decks.c.path_fold, "")
+    return browser_cards.c[name]
+
+
+def _missing_expression(sort: str) -> ColumnElement[Any] | None:
+    """A 0/1 key that is 1 when the row has no value for ``sort``.
+
+    It is always ordered ascending, so no-value rows stay last in both
+    directions. The rule table is shared with the Python oracle.
+    """
+    if sort.startswith("field:"):
+        return case(
+            (
+                or_(
+                    note_search_fields.c.field_fold.is_(None),
+                    note_search_fields.c.field_text == "",
+                ),
+                1,
+            ),
+            else_=0,
+        )
+    if sort == "easyness":
+        return case(
+            (
+                or_(
+                    browser_cards.c.interval_days.is_(None),
+                    browser_cards.c.stability.is_(None),
+                    browser_cards.c.stability <= 0,
+                ),
+                1,
+            ),
+            else_=0,
+        )
+    if sort == "time_average":
+        return case((browser_cards.c.duration_count <= 0, 1), else_=0)
+    rule = MISSING_RULES.get(sort)
+    if rule is None:
+        return None
+    column = _order_column(rule.column)
+    predicate: ColumnElement[bool] = column.is_(None)
+    if rule.kind == "zero":
+        predicate = column == 0
+    elif rule.kind != "null":
+        predicate = column == ""
+    return case((predicate, 1), else_=0)
+
+
+def _tie_keys(direction: str) -> list[ColumnElement[Any]]:
+    keys: list[ColumnElement[Any]] = [
+        browser_cards.c.note_id,
+        browser_cards.c.definition_ordinal,
+        browser_cards.c.card_id,
+    ]
+    if direction == "desc":
+        return [key.desc() for key in keys]
+    return keys
+
+
+def _order_parts(
     sort: str,
-    direction: str,
     context: BrowserSearchContext,
     dialect: str,
-    relevance_order: Sequence[UUID] | None = None,
-) -> list[ColumnElement[Any]]:
-    """The SQL equivalent of ``_browser_sort_key``, including tie-breakers."""
-    if sort == "relevance" and relevance_order is not None:
-        rank = case(
-            *(
-                (browser_cards.c.note_id == note_id, index)
-                for index, note_id in enumerate(relevance_order)
-            ),
-            else_=len(relevance_order),
-        )
-        relevance_keys = [
-            rank,
-            *compile_order("sort_field", "asc", context, dialect),
-        ]
-        if direction == "desc":
-            return [key.desc() for key in relevance_keys]
-        return relevance_keys
+) -> tuple[ColumnElement[Any] | None, list[ColumnElement[Any]]]:
+    """The missing key and the value keys for one sort, before direction."""
+    del context  # kept in the signature for the compiler API
+    missing = _missing_expression(sort)
     if sort.startswith("field:"):
         keys: list[ColumnElement[Any]] = [
-            case(
-                (note_search_fields.c.field_fold.is_(None), 0),
-                else_=1,
-            ),
             _collated(note_search_fields.c.field_fold, dialect),
             _collated(note_search_fields.c.field_text, dialect),
         ]
@@ -534,23 +579,17 @@ def compile_order(
     elif sort == "postponed":
         keys = [browser_cards.c.postponed_count]
     elif sort == "easyness":
-        ratio = browser_cards.c.interval_days / func.nullif(
-            browser_cards.c.stability,
-            0,
-        )
-        keys = [case((ratio.is_(None), 0), else_=1), ratio]
-    elif sort == "time_average":
-        average = browser_cards.c.duration_total_ms / func.nullif(
-            browser_cards.c.duration_count,
-            0,
-        )
-        keys = [case((average.is_(None), 0), else_=1), average]
-    elif sort == "none":
         keys = [
-            browser_cards.c.created_at,
-            browser_cards.c.note_id,
-            browser_cards.c.definition_ordinal,
+            browser_cards.c.interval_days
+            / func.nullif(browser_cards.c.stability, 0)
         ]
+    elif sort == "time_average":
+        keys = [
+            browser_cards.c.duration_total_ms
+            / func.nullif(browser_cards.c.duration_count, 0)
+        ]
+    elif sort == "none":
+        keys = [browser_cards.c.created_at]
     elif sort == "state":
         keys = [browser_cards.c.state]
     elif sort == "reps":
@@ -558,12 +597,11 @@ def compile_order(
     elif sort == "lapses":
         keys = [browser_cards.c.lapses]
     elif sort in ("difficulty", "stability"):
-        column = (
+        keys = [
             browser_cards.c.difficulty
             if sort == "difficulty"
             else browser_cards.c.stability
-        )
-        keys = [case((column.is_(None), 0), else_=1), column]
+        ]
     elif sort == "priority":
         keys = [browser_cards.c.priority_avg]
     elif sort == "flag":
@@ -582,13 +620,45 @@ def compile_order(
             _collated(browser_cards.c.sort_prefix, dialect),
             _collated(browser_cards.c.sort_text, dialect),
         ]
-    keys.extend(
-        (
-            browser_cards.c.note_id,
-            browser_cards.c.definition_ordinal,
-            browser_cards.c.card_id,
+    return missing, keys
+
+
+def compile_order(
+    sort: str,
+    direction: str,
+    context: BrowserSearchContext,
+    dialect: str,
+    relevance_order: Sequence[UUID] | None = None,
+) -> list[ColumnElement[Any]]:
+    """The SQL equivalent of ``sort_browser_rows``, including tie-breakers.
+
+    No-value rows always come last: the missing key is ascending in both
+    directions, while only value keys and tie-breakers follow ``direction``.
+    """
+    if sort == "relevance" and relevance_order is not None:
+        rank = case(
+            *(
+                (browser_cards.c.note_id == note_id, index)
+                for index, note_id in enumerate(relevance_order)
+            ),
+            else_=len(relevance_order),
         )
-    )
+        missing, values = _order_parts("sort_field", context, dialect)
+        keys: list[ColumnElement[Any]] = [
+            rank.desc() if direction == "desc" else rank
+        ]
+        if missing is not None:
+            keys.append(missing.asc())
+        if direction == "desc":
+            keys.extend(key.desc() for key in values)
+        else:
+            keys.extend(values)
+        keys.extend(_tie_keys(direction))
+        return keys
+    missing, values = _order_parts(sort, context, dialect)
+    keys = [missing.asc()] if missing is not None else []
     if direction == "desc":
-        return [key.desc() for key in keys]
+        values = [key.desc() for key in values]
+    keys.extend(values)
+    keys.extend(_tie_keys(direction))
     return keys

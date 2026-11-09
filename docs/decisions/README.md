@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
-- **Status:** 97 accepted records, numbered 0001–0097; this page indexes every ADR.
-- **Date:** 2026-11-07
+- **Status:** 98 accepted records, numbered 0001–0098; this page indexes every ADR.
+- **Date:** 2026-11-08
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -108,6 +108,7 @@ authority for its decision, status, and supersession history.
 | 0095 | [Mercy capacity rebalancing](0095-mercy-capacity-rebalancing.md) |
 | 0096 | [Browse sidebar multi-select facets](0096-browse-sidebar-multi-select.md) |
 | 0097 | [Use fsrs-full for scheduling and preset optimization](0097-fsrs-full-single-library.md) |
+| 0098 | [Browser rows with no value sort last](0098-browser-sort-missing-last.md) |
 
 ## Adding a decision
 

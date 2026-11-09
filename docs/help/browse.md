@@ -227,7 +227,12 @@ the column chooser but starts unchecked. Every column, including Sort Field, can
 removed; if none remain the table shows a **Choose columns…** empty state.
 
 Click a column header to sort ascending, again for descending, and a third time to
-return to the unsorted collection order. **Ret** is display-only because it changes with
+return to the unsorted collection order. Rows with no value always sort below rows that
+have one, in both directions. No value means a dash/NULL metric, a blank text cell, zero
+Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: due today,
+Priority, Interval below 0.1 d, and 0% retrievability are values. Because ascending no
+longer puts never-reviewed cards first, use `is:new`, `flag:0`, or the sidebar filters to
+find them. **Ret** is display-only because it changes with
 the clock. Drag the thin edge at the right of a header to resize the column;
 double-click it to reset, or focus it and use the arrow keys. The table keeps exact
 widths, so one column never stretches the others. **Sort Field** fills the remaining
@@ -263,7 +268,9 @@ difficulty on its native 1–10 scale, up to one decimal. **Ret** is the current
 retrievability. **ED** (Easyness derived) is an experimental relative score:
 `(interval ÷ stability) × 10`, one decimal, no sign. A raw 350% becomes 35 and 150%
 becomes 15, so it sits near the difficulty scale. It is off by default; new and
-zero-stability cards show "—".
+zero-stability cards show "—". Rep, Rev, Lap, Pos, and Flag still show their zero or
+no-flag state as a real cell, but sorting treats those values as no value and places them
+last.
 
 Hover a row for half a second to see a 450 px-wide thumbnail of the card's real review
 face, 20 px to the right of the pointer. The frame shrinks to the card's content and is

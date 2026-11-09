@@ -206,7 +206,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   back to the visible columns before it). The toolbar Columns button is gone, and the
   Browse menu's View → Columns remains the keyboard-accessible duplicate. A header click
   cycles ascending → descending → none; none is the API's collection order (note
-  creation, then card ordinal), which is also the initial state. Retrievability is
+  creation, then card ordinal), which is also the initial state. Rows with no value always
+  sort last in both directions: the missing flag is ascending while only value keys and
+  tie-breakers follow the requested direction. One shared `browser_sort.py` policy defines
+  no value for the SQL compiler and the Python oracle — NULL metrics, blank text, zero
+  Rep/Rev/Lap/Pos, Flag 0, and no Easyness ratio; real zeros (due today, priority, interval
+  below 0.1 d, 0% retrievability) keep their place. The same rule fixes the
+  SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
+  Retrievability is
   display-only because it changes with the clock; every other column sorts server-side
   and pages 100 rows at a time. Hovering a row for 500 ms shows a portaled scaled replica
   of the review show-answer face, anchored 20 px to the right of the pointer and

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -16,7 +17,15 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
 )
 from fsrs_cards_api.infrastructure.content.models import card_schedule_changes
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
+from fsrs_cards_api.modules.content.browser_sort import (
+    browser_value_key,
+    is_missing,
+)
 from fsrs_cards_api.modules.content.service import ContentService
+from tests.integration.content.search_corpus import (
+    SORTS,
+    seed_mixed_browser_corpus,
+)
 
 
 def _seed(client: TestClient) -> dict[str, object]:
@@ -231,6 +240,94 @@ def test_sort_and_pagination(client: TestClient) -> None:
 
     by_due = _rows(client, sort="due")
     assert len(by_due) == 3
+
+
+MIXED_MISSING_SORTS = frozenset(
+    {
+        "interval",
+        "first_review",
+        "last_review",
+        "difficulty",
+        "stability",
+        "easyness",
+        "time_average",
+        "reps",
+        "reviews",
+        "lapses",
+        "postponed",
+        "flag",
+        "sort_field",
+        "answer",
+        "tags",
+        "field:front",
+    }
+)
+
+# JSON datetimes are strings, so only these values can be compared directly.
+JSON_VALUE_SORTS = frozenset(SORTS) - {
+    "due",
+    "first_review",
+    "last_review",
+    "added",
+    "edited",
+    "none",
+}
+
+
+def test_missing_values_sort_last_both_directions(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seed_mixed_browser_corpus(client, context)
+    for sort in SORTS:
+        for direction in ("asc", "desc"):
+            rows = [
+                SimpleNamespace(**row)
+                for row in _rows(
+                    client,
+                    "",
+                    sort=sort,
+                    direction=direction,
+                    limit=500,
+                )
+            ]
+            flags = [is_missing(row, sort) for row in rows]
+            assert flags == sorted(flags), (sort, direction)
+            if sort in MIXED_MISSING_SORTS:
+                assert any(flags) and not all(flags), sort
+            if sort not in JSON_VALUE_SORTS:
+                continue
+            present = [
+                row
+                for row, missing in zip(rows, flags, strict=True)
+                if not missing
+            ]
+            keys = [browser_value_key(row, sort) for row in present]
+            assert keys == sorted(keys, reverse=direction == "desc"), (
+                sort,
+                direction,
+            )
+
+    interval_rows = [
+        SimpleNamespace(**row)
+        for row in _rows(client, "", sort="interval", direction="asc", limit=500)
+    ]
+    zero_intervals = [row for row in interval_rows if row.interval_days == 0.0]
+    assert zero_intervals
+    assert not is_missing(zero_intervals[0], "interval")
+
+    state_rows = [
+        SimpleNamespace(**row)
+        for row in _rows(client, "", sort="state", direction="asc", limit=500)
+    ]
+    assert not any(is_missing(row, "state") for row in state_rows)
+
+    flag_rows = [
+        SimpleNamespace(**row)
+        for row in _rows(client, "", sort="flag", direction="asc", limit=500)
+    ]
+    assert any(is_missing(row, "flag") for row in flag_rows)
+    assert any(row.flag == 4 and not is_missing(row, "flag") for row in flag_rows)
 
 
 def test_browser_counts_match_the_sidebar_filters(client: TestClient) -> None:

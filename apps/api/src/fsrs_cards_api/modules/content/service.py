@@ -54,6 +54,7 @@ from .browser_settings import (
     BrowserSettingsPatch,
     merge_browser_settings,
 )
+from .browser_sort import sort_browser_rows
 from .errors import (
     CardDefinitionNotFound,
     ContentEditConflict,
@@ -310,81 +311,6 @@ def _browser_row(
         # old unstudied card has a negative value here; the UI shows New instead.
         days_until_due=(due_day - today).days,
     )
-
-
-def _optional_number(value: float | None) -> tuple[bool, float]:
-    return (value is None, 0.0 if value is None else value)
-
-
-def _browser_sort_key(row: BrowserRow, sort: str) -> Any:
-    tie = str(row.note_id), row.template_ordinal, str(row.card_id)
-    if sort.startswith("field:"):
-        name = sort.split(":", 1)[1]
-        return (row.fields.get(name, "").casefold(), *tie)
-    if sort == "answer":
-        return (row.answer.casefold(), *tie)
-    if sort == "card":
-        return (row.template_name.casefold(), row.template_ordinal, *tie)
-    if sort == "card_type":
-        return (row.template_name.casefold(), *tie)
-    if sort == "note_type":
-        return (row.note_type_name.casefold(), *tie)
-    if sort == "deck":
-        return (row.deck_path.casefold(), *tie)
-    if sort == "due":
-        return (row.due, *tie)
-    if sort == "retention":
-        return (row.retention, *tie)
-    if sort == "interval":
-        return (*_optional_number(row.interval_days), *tie)
-    if sort == "first_review":
-        return (
-            row.first_review is None,
-            row.first_review.timestamp() if row.first_review else 0.0,
-            *tie,
-        )
-    if sort == "last_review":
-        return (
-            row.last_review is None,
-            row.last_review.timestamp() if row.last_review else 0.0,
-            *tie,
-        )
-    if sort == "reviews":
-        return (row.review_count, *tie)
-    if sort == "postponed":
-        return (row.postponed_count, *tie)
-    if sort == "easyness":
-        ratio = (
-            None
-            if row.interval_days is None or not row.stability
-            else row.interval_days / row.stability
-        )
-        return (*_optional_number(ratio), *tie)
-    if sort == "time_average":
-        return (*_optional_number(row.time_average_seconds), *tie)
-    if sort == "none":
-        return (row.created_at, *tie)
-    if sort == "state":
-        return (row.state, *tie)
-    if sort == "reps":
-        return (row.reps, *tie)
-    if sort == "lapses":
-        return (row.lapses, *tie)
-    if sort == "difficulty":
-        return (*_optional_number(row.difficulty), *tie)
-    if sort == "stability":
-        return (*_optional_number(row.stability), *tie)
-    if sort == "priority":
-        return (row.priority_average, *tie)
-    if sort == "flag":
-        return (row.flag, *tie)
-    if sort == "added":
-        return (row.created_at, *tie)
-    if sort == "edited":
-        return (row.updated_at, *tie)
-    if sort == "tags":
-        return (", ".join(row.tags), *tie)
-    return (row.sort_field.casefold(), *tie)
 
 
 # Bump when the retrieval document composition changes; every vector then
@@ -3092,19 +3018,7 @@ class ContentService:
                         )
                         for record in result.records
                     ]
-                    if rank is not None:
-                        items.sort(
-                            key=lambda row: (
-                                rank.get(row.note_id, len(rank)),
-                                _browser_sort_key(row, "sort_field"),
-                            ),
-                            reverse=direction == "desc",
-                        )
-                    else:
-                        items.sort(
-                            key=lambda row: _browser_sort_key(row, sort),
-                            reverse=direction == "desc",
-                        )
+                    sort_browser_rows(items, sort, direction, rank)
                     return BrowserPage(
                         total=result.total,
                         offset=offset,
@@ -3123,19 +3037,7 @@ class ContentService:
                     case_sensitive=case_sensitive,
                 )
             ]
-            if rank is not None:
-                matching.sort(
-                    key=lambda row: (
-                        rank.get(row.note_id, len(rank)),
-                        _browser_sort_key(row, "sort_field"),
-                    ),
-                    reverse=direction == "desc",
-                )
-            else:
-                matching.sort(
-                    key=lambda row: _browser_sort_key(row, sort),
-                    reverse=direction == "desc",
-                )
+            sort_browser_rows(matching, sort, direction, rank)
             page = matching[offset : offset + limit]
             values = self._retrievability_for_cards(
                 uow,

@@ -10,12 +10,40 @@ from fsrs_cards_api.composition import AppContext
 from fsrs_cards_api.infrastructure.content.unit_of_work import (
     SqlContentUnitOfWorkFactory,
 )
+from fsrs_cards_api.modules.content.browser_sort import (
+    browser_value_key,
+    has_missing_policy,
+    is_missing,
+)
 from fsrs_cards_api.modules.content.models import CardFilter
 from fsrs_cards_api.modules.content.service import ContentService
 from tests.integration.content.search_corpus import (
     QUERIES,
     SORTS,
     seed_browser_corpus,
+    seed_mixed_browser_corpus,
+)
+
+# Sorts whose corpus has both a present and a missing row.
+MIXED_SORTS = frozenset(
+    {
+        "interval",
+        "first_review",
+        "last_review",
+        "difficulty",
+        "stability",
+        "easyness",
+        "time_average",
+        "reps",
+        "reviews",
+        "lapses",
+        "postponed",
+        "flag",
+        "sort_field",
+        "answer",
+        "tags",
+        "field:front",
+    }
 )
 
 
@@ -94,6 +122,115 @@ def test_sql_and_python_paths_agree(
                 offset=offset,
             )
             assert actual == expected, (query, offset, limit)
+
+
+def test_missing_values_sort_last_and_agree(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seed_mixed_browser_corpus(client, context)
+    user = context.local_profile_id()
+    python_service = ContentService(
+        SqlContentUnitOfWorkFactory(context.session_factory),
+        context.clock,
+        browser_search_backend="python",
+    )
+    sql_service = context.content_service
+    for sort in SORTS:
+        for direction in ("asc", "desc"):
+            expected = python_service.browse_cards(
+                user,
+                query="",
+                sort=sort,
+                direction=direction,
+                limit=500,
+                offset=0,
+            )
+            actual = sql_service.browse_cards(
+                user,
+                query="",
+                sort=sort,
+                direction=direction,
+                limit=500,
+                offset=0,
+            )
+            assert [row.card_id for row in actual.items] == [
+                row.card_id for row in expected.items
+            ], (sort, direction)
+            flags = [is_missing(row, sort) for row in expected.items]
+            assert flags == sorted(flags), (sort, direction)
+            if sort in MIXED_SORTS:
+                assert any(flags) and not all(flags), sort
+            elif not has_missing_policy(sort):
+                assert not any(flags), sort
+            present = [
+                row
+                for row, missing in zip(expected.items, flags, strict=True)
+                if not missing
+            ]
+            keys = [browser_value_key(row, sort) for row in present]
+            assert keys == sorted(keys, reverse=direction == "desc"), (
+                sort,
+                direction,
+            )
+
+
+def test_missing_boundary_pagination_agrees(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seed_mixed_browser_corpus(client, context)
+    user = context.local_profile_id()
+    python_service = ContentService(
+        SqlContentUnitOfWorkFactory(context.session_factory),
+        context.clock,
+        browser_search_backend="python",
+    )
+    sql_service = context.content_service
+    for sort in (
+        "sort_field",
+        "field:front",
+        "interval",
+        "reviews",
+        "flag",
+        "tags",
+    ):
+        full = python_service.browse_cards(
+            user,
+            query="",
+            sort=sort,
+            direction="asc",
+            limit=500,
+            offset=0,
+        )
+        flags = [is_missing(row, sort) for row in full.items]
+        boundary = flags.index(True) if True in flags else len(flags)
+        windows = {
+            (0, 3),
+            (max(0, boundary - 1), 3),
+            (boundary, 3),
+        }
+        for direction in ("asc", "desc"):
+            for offset, limit in sorted(windows):
+                expected = python_service.browse_cards(
+                    user,
+                    query="",
+                    sort=sort,
+                    direction=direction,
+                    limit=limit,
+                    offset=offset,
+                )
+                actual = sql_service.browse_cards(
+                    user,
+                    query="",
+                    sort=sort,
+                    direction=direction,
+                    limit=limit,
+                    offset=offset,
+                )
+                assert [row.card_id for row in actual.items] == [
+                    row.card_id for row in expected.items
+                ], (sort, direction, offset, limit)
 
 
 def test_relevance_order_agrees_between_paths(
