@@ -68,17 +68,20 @@ correctness.
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. Bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
-tags; indent/outdent, horizontal rule, ™ and Cloze also work. Math, abbreviation and the
-HTML-source actions remain unavailable. Field headers collapse with their chevron.
+tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
+PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.
+Math, abbreviation and the HTML-source actions remain unavailable. Field headers collapse
+with their chevron.
 
 Fields are stored as raw Markdown text. Card faces render **bold**, *italic*, ~~strike~~,
 `code`, lists, links and images, plus these safe tags: `<u>`, `<mark>`, `<sub>`, `<sup>`,
 and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber`,
 `c-muted`, `hl-yellow`, `hl-green`, `hl-blue`, `hl-red`). Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
-blank line before and after the inner text. Links open outside the app; images must use an
-`https://` URL. If text should stay literal, escape Markdown characters with `\` and write
-angle brackets as `&lt;` and `&gt;`.
+blank line before and after the inner text. Links open outside the app. Remote images must
+use an `https://` URL; uploaded images use a `media:` reference that points at the local
+media store (see [Media](media.md)). If text should stay literal, escape Markdown
+characters with `\` and write angle brackets as `&lt;` and `&gt;`.
 
 **Fields…** edits the note type's field list and each field's description, font, size,
 and options. **Cards…** edits the templates that create the note type's card types.

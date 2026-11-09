@@ -1,0 +1,53 @@
+"""Media module ports."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Protocol, Self
+from uuid import UUID
+
+from fsrs_core.kernel.ids import UserId
+
+from .models import MediaFile, MediaMetadata
+
+
+class MediaRepository(Protocol):
+    def add(self, record: MediaFile) -> None: ...
+
+    def find_by_hash(self, user_id: UserId, sha256: str) -> MediaMetadata | None: ...
+
+    def list_metadata(self, user_id: UserId) -> Sequence[MediaMetadata]: ...
+
+    def get_metadata(self, user_id: UserId, media_id: UUID) -> MediaMetadata | None: ...
+
+    def get_content(self, user_id: UserId, media_id: UUID) -> MediaFile | None: ...
+
+    def delete(self, user_id: UserId, media_id: UUID) -> None: ...
+
+
+class MediaUsagePort(Protocol):
+    """Read-only view of how many live notes reference each media id.
+
+    Implemented by the content module so the media module never reads the main
+    library's tables.
+    """
+
+    def counts(self, user_id: UserId) -> Mapping[UUID, int]: ...
+
+    def count(self, user_id: UserId, media_id: UUID) -> int: ...
+
+
+class MediaUnitOfWork(Protocol):
+    media: MediaRepository
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *exc: object) -> None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
+
+
+class MediaUnitOfWorkFactory(Protocol):
+    def __call__(self) -> MediaUnitOfWork: ...

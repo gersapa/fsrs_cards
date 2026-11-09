@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +38,14 @@ import {
   renderPreview,
 } from "../noteTypes/preview";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
+import {
+  joinMediaMarkdown,
+  MEDIA_ACCEPT,
+  mediaAltFromName,
+  mediaRejectionHint,
+  pickMediaFiles,
+} from "../media/editorMedia";
+import { useMediaContext } from "../media/MediaContext";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
@@ -78,6 +87,13 @@ interface OptionDraft {
   option_id?: string;
   text: string;
   is_correct: boolean;
+}
+
+interface FieldSelection {
+  field: string;
+  start: number;
+  end: number;
+  snapshot: string;
 }
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
@@ -379,6 +395,10 @@ export function NoteEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaTargetRef = useRef<FieldSelection | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(0);
+  const media = useMediaContext();
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // Per-note-type drafts keep both the field values and the legacy option rows
@@ -1673,26 +1693,50 @@ export function NoteEditor({
     }));
   }
 
+  function captureFieldSelection(
+    field: string,
+    element?: HTMLTextAreaElement | null,
+  ): FieldSelection {
+    const target = element ?? fieldRefs.current[field];
+    const value = fields[field] ?? "";
+    const start = target?.selectionStart ?? value.length;
+    const end = target?.selectionEnd ?? value.length;
+    return { field, start, end, snapshot: value };
+  }
+
+  function insertAtCapturedSelection(target: FieldSelection, text: string) {
+    let caret = 0;
+    setFields((current) => {
+      const value = current[target.field] ?? "";
+      let next: string;
+      if (value !== target.snapshot) {
+        // The field changed while an upload was in flight; append instead of
+        // replacing a stale range.
+        const separator = value && !value.endsWith("\n") ? "\n\n" : "";
+        next = `${value}${separator}${text}`;
+        caret = next.length;
+      } else {
+        next = `${value.slice(0, target.start)}${text}${value.slice(target.end)}`;
+        caret = target.start + text.length;
+      }
+      return { ...current, [target.field]: next };
+    });
+    window.requestAnimationFrame(() => {
+      const element = fieldRefs.current[target.field];
+      if (!element) {
+        return;
+      }
+      element.focus();
+      element.setSelectionRange(caret, caret);
+    });
+  }
+
   function insertIntoFocused(text: string) {
     const name = focusedField;
     if (!name) {
       return;
     }
-    const element = fieldRefs.current[name];
-    const value = fields[name] ?? "";
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? value.length;
-    const next = `${value.slice(0, start)}${text}${value.slice(end)}`;
-    setFields((current) => ({ ...current, [name]: next }));
-    window.requestAnimationFrame(() => {
-      const target = fieldRefs.current[name];
-      if (!target) {
-        return;
-      }
-      target.focus();
-      const caret = start + text.length;
-      target.setSelectionRange(caret, caret);
-    });
+    insertAtCapturedSelection(captureFieldSelection(name), text);
   }
 
   /** Wrap the selection (or insert a placeholder) in Markdown/HTML markers. */
@@ -1748,7 +1792,7 @@ export function NoteEditor({
     wrapSelection("[", `](${url})`, "text");
   }
 
-  function insertImage() {
+  function insertImageUrl() {
     const answer = window.prompt("Image URL (https://)", "https://");
     if (answer === null) {
       return;
@@ -1759,6 +1803,107 @@ export function NoteEditor({
       return;
     }
     wrapSelection("![", `](${url})`, "alt");
+  }
+
+  function openMediaPicker() {
+    if (!focusedField) {
+      return;
+    }
+    mediaTargetRef.current = captureFieldSelection(focusedField);
+    mediaInputRef.current?.click();
+  }
+
+  function handleMediaFilesPicked(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    const target = mediaTargetRef.current;
+    mediaTargetRef.current = null;
+    if (target === null || files.length === 0) {
+      return;
+    }
+    const { accepted, rejected } = pickMediaFiles(files);
+    const hint = mediaRejectionHint(rejected);
+    if (hint !== null) {
+      events.emit("status.hint", { text: hint });
+    }
+    if (accepted.length > 0) {
+      void uploadMediaFiles(target, accepted);
+    }
+  }
+
+  function insertMediaFromFiles(
+    field: string,
+    element: HTMLTextAreaElement,
+    files: readonly File[],
+  ): boolean {
+    if (files.length === 0) {
+      return false;
+    }
+    const target = captureFieldSelection(field, element);
+    const { accepted, rejected } = pickMediaFiles(files);
+    const hint = mediaRejectionHint(rejected);
+    if (hint !== null) {
+      events.emit("status.hint", { text: hint });
+    }
+    if (accepted.length > 0) {
+      void uploadMediaFiles(target, accepted);
+    }
+    return true;
+  }
+
+  async function uploadMediaFiles(
+    target: FieldSelection,
+    files: readonly File[],
+  ) {
+    if (media === null) {
+      events.emit("status.hint", { text: "Image uploads are unavailable." });
+      return;
+    }
+    setUploadingMedia((count) => count + files.length);
+    try {
+      const results = await Promise.allSettled(
+        files.map(async (file) => {
+          const uploaded = await client.uploadMedia(file);
+          media.putLocal(uploaded.media_id, file);
+          return {
+            alt: mediaAltFromName(file.name),
+            mediaId: uploaded.media_id,
+          };
+        }),
+      );
+      const successes: { alt: string; mediaId: string }[] = [];
+      let failures = 0;
+      let firstFailure: unknown = null;
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          successes.push(result.value);
+        } else {
+          failures += 1;
+          if (firstFailure === null) {
+            firstFailure = result.reason;
+          }
+        }
+      }
+      if (successes.length > 0) {
+        insertAtCapturedSelection(target, joinMediaMarkdown(successes));
+        events.emit("media.changed", {
+          mediaIds: successes.map((entry) => entry.mediaId),
+          deleted: false,
+        });
+      }
+      if (failures > 0) {
+        events.emit("status.hint", {
+          text:
+            failures === 1 && firstFailure instanceof Error
+              ? firstFailure.message
+              : failures === 1
+                ? "One image upload failed."
+                : `${failures} image uploads failed.`,
+        });
+      }
+    } finally {
+      setUploadingMedia((count) => Math.max(0, count - files.length));
+    }
   }
 
   function applyLineTransform(transform: (lines: string[]) => string[]) {
@@ -2503,12 +2648,41 @@ export function NoteEditor({
                 className={styles.iconButton}
                 type="button"
                 aria-label="Insert image"
-                title="Insert image (![alt](https://…))"
-                disabled={!focusedField}
-                onClick={insertImage}
+                title="Upload a PNG, JPEG, or WebP image"
+                disabled={!focusedField || uploadingMedia > 0}
+                onClick={openMediaPicker}
               >
                 🖼
               </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Image from URL"
+                title="Insert image from URL (![alt](https://…))"
+                disabled={!focusedField || uploadingMedia > 0}
+                onClick={insertImageUrl}
+              >
+                URL
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Open media manager"
+                title="Open the media manager"
+                onClick={() => events.emit("pane.openRequested", { type: "media" })}
+              >
+                🗂
+              </button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept={MEDIA_ACCEPT}
+                multiple
+                className={styles.mediaFileInput}
+                data-testid="editor-media-input"
+                tabIndex={-1}
+                onChange={handleMediaFilesPicked}
+              />
               <button
                 className={styles.iconButton}
                 type="button"
@@ -2625,9 +2799,11 @@ export function NoteEditor({
             </div>
             <div className={styles.formatRow}>
               <span className={styles.toolHint}>
-                {focusedField
-                  ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
-                  : "Markdown + safe HTML · images by https URL"}
+                {uploadingMedia > 0
+                  ? `Uploading ${uploadingMedia} image${uploadingMedia === 1 ? "" : "s"}…`
+                  : focusedField
+                    ? `${focusedField} · ${(fields[focusedField] ?? "").length} chars`
+                    : "Markdown + safe HTML · images: upload, paste, drop, or https URL"}
               </span>
             </div>
           </div>
@@ -2758,6 +2934,38 @@ export function NoteEditor({
                         : undefined
                     }
                     onFocus={() => setFocusedField(field.name)}
+                    onPaste={(event) => {
+                      const files = Array.from(event.clipboardData.items)
+                        .filter((item) => item.kind === "file")
+                        .map((item) => item.getAsFile())
+                        .filter((file): file is File => file !== null);
+                      if (
+                        insertMediaFromFiles(
+                          field.name,
+                          event.currentTarget,
+                          files,
+                        )
+                      ) {
+                        event.preventDefault();
+                      }
+                    }}
+                    onDragOver={(event) => {
+                      if (event.dataTransfer.types.includes("Files")) {
+                        event.preventDefault();
+                      }
+                    }}
+                    onDrop={(event) => {
+                      const files = Array.from(event.dataTransfer.files);
+                      if (
+                        insertMediaFromFiles(
+                          field.name,
+                          event.currentTarget,
+                          files,
+                        )
+                      ) {
+                        event.preventDefault();
+                      }
+                    }}
                     onChange={(event) => {
                       const value = event.target.value;
                       setFields((current) => {

@@ -29,6 +29,14 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
 )
 from fsrs_cards_api.infrastructure.identity.rate_limit import FixedWindowRateLimiter
 from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
+from fsrs_cards_api.infrastructure.media.store import (
+    MediaStore,
+    build_media_store,
+    read_library_id,
+)
+from fsrs_cards_api.infrastructure.media.unit_of_work import (
+    SqlMediaUnitOfWorkFactory,
+)
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
@@ -46,9 +54,11 @@ from fsrs_cards_api.infrastructure.statistics.repository import (
 )
 from fsrs_cards_api.modules.assistant.automation_service import AutomationTokenService
 from fsrs_cards_api.modules.assistant.service import ProposalService
+from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.service import TransferService
+from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
@@ -105,6 +115,8 @@ class AppContext:
     transfer_service: TransferService
     identity_settings: IdentitySettings
     identity_service: IdentityService
+    media_store: MediaStore
+    media_service: MediaService
     backup_service: BackupService | None
     auth_mode: str
     cors_origins: tuple[str, ...]
@@ -130,6 +142,8 @@ class AppContext:
 
     def dispose(self) -> None:
         self.db_engine.dispose()
+        if self.media_store.owns_engine:
+            self.media_store.engine.dispose()
 
 
 def _embedding_model_dir(library_file: str | None) -> Path:
@@ -226,6 +240,13 @@ def create_app_context(
     library_file = parsed.database if parsed.get_backend_name() == "sqlite" else None
     session_factory = create_session_factory(engine)
     app_clock = clock or SystemClock()
+    media_store = build_media_store(
+        url,
+        engine,
+        session_factory,
+        app_clock,
+        library_id=read_library_id(engine),
+    )
     backup_service = None
     if parsed.get_backend_name() == "sqlite" and library_file not in (
         None,
@@ -234,6 +255,7 @@ def create_app_context(
         backup_service = BackupService(
             Path(library_file).expanduser().resolve(),
             app_clock,
+            media_library_path=media_store.library_path,
         )
     limiter = rate_limiter or FixedWindowRateLimiter(app_clock)
     identity_service = IdentityService(
@@ -244,8 +266,9 @@ def create_app_context(
     )
     fsrs_uow_factory = SqlUnitOfWorkFactory(session_factory)
     fsrs_engine = PyFsrsEngine()
+    content_uow_factory = SqlContentUnitOfWorkFactory(session_factory)
     content_service = ContentService(
-        SqlContentUnitOfWorkFactory(session_factory),
+        content_uow_factory,
         app_clock,
         browser_search_backend=os.environ.get(
             "FSRS_BROWSER_SEARCH_BACKEND",
@@ -253,6 +276,11 @@ def create_app_context(
         ),
         engine=fsrs_engine,
         optimizer=RustOptimizer(),
+    )
+    media_service = MediaService(
+        SqlMediaUnitOfWorkFactory(media_store.session_factory),
+        app_clock,
+        ContentMediaUsageService(content_uow_factory),
     )
     proposal_service = ProposalService(
         SqlAssistantUnitOfWorkFactory(session_factory),
@@ -342,6 +370,8 @@ def create_app_context(
         transfer_service=transfer_service,
         identity_settings=settings,
         identity_service=identity_service,
+        media_store=media_store,
+        media_service=media_service,
         backup_service=backup_service,
         auth_mode=mode,
         cors_origins=origins,

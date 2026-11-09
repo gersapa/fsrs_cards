@@ -147,6 +147,10 @@ const quickSearchPanelConfigSchema = z.strictObject({
   kind: z.literal("quick-search").optional(),
 });
 
+const mediaPanelConfigSchema = z.strictObject({
+  kind: z.literal("media").optional(),
+});
+
 const panelBase = {
   id: z.string().min(1),
   title: z.string().min(1),
@@ -247,6 +251,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("quick-search"),
     config: quickSearchPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("media"),
+    config: mediaPanelConfigSchema,
   }),
 ]);
 

@@ -31,6 +31,7 @@ def _entry_out(entry: BackupEntry) -> BackupOut:
         created_at=entry.created_at,
         size_bytes=entry.size_bytes,
         schema_version=entry.schema_version,
+        media_size_bytes=entry.media_size_bytes,
     )
 
 

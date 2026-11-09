@@ -140,6 +140,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "assistant-inbox": PanelHost,
   "related-notes": PanelHost,
   "quick-search": PanelHost,
+  media: PanelHost,
 };
 
 /**
@@ -1520,6 +1521,12 @@ export function Workbench({
         label: "Open Quick Search panel",
         group: "Panels",
         run: () => requestQuickSearch({ focusSearch: true }),
+      },
+      {
+        id: "panel.add.media",
+        label: "Open Media panel",
+        group: "Panels",
+        run: () => openPanelOfType("media"),
       },
       ...panels.map((panel) => ({
         id: `panel.focus.${panel.id}`,

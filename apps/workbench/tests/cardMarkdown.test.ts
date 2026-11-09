@@ -76,6 +76,26 @@ describe("CardMarkdown", () => {
     expect(html).toContain('loading="lazy"');
   });
 
+  it("shows a fallback for a media reference without a media provider", () => {
+    const html = render(
+      "![diagram](media:018f0000-0000-7000-8000-000000000001)",
+    );
+
+    expect(html).not.toContain("<img");
+    expect(html).toContain("[diagram]");
+    expect(html).toContain("data-media-state");
+  });
+
+  it("accepts a raw media image through the sanitizer", () => {
+    const html = render(
+      '<img src="media:018f0000-0000-7000-8000-000000000001" alt="raw">',
+    );
+
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("src=");
+    expect(html).toContain("[raw]");
+  });
+
   it("keeps inline mode free of block wrappers", () => {
     const html = render("- one\n- two", true);
 

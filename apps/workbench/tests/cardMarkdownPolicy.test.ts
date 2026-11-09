@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   cardUrlTransform,
+  isSafeCardImageUrl,
   isSafeImageUrl,
   isSafeLinkUrl,
   normalizeExternalUrl,
 } from "../src/noteTypes/cardMarkdownPolicy";
+
+const MEDIA = "media:018f0000-0000-7000-8000-000000000001";
 
 describe("cardMarkdownPolicy", () => {
   it("accepts safe link schemes and rejects the rest", () => {
@@ -24,6 +27,15 @@ describe("cardMarkdownPolicy", () => {
     expect(isSafeImageUrl("data:image/png;base64,abc")).toBe(false);
     expect(isSafeImageUrl("file:///C:/a.png")).toBe(false);
     expect(isSafeImageUrl("a.png")).toBe(false);
+  });
+
+  it("allows media references for card images but not links", () => {
+    expect(isSafeCardImageUrl(MEDIA)).toBe(true);
+    expect(isSafeCardImageUrl("https://example.com/a.png")).toBe(true);
+    expect(isSafeCardImageUrl("media:not-a-uuid")).toBe(false);
+    expect(cardUrlTransform(MEDIA, "src")).toBe(MEDIA);
+    expect(cardUrlTransform("media:not-a-uuid", "src")).toBe("");
+    expect(cardUrlTransform(MEDIA, "href")).toBe("");
   });
 
   it("normalizes bare domains and rejects unsafe input", () => {

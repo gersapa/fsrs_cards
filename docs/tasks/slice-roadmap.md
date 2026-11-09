@@ -6,6 +6,35 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — Slice 22 (2026-11-09, image media library — ADR 0105):** PNG, JPEG, and
+  WebP images can be uploaded, pasted, or dropped into note fields. The editor inserts a
+  stable `media:<uuid>` reference, and the shared `CardMarkdown` resolver renders it in the
+  editor preview, Review, Browse hover previews, Quick Search, and the template preview.
+  Image metadata and bytes live in a companion `library.media.sqlite` (`media_meta` schema
+  1, `media_files`, unique `(user_id, sha256)`); the main library schema stays **35** and
+  no main Alembic revision is consumed. Uploads are validated by signature and dimensions
+  (PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X), capped at 10 MB, and served only to the owner
+  through an authenticated, ETag-addressed endpoint. The workbench fetches the bytes with
+  the API client and renders a cached `blob:` URL. A new **Media** panel lists thumbnails,
+  dimensions, size, and note usage; in-use images are protected, and **Delete unused**
+  removes only unreferenced rows. Desktop backups now write a paired
+  `*.media.sqlite` snapshot with the same stem, retention prunes the pair, and Rust restore
+  rolls back both sets. **Scope:** audio/video, SVG/GIF, `.apkg`, media bytes in JSON/CSV
+  export, sync, thumbnails, and EXIF stripping remain out of scope. Traceability:
+  ADR 0105 →
+  `infrastructure/media/{models,store,repositories,unit_of_work}.py`,
+  `modules/media/{api,service,schemas,models,ports,errors,imageinfo}.py`,
+  `modules/content/media_usage.py`, `infrastructure/backup/service.py`,
+  `apps/desktop/src-tauri/src/backend.rs`,
+  `src/media/{mediaSource,mediaUrlCache,MediaContext,MediaImage,editorMedia}.ts(x)`,
+  `src/panels/media/*`, `src/noteEditor/NoteEditor.tsx`,
+  `src/noteTypes/{CardMarkdown,cardMarkdownPolicy}.ts(x)`,
+  `packages/api-client/src/client.ts`, `docs/help/media.md`,
+  `docs/architecture/{database,domain-model,workbench,overview,synchronization,testing}.md`.
+  Evidence (2026-11-09): `pnpm ci:backend` passes 630 with 7 PostgreSQL skipped (ruff and
+  strict mypy clean); `pnpm ci:frontend` passes (client 32 tests, workbench 590 tests across
+  74 files, both typechecks, Vite build); `e2e/media.spec.ts` passes 4/4 on isolated ports;
+  `cargo test` passes 7/7; the documentation test passes 5/5.
 - **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
   `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
   forecasting, retention experiments, and synthetic histories. The integration assessment

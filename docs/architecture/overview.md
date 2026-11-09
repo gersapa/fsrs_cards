@@ -4,7 +4,7 @@
   workbench, thin desktop shell, hosted mode, and library safety. Current slice and
   refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
   design that exists, not a delivery log.
-- **Date:** 2026-11-08
+- **Date:** 2026-11-09
 
 ## System context
 
@@ -70,6 +70,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `media` | Companion `library.media.sqlite` store: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, authenticated content bytes, note usage via the content service, and unused deletion (implemented, ADR 0105). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
@@ -79,7 +80,7 @@ Modules are created only when a slice uses them:
 | `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |
 | `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
-| `maintenance` | SQLite backup snapshots, listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
+| `maintenance` | SQLite backup snapshots (paired with the media companion), listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
 | `shared` | Error envelope, dependencies, common validation. |
 
 Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`

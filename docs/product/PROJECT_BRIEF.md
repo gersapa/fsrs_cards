@@ -14,6 +14,11 @@
   bridge (REQ-ASSIST-003…011, ADRs 0059–0062). Direct writes, deletion, note-type/schema,
   scheduling, settings, code, and filesystem changes remain out of scope. The 2026-11-02
   write prohibition is superseded only by the proposal/approval boundary defined here.
+- **Revision:** 2026-11-09 — PNG, JPEG, and WebP images are admitted to card fields as a
+  local media library (REQ-CONTENT-004, ADR 0105). Image bytes live in a companion
+  `library.media.sqlite` beside the main library; backups, restore, and copies treat the
+  two files as a pair. Audio, video, SVG, `.apkg` media, and media bytes in JSON/CSV
+  export remain out of scope.
 
 ## 1. Product
 
@@ -36,7 +41,8 @@ In scope:
 - Multiple-choice reviews with reshuffled option positions.
 - Exam-date planning with replanning and capacity/forecast reporting.
 - Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
-- One portable SQLite library file per collection.
+- One portable SQLite library per collection: `library.sqlite` for content and scheduling,
+  plus a companion `library.media.sqlite` once images are used.
 - **REQ-ASSIST-001 — Built-in study assistant** (ADR 0037). An optional chat in the
   secondary sidebar helps the learner reason about FSRS scheduling, study plans, and app
   use, and — only when the learner explicitly enables the library-read scope — look up
@@ -202,8 +208,8 @@ its content from the note's current field values through the template; content i
 copied into the card.
 
 **Deck** — a content taxonomy bucket. A deck selects a scheduling preset and may carry a
-retention override. Decks are not user folders in the filesystem sense; the library is
-one file.
+retention override. Decks are not user folders in the filesystem sense; the library is a
+database, not a directory tree.
 
 **Tag** — a normalized, user-unique label; a note may have many. Tags use `::` for
 hierarchy.
@@ -228,6 +234,18 @@ and preserves `::` inside a tag. Acceptance: `Medicine::Cardiology` round-trips 
 at the tree's Top level; that level is grouping only. When no specific deck is selected, a
 new note goes to the seeded Default deck. Acceptance: with “All decks” selected, creating
 a note stores it in Default.
+
+**REQ-CONTENT-004 — Local images in card fields.** The editor uploads PNG, JPEG, or WebP
+images up to 10 MB from a file picker, clipboard paste, or drop, and inserts a stable
+`media:<uuid>` Markdown reference. Images are stored in the companion media database,
+deduplicated per user by content hash, and served only to their owner through an
+authenticated endpoint; the workbench renders them in the editor preview, Review, Browse
+hover previews, Quick Search, and the Preview window. A Media panel lists every image with
+its dimensions, size, and note usage, and deletes only unused images after confirmation.
+Acceptance: an uploaded image previews immediately, survives a reload and a paired backup
+and restore, is invisible to another user, and cannot be deleted while a live note
+references it. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
+and media bytes in JSON/CSV export are out of scope.
 
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
@@ -281,9 +299,11 @@ of scope.
 
 The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
 card as stacked “Front of the Card” / “Back of the Card” panels with no front/back toggle.
-Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links and
-image URLs work (ADR 0058); media files, math and a WYSIWYG editor remain out of scope.
-Fields are stored and exported as raw text.
+Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links,
+remote image URLs (ADR 0058), and local PNG/JPEG/WebP images (ADR 0105) work. Uploaded
+images are stored in the companion media database and referenced as `media:<uuid>`. Audio,
+video, SVG, math and a WYSIWYG editor remain out of scope. Fields are stored and exported
+as raw text.
 
 Changing a note's type is supported (ADR 0047): fields map **positionally** (target field
 *i* takes source field *i*), the editor keeps a per-type draft so switching away and back
@@ -458,6 +478,9 @@ Requirements:
   and otherwise the normalized first field, so re-importing changed content updates the note
   instead of duplicating it; a stale base revision with different content is refused. This is the
   foundation for future master/student synchronization (ADR 0053).
+- CSV and JSON carry `media:<uuid>` reference text like any other field text. Image bytes
+  are not included in CSV, Notes JSON, or Library JSON export; `.apkg` remains out of
+  scope. Desktop backups include the paired media database.
 - Session tags and session metadata are carried by a Library JSON restore so imported logs
   preserve daily-limit and statistics semantics.
 - The SQLite schema is documented and directly readable by other applications.
@@ -587,16 +610,21 @@ Requirements:
 
 ## 9. Storage and portability
 
-- One library is one portable `.sqlite` file containing all content, scheduling, session,
-  priority, group, weight, and planning data.
-- The schema is a public interoperability contract: stable table/column names, a
-  `library_meta` version row, UTC timestamps, and documented JSON payload versions.
+- One library is a portable pair: `library.sqlite` contains all content, scheduling,
+  session, priority, group, weight, and planning data; `library.media.sqlite` contains
+  image metadata and bytes once images are used. Copy both files together for a complete
+  library; the main file alone still opens and shows image alt text.
+- The main schema is a public interoperability contract: stable table/column names, a
+  `library_meta` version row, UTC timestamps, and documented JSON payload versions. The
+  companion media store has its own `media_meta.schema_version`.
 - The same application code must be able to move to PostgreSQL for a hosted webapp
-  without changing domain logic.
+  without changing domain logic. On PostgreSQL the media store uses the main database (or
+  a configured `MEDIA_DATABASE_URL`) and `pg_dump` covers it.
 - WAL sidecar files must be checkpointed before copying a live library.
 - The desktop app creates automatic and manual SQLite snapshots (including pre-migration,
-  daily, and pre-restore) and restores them in-app with a rollback safety net. Hosted
-  PostgreSQL deployments use operator `pg_dump`/`pg_restore`.
+  daily, and pre-restore) and restores them in-app with a rollback safety net. Each
+  snapshot writes a paired media file with the same timestamp; retention and restore treat
+  them as a pair. Hosted PostgreSQL deployments use operator `pg_dump`/`pg_restore`.
 
 ## 10. Success criteria for v1
 
@@ -604,4 +632,4 @@ A learner can author Basic, Basic+Reversed, Cloze, and Multiple Choice notes; se
 priorities and desired retention at the appropriate scopes; review with FSRS scheduling;
 run normal, weighted, ahead, and filtered sessions over arbitrary scopes; import and export
 CSV/TSV and JSON; create an exam plan, follow it, and replan after reviews; and open the
-same library file from another machine without the application.
+same library pair from another machine without the application.

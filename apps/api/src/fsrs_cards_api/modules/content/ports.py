@@ -182,6 +182,10 @@ class NoteRepository(Protocol):
         cursor: Cursor | None = None,
     ) -> Sequence[Note]: ...
 
+    def list_live_fields(self, user_id: UserId) -> Sequence[object]:
+        """Raw stored field envelopes for live notes, used by media usage."""
+        ...
+
     def rebuild_search_index(
         self,
         user_id: UserId,

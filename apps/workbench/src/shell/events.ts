@@ -7,6 +7,7 @@ import type { PanelType } from "./types";
 export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
   "cards.changed": Record<string, never>;
+  "media.changed": { mediaIds: string[]; deleted: boolean };
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
   "note.editRequested": { noteId: string };

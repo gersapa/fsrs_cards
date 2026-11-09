@@ -846,6 +846,95 @@ describe("createFsrsCardsClient", () => {
   });
 });
 
+describe("media methods", () => {
+  const media = {
+    media_id: "018f0000-0000-7000-8000-000000000001",
+    original_name: "pixel.png",
+    mime_type: "image/png",
+    byte_size: 3,
+    width: 1,
+    height: 1,
+    created_at: "2026-11-09T10:00:00Z",
+  };
+
+  it("uploads a file as multipart without overriding the content type", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        expect(init?.method).toBe("POST");
+        expect(init?.body).toBeInstanceOf(FormData);
+        const headers = new Headers(init?.headers);
+        expect(headers.get("Authorization")).toBe("Bearer secret");
+        expect(headers.get("Content-Type")).toBeNull();
+        return new Response(JSON.stringify(media), {
+          status: 201,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      authToken: "secret",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.uploadMedia(
+      new File([new Uint8Array([1, 2, 3])], "pixel.png", {
+        type: "image/png",
+      }),
+    );
+
+    expect(result.media_id).toBe(media.media_id);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("fetches image bytes as a blob and deletes media", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/content")) {
+        return new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }
+      return new Response(null, { status: 204 });
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const blob = await client.getMediaContent(media.media_id);
+    expect(blob.size).toBe(3);
+    await expect(client.deleteMedia(media.media_id)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://127.0.0.1:8000/v1/media/${media.media_id}`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("maps blob errors to the API error", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: { code: "not_found", message: "Image not found." },
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.getMediaContent("missing")).rejects.toMatchObject({
+      status: 404,
+      code: "not_found",
+    });
+  });
+});
+
 describe("card action methods", () => {
   it("reads and writes a card flag", async () => {
     const fetchMock = vi.fn(async () =>

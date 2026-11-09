@@ -20,6 +20,7 @@ class BackupOut(BaseModel):
     created_at: datetime
     size_bytes: int = Field(ge=0)
     schema_version: int | None
+    media_size_bytes: int | None = Field(default=None, ge=0)
 
 
 class BackupListOut(BaseModel):

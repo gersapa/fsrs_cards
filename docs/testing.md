@@ -3,7 +3,7 @@
 - **Status:** Operational test map: layers, local gates, per-area expectations, and E2E
   notes. Governance remains the process authority; the canonical release sequence lives in
   `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-07
+- **Date:** 2026-11-09
 
 ## Layers and locations
 
@@ -237,6 +237,14 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   round-trip with the partial unique index.
 - **Time and timezone:** table tests are high risk. Cover IANA zones with DST, 30-minute
   DST, and non-hour offsets whenever scheduling code changes.
+- **Media:** header-only PNG/JPEG/WebP parsing (VP8/VP8L/VP8X, truncation, pixel cap), the
+  `media:` reference grammar, the companion store's bootstrap/schema/library-identity
+  checks, per-user dedupe and isolation, upload/list/content/delete with
+  415/413/422/409/404, ETag/304 serving, note usage counts and the unused-delete rule,
+  paired backup creation/verification/retention, Rust paired restore and rollback,
+  resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
+  the Media panel's protected and bulk delete, and the Playwright picker/drop/manager/WebP
+  flows in `e2e/media.spec.ts`.
 
 ## E2E operations
 

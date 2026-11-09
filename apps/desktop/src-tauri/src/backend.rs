@@ -309,12 +309,43 @@ fn library_sidecar(library: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(format!("{}-{}", library.display(), suffix))
 }
 
-fn copy_library_set(library: &Path, destination: &Path) -> Result<(), String> {
-    for path in [
+fn media_library(library: &Path) -> PathBuf {
+    let stem = library
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("library");
+    library.with_file_name(format!("{stem}.media.sqlite"))
+}
+
+fn media_backup_for(backup: &Path) -> PathBuf {
+    let stem = backup
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .unwrap_or("library");
+    backup.with_file_name(format!("{stem}.media.sqlite"))
+}
+
+fn main_library_files(library: &Path) -> Vec<PathBuf> {
+    vec![
         library.to_path_buf(),
         library_sidecar(library, "wal"),
         library_sidecar(library, "shm"),
-    ] {
+    ]
+}
+
+fn media_library_files(library: &Path) -> Vec<PathBuf> {
+    let media = media_library(library);
+    vec![
+        media.clone(),
+        library_sidecar(&media, "wal"),
+        library_sidecar(&media, "shm"),
+    ]
+}
+
+fn copy_library_set(library: &Path, destination: &Path) -> Result<(), String> {
+    let mut files = main_library_files(library);
+    files.extend(media_library_files(library));
+    for path in files {
         if !path.exists() {
             continue;
         }
@@ -345,12 +376,8 @@ fn restore_library_set(source: &Path, library: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn remove_library_set(library: &Path) -> Result<(), String> {
-    for path in [
-        library.to_path_buf(),
-        library_sidecar(library, "wal"),
-        library_sidecar(library, "shm"),
-    ] {
+fn remove_library_files(paths: Vec<PathBuf>) -> Result<(), String> {
+    for path in paths {
         match fs::remove_file(&path) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -362,14 +389,33 @@ fn remove_library_set(library: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn remove_library_set(library: &Path) -> Result<(), String> {
+    let mut files = main_library_files(library);
+    files.extend(media_library_files(library));
+    remove_library_files(files)
+}
+
 fn replace_library_with(library: &Path, backup: &Path) -> Result<(), String> {
-    remove_library_set(library)?;
+    let media_backup = media_backup_for(backup);
+    let has_media_backup = media_backup.is_file();
+    remove_library_files(main_library_files(library))?;
+    if has_media_backup {
+        remove_library_files(media_library_files(library))?;
+    }
     fs::copy(backup, library).map_err(|error| {
         format!(
             "cannot copy backup {} into place: {error}",
             backup.display()
         )
     })?;
+    if has_media_backup {
+        fs::copy(&media_backup, media_library(library)).map_err(|error| {
+            format!(
+                "cannot copy media backup {} into place: {error}",
+                media_backup.display()
+            )
+        })?;
+    }
     Ok(())
 }
 
@@ -724,23 +770,66 @@ mod tests {
     fn copies_and_restores_the_library_set() {
         let root = temp_dir();
         let library = root.join("library.sqlite");
+        let media = media_library(&library);
         let wal = library_sidecar(&library, "wal");
         let shm = library_sidecar(&library, "shm");
         fs::write(&library, b"main").unwrap();
         fs::write(&wal, b"wal").unwrap();
         fs::write(&shm, b"shm").unwrap();
+        fs::write(&media, b"media").unwrap();
         let rollback = root.join("rollback");
         fs::create_dir_all(&rollback).unwrap();
 
         copy_library_set(&library, &rollback).unwrap();
         remove_library_set(&library).unwrap();
         assert!(!library.exists());
+        assert!(!media.exists());
         fs::write(&library, b"replacement").unwrap();
+        fs::write(&media, b"replacement-media").unwrap();
 
         restore_library_set(&rollback, &library).unwrap();
         assert_eq!(fs::read(&library).unwrap(), b"main");
         assert_eq!(fs::read(&wal).unwrap(), b"wal");
         assert_eq!(fs::read(&shm).unwrap(), b"shm");
+        assert_eq!(fs::read(&media).unwrap(), b"media");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn restores_a_paired_media_backup() {
+        let root = temp_dir();
+        let library = root.join("library.sqlite");
+        let media = media_library(&library);
+        let backups = root.join("backups");
+        fs::create_dir_all(&backups).unwrap();
+        let backup = backups.join("library-20261031-090000-manual.sqlite");
+        let media_backup = media_backup_for(&backup);
+        fs::write(&backup, b"backup-main").unwrap();
+        fs::write(&media_backup, b"backup-media").unwrap();
+        fs::write(&library, b"current-main").unwrap();
+        fs::write(&media, b"current-media").unwrap();
+
+        replace_library_with(&library, &backup).unwrap();
+        assert_eq!(fs::read(&library).unwrap(), b"backup-main");
+        assert_eq!(fs::read(&media).unwrap(), b"backup-media");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn missing_media_backup_preserves_the_current_companion() {
+        let root = temp_dir();
+        let library = root.join("library.sqlite");
+        let media = media_library(&library);
+        let backups = root.join("backups");
+        fs::create_dir_all(&backups).unwrap();
+        let backup = backups.join("library-20261031-090000-manual.sqlite");
+        fs::write(&backup, b"backup-main").unwrap();
+        fs::write(&library, b"current-main").unwrap();
+        fs::write(&media, b"current-media").unwrap();
+
+        replace_library_with(&library, &backup).unwrap();
+        assert_eq!(fs::read(&library).unwrap(), b"backup-main");
+        assert_eq!(fs::read(&media).unwrap(), b"current-media");
         fs::remove_dir_all(root).unwrap();
     }
 }

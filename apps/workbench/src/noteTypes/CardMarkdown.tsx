@@ -11,6 +11,8 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
 import { createPlatformAdapter } from "../platform";
+import { mediaIdFromUrl } from "../media/mediaSource";
+import { MediaImage } from "../media/MediaImage";
 import {
   CARD_INLINE_ELEMENTS,
   cardSanitizeSchema,
@@ -78,6 +80,17 @@ export const CardMarkdown = memo(function CardMarkdown({
         );
       },
       img: ({ node: _node, src, alt, title, ...props }: ImageProps) => {
+        const mediaId = src ? mediaIdFromUrl(src) : null;
+        if (mediaId !== null) {
+          return (
+            <MediaImage
+              mediaId={mediaId}
+              alt={alt ?? ""}
+              title={title ?? undefined}
+              fallbackClassName={styles.imageFallback}
+            />
+          );
+        }
         if (!src || !isSafeImageUrl(src)) {
           return (
             <span className={styles.imageFallback}>[{alt || "image"}]</span>

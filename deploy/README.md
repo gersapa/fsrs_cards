@@ -83,6 +83,7 @@ service is deferred.
 | `LOG_JSON` | `1` for structured JSON logs. |
 | `RUN_MIGRATIONS` | `1` to run Alembic in the entrypoint. |
 | `LIBRARY_PATH` | SQLite library path when no `DATABASE_URL` is set. |
+| `MEDIA_DATABASE_URL` | Optional media store URL. SQLite derives `<library-stem>.media.sqlite`; PostgreSQL uses `DATABASE_URL` when unset. |
 | `FSRS_EMBEDDING_MODEL_DIR` | Directory containing `model.onnx` and `tokenizer.json`; default `<library-dir>/models/paraphrase-multilingual-MiniLM-L12-v2`. Without it, semantic retrieval reports unavailable. |
 | `REGISTRATION_ENABLED` | `1` to allow self-service signup; code default is `0`. |
 | `AUTH_TOKEN_TTL_HOURS` | Login token lifetime (default 720). |
@@ -117,11 +118,13 @@ drops and recreates the schema in the test database.
 
 - PostgreSQL: use `pg_dump`/`pg_restore`; keep credentials out of source control. This
   deployment does not include hosted backup automation; schedule and rotate dumps according
-  to your retention policy.
+  to your retention policy. The media store uses the same database by default, so one dump
+  covers images; if `MEDIA_DATABASE_URL` points at a separate database, dump both.
 - SQLite (desktop only): use Settings → Data & backups for online snapshots and restore.
   The maintenance endpoints report `supported: false` on PostgreSQL and reject backup
-  creation with 409 `backup_unsupported`. Manual copies of a live library require a WAL
-  checkpoint or copying `library.sqlite`, `-wal`, and `-shm` together.
+  creation with 409 `backup_unsupported`. Snapshots pair `library.sqlite` with
+  `library.media.sqlite`. Manual copies of a live library require a WAL checkpoint or
+  copying both databases and their `-wal`/`-shm` sidecars together.
 - Treat raw bearer tokens and passwords as secrets. Only token hashes and Argon2id password
   hashes are stored. Revoke a token by marking `revoked_at`; reset a password with
   `reset_password.py`, which also revokes all tokens.

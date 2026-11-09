@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from fsrs_cards_api.infrastructure.backup.service import BackupService
+from fsrs_cards_api.infrastructure.backup.service import (
+    BackupService,
+    media_backup_path,
+)
 from fsrs_cards_api.modules.maintenance.errors import BackupError
 from tests.support import sqlite_url, upgrade
 
@@ -135,3 +138,90 @@ def test_unparseable_files_are_ignored(tmp_path: Path) -> None:
     )
 
     assert service.list_backups() == []
+
+
+def _media_library(tmp_path: Path) -> Path:
+    path = tmp_path / "library" / "library.media.sqlite"
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute("CREATE TABLE media_probe (value TEXT)")
+        connection.execute("INSERT INTO media_probe VALUES ('image')")
+        connection.commit()
+    finally:
+        connection.close()
+    return path
+
+
+def test_snapshot_pairs_the_media_companion(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    media = _media_library(tmp_path)
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+    )
+
+    entry = service.create("manual")
+
+    media_backup = media_backup_path(service.backup_dir / entry.name)
+    assert media_backup.is_file()
+    assert entry.media_size_bytes == media_backup.stat().st_size
+    assert service.list_backups()[0].media_size_bytes == entry.media_size_bytes
+    connection = sqlite3.connect(media_backup)
+    try:
+        assert connection.execute(
+            "SELECT value FROM media_probe"
+        ).fetchone() == ("image",)
+    finally:
+        connection.close()
+
+
+def test_missing_media_companion_is_tolerated(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    service = BackupService(library, MutableClock(START))
+
+    entry = service.create("manual")
+
+    assert entry.media_size_bytes is None
+    assert not media_backup_path(service.backup_dir / entry.name).exists()
+
+
+def test_failed_media_snapshot_leaves_no_half_pair(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    media = tmp_path / "library" / "library.media.sqlite"
+    media.write_bytes(b"not a sqlite database")
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+    )
+
+    with pytest.raises(BackupError):
+        service.create("manual")
+    assert service.list_backups() == []
+
+
+def test_daily_retention_removes_the_paired_media_snapshot(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    media = _media_library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(
+        library,
+        clock,
+        media_library_path=media,
+        daily_retention=2,
+    )
+
+    entries = []
+    for _ in range(3):
+        entries.append(service.create("daily"))
+        clock.advance(timedelta(minutes=1))
+
+    service.prune_daily()
+
+    remaining = service.list_backups()
+    assert len(remaining) == 2
+    pruned = entries[0]
+    assert not (service.backup_dir / pruned.name).exists()
+    assert not media_backup_path(service.backup_dir / pruned.name).exists()
+    assert media_backup_path(service.backup_dir / remaining[0].name).exists()

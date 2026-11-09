@@ -174,6 +174,9 @@ export type LoginInput = Schemas["LoginSchema"];
 export type BackupOut = Schemas["BackupOut"];
 export type BackupListOut = Schemas["BackupListOut"];
 export type CreateBackup = Schemas["CreateBackupSchema"];
+export type MediaOut = Schemas["MediaOut"];
+export type MediaListItemOut = Schemas["MediaListItemOut"];
+export type MediaListOut = Schemas["MediaListOut"];
 
 export interface HealthResponse {
   status: string;
@@ -266,6 +269,14 @@ export interface FsrsCardsClient {
 
   listBackups(): Promise<BackupListOut>;
   createBackup(body: CreateBackup): Promise<BackupOut>;
+
+  listMedia(): Promise<MediaListOut>;
+  uploadMedia(file: File): Promise<MediaOut>;
+  getMediaContent(
+    mediaId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<Blob>;
+  deleteMedia(mediaId: string): Promise<void>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
   createNoteType(body: NoteTypeCreate): Promise<NoteTypeOut>;
@@ -544,6 +555,23 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     return response.text();
   }
 
+  async function callBlob(path: string, init?: RequestInit): Promise<Blob> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Accept: "image/png, image/jpeg, image/webp",
+        ...authorization,
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!response.ok) {
+      const error = await errorFrom(response);
+      notifyUnauthorized(response, error);
+      throw error;
+    }
+    return response.blob();
+  }
+
   function notifyUnauthorized(response: Response, error: FsrsCardsApiError): void {
     if (response.status === 401 && options.authToken) {
       options.onUnauthorized?.(error);
@@ -587,6 +615,19 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     listBackups: () => call<BackupListOut>("/v1/maintenance/backups"),
     createBackup: (body) =>
       call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
+
+    listMedia: () => call<MediaListOut>("/v1/media"),
+    uploadMedia: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "image");
+      return call<MediaOut>("/v1/media", { method: "POST", body: form });
+    },
+    getMediaContent: (mediaId, options) =>
+      callBlob(`/v1/media/${mediaId}/content`, {
+        signal: options?.signal,
+      }),
+    deleteMedia: (mediaId) =>
+      call<void>(`/v1/media/${mediaId}`, { method: "DELETE" }),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
     createNoteType: (body) =>

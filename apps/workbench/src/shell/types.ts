@@ -24,6 +24,7 @@ export const PANEL_TYPES = [
   "assistant-inbox",
   "related-notes",
   "quick-search",
+  "media",
 ] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
@@ -110,6 +111,10 @@ export interface QuickSearchPanelConfig {
   readonly kind?: "quick-search";
 }
 
+export interface MediaPanelConfig {
+  readonly kind?: "media";
+}
+
 export type PanelInstance = {
   id: string;
   title: string;
@@ -133,6 +138,7 @@ export type PanelInstance = {
   | { type: "assistant-inbox"; config: AssistantInboxPanelConfig }
   | { type: "related-notes"; config: RelatedNotesPanelConfig }
   | { type: "quick-search"; config: QuickSearchPanelConfig }
+  | { type: "media"; config: MediaPanelConfig }
 );
 
 export interface PanelServices {

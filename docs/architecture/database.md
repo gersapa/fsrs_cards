@@ -3,27 +3,47 @@
 - **Status:** Architecture of record for the library file, schema, migrations, backups,
   import/export storage, and PostgreSQL portability. Current slice and refinement state
   lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-07
+- **Date:** 2026-11-09
 
-## Library file
+## Library files
 
-One library is one `.sqlite` file. The default development path is
-`apps/api/data/library.sqlite` (`LIBRARY_PATH` overrides it). The file holds content,
-scheduling, presentation, planning, and identity rows. Users can copy it between PCs and
-open it with any SQLite client.
+A library is a main `.sqlite` file plus, once images are used, a companion
+`library.media.sqlite` in the same directory. The main file holds content, scheduling,
+presentation, planning, and identity rows. Users can copy both files between PCs and open
+the main file with any SQLite client; copying only the main file keeps notes and scheduling
+but every image renders its alt-text fallback.
 
-The packaged desktop app stores its library in the Tauri local app-data directory:
-`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` on Windows. The sidecar
-runs Alembic before serving, so installing a newer app migrates an existing library on the
-next launch. It refuses to open a library whose `library_meta.schema_version` is newer than
-the app supports and never deletes data on failure. Its log is written to
+The default development paths are `apps/api/data/library.sqlite` and
+`apps/api/data/library.media.sqlite` (`LIBRARY_PATH` overrides the main path;
+`MEDIA_DATABASE_URL` overrides the companion entirely).
+
+The packaged desktop app stores the pair in the Tauri local app-data directory:
+`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` and
+`library.media.sqlite` on Windows. The sidecar runs Alembic before serving, so installing a
+newer app migrates an existing library on the next launch. It refuses to open a main
+library whose `library_meta.schema_version` is newer than the app supports and never
+deletes data on failure. Its log is written to
 `%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log`.
 
 SQLite runs in WAL mode. A live library may have `library.sqlite-wal` and
-`library.sqlite-shm` sidecars. The desktop app creates consistent snapshots with SQLite's
-online backup API rather than copying a live file; the sidecar also checkpoints WAL on clean
-shutdown. Manual copies of a live library are safe only when all three files are copied
-together after a checkpoint.
+`library.sqlite-shm` sidecars; the companion has its own `-wal`/`-shm`. The desktop app
+creates consistent snapshots with SQLite's online backup API rather than copying a live
+file; the sidecar also checkpoints WAL on clean shutdown. Manual copies of a live library
+are safe only when all files are copied together after a checkpoint.
+
+## Companion media store
+
+`library.media.sqlite` is owned by the media module and has its own versioned schema
+(`media_meta.schema_version = 1`), created idempotently at startup:
+
+| Table | Contract notes |
+|---|---|
+| `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, `content` BLOB, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. |
+
+Metadata queries select only metadata columns; the content endpoint selects `content`
+explicitly. The main DB stays at schema 35 and has no media table. On PostgreSQL the same
+store schema lives in the main database (or `MEDIA_DATABASE_URL`); `pg_dump` covers it.
 
 ## Backups and restore
 
@@ -32,21 +52,26 @@ The desktop backup service writes complete SQLite files to `<library_dir>/backup
 and `pre-restore`. Each snapshot is written through a temporary file, checked with
 `PRAGMA integrity_check`, and tagged with the source `library_meta.schema_version`.
 
-- A `pre-migration` snapshot is created before upgrading an older library; if it fails the
-  sidecar refuses to migrate.
+When the companion exists, the same snapshot also writes
+`library-YYYYMMDD-HHMMSS-<reason>.media.sqlite` with the same stem. The main file is
+snapshotted first, then the companion, so a race can leave extra media but not a missing
+blob for a newly uploaded image. Both temporary files are verified before either is moved
+into place; a failure removes any half-written pair.
+
+- A `pre-migration` snapshot is created before upgrading an older main library; if it fails
+  the sidecar refuses to migrate.
 - A `daily` snapshot is created after migration when the newest daily is older than 24 hours;
-  the newest 10 are retained.
+  the newest 10 are kept, and daily pruning removes the paired media snapshot too.
 - Manual and pre-restore snapshots come from `/v1/maintenance/backups`; they are never
   auto-pruned.
-- Restore is desktop-only. Rust stops the sidecar, keeps a transient rollback copy of the
-  library plus WAL/SHM, replaces the library with the chosen snapshot, and relaunches. A
-  startup failure rolls back and relaunches the previous library; the UI reloads because the
-  port and launch token change.
-- Snapshots contain the entire library (including identity rows) and are unencrypted; they
-  inherit the user profile's file permissions. Hosted PostgreSQL backups remain
+- Restore is desktop-only. Rust stops the sidecar, keeps a transient rollback copy of both
+  file sets (DB + WAL + SHM), replaces the pair when the media snapshot exists, and
+  relaunches. A snapshot from before media existed restores the main file and leaves the
+  current companion untouched. A startup failure rolls back both sets and relaunches the
+  previous library; the UI reloads because the port and launch token change.
+- Snapshots contain the entire library pair (including identity rows) and are unencrypted;
+  they inherit the user profile's file permissions. Hosted PostgreSQL backups remain
   `pg_dump`/`pg_restore` operations.
-
-This slice adds no tables and does not change `library_meta.schema_version`.
 
 ## Connection settings
 
@@ -101,14 +126,21 @@ library, so a fresh checkout can start the server before running migrations.
 - Flexible payloads use SQLAlchemy `JSON` (not `JSONB`) and carry `schema_version` when
   they can evolve.
 - Enums are short `text` with `CHECK` constraints.
-- Content tables add `deleted_at` for soft deletion.
+- Content tables add `deleted_at` for soft deletion. `media_files` in the companion is the
+  sole hard-delete exception: a row is removed only when no live note references it.
 - `review_logs` are append-only and immutable.
-- Composite `(user_id, target_id)` foreign keys prevent cross-user references.
+- Composite `(user_id, target_id)` foreign keys prevent cross-user references. The
+  companion cannot use a cross-database FK, so media ownership is enforced by every query
+  and by the content service's reference check.
 
 ## Interoperability contract
 
 `library_meta` has exactly one row: `library_id`, `schema_version`, `app_version`,
 `created_at`. Other applications should read `schema_version` before reading data.
+
+The companion store is a separate contract: read `media_meta.schema_version` before reading
+`media_files`, and compare `media_meta.library_id` with the main `library_meta.library_id`
+before pairing the files.
 
 Documented, non-private tables and columns are the contract. JSON columns are documented
 per column and versioned. Do not rename or repurpose a public column without a schema
@@ -351,6 +383,10 @@ whole collection) and the content-only simple CSV.
   `content_hash`; Notes JSON may carry a base `revision` and `content_hash`, and a stale base
   revision with different content is a row error. See ADR 0053 and
   `docs/architecture/synchronization.md`.
+- **Media:** field text carries `media:<uuid>` references in CSV, Notes JSON, and Library
+  JSON. Media bytes are not part of any import or export document, so a restored reference
+  without its companion store renders the alt-text fallback. Desktop snapshots pair the
+  companion (see [Backups and restore](#backups-and-restore)).
 - Imported cards are NEW and have no review history beyond the cards generated by content
   authoring, except a Library JSON restore, which carries explicit card state and review logs.
   Import never fabricates reviews.
@@ -488,6 +524,11 @@ in tests and against the development library. The packaged desktop sidecar also 
 startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 35);
 that constant must be bumped with each schema version.
 
+The media companion is deliberately outside this chain: its schema is created and
+version-checked by `infrastructure/media/store.py` (`media_meta.schema_version = 1`). The
+main library schema stays 35, so no Alembic revision is consumed and the planned Mercy
+slice keeps `0038`.
+
 ## PostgreSQL portability
 
 | Concern | SQLite now | PostgreSQL later |
@@ -498,6 +539,7 @@ that constant must be bumped with each schema version.
 | Cursors | `(timestamp, id)` tuple comparison | Native row-value comparison |
 | Session weights | Integer tenths 0–1000 | Same integer type; no floating arithmetic |
 | Partial unique index | Supported (`WHERE status='active'`) | Supported |
+| Media | Companion `library.media.sqlite` store | `media_files` in the main DB (or `MEDIA_DATABASE_URL`); `pg_dump` covers it |
 | Migrations | Batch mode | Native ALTER |
 | Tests | `run_store_contract` plus SQLite concurrency tests | Same contract plus PostgreSQL concurrency tests |
 

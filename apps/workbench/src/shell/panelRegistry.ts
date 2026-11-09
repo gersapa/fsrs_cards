@@ -7,7 +7,7 @@ import {
 } from "./types";
 
 /**
- * Panels are loaded on demand: a workspace usually shows a handful of the 19
+ * Panels are loaded on demand: a workspace usually shows a handful of the 20
  * panel types, and importing every heavy panel (Browse, NoteEditor,
  * Statistics) up front dominated the initial bundle. The registry still
  * exposes a module-level component function per type, so consumers and the
@@ -201,6 +201,16 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
     component: lazyPanel(() =>
       import("../panels/quickSearch/QuickSearchPanel").then((module) => ({
         default: module.QuickSearchPanel,
+      })),
+    ),
+  },
+  media: {
+    type: "media",
+    title: "Media",
+    defaultConfig: { kind: "media" },
+    component: lazyPanel(() =>
+      import("../panels/media/MediaPanel").then((module) => ({
+        default: module.MediaPanel,
       })),
     ),
   },

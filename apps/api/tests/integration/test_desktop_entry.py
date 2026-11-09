@@ -90,6 +90,27 @@ def test_pre_migration_backup_is_created_for_an_older_library(
     assert desktop.read_schema_version(url) == 35
 
 
+def test_pre_migration_backup_pairs_the_media_companion(tmp_path: Path) -> None:
+    url, path = _older_library(tmp_path)
+    media = path.with_name("library.media.sqlite")
+    connection = sqlite3.connect(media)
+    try:
+        connection.execute("CREATE TABLE media_probe (value TEXT)")
+        connection.execute("INSERT INTO media_probe VALUES ('image')")
+        connection.commit()
+    finally:
+        connection.close()
+
+    entry = desktop.backup_before_migration(url)
+
+    assert entry is not None
+    assert entry.media_size_bytes is not None
+    companion = path.parent / "backups" / (
+        entry.name[: -len(".sqlite")] + ".media.sqlite"
+    )
+    assert companion.is_file()
+
+
 def test_pre_migration_backup_failure_aborts_migration(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

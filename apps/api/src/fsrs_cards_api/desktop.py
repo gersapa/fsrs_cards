@@ -33,6 +33,7 @@ from fsrs_cards_api.composition import (
 )
 from fsrs_cards_api.infrastructure.backup.service import BackupEntry, BackupService
 from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
+from fsrs_cards_api.infrastructure.media.store import media_library_path_for
 from fsrs_cards_api.modules.maintenance.errors import BackupError
 
 
@@ -110,7 +111,11 @@ def backup_before_migration(database_url: str) -> BackupEntry | None:
         return None
     backup_dir = path.parent / "backups"
     try:
-        return BackupService(path, SystemClock()).create("pre-migration")
+        return BackupService(
+            path,
+            SystemClock(),
+            media_library_path=media_library_path_for(database_url),
+        ).create("pre-migration")
     except BackupError as exc:
         raise RuntimeError(
             "Refusing to migrate without a pre-migration backup in "
@@ -124,7 +129,11 @@ def create_startup_daily_backup(database_url: str) -> BackupEntry | None:
     if path is None or not path.exists():
         return None
     try:
-        return BackupService(path, SystemClock()).ensure_daily()
+        return BackupService(
+            path,
+            SystemClock(),
+            media_library_path=media_library_path_for(database_url),
+        ).ensure_daily()
     except Exception:
         logging.getLogger(__name__).warning(
             "Daily library backup failed; continuing startup.",

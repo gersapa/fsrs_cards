@@ -13,7 +13,8 @@ export type HelpTopic =
   | "card-types"
   | "graphics-statistics"
   | "transfer"
-  | "assistant";
+  | "assistant"
+  | "media";
 
 export function helpUrl(topic: HelpTopic): string {
   return `${HELP_BASE_URL}/${topic}.md`;

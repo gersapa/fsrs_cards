@@ -84,6 +84,14 @@ from fsrs_cards_api.modules.import_export.errors import (
     UnsupportedLibrarySchema,
 )
 from fsrs_cards_api.modules.maintenance.errors import BackupError
+from fsrs_cards_api.modules.media.errors import (
+    InvalidMedia,
+    MediaError,
+    MediaInUse,
+    MediaNotFound,
+    MediaTooLarge,
+    UnsupportedMediaType,
+)
 from fsrs_cards_api.modules.planning.errors import (
     PlanAccessDenied,
     PlanningError,
@@ -253,6 +261,12 @@ def install_error_handlers(app: FastAPI) -> None:
         (ExportScopeError, 422, "invalid_export_scope"),
         (TransferError, 422, "transfer_error"),
         (BackupError, 500, "backup_failed"),
+        (MediaNotFound, 404, "not_found"),
+        (MediaInUse, 409, "media_in_use"),
+        (UnsupportedMediaType, 415, "unsupported_media_type"),
+        (MediaTooLarge, 413, "media_too_large"),
+        (InvalidMedia, 422, "invalid_media"),
+        (MediaError, 422, "media_error"),
         (ProposalNotFound, 404, "not_found"),
         (ProposalConflict, 409, "proposal_conflict"),
         (UnsupportedProposalKind, 422, "unsupported_proposal_kind"),

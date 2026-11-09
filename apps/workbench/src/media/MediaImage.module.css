@@ -1,0 +1,6 @@
+.fallback {
+  display: inline-block;
+  color: var(--text-muted);
+  font-size: inherit;
+  line-height: 1.4;
+}

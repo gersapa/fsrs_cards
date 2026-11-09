@@ -181,7 +181,8 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 
 ## Not imported
 
-`.apkg`/`.colpkg`, media files (images and audio), math, per-row deck or note-type columns,
-and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML subset
-arrive as ordinary field text; image links work only as `https://` URLs. Native JSON is
+`.apkg`/`.colpkg`, media bytes (image and audio files), math, per-row deck or note-type
+columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
+subset arrive as ordinary field text; `https://` image links and `media:` references travel
+as text, but uploaded image bytes are not included in CSV or JSON export. Native JSON is
 content transfer, not a backup; use Settings → Data & backups for library snapshots.

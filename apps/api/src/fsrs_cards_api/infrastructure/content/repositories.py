@@ -869,6 +869,17 @@ class SqlNoteRepository:
         ).mappings()
         return tuple(note_from_row(row, str(row["key"])) for row in rows)
 
+    def list_live_fields(self, user_id: UserId) -> Sequence[object]:
+        """Raw field envelopes for live notes, without assembling note models."""
+        return tuple(
+            self._session.execute(
+                select(notes.c.fields).where(
+                    notes.c.user_id == user_id,
+                    notes.c.deleted_at.is_(None),
+                )
+            ).scalars()
+        )
+
     def add(self, user_id: UserId, note: Note) -> None:
         if note.user_id != user_id:
             raise InvalidNote("note does not belong to this user")

@@ -92,6 +92,9 @@ Rules:
 - Tags are normalized to NFC `trim().lower()`, deduplicated, and sorted.
 - The note type key is included so a type change is a content revision.
 - Deck, priority, retention, card definitions, FSRS state, and review logs are excluded.
+- A `media:<uuid>` reference is ordinary field text, so it participates in the canonical
+  hash. Media bytes are library-local and are not hashed; a future synchronization channel
+  must transfer the companion store separately and map library-local media IDs.
 - `hash_schema_version` is part of the payload. A future canonical change must bump it and define a
   migration/compatibility rule.
 - Legacy option-row Multiple Choice (pre-ADR-0046 custom types) stores its choices in

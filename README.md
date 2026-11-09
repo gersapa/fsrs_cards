@@ -18,7 +18,9 @@ vertically or horizontally, closes it, or detaches a group into its own window f
 second monitor (ADR 0038). The **Browse** activity is an Anki-style card browser with the
 search grammar, filter sidebar, sortable columns, and batch card actions; it embeds the
 same card editor as the Notes window in a right or bottom pane at 60% of the workspace,
-border-resizable and collapsible (ADR 0039). The secondary sidebar hosts an optional,
+border-resizable and collapsible (ADR 0039). Fields accept PNG, JPEG, and WebP images
+uploaded, pasted, or dropped in place; a **Media** panel lists them with note usage and
+removes unused images (ADR 0105). The secondary sidebar hosts an optional,
 in-app study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek API
 key, conversations and its panel-only text size stay in the browser profile, and the
 assistant never modifies the library; it reads notes and cards only after you enable the

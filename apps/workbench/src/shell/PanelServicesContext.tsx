@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 
+import { MediaProvider } from "../media/MediaContext";
 import type { PlatformAdapter } from "../platform/types";
 import type { PanelServices } from "./types";
 
@@ -12,7 +13,11 @@ export function PanelServicesProvider({
   services: PanelServices;
   children: ReactNode;
 }) {
-  return <PanelServicesContext.Provider value={services}>{children}</PanelServicesContext.Provider>;
+  return (
+    <PanelServicesContext.Provider value={services}>
+      <MediaProvider services={services}>{children}</MediaProvider>
+    </PanelServicesContext.Provider>
+  );
 }
 
 export function useServices(): PanelServices {

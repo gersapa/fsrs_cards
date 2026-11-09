@@ -39,6 +39,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
+| Media | Companion image store: thumbnails, original name, dimensions, size, note usage, per-row delete, and delete-unused | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
@@ -361,7 +362,12 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; bold,
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
   indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math,
-  abbreviation and HTML-source actions stay disabled (ADR 0035, ADR 0058). The preview stacks “Front of the Card” and “Back of the
+  abbreviation and HTML-source actions stay disabled (ADR 0035, ADR 0058). **Insert image**
+  uploads a PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped
+  directly onto a field. Uploads insert `![name](media:<uuid>)` at the captured selection
+  (append if the field changed during the upload), cache the local blob for an immediate
+  preview, and emit one `media.changed`. **Image from URL** keeps the HTTPS-only path, and
+  **Open media manager** opens the Media panel. The preview stacks “Front of the Card” and “Back of the
   Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
   adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
   instead of placeholder text. Each block scrolls inside its share when its text is
@@ -457,6 +463,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   segment as its name, and rejects moves into its own subdecks. New notes require a deck; the
   tree's Top level cannot hold notes. Tag names may contain `::`; the store normalizes them
   to lowercase, and a hierarchical tag tree is future work.
+
+- **Media:** the Media panel lists every image in the companion store with a thumbnail,
+  original name, `W × H`, formatted size, and note usage (`Unused`, `1 note`, `N notes`).
+  Per-row delete is disabled while a live note references the image; **Delete unused**
+  confirms and removes the rest. It reloads on `media.changed`, `cards.changed`,
+  `note.saved`, `note.deleted`, and `library.changed`. The shell's `MediaProvider` wraps
+  every `PanelServicesProvider` root, fetches authenticated `/v1/media/{id}/content` bytes,
+  and caches `blob:` URLs with pin-aware LRU eviction; `CardMarkdown` delegates only
+  `media:` image sources to `MediaImage`, while external HTTPS images keep the existing
+  path (ADR 0105).
 
 ## Session UI
 
@@ -738,6 +754,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   note in a Notes pane split beside the browser (ADR 0039).
 - `cards.changed` — card-level state changed (authoring, flags, bury, suspension); the deck
   tree refreshes.
+- `media.changed` — an upload (`deleted: false`) or a manager deletion
+  (`deleted: true`) with the affected media IDs; the Media panel reloads and the media
+  resolver drops deleted entries.
 - `settings.changed` — Settings saved study settings or priority labels; the Review card
   menu reloads the priority labels and retention choices.
 - `statistics.visibilityChanged` — Settings changed the visible-graph set; an open

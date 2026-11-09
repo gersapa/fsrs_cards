@@ -4,7 +4,7 @@
   invariants across content, sessions, scheduling, presentation, and planning. Current
   slice state lives in `docs/tasks/slice-roadmap.md`. Group and session retention
   overrides are stored but not yet applied (initialization report G-002).
-- **Date:** 2026-11-07
+- **Date:** 2026-11-09
 
 ## Terminology
 
@@ -47,6 +47,7 @@ Consequences of these definitions:
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
 | Planning | `revision_plans`, `revision_plan_versions`, `revision_plan_days`, `revision_planned_reviews`, `revision_capacity_observations`, `revision_plan_adjustments`, plus stale columns | planning module |
+| Media (companion) | `media_files`, `media_meta` in `library.media.sqlite` | media module |
 
 Every user-owned row carries `user_id`. The local profile is a real `users` row so the
 future hosted webapp does not need a schema fork.
@@ -141,6 +142,13 @@ moves are rejected.
 **Tag** — normalized (`lower(trim(name))`), unique per user; `note_tags` is the join. Tags
 use `::` for hierarchy (e.g. `medicine::cardiology::arrhythmias`); the full path is stored
 as one tag and there is no tag parent table.
+
+**Media** — a PNG, JPEG, or WebP image in the companion `library.media.sqlite` store:
+`media_id`, owner, SHA-256, MIME type, original name, byte size, dimensions, content, and
+creation time. Notes reference it from field text as `media:<uuid>`; the reference is
+content and participates in the note's canonical hash, while the bytes do not. Identical
+bytes are stored once per user. Media is library-local and user-scoped, and a row is
+hard-deleted only when no live note references it (ADR 0105).
 
 ## Priority and retention
 
@@ -325,3 +333,8 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     type into the profile, moves that profile's notes and card bindings to the copy, and
     hides the shared row. Field renames and deletions always migrate note values and
     template references in the same transaction.
+22. Media are per-user, SHA-256-deduplicated rows in the companion store, referenced from
+    field text only as `media:<uuid>`. A media row is hard-deleted only when no live note
+    references it; this is the sole v1 hard-delete exception, and soft-deleted notes do not
+    protect media. Media bytes never participate in `content_hash`; the `media:` reference
+    text does.

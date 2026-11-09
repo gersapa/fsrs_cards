@@ -1,4 +1,8 @@
-"""Online SQLite library snapshots and retention."""
+"""Online SQLite library snapshots and retention.
+
+A library is a main SQLite file plus, when images exist, a companion media file.
+Every snapshot writes both with the same stem so a restore can replace the pair.
+"""
 
 from __future__ import annotations
 
@@ -33,6 +37,14 @@ class BackupEntry:
     created_at: datetime
     size_bytes: int
     schema_version: int | None
+    media_size_bytes: int | None = None
+
+
+def media_backup_path(library_backup: Path) -> Path:
+    """The paired media snapshot path for a main snapshot path."""
+    return library_backup.with_name(
+        library_backup.name[: -len(".sqlite")] + ".media.sqlite"
+    )
 
 
 class BackupService:
@@ -42,9 +54,15 @@ class BackupService:
         clock: Clock,
         *,
         backup_dir: Path | None = None,
+        media_library_path: Path | None = None,
         daily_retention: int = DAILY_RETENTION,
     ) -> None:
         self.library_path = library_path.expanduser().resolve()
+        self.media_library_path = (
+            media_library_path.expanduser().resolve()
+            if media_library_path is not None
+            else None
+        )
         self.backup_dir = (
             backup_dir.expanduser().resolve()
             if backup_dir is not None
@@ -63,29 +81,36 @@ class BackupService:
         now = self._clock.now_utc().replace(microsecond=0)
         final_path = self._next_path(reason, now)
         temp_path = final_path.with_name(final_path.name + ".tmp")
-
-        source: sqlite3.Connection | None = None
-        target: sqlite3.Connection | None = None
+        media_final: Path | None = None
+        media_temp: Path | None = None
+        media_size: int | None = None
         try:
-            source = sqlite3.connect(self.library_path, timeout=10)
-            source.execute("PRAGMA busy_timeout=5000")
-            target = sqlite3.connect(temp_path)
-            source.backup(target)
-            target.close()
-            target = None
+            self._snapshot(self.library_path, temp_path)
             self._verify(temp_path)
+            if (
+                self.media_library_path is not None
+                and self.media_library_path.is_file()
+            ):
+                media_final = media_backup_path(final_path)
+                media_temp = media_final.with_name(media_final.name + ".tmp")
+                self._snapshot(self.media_library_path, media_temp)
+                self._verify(media_temp)
+                media_size = media_temp.stat().st_size
             os.replace(temp_path, final_path)
+            if media_temp is not None and media_final is not None:
+                try:
+                    os.replace(media_temp, media_final)
+                except OSError:
+                    final_path.unlink(missing_ok=True)
+                    raise
         except BackupError:
             raise
         except (sqlite3.Error, OSError) as exc:
             raise BackupError(f"could not create backup: {exc}") from exc
         finally:
-            if target is not None:
-                target.close()
-            if source is not None:
-                source.close()
-            if temp_path.exists():
-                temp_path.unlink(missing_ok=True)
+            temp_path.unlink(missing_ok=True)
+            if media_temp is not None:
+                media_temp.unlink(missing_ok=True)
 
         return BackupEntry(
             name=final_path.name,
@@ -93,6 +118,7 @@ class BackupService:
             created_at=now,
             size_bytes=final_path.stat().st_size,
             schema_version=self._read_schema(final_path),
+            media_size_bytes=media_size,
         )
 
     def list_backups(self) -> list[BackupEntry]:
@@ -108,6 +134,11 @@ class BackupService:
                 size = path.stat().st_size
             except OSError:
                 continue
+            media = media_backup_path(path)
+            try:
+                media_size = media.stat().st_size if media.is_file() else None
+            except OSError:
+                media_size = None
             entries.append(
                 BackupEntry(
                     name=path.name,
@@ -115,6 +146,7 @@ class BackupService:
                     created_at=created_at,
                     size_bytes=size,
                     schema_version=self._read_schema(path),
+                    media_size_bytes=media_size,
                 )
             )
         entries.sort(key=lambda entry: entry.created_at, reverse=True)
@@ -142,6 +174,14 @@ class BackupService:
                 deleted.append(path)
             except OSError:
                 logger.warning("Could not prune backup %s", path, exc_info=True)
+                continue
+            media = media_backup_path(path)
+            try:
+                media.unlink(missing_ok=True)
+            except OSError:
+                logger.warning(
+                    "Could not prune media backup %s", media, exc_info=True
+                )
         return deleted
 
     # -- helpers -----------------------------------------------------------
@@ -151,10 +191,25 @@ class BackupService:
         base = f"library-{stamp}-{reason}"
         candidate = self.backup_dir / f"{base}.sqlite"
         suffix = 1
-        while candidate.exists():
+        while candidate.exists() or media_backup_path(candidate).exists():
             candidate = self.backup_dir / f"{base}-{suffix}.sqlite"
             suffix += 1
         return candidate
+
+    @staticmethod
+    def _snapshot(source_path: Path, target_path: Path) -> None:
+        source: sqlite3.Connection | None = None
+        target: sqlite3.Connection | None = None
+        try:
+            source = sqlite3.connect(source_path, timeout=10)
+            source.execute("PRAGMA busy_timeout=5000")
+            target = sqlite3.connect(target_path)
+            source.backup(target)
+        finally:
+            if target is not None:
+                target.close()
+            if source is not None:
+                source.close()
 
     @staticmethod
     def _parse_name(name: str) -> tuple[datetime, str] | None:

@@ -2,7 +2,7 @@
 
 - **Status:** Complete inventory of `docs/`; kept current by
   `apps/api/tests/architecture/test_documentation.py`.
-- **Date:** 2026-11-08
+- **Date:** 2026-11-09
 
 [`CLAUDE.md`](../CLAUDE.md) is the always-on entry point. This page is the complete map of
 the repository documentation: read the owning document before changing a subject, and do
@@ -58,7 +58,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0104.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0105.
 
 ## Online help
 
@@ -68,6 +68,7 @@ authority.
 - [Card types](help/card-types.md) — templates, styling, generated tokens.
 - [Graphics statistics](help/graphics-statistics.md) — scope, tabs, graphs, visibility.
 - [Transfer](help/transfer.md) — import/export formats, scopes, identity rules.
+- [Media](help/media.md) — image formats, upload/paste/drop, references, and the manager.
 - [Assistant](help/assistant.md) — providers, keys, library consent, current-card
   context, and the read-only boundary.
 

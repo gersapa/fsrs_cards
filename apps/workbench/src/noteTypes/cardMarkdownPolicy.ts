@@ -1,5 +1,7 @@
 import { defaultSchema } from "rehype-sanitize";
 
+import { isMediaUrl } from "../media/mediaSource";
+
 /** Closed class vocabulary for card text. Content may only use these names. */
 export const CARD_COLOR_CLASSES = [
   "c-red",
@@ -73,6 +75,11 @@ export function isSafeImageUrl(url: string): boolean {
   }
 }
 
+/** Card images may be remote HTTPS URLs or library-local `media:` references. */
+export function isSafeCardImageUrl(url: string): boolean {
+  return isMediaUrl(url) || isSafeImageUrl(url);
+}
+
 /** Accept a bare domain and return a safe absolute URL, or null. */
 export function normalizeExternalUrl(
   value: string,
@@ -92,7 +99,7 @@ export function normalizeExternalUrl(
 /** `react-markdown` URL hook: drop unsafe link/image sources early. */
 export function cardUrlTransform(url: string, key: string): string {
   if (key === "src") {
-    return isSafeImageUrl(url) ? url : "";
+    return isSafeCardImageUrl(url) ? url : "";
   }
   if (key === "href") {
     return isSafeLinkUrl(url) ? url : "";
@@ -133,6 +140,6 @@ export const cardSanitizeSchema = {
   protocols: {
     ...(defaultSchema.protocols ?? {}),
     href: ["http", "https", "mailto"],
-    src: ["https"],
+    src: ["https", "media"],
   },
 };
