@@ -43,6 +43,7 @@ MIXED_SORTS = frozenset(
         "answer",
         "tags",
         "field:front",
+        "field:text",
     }
 )
 
@@ -175,6 +176,30 @@ def test_missing_values_sort_last_and_agree(
             )
 
 
+def test_time_average_keeps_sub_millisecond_order(
+    client: TestClient,
+    context: AppContext,
+) -> None:
+    seeded = seed_mixed_browser_corpus(client, context)
+    user = context.local_profile_id()
+    page = context.content_service.browse_cards(
+        user,
+        query="",
+        sort="time_average",
+        direction="asc",
+        limit=500,
+        offset=0,
+    )
+    pair = {seeded["card_ids"]["reviewed_c"], seeded["card_ids"]["reviewed_a"]}
+    order = [row.card_id for row in page.items if row.card_id in pair]
+    # 1998/2 ms = 0.999 s, 1999/2 ms = 0.9995 s. Integer division would tie
+    # the two values and let the tie-breakers decide instead.
+    assert order == [
+        seeded["card_ids"]["reviewed_c"],
+        seeded["card_ids"]["reviewed_a"],
+    ]
+
+
 def test_missing_boundary_pagination_agrees(
     client: TestClient,
     context: AppContext,
@@ -190,6 +215,7 @@ def test_missing_boundary_pagination_agrees(
     for sort in (
         "sort_field",
         "field:front",
+        "field:text",
         "interval",
         "reviews",
         "flag",

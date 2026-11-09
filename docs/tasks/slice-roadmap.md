@@ -90,6 +90,26 @@
   515 tests across 61 files; `pnpm workbench:build` succeeds; `e2e/graphics-statistics.spec.ts`
   2/2 and the light `e2e/theme-contrast.spec.ts` 1/1 on 8152/5322; the full 12-theme
   contrast audit passes with 0 failures on 8153/5323.
+- **Post-slice refinement (2026-11-08, Browser no-value sort parity — ADR 0098):** one
+  shared `browser_sort.py` policy now drives the SQL compiler and the Python oracle.
+  No-value rows sort last in both directions; NULL metrics, blank text, zero
+  Rep/Rev/Lap/Pos, Flag 0, and no Easyness ratio are no value, while real zeros stay. The
+  SQL path coalesces missing field values, drops the original case text from the field tie,
+  sorts tag text, and computes Easyness and time averages with float/NULL semantics so
+  sub-millisecond averages stay distinct and every no-value row ties in the missing
+  partition. Relevance keeps its rank primary with the sort-field rule inside each rank.
+  Traceability: ADR 0098, `modules/content/browser_sort.py`,
+  `infrastructure/content/search_sql.py`, `modules/content/service.py`,
+  `tests/unit/content/test_browser_sort.py`,
+  `tests/integration/content/{search_corpus,test_search_equivalence,test_browser_api,test_search_corpus}.py`,
+  `docs/architecture/workbench.md`, `docs/help/browse.md`.
+  Evidence (2026-11-08): ruff and strict mypy are clean; the 134 affected backend tests
+  pass, including five consecutive SQL/Python equivalence runs and the new
+  sub-millisecond `time_average` assertion, and the documentation test passes 5/5. The
+  full `pnpm ci:backend` run was stopped after roughly 190 tests because an unrelated test
+  hung; the preceding sort commits record 586 passed with 7 PostgreSQL skipped, and this
+  refinement adds one test. The due-later-today tests now use the study calendar (commit
+  1589815).
 - **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
   `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
   `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged

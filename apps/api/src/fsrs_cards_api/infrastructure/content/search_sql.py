@@ -15,7 +15,20 @@ from uuid import UUID
 
 from fsrs_core.kernel.enums import State
 from fsrs_core.kernel.study_day import StudyDay
-from sqlalchemy import and_, case, false, func, not_, or_, select, true
+from sqlalchemy import (
+    Float,
+    and_,
+    case,
+    false,
+    func,
+    not_,
+    or_,
+    select,
+    true,
+)
+from sqlalchemy import (
+    cast as sql_cast,
+)
 from sqlalchemy.sql.elements import ColumnElement
 
 from fsrs_cards_api.modules.content.browser_sort import MISSING_RULES
@@ -585,14 +598,26 @@ def _order_parts(
     elif sort == "postponed":
         keys = [browser_cards.c.postponed_count]
     elif sort == "easyness":
-        keys = [
-            browser_cards.c.interval_days
-            / func.nullif(browser_cards.c.stability, 0)
-        ]
+        # Every row the missing policy calls no-ratio must have a NULL value
+        # key, including a negative stability, so the missing partition ties on
+        # the shared tie-breakers instead of ordering by a stray value.
+        denominator = case(
+            (browser_cards.c.stability > 0, browser_cards.c.stability),
+            else_=None,
+        )
+        keys = [browser_cards.c.interval_days / denominator]
     elif sort == "time_average":
+        # Match the Python oracle's seconds as a float. Integer division would
+        # truncate milliseconds and tie distinct averages. Counts <= 0 are
+        # NULL here so every no-average row stays tied in the missing partition.
+        denominator = case(
+            (browser_cards.c.duration_count > 0, browser_cards.c.duration_count),
+            else_=None,
+        )
         keys = [
-            browser_cards.c.duration_total_ms
-            / func.nullif(browser_cards.c.duration_count, 0)
+            sql_cast(browser_cards.c.duration_total_ms, Float)
+            / denominator
+            / 1000.0
         ]
     elif sort == "none":
         keys = [browser_cards.c.created_at]

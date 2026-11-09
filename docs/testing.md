@@ -182,7 +182,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `tests/integration/content/search_corpus.py` runs the SQL and Python paths side by
   side (every query, sort, direction, and paging offset) and compares totals, ordered
   card ids, note ids, scoped card ids, and counts on SQLite; the gated PostgreSQL suite
-  reuses the same corpus. Projection tests check note-level derivation, the migration
+  reuses the same corpus. The mixed corpus also covers case-variant and
+  absent-versus-blank fields, multi-tag rows, a cross-note-type `field:text` sort,
+  sub-millisecond time averages, and pagination windows around the missing boundary.
+  Projection tests check note-level derivation, the migration
   backfill, and a maintenance matrix that mutates notes, tags, decks, and note-type
   fields, then compares the stored `note_search_fields` and `browser_cards` rows with a
   full rebuild. Deterministic guards avoid wall-clock assertions;

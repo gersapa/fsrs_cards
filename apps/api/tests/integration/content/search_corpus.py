@@ -19,6 +19,7 @@ from fsrs_cards_api.infrastructure.content.browser_index import (
     SqlBrowserIndexRepository,
 )
 from fsrs_cards_api.infrastructure.content.models import (
+    browser_cards,
     card_schedule_changes,
     note_search_fields,
     notes,
@@ -387,6 +388,18 @@ def seed_mixed_browser_corpus(
 
     with context.session_factory() as session:
         SqlBrowserIndexRepository(session).rebuild_user(user)
+        # Two odd millisecond averages that truncate to the same integer. The
+        # Python oracle keeps 0.999 and 0.9995 seconds distinct, so the SQL
+        # expression must divide as a float rather than an integer.
+        for key, total_ms in (("reviewed_c", 1998), ("reviewed_a", 1999)):
+            session.execute(
+                update(browser_cards)
+                .where(
+                    browser_cards.c.user_id == user,
+                    browser_cards.c.card_id == card_ids[key],
+                )
+                .values(duration_total_ms=total_ms, duration_count=2)
+            )
         session.commit()
     return {"deck": deck, "notes": created, "card_ids": card_ids}
 
