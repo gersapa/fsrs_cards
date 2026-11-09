@@ -103,13 +103,13 @@
   `tests/unit/content/test_browser_sort.py`,
   `tests/integration/content/{search_corpus,test_search_equivalence,test_browser_api,test_search_corpus}.py`,
   `docs/architecture/workbench.md`, `docs/help/browse.md`.
-  Evidence (2026-11-08): ruff and strict mypy are clean; the 134 affected backend tests
-  pass, including five consecutive SQL/Python equivalence runs and the new
-  sub-millisecond `time_average` assertion, and the documentation test passes 5/5. The
-  full `pnpm ci:backend` run was stopped after roughly 190 tests because an unrelated test
-  hung; the preceding sort commits record 586 passed with 7 PostgreSQL skipped, and this
-  refinement adds one test. The due-later-today tests now use the study calendar (commit
-  1589815).
+  Evidence (2026-11-08): `pnpm ci:backend` passes **587 with 7 PostgreSQL skipped** in
+  429 s, including ruff and strict mypy; the SQL/Python equivalence suite covers every
+  sort and direction, missing-boundary pagination, case-variant and absent/blank fields,
+  multi-tag rows, `field:text`, and sub-millisecond time averages, and passed five
+  consecutive runs; the documentation test passes 5/5. The earlier apparent stall was the
+  SQL/Python parity loop (about 61 s alone), not a failure. The due-later-today tests now
+  use the study calendar (commit 1589815).
 - **Refinement (2026-11-07, fsrs-full single scheduler and optimizer — ADR 0097):**
   `apps/api` now depends on `fsrs-full` 0.2.0 (import package `fsrs_core`) and no longer on
   `fsrs-core` or `fsrs-rs-python`. The Rust scheduler arrives through the unchanged
