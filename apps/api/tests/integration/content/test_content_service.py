@@ -611,13 +611,9 @@ def test_deck_counts_treat_review_due_later_today_as_due(
     note = _basic(content, user, deck_id=deck.id)
     card_id = note.cards[0].card.id
     now = datetime.now(UTC)
-    tomorrow = datetime(
-        now.year,
-        now.month,
-        now.day,
-        tzinfo=UTC,
-    ) + timedelta(days=1)
-    due = now + (tomorrow - now) / 2
+    settings = content.get_settings(user)
+    day_end = settings.calendar.day_end(settings.calendar.study_day(now))
+    due = now + (day_end - now) / 2
 
     with context.session_factory() as session:
         session.execute(

@@ -153,16 +153,15 @@ def test_stream_matches_normal_session_candidates(
     )
 
 
-def _later_today() -> datetime:
-    """An instant between now and the next UTC study-day start."""
+def _later_today(context: AppContext, user: object) -> datetime:
+    """An instant later in the current study day."""
+    with context.uow_factory() as uow:
+        settings = uow.settings.get(user)  # type: ignore[arg-type]
+        assert settings is not None
+        calendar = settings.calendar
     now = datetime.now(UTC)
-    tomorrow = datetime(
-        now.year,
-        now.month,
-        now.day,
-        tzinfo=UTC,
-    ) + timedelta(days=1)
-    return now + (tomorrow - now) / 2
+    day_end = calendar.day_end(calendar.study_day(now))
+    return now + (day_end - now) / 2
 
 
 def test_stream_includes_review_cards_due_later_today(
@@ -178,7 +177,7 @@ def test_stream_includes_review_cards_due_later_today(
         content,
         user,
         front="later today",
-        due=_later_today(),
+        due=_later_today(context, user),
     )
 
     stream = sessions.stream_queue(user, SessionScope())  # type: ignore[arg-type]
@@ -200,7 +199,7 @@ def test_stream_waits_for_a_learning_step_due_later_today(
         content,
         user,
         front="learning later",
-        due=_later_today(),
+        due=_later_today(context, user),
     )
 
     stream = sessions.stream_queue(user, SessionScope())  # type: ignore[arg-type]

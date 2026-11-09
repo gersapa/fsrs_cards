@@ -110,13 +110,10 @@ def test_overview_counts_review_cards_due_later_today(
     note = _create_basic(client, "Due later today")
     card_id = UUID(note["cards"][0]["card_id"])
     now = datetime.now(UTC)
-    tomorrow = datetime(
-        now.year,
-        now.month,
-        now.day,
-        tzinfo=UTC,
-    ) + timedelta(days=1)
-    due = now + (tomorrow - now) / 2
+    user = context.local_profile_id()
+    settings = context.content_service.get_settings(user)
+    day_end = settings.calendar.day_end(settings.calendar.study_day(now))
+    due = now + (day_end - now) / 2
 
     with context.session_factory() as session:
         session.execute(
