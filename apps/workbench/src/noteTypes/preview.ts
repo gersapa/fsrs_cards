@@ -43,6 +43,40 @@ export interface PreviewCard {
   ordinal: number;
 }
 
+/**
+ * The saved card a preview card represents.
+ *
+ * Non-cloze definitions always store ordinal 0, while the preview carries the
+ * template's ordinal (Forward 0, Reverse 1, ...). A template key is unique, so
+ * it is the reliable match there. Cloze definitions share the template key and
+ * are distinguished by their cloze ordinal.
+ */
+export function matchSavedCard<T extends { template: string; ordinal: number }>(
+  cards: readonly T[],
+  preview: Pick<PreviewCard, "templateKey" | "ordinal">,
+): T | null {
+  const matches = cards.filter((card) => card.template === preview.templateKey);
+  if (matches.length <= 1) {
+    return matches[0] ?? null;
+  }
+  return matches.find((card) => card.ordinal === preview.ordinal) ?? null;
+}
+
+/** The preview index for a saved card, or -1 when no preview matches it. */
+export function previewIndexForSavedCard(
+  previews: readonly PreviewCard[],
+  saved: { template: string; ordinal: number },
+): number {
+  const matches = previews.filter(
+    (card) => card.templateKey === saved.template,
+  );
+  if (matches.length <= 1) {
+    return matches[0] ? previews.indexOf(matches[0]) : -1;
+  }
+  const exact = matches.find((card) => card.ordinal === saved.ordinal);
+  return exact ? previews.indexOf(exact) : -1;
+}
+
 export interface ChoiceFieldSpec {
   fields: string[];
   correctField: string;

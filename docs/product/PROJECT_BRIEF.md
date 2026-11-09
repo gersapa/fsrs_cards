@@ -211,7 +211,7 @@ hierarchy.
 **REQ-CONTENT-001 — Hierarchical deck paths.** The new-deck input accepts
 `Parent::Child::Leaf`; missing ancestors are created. Each deck row stores one segment in
 `name` and links via `parent_id`, and the Decks tree renders the hierarchy. Drag-and-drop
-moves are disabled by default and enabled only by the Decks ⋯ menu's “Organize deck”
+moves are disabled by default and enabled only by the Decks ⋯ menu's “Organize decks”
 toggle; dropping onto a deck nests it, dropping on an insertion line between sibling decks
 reorders it, dropping on “Top level” moves it out, and self/descendant moves are rejected.
 Deck labels are 120% size; top-level deck labels are bold. Acceptance:
@@ -521,18 +521,27 @@ Requirements:
   vertically stacked sections: Pinned and Decks (mandatory), Tags and Today (configurable,
   on by default). **Search opens the compact Quick Search panel** (REQ-SHELL-009). Deck
   names and pinned names use the same 13px regular type as the action rows; the Decks
-  section header carries no duplicate clickable title, only the New/Learn/Due labels. Each
+  section header carries no duplicate clickable title, only the New/Learn/Due labels. The
+  Decks table begins with a virtual **All decks** row above the first real deck; it shows
+  New/Learn/Due totals, opens the whole-collection Overview, is highlighted only while that
+  scope is active, and has no deck drag, pin, or edit behavior. The action-list **All
+  decks** button remains as the shortcut reachable while the section is collapsed. Each
   header has a rotating `>` disclosure and a hover-revealed menu icon: Pinned's ⋯ menu
-  offers Undo/Redo for pin changes, and other sections keep a disabled placeholder.
-  Expanded
+  offers Undo/Redo for pin changes, and other sections keep a disabled placeholder. Every
+  section header can be dragged to reorder the stack, with Alt+↑/↓ as the keyboard
+  equivalent; the order persists in the browser profile independently of collapse and size
+  state. Pinned rows carry the same New/Learn/Due header (plus the trailing pin column) and
+  width-driven column hiding as the Decks table. Expanded
   sections share the sidebar height; draggable splitters between adjacent expanded sections
   resize only those two; a single expanded section fills the stack; collapsed sections show
   only their headers; each body scrolls independently. Today is capped at 40% (minimum
   20%) while another section is expanded, and Tags at 65% while Decks is expanded. Section
-  states and sizes persist in the browser profile; organize mode hides Pinned and restores
-  it afterward.
-  Acceptance: every section expands/collapses; splitter drags and Arrow keys resize;
-  reload restores states and sizes; the stack never collapses below one open section.
+  states and sizes persist in the browser profile; organize decks mode hides Pinned and
+  restores it afterward without changing its position.
+  Acceptance: every section expands/collapses and can be dragged or moved with Alt+↑/↓;
+  splitter drags and Arrow keys resize; reload restores order, states, and sizes; the stack
+  never collapses below one open section; the All decks row sits above the first deck and
+  resets the Overview to the whole collection.
 - **REQ-SHELL-008 — Tags and Today rows.** The Tags section mirrors the Browser tag tree
   with rolled-up note counts. Clicking a tag opens a filtered Overview summary for the
   same Browser query (including descendant tags) with the normal summary, study, and

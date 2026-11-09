@@ -18,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -25,6 +26,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { MAX_CONTEXT_NOTES } from "../../shell/assistantContext";
 import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import { deckPathLabel } from "../../shell/deckPath";
 import {
@@ -55,6 +57,12 @@ import type {
 } from "../../shell/reschedule/rescheduleMath";
 import { usePlatform, useServices } from "../../shell/PanelServicesContext";
 import { helpUrl } from "../../shell/help";
+import {
+  claimHoverPreviewOwner,
+  createHoverPreviewOwner,
+  releaseHoverPreviewOwner,
+  subscribeHoverPreviewOwner,
+} from "../../shell/hoverPreviewOwner";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import { setBrowseSelection } from "../../shell/browseSelection";
 import {
@@ -209,11 +217,21 @@ import {
   saveLiveSearch,
 } from "./liveSearch";
 import {
-  getPinnedFilter,
-  savePinnedFilter,
-  subscribePinnedFilter,
+  EMPTY_PINNED_SEARCH,
+  getPinnedSearch,
+  pinnedSearchActive,
+  savePinnedSearch,
+  subscribePinnedSearch,
+  type PinnedSearch,
 } from "./pinnedFilter";
-import { loadSemanticSearch, saveSemanticSearch } from "./semanticSearch";
+import {
+  DEFAULT_SEARCH_SPLIT,
+  MAX_SEARCH_SPLIT,
+  MIN_SEARCH_SPLIT,
+  clampSearchSplit,
+  loadSearchSplit,
+  saveSearchSplit,
+} from "./searchSplit";
 import {
   addSavedSearch,
   loadSavedSearches,
@@ -353,6 +371,21 @@ const UNTAGGED_QUERY = "-tag:*";
  */
 const MUTATION_CONCURRENCY = 6;
 
+const DRAG_HISTORY_SCOPE = "drag changes to flags, decks, and tags";
+
+/** Toolbar hover text: the next action plus what the history actually covers. */
+function undoTitle(action: DragAction | null): string {
+  return action === null
+    ? "Nothing to undo. Drag changes to flags, decks, and tags can be undone."
+    : `Undo: ${action.label} (Ctrl+Z). Undoes ${DRAG_HISTORY_SCOPE}.`;
+}
+
+function redoTitle(action: DragAction | null): string {
+  return action === null
+    ? "Nothing to redo. Drag changes to flags, decks, and tags can be redone."
+    : `Redo: ${action.label} (Ctrl+Shift+Z). Re-applies ${DRAG_HISTORY_SCOPE}.`;
+}
+
 async function runBounded<T>(
   items: readonly T[],
   run: (item: T) => Promise<unknown>,
@@ -391,22 +424,22 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [tags, setTags] = useState<TagOut[]>([]);
   const [counts, setCounts] = useState<BrowserCounts | null>(null);
-  const [query, setQuery] = useState("");
-  const [queryInput, setQueryInput] = useState("");
+  const [keywordQuery, setKeywordQuery] = useState("");
+  const [keywordInput, setKeywordInput] = useState("");
+  const [meaningQuery, setMeaningQuery] = useState("");
+  const [meaningInput, setMeaningInput] = useState("");
+  const [searchSplit, setSearchSplit] = useState(() => loadSearchSplit());
   const [liveSearch, setLiveSearch] = useState(() => loadLiveSearch());
-  const [semanticSearch, setSemanticSearch] = useState(() =>
-    loadSemanticSearch(),
-  );
   const [searchPrefs, setSearchPrefs] = useState<SearchPrefs>(() =>
     getSearchPrefs(),
   );
-  const [pinnedFilter, setPinnedFilter] = useState(() => getPinnedFilter());
+  const [pinnedSearch, setPinnedSearch] = useState<PinnedSearch>(() =>
+    getPinnedSearch(),
+  );
   const [semanticMatches, setSemanticMatches] = useState<
     Map<string, { rank: number; score: number }>
   >(new Map());
-  const [scopeOpen, setScopeOpen] = useState(false);
-  const [scopeFilter, setScopeFilter] = useState("");
-  const [customScope, setCustomScope] = useState("");
+  const [semanticMatched, setSemanticMatched] = useState<number | null>(null);
   const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusOut | null>(null);
   const [indexing, setIndexing] = useState(false);
@@ -443,22 +476,30 @@ export function BrowsePanel({ instance }: PanelProps) {
   const requestGenerationRef = useRef(0);
   /** Note ids and hits for the committed semantic query, reused across sort/page changes. */
   const semanticCacheRef = useRef<{
-    query: string;
+    meaning: string;
+    grammar: string;
     refreshToken: number;
     limit: number;
     minScore: number;
-    scope: string;
     noteIds: string[];
     hits: RetrievalHitOut[];
+    matched: number;
   } | null>(null);
-  const semanticActiveRef = useRef(false);
-  const pinnedFilterRef = useRef("");
+  const pinnedSearchRef = useRef<PinnedSearch>(EMPTY_PINNED_SEARCH);
   const retrievalRef = useRef<RetrievalStatusOut | null>(null);
   const keywordSortRef = useRef<{
     sort: BrowserSort;
     direction: "asc" | "desc";
   }>({ sort: "none", direction: "asc" });
-  const scopeRef = useRef<HTMLDivElement | null>(null);
+  const meaningInputRef = useRef<HTMLInputElement | null>(null);
+  const searchFieldsRef = useRef<HTMLDivElement | null>(null);
+  const searchSplitRef = useRef(searchSplit);
+  searchSplitRef.current = searchSplit;
+  const searchSplitDragRef = useRef<{
+    startX: number;
+    startShare: number;
+    width: number;
+  } | null>(null);
   const [columns, setColumns] = useState<BrowseColumnKey[]>(() =>
     loadVisibleColumns(),
   );
@@ -486,6 +527,8 @@ export function BrowsePanel({ instance }: PanelProps) {
   const previewTimerRef = useRef<number | null>(null);
   /** Latest pointer position inside the hovered row; read when the timer fires. */
   const previewPointerRef = useRef<PreviewPoint | null>(null);
+  /** Claimed while this pane's thumbnail is visible (one preview app-wide). */
+  const [previewOwner] = useState(createHoverPreviewOwner);
   const resizeRef = useRef<{
     key: BrowseWidthKey;
     startX: number;
@@ -550,6 +593,12 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [editorNoteId, setEditorNoteId] = useState<string | null>(null);
   const [editingNew, setEditingNew] = useState(false);
   const [editorWindowOpen, setEditorWindowOpen] = useState(false);
+  const [editorWindowCardId, setEditorWindowCardId] = useState<string | null>(
+    null,
+  );
+  // The card currently previewed by the open editor. The floating window opens
+  // on it; it is a ref because reporting it must not re-render the browser.
+  const editorActiveCardRef = useRef<string | null>(null);
   // The embedded pane hides while the floating editor is open; close restores
   // it only if it had been visible before.
   const editorPaneWasOpenRef = useRef(false);
@@ -635,75 +684,30 @@ export function BrowsePanel({ instance }: PanelProps) {
     [deckPaths, noteTypes, tags],
   );
 
-  const scopeOptions = useMemo(() => {
-    const options: Array<{
-      key: string;
-      label: string;
-      value: string;
-      group: string;
-    }> = [];
-    for (const deck of deckPaths) {
-      options.push({
-        key: `deck:${deck.path}`,
-        label: deck.path,
-        value: deckSearch(deck.path),
-        group: "Decks",
-      });
-    }
-    for (const tag of tags.slice(0, 300)) {
-      options.push({
-        key: `tag:${tag.name}`,
-        label: tag.name,
-        value: tagSearch(tag.name),
-        group: "Tags",
-      });
-    }
-    for (const noteType of noteTypes) {
-      options.push({
-        key: `note:${noteType.key}`,
-        label: noteType.name,
-        value: noteTypeSearch(noteType.name),
-        group: "Note types",
-      });
-    }
-    for (const state of CARD_STATES) {
-      options.push({
-        key: state.query,
-        label: state.label,
-        value: state.query,
-        group: "Card state",
-      });
-    }
-    for (const flag of FLAG_SEARCHES) {
-      options.push({
-        key: flag.query,
-        label: flag.label,
-        value: flag.query,
-        group: "Flags",
-      });
-    }
-    return options;
-  }, [deckPaths, noteTypes, tags]);
-
-  const semanticActive = semanticSearch && retrieval?.available === true;
-  const effectiveQuery = combineFilters(pinnedFilter, query);
-  const activeFilterQuery = pinnedFilter !== "" ? pinnedFilter : query;
-  const highlightSidebarFilter = !semanticActive || pinnedFilter !== "";
+  const pinActive = pinnedSearchActive(pinnedSearch);
+  const effectiveGrammar = combineFilters(pinnedSearch.grammar, keywordQuery);
+  const effectiveMeaning = pinnedSearch.meaning || meaningQuery;
+  const semanticRequested = effectiveMeaning.trim() !== "";
+  const semanticActive = semanticRequested && retrieval?.available === true;
+  const activeFilterQuery =
+    pinnedSearch.grammar !== "" ? pinnedSearch.grammar : keywordQuery;
   const sidebarSelection = useMemo(
-    () =>
-      highlightSidebarFilter
-        ? parseSidebarSelection(activeFilterQuery, sidebarKnownValues, matchCase)
-        : emptySelection(),
-    [activeFilterQuery, sidebarKnownValues, matchCase, highlightSidebarFilter],
+    () => parseSidebarSelection(activeFilterQuery, sidebarKnownValues, matchCase),
+    [activeFilterQuery, sidebarKnownValues, matchCase],
   );
   const showSemanticIndex =
     semanticActive && retrieval !== null && retrieval.indexed < retrieval.total;
-  semanticActiveRef.current = semanticActive;
-  pinnedFilterRef.current = pinnedFilter;
+  pinnedSearchRef.current = pinnedSearch;
   retrievalRef.current = retrieval;
   const pageSize = searchPrefs.pageSize;
-  const hasSemanticQuery = semanticActive && query.trim() !== "";
+  const hasSemanticQuery = semanticActive;
+  const hasCurrentSearch =
+    effectiveGrammar !== "" || effectiveMeaning.trim() !== "";
   const showMatchColumn = hasSemanticQuery && semanticMatches.size > 0;
+  const showSemanticCap =
+    semanticActive &&
+    semanticMatched !== null &&
+    semanticMatched > semanticMatches.size;
   const cellOrder = useMemo<BrowseCellKey[]>(() => {
     const availableNames = new Set(
       availableFields.map((field) => field.name),
@@ -807,18 +811,6 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
     return last;
   }, [pinnedCells, shownCellKeys]);
-  const scopeNeedle = scopeFilter.trim().toLowerCase();
-  const visibleScopeOptions = useMemo(
-    () =>
-      scopeOptions.filter(
-        (option) =>
-          scopeNeedle === "" ||
-          option.group.toLowerCase().includes(scopeNeedle) ||
-          option.label.toLowerCase().includes(scopeNeedle),
-      ),
-    [scopeOptions, scopeNeedle],
-  );
-
   useEffect(
     () => subscribeSearchPrefs(() => setSearchPrefs(getSearchPrefs())),
     [],
@@ -898,31 +890,34 @@ export function BrowsePanel({ instance }: PanelProps) {
     const run = async () => {
       let noteIds: string[] | undefined;
       const minScore = searchPrefs.minSimilarity / 100;
-      if (semanticActive && query.trim() !== "") {
+      if (semanticActive) {
         const cached = semanticCacheRef.current;
         if (
           cached !== null &&
-          cached.query === query &&
+          cached.meaning === effectiveMeaning &&
+          cached.grammar === effectiveGrammar &&
           cached.refreshToken === refreshToken &&
           cached.limit === searchPrefs.semanticLimit &&
-          cached.minScore === minScore &&
-          cached.scope === pinnedFilter
+          cached.minScore === minScore
         ) {
           noteIds = cached.noteIds;
           setSemanticMatches(semanticRankMap(cached.hits));
+          setSemanticMatched(cached.matched);
         } else {
           let hits: RetrievalHitOut[];
+          let matched = 0;
           try {
             const result = await client.searchRetrieval(
               {
-                query,
-                filter: pinnedFilter,
+                query: effectiveMeaning,
+                filter: effectiveGrammar,
                 limit: searchPrefs.semanticLimit,
                 min_score: minScore > 0 ? minScore : undefined,
               },
               { signal: controller.signal },
             );
             hits = result.items;
+            matched = result.matched;
           } catch (caught) {
             if (controller.signal.aborted) {
               return;
@@ -955,15 +950,17 @@ export function BrowsePanel({ instance }: PanelProps) {
           }
           noteIds = [...new Set(hits.map((hit) => hit.note_id))];
           semanticCacheRef.current = {
-            query,
+            meaning: effectiveMeaning,
+            grammar: effectiveGrammar,
             refreshToken,
             limit: searchPrefs.semanticLimit,
             minScore,
-            scope: pinnedFilter,
             noteIds,
             hits,
+            matched,
           };
           setSemanticMatches(semanticRankMap(hits));
+          setSemanticMatched(matched);
         }
         if (!mounted || generation !== requestGenerationRef.current) {
           return;
@@ -975,6 +972,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         }
       } else {
         setSemanticMatches(new Map());
+        setSemanticMatched(null);
       }
       const effectiveSort =
         noteIds && noteIds.length > 0
@@ -983,7 +981,7 @@ export function BrowsePanel({ instance }: PanelProps) {
             ? "sort_field"
             : sort;
       const result = await client.searchBrowserCards({
-        query: semanticActive ? pinnedFilter : effectiveQuery,
+        query: effectiveGrammar,
         noteIds,
         sort: effectiveSort,
         direction,
@@ -1019,7 +1017,8 @@ export function BrowsePanel({ instance }: PanelProps) {
     };
   }, [
     client,
-    query,
+    effectiveGrammar,
+    effectiveMeaning,
     sort,
     direction,
     offset,
@@ -1030,7 +1029,6 @@ export function BrowsePanel({ instance }: PanelProps) {
     pageSize,
     searchPrefs.semanticLimit,
     searchPrefs.minSimilarity,
-    pinnedFilter,
   ]);
 
   useEffect(() => {
@@ -1253,7 +1251,15 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   useEffect(() => {
     clearRowPreview();
-  }, [clearRowPreview, page, query, columns, sort, direction]);
+  }, [
+    clearRowPreview,
+    page,
+    keywordQuery,
+    meaningQuery,
+    columns,
+    sort,
+    direction,
+  ]);
 
   useEffect(() => {
     const wrap = tableWrapRef.current;
@@ -1269,37 +1275,106 @@ export function BrowsePanel({ instance }: PanelProps) {
     if (!rowPreview) {
       return;
     }
+    const win = ownerWindowOf(panelRef.current);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         clearRowPreview();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    win.addEventListener("keydown", onKeyDown);
+    return () => win.removeEventListener("keydown", onKeyDown);
+  }, [rowPreview, clearRowPreview]);
+
+  /** One thumbnail app-wide, across split panes and detached windows. */
+  useEffect(
+    () =>
+      subscribeHoverPreviewOwner((owner) => {
+        if (owner !== null && owner !== previewOwner) {
+          clearRowPreview();
+        }
+      }),
+    [clearRowPreview, previewOwner],
+  );
+
+  const rowPreviewVisible = rowPreview !== null;
+  useLayoutEffect(() => {
+    if (!rowPreviewVisible) {
+      return;
+    }
+    claimHoverPreviewOwner(previewOwner);
+    return () => releaseHoverPreviewOwner(previewOwner);
+  }, [rowPreviewVisible, previewOwner]);
+
+  /**
+   * Opening or retargeting the card editor resizes the table beneath a
+   * stationary pointer; no pointer event fires, so the thumbnail would stay
+   * anchored to a row that moved. Any editor-open path dismisses it centrally.
+   */
+  useLayoutEffect(() => {
+    if (
+      editorPane.open ||
+      editorWindowOpen ||
+      editorNoteId !== null ||
+      editingNew
+    ) {
+      clearRowPreview();
+    }
+  }, [
+    clearRowPreview,
+    editorPane.open,
+    editorWindowOpen,
+    editorNoteId,
+    editingNew,
+  ]);
+
+  /**
+   * Beyond leaving the row, any pointer-down in the owning document, a window
+   * blur/hide, or the table changing size dismisses the thumbnail. These cover
+   * clicks outside the row, pane switches, detaches, and layout shifts under a
+   * pointer that never moves.
+   */
+  useEffect(() => {
+    if (!rowPreview) {
+      return;
+    }
+    const win = ownerWindowOf(panelRef.current);
+    const doc = win.document;
+    const dismiss = () => clearRowPreview();
+    const onVisibility = () => {
+      if (doc.hidden) {
+        dismiss();
+      }
+    };
+    doc.addEventListener("pointerdown", dismiss, true);
+    doc.addEventListener("visibilitychange", onVisibility);
+    win.addEventListener("blur", dismiss);
+    return () => {
+      doc.removeEventListener("pointerdown", dismiss, true);
+      doc.removeEventListener("visibilitychange", onVisibility);
+      win.removeEventListener("blur", dismiss);
+    };
   }, [rowPreview, clearRowPreview]);
 
   useEffect(() => {
-    if (!scopeOpen) {
+    if (!rowPreviewVisible) {
       return;
     }
-    const onPointerDown = (event: PointerEvent) => {
-      if (!scopeRef.current?.contains(event.target as Node)) {
-        setScopeOpen(false);
+    const wrap = tableWrapRef.current;
+    if (!wrap || typeof ResizeObserver !== "function") {
+      return;
+    }
+    // Capture the size before observing: the first ResizeObserver callback
+    // reports it unchanged, which must not dismiss the fresh thumbnail.
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (wrap.clientWidth !== width || wrap.clientHeight !== height) {
+        clearRowPreview();
       }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setScopeOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [scopeOpen]);
-
+    });
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [rowPreviewVisible, clearRowPreview]);
   useEffect(() => {
     return () => {
       clearLiveTimer();
@@ -1309,7 +1384,7 @@ export function BrowsePanel({ instance }: PanelProps) {
 
   useEffect(() => subscribeMatchCase(setMatchCaseState), []);
   useEffect(
-    () => subscribePinnedFilter(() => setPinnedFilter(getPinnedFilter())),
+    () => subscribePinnedSearch(() => setPinnedSearch(getPinnedSearch())),
     [],
   );
 
@@ -1333,21 +1408,39 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
   }
 
-  function scheduleLiveSearch(next: string) {
+  function scheduleLiveSearch(nextKeyword: string, nextMeaning: string) {
     clearLiveTimer();
     liveTimerRef.current = setTimeout(() => {
       liveTimerRef.current = null;
-      if (next !== query) {
-        applySearch(next);
+      if (nextKeyword !== keywordQuery || nextMeaning !== meaningQuery) {
+        applySearchState(nextKeyword, nextMeaning);
       }
     }, LIVE_SEARCH_DELAY_MS);
   }
 
-  function updateQueryInput(next: string) {
-    setQueryInput(next);
+  function updateKeywordInput(next: string) {
+    setKeywordInput(next);
     if (liveSearch) {
-      scheduleLiveSearch(next);
+      scheduleLiveSearch(next, meaningInput);
     }
+  }
+
+  function updateMeaningInput(next: string) {
+    setMeaningInput(next);
+    if (liveSearch) {
+      scheduleLiveSearch(keywordInput, next);
+    }
+  }
+
+  function clearMeaning() {
+    clearLiveTimer();
+    setMeaningInput("");
+    setMeaningQuery("");
+    resetViewState();
+  }
+
+  function focusMeaningSearch() {
+    meaningInputRef.current?.focus();
   }
 
   function toggleMatchCase() {
@@ -1366,27 +1459,9 @@ export function BrowsePanel({ instance }: PanelProps) {
       clearLiveTimer();
       return;
     }
-    if (queryInput !== query) {
-      scheduleLiveSearch(queryInput);
+    if (keywordInput !== keywordQuery || meaningInput !== meaningQuery) {
+      scheduleLiveSearch(keywordInput, meaningInput);
     }
-  }
-
-  function toggleSemanticSearch() {
-    if (retrieval?.available !== true) {
-      return;
-    }
-    const next = !semanticSearch;
-    setSemanticSearch(next);
-    saveSemanticSearch(next);
-    if (next) {
-      void refreshRetrieval();
-    }
-    setOffset(0);
-    setSelected([]);
-    showMessage(null);
-    anchorRef.current = null;
-    setFocusedCardId(null);
-    setRowMenu(null);
   }
 
   async function indexNow() {
@@ -1439,92 +1514,101 @@ export function BrowsePanel({ instance }: PanelProps) {
     setRowMenu(null);
   }
 
-  function applySearch(next: string) {
+  /** Replace the complete working search: grammar and meaning together. */
+  function applySearchState(nextKeyword: string, nextMeaning: string) {
     clearLiveTimer();
-    setQuery(next);
-    setQueryInput(next);
+    setKeywordQuery(nextKeyword);
+    setKeywordInput(nextKeyword);
+    setMeaningQuery(nextMeaning);
+    setMeaningInput(nextMeaning);
     filterAnchorRef.current = null;
     resetViewState();
   }
 
-  function updatePinnedFilter(next: string) {
-    setPinnedFilter(next);
-    savePinnedFilter(next);
+  /** Replace the grammar layer only; the meaning layer is preserved. */
+  function applyKeyword(next: string) {
+    clearLiveTimer();
+    setKeywordQuery(next);
+    setKeywordInput(next);
     filterAnchorRef.current = null;
     resetViewState();
   }
 
-  function pinCurrentFilter() {
-    const next = query.trim();
-    if (next === "" || pinnedFilter !== "") {
-      return;
-    }
-    updatePinnedFilter(next);
-    applySearch("");
+  function updatePinnedSearch(next: PinnedSearch) {
+    setPinnedSearch(savePinnedSearch(next));
+    filterAnchorRef.current = null;
+    resetViewState();
   }
 
-  function unpinFilter() {
-    if (pinnedFilter === "") {
+  function pinCurrentSearch() {
+    const next: PinnedSearch = {
+      grammar: effectiveGrammar,
+      meaning: effectiveMeaning,
+    };
+    if (!pinnedSearchActive(next)) {
       return;
     }
-    const next = combineFilters(pinnedFilter, query);
-    updatePinnedFilter("");
-    if (next === "") {
-      resetViewState();
+    updatePinnedSearch(next);
+    applySearchState("", "");
+  }
+
+  function unpinSearch() {
+    if (!pinActive) {
       return;
     }
-    applySearch(next);
+    const nextKeyword = combineFilters(pinnedSearch.grammar, keywordQuery);
+    const nextMeaning = pinnedSearch.meaning || meaningQuery;
+    updatePinnedSearch(EMPTY_PINNED_SEARCH);
+    applySearchState(nextKeyword, nextMeaning);
   }
 
   /**
-   * A section-title click returns to the whole collection. It clears both filter
-   * layers (pinned scope and typed text) in one step; when neither is active the
-   * click is a no-op.
+   * A section-title click returns to the whole collection. It clears the pin and
+   * both working layers in one step; when none is active the click is a no-op.
    */
   function resetToFullCollection() {
-    if (pinnedFilter === "" && query.trim() === "") {
+    if (
+      !pinActive &&
+      keywordQuery.trim() === "" &&
+      meaningQuery.trim() === ""
+    ) {
       return;
     }
-    if (pinnedFilter !== "") {
-      updatePinnedFilter("");
+    if (pinActive) {
+      updatePinnedSearch(EMPTY_PINNED_SEARCH);
     }
-    applySearch("");
+    applySearchState("", "");
   }
 
   // The shell can open Browse from the Decks sidebar (Browser action or a
   // Today row). It either hands the request to this already-mounted panel or
   // leaves a pending intent for the mount effect.
-  const applySearchRef = useRef(applySearch);
-  applySearchRef.current = applySearch;
+  const applySearchStateRef = useRef(applySearchState);
+  applySearchStateRef.current = applySearchState;
 
   useEffect(() => {
     const applyIntent = (intent: BrowseSearchIntent) => {
-      if (intent.query !== undefined) {
-        if (intent.semantic === true) {
-          if (retrievalRef.current?.available === true) {
-            setSemanticSearch(true);
-            saveSemanticSearch(true);
-          } else {
-            setSemanticSearch(false);
-            saveSemanticSearch(false);
-            showMessage(
-              "Semantic search is unavailable; showing keyword results.",
-            );
+      if (intent.query !== undefined || intent.meaning !== undefined) {
+        const meaning = intent.meaning ?? "";
+        if (meaning !== "" && retrievalRef.current?.available !== true) {
+          applySearchStateRef.current(intent.query ?? "", "");
+          showMessage(
+            "Semantic search is unavailable; showing keyword results.",
+          );
+        } else {
+          if (pinnedSearchActive(pinnedSearchRef.current)) {
+            setPinnedSearch(savePinnedSearch(EMPTY_PINNED_SEARCH));
           }
-        } else if (semanticActiveRef.current) {
-          setSemanticSearch(false);
-          saveSemanticSearch(false);
+          applySearchStateRef.current(intent.query ?? "", meaning);
         }
-        if (pinnedFilterRef.current !== "") {
-          setPinnedFilter("");
-          savePinnedFilter("");
-        }
-        applySearchRef.current(intent.query);
       }
       if (intent.focusSearch) {
         window.requestAnimationFrame(() =>
           searchInputRef.current?.focus(),
         );
+      }
+      if (intent.focusMeaning) {
+        window.requestAnimationFrame(() => meaningInputRef.current?.focus());
       }
     };
     const pending = takePendingBrowseSearchIntent();
@@ -1534,23 +1618,22 @@ export function BrowsePanel({ instance }: PanelProps) {
     return events.on("browse.searchIntent", applyIntent);
   }, [events]);
 
-  function applySavedSearch(term: string) {
-    if (pinnedFilter !== "") {
-      updatePinnedFilter(term);
-      return;
+  function applySavedSearch(search: SavedSearch) {
+    if (pinActive) {
+      updatePinnedSearch(EMPTY_PINNED_SEARCH);
     }
-    applySearch(term);
+    applySearchState(search.query, search.semantic ?? "");
   }
 
   function currentFilterExpression(): string {
-    return pinnedFilter !== "" ? pinnedFilter : query;
+    return pinnedSearch.grammar !== "" ? pinnedSearch.grammar : keywordQuery;
   }
 
   function writeFilterExpression(next: string) {
-    if (pinnedFilter !== "") {
-      updatePinnedFilter(next);
+    if (pinnedSearch.grammar !== "") {
+      updatePinnedSearch({ ...pinnedSearch, grammar: next });
     } else {
-      applySearch(next);
+      applyKeyword(next);
     }
   }
 
@@ -1590,9 +1673,6 @@ export function BrowsePanel({ instance }: PanelProps) {
     event: ReactMouseEvent<HTMLButtonElement>,
   ) {
     event.preventDefault();
-    if (semanticActive) {
-      return;
-    }
     const current = parseSidebarSelection(
       currentFilterExpression(),
       sidebarKnownValues,
@@ -1837,8 +1917,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               active={state === "included"}
               excluded={state === "excluded"}
               selectionTarget={target}
-              disabled={semanticActive}
-              highlight={
+                            highlight={
                 revealing && node.path.toLowerCase().includes(sidebarReveal)
               }
               nearToggle
@@ -1919,8 +1998,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               active={state === "included"}
               excluded={state === "excluded"}
               selectionTarget={target}
-              disabled={semanticActive}
-              highlight={
+                            highlight={
                 revealing && node.path.toLowerCase().includes(sidebarReveal)
               }
               nearToggle
@@ -2024,8 +2102,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               active={state === "included"}
               excluded={state === "excluded"}
               selectionTarget={target}
-              disabled={semanticActive}
-              highlight={revealing}
+                            highlight={revealing}
               dot={
                 entry.query === "flag:0" ? undefined : flagColor(flag)
               }
@@ -2051,8 +2128,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               active={state === "included"}
               excluded={state === "excluded"}
               selectionTarget={target}
-              disabled={semanticActive}
-              highlight={revealing}
+                            highlight={revealing}
               dot={entry.dot}
               onClick={(event) => applyFilterTarget(target, event)}
             />
@@ -2075,8 +2151,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               active={state === "included"}
               excluded={state === "excluded"}
               selectionTarget={target}
-              disabled={semanticActive}
-              highlight={revealing}
+                            highlight={revealing}
               onClick={(event) => applyFilterTarget(target, event)}
             />
           );
@@ -2096,8 +2171,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                 active={untaggedState === "included"}
                 excluded={untaggedState === "excluded"}
                 selectionTarget={untaggedTarget}
-                disabled={semanticActive}
-                highlight={revealing && "untagged".includes(sidebarReveal)}
+                                highlight={revealing && "untagged".includes(sidebarReveal)}
                 nearToggle
                 onClick={(event) => applyFilterTarget(untaggedTarget, event)}
               />
@@ -2569,7 +2643,12 @@ export function BrowsePanel({ instance }: PanelProps) {
     if (name === "") {
       return;
     }
-    const next = addSavedSearch(savedSearches, name, effectiveQuery);
+    const next = addSavedSearch(
+      savedSearches,
+      name,
+      effectiveGrammar,
+      effectiveMeaning,
+    );
     setSavedSearches(next);
     saveSavedSearches(next);
     setSaveOpen(false);
@@ -2592,6 +2671,35 @@ export function BrowsePanel({ instance }: PanelProps) {
     [selectedRows],
   );
   const activeRow = selectedRows[0] ?? null;
+  // The editor opens on the card row that selected it: the focused row when it
+  // belongs to the open note, otherwise the first selected row of that note.
+  const editorCardId = useMemo(() => {
+    if (editingNew || editorNoteId === null) {
+      return null;
+    }
+    const items = page?.items ?? [];
+    const focused = focusedCardId
+      ? items.find(
+          (row) =>
+            row.card_id === focusedCardId && row.note_id === editorNoteId,
+        )
+      : undefined;
+    return (
+      focused?.card_id ??
+      selectedRows.find((row) => row.note_id === editorNoteId)?.card_id ??
+      null
+    );
+  }, [editingNew, editorNoteId, focusedCardId, page, selectedRows]);
+
+  // A new row re-seeds the card the floating window will open on.
+  useEffect(() => {
+    editorActiveCardRef.current = editorCardId;
+  }, [editorCardId]);
+
+  const handleActiveCardChange = useCallback((cardId: string | null) => {
+    editorActiveCardRef.current = cardId;
+  }, []);
+
   const allSelected = (page?.items.length ?? 0) > 0 && selected.length === page?.items.length;
 
   /** Exactly one row is a tab stop, so Tab never walks through the whole page. */
@@ -2655,10 +2763,12 @@ export function BrowsePanel({ instance }: PanelProps) {
       allMarked: rowMenuContext.allMarked,
       commonFlag: rowMenuContext.commonFlag,
       anyNonNew: rowMenuContext.anyNonNew,
-      hasQuery: query.trim() !== "",
+      hasQuery: effectiveGrammar !== "" || effectiveMeaning.trim() !== "",
+      hasWorkingQuery:
+        keywordQuery.trim() !== "" || meaningQuery.trim() !== "",
       liveSearch,
       matchCase,
-      pinnedFilter,
+      pinnedSearchActive: pinActive,
       semanticActive,
       semanticAvailable: retrieval?.available === true,
       semanticIndexed: retrieval?.indexed ?? 0,
@@ -2698,7 +2808,8 @@ export function BrowsePanel({ instance }: PanelProps) {
       matchCase,
       page?.total,
       priorityLabels,
-      query,
+      effectiveGrammar,
+      effectiveMeaning,
       retentionOptions,
       retrieval,
       rowCount,
@@ -2706,6 +2817,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       savedSearches,
       selectedNoteIds.length,
       selectedRows.length,
+      pinActive,
       semanticActive,
       sort,
     ],
@@ -2935,12 +3047,45 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
   }
 
+  /**
+   * The notes the table is currently showing. A semantic search resolves to a
+   * note set; the assistant and bulk paths must receive that set as ids rather
+   * than re-parsing the description as grammar.
+   */
+  function currentResultNoteIds(): string[] {
+    if (selectedNoteIds.length > 0) {
+      return selectedNoteIds;
+    }
+    if (!semanticActive) {
+      return [];
+    }
+    return semanticCacheRef.current?.noteIds ?? [];
+  }
+
   function requestAssistant() {
     const hasSelection = selectedNoteIds.length > 0;
-    const contextQuery = semanticActive ? query : effectiveQuery;
-    const countLabel = `${selectedNoteIds.length} selected card${
-      selectedNoteIds.length === 1 ? "" : "s"
-    }`;
+    const resultIds = currentResultNoteIds();
+    const contextIds = hasSelection
+      ? selectedNoteIds
+      : resultIds.slice(0, MAX_CONTEXT_NOTES);
+    const contextQuery = effectiveGrammar;
+    const meaningLabel = semanticActive
+      ? `Semantic search: "${effectiveMeaning}"`
+      : "";
+    const truncated =
+      !hasSelection && contextIds.length < resultIds.length;
+    const searchLabel = hasSelection
+      ? `${selectedNoteIds.length} selected card${
+          selectedNoteIds.length === 1 ? "" : "s"
+        }`
+      : meaningLabel
+        ? `${meaningLabel}${truncated ? ` (first ${contextIds.length} notes)` : ""}`
+        : contextQuery
+          ? `Filter: ${contextQuery}`
+          : "Browse";
+    const scopeText = meaningLabel
+      ? `${meaningLabel}${contextQuery ? ` within "${contextQuery}"` : ""}`
+      : `the Browse filter "${contextQuery}"`;
     events.emit("assistant.openRequested", {
       prompt: hasSelection
         ? `I selected ${selectedNoteIds.length} card${
@@ -2948,12 +3093,12 @@ export function BrowsePanel({ instance }: PanelProps) {
           }${
             contextQuery ? ` with the search "${contextQuery}"` : ""
           }. Explain the key ideas, point out gaps or duplicates, and suggest clearer wording or tags where useful.`
-        : `I'm looking at the Browse filter "${contextQuery}". Review the matching notes, suggest tags, and point out gaps or duplicates.`,
+        : `I'm looking at ${scopeText}. Review the matching notes, suggest tags, and point out gaps or duplicates.`,
       context: {
         kind: "browse_selection",
-        noteIds: selectedNoteIds,
+        noteIds: contextIds,
         query: contextQuery,
-        label: hasSelection ? countLabel : `Filter: ${contextQuery}`,
+        label: searchLabel,
       },
     });
   }
@@ -2965,14 +3110,10 @@ export function BrowsePanel({ instance }: PanelProps) {
   }
 
   function requestBulk() {
+    const ids = currentResultNoteIds();
     events.emit("assistant.bulkRequested", {
-      noteIds: selectedNoteIds,
-      query:
-        selectedNoteIds.length > 0
-          ? ""
-          : semanticActive
-            ? query
-            : effectiveQuery,
+      noteIds: ids,
+      query: ids.length > 0 ? "" : effectiveGrammar,
     });
   }
 
@@ -3322,7 +3463,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       const name = id.slice("saved:".length);
       const search = savedSearches.find((candidate) => candidate.name === name);
       if (search) {
-        applySavedSearch(search.query);
+        applySavedSearch(search);
       }
       return;
     }
@@ -3356,14 +3497,14 @@ export function BrowsePanel({ instance }: PanelProps) {
         toggleMatchCase();
         return;
       case "filter-pin":
-        if (pinnedFilter !== "") {
-          unpinFilter();
+        if (pinActive) {
+          unpinSearch();
         } else {
-          pinCurrentFilter();
+          pinCurrentSearch();
         }
         return;
-      case "semantic-toggle":
-        toggleSemanticSearch();
+      case "semantic-focus":
+        focusMeaningSearch();
         return;
       case "semantic-index":
         void indexNow();
@@ -3372,7 +3513,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         setSaveOpen(true);
         return;
       case "search-clear":
-        applySearch("");
+        applySearchState("", "");
         return;
       case "search-focus":
       case "go-find":
@@ -4080,6 +4221,7 @@ export function BrowsePanel({ instance }: PanelProps) {
   function openEditorWindow() {
     // The window shows the card the embedded editor is on. If the pane was
     // opened without loading a row, fall back to the selection or focused row.
+    let cardId = editorActiveCardRef.current ?? editorCardId;
     if (!editingNew && editorNoteId === null) {
       const focusedRow = (page?.items ?? []).find(
         (item) => item.card_id === focusedCardId,
@@ -4089,7 +4231,15 @@ export function BrowsePanel({ instance }: PanelProps) {
       if (noteId !== null) {
         setEditorNoteId(noteId);
       }
+      if (cardId === null) {
+        cardId =
+          (selectedRows[0]?.note_id === noteId
+            ? selectedRows[0].card_id
+            : null) ??
+          (focusedRow?.note_id === noteId ? focusedRow.card_id : null);
+      }
     }
+    setEditorWindowCardId(cardId);
     editorPaneWasOpenRef.current = editorPane.open;
     setEditorWindowOpen(true);
     if (editorPane.open) {
@@ -4264,6 +4414,78 @@ export function BrowsePanel({ instance }: PanelProps) {
     saveFilterWidth(filterWidthRef.current);
   }
 
+  function updateSearchSplit(value: number): number {
+    const next = clampSearchSplit(value);
+    searchSplitRef.current = next;
+    setSearchSplit(next);
+    return next;
+  }
+
+  function beginSearchSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) {
+      return;
+    }
+    const width = searchFieldsRef.current?.getBoundingClientRect().width ?? 0;
+    if (width <= 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.dataset.active = "true";
+    searchSplitDragRef.current = {
+      startX: event.clientX,
+      startShare: searchSplitRef.current,
+      width,
+    };
+  }
+
+  function moveSearchSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = searchSplitDragRef.current;
+    if (!drag) {
+      return;
+    }
+    updateSearchSplit(
+      drag.startShare + (event.clientX - drag.startX) / Math.max(drag.width, 1),
+    );
+  }
+
+  function endSearchSplitResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!searchSplitDragRef.current) {
+      return;
+    }
+    searchSplitDragRef.current = null;
+    delete event.currentTarget.dataset.active;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    saveSearchSplit(searchSplitRef.current);
+  }
+
+  function keySearchSplitResize(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 0.1 : 0.02;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft") {
+      next = searchSplitRef.current - step;
+    } else if (event.key === "ArrowRight") {
+      next = searchSplitRef.current + step;
+    } else if (event.key === "Home") {
+      next = MIN_SEARCH_SPLIT;
+    } else if (event.key === "End") {
+      next = MAX_SEARCH_SPLIT;
+    }
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    updateSearchSplit(next);
+    saveSearchSplit(searchSplitRef.current);
+  }
+
+  function resetSearchSplit() {
+    updateSearchSplit(DEFAULT_SEARCH_SPLIT);
+    saveSearchSplit(DEFAULT_SEARCH_SPLIT);
+  }
+
   /**
    * The embedded editor is a 3.4k-line component. It used to receive fresh
    * callbacks and a fresh controls object on every Browse render (typing in
@@ -4325,12 +4547,14 @@ export function BrowsePanel({ instance }: PanelProps) {
         <div className={styles.editorHost}>
           <BrowserEditCard
             noteId={editingNew ? null : editorNoteId}
+            initialCardId={editingNew ? null : editorCardId}
             previewPosition={editorPane.dock === "right" ? "bottom" : "side"}
             paneMode={editorPaneMode}
             onPaneModeToggle={toggleEditorPaneMode}
             hidePaneToggle
             onClose={closeEditor}
             browserControls={browserControls}
+            onActiveCardChange={handleActiveCardChange}
           />
         </div>
       </div>
@@ -4358,30 +4582,97 @@ export function BrowsePanel({ instance }: PanelProps) {
           className={styles.searchForm}
           onSubmit={(event) => {
             event.preventDefault();
-            applySearch(queryInput);
+            applySearchState(keywordInput, meaningInput);
           }}
         >
+          <div
+            ref={searchFieldsRef}
+            className={styles.searchFields}
+            style={{ "--keyword-share": searchSplit } as CSSProperties}
+          >
           <input
             ref={searchInputRef}
             className={styles.searchInput}
             type="search"
             aria-label="Search cards"
             placeholder={
-              semanticActive
-                ? "Describe what you're looking for…"
-                : pinnedFilter !== ""
-                  ? "Search within the pinned filter…"
-                  : "Search cards — try deck:Default, tag:geo, is:due"
+              pinnedSearch.grammar !== ""
+                ? "Search within the pinned grammar…"
+                : "Search cards — try deck:Default, tag:geo, is:due"
             }
-            value={queryInput}
-            onChange={(event) => updateQueryInput(event.target.value)}
+            value={keywordInput}
+            onChange={(event) => updateKeywordInput(event.target.value)}
           />
+          <div
+            className={styles.searchDivider}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize search fields"
+            aria-valuemin={Math.round(MIN_SEARCH_SPLIT * 100)}
+            aria-valuemax={Math.round(MAX_SEARCH_SPLIT * 100)}
+            aria-valuenow={Math.round(searchSplit * 100)}
+            tabIndex={0}
+            title="Drag to resize the search fields; use Left/Right arrows; double-click to reset"
+            data-testid="browse-search-split"
+            onPointerDown={beginSearchSplitResize}
+            onPointerMove={moveSearchSplitResize}
+            onPointerUp={endSearchSplitResize}
+            onPointerCancel={endSearchSplitResize}
+            onKeyDown={keySearchSplitResize}
+            onDoubleClick={resetSearchSplit}
+          />
+          <div className={styles.meaningField}>
+            <span className={styles.meaningIcon} aria-hidden="true">
+              <SparkleIcon />
+            </span>
+            <input
+              ref={meaningInputRef}
+              className={styles.meaningInput}
+              type="search"
+              aria-label="Search by meaning"
+              placeholder={
+                retrieval?.available === false
+                  ? "Semantic search unavailable"
+                  : "Search by meaning — e.g. cardiac valve"
+              }
+              value={
+                pinnedSearch.meaning !== ""
+                  ? pinnedSearch.meaning
+                  : meaningInput
+              }
+              disabled={
+                pinnedSearch.meaning !== "" ||
+                (retrieval !== null && retrieval.available !== true)
+              }
+              title={
+                pinnedSearch.meaning !== ""
+                  ? `Pinned meaning: ${pinnedSearch.meaning}. Unpin to edit.`
+                  : retrieval?.available === false
+                    ? "Semantic search needs the local embedding model"
+                    : "Rank the grammar results by meaning; both fields combine with AND"
+              }
+              onChange={(event) => updateMeaningInput(event.target.value)}
+            />
+            {meaningInput !== "" && pinnedSearch.meaning === "" ? (
+              <button
+                type="button"
+                className={styles.meaningClear}
+                aria-label="Clear meaning search"
+                title="Clear the meaning search"
+                onClick={clearMeaning}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          </div>
           <button
             className={styles.searchButton}
             type="submit"
+            aria-label="Search"
             title="Search now (Enter)"
           >
-            Search
+            Go
           </button>
           <button
             type="button"
@@ -4415,140 +4706,44 @@ export function BrowsePanel({ instance }: PanelProps) {
           <button
             type="button"
             className={styles.iconToggle}
-            aria-pressed={semanticActive}
-            aria-label="Semantic search"
+            aria-pressed={pinActive}
+            aria-label={pinActive ? "Unpin search" : "Pin search"}
             title={
-              retrieval?.available
-                ? "Semantic search: match notes by meaning"
-                : "Semantic search is unavailable"
+              pinActive
+                ? "Unpin the search and return it to the fields"
+                : "Pin this complete search so it stays when the fields are cleared"
             }
-            data-testid="browse-semantic"
-            disabled={retrieval?.available !== true}
-            onClick={toggleSemanticSearch}
-          >
-            <SparkleIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.iconToggle}
-            aria-pressed={pinnedFilter !== ""}
-            aria-label={pinnedFilter === "" ? "Pin filter" : "Unpin filter"}
-            title={
-              pinnedFilter === ""
-                ? "Pin this filter so it stays when the search box is cleared"
-                : "Unpin the filter and return it to the search box"
+            data-testid="browse-pin-search"
+            disabled={
+              !pinActive &&
+              effectiveGrammar === "" &&
+              effectiveMeaning.trim() === ""
             }
-            data-testid="browse-pin-filter"
-            disabled={pinnedFilter === "" && query.trim() === ""}
             onClick={() => {
-              if (pinnedFilter !== "") {
-                unpinFilter();
+              if (pinActive) {
+                unpinSearch();
               } else {
-                pinCurrentFilter();
+                pinCurrentSearch();
               }
             }}
           >
             <PinIcon />
           </button>
-          {semanticActive || pinnedFilter !== "" ? (
-            <div className={styles.scopeWrap} ref={scopeRef}>
-              <button
-                type="button"
-                className={`${styles.textButton} ${
-                  pinnedFilter === "" ? "" : styles.scopeActive
-                }`}
-                aria-haspopup="menu"
-                aria-expanded={scopeOpen}
-                title={
-                  pinnedFilter === ""
-                    ? "Scope: whole library"
-                    : `Pinned scope: ${pinnedFilter}`
-                }
-                data-testid="browse-semantic-scope"
-                onClick={() => setScopeOpen((open) => !open)}
-              >
-                Scope
-              </button>
-              {scopeOpen ? (
-                <div className={styles.scopeMenu} role="menu">
-                  <input
-                    className={styles.scopeFilter}
-                    type="search"
-                    aria-label="Find a scope"
-                    placeholder="Find a scope…"
-                    value={scopeFilter}
-                    onChange={(event) => setScopeFilter(event.target.value)}
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.scopeItem}
-                    onClick={() => {
-                      updatePinnedFilter("");
-                      setScopeOpen(false);
-                      setScopeFilter("");
-                    }}
-                  >
-                    Whole library
-                  </button>
-                  {visibleScopeOptions.map((option, index) => (
-                    <div key={option.key}>
-                      {visibleScopeOptions[index - 1]?.group !==
-                      option.group ? (
-                        <span className={styles.scopeGroup}>
-                          {option.group}
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={styles.scopeItem}
-                        title={option.value}
-                        onClick={() => {
-                          updatePinnedFilter(option.value);
-                          setScopeOpen(false);
-                          setScopeFilter("");
-                        }}
-                      >
-                        {option.label}
-                      </button>
-                    </div>
-                  ))}
-                  <input
-                    className={styles.scopeFilter}
-                    type="text"
-                    aria-label="Custom scope filter"
-                    placeholder="Custom filter…"
-                    value={customScope}
-                    onChange={(event) => setCustomScope(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        updatePinnedFilter(customScope);
-                        setScopeOpen(false);
-                        setScopeFilter("");
-                        setCustomScope("");
-                      }
-                    }}
-                  />
-                  {visibleScopeOptions.length === 0 ? (
-                    <span className={styles.scopeGroup}>No matches.</span>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
           <button
             type="button"
             className={styles.textButton}
             title={
-              pinnedFilter !== ""
-                ? "Clear the search text; the pinned filter stays"
+              pinActive
+                ? "Clear the working fields; the pinned search stays"
                 : "Clear the search"
             }
-            onClick={() => applySearch("")}
-            disabled={query === "" && queryInput === ""}
+            onClick={() => applySearchState("", "")}
+            disabled={
+              keywordQuery === "" &&
+              keywordInput === "" &&
+              meaningQuery === "" &&
+              meaningInput === ""
+            }
           >
             Clear
           </button>
@@ -4556,7 +4751,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         <HelpButton
           topic="browse"
           subject="Browse"
-          hint="Search syntax: deck:, note:, tag:, is:, flag:, added:, due:, prop: and plain words. The sparkle icon searches by meaning."
+          hint="Search syntax: deck:, note:, tag:, is:, flag:, added:, due:, prop: and plain words. The sparkle field searches by meaning."
         />
         <span className={styles.spacer} />
         <div
@@ -4564,40 +4759,42 @@ export function BrowsePanel({ instance }: PanelProps) {
           role="group"
           aria-label="Drag history"
         >
-          <button
-            type="button"
-            className={styles.historyButton}
-            data-testid="browse-undo"
-            aria-label="Undo drag change"
-            title={
-              peekUndo(history)
-                ? `Undo: ${peekUndo(history)?.label} (Ctrl+Z)`
-                : "Nothing to undo"
-            }
-            disabled={
-              history.undo.length === 0 || busy || pendingDrop !== null
-            }
-            onClick={undoLast}
+          <span
+            className={styles.historyTooltip}
+            data-testid="browse-undo-wrap"
+            title={undoTitle(peekUndo(history))}
           >
-            <UndoIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.historyButton}
-            data-testid="browse-redo"
-            aria-label="Redo drag change"
-            title={
-              peekRedo(history)
-                ? `Redo: ${peekRedo(history)?.label} (Ctrl+Shift+Z)`
-                : "Nothing to redo"
-            }
-            disabled={
-              history.redo.length === 0 || busy || pendingDrop !== null
-            }
-            onClick={redoLast}
+            <button
+              type="button"
+              className={styles.historyButton}
+              data-testid="browse-undo"
+              aria-label="Undo drag change (flags, decks, and tags)"
+              disabled={
+                history.undo.length === 0 || busy || pendingDrop !== null
+              }
+              onClick={undoLast}
+            >
+              <UndoIcon />
+            </button>
+          </span>
+          <span
+            className={styles.historyTooltip}
+            data-testid="browse-redo-wrap"
+            title={redoTitle(peekRedo(history))}
           >
-            <RedoIcon />
-          </button>
+            <button
+              type="button"
+              className={styles.historyButton}
+              data-testid="browse-redo"
+              aria-label="Redo drag change (flags, decks, and tags)"
+              disabled={
+                history.redo.length === 0 || busy || pendingDrop !== null
+              }
+              onClick={redoLast}
+            >
+              <RedoIcon />
+            </button>
+          </span>
         </div>
         <span className={styles.cardCount}>
           {page === null
@@ -4696,30 +4893,38 @@ export function BrowsePanel({ instance }: PanelProps) {
         <button
           type="button"
           className={styles.textButton}
-          title={
-            semanticActive
-              ? "Save search is available in keyword mode"
-              : undefined
-          }
-          disabled={semanticActive}
+          title="Save the current search with a name"
+          disabled={effectiveGrammar === "" && effectiveMeaning.trim() === ""}
           onClick={() => setSaveOpen(true)}
         >
           Save search…
         </button>
       </div>
 
-      {pinnedFilter !== "" ||
-      (semanticActive && showSemanticIndex && retrieval) ? (
+      {pinActive ||
+      (semanticActive && showSemanticIndex && retrieval) ||
+      (semanticRequested &&
+        retrieval !== null &&
+        retrieval.available !== true) ||
+      showSemanticCap ? (
         <div className={styles.semanticBar} data-testid="browse-pin-bar">
-          {pinnedFilter !== "" ? (
+          {pinActive ? (
             <span className={styles.scopeChip}>
-              Pinned: <code>{pinnedFilter}</code>
+              Pinned:
+              {pinnedSearch.grammar !== "" ? (
+                <code>{pinnedSearch.grammar}</code>
+              ) : null}
+              {pinnedSearch.meaning !== "" ? (
+                <span className={styles.pinnedMeaning}>
+                  meaning: <code>{pinnedSearch.meaning}</code>
+                </span>
+              ) : null}
               <button
                 type="button"
                 className={styles.scopeClear}
-                aria-label="Unpin filter"
-                title="Unpin the filter and return it to the search box"
-                onClick={unpinFilter}
+                aria-label="Unpin search"
+                title="Unpin the search and return it to the fields"
+                onClick={unpinSearch}
               >
                 ×
               </button>
@@ -4739,6 +4944,19 @@ export function BrowsePanel({ instance }: PanelProps) {
                 {indexing ? "Indexing…" : "Index now"}
               </button>
             </>
+          ) : null}
+          {showSemanticCap ? (
+            <span>
+              Showing the closest {semanticMatches.size} of {semanticMatched}{" "}
+              notes
+            </span>
+          ) : null}
+          {semanticRequested &&
+          retrieval !== null &&
+          retrieval.available !== true ? (
+            <span>
+              Semantic search is unavailable; showing keyword results.
+            </span>
           ) : null}
         </div>
       ) : null}
@@ -4791,12 +5009,6 @@ export function BrowsePanel({ instance }: PanelProps) {
               }
             }}
           />
-          {semanticActive ? (
-            <p className={styles.filterNote}>
-              Semantic search uses the pinned scope. Use Scope or the pin
-              chip to change it; the left tree is off in this mode.
-            </p>
-          ) : null}
           <FilterSection
             title="Saved Searches"
             defaultOpen
@@ -4812,12 +5024,10 @@ export function BrowsePanel({ instance }: PanelProps) {
                 <button
                   type="button"
                   className={styles.saveSearchInline}
-                  title={
-                    semanticActive
-                      ? "Save search is available in keyword mode"
-                      : "Save the current search with a name"
+                  title="Save the current search with a name"
+                  disabled={
+                    effectiveGrammar === "" && effectiveMeaning.trim() === ""
                   }
-                  disabled={semanticActive}
                   onClick={() => setSaveOpen(true)}
                 >
                   Save current search
@@ -4830,12 +5040,11 @@ export function BrowsePanel({ instance }: PanelProps) {
                     label={search.name}
                     query={search.query}
                     active={
-                      highlightSidebarFilter &&
-                      activeFilterQuery === search.query
+                      effectiveGrammar === search.query &&
+                      effectiveMeaning === (search.semantic ?? "")
                     }
-                    disabled={semanticActive}
                     highlight={revealing}
-                    onClick={() => applySavedSearch(search.query)}
+                    onClick={() => applySavedSearch(search)}
                   />
                   <button
                     type="button"
@@ -4853,12 +5062,10 @@ export function BrowsePanel({ instance }: PanelProps) {
               <button
                 type="button"
                 className={styles.saveSearchRow}
-                title={
-                  semanticActive
-                    ? "Save search is available in keyword mode"
-                    : "Save the current search with a name"
+                title="Save the current search with a name"
+                disabled={
+                  effectiveGrammar === "" && effectiveMeaning.trim() === ""
                 }
-                disabled={semanticActive}
                 onClick={() => setSaveOpen(true)}
               >
                 <span aria-hidden="true">＋</span> Save current search…
@@ -4884,8 +5091,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                   active={state === "included"}
                   excluded={state === "excluded"}
                   selectionTarget={target}
-                  disabled={semanticActive}
-                  highlight={revealing}
+                                    highlight={revealing}
                   onClick={(event) => applyFilterTarget(target, event)}
                 />
               );
@@ -5266,17 +5472,17 @@ export function BrowsePanel({ instance }: PanelProps) {
                 <button
                   type="button"
                   className={styles.textButton}
-                  onClick={() => applySearch("")}
+                  onClick={() => applySearchState("", "")}
                 >
                   Clear search
                 </button>
-                {pinnedFilter !== "" ? (
+                {pinActive ? (
                   <button
                     type="button"
                     className={styles.textButton}
-                    onClick={unpinFilter}
+                    onClick={unpinSearch}
                   >
-                    Unpin filter
+                    Unpin search
                   </button>
                 ) : null}
               </div>
@@ -5313,7 +5519,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               type="button"
               className={styles.action}
               disabled={
-                (selectedNoteIds.length === 0 && query.trim() === "") || busy
+                (selectedNoteIds.length === 0 && !hasCurrentSearch) || busy
               }
               title="Ask the assistant about the selected cards or active filter"
               onClick={requestAssistant}
@@ -5324,7 +5530,7 @@ export function BrowsePanel({ instance }: PanelProps) {
               type="button"
               className={styles.action}
               disabled={
-                (selectedNoteIds.length === 0 && query.trim() === "") || busy
+                (selectedNoteIds.length === 0 && !hasCurrentSearch) || busy
               }
               title="Run a bulk assistant job over the selected cards or active filter"
               onClick={requestBulk}
@@ -5448,8 +5654,10 @@ export function BrowsePanel({ instance }: PanelProps) {
       {editorWindowOpen ? (
         <EditorWindow
           noteId={editingNew ? null : editorNoteId}
+          cardId={editingNew ? null : editorWindowCardId}
           onClose={closeEditorWindow}
           container={panelRef.current}
+          onActiveCardChange={handleActiveCardChange}
         />
       ) : null}
 
@@ -5541,8 +5749,14 @@ export function BrowsePanel({ instance }: PanelProps) {
             <p className={styles.modalHint}>
               Current search:{" "}
               <code>
-                {effectiveQuery === "" ? "(all cards)" : effectiveQuery}
+                {effectiveGrammar === "" ? "(all cards)" : effectiveGrammar}
               </code>
+              {effectiveMeaning.trim() !== "" ? (
+                <>
+                  {" · "}
+                  meaning: <code>{effectiveMeaning}</code>
+                </>
+              ) : null}
             </p>
             <label className={styles.modalLabel} htmlFor="browse-save-name">
               Name
@@ -5805,7 +6019,6 @@ function FilterButton({
   highlight = false,
   dot,
   nearToggle = false,
-  disabled = false,
   dataFlag,
   dropActive = false,
   onDragOver,
@@ -5827,8 +6040,6 @@ function FilterButton({
   dot?: string;
   /** Sits right after a tree toggle, so it needs only a small lead-in. */
   nearToggle?: boolean;
-  /** Semantic mode: the row still accepts card drops but never edits the query. */
-  disabled?: boolean;
   dataFlag?: number;
   /** A dragged card selection is hovering this flag row. */
   dropActive?: boolean;
@@ -5839,13 +6050,11 @@ function FilterButton({
 }) {
   const selected = active || excluded;
   const baseTitle = title ?? query;
-  const tooltip = disabled
-    ? "Filters are off in semantic mode; use Scope"
-    : excluded
-      ? `${baseTitle} — excluded`
-      : active
-        ? `${baseTitle} — included`
-        : baseTitle;
+  const tooltip = excluded
+    ? `${baseTitle} — excluded`
+    : active
+      ? `${baseTitle} — included`
+      : baseTitle;
   return (
     <button
       type="button"
@@ -5854,7 +6063,6 @@ function FilterButton({
         excluded ? styles.filterButtonExcluded : "",
         highlight && !selected ? styles.filterButtonHighlight : "",
         dropActive ? styles.filterButtonDrop : "",
-        disabled ? styles.filterButtonDisabled : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -5862,7 +6070,6 @@ function FilterButton({
       aria-description={
         excluded ? "Excluded from results" : active ? "Included" : undefined
       }
-      aria-disabled={disabled ? "true" : undefined}
       data-sidebar-match={highlight ? "true" : undefined}
       data-filter-facet={selectionTarget?.facet}
       data-filter-key={selectionTarget?.value.key}

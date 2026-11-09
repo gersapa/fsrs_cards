@@ -28,6 +28,8 @@ import {
 } from "../../shell/reviewScope";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
+import { FlagButton } from "../../shell/FlagButton";
+import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
 import { typedAnswerMatches } from "./typedAnswer";
 
@@ -67,15 +69,6 @@ function persistStatsOpen(open: boolean): void {
 }
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
-const FLAG_LABELS: Record<number, string> = {
-  0: "None",
-  1: "Red",
-  2: "Orange",
-  3: "Green",
-  4: "Blue",
-  5: "Yellow",
-  6: "White",
-};
 const RATING_LABELS: Record<number, string> = {
   1: "Again",
   2: "Hard",
@@ -956,6 +949,9 @@ export function ReviewPanel({ instance }: PanelProps) {
     if (!cardId) {
       return;
     }
+    if (value > 0) {
+      rememberLastFlag(value);
+    }
     await applyAction(async () => {
       const updated = await client.setCardFlag(cardId, { flag: value });
       setFlag(updated.flag);
@@ -1343,7 +1339,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           {flag ? (
             <span
               className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
-              title={`Flagged: ${FLAG_LABELS[flag] ?? `Flag ${flag}`}`}
+              title={`Flagged: ${flagLabel(flag)}`}
             />
           ) : null}
           {item.content.note_type_name} · {item.content.template_name}
@@ -1471,6 +1467,13 @@ export function ReviewPanel({ instance }: PanelProps) {
         <span
           className={revealed ? styles.footerMenu : styles.footerMenuWide}
         >
+        <FlagButton
+          value={flag}
+          onChange={(value) => void setCardFlagValue(value)}
+          disabled={!cardId}
+          busy={busy || actionBusy}
+          placement="above"
+        />
         <CardActionsMenu
           cardState={item.state}
           flag={flag}
@@ -1678,9 +1681,7 @@ export function ReviewPanel({ instance }: PanelProps) {
               </dd>
               <dt>Flag</dt>
               <dd>
-                {cardInfo.flag
-                  ? FLAG_LABELS[cardInfo.flag] ?? `Flag ${cardInfo.flag}`
-                  : "None"}
+                {cardInfo.flag ? flagLabel(cardInfo.flag) : "None"}
               </dd>
               <dt>Buried</dt>
               <dd>{cardInfo.buriedUntil ?? "No"}</dd>

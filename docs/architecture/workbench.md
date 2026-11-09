@@ -38,14 +38,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Welcome | Product, API health, current slice | implemented |
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
-| Quick Search | Compact middle-pane Browser search without the filter tree: as-you-type main/back results, row/block selection, Review, semantic toggle, and a delayed front-card preview | implemented |
+| Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
-| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the Browser editor's default open state | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state | implemented |
 | Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
@@ -75,46 +75,58 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   The search form has a **Live** toggle (off by default, persisted under
   `fsrs-cards.browse.live-search.v1`) that commits the draft query after 200 ms of typing
   inactivity; Enter and **Search** still commit immediately, and turning Live off returns
-  to Enter-only. Automatic commits use the same `applySearch` path, so pagination,
+  to Enter-only. Automatic commits use the same `applySearchState` path, so pagination,
   selection, and message state reset exactly like a typed search. Responses carry a
   generation number, and superseded requests are aborted, so only the newest request may
   update the table or loading state. The previous table stays visible while loading and the
   grid carries `aria-busy`; `AbortError` is silent.
-  Live is an icon button; Search and Clear stay text buttons, and the search controls
-  (Search, Clear, Live, Match case, Semantic) carry short tooltips. **Match case**
+  Live is an icon button; the submit button reads **Go** and Clear stays a text button.
+  The toolbar has a **Search cards** grammar field and a **Search by meaning** semantic
+  field in one wrapping form; the sparkle is a static prefix inside the meaning field, not
+  a toggle. The two fields share a draggable split persisted under
+  `fsrs-cards.browse.search-split.v1` (30–70%, default 50%); its line is visible only on
+  hover/focus, and Left/Right, Home/End, and double-click adjust or reset it. **Match case**
   (off by default, persisted under `fsrs-cards.browse.match-case.v1`) sends
-  `case_sensitive=true`; it matches raw text instead of folded text. Sorting stays
+  `case_sensitive=true` and applies to the grammar layer only; sorting stays
   case-insensitive, and Quick Search shares the preference.
-  The sparkle **Semantic** icon (ADR 0072, amended by ADR 0080) toggles note-level
-  retrieval (`POST /v1/retrieval/search`) and is enabled only when
-  `GET /v1/retrieval/status` reports available; the choice persists under
-  `fsrs-cards.browse.semantic-search.v1`. The embedded document uses note fields not marked
-  **exclude from search** (ADR 0083); a field-metadata change alters the derived index hash
-  and marks the affected vectors stale. The request asks for the **Semantic results**
-  setting (1–100 notes, default 40), may carry the **Minimum similarity** threshold, and
-  passes the **pinned filter / Scope** grammar scope (ADR 0089). The note hits are projected
-  onto the card table through the `note_ids` filter on `GET /v1/browser/cards`, so columns,
-  paging, selection, drag/drop, and the editor stay unchanged. Semantic mode defaults to
-  `sort=relevance` (valid only with ordered note ids) and renders a **Match** column with
-  each note's rank and similarity percentage; the ranking is cached per committed query,
-  settings, scope, and library refresh. While semantic mode is on the filter sidebar is
-  inert with a notice pointing to Scope, and save-search is disabled; a Decks-sidebar
-  query intent turns semantic mode off before applying its grammar. An incomplete index
-  shows `Semantic index: indexed/total` with **Index now** batches below the toolbar.
-  Search preferences (semantic result count, minimum similarity, cards per page, index
-  batch size) persist under `fsrs-cards.search.v1` and are edited in Settings → **Browser
+  A search is grammar **AND** meaning (ADR 0099). The grammar narrows the candidate notes;
+  retrieval (`POST /v1/retrieval/search`) receives `filter = effective grammar` and
+  `query = effective meaning`, ranks within the candidates, and applies the top-N limit
+  last. `GET /v1/browser/cards` always receives `query = effective grammar` plus the
+  resolved `note_ids`, so card-level conditions still apply to the table. Entry order is
+  free because both orders normalize to this request; the reverse (global semantic top-N
+  first) is intentionally not offered because it truncates before the boolean filters.
+  Semantic search runs only when the effective meaning is non-empty and
+  `GET /v1/retrieval/status` reports available. There is no semantic mode or toggle; an
+  empty meaning makes no retrieval request. The model being unavailable disables the field
+  with a tooltip, and a pinned meaning falls back to grammar results with a banner. The
+  embedded document uses note fields not marked **exclude from search** (ADR 0083); a
+  field-metadata change alters the derived index hash and marks the affected vectors
+  stale. The request uses the **Semantic results** setting (1–100 notes, default 40) and
+  may carry the **Minimum similarity** threshold. The note hits are projected onto the
+  card table through `note_ids`, so columns, paging, selection, drag/drop, and the editor
+  stay unchanged. A meaning defaults to `sort=relevance` (valid only with ordered note
+  ids) and renders a **Match** column with each note's rank and similarity percentage; the
+  ranking is cached by meaning, effective grammar, settings, and library refresh. The
+  retrieval `matched` count drives the “closest N of M” cap hint. An incomplete index shows
+  `Semantic index: indexed/total` with **Index now** batches below the toolbar. Search
+  preferences (semantic result count, minimum similarity, cards per page, index batch
+  size) persist under `fsrs-cards.search.v1` and are edited in Settings → **Browser
   search**.
-  A **pinned filter** (pin icon; persisted under `fsrs-cards.browse.pinned-filter.v1`) is a
-  live grammar scope independent of the search box. Pinning moves the committed query into a
-  chip and clears the box; while pinned, sidebar clicks edit the pin's facet selection,
-  saved-search clicks replace the pin, the tree checks reflect the pin only, and Clear
-  clears only the text. Unpinning returns the pin to the box. Keyword rows are
-  `(pin) (text)`; semantic retrieval uses the pin as `filter` and the typed text as the
-  query, and the projection also passes the pin as `query` alongside `note_ids`. The Scope
-  popover edits the same pin, including a custom-filter field, and the chip is shown in both
-  modes. An external Browse search intent clears the pin before applying its query.
-  Saved searches store the effective `(pin) (text)` query; applying one while pinned
-  replaces the pin.
+  The **pin** (chip; persisted under `fsrs-cards.browse.pinned-search.v2`) commits the
+  whole search as `{ grammar, meaning }`; a pre-v2 `pinned-filter.v1` string migrates to
+  `{ grammar: old, meaning: "" }`. Pinning snapshots the effective search and clears both
+  fields; re-pinning replaces the pin with the new effective combination; unpinning folds
+  both layers back into the fields. While pinned, sidebar clicks edit the pin's grammar
+  only, saved-search clicks replace the pin, the tree checks reflect the pinned grammar,
+  and Clear clears only the working fields. The chip shows both layers. There is one
+  meaning per effective search: while the pin carries one, the working meaning field is
+  disabled and shows it. The left tree is always live; **Scope is removed**. A
+  section-title reset clears the pin and both working fields. An external Browse search
+  intent clears the pin and replaces both working fields.
+  Saved searches store `{ query: grammar, semantic?: meaning }`; applying one replaces the
+  whole effective search. Transfer lists grammar-only saved searches as export scopes and
+  explains that semantic saved searches are Browse-only.
   Keyword search reads the derived `browser_cards` projection (schema 28, ADRs 0076 and
   0077) and compiles the parsed grammar to portable SQL; only the returned page is
   materialised. The Python evaluator remains the semantic oracle and fallback, selectable
@@ -224,7 +236,12 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   fit, placement falls back below the pointer, then left; it never opens above the
   pointer, and a viewport too small for any side uses the least-displaced clamped
   candidate. The pure rules live in `previewPosition.ts`. Leaving the row, scrolling,
-  pointer-down, or Escape dismisses it. Priority shows the card's own value for a
+  pointer-down, opening or retargeting the card editor (click, Enter, row menu, toolbar,
+  or the floating window), a table or pane resize, window blur or hiding, Escape, and
+  pane unmount all dismiss it. A module-level owner registry (`shell/hoverPreviewOwner.ts`)
+  guarantees at most one Browse or Quick Search thumbnail is visible across split panes
+  and detached windows; the portal deliberately carries no paint containment so a
+  replaced or unmounted fixed layer cannot leave stale composited tiles. Priority shows the card's own value for a
   one-card note and the note average for several cards, with each card type and value
   in the tooltip; sorting uses the average. Desired Retention resolves card → deck →
   preset, Interval is current `due − last_review`, First/Last Repetition use review-log
@@ -357,6 +374,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   in use, and offers a factory-template restore. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.
+  The top action bar also carries the shared card-flag button (ADR 0100). It shows the
+  flag of the card selected by the Card type control; one click toggles the last-used
+  color (default Red) or clears it, and double-click, ArrowDown, or right-click opens the
+  six-color palette plus No flag. The editor matches that preview card to a saved card by
+  `(template, ordinal)` and reads/writes its flag through `GET/PUT
+  /v1/cards/{card_id}/flag`; flags refresh on `cards.changed` without reloading the note
+  or discarding a draft. A new note or an unsaved card shows the button disabled. The
+  Browser passes the selected row's `card_id` as the initial card, so the editor opens on
+  that card; a later Card type change moves the flag target without changing the row
+  selection.
   The Preview button opens a window that is an exact replica of the review card at
   repetition time: the note-type · template kicker, the question, options, and the answer
   with its green rule, plus the review's bottom bar — a label-sized centered **Show answer**
@@ -525,7 +552,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   previous card info, delete card) and **Note** (edit, mark, bury, suspend, create copy,
   delete note). The flag row carries six colored swatches (red, orange, green, blue,
   yellow, white); setting a flag is one click and clicking the active one clears it,
-  with no submenu (ADR 0043). Entries whose backend is not built yet stay laid out but disabled with a
+  with no submenu (ADR 0043). The footer also carries the shared flag button beside the
+  ⋯ trigger: click toggles the last-used color or clears the card, and double-click,
+  ArrowDown, or right-click opens the same palette (ADR 0100). The kicker dot and the
+  in-menu swatches remain. Entries whose backend is not built yet stay laid out but disabled with a
   `soon` hint (Forget card, Change note type…). Delete card soft-deletes that card and
   keeps the note while other cards remain; deleting a note's last card deletes the note
   too. Delete note removes the whole note. A
@@ -557,7 +587,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   and input surfaces. `tests/themeTokens.test.ts` guards these token pairs for every
   palette; `e2e/theme-contrast.spec.ts` audits the rendered shell, sidebars, panels,
   menus, and dialogs, and accepts `AUDIT_THEMES` to cover more than the default light
-  theme.
+  theme. Assistant & automation also hosts the profile-local **Note editor tag
+  suggestions** checkbox (`fsrs-cards.tag-suggestions.v1`, default on), which shows or
+  hides the click-to-add chips in the Notes and Browser editors.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.
@@ -659,10 +691,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `browse.selectionChanged` — the Browser's current selection, deduplicated to note IDs,
   for the Transfer panel's selection export scope.
 - `overview.scopeRequested` — a deck or tag row was clicked; the shell sets the shared
-  Overview scope and focuses or opens the Overview panel. An empty payload (the **All
-  decks** action or the Overview's **← All Decks** shortcut) asks for the whole-collection
-  summary and clears the deck and tag highlights; a query payload asks for a filtered
-  summary such as a tag.
+  Overview scope and focuses or opens the Overview panel. An empty payload (the virtual
+  **All decks** row, the **All decks** action, or the Overview's **← All Decks** shortcut)
+  asks for the whole-collection summary and clears the deck and tag highlights; a query
+  payload asks for a filtered summary such as a tag.
 - `browse.searchRequested` — the Decks sidebar's Browser action or a deck, pinned, tag,
   or Today row's **Open in Browser** context-menu action asks the shell to focus or open
   the Browser, optionally replacing its query and focusing the `Search cards` box.
@@ -756,7 +788,7 @@ land. Event payloads carry IDs; panels fetch through their services.
 - Decks activity: the sidebar is a Study Mode header, a ChatGPT-style action list, and
   four sections in a vertical resizable accordion. The header shows the active mode only
   (`SRS optimized` by default; `Exam optimized` once a plan exists) with the deck `⋯` menu
-  (Open Overview panel, New deck, Organize deck, New/Learn/Due column toggles) on its
+  (Open Overview panel, New deck, Organize decks, New/Learn/Due column toggles) on its
   right. Its menu is headed
   `STUDY MODE`; selecting a mode stores it under `fsrs-cards.study-mode.v1`. Exam mode is
   **dormant**: it never changes queues or scheduling until the plan-first review slice
@@ -775,19 +807,32 @@ land. Event payloads carry IDs; panels fetch through their services.
   visible section stays expanded. Today is capped at 40% (min 20%) while another section
   is expanded, and Tags at 65% while Decks is expanded; effective caps also reserve the
   other sections' minima. Collapsed states and fractions persist under
-  `fsrs-cards.deck-sidebar.sections.v1`. Pinned stays hidden while organize mode is active.
+  `fsrs-cards.deck-sidebar.sections.v1`. Any section header can be dragged to reorder the
+  stack (drop above or below the header midpoint), and Alt+↑/↓ moves the focused header;
+  the order persists under `fsrs-cards.deck-sidebar.order.v1`, independently of collapse
+  and size state, and the at-least-one-expanded rule and per-section bounds are unchanged
+  wherever a section sits. Pinned stays hidden while **Organize decks** mode is active,
+  without changing its stored slot in the order.
   The Pinned section lists explicit pins in pin order (pinned/unpinned from the deck
   row's right-click menu, stored under `fsrs-cards.deck-pins.v1`, deleted decks pruned);
   rows show the leaf name with the full `::` path as their tooltip, share the table's
-  rolled-up counts and selection/Overview behavior, and unpin from their pin icon. The Decks section
+  rolled-up counts and selection/Overview behavior, carry the same New/Learn/Due header
+  (plus the trailing pin column) and width-driven hiding as the Decks table, and unpin
+  from their pin icon. The Decks section
   is the Anki-style table (Decks | New | Learn | Due) over `listDecks` plus per-deck own
   counts from `GET /v1/decks/counts`; Learn and Due count cards due before the next
   study-day start, so Due matches the Today bucket and the Overview (ADR 0087).
   Suspended and buried cards are excluded from all six counts (new, learn, due, total,
   mature, young), so the table matches the Today buckets and the Overview. The table
-  header now carries only the column labels
-  (no duplicate clickable Decks title), and the sidebar's **All decks** action clears any
-  selected row and scopes the Overview to the whole collection. Counts roll up through
+  header now carries only the column labels (no duplicate clickable Decks title), and the
+  first row is a virtual **All decks** entry above the first real deck. It uses the same
+  grid and width rules, shows New/Learn/Due totals summed from the rolled-up roots, and
+  scopes the Overview to the whole collection; it is highlighted only while that scope is
+  active (`deckId` null and an empty query), so a tag or Today query does not light it up.
+  It is not a deck: it has no drag, insert-zone, pin, context-menu, or edit behavior, and it
+  works in organize mode exactly like the **All decks** action, which stays available while
+  the section is collapsed. An empty library still shows the row and zeros, with **No decks
+  yet.** below it. Counts roll up through
   every descendant and are colored (New accent, Learn warning, Due success). Parent rows
   have a `+`/`−` disclosure; leaves render a spacer. Deck labels match the action rows
   (13px, regular weight, secondary text), first-level labels are not bold, and indentation
@@ -814,7 +859,7 @@ land. Event payloads carry IDs; panels fetch through their services.
   accidental unpin is recoverable even when the list is empty. The Study
   Mode-level ⋯ menu carries
   Open Overview panel, New deck (with the selected deck's `path::` suggestion), and the
-  Organize toggle; organize
+  Organize decks toggle; organize
   mode makes rows draggable, shows insertion lines and the Top level zone, and its Undo
   reverses the last move. Self/descendant moves are rejected and the tree plus Notes deck
   paths refresh via `decks.changed`. Clicking a deck scopes the Overview (rolled-up counts,
@@ -842,24 +887,27 @@ land. Event payloads carry IDs; panels fetch through their services.
   `tag:<path>` or bucket query instead of the filtered Overview summary.
 - Quick Search panel: the Decks sidebar's **Search** action focuses or opens one
   `quick-search` panel in the middle pane. It has no Browser filter tree, table chrome,
-  pagination, or total: a wide search box plus a short result list. It reuses the Browser
-  grammar with a 200 ms as-you-type debounce and a request-generation guard. The result
-  count is the **Quick search tool** preference (10 by default, 1–20); each row shows only
-  the main/sort field and the back/answer field. The panel states the exact match total
-  (`Showing 10 of 47 matches`) and, while the setting is below 20, **Show more** expands
-  the list to 20; **Open in Browser** remains for everything beyond. Keyword mode uses the
-  browser page's `total`, semantic mode the retrieval response's `matched` count. Click
+  pagination, or total: a grammar search box, a stacked meaning field, and a short result
+  list (ADR 0099). It reuses the Browser grammar with a 200 ms as-you-type debounce and a
+  request-generation guard. The result count is the **Quick search tool** preference (10
+  by default, 1–20); each row shows only the main/sort field and the back/answer field. The
+  panel states the exact match total (`Showing 10 of 47 matches`) and, while the setting is
+  below 20, **Show more** expands the list to 20; **Open in Browser** remains for
+  everything beyond. Keyword results use the browser page's `total`; when the meaning field
+  is non-empty, retrieval receives `filter = keyword` and `query = meaning`, and the
+  response's `matched` count is the total. Click
   selects, Shift+click or Shift+Up/Down selects a block, arrows move, and Enter or the
   right-click **Review** starts a filtered session over the selected card ids; semantic
   results are note-level and are resolved through `getNote(...).cards` before the session
   starts. Sessions are already durable: leaving an unfinished review keeps it active on the
   Review panel, and paused sets appear in its Resume list. Semantic rows carry the same
   `#rank · NN%` match badge as the Browser's Match column, to the left of the two text
-  lines. A semantic icon is enabled only
-  when `GET /v1/retrieval/status` reports available; it calls `POST /v1/retrieval/search`
-  with the shared minimum-similarity setting, shows the note types' sort/second fields, and
-  offers an **Index now** batch loop sized by the shared index-batch setting when the
-  index is incomplete. Hovering a result for the configured delay (500 ms by default; 0
+  lines. The meaning field is disabled only when `GET /v1/retrieval/status` reports
+  unavailable; when it has text it calls `POST /v1/retrieval/search` with the shared
+  minimum-similarity setting, shows the note types' sort/second fields, and offers an
+  **Index now** batch loop sized by the shared index-batch setting when the index is
+  incomplete. There is no semantic toggle; an empty meaning field uses the keyword path.
+  Hovering a result for the configured delay (500 ms by default; 0
   disables) shows a portaled front-card thumbnail over the results, right-aligned to the
   search box's right border (300 px by default, 200–400) so it covers part of the visible
   rows without extending past the results edge, rendered through the shared preview
@@ -1098,11 +1146,23 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
   returned deck up to the configured maximum, and are never applied automatically; the
   deck determines the note’s preset and scheduling context, so accepting one is always an
   explicit click. Nothing about a pending request delays Save (ADR 0090).
+- **Editor suggestions.** The same debounced engine backs a second row inside the Note
+  Editor tags bar, shared by the Notes panel and both Browser editors (ADR 0101). The row
+  appears only while at least one suggestion is visible, is capped at about two chip lines
+  and scrolls, and renders nothing when the response is empty, suppressed, or unavailable.
+  Editor chips are click-to-add only and append to the comma-separated Tags input; they
+  are never merged on Save, so editing an existing note cannot gain tags without an
+  explicit click. Suggestions matching a tag already in the input (typed or loaded from
+  the saved note, case-insensitive) are hidden. The profile-local preference
+  `fsrs-cards.tag-suggestions.v1` (`editorChips`, default on) is controlled by Settings →
+  Assistant & automation → **Note editor tag suggestions**; open editors react through the
+  preference subscription. Fast Add keeps its independent included-versus-optional chip
+  behavior.
 - **Future work.** Proposed, unscheduled follow-ups are tracked in the
   [slice roadmap](../tasks/slice-roadmap.md#deferred-to-later-slices): an OS-level hotkey,
   extra entry points with context decks, post-save undo, a full note-type picker beyond
-  the quick set, duplicate hints, tag autocomplete, a searchable deck selector, index
-  refresh after save, and suggestions in the full editor.
+  the quick set, duplicate hints, tag autocomplete, a searchable deck selector, and index
+  refresh after save.
 
 ## Design tokens
 

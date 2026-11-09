@@ -33,6 +33,7 @@ import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
+import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
 import { ThemeSettingsSection } from "./ThemeSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
@@ -87,7 +88,8 @@ const SETTINGS_CATEGORIES = [
   {
     id: "assistant",
     title: "Assistant & automation",
-    summary: "Fast Add suggestions and external assistant access.",
+    summary:
+      "Tag suggestions for Fast Add and the note editor, and external assistant access.",
   },
   {
     id: "data",
@@ -897,6 +899,8 @@ export function SettingsPanel({ instance }: PanelProps) {
               {settings ? (
                 <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
               ) : null}
+
+              <TagSuggestionSettingsSection />
 
               <AutomationTokensSection />
             </SettingsCategory>

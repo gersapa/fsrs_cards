@@ -11,6 +11,7 @@ import {
 // Browser's existing imports stable.
 export {
   addSavedSearch,
+  grammarSavedSearches,
   loadSavedSearches,
   normalizeSavedSearches,
   removeSavedSearch,

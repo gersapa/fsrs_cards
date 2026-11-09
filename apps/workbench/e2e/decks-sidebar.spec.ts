@@ -34,8 +34,8 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
 }) => {
   const sidebar = await openDecks(page);
 
-  // Deck labels use the same typography as the action rows, and the duplicate
-  // clickable "Decks" header row is gone.
+  // Deck labels use the same typography as the action rows. The DECKS title is
+  // no longer a clickable row; a virtual All decks row stands in for it.
   const actionStyle = await sidebar
     .getByTestId("decks-action-browser")
     .evaluate((element) => {
@@ -58,10 +58,17 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
       };
     });
   expect(deckStyle).toEqual(actionStyle);
-  await expect(sidebar.getByTestId("deck-all")).toHaveCount(0);
+  const allRow = sidebar.getByTestId("deck-all");
+  await expect(allRow).toBeVisible();
+  await expect(allRow).not.toHaveAttribute("data-deck-row");
+  await expect(allRow).toHaveAttribute("data-selected", "true");
   const header = sidebar.getByTestId("deck-table-header");
   await expect(header).toBeVisible();
   expect(await header.innerText()).not.toContain("Decks");
+  // The row's count cells track the same visible columns as the header.
+  await expect(allRow.locator("span[data-zero]")).toHaveCount(
+    (await header.locator("span").count()) - 1,
+  );
 
   const mode = sidebar.getByTestId("study-mode-button");
   await expect(mode).toContainText("SRS optimized");
@@ -72,18 +79,41 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
   ).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 
-  // All decks returns the Overview to the whole collection.
+  // Both the action-list button and the virtual row return the Overview to the
+  // whole collection.
   const deckRow = sidebar.locator("[data-deck-row]").first();
   await deckRow.getByRole("button").first().click();
   await expect(
     page.getByTestId("overview-summary").getByRole("heading"),
   ).not.toHaveText("All Decks");
+  await expect(allRow).not.toHaveAttribute("data-selected");
   await sidebar.getByTestId("decks-action-all").click();
   await expect(
     page.getByTestId("overview-summary").getByRole("heading", {
       name: "All Decks",
     }),
   ).toBeVisible();
+  await expect(allRow).toHaveAttribute("data-selected", "true");
+
+  await deckRow.getByRole("button").first().click();
+  await expect(allRow).not.toHaveAttribute("data-selected");
+  await allRow.click();
+  await expect(
+    page.getByTestId("overview-summary").getByRole("heading", {
+      name: "All Decks",
+    }),
+  ).toBeVisible();
+  await expect(allRow).toHaveAttribute("data-selected", "true");
+  await expect(
+    allRow.getByRole("button", { name: "All decks", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(deckRow).not.toHaveAttribute("data-selected");
+
+  // The scope store resets on reload, so All decks is active again.
+  await page.reload();
+  await expect(
+    page.getByTestId("contextual-sidebar").getByTestId("deck-all"),
+  ).toHaveAttribute("data-selected", "true");
 
   // Browser focuses or opens one Browse panel.
   await sidebar.getByTestId("decks-action-browser").click();
@@ -97,7 +127,9 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
   await sidebar.getByTestId("decks-action-search").click();
   const quick = page.getByTestId("quick-search-panel");
   await expect(quick).toBeVisible();
-  await expect(quick.getByLabel("Quick search")).toBeFocused();
+  await expect(
+    quick.getByRole("searchbox", { name: "Quick search", exact: true }),
+  ).toBeFocused();
   await expect(page.getByTestId("quick-search-panel")).toHaveCount(1);
   await sidebar.getByTestId("decks-action-search").click();
   await expect(page.getByTestId("quick-search-panel")).toHaveCount(1);
@@ -219,6 +251,120 @@ test("the sidebar sections collapse, resize, and remember their state", async ({
   await expect(reloaded.getByRole("region", { name: "Today" })).toBeVisible();
 });
 
+test("deck sidebar sections drag into a new order and remember it", async ({
+  page,
+}) => {
+  const sidebar = await openDecks(page);
+  const sections = sidebar.locator("section[data-section]");
+  const order = async () =>
+    sections.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-section")),
+    );
+  expect(await order()).toEqual(["pinned", "decks", "tags", "today"]);
+
+  const dragSection = async (
+    from: string,
+    to: string,
+    position: "before" | "after",
+  ) => {
+    const source = sidebar.getByTestId(`deck-section-${from}`);
+    const target = sidebar.locator(`section[data-section="${to}"]`);
+    const box = (await target
+      .locator("[data-section-header]")
+      .boundingBox())!;
+    const clientY = box.y + box.height * (position === "before" ? 0.25 : 0.75);
+    await source.evaluate((node) => {
+      const transfer = new DataTransfer();
+      (window as unknown as { __testDrag?: DataTransfer }).__testDrag = transfer;
+      node.dispatchEvent(
+        new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }),
+      );
+    });
+    await page.waitForTimeout(50);
+    await target.evaluate(
+      (node, y) => {
+        const transfer = (window as unknown as { __testDrag?: DataTransfer })
+          .__testDrag;
+        node.dispatchEvent(
+          new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: transfer,
+            clientY: y,
+          }),
+        );
+      },
+      clientY,
+    );
+    await page.waitForTimeout(50);
+    await target.evaluate(
+      (node, y) => {
+        const transfer = (window as unknown as { __testDrag?: DataTransfer })
+          .__testDrag;
+        node.dispatchEvent(
+          new DragEvent("drop", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: transfer,
+            clientY: y,
+          }),
+        );
+      },
+      clientY,
+    );
+    await source.evaluate((node) => {
+      node.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+    });
+  };
+
+  // Dropping on the upper half of a header places the section before it.
+  await dragSection("today", "pinned", "before");
+  await expect
+    .poll(async () => order(), { timeout: 3000 })
+    .toEqual(["today", "pinned", "decks", "tags"]);
+
+  // Dragging a header is not a collapse click.
+  await expect(
+    sidebar.getByTestId("deck-section-today"),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    sidebar.getByTestId("deck-section-decks"),
+  ).toHaveAttribute("aria-expanded", "true");
+  await sidebar.getByTestId("deck-section-today").click();
+  await expect(sidebar.getByRole("region", { name: "Today" })).toBeVisible();
+
+  // Alt+↑/↓ moves the focused header; the ends are no-ops.
+  await sidebar.getByTestId("deck-section-decks").focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect
+    .poll(async () => order(), { timeout: 3000 })
+    .toEqual(["today", "decks", "pinned", "tags"]);
+  await sidebar.getByTestId("deck-section-today").focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(async () => order(), { timeout: 3000 }).toEqual([
+    "today",
+    "decks",
+    "pinned",
+    "tags",
+  ]);
+
+  // The order and the expanded Today body survive a reload.
+  await page.reload();
+  const reloaded = page.getByTestId("contextual-sidebar");
+  await expect
+    .poll(
+      async () =>
+        reloaded
+          .locator("section[data-section]")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute("data-section")),
+          ),
+      { timeout: 3000 },
+    )
+    .toEqual(["today", "decks", "pinned", "tags"]);
+  await expect(reloaded.getByRole("region", { name: "Today" })).toBeVisible();
+});
+
 test("a tag opens a filtered summary and Study Now starts a filtered session", async ({
   page,
   request,
@@ -265,6 +411,10 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
   await expect(
     tagRegion.locator(`[data-tag-path="${parentTag}"]`),
   ).toHaveAttribute("aria-current", "true");
+  // A query scope clears deck selection but is not the whole-collection row.
+  await expect(sidebar.getByTestId("deck-all")).not.toHaveAttribute(
+    "data-selected",
+  );
 
   // All Decks clears the filtered scope and the tag highlight.
   await overview.getByRole("button", { name: "← All Decks" }).click();
@@ -276,6 +426,10 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
   await expect(
     tagRegion.locator(`[data-tag-path="${parentTag}"]`),
   ).not.toHaveAttribute("aria-current", "true");
+  await expect(sidebar.getByTestId("deck-all")).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
 
   // Re-scope to the tag and review the filtered portion.
   await tagRegion.locator(`[data-tag-path="${parentTag}"]`).click();
@@ -355,6 +509,10 @@ test("Today rows open a filtered summary and review", async ({
     }),
   ).toBeVisible();
   await expect(added).toHaveAttribute("aria-current", "true");
+  // A Today query is not the whole-collection row.
+  await expect(sidebar.getByTestId("deck-all")).not.toHaveAttribute(
+    "data-selected",
+  );
 
   await overview.getByRole("button", { name: "Study Now" }).click();
   await expect

@@ -47,7 +47,7 @@ import {
   saveLastFastAddType,
 } from "./fastAddPreferences";
 import styles from "./FastAddDialog.module.css";
-import { useFastAddSuggestions } from "./useFastAddSuggestions";
+import { useTagSuggestions } from "../../tagSuggestions/useTagSuggestions";
 
 interface FormError {
   message: string;
@@ -244,7 +244,7 @@ export function FastAddDialog({
     return fields;
   }, [first, second, question, answer]);
 
-  const suggestions = useFastAddSuggestions({
+  const suggestions = useTagSuggestions({
     client,
     open,
     noteType: type?.key ?? null,

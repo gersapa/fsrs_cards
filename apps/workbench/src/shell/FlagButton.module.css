@@ -1,0 +1,136 @@
+.anchor {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.trigger:hover,
+.trigger:focus-visible,
+.trigger[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.trigger:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.dotEmpty {
+  background: transparent;
+  border: 1.5px solid var(--text-muted);
+}
+
+.dot[data-flag="1"] { background: var(--flag-1); }
+.dot[data-flag="2"] { background: var(--flag-2); }
+.dot[data-flag="3"] { background: var(--flag-3); }
+.dot[data-flag="4"] { background: var(--flag-4); }
+.dot[data-flag="5"] { background: var(--flag-5); }
+.dot[data-flag="6"] { background: var(--flag-6); }
+.dot[data-flag="7"] { background: var(--flag-7); }
+
+.dotChecked {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 196px;
+  padding: 8px;
+  color: var(--text-primary);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.menuAbove {
+  bottom: calc(100% + 6px);
+}
+
+.menuBelow {
+  top: calc(100% + 6px);
+}
+
+.menuTitle {
+  padding: 0 2px;
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+}
+
+.swatch:hover,
+.swatch:focus-visible,
+.swatch[aria-checked="true"] {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.noFlag {
+  padding: 5px 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.noFlag:hover,
+.noFlag:focus-visible,
+.noFlag[aria-checked="true"] {
+  background: var(--accent-soft);
+  outline: none;
+}

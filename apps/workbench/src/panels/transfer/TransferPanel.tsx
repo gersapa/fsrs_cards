@@ -25,6 +25,7 @@ import { getBrowseSelection } from "../../shell/browseSelection";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
+  grammarSavedSearches,
   loadSavedSearches,
   type SavedSearch,
 } from "../../shell/savedSearches";
@@ -473,10 +474,17 @@ export function TransferPanel({ instance }: PanelProps) {
     }
   }
 
+  /** Semantic saved searches are Browse-only; exports have no semantic scope. */
+  const exportableSavedSearches = useMemo(
+    () => grammarSavedSearches(savedSearches),
+    [savedSearches],
+  );
   const selectedSavedSearch = useMemo(
     () =>
-      savedSearches.find((search) => search.name === exportSavedSearch) ?? null,
-    [exportSavedSearch, savedSearches],
+      exportableSavedSearches.find(
+        (search) => search.name === exportSavedSearch,
+      ) ?? null,
+    [exportSavedSearch, exportableSavedSearches],
   );
 
   function resolvedJsonScope(): ExportScope | null {
@@ -648,7 +656,7 @@ export function TransferPanel({ instance }: PanelProps) {
           onChange={(event) => setExportSavedSearch(event.target.value)}
         >
           <option value="">Choose a saved search</option>
-          {savedSearches.map((search) => (
+          {exportableSavedSearches.map((search) => (
             <option key={search.name} value={search.name}>
               {search.name}
             </option>
@@ -1294,9 +1302,11 @@ export function TransferPanel({ instance }: PanelProps) {
               ? noteListControl("export-json-note-list")
               : null}
             {exportJsonScope === "saved_search" &&
-            savedSearches.length === 0 ? (
+            exportableSavedSearches.length === 0 ? (
               <p className={styles.hint}>
-                No saved searches yet. Save one from the Browser search bar.
+                {savedSearches.length === 0
+                  ? "No saved searches yet. Save one from the Browser search bar."
+                  : "Saved searches with a semantic meaning are Browse-only and cannot be used as export scopes."}
               </p>
             ) : null}
             <div className={styles.actions}>
@@ -1416,9 +1426,11 @@ export function TransferPanel({ instance }: PanelProps) {
               ? noteListControl("export-csv-note-list")
               : null}
             {exportCsvSource === "saved_search" &&
-            savedSearches.length === 0 ? (
+            exportableSavedSearches.length === 0 ? (
               <p className={styles.hint}>
-                No saved searches yet. Save one from the Browser search bar.
+                {savedSearches.length === 0
+                  ? "No saved searches yet. Save one from the Browser search bar."
+                  : "Saved searches with a semantic meaning are Browse-only and cannot be used as export scopes."}
               </p>
             ) : null}
             <div className={styles.actions}>

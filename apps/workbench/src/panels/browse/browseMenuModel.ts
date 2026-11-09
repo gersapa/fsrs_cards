@@ -55,7 +55,7 @@ export type BrowseMenuActionId =
   | "live-toggle"
   | "match-case-toggle"
   | "filter-pin"
-  | "semantic-toggle"
+  | "semantic-focus"
   | "semantic-index"
   | "search-save"
   | "search-clear"
@@ -172,10 +172,15 @@ export interface BrowseMenuContext {
   allMarked: boolean;
   commonFlag: number | null;
   anyNonNew: boolean;
+  /** Any grammar or meaning layer is active (or a pin exists). */
   hasQuery: boolean;
+  /** The working fields have text; a pin alone does not count. */
+  hasWorkingQuery: boolean;
   liveSearch: boolean;
   matchCase: boolean;
-  pinnedFilter: string;
+  /** The pin holds a grammar, a meaning, or both. */
+  pinnedSearchActive: boolean;
+  /** A meaning is active and the model is available. */
   semanticActive: boolean;
   semanticAvailable: boolean;
   semanticIndexed: number;
@@ -310,12 +315,15 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
         item("match-case-toggle", "Match Case", {
           checked: context.matchCase,
         }),
-        item("filter-pin", context.pinnedFilter ? "Unpin Filter" : "Pin Filter", {
-          checked: context.pinnedFilter !== "",
-          disabled: context.pinnedFilter === "" && !context.hasQuery,
-        }),
-        item("semantic-toggle", "Semantic Search", {
-          checked: context.semanticActive,
+        item(
+          "filter-pin",
+          context.pinnedSearchActive ? "Unpin Search" : "Pin Search",
+          {
+            checked: context.pinnedSearchActive,
+            disabled: !context.hasQuery && !context.pinnedSearchActive,
+          },
+        ),
+        item("semantic-focus", "Focus Meaning Search", {
           disabled: !context.semanticAvailable,
         }),
         item("semantic-index", "Index Semantic Library", {
@@ -323,9 +331,11 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           hint: `${context.semanticIndexed}/${context.semanticTotal}`,
         }),
         item("search-save", "Save Search…", {
-          disabled: context.semanticActive,
+          disabled: !context.hasQuery,
         }),
-        item("search-clear", "Clear Search", { disabled: !context.hasQuery }),
+        item("search-clear", "Clear Search", {
+          disabled: !context.hasWorkingQuery,
+        }),
         item("search-focus", "Focus Search", { shortcut: "Ctrl+F" }),
         separator,
         item("saved", "Saved Searches", {
@@ -574,7 +584,12 @@ export function buildSubmenuEntries(
         : context.savedSearches.map((search) =>
             item(`saved:${search.name}` as BrowseMenuActionId, search.name, {
               checked: false,
-              description: search.query,
+              description: [
+                search.query,
+                search.semantic ? `meaning: ${search.semantic}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
             }),
           );
     case "sort": {

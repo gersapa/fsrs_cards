@@ -206,7 +206,7 @@ export function ContextualSidebar({
                         setDeckMenuOpen(false);
                       }}
                     >
-                      <span>Organize deck</span>
+                      <span>Organize decks</span>
                       <span className={styles.menuState}>
                         {organizeDecks ? "On" : "Off"}
                       </span>

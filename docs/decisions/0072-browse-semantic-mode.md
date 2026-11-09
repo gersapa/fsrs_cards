@@ -1,8 +1,10 @@
 # 0072 — Semantic mode in the card browser
 
 - **Status:** Accepted; amended by ADR 0080 (configurable result count, relevance display
-  and order, minimum similarity, and semantic scope) and ADR 0089 (the deferred grammar
-  filter + semantic query composition is delivered through a pinned live filter).
+  and order, minimum similarity, and semantic scope), ADR 0089 (the deferred grammar
+  filter + semantic query composition is delivered through a pinned live filter), and
+  ADR 0099 (the semantic mode is replaced by a grammar field and a meaning field combined
+  with AND).
 - **Date:** 2026-11-05
 - **Related:** ADR 0036 (card browser), ADR 0061 (local semantic retrieval),
   ADR 0064 (Quick Search), ADR 0070 (multilingual embedding model),

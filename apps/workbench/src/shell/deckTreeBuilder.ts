@@ -128,3 +128,27 @@ export function rollUpDeckCounts(
   nodes.forEach(visit);
   return result;
 }
+
+/**
+ * Collection totals for the virtual All decks row. Each root's entry already
+ * includes its descendants, so summing only the roots avoids double-counting.
+ */
+export function sumRootCounts(
+  nodes: readonly DeckTreeNode[],
+  rolledUpCounts: ReadonlyMap<string, DeckCount>,
+): DeckCount {
+  const totals = { ...ZERO_DECK_COUNT };
+  for (const node of nodes) {
+    const count = rolledUpCounts.get(node.deck.deck_id);
+    if (!count) {
+      continue;
+    }
+    totals.new += count.new;
+    totals.learn += count.learn;
+    totals.due += count.due;
+    totals.total += count.total;
+    totals.mature += count.mature;
+    totals.young += count.young;
+  }
+  return totals;
+}

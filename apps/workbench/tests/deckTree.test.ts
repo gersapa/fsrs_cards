@@ -7,6 +7,7 @@ import {
   canPlaceDeck,
   isDeckInSubtree,
   rollUpDeckCounts,
+  sumRootCounts,
 } from "../src/shell/deckTreeBuilder";
 
 function deck(
@@ -147,6 +148,65 @@ describe("rollUpDeckCounts", () => {
       total: 60,
       mature: 21,
       young: 24,
+    });
+  });
+});
+
+describe("sumRootCounts", () => {
+  it("returns zero totals for an empty collection", () => {
+    expect(sumRootCounts([], new Map())).toEqual({
+      new: 0,
+      learn: 0,
+      due: 0,
+      total: 0,
+      mature: 0,
+      young: 0,
+    });
+  });
+
+  it("uses a root's rolled-up entry without walking children again", () => {
+    const tree = buildDeckTree([
+      deck("root", "Root"),
+      deck("child", "Child", "root"),
+      deck("grandchild", "Grandchild", "child"),
+    ]);
+    const counts = rollUpDeckCounts(
+      tree,
+      new Map([
+        ["root", { new: 1, learn: 2, due: 3, total: 10, mature: 4, young: 5 }],
+        ["child", { new: 4, learn: 5, due: 6, total: 20, mature: 7, young: 8 }],
+        [
+          "grandchild",
+          { new: 7, learn: 8, due: 9, total: 30, mature: 10, young: 11 },
+        ],
+      ]),
+    );
+
+    expect(sumRootCounts(tree, counts)).toEqual(counts.get("root"));
+  });
+
+  it("adds multiple roots without double-counting descendants", () => {
+    const tree = buildDeckTree([
+      deck("root", "Root"),
+      deck("child", "Child", "root"),
+      deck("other", "Other"),
+    ]);
+    const counts = rollUpDeckCounts(
+      tree,
+      new Map([
+        ["root", { new: 1, learn: 2, due: 3, total: 10, mature: 4, young: 5 }],
+        ["child", { new: 4, learn: 5, due: 6, total: 20, mature: 7, young: 8 }],
+        ["other", { new: 2, learn: 3, due: 4, total: 9, mature: 1, young: 2 }],
+      ]),
+    );
+
+    expect(sumRootCounts(tree, counts)).toEqual({
+      new: 7,
+      learn: 10,
+      due: 13,
+      total: 39,
+      mature: 12,
+      young: 15,
     });
   });
 });

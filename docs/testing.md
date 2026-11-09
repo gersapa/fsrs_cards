@@ -64,7 +64,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   mandatory sections, and the one-open invariant; Study Mode default, plan gate, fallback,
   and persistence; Browse search intent take-once; tag tree counts; Overview query counts,
   log/heatmap scoping, no-match and invalid-query cases; descendant-tag filtered sessions
-  versus exact `scope.tag`; and Playwright coverage for the action list/focus, section
+  versus exact `scope.tag`; the virtual **All decks** row's placement, totals, active
+  state, real-deck deselection, tag/Today non-highlight, reload default, and exclusion
+  from `[data-deck-row]`; and Playwright coverage for the action list/focus, section
   collapse and splitter drag/reload, portaled deck menus, tag filtered summary plus
   filtered Study Now, Today's filtered summary/session path, the All due / Due today /
   Overdue partition (counts match the three queries; `all_due = due_today + overdue`;
@@ -83,7 +85,7 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   inverse request bodies, atomic flag/deck restore with mixed prior state, tag removal
   with hash/revision monotonicity, deleted-deck 404, and Playwright coverage for
   confirmation Cancel/Continue, toolbar and inline undo/redo, keyboard history, and the
-  reload reset. Semantic mode is covered by the `note_ids` browser-filter contract test,
+  reload reset. The meaning layer is covered by the `note_ids` browser-filter contract test,
   the profile preference normalization test, and Playwright coverage that gates the icon on
   retrieval availability, checks the four toolbar tooltips, indexes on demand, projects a
   semantic note hit onto its card rows, and confirms the sidebar is inert until semantic
@@ -132,8 +134,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   minimums, and the 500 ms cursor-anchored thumbnail — 20 px right of the pointer,
   content-fit height under a 4:3 cap, right-edge right → below → left fallback that never
   opens above the pointer — with dismissal, plus postponed counts from the Browser
-  Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`). The
-  Review card menu exposes Reschedule and keeps it disabled for new cards.
+  Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`), and
+  `tests/hoverPreviewOwner.test.ts` covers the single-preview registry (claim, stale
+  release, re-claim, unsubscribe). Playwright also checks that opening the editor with
+  Enter, clicking a row, hovering across rows (never more than one preview), and closing
+  the pane all dismiss the thumbnail; Quick Search checks click and Review dismissal.
+  The Review card menu exposes Reschedule and keeps it disabled for new cards.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping
@@ -165,6 +171,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   short-draft, thin-index, unavailable-model, tag/deck cap, per-type minimum-similarity,
   and 100-neighbour-window cases; the settings API and migration 0033 cover the nested
   suggestion settings, defaults, validation, and version compare-and-set.
+- **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
+  filtering against typed and saved tags plus the append/dedupe rule;
+  `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,
+  subscriptions, and unavailable storage. Playwright `e2e/editor-tag-suggestions.spec.ts`
+  stubs `POST /v1/retrieval/suggest` to cover the conditional chip row, click-to-add,
+  filtering, saving the appended tags, and the Settings toggle hiding the row.
 - **AI assistant and retrieval:** proposal creation/approval/undo for note drafts, tags,
   field rewrites, deck trees, and note moves; selection confinement; `content_hash`
   compare-and-set conflicts; the hourly proposal cap; prompt-injection fixtures proving
@@ -234,7 +246,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the shell, every activity sidebar, the main panels, menus, card-info/reschedule/Fast Add
   dialogs, the assistant sidebar, and Settings. It defaults to the light theme; set
   `AUDIT_THEMES=dark,light,dracula,...` to audit more palettes. Failures are written to
-  `test-results/contrast-<theme>.json` and also fail the test.
+  `test-results/contrast-<theme>.json` and also fail the test. Known current failure: the
+  light-theme audit flags the Assistant Inbox `applied` badge at 4.22:1; it is tracked in
+  the roadmap's 2026-11-09 known-issue entry.
   `e2e/browse-filter-resize.spec.ts` drags the Browse filter separator, checks the
   per-profile persistence and the keyboard arrows, and verifies the table keeps its room.
 - The packaged restore drill uses WebView2 debugging.

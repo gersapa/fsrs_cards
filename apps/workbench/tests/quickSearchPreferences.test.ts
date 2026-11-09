@@ -34,7 +34,6 @@ describe("quick search preferences", () => {
       rowsShown: 10,
       hoverDelayMs: 500,
       thumbnailWidth: 300,
-      semantic: false,
     });
   });
 
@@ -46,14 +45,12 @@ describe("quick search preferences", () => {
       rowsShown: 4,
       hoverDelayMs: 100,
       thumbnailWidth: 320,
-      semantic: true,
     });
 
     expect(saved).toEqual({
       rowsShown: 4,
       hoverDelayMs: 100,
       thumbnailWidth: 320,
-      semantic: true,
     });
     expect(
       JSON.parse(storage.values.get(QUICK_SEARCH_PREFERENCES_STORAGE) ?? ""),
@@ -73,7 +70,6 @@ describe("quick search preferences", () => {
       rowsShown: 9,
       hoverDelayMs: 0,
       thumbnailWidth: 400,
-      semantic: false,
     });
     expect(normalizeQuickSearchPrefs({ rowsShown: 11 }).rowsShown).toBe(11);
     expect(normalizeQuickSearchPrefs({ rowsShown: 25 }).rowsShown).toBe(20);
@@ -83,7 +79,7 @@ describe("quick search preferences", () => {
         hoverDelayMs: 125.4,
         thumbnailWidth: 280.6,
       }),
-    ).toEqual({ rowsShown: 3, hoverDelayMs: 125, thumbnailWidth: 281, semantic: false });
+    ).toEqual({ rowsShown: 3, hoverDelayMs: 125, thumbnailWidth: 281 });
     expect(normalizeQuickSearchPrefs({ rowsShown: Number.NaN })).toEqual(
       DEFAULT_QUICK_SEARCH_PREFS,
     );

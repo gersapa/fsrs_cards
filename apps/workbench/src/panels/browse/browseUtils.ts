@@ -1,6 +1,7 @@
 import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
 
 import { displayDeckPath } from "../../shell/deckPath";
+import { FLAG_LABELS, flagColor, flagLabel } from "../../shell/flags";
 
 export {
   deckSearch,
@@ -9,22 +10,7 @@ export {
   tagSearch,
 } from "../../shell/searchSyntax";
 
-export const FLAG_LABELS = [
-  "No flag",
-  "Red",
-  "Orange",
-  "Green",
-  "Blue",
-  "Yellow",
-  "White",
-] as const;
-
-export function flagColor(flag: number): string | undefined {
-  if (flag < 1 || flag > 6) {
-    return undefined;
-  }
-  return `var(--flag-${flag})`;
-}
+export { FLAG_LABELS, flagColor, flagLabel };
 
 /** AND two complete expressions without letting `or`/negation leak across them. */
 export function combineFilters(scope: string, text: string): string {

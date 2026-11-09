@@ -16,6 +16,134 @@
   deck/query filtering), a `modules/simulation/` API, and a read-only Simulation panel.
   It needs a product-brief revision and an ADR before implementation. No code, API, schema,
   dependency, or configuration change has been made yet.
+- **Post-slice refinement (2026-11-09, editor tag suggestions):** the full Notes editor and
+  both Browser editors now show semantic tag chips below the Tags input, reusing the Fast
+  Add retrieval engine (650 ms debounce, 100 neighbours, same suppression and 503 latch).
+  The row is conditional, wraps to about two lines and scrolls, and costs no height when
+  there is nothing to suggest. Chips are click-to-add only and are never merged on Save;
+  tags already in the input (typed or loaded from the saved note) are filtered
+  case-insensitively. A profile-local preference `fsrs-cards.tag-suggestions.v1`
+  (`editorChips`, default on) is controlled in Settings → Assistant & automation → **Note
+  editor tag suggestions**, and open editors react through a preference subscription. Fast
+  Add keeps its included-versus-optional behavior. Traceability:
+  `src/tagSuggestions/{useTagSuggestions.ts,tagSuggestions.ts,tagSuggestionPreferences.ts}`,
+  `src/noteEditor/{NoteEditor.tsx,NoteEditor.module.css}`,
+  `src/shell/fastAdd/FastAddDialog.tsx`,
+  `src/panels/settings/{SettingsPanel.tsx,TagSuggestionSettingsSection.tsx}` →
+  `tests/{tagSuggestions,tagSuggestionPreferences,fastAddSuggestions}.test.ts`,
+  `e2e/editor-tag-suggestions.spec.ts`; ADR 0101; docs `architecture/workbench.md`,
+  `help/note-editor.md`, `testing.md`. Evidence (2026-11-09): `pnpm ci:frontend` clean
+  (562 workbench tests across 68 files); `e2e/editor-tag-suggestions.spec.ts` passes 2/2 on
+  8012/5184; `e2e/{notes-editor,fast-add}.spec.ts` passes 21/21 on 8013/5185;
+  `tests/architecture/test_documentation.py` passes 5/5.
+- **Post-slice refinement (2026-11-09, shared flag button):** Review, the full Notes
+  editor, and the Browser's embedded/floating editor now share a card-flag button. Single
+  click toggles the flag on with the last-used color (profile key
+  `fsrs-cards.flags.last.v1`, default Red) or clears it; double-click, ArrowDown, or
+  right-click opens the six-color palette plus No flag, and a 250 ms guard prevents a
+  double-click from writing twice. The editor maps the previewed card to a saved card by
+  template key (cloze by ordinal), reads/writes `GET/PUT /v1/cards/{card_id}/flag`, and
+  refreshes on `cards.changed` without reloading the note. A Browser row's `card_id` is
+  passed as `initialCardId`, so the editor opens on the selected card; changing the Card
+  type selector moves the flag target. New notes and unsaved cards show a disabled button.
+  Traceability: `src/shell/{flags.ts,flagGesture.ts,FlagButton.tsx,FlagButton.module.css}`,
+  `src/noteEditor/NoteEditor.tsx`, `src/noteTypes/preview.ts`,
+  `src/panels/browse/{BrowsePanel.tsx,BrowserEditCard.tsx,EditorWindow.tsx}`,
+  `src/panels/review/{ReviewPanel.tsx,CardActionsMenu.tsx}` →
+  `tests/{flags,flagGesture,previewCards}.test.ts`, `e2e/flag-button.spec.ts`; ADR 0100;
+  docs `architecture/workbench.md`, `help/note-editor.md`, `help/browse.md`.
+  Evidence (2026-11-09): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes 541
+  tests across 65 files; `pnpm workbench:build` succeeds; `e2e/flag-button.spec.ts` passes
+  3/3 on 8235/5315; `tests/architecture/test_documentation.py` passes 5/5.
+- **Post-slice refinement (2026-11-09, Browse and Quick Search search layers):** Browse
+  now has a **Search cards** grammar field and a **Search by meaning** semantic field
+  combined with AND; semantic search runs only when the meaning is non-empty, and the
+  semantic mode, Scope popover, and Quick Search semantic toggle are removed. Grammar
+  narrows candidates and meaning ranks within them, so entry order is free. The pin
+  commits `{ grammar, meaning }` under `fsrs-cards.browse.pinned-search.v2` (the v1 string
+  migrates), re-pin absorbs new layers, unpin folds both back, and the tree stays live.
+  Saved searches gain an optional `semantic`; Transfer lists grammar-only entries as
+  export scopes. `browse.searchIntent` carries both fields, and assistant/bulk receive the
+  resolved semantic note ids instead of parsing the description as grammar. Quick Search
+  uses the same two-field model. The two fields share a draggable, hover-visible split
+  (30–70%, default 50%) persisted under `fsrs-cards.browse.search-split.v1`; the submit
+  button reads **Go**. Traceability:
+  `panels/browse/{BrowsePanel.tsx,pinnedFilter.ts,savedSearches.ts,browseMenuModel.ts,searchSplit.ts}`,
+  `shell/{browseSearchIntent,savedSearches,quickSearchPreferences}.ts`,
+  `panels/{quickSearch/QuickSearchPanel,transfer/TransferPanel}.tsx` →
+  `tests/{browse,browseMenuModel,pinnedFilter,quickSearchPreferences,searchSplit}.test.ts`,
+  `e2e/{browse,quick-search}.spec.ts`; docs `docs/architecture/workbench.md`,
+  `docs/help/browse.md`, [ADR 0099](../decisions/0099-browse-search-layers.md).
+  Evidence (2026-11-09): `pnpm ci:frontend` passes (client 29 tests; workbench 540 tests
+  across 65 files; production build succeeds); `e2e/browse.spec.ts` 16/16 including the
+  draggable-split case; `e2e/browse-menu.spec.ts` 8/8,
+  `e2e/decks-sidebar.spec.ts` 6/6, `e2e/quick-search.spec.ts` 7/7, and the Browse-adjacent
+  interaction, filter-resize, editor-setting, and shell specs passed in the same run;
+  `tests/architecture/test_documentation.py` 5/5. The unrelated light-theme contrast
+  failure is tracked as a known issue below.
+- **Post-slice refinement (2026-11-09, reorderable Decks sidebar sections):** Pinned,
+  Decks, Tags, and Today can be reordered at any time by dragging a section header (drop
+  above or below the header midpoint) or pressing Alt+↑/↓; the order lives in
+  `fsrs-cards.deck-sidebar.order.v1`, separate from the collapse/size record
+  `fsrs-cards.deck-sidebar.sections.v1`, and normalization keeps stored ids, drops
+  duplicates/unknowns, and appends missing sections. Organize mode still hides Pinned
+  without changing its stored slot. The Study Mode toggle is renamed **Organize decks**.
+  Pinned rows now carry the same New/Learn/Due header as Decks (plus the trailing pin
+  column) and obey the same width-driven hiding, via a shared `DeckColumnHeader`.
+  Traceability:
+  `shell/{sidebarOrder.ts,sidebarStackLayout.ts,sidebar/{SidebarStack,SectionHeader}.tsx,sidebar/Sidebar.module.css,ContextualSidebar.tsx,deckTree/{DeckColumnHeader,PinnedDecksPane,DecksPane}.tsx}`
+  → `tests/{sidebarOrder,sidebarStack}.test.ts`, `e2e/{decks-sidebar,shell}.spec.ts`;
+  docs `architecture/workbench.md`, `product/PROJECT_BRIEF.md`, ADR 0102.
+  Evidence (2026-11-09): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  562 tests across 68 files; `pnpm workbench:build` succeeds; `e2e/decks-sidebar.spec.ts`
+  7/7 and `e2e/shell.spec.ts` 59/59 on ports 8235/5315; the documentation test passes
+  5/5.
+- **Post-slice refinement (2026-11-09, virtual All decks row):** the DECKS table begins
+  with a virtual **All decks** row above the first real deck. It emits the same
+  `overview.scopeRequested` payload as the action-list button, so it focuses/opens the
+  Overview on the whole collection; it shows New/Learn/Due totals summed from the
+  rolled-up roots, uses the same grid and width hiding, and is highlighted only while
+  `deckId === null` and the query is empty (tag/Today scopes do not light it). It has no
+  `data-deck-row`, drag, insert-zone, pin, context-menu, or edit behavior; the action-list
+  button remains for a collapsed section, and an empty library still shows the row with
+  zeros. Traceability: `shell/deckTree/{DecksPane.tsx,deckTreeBuilder.ts}` →
+  `tests/deckTree.test.ts`, `e2e/{decks-sidebar,overview}.spec.ts`; docs
+  `architecture/workbench.md`, `product/PROJECT_BRIEF.md`, `testing.md`, ADR 0103.
+  Evidence (2026-11-09): `pnpm ci:frontend` passes (client 29 tests; workbench 565 tests
+  across 68 files; production build succeeds); `e2e/decks-sidebar.spec.ts` plus
+  `e2e/overview.spec.ts` pass 8/8 and `e2e/shell.spec.ts` passes 59/59 on ports 8235/5315;
+  the documentation test passes 5/5.
+- **Known issue / todo (2026-11-09, light-theme contrast; not part of the search-layer
+  change):** `e2e/theme-contrast.spec.ts` reports one failure: the command-palette capture
+  includes the Assistant Inbox `applied` badge (`span._badge_*._badge_applied_*`, text
+  “applied”) at `rgb(15, 119, 15)` on `rgba(221, 221, 221, 1)`, ratio 4.22:1 against the
+  4.5:1 AA threshold. The badge uses `--success` on `--surface-3` in
+  `panels/assistantInbox/AssistantInboxPanel.module.css` (`.badge_applied`). The
+  2026-11-08 audit previously passed with zero failures, so this is either a
+  state-dependent capture (an applied batch is visible) or a token pairing missing from
+  `tests/themeTokens.test.ts`. Suggested fix: add a readable `--success-text` token or a
+  light-theme `--success` override that clears `--surface-3` at 4.5:1, use it for the
+  badge, add the pairing to the token test, and re-run the 12-theme audit. Review owner:
+  theme/contrast.
+- **Post-slice refinement (2026-11-09, hover-thumbnail lifecycle):** Browse and Quick
+  Search thumbnails now dismiss on every editor-open path, any pointer-down, a table or
+  pane resize under a stationary pointer, window blur or hiding, and pane unmount, in
+  addition to leaving the row, scrolling, and Escape. A shared owner registry
+  (`shell/hoverPreviewOwner.ts`) allows at most one thumbnail across split panes, detached
+  windows, and both panels, and Quick Search portals into its owning document. The fixed
+  preview layer drops paint/layout containment so a replaced or unmounted scaled layer
+  cannot leave stale composited tiles. Traceability:
+  `shell/hoverPreviewOwner.ts`, `panels/browse/{BrowsePanel.tsx,BrowsePanel.module.css}`,
+  `panels/quickSearch/{QuickSearchPanel.tsx,QuickSearchPreview.tsx}` →
+  `tests/hoverPreviewOwner.test.ts`, `e2e/{browse-interaction,quick-search}.spec.ts`; docs
+  `docs/architecture/workbench.md`, `docs/help/browse.md`, `docs/testing.md`,
+  [ADR 0091](../decisions/0091-browser-column-model-and-metrics.md).
+  Evidence (2026-11-09): `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes
+  519 tests across 62 files; `pnpm workbench:build` succeeds;
+  `e2e/browse-interaction.spec.ts` 21/21 and `e2e/quick-search.spec.ts` 7/7 on isolated
+  ports 8231/5311, including the new editor-open, click, multi-row single-preview,
+  pane-close, and Quick Search click/Review dismissal cases; `tests/hoverPreviewOwner.test.ts`
+  4/4; `tests/architecture/test_documentation.py` 5/5.
 - **Post-slice refinement (2026-11-08, theme system and organized Settings):** Settings
   is now a two-column surface with a category list (Appearance, Study, Review & search,
   Assistant & automation, Data & backups) and card-style sections instead of one long
@@ -2750,8 +2878,6 @@ The desktop packaging verification (2026-10-31):
     normal libraries.
   - Index refresh after save, or background indexing, so suggestions learn from recent
     notes. Today suggestions use only explicitly indexed notes.
-  - Reusing `POST /v1/retrieval/suggest` in the full Note Editor and other capture
-    surfaces.
 - Other product-driven items remain in Open decisions.
 
 ## Open decisions

@@ -42,16 +42,24 @@ are left to the browser; use the menu instead.
 
 ## Search
 
-Type a query in the search box and press Enter (or **Search**). An empty query lists every
+Type a query in the search box and press Enter (or **Go**). An empty query lists every
 card. Terms are combined with AND unless you write `or`; parentheses group, and a leading
 `-` negates a term. Quote values that contain spaces.
 
-**Live** (the pulse icon) makes the search box type-ahead: results update about 200 ms after
-you stop typing. It is off by default and remembered in this browser profile. With Live on,
-an empty box still lists every card, and each automatic search resets paging and clears the
-selection just like pressing Enter. Turn Live off to go back to searching only with Enter
-or **Search**. Search, Clear, Live, Match case, and Semantic each carry a short tooltip;
-Clear empties the box.
+**Live** (the pulse icon) makes both search fields type-ahead: results update about 200 ms
+after you stop typing. It is off by default and remembered in this browser profile. With
+Live on, empty fields still list every card, and each automatic search resets paging and
+clears the selection just like pressing Enter. Turn Live off to go back to searching only
+with Enter or **Go**. **Go**, Clear, Live, and Match case each carry a short tooltip;
+Clear empties both working fields.
+
+There are two fields in the search form. **Search cards** takes the grammar above.
+**Search by meaning** (the sparkle) takes a plain-language description. They are combined
+with AND: the grammar picks the candidates and the meaning ranks them. You can fill them in
+either order. An empty meaning field means no semantic search at all; there is no separate
+semantic mode. If the local embedding model is not installed, the meaning field is disabled
+with a tooltip. Drag the thin separator between the two fields to choose how much width
+each gets; the line appears on hover, and the split is remembered in this browser profile.
 
 **Match case** (`Aa`) is off by default and remembered in this browser profile. Off, text
 terms ignore case; on, they match the stored text exactly. It applies to plain terms,
@@ -96,69 +104,71 @@ substring search.
 day it was added, so add `-is:new` (as the Today buckets do) to leave unstudied cards out.
 A new card is never due or overdue.
 
-## Semantic search
+## Search by meaning
 
-The sparkle icon turns on semantic search. Type what you are looking for in plain words —
-the browser finds notes whose meaning is closest and lists all of their cards in the same
-table. The closest notes come first by default, and a **Match** column shows each note's
-rank and similarity percentage (`#1 · 87%`). The percentage is similarity, not a probability.
-Sorting, paging, selection, drag and drop, and the card editor keep working.
+Type a plain-language description in the **Search by meaning** field (the sparkle). The
+browser ranks the notes that match the grammar by meaning and lists all of their cards in
+the same table. The closest notes come first by default, and a **Match** column shows each
+note's rank and similarity percentage (`#1 · 87%`). The percentage is similarity, not a
+probability. Sorting, paging, selection, drag and drop, and the card editor keep working.
 
-Semantic search needs the local embedding model installed in Settings. The icon is
-disabled with an "unavailable" tooltip when the model is missing. It is remembered in this
-browser profile. Semantic mode also works with **Live**. Note fields marked **exclude from
-search** are not embedded, so their text does not affect semantic matches; `field:name` in
-keyword mode can still find them explicitly.
+The two fields combine with AND: the grammar picks the candidates, then the meaning ranks
+within them. Fill them in either order; `deck:Biology` in Search cards plus "cardiac valve"
+in Search by meaning finds the best Biology notes for that concept. Leaving the grammar
+empty searches the whole collection; leaving the meaning empty runs no semantic search.
 
-**Scope** (next to the sparkle icon) narrows what is searched before ranking: the whole
-library, a deck, a tag, a note type, a card state, a flag, or a custom keyword filter using
-the same search syntax. A scope chip appears below the toolbar with × to clear it. Narrowing
-the scope can improve relevance by excluding unrelated notes; it never increases the number
-of results. The number of notes to return (1–100, default 40), the minimum similarity, cards
-per page, and the index batch size are in Settings → **Browser search**.
+Semantic search needs the local embedding model installed in Settings. The field is
+disabled with an "unavailable" tooltip when the model is missing; if a pinned meaning
+exists, the table falls back to the grammar results and a banner explains why. The meaning
+field works with **Live**. Note fields marked **exclude from search** are not embedded, so
+their text does not affect semantic matches; `field:name` in the grammar can still find
+them explicitly.
 
-While the icon is on, the left filter sidebar is off: its rows dim and do not change the
-query, and **Save search…** is disabled. Use **Scope** or the pinned chip instead. Turn the
-icon off to filter, save a keyword search, or use the deck/tag/Today rows again. An **Open
-in Browser** action from the Decks sidebar also turns semantic mode off because it carries a
-keyword query.
+The number of notes to return (1–100, default 40), the minimum similarity, cards per page,
+and the index batch size are in Settings → **Browser search**. When the limit truncates the
+result, the bar below the toolbar says “Showing the closest N of M notes”. The left filter
+tree stays live in every search state and edits the grammar layer only. Use the grammar
+field or the tree to narrow the candidates; the old Scope control is gone.
 
 If the semantic index is incomplete, a bar below the toolbar shows
 `Semantic index: indexed/total` with **Index now**; it indexes the library in batches until
-every note is covered. An empty search box lists every card, as in keyword mode.
+every note is covered. An empty search box lists every card.
 
-## Pinned filter
+## Pinned search
 
-The pin icon keeps a filter independently of the search box. Click a deck or tag (or type a
-query), then press the pin. The filter moves into a **Pinned:** chip and the search box
-clears; the rows stay filtered.
+The pin icon keeps the whole current search independently of the two fields. Set a grammar
+and/or a meaning, then press the pin. The combination moves into a **Pinned:** chip and both
+fields clear; the rows stay filtered.
 
-While a filter is pinned:
+While a search is pinned:
 
-- Typing searches inside the pin.
-- Clicking sidebar filters edits the pinned multi-selection. The tree checks show the pin
-  only; the search box remains a separate text search inside it.
-- Clicking a saved search replaces the pin with that saved query.
-- **Clear** empties only the search text; the pinned rows stay.
-- The pin icon or the chip’s × unpins and returns the filter to the search box, so the rows
+- Typing in either field searches inside the pin (grammar is ANDed; the pin's meaning is
+  the one active meaning).
+- Clicking sidebar filters edits the pinned grammar. The tree checks show the pin only;
+  the working fields remain separate.
+- Clicking a saved search replaces the whole search (pin cleared).
+- **Clear** empties the two working fields; the pinned rows stay.
+- The pin icon or the chip’s × unpins and returns both layers to their fields, so the rows
   do not jump; a second **Clear** widens to all cards.
-- **Semantic search** uses the pinned group as its candidate set. Turn on the sparkle icon
-  and type a description, and only notes inside the pin are ranked. Clearing the description
-  shows the pinned rows.
-- **Scope** edits the same pin, including a custom keyword filter.
+- Pressing the pin again while it is active absorbs the current fields into the pin, so you
+  can add a grammar layer and re-pin without losing the meaning.
+- While the pin carries a meaning, the Search by meaning field is disabled and shows it;
+  unpin to edit it. There is one meaning per search.
 
 The pin is remembered in this browser profile. An **Open in Browser** request from the Decks
 sidebar starts fresh and clears the pin so its deck, tag, or Today query is not silently
-combined with an old scope.
+combined with an old search.
 
 ## Quick Search
 
-The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane list. Its
-row count (1–20, default 10) and preview options are in Settings → **Quick search tool**.
-In semantic mode each row shows the same rank and similarity badge as the Browser
-(`#1 · 87%`) to the left of its text. The panel tells you the exact total ("Showing 10 of
-47 matches"); **Show more** expands the list to 20 when you want more without leaving the
-panel, and **Open in Browser** opens the full query in the Browser.
+The Decks sidebar's **Search** action opens Quick Search, a compact middle-pane list. It
+has a grammar field and a stacked **Search by meaning** field, combined with AND, and no
+semantic toggle. Its row count (1–20, default 10) and preview options are in Settings →
+**Quick search tool**. When a meaning is active, each row shows the same rank and
+similarity badge as the Browser (`#1 · 87%`) to the left of its text. The panel tells you
+the exact total ("Showing 10 of 47 matches"); **Show more** expands the list to 20 when you
+want more without leaving the panel, and **Open in Browser** opens both fields in the
+Browser.
 
 ## Filters
 
@@ -278,8 +288,9 @@ never taller than a 4:3 frame (337.5 px at full width), so short cards get a com
 window and taller content is truncated at the bottom. The deck path sits inside the
 frame above the full front, a divider, and the back. If the right side of the window
 has no room, the thumbnail moves below the pointer, then to its left; it never opens
-above the pointer. Move away, scroll, press Escape, or click to dismiss it. The
-thumbnail never blocks the pointer.
+above the pointer. Move away, scroll, press Escape, click, or open the card editor to
+dismiss it. Opening the editor closes the thumbnail even when the pointer has not moved,
+and only one thumbnail is shown at a time. The thumbnail never blocks the pointer.
 
 ### Reschedule
 
@@ -371,7 +382,12 @@ space before the divider (the show/hide toggle is the pane
 icon in the browser's top search row). **Dock right** moves it beside
 the table (border drag changes its width); **Dock bottom** returns it below (border drag
 changes its height). The selected row's note loads automatically; **New** starts a fresh
-note, and **Open** picks another. The formatting tools hide behind the grab bar above the
+note, and **Open** picks another. Opening the pane from a row selects that row's card, not
+just its note: the **Card type** control and the flag button start on the card you clicked.
+Changing **Card type** moves the flag target to the newly previewed card. The flag button
+in the editor's top action bar single-clicks on/off (the last color you chose, Red the
+first time) and opens its six-color palette plus No flag on a double-click, ArrowDown, or
+right-click. A new note or an unsaved card shows the button disabled. The formatting tools hide behind the grab bar above the
 first field until you hover or focus it. To return after hiding, click the always-visible
 **pane toggle icon** in the browser's top search row (next to Columns) — it works even with
 no row selected — or choose a row and use **Edit** in the selection bar.

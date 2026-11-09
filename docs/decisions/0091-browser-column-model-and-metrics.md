@@ -92,6 +92,15 @@ use, so this FSRS-only library has no equivalent value to show.
   projection.
 - Difficulty stays on its native 1–10 scale; ED is a fixed ×10 relative score and can
   exceed 10. Neither needs a collection-wide aggregate or a schema change.
+- **Refinement 2026-11-09 — thumbnail lifecycle.** The hover thumbnail now dismisses on
+  every editor-open path (selection, Enter, row menu, toolbar, floating window), on any
+  pointer-down in the owning document, on a table/pane resize under a stationary pointer,
+  on window blur or hiding, and on pane unmount, in addition to leaving the row, scrolling,
+  and Escape. A module-level owner registry (`shell/hoverPreviewOwner.ts`) allows at most
+  one Browse or Quick Search thumbnail at a time across split panes and detached windows;
+  Quick Search portals into its owning document and uses the same dismissal rules. The
+  fixed preview layer no longer uses paint/layout containment, because a transform-scaled
+  child could leave stale composited tiles after replacement or unmount.
 - Automatically adjusting priority from postpone counts is **pending resolution**: it
   needs a validated signal and is not implemented here.
 

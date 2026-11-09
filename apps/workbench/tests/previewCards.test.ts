@@ -1,7 +1,7 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import { describe, expect, it } from "vitest";
 
-import { previewCards } from "../src/noteTypes/preview";
+import { previewCards, matchSavedCard, previewIndexForSavedCard } from "../src/noteTypes/preview";
 
 function noteType(
   templates: Array<{ key: string; name: string; render: Record<string, unknown> }>,
@@ -82,5 +82,44 @@ describe("previewCards", () => {
     const type = noteType([FORWARD, REVERSE]);
     const cards = previewCards(type, { front: "q", add_reverse: "y" });
     expect(cards.map((card) => card.templateKey)).toEqual(["forward", "reverse"]);
+  });
+});
+
+describe("saved card matching", () => {
+  const type = noteType([FORWARD, REVERSE]);
+  const previews = previewCards(type, { front: "q", add_reverse: "y" });
+  const saved = [
+    { card_id: "reverse-card", template: "reverse", ordinal: 0 },
+    { card_id: "forward-card", template: "forward", ordinal: 0 },
+  ];
+
+  it("matches a non-cloze card by template even though the saved ordinal is 0", () => {
+    const reverse = previews.find((card) => card.templateKey === "reverse");
+    expect(reverse).toBeDefined();
+    expect(matchSavedCard(saved, reverse!)?.card_id).toBe("reverse-card");
+    expect(previewIndexForSavedCard(previews, saved[0]!)).toBe(1);
+  });
+
+  it("uses the ordinal when several previews share a cloze template", () => {
+    const clozePreviews = [
+      { key: "cloze-1", label: "Cloze 1", templateKey: "cloze", ordinal: 1 },
+      { key: "cloze-2", label: "Cloze 2", templateKey: "cloze", ordinal: 2 },
+    ];
+    const clozeCards = [
+      { card_id: "c2", template: "cloze", ordinal: 2 },
+      { card_id: "c1", template: "cloze", ordinal: 1 },
+    ];
+
+    expect(matchSavedCard(clozeCards, clozePreviews[1]!)?.card_id).toBe("c2");
+    expect(previewIndexForSavedCard(clozePreviews, clozeCards[0]!)).toBe(1);
+  });
+
+  it("returns no match for an unsaved preview card", () => {
+    const forward = previews.find((card) => card.templateKey === "forward");
+    expect(forward).toBeDefined();
+    expect(matchSavedCard([], forward!)).toBeNull();
+    expect(
+      previewIndexForSavedCard(previews, { template: "deleted", ordinal: 0 }),
+    ).toBe(-1);
   });
 });

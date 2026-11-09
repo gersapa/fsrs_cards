@@ -14,6 +14,14 @@ The Notes panel is a create/edit window, not a library list.
   Multiple Choice note cannot change to another family; a single-answer MC note may move to
   a multi-answer clone, not the reverse. Warning text lists values with no matching
   position before you confirm. Type and Deck are available in both new and edit modes.
+- **Flag button (top action bar):** shows the flag of the card currently selected by the
+  **Card type** control. Click it once to toggle: an unflagged card takes the last color
+  you chose (Red the first time), and a flagged card is cleared. Double-click it, press
+  ArrowDown while it is focused, or right-click it to open the Red, Orange, Green, Blue,
+  Yellow, White, and No flag palette; Escape closes it. Changing **Card type** moves the
+  flag target to that card. A new note, or a card that has not been saved yet, shows the
+  button disabled with a save-first hint. Flagging a card does not change the note's
+  content or mark the editor dirty.
 - **Preview (left):** the selected generated card, stacked as **Front of the Card** and
   **Back of the Card** (the back takes the remaining space; a small band separates them).
   An empty side shows a small **Empty** flag at the right of its title row. The split
@@ -38,7 +46,11 @@ The Notes panel is a create/edit window, not a library list.
   field header starts with a correct-answer radio before the count, ×, and source buttons:
   it is active on Multiple Choice choice slots (one group for the single-answer type and
   independent toggles for a multi-answer clone) and disabled on every other field. A fixed
-  Tags bar sits above the bottom actions. Typed-answer cards show their input in Review; cloze
+  Tags bar sits above the bottom actions. When suggested tags are available, a second row
+  of `+` chips appears below the Tags input; clicking one appends it, and tags already in
+  the input (including saved tags) are hidden. The row is capped at about two lines and
+  scrolls. Turn the chips off in Settings → Assistant & automation → **Note editor tag
+  suggestions**. Typed-answer cards show their input in Review; cloze
   `{{c1::text::hint}}` shows `[hint]` on the question.
 
 Multiple Choice templates can place the generated `{{choices}}` and `{{correct_answers}}`

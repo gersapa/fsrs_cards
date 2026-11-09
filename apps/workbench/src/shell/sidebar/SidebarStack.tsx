@@ -4,11 +4,18 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
+import {
+  loadSidebarOrder,
+  moveSidebarSection,
+  saveSidebarOrder,
+  shiftSidebarSection,
+} from "../sidebarOrder";
 import {
   SECTION_DEFINITIONS,
   loadSidebarStackState,
@@ -39,6 +46,21 @@ interface DragState {
   startState: SidebarStackState;
 }
 
+interface SectionDrop {
+  id: SidebarSectionId;
+  position: "before" | "after";
+}
+
+/** The pointer's half of a section's header decides before/after. */
+function sectionDropPosition(
+  section: HTMLElement,
+  clientY: number,
+): "before" | "after" {
+  const header = section.querySelector<HTMLElement>("[data-section-header]");
+  const rect = (header ?? section).getBoundingClientRect();
+  return clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
 export function SidebarStack({
   panes,
   menus,
@@ -53,15 +75,28 @@ export function SidebarStack({
   );
   const stateRef = useRef(state);
   stateRef.current = state;
+  const [order, setOrder] = useState<readonly SidebarSectionId[]>(() =>
+    loadSidebarOrder(),
+  );
+  const [draggingSection, setDraggingSection] =
+    useState<SidebarSectionId | null>(null);
+  const draggingSectionRef = useRef<SidebarSectionId | null>(null);
+  const [sectionDrop, setSectionDrop] = useState<SectionDrop | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
 
   const visible = useMemo(
-    () => visibleSectionIds(state, hidden),
-    [state, hidden],
+    () => visibleSectionIds(state, hidden, order),
+    [state, hidden, order],
   );
-  const layout = useMemo(() => computeLayout(state, hidden), [state, hidden]);
-  const pairs = useMemo(() => splitterPairs(state, hidden), [state, hidden]);
+  const layout = useMemo(
+    () => computeLayout(state, hidden, order),
+    [state, hidden, order],
+  );
+  const pairs = useMemo(
+    () => splitterPairs(state, hidden, order),
+    [state, hidden, order],
+  );
   const layoutById = useMemo(
     () => new Map(layout.map((entry) => [entry.id, entry])),
     [layout],
@@ -79,11 +114,11 @@ export function SidebarStack({
       return;
     }
     setState((current) => {
-      const next = toggleSection(current, target, hidden);
+      const next = toggleSection(current, target, hidden, order);
       saveSidebarStackState(next);
       return next;
     });
-  }, [hasExpanded, hidden, visible]);
+  }, [hasExpanded, hidden, order, visible]);
 
   function commit(next: SidebarStackState) {
     setState(next);
@@ -91,7 +126,94 @@ export function SidebarStack({
   }
 
   function toggle(id: SidebarSectionId) {
-    commit(toggleSection(state, id, hidden));
+    commit(toggleSection(state, id, hidden, order));
+  }
+
+  function applyOrder(next: readonly SidebarSectionId[]) {
+    if (next.join("|") === order.join("|")) {
+      return;
+    }
+    setOrder([...next]);
+    saveSidebarOrder(next);
+  }
+
+  function beginSectionDrag(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLButtonElement>,
+  ) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", id);
+    draggingSectionRef.current = id;
+    setDraggingSection(id);
+  }
+
+  function clearSectionDrag() {
+    draggingSectionRef.current = null;
+    setDraggingSection(null);
+    setSectionDrop(null);
+  }
+
+  function dragOverSection(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLElement>,
+  ) {
+    // Deck rows also drag inside organize mode; only a section header's drag
+    // may claim the section as a drop target.
+    if (!draggingSectionRef.current || draggingSectionRef.current === id) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    const position = sectionDropPosition(event.currentTarget, event.clientY);
+    setSectionDrop((current) =>
+      current?.id === id && current.position === position
+        ? current
+        : { id, position },
+    );
+  }
+
+  function leaveSection(
+    id: SidebarSectionId,
+    event: ReactDragEvent<HTMLElement>,
+  ) {
+    if (!draggingSectionRef.current) {
+      return;
+    }
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) {
+      return;
+    }
+    setSectionDrop((current) => (current?.id === id ? null : current));
+  }
+
+  function dropSection(id: SidebarSectionId, event: ReactDragEvent<HTMLElement>) {
+    const dragged = draggingSectionRef.current;
+    if (!dragged) {
+      return;
+    }
+    event.preventDefault();
+    const position =
+      sectionDrop?.id === id
+        ? sectionDrop.position
+        : sectionDropPosition(event.currentTarget, event.clientY);
+    clearSectionDrag();
+    applyOrder(moveSidebarSection(order, dragged, id, position));
+  }
+
+  function moveSectionWithKeys(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    id: SidebarSectionId,
+  ) {
+    if (!event.altKey) {
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+      return;
+    }
+    event.preventDefault();
+    applyOrder(
+      shiftSidebarSection(order, id, event.key === "ArrowUp" ? -1 : 1),
+    );
   }
 
   function measureBodyHeight(): number {
@@ -131,7 +253,9 @@ export function SidebarStack({
       return;
     }
     const delta = (event.clientY - drag.startY) / drag.bodyHeight;
-    setState(resizePair(drag.startState, drag.above, drag.below, delta));
+    setState(
+      resizePair(drag.startState, drag.above, drag.below, delta, hidden, order),
+    );
   }
 
   function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
@@ -165,7 +289,7 @@ export function SidebarStack({
       return;
     }
     event.preventDefault();
-    commit(resizePair(state, above, below, delta));
+    commit(resizePair(state, above, below, delta, hidden, order));
   }
 
   return (
@@ -183,18 +307,30 @@ export function SidebarStack({
         const belowTitle = pair ? SECTION_DEFINITIONS[pair.below].title : "";
         const expanded = layout.filter((candidate) => candidate.expanded);
         const adjacentExpanded = expanded.map((candidate) => candidate.id);
+        const dropPosition =
+          sectionDrop?.id === id ? sectionDrop.position : null;
+        const sectionClass = [
+          styles.section,
+          entry.expanded ? styles.expandedSection : styles.collapsedSection,
+          draggingSection === id ? styles.sectionDragging : "",
+          dropPosition === "before" ? styles.sectionDropBefore : "",
+          dropPosition === "after" ? styles.sectionDropAfter : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         return (
           <Fragment key={id}>
             <section
-              className={`${styles.section} ${
-                entry.expanded ? styles.expandedSection : styles.collapsedSection
-              }`}
+              className={sectionClass}
               style={
                 entry.expanded
                   ? { flexGrow: entry.grow, flexBasis: 0, flexShrink: 1 }
                   : undefined
               }
               data-section={id}
+              onDragOver={(event) => dragOverSection(id, event)}
+              onDragLeave={(event) => leaveSection(id, event)}
+              onDrop={(event) => dropSection(id, event)}
             >
               <SectionHeader
                 sectionId={id}
@@ -203,6 +339,11 @@ export function SidebarStack({
                 bodyId={bodyId}
                 menu={menus?.[id]}
                 onToggle={() => toggle(id)}
+                drag={{
+                  onDragStart: (event) => beginSectionDrag(id, event),
+                  onDragEnd: clearSectionDrag,
+                  onKeyDown: (event) => moveSectionWithKeys(event, id),
+                }}
               />
               {entry.expanded ? (
                 <div

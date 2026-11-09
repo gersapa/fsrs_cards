@@ -1,4 +1,5 @@
 import type {
+  CardOut,
   DeckOut,
   NoteOut,
   NoteTypeOut,
@@ -30,7 +31,9 @@ import {
   stripChoicePrefix,
   clozeAnswer,
   clozeFieldNameOf,
+  matchSavedCard,
   previewCards,
+  previewIndexForSavedCard,
   renderPreview,
 } from "../noteTypes/preview";
 import { normalizeExternalUrl } from "../noteTypes/cardMarkdownPolicy";
@@ -39,7 +42,19 @@ import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
 import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
+import { FlagButton } from "../shell/FlagButton";
+import { rememberLastFlag } from "../shell/flags";
 import { HelpButton } from "../shell/HelpButton";
+import {
+  appendSuggestedTag,
+  filterSuggestedTags,
+} from "../tagSuggestions/tagSuggestions";
+import {
+  getTagSuggestionPrefs,
+  subscribeTagSuggestionPrefs,
+  type TagSuggestionPrefs,
+} from "../tagSuggestions/tagSuggestionPreferences";
+import { useTagSuggestions } from "../tagSuggestions/useTagSuggestions";
 import {
   PanelServicesProvider,
   useServices,
@@ -197,6 +212,14 @@ export interface NoteEditorProps {
     onFloat: () => void;
   };
   /**
+   * Browser host: the saved card whose row opened this editor. The matching
+   * preview card is selected once, so the Card type selector and flag button
+   * start on the card the user clicked.
+   */
+  initialCardId?: string | null;
+  /** Reports the saved card currently shown, for the Browser's floating window. */
+  onActiveCardChange?: (cardId: string | null) => void;
+  /**
    * Hosted by the floating browser card window: its portaled Fields/Card types
    * dialogs must paint above that window's layer.
    */
@@ -265,6 +288,8 @@ export function NoteEditor({
   browserControls,
   elevatedOverlays = false,
   closeRequestRef,
+  initialCardId = null,
+  onActiveCardChange,
 }: NoteEditorProps) {
   const stackedPreview = previewPosition === "bottom";
   const services = useServices();
@@ -287,11 +312,15 @@ export function NoteEditor({
   const [retentionOptions, setRetentionOptions] = useState<number[]>(DEFAULT_RETENTION_OPTIONS);
   const [mode, setMode] = useState<Mode>("new");
   const [selectedNote, setSelectedNote] = useState<NoteOut | null>(null);
+  const [cardFlags, setCardFlags] = useState<Record<string, number>>({});
+  const [flagBusy, setFlagBusy] = useState(false);
   const [typeKey, setTypeKey] = useState("basic");
   const [deckId, setDeckId] = useState(initialDeckId);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<OptionDraft[]>(defaultOptions());
   const [tagsText, setTagsText] = useState("");
+  const [tagSuggestionPrefs, setTagSuggestionPrefs] =
+    useState<TagSuggestionPrefs>(getTagSuggestionPrefs);
   const [priority, setPriority] = useState(3);
   const [retention, setRetention] = useState<number | null>(null);
   const [retentionMixed, setRetentionMixed] = useState(false);
@@ -344,6 +373,7 @@ export function NoteEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const tagsInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   // Per-note-type drafts keep both the field values and the legacy option rows
   // when the user switches type and switches back. A type change is local until
@@ -352,6 +382,13 @@ export function NoteEditor({
   const typeDraftsRef = useRef<
     Record<string, { fields: Record<string, string>; options: OptionDraft[] }>
   >({});
+  // A flag read may finish after the user switched cards; the generation
+  // counter keeps the newer read or write authoritative.
+  const flagRequestRef = useRef(0);
+  const appliedInitialCardRef = useRef<{
+    noteId: string;
+    cardId: string;
+  } | null>(null);
 
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
@@ -361,12 +398,33 @@ export function NoteEditor({
     () => noteTypes.find((noteType) => noteType.key === typeKey),
     [noteTypes, typeKey],
   );
+  const tagSuggestions = useTagSuggestions({
+    client,
+    open: tagSuggestionPrefs.editorChips && ready,
+    noteType: selectedType?.key ?? null,
+    fields,
+  });
+  const visibleTagSuggestions = useMemo(
+    () => filterSuggestedTags(tagSuggestions.tags, tagsText),
+    [tagSuggestions.tags, tagsText],
+  );
   const isClozeType = selectedType?.kind === "cloze";
   const choiceSpec = useMemo(() => choiceSpecOf(selectedType), [selectedType]);
   const supportsOptions =
     selectedType?.kind === "multiple_choice" && choiceSpec === null;
   const cards = useMemo(() => previewCards(selectedType, fields), [fields, selectedType]);
   const activeCard = cards[Math.min(previewIndex, Math.max(0, cards.length - 1))];
+  const activeSavedCard = useMemo(
+    () =>
+      selectedNote && activeCard
+        ? matchSavedCard(selectedNote.cards, activeCard)
+        : null,
+    [activeCard, selectedNote],
+  );
+  const activeSavedCardId = activeSavedCard?.card_id ?? null;
+  const activeFlag = activeSavedCardId
+    ? cardFlags[activeSavedCardId] ?? 0
+    : 0;
   const preview = useMemo(
     () => renderPreview(selectedType, activeCard, fields, options),
     [activeCard, fields, options, selectedType],
@@ -537,6 +595,39 @@ export function NoteEditor({
     [],
   );
 
+  const refreshCardFlags = useCallback(
+    async (cardsToRead: readonly CardOut[]) => {
+      const version = ++flagRequestRef.current;
+      const results = await Promise.allSettled(
+        cardsToRead.map((card) => client.getCardFlag(card.card_id)),
+      );
+      if (version !== flagRequestRef.current) {
+        return;
+      }
+      setCardFlags((current) => {
+        const next: Record<string, number> = {};
+        cardsToRead.forEach((card, index) => {
+          const result = results[index];
+          next[card.card_id] =
+            result?.status === "fulfilled"
+              ? result.value.flag
+              : current[card.card_id] ?? 0;
+        });
+        return next;
+      });
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    if (!selectedNote) {
+      flagRequestRef.current += 1;
+      setCardFlags({});
+      return;
+    }
+    void refreshCardFlags(selectedNote.cards);
+  }, [refreshCardFlags, selectedNote]);
+
   const startEdit = useCallback((note: NoteOut) => {
     typeDraftsRef.current = {};
     setMode("edit");
@@ -604,6 +695,16 @@ export function NoteEditor({
     };
   }, [beginNew, initialDeckId, initialNoteId, loadNote, refreshReferenceData]);
 
+  // The Settings toggle is a profile-local preference; every open editor reacts
+  // without waiting for a server settings refresh.
+  useEffect(
+    () =>
+      subscribeTagSuggestionPrefs(() =>
+        setTagSuggestionPrefs(getTagSuggestionPrefs()),
+      ),
+    [],
+  );
+
   useEffect(() => {
     let active = true;
     const refresh = () => {
@@ -643,6 +744,54 @@ export function NoteEditor({
     noteTypes,
     refreshReferenceData,
   ]);
+
+  // Other surfaces can change a card's flag while the editor stays open. The
+  // note itself is not reloaded, so an unsaved draft survives.
+  useEffect(() => {
+    if (!selectedNote) {
+      return;
+    }
+    return events.on("cards.changed", () => {
+      void refreshCardFlags(selectedNote.cards);
+    });
+  }, [events, refreshCardFlags, selectedNote]);
+
+  // A Browser row can name the saved card to open. Apply that once per
+  // (note, card) pair so a later Card type change is not overridden.
+  useEffect(() => {
+    if (!initialCardId || !selectedNote) {
+      return;
+    }
+    const applied = appliedInitialCardRef.current;
+    if (
+      applied?.noteId === selectedNote.note_id &&
+      applied.cardId === initialCardId
+    ) {
+      return;
+    }
+    const saved = selectedNote.cards.find(
+      (card) => card.card_id === initialCardId,
+    );
+    if (!saved) {
+      return;
+    }
+    const index = previewIndexForSavedCard(cards, saved);
+    if (index < 0) {
+      return;
+    }
+    appliedInitialCardRef.current = {
+      noteId: selectedNote.note_id,
+      cardId: initialCardId,
+    };
+    setPreviewIndex(index);
+  }, [cards, initialCardId, selectedNote]);
+
+  useEffect(() => {
+    if (!selectedNote) {
+      return;
+    }
+    onActiveCardChange?.(activeSavedCardId);
+  }, [activeSavedCardId, onActiveCardChange, selectedNote]);
 
   useEffect(() => {
     if (!openMenu) {
@@ -1072,6 +1221,35 @@ export function NoteEditor({
       setError(caught instanceof Error ? caught.message : "Could not delete the card.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function setActiveCardFlag(value: number) {
+    if (!activeSavedCardId || flagBusy) {
+      return;
+    }
+    const cardId = activeSavedCardId;
+    const previous = cardFlags[cardId] ?? 0;
+    const version = ++flagRequestRef.current;
+    setCardFlags((current) => ({ ...current, [cardId]: value }));
+    setFlagBusy(true);
+    setError(null);
+    try {
+      const result = await client.setCardFlag(cardId, { flag: value });
+      if (version === flagRequestRef.current) {
+        setCardFlags((current) => ({ ...current, [cardId]: result.flag }));
+      }
+      if (value > 0) {
+        rememberLastFlag(value);
+      }
+      events.emit("cards.changed", {});
+    } catch (caught) {
+      if (version === flagRequestRef.current) {
+        setCardFlags((current) => ({ ...current, [cardId]: previous }));
+      }
+      setError(caught instanceof Error ? caught.message : "Could not set the flag.");
+    } finally {
+      setFlagBusy(false);
     }
   }
 
@@ -1740,6 +1918,12 @@ export function NoteEditor({
     });
   }
 
+  function addSuggestedTag(name: string) {
+    setTagsText((current) => appendSuggestedTag(current, name));
+    // The clicked chip disappears once it is filtered out; keep typing in Tags.
+    tagsInputRef.current?.focus();
+  }
+
   useEffect(() => {
     for (const element of Object.values(fieldRefs.current)) {
       resizeTextarea(element);
@@ -1905,6 +2089,20 @@ export function NoteEditor({
 
         <div className={styles.topActions}>
           <span className={styles.topDivider} aria-hidden="true" />
+          <FlagButton
+            value={activeFlag}
+            onChange={(value) => void setActiveCardFlag(value)}
+            disabled={!activeSavedCardId}
+            busy={busy || flagBusy}
+            disabledReason={
+              !activeSavedCardId
+                ? selectedNote
+                  ? "Save the note before flagging this card."
+                  : "Save the note before flagging its cards."
+                : undefined
+            }
+            placement="below"
+          />
           {browserControls ? (
             <>
               <button
@@ -2635,27 +2833,66 @@ export function NoteEditor({
           </form>
 
             <div className={styles.tagsBar}>
-            <span className={styles.tagsLabel}>Tags</span>
-            <input
-              className={styles.tagsInput}
-              aria-label="Tags"
-              value={tagsText}
-              placeholder="comma separated"
-              onChange={(event) => setTagsText(event.target.value)}
-            />
-            <button
-              className={styles.ghost}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setPreviewRevealed(false);
-                setPreviewSelected([]);
-                setPreviewOpen(true);
-              }}
-            >
-              Preview
-            </button>
-          </div>
+              <div className={styles.tagsRow}>
+                <span className={styles.tagsLabel}>Tags</span>
+                <input
+                  ref={tagsInputRef}
+                  className={styles.tagsInput}
+                  aria-label="Tags"
+                  value={tagsText}
+                  placeholder="comma separated"
+                  onChange={(event) => setTagsText(event.target.value)}
+                />
+                <button
+                  className={styles.ghost}
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setPreviewRevealed(false);
+                    setPreviewSelected([]);
+                    setPreviewOpen(true);
+                  }}
+                >
+                  Preview
+                </button>
+              </div>
+
+              {visibleTagSuggestions.length > 0 ? (
+                <div
+                  className={styles.tagSuggestions}
+                  data-testid="note-tag-suggestions"
+                  role="group"
+                  aria-label="Suggested tag chips"
+                >
+                  <span
+                    className={styles.tagSuggestionsLabel}
+                    aria-hidden="true"
+                  >
+                    Suggested
+                  </span>
+                  <span className={styles.tagChips}>
+                    {visibleTagSuggestions.map((tag) => (
+                      <button
+                        key={tag.name}
+                        className={styles.tagSuggestionChip}
+                        type="button"
+                        data-testid="note-tag-suggestion"
+                        aria-label={`Add tag ${tag.name} to note`}
+                        onClick={() => addSuggestedTag(tag.name)}
+                      >
+                        {tag.name}
+                        <span aria-hidden="true">+</span>
+                      </button>
+                    ))}
+                  </span>
+                </div>
+              ) : null}
+              <span className={styles.srOnly} role="status" aria-live="polite">
+                {tagSuggestions.tags.length > 0
+                  ? `${tagSuggestions.tags.length} suggested tags available`
+                  : ""}
+              </span>
+            </div>
 
           <div className={styles.actions}>
               <span

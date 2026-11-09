@@ -1,6 +1,14 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
+import { sumRootCounts } from "../deckTreeBuilder";
 import styles from "../DeckTree.module.css";
+import {
+  ALL_DECKS_SCOPE,
+  getOverviewScope,
+  subscribeOverviewScope,
+} from "../overviewScope";
+import { useServices } from "../PanelServicesContext";
+import { DeckColumnHeader } from "./DeckColumnHeader";
 import { DeckNode, InsertZone, useDeckTree } from "./DeckTreeProvider";
 import { getDragState, setDragState, useDragFlag } from "./deckDragStore";
 
@@ -26,6 +34,7 @@ function UndoIcon() {
 /** The Decks section's body. The stack header supplies the title and chevron. */
 export function DecksPane() {
   const rootDropActive = useDragFlag((drag) => drag.dropTarget === "root");
+  const { events } = useServices();
   const {
     organize,
     status,
@@ -33,6 +42,7 @@ export function DecksPane() {
     actionError,
     moveError,
     roots,
+    counts,
     effectiveColumns,
     gridTemplate,
     dragOverRoot,
@@ -41,15 +51,22 @@ export function DecksPane() {
     undoBusy,
     undoLastMove,
   } = useDeckTree();
+  const [scope, setScope] = useState(() => getOverviewScope());
+  useEffect(
+    () => subscribeOverviewScope(() => setScope(getOverviewScope())),
+    [],
+  );
+  const allDecksActive = scope.deckId === null && scope.query === "";
+  const allCounts = useMemo(
+    () => sumRootCounts(roots, counts),
+    [counts, roots],
+  );
 
   if (status === "loading") {
     return <p className={styles.hint}>Loading decks…</p>;
   }
   if (status === "error") {
     return <p className={styles.error}>{error}</p>;
-  }
-  if (roots.length === 0) {
-    return <p className={styles.hint}>No decks yet.</p>;
   }
 
   return (
@@ -94,24 +111,66 @@ export function DecksPane() {
           {moveError}
         </p>
       ) : null}
-      <div
-        className={`${styles.tableHeader} ${styles.stickyHeader}`}
-        style={{ gridTemplateColumns: gridTemplate }}
-        role="row"
-        data-testid="deck-table-header"
-      >
-        <span aria-hidden="true" />
-        {effectiveColumns.new ? (
-          <span className={styles.headerCount}>New</span>
-        ) : null}
-        {effectiveColumns.learn ? (
-          <span className={styles.headerCount}>Learn</span>
-        ) : null}
-        {effectiveColumns.due ? (
-          <span className={styles.headerCount}>Due</span>
-        ) : null}
-      </div>
+      <DeckColumnHeader
+        gridTemplate={gridTemplate}
+        columns={effectiveColumns}
+        sticky
+        testId="deck-table-header"
+      />
       <ul className={styles.tree} aria-label="Decks">
+        <li>
+          <div
+            className={`${styles.deckRow}${
+              allDecksActive ? ` ${styles.selectedRow}` : ""
+            }`}
+            style={{ gridTemplateColumns: gridTemplate }}
+            data-testid="deck-all"
+            data-selected={allDecksActive ? "true" : undefined}
+            onClick={() =>
+              events.emit("overview.scopeRequested", ALL_DECKS_SCOPE)
+            }
+          >
+            <div className={styles.deckCell}>
+              <span className={styles.disclosureSpacer} />
+              <button
+                type="button"
+                className={styles.name}
+                title="All decks"
+                aria-current={allDecksActive ? "page" : undefined}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  events.emit("overview.scopeRequested", ALL_DECKS_SCOPE);
+                }}
+              >
+                All decks
+              </button>
+            </div>
+            {effectiveColumns.new ? (
+              <span
+                className={`${styles.count} ${styles.countNew}`}
+                data-zero={allCounts.new === 0 ? "true" : undefined}
+              >
+                {allCounts.new}
+              </span>
+            ) : null}
+            {effectiveColumns.learn ? (
+              <span
+                className={`${styles.count} ${styles.countLearn}`}
+                data-zero={allCounts.learn === 0 ? "true" : undefined}
+              >
+                {allCounts.learn}
+              </span>
+            ) : null}
+            {effectiveColumns.due ? (
+              <span
+                className={`${styles.count} ${styles.countDue}`}
+                data-zero={allCounts.due === 0 ? "true" : undefined}
+              >
+                {allCounts.due}
+              </span>
+            ) : null}
+          </div>
+        </li>
         {roots.map((node, index) => (
           <Fragment key={node.deck.deck_id}>
             {organize ? (
@@ -132,10 +191,13 @@ export function DecksPane() {
           />
         ) : null}
       </ul>
+      {roots.length === 0 ? (
+        <p className={styles.hint}>No decks yet.</p>
+      ) : null}
       {organize ? (
         <p className={styles.hint}>
-          Organize mode: double-click a deck to grab it, drag onto a deck to
-          nest, between lines to reorder, or onto Top level to move out.
+          Organize decks mode: double-click a deck to grab it, drag onto a deck
+          to nest, between lines to reorder, or onto Top level to move out.
         </p>
       ) : null}
     </>

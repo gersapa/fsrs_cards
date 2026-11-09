@@ -10,6 +10,7 @@ import {
   type PreviewContent,
 } from "../../noteTypes/preview";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
+import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import type { QuickResult } from "./quickSearchResults";
 import styles from "./QuickSearchPanel.module.css";
 
@@ -27,11 +28,13 @@ export function QuickSearchPreview({
   anchor,
   width,
   noteTypes,
+  container,
 }: {
   result: QuickResult;
   anchor: DOMRect;
   width: number;
   noteTypes: Map<string, NoteTypeOut>;
+  container: HTMLElement | null;
 }) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(
@@ -67,6 +70,7 @@ export function QuickSearchPreview({
   }, [noteType, result, scopeClass]);
 
   useLayoutEffect(() => {
+    const win = ownerWindowOf(container);
     const place = () => {
       const target = layerRef.current;
       const height = target?.offsetHeight ?? 260;
@@ -77,14 +81,14 @@ export function QuickSearchPreview({
       const left = anchor.right - previewWidth;
       const top = Math.min(
         Math.max(margin, anchor.top),
-        Math.max(margin, window.innerHeight - height - margin),
+        Math.max(margin, win.innerHeight - height - margin),
       );
       setPosition({ top, left });
     };
     place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [anchor, previewWidth, preview]);
+    win.addEventListener("resize", place);
+    return () => win.removeEventListener("resize", place);
+  }, [anchor, container, previewWidth, preview]);
 
   const frontChoices = (preview?.choices ?? []).map((choice) => ({
     ...choice,
@@ -115,6 +119,6 @@ export function QuickSearchPreview({
         )}
       </div>
     </>,
-    document.body,
+    portalTargetOf(container),
   );
 }

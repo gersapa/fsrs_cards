@@ -186,3 +186,43 @@ describe("sidebar stack layout", () => {
     ]);
   });
 });
+
+describe("sidebar stack custom section order", () => {
+  const custom = ["today", "pinned", "decks", "tags"] as const;
+
+  it("renders visible sections in the stored order", () => {
+    const state = defaultSidebarStackState();
+    expect(visibleSectionIds(state, [], custom)).toEqual([...custom]);
+  });
+
+  it("keeps the relative order when Pinned is hidden", () => {
+    const state = defaultSidebarStackState();
+    expect(visibleSectionIds(state, ["pinned"], custom)).toEqual([
+      "today",
+      "decks",
+      "tags",
+    ]);
+  });
+
+  it("computes layout and splitters from the custom adjacency", () => {
+    const state = forces({ pinned: 0.1, decks: 0.4, tags: 0.3, today: 0.2 });
+    const layout = computeLayout(state, [], custom);
+    expect(layout.map((entry) => entry.id)).toEqual([...custom]);
+    expect(layout.reduce((sum, entry) => sum + entry.grow, 0)).toBeCloseTo(1);
+    expect(splitterPairs(state, [], custom)).toEqual([
+      { above: "today", below: "pinned" },
+      { above: "pinned", below: "decks" },
+      { above: "decks", below: "tags" },
+    ]);
+  });
+
+  it("still keeps one section open under a custom order", () => {
+    const state = defaultSidebarStackState();
+    state.tags = { ...state.tags, expanded: true };
+    state.decks = { ...state.decks, expanded: false };
+    const collapsed = toggleSection(state, "tags", [], custom);
+    expect(collapsed).toBe(state);
+    const expanded = toggleSection(state, "today", [], custom);
+    expect(expanded.today.expanded).toBe(true);
+  });
+});

@@ -2,6 +2,7 @@ import type { NoteTypeOut } from "@fsrs-cards/api-client";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,11 +16,17 @@ import {
   setMatchCase,
   subscribeMatchCase,
 } from "../../shell/matchCase";
+import {
+  claimHoverPreviewOwner,
+  createHoverPreviewOwner,
+  releaseHoverPreviewOwner,
+  subscribeHoverPreviewOwner,
+} from "../../shell/hoverPreviewOwner";
+import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
 import { SparkleIcon } from "../../shell/searchIcons";
 import {
   getQuickSearchPrefs,
-  saveQuickSearchPrefs,
   subscribeQuickSearchPrefs,
   type QuickSearchPrefs,
 } from "../../shell/quickSearchPreferences";
@@ -63,11 +70,14 @@ interface ContextMenuState {
 
 export function QuickSearchPanel(_props: PanelProps) {
   const { client, events } = useServices();
+  const panelRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const generationRef = useRef(0);
   const noteTypesPromise = useRef<Promise<NoteTypeOut[]> | null>(null);
   const noteTypesRef = useRef<Map<string, NoteTypeOut>>(new Map());
   const previewTimer = useRef<number | null>(null);
+  /** Claimed while this panel's thumbnail is visible (one preview app-wide). */
+  const [previewOwner] = useState(createHoverPreviewOwner);
   const [noteTypes, setNoteTypes] = useState<Map<string, NoteTypeOut>>(
     new Map(),
   );
@@ -77,8 +87,10 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [searchPrefs, setSearchPrefs] = useState<SearchPrefs>(() =>
     getSearchPrefs(),
   );
-  const [queryInput, setQueryInput] = useState("");
-  const [query, setQuery] = useState("");
+  const [keywordInput, setKeywordInput] = useState("");
+  const [keywordQuery, setKeywordQuery] = useState("");
+  const [meaningInput, setMeaningInput] = useState("");
+  const [meaningQuery, setMeaningQuery] = useState("");
   const [results, setResults] = useState<QuickResult[]>([]);
   const [matchTotal, setMatchTotal] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -89,7 +101,6 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [activeIndex, setActiveIndex] = useState(-1);
   const [anchorIndex, setAnchorIndex] = useState(-1);
-  const [semantic, setSemantic] = useState(prefs.semantic);
   const [matchCase, setMatchCaseState] = useState(() => getMatchCase());
   const [retrieval, setRetrieval] = useState<RetrievalStatusLite | null>(null);
   const [indexing, setIndexing] = useState(false);
@@ -98,13 +109,16 @@ export function QuickSearchPanel(_props: PanelProps) {
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
 
-  const semanticActive = semantic && retrieval?.available === true;
+  const semanticActive =
+    meaningQuery.trim() !== "" && retrieval?.available === true;
+  const hasSearch =
+    keywordQuery.trim() !== "" || meaningQuery.trim() !== "";
   const rowLimit = expanded ? 20 : prefs.rowsShown;
   const hasMore = matchTotal !== null && results.length < matchTotal;
 
   useEffect(() => {
     setExpanded(false);
-  }, [prefs.rowsShown, queryInput]);
+  }, [prefs.rowsShown, keywordInput, meaningInput]);
 
   const refreshRetrieval = useCallback(async () => {
     setRetrieval(await getRetrievalStatusLite(client));
@@ -198,24 +212,75 @@ export function QuickSearchPanel(_props: PanelProps) {
 
   useEffect(() => {
     clearPreview();
-  }, [clearPreview, queryInput, semanticActive]);
+  }, [clearPreview, keywordInput, meaningInput, semanticActive]);
 
   useEffect(() => {
     clearPreview();
   }, [clearPreview, results, prefs.hoverDelayMs]);
 
+  /** One thumbnail app-wide, across split panes and detached windows. */
+  useEffect(
+    () =>
+      subscribeHoverPreviewOwner((owner) => {
+        if (owner !== null && owner !== previewOwner) {
+          clearPreview();
+        }
+      }),
+    [clearPreview, previewOwner],
+  );
+
+  useLayoutEffect(() => {
+    if (!preview) {
+      return;
+    }
+    claimHoverPreviewOwner(previewOwner);
+    return () => releaseHoverPreviewOwner(previewOwner);
+  }, [preview, previewOwner]);
+
+  /**
+   * Clicking anywhere, a window blur/hide, or leaving the pane dismisses the
+   * thumbnail; clicking a result must never leave it behind.
+   */
+  useEffect(() => {
+    if (!preview) {
+      return;
+    }
+    const win = ownerWindowOf(panelRef.current);
+    const doc = win.document;
+    const dismiss = () => clearPreview();
+    const onVisibility = () => {
+      if (doc.hidden) {
+        dismiss();
+      }
+    };
+    doc.addEventListener("pointerdown", dismiss, true);
+    doc.addEventListener("visibilitychange", onVisibility);
+    win.addEventListener("blur", dismiss);
+    return () => {
+      doc.removeEventListener("pointerdown", dismiss, true);
+      doc.removeEventListener("visibilitychange", onVisibility);
+      win.removeEventListener("blur", dismiss);
+    };
+  }, [preview, clearPreview]);
+
   const runSearch = useCallback(
-    async (nextQuery: string, generation: number, signal: AbortSignal) => {
+    async (
+      nextKeyword: string,
+      nextMeaning: string,
+      generation: number,
+      signal: AbortSignal,
+    ) => {
       setStatus("loading");
       setError(null);
       try {
-        if (semanticActive) {
+        if (nextMeaning !== "") {
           await ensureNoteTypes();
           const found = await searchSemantic(
             client,
-            nextQuery,
+            nextMeaning,
             rowLimit,
             {
+              filter: nextKeyword,
               minScore: searchPrefs.minSimilarity / 100,
               signal,
             },
@@ -238,7 +303,7 @@ export function QuickSearchPanel(_props: PanelProps) {
           setResults(mapped.slice(0, rowLimit));
         } else {
           const page = await client.searchBrowserCards({
-            query: nextQuery,
+            query: nextKeyword,
             sort: "sort_field",
             direction: "asc",
             limit: rowLimit,
@@ -256,7 +321,8 @@ export function QuickSearchPanel(_props: PanelProps) {
         if (signal.aborted) {
           return;
         }
-        setQuery(nextQuery);
+        setKeywordQuery(nextKeyword);
+        setMeaningQuery(nextMeaning);
         setStatus("ready");
         setSelectedIds(new Set());
         setActiveIndex(-1);
@@ -286,16 +352,17 @@ export function QuickSearchPanel(_props: PanelProps) {
       refreshRetrieval,
       rowLimit,
       searchPrefs.minSimilarity,
-      semanticActive,
     ],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     const generation = ++generationRef.current;
-    const trimmed = queryInput.trim();
-    if (trimmed === "") {
-      setQuery("");
+    const trimmedKeyword = keywordInput.trim();
+    const trimmedMeaning = meaningInput.trim();
+    if (trimmedKeyword === "" && trimmedMeaning === "") {
+      setKeywordQuery("");
+      setMeaningQuery("");
       setResults([]);
       setMatchTotal(null);
       setStatus("idle");
@@ -307,13 +374,25 @@ export function QuickSearchPanel(_props: PanelProps) {
       return () => controller.abort();
     }
     const timer = window.setTimeout(() => {
-      void runSearch(trimmed, generation, controller.signal);
+      void runSearch(
+        trimmedKeyword,
+        trimmedMeaning,
+        generation,
+        controller.signal,
+      );
     }, QUICK_SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [queryInput, rowLimit, refreshToken, runSearch, semanticActive]);
+  }, [
+    keywordInput,
+    meaningInput,
+    rowLimit,
+    refreshToken,
+    runSearch,
+    retrieval?.available,
+  ]);
 
   useEffect(() => {
     if (!menu) {
@@ -375,6 +454,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     event: ReactMouseEvent<HTMLDivElement>,
     index: number,
   ) {
+    clearPreview();
     selectIndex(index, event.shiftKey, event.ctrlKey || event.metaKey);
   }
 
@@ -404,7 +484,8 @@ export function QuickSearchPanel(_props: PanelProps) {
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      setQueryInput("");
+      setKeywordInput("");
+      setMeaningInput("");
       setMenu(null);
     }
   }
@@ -414,6 +495,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     index: number,
   ) {
     event.preventDefault();
+    clearPreview();
     const result = results[index];
     if (!result) {
       return;
@@ -433,6 +515,7 @@ export function QuickSearchPanel(_props: PanelProps) {
     if (busy) {
       return;
     }
+    clearPreview();
     const targets = results.filter((result) => selectedIds.has(result.id));
     const fallback =
       targets.length === 0 && activeIndex >= 0 ? results[activeIndex] : null;
@@ -494,13 +577,13 @@ export function QuickSearchPanel(_props: PanelProps) {
   }
 
   function openInBrowser() {
-    if (query.trim() === "") {
+    if (keywordQuery.trim() === "" && meaningQuery.trim() === "") {
       return;
     }
     events.emit("browse.searchRequested", {
-      query,
+      query: keywordQuery,
+      meaning: meaningQuery,
       focusSearch: true,
-      semantic: semanticActive,
     });
   }
 
@@ -545,12 +628,13 @@ export function QuickSearchPanel(_props: PanelProps) {
   const resultCount = results.length;
   const selectedCount = selectedIds.size;
   const showEmptyHint =
-    status === "ready" && query !== "" && resultCount === 0;
+    status === "ready" && hasSearch && resultCount === 0;
   const showSemanticHint =
     semanticActive && retrieval !== null && retrieval.indexed < retrieval.total;
 
   return (
     <section
+      ref={panelRef}
       className={styles.panel}
       data-testid="quick-search-panel"
       onScroll={clearPreview}
@@ -563,17 +647,17 @@ export function QuickSearchPanel(_props: PanelProps) {
             type="search"
             aria-label="Quick search"
             placeholder="Search cards…"
-            value={queryInput}
-            onChange={(event) => setQueryInput(event.target.value)}
+            value={keywordInput}
+            onChange={(event) => setKeywordInput(event.target.value)}
             onKeyDown={handleInputKeyDown}
           />
-          {queryInput !== "" ? (
+          {keywordInput !== "" ? (
             <button
               type="button"
               className={styles.iconButton}
               aria-label="Clear quick search"
               title="Clear"
-              onClick={() => setQueryInput("")}
+              onClick={() => setKeywordInput("")}
             >
               ×
             </button>
@@ -597,31 +681,37 @@ export function QuickSearchPanel(_props: PanelProps) {
           >
             Aa
           </button>
-          <button
-            type="button"
-            className={`${styles.iconButton} ${
-              semanticActive ? styles.semanticOn : ""
-            }`}
-            aria-label="Semantic search"
-            aria-pressed={semanticActive}
-            title={
-              retrieval?.available
-                ? "Semantic search"
-                : "Semantic search is unavailable"
-            }
-            data-testid="quick-search-semantic"
-            disabled={retrieval?.available !== true}
-            onClick={() => {
-              if (retrieval?.available !== true) {
-                return;
-              }
-              const next = !semantic;
-              setSemantic(next);
-              saveQuickSearchPrefs({ ...getQuickSearchPrefs(), semantic: next });
-            }}
-          >
+        </div>
+        <div className={styles.meaningBar} data-testid="quick-search-meaning-bar">
+          <span className={styles.meaningIcon} aria-hidden="true">
             <SparkleIcon />
-          </button>
+          </span>
+          <input
+            className={styles.searchInput}
+            type="search"
+            aria-label="Quick search by meaning"
+            placeholder={
+              retrieval?.available === false
+                ? "Semantic search unavailable"
+                : "Search by meaning — e.g. cardiac valve"
+            }
+            value={meaningInput}
+            disabled={retrieval !== null && retrieval.available !== true}
+            title="Rank the grammar results by meaning; both fields combine with AND"
+            onChange={(event) => setMeaningInput(event.target.value)}
+            onKeyDown={handleInputKeyDown}
+          />
+          {meaningInput !== "" ? (
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-label="Clear meaning search"
+              title="Clear the meaning search"
+              onClick={() => setMeaningInput("")}
+            >
+              ×
+            </button>
+          ) : null}
         </div>
 
         {showSemanticHint ? (
@@ -646,9 +736,10 @@ export function QuickSearchPanel(_props: PanelProps) {
           </p>
         ) : null}
 
-        {queryInput.trim() === "" ? (
+        {keywordInput.trim() === "" && meaningInput.trim() === "" ? (
           <p className={styles.hint}>
-            Type to search cards. The full Browser syntax works here.
+            Type a Browser search, or describe a concept in the meaning field.
+            Both fields combine with AND.
           </p>
         ) : status === "loading" && results.length === 0 ? (
           <p className={styles.hint} aria-busy="true">
@@ -714,7 +805,7 @@ export function QuickSearchPanel(_props: PanelProps) {
         )}
 
         {status === "ready" &&
-        query !== "" &&
+        hasSearch &&
         matchTotal !== null &&
         matchTotal > 0 ? (
           <p className={styles.moreHint} data-testid="quick-search-more">
@@ -759,6 +850,7 @@ export function QuickSearchPanel(_props: PanelProps) {
           anchor={preview.anchor}
           width={prefs.thumbnailWidth}
           noteTypes={noteTypes}
+          container={panelRef.current}
         />
       ) : null}
 

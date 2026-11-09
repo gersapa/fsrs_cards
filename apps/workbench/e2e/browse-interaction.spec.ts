@@ -497,6 +497,81 @@ test("the hover thumbnail falls below or left near the right window edge", async
   expect(box.width).toBeLessThanOrEqual(450);
 });
 
+test("opening the card editor dismisses the hover thumbnail", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  const rowBox = (await row.boundingBox())!;
+  await page.mouse.move(rowBox.x + 90, rowBox.y + rowBox.height / 2);
+  await expect(preview).toBeVisible({ timeout: 1500 });
+
+  // Enter opens the editor without any pointer-down; the thumbnail must close.
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(browse.getByTestId("browser-edit-card")).toBeVisible();
+  await expect(preview).toHaveCount(0);
+});
+
+test("clicking a row dismisses the hover thumbnail", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  await row.hover();
+  await expect(preview).toBeVisible({ timeout: 1500 });
+
+  await row.click();
+  await expect(preview).toHaveCount(0);
+});
+
+test("hovering across rows keeps a single thumbnail", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const rows = browse.locator("tbody tr");
+  const first = (await rows.nth(0).boundingBox())!;
+  await page.mouse.move(first.x + 90, first.y + first.height / 2);
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  await expect(preview).toContainText(`${deckName} A`);
+
+  const second = (await rows.nth(1).boundingBox())!;
+  await page.mouse.move(second.x + 90, second.y + second.height / 2);
+  await expect(preview).toContainText(`${deckName} B`, { timeout: 1500 });
+  await expect(preview).toHaveCount(1);
+});
+
+test("closing the Browse pane removes the hover thumbnail", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  await row.hover();
+  await expect(preview).toBeVisible({ timeout: 1500 });
+
+  // The palette closes the last pane without a pointer-down on the row.
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette).toBeVisible();
+  await palette.getByRole("textbox").fill("Close pane");
+  await page.keyboard.press("Enter");
+
+  await expect(browse).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+});
+
 test("rescheduling a reviewed card from the row menu counts a postpone", async ({
   page,
   request,

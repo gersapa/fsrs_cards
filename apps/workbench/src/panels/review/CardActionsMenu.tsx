@@ -1,15 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { FLAG_OPTIONS } from "../../shell/flags";
 import styles from "./CardActionsMenu.module.css";
-
-const FLAG_OPTIONS = [
-  { value: 1, name: "Red" },
-  { value: 2, name: "Orange" },
-  { value: 3, name: "Green" },
-  { value: 4, name: "Blue" },
-  { value: 5, name: "Yellow" },
-  { value: 6, name: "White" },
-] as const;
 
 const FALLBACK_PRIORITY_LABELS = [
   { priority: 5, label: "Very high" },

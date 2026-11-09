@@ -101,7 +101,7 @@ test("Quick Search opens from the sidebar and searches as you type", async ({
 
   await quick.getByRole("searchbox", { name: "Quick search", exact: true }).fill("");
   await expect(quick.getByTestId("quick-search-result")).toHaveCount(0);
-  await expect(quick).toContainText("Type to search cards");
+  await expect(quick).toContainText("Type a Browser search");
 });
 
 test("Quick Search settings drive rows and the hover preview", async ({
@@ -229,7 +229,39 @@ test("Quick Search selects a block and starts a filtered review", async ({
   await endActiveSession(request);
 });
 
-test("the semantic icon is disabled when retrieval is unavailable", async ({
+test("clicking or reviewing a result dismisses the hover preview", async ({
+  page,
+  request,
+}) => {
+  const token = `qs-preview-${Date.now()}`;
+  await createQuickNotes(request, 3, token);
+  await endActiveSession(request);
+
+  const { quick } = await openQuickSearch(page);
+  const search = quick.getByRole("searchbox", {
+    name: "Quick search",
+    exact: true,
+  });
+  await search.fill(token);
+  const results = quick.getByTestId("quick-search-result");
+  await expect(results).toHaveCount(3);
+  const preview = page.getByTestId("quick-search-preview");
+
+  await results.first().hover();
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  await results.first().click();
+  await expect(preview).toHaveCount(0);
+
+  await results.nth(1).hover();
+  await expect(preview).toBeVisible({ timeout: 1500 });
+  await search.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("review-panel")).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await endActiveSession(request);
+});
+
+test("the meaning field is disabled when retrieval is unavailable", async ({
   page,
 }) => {
   await page.route("**/v1/retrieval/status", (route) =>
@@ -246,10 +278,10 @@ test("the semantic icon is disabled when retrieval is unavailable", async ({
     }),
   );
   const { quick } = await openQuickSearch(page);
-  await expect(quick.getByTestId("quick-search-semantic")).toBeDisabled();
+  await expect(quick.getByLabel("Quick search by meaning")).toBeDisabled();
 });
 
-test("semantic mode indexes, finds notes, and reviews their cards", async ({
+test("the meaning field indexes, finds notes, and reviews their cards", async ({
   page,
   request,
 }) => {
@@ -299,15 +331,13 @@ test("semantic mode indexes, finds notes, and reviews their cards", async ({
   });
 
   const { quick } = await openQuickSearch(page);
-  const semantic = quick.getByTestId("quick-search-semantic");
-  await expect(semantic).toBeEnabled();
-  await semantic.click();
-  await expect(semantic).toHaveAttribute("aria-pressed", "true");
+  const meaning = quick.getByLabel("Quick search by meaning");
+  await expect(meaning).toBeEnabled();
+  await meaning.fill("semantic question");
   await expect(quick).toContainText("Semantic index: 0/1");
   await quick.getByRole("button", { name: "Index now" }).click();
   await expect(quick).not.toContainText("Semantic index: 0/1");
 
-  await quick.getByRole("searchbox", { name: "Quick search", exact: true }).fill("semantic question");
   const results = quick.getByTestId("quick-search-result");
   await expect(results).toHaveCount(1);
   await expect(results.first()).toContainText("#1 · 90%");

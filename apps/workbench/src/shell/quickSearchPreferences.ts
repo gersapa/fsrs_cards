@@ -15,15 +15,12 @@ export interface QuickSearchPrefs {
   hoverDelayMs: number;
   /** Floating preview width in pixels (200–400). */
   thumbnailWidth: number;
-  /** Last semantic-search toggle state. */
-  semantic: boolean;
 }
 
 export const DEFAULT_QUICK_SEARCH_PREFS: QuickSearchPrefs = {
   rowsShown: 10,
   hoverDelayMs: 500,
   thumbnailWidth: 300,
-  semantic: false,
 };
 
 function clampInteger(
@@ -48,7 +45,6 @@ export function normalizeQuickSearchPrefs(
     rowsShown: clampInteger(record.rowsShown, 1, 20, 10),
     hoverDelayMs: clampInteger(record.hoverDelayMs, 0, 2000, 500),
     thumbnailWidth: clampInteger(record.thumbnailWidth, 200, 400, 300),
-    semantic: record.semantic === true,
   };
 }
 

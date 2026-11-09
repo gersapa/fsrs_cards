@@ -15,7 +15,7 @@ export const SUGGESTION_MIN_COVERAGE = 0.5;
 // response still returns only the configured strongest tags and decks.
 export const SUGGESTION_NEIGHBOUR_LIMIT = 100;
 
-export interface FastAddSuggestionState {
+export interface TagSuggestionState {
   tags: RetrievalSuggestedTagOut[];
   decks: RetrievalSuggestedDeckOut[];
   coverage: number;
@@ -28,7 +28,7 @@ export interface FastAddSuggestionState {
   failed: boolean;
 }
 
-export const EMPTY_SUGGESTIONS: FastAddSuggestionState = {
+export const EMPTY_SUGGESTIONS: TagSuggestionState = {
   tags: [],
   decks: [],
   coverage: 0,
@@ -78,11 +78,11 @@ interface Request {
 }
 
 /**
- * Debounced, single-flight semantic suggestions for the Fast Add draft.
+ * Debounced, single-flight semantic suggestions for a note draft.
  * A pending request never blocks saving; only the newest draft's answer is
  * applied, and a missing model silences the feature for the session.
  */
-export function useFastAddSuggestions({
+export function useTagSuggestions({
   client,
   open,
   noteType,
@@ -92,8 +92,8 @@ export function useFastAddSuggestions({
   open: boolean;
   noteType: string | null;
   fields: Record<string, string>;
-}): FastAddSuggestionState {
-  const [state, setState] = useState<FastAddSuggestionState>(EMPTY_SUGGESTIONS);
+}): TagSuggestionState {
+  const [state, setState] = useState<TagSuggestionState>(EMPTY_SUGGESTIONS);
   const unavailableRef = useRef(false);
   const inFlightRef = useRef(false);
   const queuedRef = useRef<Request | null>(null);

@@ -78,6 +78,43 @@
   white-space: nowrap;
 }
 
+/* Reorderable headers: drag the header, Alt+↑/↓ moves it. */
+.dragGrip {
+  flex: 0 0 auto;
+  padding-left: 4px;
+  margin-left: auto;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.headerToggle:hover .dragGrip,
+.headerToggle:focus-visible .dragGrip {
+  opacity: 0.7;
+}
+
+.headerToggle[draggable="true"] .dragGrip {
+  cursor: grab;
+}
+
+.headerToggle[draggable="true"]:active .dragGrip {
+  cursor: grabbing;
+}
+
+.sectionDragging {
+  opacity: 0.45;
+}
+
+.sectionDropBefore {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.sectionDropAfter {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .sectionMenu {
   display: grid;
   flex: 0 0 20px;

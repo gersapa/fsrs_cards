@@ -6,7 +6,7 @@ import {
   SUGGESTION_NEIGHBOUR_LIMIT,
   suggestionSignature,
   suggestionsAreUseful,
-} from "../src/shell/fastAdd/useFastAddSuggestions";
+} from "../src/tagSuggestions/useTagSuggestions";
 
 describe("Fast Add suggestion gating", () => {
   it("measures only the field text, not the note-type prefix", () => {

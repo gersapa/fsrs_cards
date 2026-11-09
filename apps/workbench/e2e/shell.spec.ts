@@ -2027,6 +2027,12 @@ test("pinned decks live in a collapsible sidebar section", async ({
     names[0]!,
   );
 
+  // The pinned table carries the same New/Learn/Due header as Decks.
+  const pinnedHeader = pinned.getByTestId("deck-pinned-table-header");
+  await expect(pinnedHeader.getByText("New", { exact: true })).toBeVisible();
+  await expect(pinnedHeader.getByText("Learn", { exact: true })).toBeVisible();
+  await expect(pinnedHeader.getByText("Due", { exact: true })).toBeVisible();
+
   // The expanded state survives a reload; the Decks activity is restored.
   await page.reload();
   const reloadedSidebar = page.getByTestId("contextual-sidebar");
@@ -2043,6 +2049,26 @@ test("pinned decks live in a collapsible sidebar section", async ({
   const reloadedPinned = reloadedSidebar.getByRole("region", {
     name: "Pinned",
   });
+  await expect(reloadedPinned.locator("[data-pinned-deck]")).toHaveCount(4);
+  const reloadedPinnedHeader = reloadedPinned.getByTestId(
+    "deck-pinned-table-header",
+  );
+  await expect(
+    reloadedPinnedHeader.getByText("New", { exact: true }),
+  ).toBeVisible();
+
+  // The pinned header follows the same width-driven column hiding as Decks.
+  await page.getByTestId("sidebar-resizer").focus();
+  await page.keyboard.press("Home");
+  await expect(
+    reloadedPinnedHeader.getByText("New", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    reloadedPinnedHeader.getByText("Learn", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    reloadedPinnedHeader.getByText("Due", { exact: true }),
+  ).toHaveCount(0);
   await expect(reloadedPinned.locator("[data-pinned-deck]")).toHaveCount(4);
 
   // Unpinning from the pinned row leaves the rest in place.
@@ -2302,7 +2328,7 @@ test("decks can be dragged into and out of another deck", async ({
 
   await page.getByRole("button", { name: "Deck options" }).click();
   await page
-    .getByRole("menuitemcheckbox", { name: /Organize deck/ })
+    .getByRole("menuitemcheckbox", { name: /Organize decks/ })
     .click();
   await expect(page.getByTestId("deck-root-drop")).toBeVisible();
 
@@ -2412,7 +2438,7 @@ test("shift-click selects a deck range and drag moves the block", async ({
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
   await page.getByRole("button", { name: "Deck options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize decks/ }).click();
 
   await sidebar.getByRole("button", { name: a.name, exact: true }).click();
   await sidebar
@@ -2497,7 +2523,7 @@ test("modifier clicks only multi-select inside organize mode", async ({
 
   // Entering organize clears the prior highlight but keeps the Overview scope.
   await page.getByRole("button", { name: "Deck options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize decks/ }).click();
   await expect(secondRow).not.toHaveAttribute("data-selected", "true");
   await expect(overviewHeading).toBeVisible();
   await expect(firstRow).toHaveAttribute("draggable", "true");
@@ -2548,7 +2574,7 @@ test("organize mode drag and undo restore a deck", async ({
   await page.getByTestId("activity-bar").getByRole("button", { name: "Decks" }).click();
   const sidebar = page.getByTestId("contextual-sidebar");
   await page.getByRole("button", { name: "Deck options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: /Organize deck/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Organize decks/ }).click();
   await expect(page.getByTestId("deck-root-drop")).toBeVisible();
   await expect(sidebar.getByTestId("deck-undo")).toBeDisabled();
   await sidebar.getByRole("button", { name: childName, exact: true }).click();
@@ -2611,7 +2637,7 @@ test("decks can be reordered between siblings in organize mode", async ({
   const sidebar = page.getByTestId("contextual-sidebar");
   await page.getByRole("button", { name: "Deck options" }).click();
   await page
-    .getByRole("menuitemcheckbox", { name: /Organize deck/ })
+    .getByRole("menuitemcheckbox", { name: /Organize decks/ })
     .click();
 
   await sidebar
@@ -2764,7 +2790,7 @@ test("a deck row highlights without opening notes and its menu opens deck option
     .allTextContents();
   expect(headerItems[0]).toContain("Open Overview panel");
   expect(headerItems[1]).toContain("New deck");
-  expect(headerItems[2]).toContain("Organize deck");
+  expect(headerItems[2]).toContain("Organize decks");
   await header.dispatchEvent("pointerdown");
   await expect(headerMenu).toHaveCount(0);
 

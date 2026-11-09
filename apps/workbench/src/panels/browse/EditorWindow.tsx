@@ -65,13 +65,19 @@ function clampBox(box: Box, win: Window): Box {
  */
 export function EditorWindow({
   noteId,
+  cardId = null,
   onClose,
   container,
+  onActiveCardChange,
 }: {
   noteId: string | null;
+  /** The card the embedded editor was on when the window opened. */
+  cardId?: string | null;
   /** An element inside the owning window, so a detached pane keeps its window. */
   container?: Element | null;
   onClose: () => void;
+  /** Reports the card previewed inside the floating editor. */
+  onActiveCardChange?: (cardId: string | null) => void;
 }) {
   const [box, setBox] = useState<Box>(() =>
     initialBox(ownerWindowOf(container)),
@@ -172,10 +178,12 @@ export function EditorWindow({
         <div className={styles.windowBody}>
           <BrowserEditCard
             noteId={noteId}
+            initialCardId={cardId}
             previewPosition="side"
             onClose={onClose}
             elevatedOverlays
             closeRequestRef={closeRequestRef}
+            onActiveCardChange={onActiveCardChange}
           />
         </div>
         <div

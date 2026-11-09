@@ -14,6 +14,7 @@ import { NoteEditor } from "../../noteEditor/NoteEditor";
  */
 export const BrowserEditCard = memo(function BrowserEditCard({
   noteId,
+  initialCardId = null,
   previewPosition = "side",
   paneMode,
   onPaneModeToggle,
@@ -22,8 +23,11 @@ export const BrowserEditCard = memo(function BrowserEditCard({
   browserControls,
   elevatedOverlays = false,
   closeRequestRef,
+  onActiveCardChange,
 }: {
   noteId: string | null;
+  /** The Browser row's saved card; the editor selects its preview card. */
+  initialCardId?: string | null;
   /** Docked right stacks fields above the front/back preview. */
   previewPosition?: "side" | "bottom";
   /** The browser pager owns the split/preview toggle for this editor. */
@@ -42,11 +46,14 @@ export const BrowserEditCard = memo(function BrowserEditCard({
   elevatedOverlays?: boolean;
   /** Floating host: run the editor's close path from the window chrome. */
   closeRequestRef?: { current: (() => void) | null };
+  /** Reports the saved card currently previewed to the Browser host. */
+  onActiveCardChange?: (cardId: string | null) => void;
 }) {
   return (
     <NoteEditor
       key={noteId ?? "new-note"}
       noteId={noteId}
+      initialCardId={initialCardId}
       embedded
       previewPosition={previewPosition}
       paneMode={paneMode}
@@ -56,6 +63,7 @@ export const BrowserEditCard = memo(function BrowserEditCard({
       browserControls={browserControls}
       elevatedOverlays={elevatedOverlays}
       closeRequestRef={closeRequestRef}
+      onActiveCardChange={onActiveCardChange}
     />
   );
 });

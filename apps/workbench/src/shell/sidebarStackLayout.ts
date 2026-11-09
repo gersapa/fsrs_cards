@@ -7,6 +7,7 @@
  * 40% numbers are upper bounds rather than a rigid allocation.
  */
 
+import { normalizeSidebarOrder } from "./sidebarOrder";
 import {
   SECTION_DEFINITIONS,
   SIDEBAR_SECTION_ORDER,
@@ -29,8 +30,9 @@ export interface SplitterPair {
 export function visibleSectionIds(
   state: SidebarStackState,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SidebarSectionId[] {
-  return SIDEBAR_SECTION_ORDER.filter(
+  return normalizeSidebarOrder(order).filter(
     (id) => state[id].enabled && !hidden.includes(id),
   );
 }
@@ -38,8 +40,11 @@ export function visibleSectionIds(
 export function expandedSectionIds(
   state: SidebarStackState,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SidebarSectionId[] {
-  return visibleSectionIds(state, hidden).filter((id) => state[id].expanded);
+  return visibleSectionIds(state, hidden, order).filter(
+    (id) => state[id].expanded,
+  );
 }
 
 export function minFractionFor(
@@ -47,7 +52,8 @@ export function minFractionFor(
   expandedIds: readonly SidebarSectionId[],
 ): number {
   if (id === "today" && expandedIds.length > 1) {
-    // The lower section keeps a visible body while others share the stack.
+    // Today keeps a visible body while others share the stack; the bound
+    // follows it wherever it was reordered to.
     return 0.2;
   }
   return SECTION_DEFINITIONS[id].minFraction;
@@ -136,9 +142,10 @@ function normalizedFractions(
 export function computeLayout(
   state: SidebarStackState,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SectionLayout[] {
-  const visible = visibleSectionIds(state, hidden);
-  const expanded = expandedSectionIds(state, hidden);
+  const visible = visibleSectionIds(state, hidden, order);
+  const expanded = expandedSectionIds(state, hidden, order);
   const fractions = normalizedFractions(state, expanded);
   return visible.map((id) => ({
     id,
@@ -150,8 +157,9 @@ export function computeLayout(
 export function splitterPairs(
   state: SidebarStackState,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SplitterPair[] {
-  const visible = visibleSectionIds(state, hidden);
+  const visible = visibleSectionIds(state, hidden, order);
   const pairs: SplitterPair[] = [];
   for (let index = 0; index < visible.length - 1; index += 1) {
     const above = visible[index];
@@ -169,8 +177,9 @@ export function splitterPairs(
 export function normalizeStateFractions(
   state: SidebarStackState,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SidebarStackState {
-  const expanded = expandedSectionIds(state, hidden);
+  const expanded = expandedSectionIds(state, hidden, order);
   const fractions = normalizedFractions(state, expanded);
   const next = { ...state };
   for (const id of SIDEBAR_SECTION_ORDER) {
@@ -185,12 +194,13 @@ export function toggleSection(
   state: SidebarStackState,
   id: SidebarSectionId,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SidebarStackState {
-  const visible = visibleSectionIds(state, hidden);
+  const visible = visibleSectionIds(state, hidden, order);
   if (!visible.includes(id)) {
     return state;
   }
-  const expanded = expandedSectionIds(state, hidden);
+  const expanded = expandedSectionIds(state, hidden, order);
   const next = { ...state };
   if (state[id].expanded) {
     // Keep at least one visible section open; the stack has no "all closed"
@@ -209,7 +219,7 @@ export function toggleSection(
       ),
     };
   }
-  return normalizeStateFractions(next, hidden);
+  return normalizeStateFractions(next, hidden, order);
 }
 
 export function resizePair(
@@ -218,11 +228,12 @@ export function resizePair(
   below: SidebarSectionId,
   delta: number,
   hidden: readonly SidebarSectionId[] = [],
+  order: readonly SidebarSectionId[] = SIDEBAR_SECTION_ORDER,
 ): SidebarStackState {
   if (!state[above].expanded || !state[below].expanded) {
     return state;
   }
-  const expanded = expandedSectionIds(state, hidden);
+  const expanded = expandedSectionIds(state, hidden, order);
   const fractions = normalizedFractions(state, expanded);
   const currentAbove = fractions[above] ?? state[above].fraction;
   const currentBelow = fractions[below] ?? state[below].fraction;

@@ -83,12 +83,8 @@ import {
   saveLiveSearch,
 } from "../src/panels/browse/liveSearch";
 import {
-  loadSemanticSearch,
-  normalizeSemanticSearch,
-  saveSemanticSearch,
-} from "../src/panels/browse/semanticSearch";
-import {
   addSavedSearch,
+  grammarSavedSearches,
   loadSavedSearches,
   loadVisibleColumns,
   normalizeColumns,
@@ -202,39 +198,6 @@ describe("browse live search preference", () => {
     const storage = memoryStorage();
     storage.setItem("fsrs-cards.browse.live-search.v1", "{not json");
     expect(loadLiveSearch(storage)).toBe(false);
-  });
-});
-
-describe("browse semantic search preference", () => {
-  it("is off by default and accepts only an explicit true", () => {
-    expect(loadSemanticSearch(memoryStorage())).toBe(false);
-    expect(loadSemanticSearch(null as unknown as Storage)).toBe(false);
-    expect(normalizeSemanticSearch(true)).toBe(true);
-    expect(normalizeSemanticSearch(false)).toBe(false);
-    expect(normalizeSemanticSearch("true")).toBe(false);
-    expect(normalizeSemanticSearch(1)).toBe(false);
-    expect(normalizeSemanticSearch(null)).toBe(false);
-  });
-
-  it("round-trips through the browser profile key", () => {
-    const storage = memoryStorage();
-    saveSemanticSearch(true, storage);
-    expect(storage.getItem("fsrs-cards.browse.semantic-search.v1")).toBe(
-      "true",
-    );
-    expect(loadSemanticSearch(storage)).toBe(true);
-
-    saveSemanticSearch(false, storage);
-    expect(storage.getItem("fsrs-cards.browse.semantic-search.v1")).toBe(
-      "false",
-    );
-    expect(loadSemanticSearch(storage)).toBe(false);
-  });
-
-  it("falls back to off for malformed data", () => {
-    const storage = memoryStorage();
-    storage.setItem("fsrs-cards.browse.semantic-search.v1", "{not json");
-    expect(loadSemanticSearch(storage)).toBe(false);
   });
 });
 
@@ -636,7 +599,42 @@ describe("browse saved searches and columns", () => {
     const replaced = addSavedSearch(first, "Hard", "prop:lapses>=5");
     expect(replaced).toEqual([{ name: "Hard", query: "prop:lapses>=5" }]);
     expect(addSavedSearch(first, "  ", "is:due")).toBe(first);
+    const withMeaning = addSavedSearch(
+      first,
+      "Valve",
+      "deck:Biology",
+      "cardiac valve",
+    );
+    expect(withMeaning).toContainEqual({
+      name: "Valve",
+      query: "deck:Biology",
+      semantic: "cardiac valve",
+    });
     expect(removeSavedSearch(replaced, "Hard")).toEqual([]);
+  });
+
+  it("keeps semantic saved searches out of export scopes", () => {
+    expect(
+      grammarSavedSearches([
+        { name: "Grammar", query: "deck:Biology" },
+        {
+          name: "Meaning",
+          query: "deck:Biology",
+          semantic: "cardiac valve",
+        },
+      ]),
+    ).toEqual([{ name: "Grammar", query: "deck:Biology" }]);
+  });
+
+  it("preserves a semantic part through normalization and storage", () => {
+    const storage = memoryStorage();
+    saveSavedSearches(
+      [{ name: "Valve", query: "deck:Biology", semantic: " cardiac valve " }],
+      storage,
+    );
+    expect(loadSavedSearches(storage)).toEqual([
+      { name: "Valve", query: "deck:Biology", semantic: "cardiac valve" },
+    ]);
   });
 
   it("round-trips through storage and survives invalid data", () => {

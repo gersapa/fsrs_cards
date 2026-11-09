@@ -698,7 +698,7 @@ test("section titles reset the search and pin to the full collection", async ({
   await expect(search).toHaveValue(String(stamp));
 
   // A title click also releases the pinned scope.
-  await browse.getByTestId("browse-pin-filter").click();
+  await browse.getByTestId("browse-pin-search").click();
   await expect(browse.getByTestId("browse-pin-bar")).toBeVisible();
   await filters.getByRole("button", { name: "Tags: show all cards" }).click();
   await expect(browse.getByTestId("browse-pin-bar")).toHaveCount(0);
@@ -1147,6 +1147,14 @@ test("drag confirmation, undo, redo, and keyboard history", async ({
   await dialog.getByRole("button", { name: "Move cards" }).click();
   await expect(browse.getByText(`Moved 3 notes to ${targetName}.`)).toBeVisible();
   await expect(browse.getByTestId("browse-undo")).toBeEnabled();
+  await expect(browse.getByTestId("browse-undo-wrap")).toHaveAttribute(
+    "title",
+    `Undo: Move 3 notes to ${targetName} (Ctrl+Z). Undoes drag changes to flags, decks, and tags.`,
+  );
+  await expect(browse.getByTestId("browse-redo-wrap")).toHaveAttribute(
+    "title",
+    "Nothing to redo. Drag changes to flags, decks, and tags can be redone.",
+  );
   await browse.getByTestId("browse-undo").click();
   await expect(
     browse.getByText(`Undid: Move 3 notes to ${targetName}.`),
@@ -1202,6 +1210,14 @@ test("drag confirmation, undo, redo, and keyboard history", async ({
   await openActivityPanel(page, "Browse", "Browse");
   await expect(page.getByTestId("browse-undo")).toBeDisabled();
   await expect(page.getByTestId("browse-redo")).toBeDisabled();
+  await expect(page.getByTestId("browse-undo-wrap")).toHaveAttribute(
+    "title",
+    "Nothing to undo. Drag changes to flags, decks, and tags can be undone.",
+  );
+  await expect(page.getByTestId("browse-redo-wrap")).toHaveAttribute(
+    "title",
+    "Nothing to redo. Drag changes to flags, decks, and tags can be redone.",
+  );
 });
 
 test("search controls carry short tooltips and gate semantic availability", async ({
@@ -1239,15 +1255,71 @@ test("search controls carry short tooltips and gate semantic availability", asyn
     browse.getByRole("button", { name: "Live search" }),
   ).toHaveAttribute("title", /Live search/);
 
-  const semantic = browse.getByTestId("browse-semantic");
-  await expect(semantic).toBeDisabled();
-  await expect(semantic).toHaveAttribute(
-    "title",
-    "Semantic search is unavailable",
+  const meaning = browse.getByLabel("Search by meaning");
+  await expect(meaning).toBeDisabled();
+  await expect(meaning).toHaveAttribute(
+    "placeholder",
+    "Semantic search unavailable",
   );
 });
 
-test("semantic mode indexes, filters the table, and disables the sidebar", async ({
+test("the search field split is draggable, keyboard-adjustable, and remembered", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Browse", exact: true })
+    .click();
+  await openPanelFromSidebar(page, "Browse");
+  const browse = page.getByTestId("browse-panel");
+  const handle = browse.getByTestId("browse-search-split");
+  const keyword = browse.getByLabel("Search cards");
+  const meaning = browse.getByLabel("Search by meaning");
+
+  await expect(handle).toBeVisible();
+  await expect(handle).toHaveAttribute("aria-valuenow", "50");
+  await expect(
+    browse.getByRole("button", { name: "Search", exact: true }),
+  ).toHaveText("Go");
+
+  const keywordBefore = (await keyword.boundingBox())!;
+  const meaningBefore = (await meaning.boundingBox())!;
+  const stripe = (await handle.boundingBox())!;
+  const x = stripe.x + stripe.width / 2;
+  const y = stripe.y + stripe.height / 2;
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 6 });
+  await page.mouse.up();
+
+  await expect
+    .poll(async () => (await keyword.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(keywordBefore.width + 20);
+  await expect
+    .poll(async () => (await meaning.boundingBox())?.width ?? 0)
+    .toBeLessThan(meaningBefore.width - 20);
+  await expect
+    .poll(async () => Number(await handle.getAttribute("aria-valuenow")))
+    .toBeGreaterThan(50);
+  const draggedValue = Number(await handle.getAttribute("aria-valuenow"));
+
+  // The divider is keyboard-adjustable and saves the new split.
+  await handle.focus();
+  await page.keyboard.press("ArrowLeft");
+  const keyboardValue = Number(await handle.getAttribute("aria-valuenow"));
+  expect(keyboardValue).toBeLessThan(draggedValue);
+
+  await page.reload();
+  const reloaded = page.getByTestId("browse-panel");
+  await expect(reloaded.getByTestId("browse-search-split")).toHaveAttribute(
+    "aria-valuenow",
+    String(keyboardValue),
+  );
+});
+
+test("the meaning field indexes, filters the table, and leaves the sidebar live", async ({
   page,
   request,
 }) => {
@@ -1335,30 +1407,13 @@ test("semantic mode indexes, filters the table, and disables the sidebar", async
     1,
   );
 
-  const semantic = browse.getByTestId("browse-semantic");
-  await expect(semantic).toBeEnabled();
-  await semantic.click();
-  await expect(semantic).toHaveAttribute("aria-pressed", "true");
+  const meaning = browse.getByLabel("Search by meaning");
+  await expect(meaning).toBeEnabled();
+  await meaning.fill("semantic question");
+  await meaning.press("Enter");
   await expect(browse).toContainText("Semantic index: 0/2");
   await browse.getByRole("button", { name: "Index now" }).click();
   await expect(browse).not.toContainText("Semantic index: 0/2");
-
-  // Sidebar filters are inert while semantic mode is on.
-  const deckFilter = browse
-    .getByRole("button", { name: /^Default \(/ })
-    .first();
-  await expect(deckFilter).toHaveAttribute("aria-disabled", "true");
-  await browse
-    .getByLabel("Browse filters")
-    .getByRole("button", { name: /Tags section$/ })
-    .click();
-  await expect(
-    browse.getByRole("button", { name: "Untagged", exact: true }),
-  ).toHaveAttribute("aria-disabled", "true");
-
-  const search = browse.getByLabel("Search cards");
-  await search.fill("semantic question");
-  await search.press("Enter");
   await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
     1,
   );
@@ -1366,16 +1421,26 @@ test("semantic mode indexes, filters the table, and disables the sidebar", async
     0,
   );
 
-  await semantic.click();
-  await expect(semantic).toHaveAttribute("aria-pressed", "false");
+  // The tree stays live: a deck click edits the grammar layer, not the meaning.
+  const deckFilter = browse
+    .getByRole("button", { name: /^Default \(/ })
+    .first();
   await expect(deckFilter).not.toHaveAttribute("aria-disabled", "true");
+  await deckFilter.click();
+  await expect(meaning).toHaveValue("semantic question");
+  await expect(browse.getByLabel("Search cards")).toHaveValue("deck:Default");
+  await expect(browse.locator("tbody tr", { hasText: targetFront })).toHaveCount(
+    1,
+  );
+
   await browse.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(meaning).toHaveValue("");
   await expect(browse.locator("tbody tr", { hasText: otherFront })).toHaveCount(
     1,
   );
 });
 
-test("semantic mode ranks matches and applies the configured limit and scope", async ({
+test("meaning ranking applies the configured limit and grammar scope", async ({
   page,
   request,
 }) => {
@@ -1454,7 +1519,6 @@ test("semantic mode ranks matches and applies the configured limit and scope", a
         indexBatchSize: 100,
       }),
     );
-    localStorage.setItem("fsrs-cards.browse.semantic-search.v1", "true");
   });
 
   await page.goto("/");
@@ -1464,14 +1528,10 @@ test("semantic mode ranks matches and applies the configured limit and scope", a
     .click();
   await openPanelFromSidebar(page, "Browse");
   const browse = page.getByTestId("browse-panel");
-  await expect(browse.getByTestId("browse-semantic")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
 
-  const search = browse.getByLabel("Search cards");
-  await search.fill("semantic ranking");
-  await search.press("Enter");
+  const meaning = browse.getByLabel("Search by meaning");
+  await meaning.fill("semantic ranking");
+  await meaning.press("Enter");
   const rows = browse.locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(zebraFront);
@@ -1482,9 +1542,14 @@ test("semantic mode ranks matches and applies the configured limit and scope", a
     .poll(() => bodies.at(-1))
     .toMatchObject({ limit: 50, filter: "", query: "semantic ranking" });
 
-  await browse.getByTestId("browse-semantic-scope").click();
-  await browse.getByRole("menuitem", { name: "Default", exact: true }).click();
-  await expect(browse).toContainText("Pinned:");
+  // The tree edits the grammar layer; the meaning stays and the retrieval
+  // filter becomes that grammar.
+  await browse
+    .getByRole("button", { name: /^Default \(/ })
+    .first()
+    .click();
+  await expect(meaning).toHaveValue("semantic ranking");
+  await expect(browse.getByLabel("Search cards")).toHaveValue("deck:Default");
   await expect.poll(() => bodies.at(-1)?.filter).toBe("deck:Default");
 });
 
@@ -1566,7 +1631,6 @@ test("minimum similarity hides weak semantic matches", async ({
         indexBatchSize: 100,
       }),
     );
-    localStorage.setItem("fsrs-cards.browse.semantic-search.v1", "true");
   });
 
   await page.goto("/");
@@ -1576,9 +1640,9 @@ test("minimum similarity hides weak semantic matches", async ({
     .click();
   await openPanelFromSidebar(page, "Browse");
   const browse = page.getByTestId("browse-panel");
-  const search = browse.getByLabel("Search cards");
-  await search.fill("semantic threshold");
-  await search.press("Enter");
+  const meaning = browse.getByLabel("Search by meaning");
+  await meaning.fill("semantic threshold");
+  await meaning.press("Enter");
 
   const rows = browse.locator("tbody tr");
   await expect(rows).toHaveCount(1);
@@ -1627,8 +1691,8 @@ test("a pinned filter survives clearing and scopes the next search", async ({
   await expect(browse.locator("tbody tr", { hasText: matchedFront })).toHaveCount(
     1,
   );
-  await browse.getByTestId("browse-pin-filter").click();
-  await expect(browse.getByTestId("browse-pin-filter")).toHaveAttribute(
+  await browse.getByTestId("browse-pin-search").click();
+  await expect(browse.getByTestId("browse-pin-search")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -1670,7 +1734,7 @@ test("a pinned filter survives clearing and scopes the next search", async ({
   ).toHaveCount(1);
 
   // Unpin returns the filter to the box; a second Clear widens to all cards.
-  await reloaded.getByTestId("browse-pin-filter").click();
+  await reloaded.getByTestId("browse-pin-search").click();
   await expect(
     reloaded.getByRole("searchbox", { name: "Search cards" }),
   ).toHaveValue(`tag:${tag}`);
@@ -1691,7 +1755,7 @@ test("a pinned filter survives clearing and scopes the next search", async ({
   });
   await reloadedSearch.fill(`tag:${tag}`);
   await reloadedSearch.press("Enter");
-  await reloaded.getByTestId("browse-pin-filter").click();
+  await reloaded.getByTestId("browse-pin-search").click();
   await expect(reloadedSearch).toHaveValue("");
   await reloaded
     .getByRole("button", { name: /^Default \(/ })

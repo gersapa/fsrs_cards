@@ -1,6 +1,7 @@
 # 0089 — Pinned live Browse filter and unified semantic scope
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR 0099 (the pin holds the full grammar + meaning
+  search, the Scope popover is removed, and the semantic mode becomes a meaning field).
 - **Date:** 2026-11-06
 - **Related:** ADR 0036 (card browser), ADR 0072 (semantic mode), ADR 0078 (Browse menu;
   Create Filtered Deck deferred), ADR 0080 (search settings and Scope),

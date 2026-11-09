@@ -5,7 +5,13 @@
  */
 export interface SavedSearch {
   name: string;
+  /** Browser search grammar. Transfer uses this as its export scope. */
   query: string;
+  /**
+   * Optional semantic description. The export API has no semantic scope, so a
+   * saved search with a meaning is a Browse-only view.
+   */
+  semantic?: string;
 }
 
 const SEARCHES_KEY = "fsrs-cards.browse.saved-searches";
@@ -43,7 +49,15 @@ export function normalizeSavedSearches(value: unknown): SavedSearch[] {
       continue;
     }
     seen.add(name);
-    searches.push({ name, query: candidate.query.trim() });
+    const semantic =
+      typeof candidate.semantic === "string"
+        ? candidate.semantic.trim()
+        : "";
+    searches.push({
+      name,
+      query: candidate.query.trim(),
+      ...(semantic === "" ? {} : { semantic }),
+    });
   }
   return searches;
 }
@@ -78,13 +92,22 @@ export function addSavedSearch(
   searches: SavedSearch[],
   name: string,
   query: string,
+  semantic = "",
 ): SavedSearch[] {
   const trimmed = name.trim();
   if (trimmed === "") {
     return searches;
   }
   const without = searches.filter((search) => search.name !== trimmed);
-  return [...without, { name: trimmed, query: query.trim() }];
+  const meaning = semantic.trim();
+  return [
+    ...without,
+    {
+      name: trimmed,
+      query: query.trim(),
+      ...(meaning === "" ? {} : { semantic: meaning }),
+    },
+  ];
 }
 
 export function removeSavedSearch(
@@ -92,4 +115,12 @@ export function removeSavedSearch(
   name: string,
 ): SavedSearch[] {
   return searches.filter((search) => search.name !== name);
+}
+
+/**
+ * Export scopes are grammar-only: the export API has no semantic path, so a
+ * saved search with a meaning is a Browse-only view.
+ */
+export function grammarSavedSearches(searches: SavedSearch[]): SavedSearch[] {
+  return searches.filter((search) => !search.semantic);
 }
