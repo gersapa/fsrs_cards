@@ -109,6 +109,27 @@ class TemplateSegmentOut(BaseModel):
     text: str = ""
 
 
+class OcclusionShapeOut(BaseModel):
+    shape_id: str
+    group_id: str
+    kind: str
+    points: list[tuple[float, float]]
+    text: str | None = None
+
+
+class SessionOcclusionOut(BaseModel):
+    """The image and mask geometry an Image Occlusion card renders."""
+
+    image: str
+    media_id: str
+    image_alt: str = ""
+    mode: str
+    target_group: str
+    shapes: list[OcclusionShapeOut]
+    header: str = ""
+    back_extra: str = ""
+
+
 class SessionCardContentOut(BaseModel):
     card_definition_id: UUID
     note_id: UUID
@@ -125,6 +146,7 @@ class SessionCardContentOut(BaseModel):
     css: str = ""
     front_segments: list[TemplateSegmentOut] = []
     answer_segments: list[TemplateSegmentOut] = []
+    occlusion: SessionOcclusionOut | None = None
 
 
 class SessionItemOut(BaseModel):
@@ -222,6 +244,29 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
         answer_segments=[
             _segment_out(segment) for segment in content.answer_segments
         ],
+        occlusion=(
+            SessionOcclusionOut(
+                image=content.occlusion.image,
+                media_id=content.occlusion.media_id,
+                image_alt=content.occlusion.image_alt,
+                mode=content.occlusion.mode,
+                target_group=content.occlusion.target_group,
+                shapes=[
+                    OcclusionShapeOut(
+                        shape_id=shape.shape_id,
+                        group_id=shape.group_id,
+                        kind=shape.kind,
+                        points=list(shape.points),
+                        text=shape.text,
+                    )
+                    for shape in content.occlusion.shapes
+                ],
+                header=content.occlusion.header,
+                back_extra=content.occlusion.back_extra,
+            )
+            if content.occlusion is not None
+            else None
+        ),
     )
 
 

@@ -49,6 +49,7 @@ import {
 } from "../media/editorMedia";
 import { useMediaContext } from "../media/MediaContext";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
+import { OcclusionCard } from "../noteTypes/OcclusionCard";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
 import { registerThemeRoot } from "../theme/theme";
@@ -2397,16 +2398,24 @@ export function NoteEditor({
                 >
                   <div className={styles.previewBlockHeader}>
                     <h3 className={styles.previewBlockTitle}>Front of the Card</h3>
-                    {preview.front.length ? null : (
+                    {preview.occlusion || preview.front.length ? null : (
                       <span className={styles.previewEmptyFlag}>Empty</span>
                     )}
                   </div>
                   <div className={styles.previewQuestion}>
-                    <TemplateSegments
-                      segments={preview.front}
-                      choices={previewFrontChoices}
-                      mode="static"
-                    />
+                    {preview.occlusion ? (
+                      <OcclusionCard
+                        content={preview.occlusion}
+                        revealed={false}
+                        controls={false}
+                      />
+                    ) : (
+                      <TemplateSegments
+                        segments={preview.front}
+                        choices={previewFrontChoices}
+                        mode="static"
+                      />
+                    )}
                   </div>
                 </section>
                 <div
@@ -2433,17 +2442,25 @@ export function NoteEditor({
                 <section className={styles.previewBackBlock}>
                   <div className={styles.previewBlockHeader}>
                     <h3 className={styles.previewBlockTitle}>Back of the Card</h3>
-                    {preview.back.length ? null : (
+                    {preview.occlusion || preview.back.length ? null : (
                       <span className={styles.previewEmptyFlag}>Empty</span>
                     )}
                   </div>
                   <div className={styles.previewAnswerText}>
-                    <TemplateSegments
-                      segments={preview.back}
-                      choices={preview.choices}
-                      mode="static"
-                      correctAnswers={preview.correctAnswersText}
-                    />
+                    {preview.occlusion ? (
+                      <OcclusionCard
+                        content={preview.occlusion}
+                        revealed
+                        controls={false}
+                      />
+                    ) : (
+                      <TemplateSegments
+                        segments={preview.back}
+                        choices={preview.choices}
+                        mode="static"
+                        correctAnswers={preview.correctAnswersText}
+                      />
+                    )}
                   </div>
                 </section>
               </div>
@@ -3485,6 +3502,16 @@ export function NoteEditor({
                     {selectedType.name}
                     {previewTemplateName ? ` · ${previewTemplateName}` : ""}
                   </p>
+                  {preview.occlusion ? (
+                    <div className={styles.previewReviewQuestion}>
+                      <OcclusionCard
+                        content={preview.occlusion}
+                        revealed={previewRevealed}
+                        controls={false}
+                      />
+                    </div>
+                  ) : (
+                    <>
                   {!previewRevealed ||
                   selectedType?.kind !== "multiple_choice" ? (
                     <div className={styles.previewReviewQuestion}>
@@ -3525,6 +3552,8 @@ export function NoteEditor({
                       )}
                     </div>
                   ) : null}
+                    </>
+                  )}
                 </div>
 
                 {/* The footer mirrors the review card: Show answer is pinned to

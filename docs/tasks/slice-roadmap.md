@@ -70,13 +70,28 @@
   `src/shell/fastAdd/FastAddDialog.tsx`, `tests/editorMedia.test.ts`,
   `e2e/fast-add.spec.ts`, `docs/architecture/workbench.md`, `docs/help/media.md`,
   `docs/testing.md`, `docs/decisions/{README.md,0107-fast-add-image-paste-drop.md}`.
-  Evidence (2026-11-09): recorded after the verification gate.
-- **Planned — Image Occlusion (not started):** the only Anki stock note type still missing.
-  The design assessment is in [Image Occlusion](../architecture/image-occlusion.md):
-  single-note JSON masks over one image, one card per shape or grouped shape, native Hide
-  All/Guess One and Hide One/Guess One plus IO Enhanced's Hide All/Reveal All, and a shape
-  editor. It builds on the delivered media store (ADR 0105) but needs a product-brief
-  revision and an ADR amending ADR 0030/ADR 0105 before work starts.
+  Evidence (2026-11-09): `pnpm ci:backend` passes 634 with 7 PostgreSQL skipped (ruff and
+  strict mypy clean); `pnpm ci:frontend` passes (client 32 tests, workbench 602 tests across
+  74 files, both typechecks, Vite build); `e2e/fast-add.spec.ts` passes 18/18 and
+  `e2e/media.spec.ts` passes 4/4 on isolated ports; the documentation test passes 5/5.
+- **Delivered — Image Occlusion type and read renderer (2026-11-09, ADR 0108):** the last
+  Anki stock note type is seeded as the built-in `image_occlusion`, with the `occlusion`
+  mask document (rect/ellipse/polygon/freehand/text; normalized points), `image`
+  `media:<uuid>` reference, Header, Back Extra, and Comments. Card generation emits one
+  card per shape group (or one card for Hide All/Reveal All) and reconciles by template
+  ordinal, so geometry edits preserve FSRS state. Review, the note editor preview, the
+  template preview, and the preview window render the image with SVG masks for the three
+  modes and Toggle Masks; the content API carries a structured `occlusion` payload.
+  Migration `0039_image_occlusion` seeds existing libraries and schema is **37**.
+  Conversion to/from Image Occlusion is refused and Fast Add excludes it.
+  **Remaining:** the authoring canvas (draw/select/group/ungroup and labels) is the next
+  slice; freehand/text tools, stable group IDs across reorder, `.apkg`/IO Enhanced import,
+  and media bytes in JSON/CSV export stay out of scope. Traceability: ADR 0108 →
+  `modules/content/{occlusion,note_types,rendering,validation,service,models}.py`,
+  `modules/sessions/schemas.py`, `migrations/versions/0039_image_occlusion.py`,
+  `src/noteTypes/{occlusion.ts,OcclusionCard.tsx}`, `src/panels/review/ReviewPanel.tsx`,
+  `src/noteEditor/NoteEditor.tsx`, `src/noteTypes/{preview,TemplatesEditor}.tsx`,
+  `docs/architecture/image-occlusion.md`.
 - **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
   `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
   forecasting, retention experiments, and synthetic histories. The integration assessment

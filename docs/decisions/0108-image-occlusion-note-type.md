@@ -1,0 +1,91 @@
+# 0108 — Image Occlusion note type
+
+- **Status:** Accepted (partially implemented; the authoring canvas follows)
+- **Date:** 2026-11-09
+- **Amends:** ADR 0030, ADR 0105
+- **Related:** ADR 0106, ADR 0107
+
+## Context
+
+ADR 0030 excluded Image Occlusion because it needs an image-mask editor; ADR 0105
+delivered the companion media store but left occlusion out. ADR 0106 completed Cloze's
+stock Back Extra. Image Occlusion is the last Anki stock note type missing from
+fsrs_cards.
+
+Anki's stock type holds one image plus a mask document. Each mask shape, or each grouped
+set of shapes, becomes a card; cards are scheduled independently. The assessment and the
+Anki/IO Enhanced comparison are in [Image Occlusion](../architecture/image-occlusion.md).
+
+## Decision
+
+### Note type
+
+A shared built-in `image_occlusion` (ID `…0007`) with one non-removable template and the
+fields `occlusion` (mask JSON, required, excluded from search), `image` (required
+`media:<uuid>` reference), `header`, `back_extra`, and `comments`. The template render spec
+carries `kind: "image_occlusion"`, `field: "occlusion"`, `image_field: "image"`,
+`header_field: "header"`, and `extra_field: "back_extra"`.
+
+- `occlusion` and `image` are structural: the Fields editor refuses to delete them.
+  `header`, `back_extra`, and `comments` are ordinary editable fields.
+- The template has no front/back text. The Cards window shows its structural bindings and
+  CSS only, like a cloze template.
+- Note-type conversion to or from Image Occlusion is refused (422, picker disabled).
+  Fast Add does not author it.
+- Migration `0039_image_occlusion` seeds the built-in in existing libraries and bumps the
+  schema to 37; a fresh database seeds it from the live built-in tuple.
+
+### Mask document
+
+The `occlusion` field stores versioned JSON (version 1):
+
+```json
+{
+  "version": 1,
+  "mode": "hide_all_guess_one",
+  "shapes": [
+    {"id": "<shape-uuid>", "kind": "rect", "group": "<group-uuid>|null",
+     "points": [[0.12, 0.2], [0.3, 0.42]]}
+  ]
+}
+```
+
+Coordinates are normalized fractions of the image. Shape kinds are `rect`, `ellipse`,
+`polygon`, `freehand`, and `text`; `text` shapes are annotations and never generate cards.
+A shape without `group` is its own group. Modes are `hide_all_guess_one`,
+`hide_one_guess_one`, and `hide_all_reveal_all`; the last presents one card for the whole
+image.
+
+### Card generation and review
+
+- Card generation parses the document and emits one card per group in draw order. Template
+  key plus ordinal is the reconciliation key, so geometry edits inside a group preserve the
+  card's FSRS state; adding a group appends cards, and removing one soft-deletes its card.
+  Reordering groups can move scheduling between ordinals; stable group IDs are a later
+  refinement.
+- The content payload gains a structured `occlusion` object (image reference, media ID, alt
+  text, mode, target group, shapes, header, back extra). The server leaves the answer text
+  as header plus Back Extra; the workbench renderer owns the masks.
+- Review, the note editor preview, the template preview, and the preview window render the
+  image with SVG masks. `hide_all_guess_one` hides every mask and reveals the target on the
+  answer; `hide_one_guess_one` hides only the target; `hide_all_reveal_all` reveals every
+  mask on the answer. A Toggle Masks control reveals all on the answer.
+- The image field must contain a `media:<uuid>` reference; the media store supplies bytes,
+  usage counting, deletion protection, and backup pairing.
+
+### Deferred
+
+- The authoring canvas (draw/select/group/labels) is the next slice; until it lands, Image
+  Occlusion notes are authored through the API/import and read in Review and previews.
+- Freehand/text tools, labels, stable group IDs, `.apkg`/IO Enhanced interop, media bytes in
+  JSON/CSV export, and hosted thumbnails remain out of scope.
+
+## Consequences
+
+- The main schema increments to 37; the media companion schema is unchanged.
+- The OpenAPI snapshot and generated client gain the `SessionOcclusionOut` payload.
+- The template render map stays a free-form structure, so no new OpenAPI field types are
+  needed for the render bindings.
+- Drafts that reference a missing media ID render the `[alt]` fallback, matching ADR 0105.
+- Older Library JSON exports do not know this built-in; they can carry notes only after the
+  type exists. Custom Image Occlusion copies remain possible through the usual clone path.

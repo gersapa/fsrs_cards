@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -85,6 +86,7 @@ def test_builtin_note_types_are_seeded(content: ContentService, user: UserId) ->
         "basic_reversed",
         "basic_type_in_answer",
         "cloze",
+        "image_occlusion",
         "multiple_choice",
     }
     assert len(note_types["basic"].templates) == 1
@@ -253,6 +255,162 @@ def test_cloze_answer_appends_back_extra(
     blank_card_id = updated.cards[0].card.id
     blank = content.card_contents(user, (blank_card_id,))[blank_card_id]
     assert blank.answer == "The heart pumps blood"
+
+
+MEDIA_REF = "![cell](media:00000000-0000-4000-8000-00000000abcd)"
+
+
+def _occlusion(
+    *,
+    extra_shape: bool = False,
+    reveal_all: bool = False,
+    first_point: float = 0.1,
+) -> str:
+    shapes: list[dict[str, object]] = [
+        {
+            "id": "s1",
+            "kind": "rect",
+            "group": "g1",
+            "points": [[first_point, 0.1], [0.3, 0.3]],
+        },
+        {
+            "id": "s2",
+            "kind": "ellipse",
+            "group": "g1",
+            "points": [[0.4, 0.4], [0.6, 0.6]],
+        },
+        {
+            "id": "s3",
+            "kind": "polygon",
+            "points": [[0.7, 0.7], [0.8, 0.7], [0.75, 0.9]],
+        },
+    ]
+    if extra_shape:
+        shapes.append(
+            {"id": "s4", "kind": "rect", "points": [[0.1, 0.6], [0.2, 0.8]]}
+        )
+    return json.dumps(
+        {
+            "version": 1,
+            "mode": "hide_all_reveal_all" if reveal_all else "hide_all_guess_one",
+            "shapes": shapes,
+        }
+    )
+
+
+def test_image_occlusion_generates_one_card_per_group(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="image_occlusion",
+            deck_id=_deck_id(content, user),
+            fields={
+                "occlusion": _occlusion(),
+                "image": MEDIA_REF,
+                "header": "Cell",
+                "back_extra": "Mitochondria",
+            },
+        ),
+    )
+    cards = {card.definition.ordinal: card for card in note.cards}
+    assert set(cards) == {0, 1}
+
+    first = content.card_contents(user, (cards[0].card.id,))[cards[0].card.id]
+    assert first.kind == "image_occlusion"
+    assert first.question == "Cell"
+    assert first.answer == "Cell<br>\nMitochondria"
+    assert first.occlusion is not None
+    assert first.occlusion.media_id == "00000000-0000-4000-8000-00000000abcd"
+    assert first.occlusion.image_alt == "cell"
+    assert first.occlusion.mode == "hide_all_guess_one"
+    assert first.occlusion.target_group == "g1"
+    assert len(first.occlusion.shapes) == 3
+    second = content.card_contents(user, (cards[1].card.id,))[cards[1].card.id]
+    assert second.occlusion is not None
+    assert second.occlusion.target_group == "s3"
+
+    kept_id = cards[0].card.id
+    edited = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            fields={
+                "occlusion": _occlusion(first_point=0.15),
+                "image": MEDIA_REF,
+                "header": "Cell",
+                "back_extra": "Mitochondria",
+            }
+        ),
+    )
+    edited_cards = {card.definition.ordinal: card for card in edited.cards}
+    assert edited_cards[0].card.id == kept_id
+
+    added = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            fields={
+                "occlusion": _occlusion(extra_shape=True),
+                "image": MEDIA_REF,
+            }
+        ),
+    )
+    added_cards = {card.definition.ordinal: card for card in added.cards}
+    assert set(added_cards) == {0, 1, 2}
+    assert added_cards[0].card.id == kept_id
+
+    single = content.update_note(
+        user,
+        note.note.id,
+        UpdateNoteCommand(
+            fields={"occlusion": _occlusion(reveal_all=True), "image": MEDIA_REF}
+        ),
+    )
+    assert {card.definition.ordinal for card in single.cards} == {0}
+    reveal = next(card for card in single.cards if card.definition.ordinal == 0)
+    content_value = content.card_contents(user, (reveal.card.id,))[reveal.card.id]
+    assert content_value.occlusion is not None
+    assert content_value.occlusion.target_group == ""
+
+
+def test_image_occlusion_rejects_invalid_masks_and_images(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    base = {"occlusion": _occlusion(), "image": MEDIA_REF}
+    for fields in (
+        {**base, "occlusion": "not json"},
+        {**base, "occlusion": json.dumps({"version": 1, "shapes": []})},
+        {
+            **base,
+            "occlusion": json.dumps(
+                {
+                    "version": 1,
+                    "shapes": [
+                        {
+                            "id": "t1",
+                            "kind": "text",
+                            "points": [[0.5, 0.5]],
+                            "text": "label",
+                        }
+                    ],
+                }
+            ),
+        },
+        {**base, "image": "https://example.com/cell.png"},
+    ):
+        with pytest.raises(InvalidNote):
+            content.create_note(
+                user,
+                CreateNoteCommand(
+                    note_type_key="image_occlusion",
+                    deck_id=_deck_id(content, user),
+                    fields=fields,
+                ),
+            )
 
 
 def test_cloze_requires_a_deletion(content: ContentService, user: UserId) -> None:

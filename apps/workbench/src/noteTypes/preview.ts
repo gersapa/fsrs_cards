@@ -15,6 +15,13 @@ import {
   segmentsText,
 } from "./cardSegments";
 import { scopedCss } from "./scopedCss";
+import {
+  occlusionCardGroups,
+  occlusionSpecOf,
+  occlusionViewFromFields,
+  parseOcclusion,
+  type OcclusionView,
+} from "./occlusion";
 
 /** Preview helpers shared by the Notes editor and the Note Types panel. */
 
@@ -33,6 +40,10 @@ export interface TemplateDraft {
   css: string;
   /** Cloze field whose text the answer appends below the revealed cloze. */
   extraField?: string;
+  /** Image Occlusion structural field bindings preserved for previews. */
+  occlusionField?: string;
+  imageField?: string;
+  headerField?: string;
   /** Preserved field-based Multiple Choice marker for draft previews. */
   choiceFields?: string[];
   correctField?: string;
@@ -161,6 +172,8 @@ export interface PreviewContent {
   choices: ChoiceRow[];
   correctAnswersText: string;
   freeRecall: boolean;
+  /** Structured Image Occlusion payload, when the card is one. */
+  occlusion?: OcclusionView | null;
 }
 
 const FIELD_DESCRIPTIONS: Record<string, string> = {
@@ -214,6 +227,16 @@ export function templateDraftRender(
   draft: TemplateDraft,
   clozeField: string,
 ): Record<string, unknown> {
+  if (draft.kind === "image_occlusion") {
+    return {
+      kind: "image_occlusion",
+      field: draft.occlusionField ?? "occlusion",
+      image_field: draft.imageField ?? "image",
+      header_field: draft.headerField ?? "header",
+      extra_field: draft.extraField ?? "back_extra",
+      css: draft.css,
+    };
+  }
   if (draft.kind === "cloze") {
     const render: Record<string, unknown> = {
       kind: "cloze",
@@ -284,6 +307,22 @@ export function previewCards(
   if (!noteType) {
     return [];
   }
+  if (noteType.kind === "image_occlusion") {
+    const spec = occlusionSpecOf(noteType);
+    const template = noteType.templates.find(
+      (entry) => entry.render.kind === "image_occlusion",
+    );
+    const document = spec
+      ? parseOcclusion(fields[spec.occlusionField] ?? "")
+      : null;
+    const groups = document ? occlusionCardGroups(document) : [];
+    return groups.map((_group, ordinal) => ({
+      key: `occlusion-${ordinal}`,
+      label: groups.length > 1 ? `Occlusion ${ordinal + 1}` : "Occlusion",
+      templateKey: template?.key ?? "occlusion",
+      ordinal,
+    }));
+  }
   if (noteType.kind === "cloze") {
     return clozeOrdinals(fields[clozeFieldNameOf(noteType)] ?? "").map(
       (ordinal) => ({
@@ -321,6 +360,7 @@ export const EMPTY_PREVIEW: PreviewContent = {
   choices: [],
   correctAnswersText: "",
   freeRecall: false,
+  occlusion: null,
 };
 
 /** The row fields needed to select and render a Browser/Queue card preview. */
@@ -385,6 +425,32 @@ export function renderPreview(
 ): PreviewContent {
   if (!noteType || !card) {
     return EMPTY_PREVIEW;
+  }
+  if (noteType.kind === "image_occlusion") {
+    const occlusion = occlusionViewFromFields(
+      noteType,
+      fields,
+      card.ordinal,
+    );
+    const header = occlusion?.header ?? "";
+    const extra = occlusion?.backExtra ?? "";
+    const answer = extra
+      ? header
+        ? `${header}<br>\n${extra}`
+        : extra
+      : header;
+    return {
+      question: header,
+      answer,
+      options: [],
+      correct: [],
+      front: [],
+      back: [],
+      choices: [],
+      correctAnswersText: "",
+      freeRecall: false,
+      occlusion,
+    };
   }
   if (noteType.kind === "cloze") {
     const text = fields[clozeFieldNameOf(noteType)] ?? "";

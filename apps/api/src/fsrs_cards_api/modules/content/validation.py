@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from fsrs_cards_api.shared.media_references import media_ids_in_text
+
 from .errors import InvalidNote
 from .models import NoteType
 from .note_types import cloze_ordinals
+from .occlusion import card_groups, parse_occlusion
 
 
 def validate_note_fields(
@@ -50,6 +53,19 @@ def generation_specs(
                     "cloze text must contain at least one {{cN::...}} deletion"
                 )
             specs.extend((template.key, ordinal) for ordinal in ordinals)
+            continue
+        if kind == "image_occlusion":
+            occlusion_field = str(template.render.get("field", "occlusion"))
+            image_field = str(template.render.get("image_field", "image"))
+            if not media_ids_in_text(fields.get(image_field, "")):
+                raise InvalidNote(
+                    "image occlusion: the image field must reference a media image"
+                )
+            document = parse_occlusion(fields.get(occlusion_field, ""))
+            specs.extend(
+                (template.key, ordinal)
+                for ordinal in range(len(card_groups(document)))
+            )
             continue
         requires = template.render.get("requires_field")
         if isinstance(requires, str) and not fields.get(requires, "").strip():

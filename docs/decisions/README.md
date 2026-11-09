@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 107 accepted records, numbered 0001–0107; this page indexes every ADR.
+- **Status:** 108 accepted records, numbered 0001–0108; this page indexes every ADR.
 - **Date:** 2026-11-09
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -118,6 +118,7 @@ authority for its decision, status, and supersession history.
 | 0105 | [Image media library, companion store, and `media:` references](0105-image-media-library.md) |
 | 0106 | [Cloze Back Extra field](0106-cloze-back-extra.md) |
 | 0107 | [Image paste and drop in Fast Add](0107-fast-add-image-paste-drop.md) |
+| 0108 | [Image Occlusion note type](0108-image-occlusion-note-type.md) |
 
 ## Adding a decision
 

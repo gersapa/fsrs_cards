@@ -4447,6 +4447,22 @@ export interface components {
             /** Note Ids */
             note_ids?: string[];
         };
+        /** OcclusionShapeOut */
+        OcclusionShapeOut: {
+            /** Group Id */
+            group_id: string;
+            /** Kind */
+            kind: string;
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+            /** Shape Id */
+            shape_id: string;
+            /** Text */
+            text?: string | null;
+        };
         /** OptionInputSchema */
         OptionInputSchema: {
             /**
@@ -5713,6 +5729,7 @@ export interface components {
             note_type: string;
             /** Note Type Name */
             note_type_name: string;
+            occlusion?: components["schemas"]["SessionOcclusionOut"] | null;
             /** Options */
             options: components["schemas"]["SessionOptionOut"][];
             /** Question */
@@ -5779,6 +5796,37 @@ export interface components {
             state: number;
             /** Status */
             status: string;
+        };
+        /**
+         * SessionOcclusionOut
+         * @description The image and mask geometry an Image Occlusion card renders.
+         */
+        SessionOcclusionOut: {
+            /**
+             * Back Extra
+             * @default
+             */
+            back_extra: string;
+            /**
+             * Header
+             * @default
+             */
+            header: string;
+            /** Image */
+            image: string;
+            /**
+             * Image Alt
+             * @default
+             */
+            image_alt: string;
+            /** Media Id */
+            media_id: string;
+            /** Mode */
+            mode: string;
+            /** Shapes */
+            shapes: components["schemas"]["OcclusionShapeOut"][];
+            /** Target Group */
+            target_group: string;
         };
         /** SessionOptionOut */
         SessionOptionOut: {

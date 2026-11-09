@@ -1,10 +1,9 @@
 # Image Occlusion
 
-- **Status:** Design assessment for a planned **Image Occlusion** note type. **Not
-  implemented.** No application code, API, schema, or migration change has been made for
-  this feature. Starting the slice requires a product-brief revision and an ADR that amends
-  ADR 0030 (which excludes image occlusion) and ADR 0105 (which leaves it out of the media
-  slice). The media store ADR 0105 delivered is the dependency, not the feature.
+- **Status:** The note type, mask document, card generation, content payload, and read
+  renderer are **implemented** (ADR 0108, schema 37). The authoring canvas is the next
+  slice; freehand/text tools, labels, stable group IDs, and Anki interop remain out of
+  scope.
 - **Date:** 2026-11-09
 
 ## Why this exists

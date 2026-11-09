@@ -997,12 +997,21 @@ class ContentService:
                 rewritten.pop("requires_field")
             else:
                 rewritten["requires_field"] = rename_map.get(required, required)
-        extra = rewritten.get("extra_field")
-        if isinstance(extra, str):
-            if extra in removed:
-                rewritten.pop("extra_field")
+        image_field = rewritten.get("image_field")
+        if isinstance(image_field, str):
+            if image_field in removed:
+                raise InvalidNoteType(
+                    f"the image field {image_field!r} cannot be deleted"
+                )
+            rewritten["image_field"] = rename_map.get(image_field, image_field)
+        for key in ("header_field", "extra_field"):
+            value = rewritten.get(key)
+            if not isinstance(value, str):
+                continue
+            if value in removed:
+                rewritten.pop(key)
             else:
-                rewritten["extra_field"] = rename_map.get(extra, extra)
+                rewritten[key] = rename_map.get(value, value)
         choice_fields = rewritten.get("choice_fields")
         if isinstance(choice_fields, list):
             choices = [
@@ -1270,7 +1279,7 @@ class ContentService:
             answer_mode = edit.answer_mode
             if answer_mode not in (None, "typed"):
                 raise InvalidNoteType("unsupported answer mode")
-            if note_type.kind != "cloze":
+            if note_type.kind not in ("cloze", "image_occlusion"):
                 base_render = (
                     existing_render[edit.original_key]
                     if edit.original_key is not None
@@ -1327,10 +1336,11 @@ class ContentService:
                     )
             cleaned.append(replace(edit, name=name))
 
-        if note_type.kind == "cloze":
+        if note_type.kind in ("cloze", "image_occlusion"):
             if len(cleaned) != 1 or not seen_originals:
                 raise InvalidNoteType(
-                    "cloze note types have exactly one, non-removable card type"
+                    f"{note_type.kind.replace('_', ' ')} note types have exactly "
+                    "one, non-removable card type"
                 )
             return tuple(cleaned)
         # A template absent from the submitted list is removed; the Cards
@@ -1372,11 +1382,11 @@ class ContentService:
         note_type_kind: str,
     ) -> Mapping[str, Any]:
         kind = str(base_render.get("kind", note_type_kind))
-        if kind == "cloze":
-            cloze_render = dict(base_render)
+        if kind in ("cloze", "image_occlusion"):
+            structural_render = dict(base_render)
             if edit.css is not None:
-                cloze_render["css"] = edit.css
-            return cloze_render
+                structural_render["css"] = edit.css
+            return structural_render
         render: dict[str, Any] = {"kind": kind}
         if edit.question is not None:
             render["question"] = edit.question
@@ -2284,6 +2294,10 @@ class ContentService:
         convert *to* Multiple Choice; the client warns because the positional
         mapping can move values into ``front``/``choice_1``.
         """
+        if source.kind == "image_occlusion" or target.kind == "image_occlusion":
+            raise InvalidNote(
+                "Image Occlusion notes cannot change note type"
+            )
         if source.kind == "multiple_choice" and target.kind != "multiple_choice":
             raise InvalidNote(
                 "Multiple Choice notes can only change between Multiple Choice variants"

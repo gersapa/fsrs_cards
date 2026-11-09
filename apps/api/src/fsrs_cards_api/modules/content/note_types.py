@@ -23,6 +23,7 @@ CLOZE_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000003")
 MULTIPLE_CHOICE_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000004")
 BASIC_OPTIONAL_REVERSED_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000005")
 BASIC_TYPE_IN_ANSWER_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000006")
+IMAGE_OCCLUSION_NOTE_TYPE_ID = UUID("00000000-0000-4000-8000-000000000007")
 
 BASIC_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001101")
 BASIC_REVERSED_FORWARD_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001201")
@@ -36,6 +37,7 @@ BASIC_OPTIONAL_REVERSED_REVERSE_TEMPLATE_ID = UUID(
     "00000000-0000-4000-8000-000000001502"
 )
 BASIC_TYPE_IN_ANSWER_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001601")
+IMAGE_OCCLUSION_TEMPLATE_ID = UUID("00000000-0000-4000-8000-000000001701")
 
 CLOZE_PATTERN = re.compile(
     r"\{\{c(\d+)::(.+?)(?:::(.+?))?\}\}",
@@ -255,6 +257,33 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
                         "choice_8",
                     ],
                     "correct_field": "correct",
+                },
+            ),
+        ),
+    ),
+    BuiltinNoteType(
+        id=IMAGE_OCCLUSION_NOTE_TYPE_ID,
+        key="image_occlusion",
+        name="Image Occlusion",
+        fields=(
+            BuiltinField("occlusion", "text", True),
+            BuiltinField("image", "text", True),
+            BuiltinField("header", "text", False),
+            BuiltinField("back_extra", "text", False),
+            BuiltinField("comments", "text", False),
+        ),
+        templates=(
+            BuiltinTemplate(
+                id=IMAGE_OCCLUSION_TEMPLATE_ID,
+                key="occlusion",
+                name="Image Occlusion",
+                ordinal=0,
+                render={
+                    "kind": "image_occlusion",
+                    "field": "occlusion",
+                    "image_field": "image",
+                    "header_field": "header",
+                    "extra_field": "back_extra",
                 },
             ),
         ),

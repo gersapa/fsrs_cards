@@ -6201,6 +6201,58 @@
         "title": "NotesScope",
         "type": "object"
       },
+      "OcclusionShapeOut": {
+        "properties": {
+          "group_id": {
+            "title": "Group Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "shape_id": {
+            "title": "Shape Id",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "shape_id",
+          "group_id",
+          "kind",
+          "points"
+        ],
+        "title": "OcclusionShapeOut",
+        "type": "object"
+      },
       "OptionInputSchema": {
         "properties": {
           "is_correct": {
@@ -9596,6 +9648,16 @@
             "title": "Note Type Name",
             "type": "string"
           },
+          "occlusion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionOcclusionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "options": {
             "items": {
               "$ref": "#/components/schemas/SessionOptionOut"
@@ -9757,6 +9819,58 @@
           "content"
         ],
         "title": "SessionItemOut",
+        "type": "object"
+      },
+      "SessionOcclusionOut": {
+        "description": "The image and mask geometry an Image Occlusion card renders.",
+        "properties": {
+          "back_extra": {
+            "default": "",
+            "title": "Back Extra",
+            "type": "string"
+          },
+          "header": {
+            "default": "",
+            "title": "Header",
+            "type": "string"
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "image_alt": {
+            "default": "",
+            "title": "Image Alt",
+            "type": "string"
+          },
+          "media_id": {
+            "title": "Media Id",
+            "type": "string"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "shapes": {
+            "items": {
+              "$ref": "#/components/schemas/OcclusionShapeOut"
+            },
+            "title": "Shapes",
+            "type": "array"
+          },
+          "target_group": {
+            "title": "Target Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image",
+          "media_id",
+          "mode",
+          "target_group",
+          "shapes"
+        ],
+        "title": "SessionOcclusionOut",
         "type": "object"
       },
       "SessionOptionOut": {

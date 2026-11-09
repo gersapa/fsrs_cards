@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
+from fsrs_cards_api.shared.media_references import MEDIA_REF_PATTERN
+
 from .models import (
     CardContent,
     CardDefinition,
@@ -19,15 +21,34 @@ from .models import (
     Note,
     NoteOption,
     NoteType,
+    OcclusionContent,
+    OcclusionShapeContent,
     TemplateSegment,
 )
 from .note_types import CLOZE_PATTERN
+from .occlusion import (
+    MODE_HIDE_ALL_REVEAL_ALL,
+    SHAPE_TEXT,
+    card_groups,
+    parse_occlusion,
+)
 
 _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
+_IMAGE_ALT = re.compile(r"!\[([^\]]*)\]\(\s*media:")
 
 CHOICES_TOKEN = "choices"
 CORRECT_ANSWERS_TOKEN = "correct_answers"
 VIRTUAL_TOKENS = frozenset({CHOICES_TOKEN, CORRECT_ANSWERS_TOKEN})
+
+
+def first_media_id(text: str) -> str:
+    match = MEDIA_REF_PATTERN.search(text)
+    return match.group(1) if match else ""
+
+
+def image_alt_text(text: str) -> str:
+    match = _IMAGE_ALT.search(text)
+    return match.group(1).strip() if match else ""
 
 
 def render_template(template: str, fields: Mapping[str, str]) -> str:
@@ -159,15 +180,69 @@ def build_card_content(
     fields = note.fields
     kind = str(template.render.get("kind", "basic"))
     answer_mode = template.render.get("answer_mode")
+    if kind == "image_occlusion":
+        occlusion_field = str(template.render.get("field", "occlusion"))
+        image_field = str(template.render.get("image_field", "image"))
+        header_field = str(template.render.get("header_field", "header"))
+        extra_field = str(template.render.get("extra_field", "back_extra"))
+        document = parse_occlusion(fields.get(occlusion_field, ""))
+        groups = card_groups(document)
+        if document.mode == MODE_HIDE_ALL_REVEAL_ALL:
+            target_group = ""
+        elif 0 <= definition.ordinal < len(groups):
+            target_group = groups[definition.ordinal]
+        else:
+            target_group = ""
+        image = fields.get(image_field, "").strip()
+        header = fields.get(header_field, "").strip()
+        back_extra = fields.get(extra_field, "").strip()
+        answer = header
+        if back_extra:
+            answer = f"{answer}<br>\n{back_extra}" if answer else back_extra
+        return CardContent(
+            card_id=definition.fsrs_card_id,
+            card_definition_id=definition.id,
+            note_id=note.id,
+            note_type=note_type.key,
+            note_type_name=note_type.name,
+            template=definition.template_key,
+            template_name=template.name,
+            ordinal=definition.ordinal,
+            question=header,
+            answer=answer,
+            kind="image_occlusion",
+            allows_multiple_correct=False,
+            css=str(template.render.get("css", "")),
+            occlusion=OcclusionContent(
+                image=image,
+                media_id=first_media_id(image),
+                image_alt=image_alt_text(image),
+                mode=document.mode,
+                target_group=target_group,
+                shapes=tuple(
+                    OcclusionShapeContent(
+                        shape_id=shape.shape_id,
+                        group_id=shape.target_group,
+                        kind=shape.kind,
+                        points=shape.points,
+                        text=shape.text,
+                    )
+                    for shape in document.shapes
+                    if shape.kind != SHAPE_TEXT
+                ),
+                header=header,
+                back_extra=back_extra,
+            ),
+        )
     if kind == "cloze":
         cloze_field = str(template.render.get("field", "text"))
         text = fields.get(cloze_field, "")
         question = cloze_question(text, definition.ordinal)
         answer = cloze_answer(text)
-        extra_field = template.render.get("extra_field")
-        if isinstance(extra_field, str) and extra_field:
+        cloze_extra_field = template.render.get("extra_field")
+        if isinstance(cloze_extra_field, str) and cloze_extra_field:
             extra = render_template(
-                "{{" + extra_field + "}}", fields
+                "{{" + cloze_extra_field + "}}", fields
             ).strip()
             if extra:
                 # Anki's stock Cloze template appends Back Extra below the

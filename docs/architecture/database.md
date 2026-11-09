@@ -519,12 +519,15 @@ postponement events to schedule changes and adds the advance/postpone direction,
 to **34** (ADR 0093). `0037_browser_settings` adds the per-user Browser panel settings
 and bumps to **35** (ADR 0092). `0038_cloze_back_extra` adds the optional `back_extra`
 field to the built-in Cloze note type and renders it below the revealed cloze on the
-answer, bumping to **36** (ADR 0106); user-owned Cloze copies are untouched. Each
+answer, bumping to **36** (ADR 0106); user-owned Cloze copies are untouched.
+`0039_image_occlusion` seeds the built-in Image Occlusion note type (fields, template, and
+the mask render spec) in existing libraries and bumps to **37** (ADR 0108); a fresh
+database already seeds it from the live built-in tuple. Each
 downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 36);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 37);
 that constant must be bumped with each schema version.
 
 The media companion is deliberately outside this chain: its schema is created and

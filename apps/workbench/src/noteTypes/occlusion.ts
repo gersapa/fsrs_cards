@@ -1,0 +1,282 @@
+import type { components, NoteTypeOut } from "@fsrs-cards/api-client";
+
+type SessionOcclusionOut = components["schemas"]["SessionOcclusionOut"];
+
+/** Client-side Image Occlusion document helpers shared by editor and previews. */
+
+export type OcclusionMode =
+  | "hide_all_guess_one"
+  | "hide_one_guess_one"
+  | "hide_all_reveal_all";
+
+export type OcclusionShapeKind =
+  | "rect"
+  | "ellipse"
+  | "polygon"
+  | "freehand"
+  | "text";
+
+export interface OcclusionShapeData {
+  id: string;
+  kind: OcclusionShapeKind;
+  group?: string | null;
+  points: [number, number][];
+  text?: string | null;
+}
+
+export interface OcclusionDocumentData {
+  version: 1;
+  mode: OcclusionMode;
+  shapes: OcclusionShapeData[];
+}
+
+/** The renderable view used by `OcclusionCard` and previews. */
+export interface OcclusionView {
+  mediaId: string;
+  imageAlt: string;
+  mode: OcclusionMode;
+  /** Empty means the whole image (`hide_all_reveal_all`). */
+  targetGroup: string;
+  shapes: OcclusionShapeData[];
+  header: string;
+  backExtra: string;
+}
+
+export const OCCLUSION_MODE_LABELS: Record<OcclusionMode, string> = {
+  hide_all_guess_one: "Hide all, guess one",
+  hide_one_guess_one: "Hide one, guess one",
+  hide_all_reveal_all: "Hide all, reveal all",
+};
+
+const MODES: OcclusionMode[] = [
+  "hide_all_guess_one",
+  "hide_one_guess_one",
+  "hide_all_reveal_all",
+];
+
+const SHAPE_KINDS: OcclusionShapeKind[] = [
+  "rect",
+  "ellipse",
+  "polygon",
+  "freehand",
+  "text",
+];
+
+const MEDIA_ID = /media:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
+const MEDIA_ALT = /!\[([^\]]*)\]\(\s*media:/;
+
+export function newOcclusionId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `shape-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+}
+
+export function emptyOcclusionDocument(): OcclusionDocumentData {
+  return { version: 1, mode: "hide_all_guess_one", shapes: [] };
+}
+
+function isPoint(value: unknown): value is [number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 2 &&
+    typeof value[0] === "number" &&
+    typeof value[1] === "number" &&
+    value[0] >= 0 &&
+    value[0] <= 1 &&
+    value[1] >= 0 &&
+    value[1] <= 1
+  );
+}
+
+export function normalizeShape(value: unknown): OcclusionShapeData | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const kind = record.kind;
+  if (!id || !SHAPE_KINDS.includes(kind as OcclusionShapeKind)) {
+    return null;
+  }
+  const points = Array.isArray(record.points)
+    ? record.points.filter(isPoint).map((point) => [point[0], point[1]] as [number, number])
+    : [];
+  if (points.length === 0) {
+    return null;
+  }
+  const group =
+    typeof record.group === "string" && record.group.trim()
+      ? record.group.trim()
+      : null;
+  const text =
+    typeof record.text === "string" && record.text.trim()
+      ? record.text.trim()
+      : null;
+  return {
+    id,
+    kind: kind as OcclusionShapeKind,
+    group,
+    points,
+    ...(kind === "text" ? { text } : {}),
+  };
+}
+
+export function parseOcclusion(raw: string): OcclusionDocumentData | null {
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null) {
+      return null;
+    }
+    const record = data as Record<string, unknown>;
+    const mode = MODES.includes(record.mode as OcclusionMode)
+      ? (record.mode as OcclusionMode)
+      : "hide_all_guess_one";
+    const rawShapes = Array.isArray(record.shapes) ? record.shapes : [];
+    const shapes = rawShapes
+      .map(normalizeShape)
+      .filter((shape): shape is OcclusionShapeData => shape !== null);
+    return { version: 1, mode, shapes };
+  } catch {
+    return null;
+  }
+}
+
+export function serializeOcclusion(document: OcclusionDocumentData): string {
+  return JSON.stringify({
+    version: 1,
+    mode: document.mode,
+    shapes: document.shapes.map((shape) => ({
+      id: shape.id,
+      kind: shape.kind,
+      group: shape.group ?? null,
+      points: shape.points,
+      ...(shape.kind === "text" ? { text: shape.text ?? "" } : {}),
+    })),
+  });
+}
+
+export function shapeTargetGroup(shape: OcclusionShapeData): string {
+  return shape.group ?? shape.id;
+}
+
+export function occlusionCardGroups(
+  document: OcclusionDocumentData,
+): string[] {
+  if (document.mode === "hide_all_reveal_all") {
+    return [""];
+  }
+  const groups: string[] = [];
+  for (const shape of document.shapes) {
+    if (shape.kind === "text") {
+      continue;
+    }
+    const group = shapeTargetGroup(shape);
+    if (!groups.includes(group)) {
+      groups.push(group);
+    }
+  }
+  return groups;
+}
+
+export function occlusionShapesForGroup(
+  document: OcclusionDocumentData,
+  group: string,
+): OcclusionShapeData[] {
+  return document.shapes.filter((shape) => {
+    if (shape.kind === "text") {
+      return false;
+    }
+    return group === "" || shapeTargetGroup(shape) === group;
+  });
+}
+
+export function occlusionMediaId(text: string): string {
+  return MEDIA_ID.exec(text)?.[1] ?? "";
+}
+
+export function occlusionImageAlt(text: string): string {
+  return MEDIA_ALT.exec(text)?.[1]?.trim() ?? "";
+}
+
+/** The occlusion field and template bindings for an Image Occlusion type. */
+export function occlusionSpecOf(noteType: NoteTypeOut | undefined): {
+  occlusionField: string;
+  imageField: string;
+  headerField: string;
+  extraField: string;
+  cardField: string;
+} | null {
+  const template = noteType?.templates.find(
+    (entry) => entry.render.kind === "image_occlusion",
+  );
+  if (!template) {
+    return null;
+  }
+  return {
+    occlusionField: String(template.render.field ?? "occlusion"),
+    imageField: String(template.render.image_field ?? "image"),
+    headerField: String(template.render.header_field ?? "header"),
+    extraField: String(template.render.extra_field ?? "back_extra"),
+    cardField: String(template.render.field ?? "occlusion"),
+  };
+}
+
+export function occlusionViewFromContent(
+  content: SessionOcclusionOut | null | undefined,
+): OcclusionView | null {
+  if (!content) {
+    return null;
+  }
+  return {
+    mediaId: content.media_id,
+    imageAlt: content.image_alt,
+    mode: content.mode as OcclusionMode,
+    targetGroup: content.target_group,
+    shapes: content.shapes.map((shape) => ({
+      id: shape.shape_id,
+      kind: shape.kind as OcclusionShapeKind,
+      group: shape.group_id,
+      points: shape.points.map(
+        (point) => [point[0], point[1]] as [number, number],
+      ),
+      text: shape.text ?? null,
+    })),
+    header: content.header,
+    backExtra: content.back_extra,
+  };
+}
+
+/**
+ * Build the renderable view from note fields for editor and browser previews.
+ * Mirrors the server's group ordering and target selection.
+ */
+export function occlusionViewFromFields(
+  noteType: NoteTypeOut | undefined,
+  fields: Record<string, string>,
+  ordinal: number,
+): OcclusionView | null {
+  const spec = occlusionSpecOf(noteType);
+  if (!spec) {
+    return null;
+  }
+  const document = parseOcclusion(fields[spec.occlusionField] ?? "");
+  if (!document) {
+    return null;
+  }
+  const groups = occlusionCardGroups(document);
+  const target =
+    document.mode === "hide_all_reveal_all"
+      ? ""
+      : (groups[ordinal] ?? groups[0] ?? "");
+  const image = fields[spec.imageField] ?? "";
+  return {
+    mediaId: occlusionMediaId(image),
+    imageAlt: occlusionImageAlt(image),
+    mode: document.mode,
+    targetGroup: target,
+    shapes: document.shapes.filter((shape) => shape.kind !== "text"),
+    header: (fields[spec.headerField] ?? "").trim(),
+    backExtra: (fields[spec.extraField] ?? "").trim(),
+  };
+}

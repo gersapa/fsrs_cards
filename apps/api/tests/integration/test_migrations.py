@@ -71,7 +71,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "card_schedule_changes",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (36, "0.1.0")
+        assert row == (37, "0.1.0")
         note_columns = {
             row[1] for row in connection.execute("pragma table_info(notes)")
         }
@@ -107,6 +107,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "basic_reversed",
             "basic_type_in_answer",
             "cloze",
+            "image_occlusion",
             "multiple_choice",
         }
         mc_fields = {

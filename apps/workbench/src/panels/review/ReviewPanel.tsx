@@ -13,6 +13,8 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
+import { OcclusionCard } from "../../noteTypes/OcclusionCard";
+import { occlusionViewFromContent } from "../../noteTypes/occlusion";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import {
   formatCorrectAnswers,
@@ -314,6 +316,8 @@ export function ReviewPanel({ instance }: PanelProps) {
   const cardId = item?.cardId ?? null;
   const noteId = item?.content.note_id ?? null;
   const isMultipleChoice = item?.content.kind === "multiple_choice";
+  const occlusion = occlusionViewFromContent(item?.content.occlusion);
+  const isImageOcclusion = occlusion !== null;
   const frontSegments = item?.content.front_segments ?? [];
   const answerSegments = item?.content.answer_segments ?? [];
   const mcFreeRecall =
@@ -1468,7 +1472,13 @@ export function ReviewPanel({ instance }: PanelProps) {
             {" · "}Priority: {priorityLabel}
           </p>
         </div>
-        {isMultipleChoice ? (
+        {isImageOcclusion && occlusion ? (
+          <OcclusionCard
+            content={occlusion}
+            revealed={revealed}
+            className={styles.question}
+          />
+        ) : isMultipleChoice ? (
           revealed ? (
             <TemplateSegments
               segments={answerSegments}
@@ -1514,7 +1524,7 @@ export function ReviewPanel({ instance }: PanelProps) {
         ) : null}
 
         {revealed ? (
-          isMultipleChoice ? (
+          isImageOcclusion ? null : isMultipleChoice ? (
             mcFreeRecall ? null : (
               <p className={styles.answer}>
                 {presentation?.is_correct ? "Correct" : "Incorrect"}

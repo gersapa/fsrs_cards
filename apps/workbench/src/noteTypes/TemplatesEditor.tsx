@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useServices } from "../shell/PanelServicesContext";
+import { OcclusionCard } from "./OcclusionCard";
 import { TemplateSegments } from "./TemplateSegments";
 import {
   clozeFieldNameOf,
@@ -58,6 +59,19 @@ function draftsFrom(noteType: NoteTypeOut): TemplateDraft[] {
     extraField:
       typeof template.render.extra_field === "string"
         ? template.render.extra_field
+        : undefined,
+    occlusionField:
+      typeof template.render.field === "string" &&
+      String(template.render.kind) === "image_occlusion"
+        ? template.render.field
+        : undefined,
+    imageField:
+      typeof template.render.image_field === "string"
+        ? template.render.image_field
+        : undefined,
+    headerField:
+      typeof template.render.header_field === "string"
+        ? template.render.header_field
         : undefined,
     choiceFields: Array.isArray(template.render.choice_fields)
       ? template.render.choice_fields.map(String)
@@ -407,6 +421,7 @@ export function TemplatesEditor({
     }
     if (
       noteType.kind !== "cloze" &&
+      noteType.kind !== "image_occlusion" &&
       drafts.some((draft) => !draft.question.trim())
     ) {
       setError("Every front template needs content.");
@@ -439,10 +454,18 @@ export function TemplatesEditor({
         templates: drafts.map((draft) => ({
           name: draft.name.trim(),
           original_key: draft.originalKey,
-          question: draft.kind === "cloze" ? null : draft.question,
-          answer: draft.kind === "cloze" ? null : draft.answer,
+          question:
+            draft.kind === "cloze" || draft.kind === "image_occlusion"
+              ? null
+              : draft.question,
+          answer:
+            draft.kind === "cloze" || draft.kind === "image_occlusion"
+              ? null
+              : draft.answer,
           requires_field:
-            draft.kind === "cloze" ? null : draft.requiresField || null,
+            draft.kind === "cloze" || draft.kind === "image_occlusion"
+              ? null
+              : draft.requiresField || null,
           answer_mode:
             draft.kind === "basic" && draft.answerMode ? "typed" : null,
           css: draft.css,
@@ -520,7 +543,9 @@ export function TemplatesEditor({
           {[
             {
               label: "Add Card Type…",
-              disabled: noteType.kind === "cloze",
+              disabled:
+                noteType.kind === "cloze" ||
+                noteType.kind === "image_occlusion",
               run: () =>
                 setPrompt({
                   kind: "add",
@@ -534,7 +559,10 @@ export function TemplatesEditor({
             },
             {
               label: "Remove Card Type…",
-              disabled: drafts.length <= 1 || noteType.kind === "cloze",
+              disabled:
+                drafts.length <= 1 ||
+                noteType.kind === "cloze" ||
+                noteType.kind === "image_occlusion",
               run: () => setConfirmRemove(true),
             },
             {
@@ -630,7 +658,9 @@ export function TemplatesEditor({
             </button>
           ))}
         </div>
-        {selected?.kind !== "cloze" && tab !== "styling" ? (
+        {selected?.kind !== "cloze" &&
+        selected?.kind !== "image_occlusion" &&
+        tab !== "styling" ? (
           <div className={styles.insertTools}>
             <select
               aria-label="Insert field"
@@ -678,6 +708,12 @@ export function TemplatesEditor({
             target <code>ul</code> or <code>label</code> to adapt their font or layout.
           </p>
         </>
+      ) : selected?.kind === "image_occlusion" ? (
+        <p className={styles.note}>
+          Image Occlusion templates render the image and its mask document. Author
+          those in the note editor; rename the occlusion, image, header, or Back
+          Extra fields in Fields….
+        </p>
       ) : selected?.kind === "cloze" ? (
         <p className={styles.note}>
           Cloze templates render the field named “{clozeFieldName}”.
@@ -829,7 +865,15 @@ export function TemplatesEditor({
         <style>{previewCss}</style>
         <div className={mobileClass ? styles.previewMobile : undefined}>
           <div className="card">
-            {side === "front" ? (
+            {preview.occlusion ? (
+              <div className={styles.previewQuestion}>
+                <OcclusionCard
+                  content={preview.occlusion}
+                  revealed={side === "back"}
+                  controls={false}
+                />
+              </div>
+            ) : side === "front" ? (
               preview.front.length ? (
                 <div className={styles.previewQuestion}>
                   <TemplateSegments
@@ -970,7 +1014,9 @@ export function TemplatesEditor({
             ))}
           </select>
         </label>
-        {selected && selected.kind !== "cloze" ? (
+        {selected &&
+        selected.kind !== "cloze" &&
+        selected.kind !== "image_occlusion" ? (
           <label className={styles.inlineField}>
             <span>Generate</span>
             <select

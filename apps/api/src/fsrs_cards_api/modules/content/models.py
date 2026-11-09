@@ -133,6 +133,8 @@ class NoteType:
     def kind(self) -> str:
         """The presentation kind shared by this note type's templates."""
         kinds = {str(template.render.get("kind", "basic")) for template in self.templates}
+        if "image_occlusion" in kinds:
+            return "image_occlusion"
         if "multiple_choice" in kinds:
             return "multiple_choice"
         if "cloze" in kinds:
@@ -575,6 +577,29 @@ class TemplateSegment:
 
 
 @dataclass(frozen=True, slots=True)
+class OcclusionShapeContent:
+    shape_id: str
+    group_id: str
+    kind: str
+    points: tuple[tuple[float, float], ...]
+    text: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OcclusionContent:
+    """The structured payload the workbench renders as an image with masks."""
+
+    image: str
+    media_id: str
+    image_alt: str
+    mode: str
+    target_group: str
+    shapes: tuple[OcclusionShapeContent, ...]
+    header: str = ""
+    back_extra: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class CardContent:
     card_id: CardId
     card_definition_id: UUID
@@ -593,6 +618,7 @@ class CardContent:
     css: str = ""
     front_segments: tuple[TemplateSegment, ...] = ()
     answer_segments: tuple[TemplateSegment, ...] = ()
+    occlusion: OcclusionContent | None = None
 
 
 @dataclass(frozen=True, slots=True)
