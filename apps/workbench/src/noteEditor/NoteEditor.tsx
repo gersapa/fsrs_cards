@@ -81,6 +81,12 @@ interface OptionDraft {
 }
 
 const STATE_LABELS = ["New", "Learning", "Review", "Relearning"] as const;
+const STATE_CLASSES: readonly (string | undefined)[] = [
+  styles.stateNew,
+  styles.stateLearning,
+  styles.stateReview,
+  styles.stateRelearning,
+];
 const CLOZE_PATTERN = /\{\{c(\d+)::([\s\S]+?)\}\}/g;
 const FIELD_TOKEN = /\{\{(\w+)\}\}/g;
 const DEFAULT_PRIORITY_LABELS: PriorityLabelOut[] = [
@@ -3639,7 +3645,9 @@ export function NoteEditor({
                   {selectedNote.cards.map((card) => (
                     <li key={card.card_definition_id}>
                       <span className={styles.cardTemplateName}>{card.template}</span>
-                      <span>{STATE_LABELS[card.state] ?? `State ${card.state}`}</span>
+                      <span className={STATE_CLASSES[card.state]}>
+                        {STATE_LABELS[card.state] ?? `State ${card.state}`}
+                      </span>
                       <span>
                         {card.state === 0
                           ? "not yet studied"

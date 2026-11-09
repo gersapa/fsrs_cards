@@ -1435,6 +1435,22 @@
   color: var(--text-primary);
 }
 
+.stateNew {
+  color: var(--state-new);
+}
+
+.stateLearning {
+  color: var(--state-learning);
+}
+
+.stateReview {
+  color: var(--state-review);
+}
+
+.stateRelearning {
+  color: var(--state-relearning);
+}
+
 .dialogPreviewCard {
   padding: 14px;
   min-height: 200px;

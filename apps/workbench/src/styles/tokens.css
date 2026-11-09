@@ -40,6 +40,14 @@
   --warning: #cca700;
   --danger: #f36868;
 
+  /* Card-state legend. Relearning is distinct from Learning; Due is red, not
+     the rose/pink some palettes use for danger. */
+  --state-new: #6cb6f5;
+  --state-learning: #f2cc60;
+  --state-review: #7bc96f;
+  --state-relearning: #f0a35e;
+  --state-due: #ff6b6b;
+
   /* Card-text highlights; translucent so they sit on card backgrounds. */
   --mark-yellow: rgb(204 167 0 / 32%);
   --mark-green: rgb(78 201 176 / 28%);
@@ -344,6 +352,8 @@
   --success: #adc599;
   --warning: #ebcb8b;
   --danger: #e0b4b9;
+  /* Nord's card surface is lighter; this red-orange keeps due readable. */
+  --state-due: #ff9470;
 
   --chart-blue: #81a1c1;
   --chart-blue-soft: #5a7a9a;
@@ -601,4 +611,16 @@
   --heat-2: #8ec1db;
   --heat-3: #55a3c4;
   --heat-4: #237fa9;
+}
+
+/* The light palettes need darker state hues to keep 4.5:1 on their surfaces. */
+[data-theme="light"],
+[data-theme="catppuccin-latte"],
+[data-theme="solarized-light"],
+[data-theme="github-light"] {
+  --state-new: #0b5a8c;
+  --state-learning: #7a5200;
+  --state-review: #2a6e2d;
+  --state-relearning: #8f4300;
+  --state-due: #b02316;
 }

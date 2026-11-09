@@ -16,6 +16,33 @@
   deck/query filtering), a `modules/simulation/` API, and a read-only Simulation panel.
   It needs a product-brief revision and an ADR before implementation. No code, API, schema,
   dependency, or configuration change has been made yet.
+- **Post-slice refinement (2026-11-09, tabbed Review card actions and floating Deck
+  Options):** the Review kebab menu is now a four-tab dialog — **Card**, **Note**,
+  **Deck**, and **Media** — with a fixed tab strip and a fixed-height frame, so the Deck
+  tab is reachable without scrolling past the Card actions. Assistant is a Card sub-view;
+  Media keeps the audio placeholders. The Deck tab's first item, **Options**, opens Deck
+  Options in a new shell-owned floating window: drag to move, corner resize, ×/Escape to
+  close, a blocking backdrop, and a portal into the Review pane's owning document (so a
+  detached Review pane keeps the window in its popout). Review stays mounted and is
+  paused while the window is open; closing focuses the same Review pane and fully
+  restarts the current repetition — question side, cleared typed input and selection,
+  timer at zero, refreshed preset options — and re-serves an answered multiple-choice
+  presentation. Deck-row Options still opens the normal Dockview Deck Options pane.
+  Traceability: `src/panels/review/{CardActionsMenu.tsx,CardActionsMenu.module.css,cardActionsMenuModel.ts,ReviewPanel.tsx}`,
+  `src/shell/{FloatingWindow.tsx,FloatingWindow.module.css,floatingWindowGeometry.ts,events.ts,Workbench.tsx}`,
+  `src/panels/browse/EditorWindow.tsx` → `tests/{cardActionsMenu,floatingWindowGeometry}.test.ts`,
+  `e2e/{card-actions,review-deck-options-window}.spec.ts`; ADR 0104; docs
+  `architecture/workbench.md`, `testing.md`. Evidence (2026-11-09):
+  `pnpm workbench:typecheck` clean; `pnpm workbench:test` passes 575 tests across 70
+  files; `pnpm workbench:build` succeeds; `e2e/review-deck-options-window.spec.ts`
+  passes 2/2; `tests/architecture/test_documentation.py` passes 5/5. The affected
+  87-test regression run: 82 passed. The five failures are unrelated to this change:
+  four Browse-selection assistant tests in `shell.spec.ts` time out waiting for the
+  selection bar (an earlier Browse test leaves the embedded editor pane open, and the
+  bar is intentionally hidden in that state; the same failures occur in the full
+  suite), and `theme-contrast.spec.ts` still reports its four pre-existing light-theme
+  failures (Decks Learn counts at 3.97:1 in the sidebar and command palette, and the AI
+  Inbox applied badge at 4.22:1).
 - **Post-slice refinement (2026-11-09, editor tag suggestions):** the full Notes editor and
   both Browser editors now show semantic tag chips below the Tags input, reusing the Fast
   Add retrieval engine (650 ms debounce, 100 neighbours, same suppression and 503 latch).

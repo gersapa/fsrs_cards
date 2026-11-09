@@ -54,15 +54,19 @@
 }
 
 .newColor {
-  color: var(--accent-text);
+  color: var(--state-new);
 }
 
 .learnColor {
-  color: var(--warning);
+  color: var(--state-learning);
 }
 
 .reviewColor {
-  color: var(--success);
+  color: var(--state-review);
+}
+
+.dueColor {
+  color: var(--state-due);
 }
 
 .totalRow {

@@ -19,6 +19,7 @@ import { ActivityBar } from "./ActivityBar";
 import { resolveActivityClick } from "./activity";
 import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
 import { FastAddDialog } from "./fastAdd/FastAddDialog";
+import { FloatingWindow } from "./FloatingWindow";
 import { ContextualSidebar } from "./ContextualSidebar";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
 import {
@@ -141,6 +142,19 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "quick-search": PanelHost,
 };
 
+/**
+ * The floating Review Deck Options body. The instance is ephemeral: it is not
+ * part of `panelsRef` and never reaches the saved Dockview layout.
+ */
+interface ReviewDeckOptionsState {
+  deckId: string;
+  reviewPanelId: string;
+  instance: PanelInstance;
+  container: Element | null;
+}
+
+const DeckOptionsPanelComponent = PANEL_REGISTRY["deck-options"].component;
+
 export function Workbench({
   services,
   user,
@@ -198,6 +212,17 @@ export function Workbench({
   });
   const [paneNav, setPaneNav] = useState({ back: false, forward: false });
   const [layoutReady, setLayoutReady] = useState(false);
+  const reviewDeckOptionsRef = useRef<ReviewDeckOptionsState | null>(null);
+  const [reviewDeckOptions, setReviewDeckOptionsState] =
+    useState<ReviewDeckOptionsState | null>(null);
+
+  const setReviewDeckOptions = useCallback(
+    (next: ReviewDeckOptionsState | null) => {
+      reviewDeckOptionsRef.current = next;
+      setReviewDeckOptionsState(next);
+    },
+    [],
+  );
 
   const setPanels = useCallback((next: PanelInstance[]) => {
     panelsRef.current = next;
@@ -346,6 +371,15 @@ export function Workbench({
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         if (fastAddOpenRef.current) {
+          return;
+        }
+        const modal = document.querySelector(
+          '[role="dialog"][aria-modal="true"]',
+        );
+        if (
+          modal &&
+          modal.getAttribute("aria-label") !== "Command palette"
+        ) {
           return;
         }
         event.preventDefault();
@@ -1135,6 +1169,77 @@ export function Workbench({
     return services.events.on("deck.optionsRequested", requestDeckOptions);
   }, [requestDeckOptions, services.events]);
 
+  const requestReviewDeckOptions = useCallback(
+    (payload: { deckId: string; panelId: string }) => {
+      const panel = apiRef.current?.getPanel(payload.panelId);
+      if (!panel) {
+        return;
+      }
+      const previous = reviewDeckOptionsRef.current;
+      if (
+        previous?.reviewPanelId === payload.panelId &&
+        previous.deckId === payload.deckId
+      ) {
+        return;
+      }
+      if (previous) {
+        // Another reviewer was paused for its own floating window; close that
+        // repetition before replacing the window for another pane. Replacing
+        // the deck for the same pane keeps it paused.
+        if (previous.reviewPanelId !== payload.panelId) {
+          services.events.emit("review.repetitionRestartRequested", {
+            panelId: previous.reviewPanelId,
+          });
+        }
+      }
+      setReviewDeckOptions({
+        deckId: payload.deckId,
+        reviewPanelId: payload.panelId,
+        instance: createPanelInstance("deck-options", {
+          config: { kind: "deck-options", deckId: payload.deckId },
+        }),
+        // Resolve the owning document so a detached Review pane keeps its
+        // floating window in that popout.
+        container: panel.api.getWindow().document.body,
+      });
+    },
+    [services.events, setReviewDeckOptions],
+  );
+
+  useEffect(() => {
+    return services.events.on(
+      "review.deckOptionsRequested",
+      requestReviewDeckOptions,
+    );
+  }, [requestReviewDeckOptions, services.events]);
+
+  const closeReviewDeckOptions = useCallback(() => {
+    const current = reviewDeckOptionsRef.current;
+    if (!current) {
+      return;
+    }
+    setReviewDeckOptions(null);
+    const panel = apiRef.current?.getPanel(current.reviewPanelId);
+    if (!panel) {
+      return;
+    }
+    focusPanel(current.reviewPanelId);
+    panel.api.getWindow().focus();
+    services.events.emit("review.repetitionRestartRequested", {
+      panelId: current.reviewPanelId,
+    });
+  }, [focusPanel, services.events, setReviewDeckOptions]);
+
+  /** Drop the overlay when the Review pane it belongs to is removed. */
+  const dismissReviewDeckOptions = useCallback(
+    (panelId: string) => {
+      if (reviewDeckOptionsRef.current?.reviewPanelId === panelId) {
+        setReviewDeckOptions(null);
+      }
+    },
+    [setReviewDeckOptions],
+  );
+
   const requestDeckSummary = useCallback(
     (payload: { deckId: string }) => {
       const existing = panelsRef.current.find(
@@ -1286,6 +1391,7 @@ export function Workbench({
         refreshPaneHistoryState();
       });
       event.api.onDidRemovePanel((panel) => {
+        dismissReviewDeckOptions(panel.id);
         setPanels(panelsRef.current.filter((candidate) => candidate.id !== panel.id));
         scheduleSave();
         refreshPaneHistoryState();
@@ -1303,6 +1409,7 @@ export function Workbench({
       setLayoutReady(true);
     },
     [
+      dismissReviewDeckOptions,
       recordPane,
       refreshPaneHistoryState,
       scheduleSave,
@@ -1684,6 +1791,24 @@ export function Workbench({
       <StatusBar activeTitle={activeTitle} hint={statusHint} />
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
+      ) : null}
+      {reviewDeckOptions ? (
+        <FloatingWindow
+          title="Deck options"
+          ariaLabel="Deck options window"
+          closeLabel="Close deck options window"
+          resizeLabel="Resize deck options window"
+          container={reviewDeckOptions.container}
+          modal
+          preferredWidth={920}
+          preferredHeight={720}
+          minWidth={520}
+          minHeight={420}
+          testId="deck-options-window"
+          onClose={closeReviewDeckOptions}
+        >
+          <DeckOptionsPanelComponent instance={reviewDeckOptions.instance} />
+        </FloatingWindow>
       ) : null}
       <FastAddDialog
         key={user?.user_id ?? "anonymous"}

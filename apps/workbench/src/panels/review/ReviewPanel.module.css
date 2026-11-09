@@ -1,4 +1,8 @@
 .panel {
+  --review-sidebar-w: 260px;
+  --review-column-gap: 16px;
+  --review-card-pad: 20px;
+
   position: relative;
   display: flex;
   flex-direction: column;
@@ -13,6 +17,12 @@
 .header {
   display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.headerTop {
+  display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-start;
@@ -20,8 +30,48 @@
 }
 
 .header h1 {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 20px;
+}
+
+.headerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+}
+
+/* With the stats sidebar open the card stops short of the panel edge, so add
+   its width and the column gap to keep the timer on the card's right border. */
+.headerMetaWithSidebar {
+  margin-right: calc(var(--review-sidebar-w) + var(--review-column-gap));
+}
+
+/* Two classes so this beats `.muted { margin: 0 }` regardless of rule order. */
+.headerMeta .timer {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.countDue {
+  color: var(--state-due);
+}
+
+.countLearning {
+  color: var(--state-learning);
+}
+
+.countReview {
+  color: var(--state-review);
+}
+
+.countNew {
+  color: var(--state-new);
+}
+
+.countSeparator {
+  color: var(--text-muted);
 }
 
 .actions {
@@ -36,10 +86,17 @@
   color: var(--text-muted);
 }
 
+/* The header's counts/timer line stays secondary but must be readable at a
+   glance; other `.muted` text (placeholders, card info) keeps its smaller size. */
+.header .muted {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
 .main {
   display: flex;
   flex: 1;
-  gap: 16px;
+  gap: var(--review-column-gap);
   min-height: 0;
 }
 
@@ -54,7 +111,7 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: 20px;
+  padding: var(--review-card-pad);
   overflow: hidden;
   background: var(--surface-1);
   border: 1px solid var(--border);
@@ -210,8 +267,41 @@
   white-space: pre-wrap;
 }
 
+.cardTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.cardMeta {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.stateNew {
+  color: var(--state-new);
+}
+
+.stateLearning {
+  color: var(--state-learning);
+}
+
+.stateReview {
+  color: var(--state-review);
+}
+
+.stateRelearning {
+  color: var(--state-relearning);
+}
+
 .kicker {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -359,7 +449,7 @@
 }
 
 .sidebar {
-  flex: 0 0 260px;
+  flex: 0 0 var(--review-sidebar-w);
   padding-left: 16px;
   overflow: auto;
   border-left: 1px solid var(--border);

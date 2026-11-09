@@ -81,6 +81,7 @@ import {
   cellText,
   combineFilters,
   deckSearch,
+  dueCellTone,
   fieldColumnId,
   fieldNameOf,
   flagColor,
@@ -282,9 +283,9 @@ const CARD_STATES: Array<{
   countKey: string;
   dot?: string;
 }> = [
-  { label: "New", query: "is:new", countKey: "new", dot: "var(--success)" },
-  { label: "Learning", query: "is:learn", countKey: "learn", dot: "var(--warning)" },
-  { label: "Review", query: "is:review", countKey: "review", dot: "var(--accent)" },
+  { label: "New", query: "is:new", countKey: "new", dot: "var(--state-new)" },
+  { label: "Learning", query: "is:learn", countKey: "learn", dot: "var(--state-learning)" },
+  { label: "Review", query: "is:review", countKey: "review", dot: "var(--state-review)" },
   {
     label: "Suspended",
     query: "is:suspended",
@@ -302,6 +303,16 @@ const CARD_STATES: Array<{
 /** ` (12)` when a count is known, nothing while the counts request is in flight. */
 function countSuffix(count: number | undefined): string {
   return count === undefined ? "" : ` (${count})`;
+}
+
+/** The color class for a Due cell, following the card-state legend. */
+function dueCellClass(row: BrowserRowOut): string | undefined {
+  const tone = dueCellTone(row);
+  return tone === "due"
+    ? styles.dueCell
+    : tone === "new"
+      ? styles.newDueCell
+      : undefined;
 }
 
 /** 1-based semantic rank and cosine similarity per note, in hit order. */
@@ -5092,6 +5103,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                   excluded={state === "excluded"}
                   selectionTarget={target}
                                     highlight={revealing}
+                  dot={entry.dot}
                   onClick={(event) => applyFilterTarget(target, event)}
                 />
               );
@@ -5452,6 +5464,10 @@ export function BrowsePanel({ instance }: PanelProps) {
                           </span>
                         ) : column.id === "deck" ? (
                           <DeckPathBreadcrumb path={row.deck_path} />
+                        ) : column.id === "due" ? (
+                          <span className={dueCellClass(row)}>
+                            {cellText(row, column.id)}
+                          </span>
                         ) : (
                           cellText(row, column.id)
                         )}

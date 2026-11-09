@@ -140,6 +140,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Enter, clicking a row, hovering across rows (never more than one preview), and closing
   the pane all dismiss the thumbnail; Quick Search checks click and Review dismissal.
   The Review card menu exposes Reschedule and keeps it disabled for new cards.
+- **Review card actions and floating Deck Options:** `tests/cardActionsMenu.test.ts`
+  covers the Card/Note/Deck/Media tab order and keyboard wrap, and
+  `tests/floatingWindowGeometry.test.ts` covers initial placement, minimum sizes, and
+  move/resize clamping. Playwright `e2e/card-actions.spec.ts` drives the four tabs and
+  their actions; `e2e/review-deck-options-window.spec.ts` checks the Deck → Options
+  floating window, drag/resize, ×/Escape close, the timer restart, the answer-side reset,
+  and re-serving an answered multiple-choice presentation.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping

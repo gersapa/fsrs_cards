@@ -718,7 +718,9 @@ test("the review card opens the assistant with its context", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
   await review.getByRole("button", { name: "Card actions" }).click();
-  await review.getByRole("menuitem", { name: "Explain this card" }).click();
+  const actions = review.getByRole("dialog", { name: "Card actions" });
+  await actions.getByRole("button", { name: "Assistant", exact: true }).click();
+  await actions.getByRole("button", { name: "Explain this card" }).click();
 
   const secondary = page.getByTestId("secondary-sidebar");
   await expect(secondary).toBeVisible();
@@ -858,7 +860,9 @@ test("the assistant rewrites a card through the AI Inbox", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
   await review.getByRole("button", { name: "Card actions" }).click();
-  await review.getByRole("menuitem", { name: "Rewrite for clarity" }).click();
+  const actions = review.getByRole("dialog", { name: "Card actions" });
+  await actions.getByRole("button", { name: "Assistant", exact: true }).click();
+  await actions.getByRole("button", { name: "Rewrite for clarity" }).click();
 
   const secondary = page.getByTestId("secondary-sidebar");
   await secondary.getByRole("button", { name: "Send message" }).click();
@@ -1289,7 +1293,9 @@ test("Explain attaches nothing while library access is off", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
   await review.getByRole("button", { name: "Card actions" }).click();
-  await review.getByRole("menuitem", { name: "Explain this card" }).click();
+  const actions = review.getByRole("dialog", { name: "Card actions" });
+  await actions.getByRole("button", { name: "Assistant", exact: true }).click();
+  await actions.getByRole("button", { name: "Explain this card" }).click();
 
   const secondary = page.getByTestId("secondary-sidebar");
   await expect(secondary).toBeVisible();

@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 103 accepted records, numbered 0001–0103; this page indexes every ADR.
+- **Status:** 104 accepted records, numbered 0001–0104; this page indexes every ADR.
 - **Date:** 2026-11-09
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -114,6 +114,7 @@ authority for its decision, status, and supersession history.
 | 0101 | [Editor tag suggestions as click-to-add chips](0101-editor-tag-suggestions.md) |
 | 0102 | [Decks sidebar section order](0102-decks-sidebar-section-order.md) |
 | 0103 | [Virtual All decks row in the Decks section](0103-virtual-all-decks-row.md) |
+| 0104 | [Tabbed Review card actions and a floating Deck Options window](0104-tabbed-review-actions-and-floating-deck-options.md) |
 
 ## Adding a decision
 

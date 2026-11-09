@@ -1279,9 +1279,9 @@ function FutureDueCard({
 function CardCountsCard({ report }: { report: Report }) {
   const [separate, setSeparate] = useState(false);
   const colors: Record<string, string> = {
-    new: BAR_COLORS.blue,
-    learning: BAR_COLORS.orange,
-    relearning: BAR_COLORS.red,
+    new: "var(--state-new)",
+    learning: "var(--state-learning)",
+    relearning: "var(--state-relearning)",
     young: BAR_COLORS.greenSoft,
     mature: BAR_COLORS.green,
     suspended: BAR_COLORS.muted,

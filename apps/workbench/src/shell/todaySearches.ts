@@ -17,6 +17,8 @@ export interface TodaySearch {
   hint?: string;
   /** Counts cover today and the previous study day, so the row says so. */
   countWindow?: boolean;
+  /** Legend dot; the three due buckets share the light-red Due color. */
+  dot?: string;
 }
 
 export const TODAY_SEARCHES: readonly TodaySearch[] = [
@@ -25,16 +27,19 @@ export const TODAY_SEARCHES: readonly TodaySearch[] = [
     query: `prop:due<=0 ${ACTIVE_DUE}`,
     countKey: "all_due",
     hint: "Due today + overdue",
+    dot: "var(--state-due)",
   },
   {
     label: "Due today",
     query: `prop:due=0 ${ACTIVE_DUE}`,
     countKey: "due_today",
+    dot: "var(--state-due)",
   },
   {
     label: "Overdue",
     query: `prop:due<0 ${ACTIVE_DUE}`,
     countKey: "overdue",
+    dot: "var(--state-due)",
   },
   { label: "Added", query: "added:1", countKey: "added", countWindow: true },
   {

@@ -182,9 +182,15 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
       className: styles.learnColor,
     },
     {
+      key: "due",
+      label: "Due",
+      value: counts.due,
+      className: styles.dueColor,
+    },
+    {
       key: "review",
       label: "Review",
-      value: counts.due,
+      value: counts.mature + counts.young,
       className: styles.reviewColor,
     },
   ];
@@ -193,13 +199,13 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
       key: "mature",
       label: "Mature",
       value: counts.mature,
-      className: styles.newColor,
+      className: styles.reviewColor,
     },
     {
       key: "young",
       label: "Young",
       value: counts.young,
-      className: styles.newColor,
+      className: styles.reviewColor,
     },
   ];
   const historyRows = [
@@ -213,7 +219,7 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
       key: "unseen",
       label: "Unseen",
       value: counts.new,
-      className: styles.learnColor,
+      className: styles.newColor,
     },
   ];
 

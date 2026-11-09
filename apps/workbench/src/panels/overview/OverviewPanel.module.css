@@ -269,23 +269,23 @@
 }
 
 .newValue {
-  color: var(--chart-blue);
+  color: var(--state-new);
 }
 
 .learnValue {
-  color: var(--chart-orange);
+  color: var(--state-learning);
 }
 
 .reviewValue {
-  color: var(--chart-yellow);
+  color: var(--state-review);
 }
 
 .dueValue {
-  color: var(--chart-green);
+  color: var(--state-due);
 }
 
 .totalValue {
-  color: var(--chart-red);
+  color: var(--text-secondary);
 }
 
 .timeRow {

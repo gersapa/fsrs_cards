@@ -532,6 +532,20 @@ export function formatDueFact(row: BrowserRowOut): string {
     : `${formatDueCell(row)} · ${formatTimestamp(row.due)}`;
 }
 
+/**
+ * The Due cell's legend tone: `new` for an unstudied card, `due` for an active
+ * card scheduled for today or earlier, and null for a future or inactive card.
+ */
+export function dueCellTone(row: BrowserRowOut): "new" | "due" | null {
+  if (row.state === 0) {
+    return "new";
+  }
+  if (row.suspended || row.buried) {
+    return null;
+  }
+  return row.days_until_due <= 0 ? "due" : null;
+}
+
 export function formatIntervalDays(days: number | null): string {
   if (days === null) {
     return "—";

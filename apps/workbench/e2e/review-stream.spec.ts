@@ -221,7 +221,7 @@ test("card actions refetch the stream after removing the current card", async ({
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(firstFront)).toBeVisible();
   await review.getByRole("button", { name: "Card actions", exact: true }).click();
-  await review.getByRole("menuitem", { name: "Bury card", exact: true }).click();
+  await review.getByRole("button", { name: "Bury card", exact: true }).click();
   await expect(review.getByText(secondFront)).toBeVisible();
   await expect(review.getByText(firstFront)).toHaveCount(0);
 });

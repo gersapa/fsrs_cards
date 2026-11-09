@@ -1,0 +1,205 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+
+import {
+  initialFloatingBox,
+  moveFloatingBox,
+  resizeFloatingBox,
+  viewportOfWindow,
+  type FloatingBox,
+  type FloatingLimits,
+} from "./floatingWindowGeometry";
+import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
+import styles from "./FloatingWindow.module.css";
+
+export interface FloatingWindowProps {
+  title: string;
+  ariaLabel: string;
+  closeLabel: string;
+  resizeLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** An element inside the owning window; defaults to the main document. */
+  container?: Element | null;
+  /** Block background pointer interaction with a transparent backdrop. */
+  modal?: boolean;
+  preferredWidth?: number;
+  preferredHeight?: number;
+  minWidth?: number;
+  minHeight?: number;
+  testId?: string;
+}
+
+/**
+ * A draggable, corner-resizable in-app window.
+ *
+ * It is portaled into the owning document so a detached pane keeps its window,
+ * closes on Escape or the × button, and optionally blocks pointer interaction
+ * with what is behind it. The window owns no panel logic; callers render the
+ * body (for example, a registered panel component).
+ */
+export function FloatingWindow({
+  title,
+  ariaLabel,
+  closeLabel,
+  resizeLabel,
+  onClose,
+  children,
+  container,
+  modal = false,
+  preferredWidth = 820,
+  preferredHeight = 660,
+  minWidth = 420,
+  minHeight = 320,
+  testId,
+}: FloatingWindowProps) {
+  const limits: FloatingLimits = { minWidth, minHeight };
+  const [box, setBox] = useState<Box>(() =>
+    initialFloatingBox(
+      viewportOfWindow(ownerWindowOf(container)),
+      { width: preferredWidth, height: preferredHeight },
+      limits,
+    ),
+  );
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const win = ownerWindowOf(container);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onClose();
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.removeEventListener("keydown", onKeyDown);
+      cleanupRef.current?.();
+    };
+  }, [container, onClose]);
+
+  useEffect(() => {
+    sectionRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  function beginDrag(
+    event: ReactPointerEvent,
+    mode: "move" | "resize",
+  ): void {
+    if (mode === "move" && (event.target as HTMLElement).closest("button")) {
+      return;
+    }
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const origin = box;
+    const win = ownerWindowOf(container);
+    cleanupRef.current?.();
+    const onMove = (moveEvent: PointerEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+      const viewport = viewportOfWindow(win);
+      setBox(
+        mode === "move"
+          ? moveFloatingBox(origin, deltaX, deltaY, viewport, limits)
+          : resizeFloatingBox(origin, deltaX, deltaY, viewport, limits),
+      );
+    };
+    const onUp = () => {
+      win.removeEventListener("pointermove", onMove);
+      win.removeEventListener("pointerup", onUp);
+      cleanupRef.current = null;
+    };
+    cleanupRef.current = onUp;
+    win.addEventListener("pointermove", onMove);
+    win.addEventListener("pointerup", onUp);
+  }
+
+  // Keep Tab focus inside a modal window so the reviewer behind it cannot be
+  // reached by keyboard while Deck Options is open.
+  function handleWindowKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (!modal || event.key !== "Tab") {
+      return;
+    }
+    const section = sectionRef.current;
+    if (!section) {
+      return;
+    }
+    const focusable = Array.from(
+      section.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = ownerDocumentOf(section).activeElement;
+    if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first?.focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last?.focus();
+    }
+  }
+
+  return createPortal(
+    <div className={`${styles.layer} ${modal ? styles.blocking : ""}`}>
+      <section
+        ref={sectionRef}
+        className={styles.window}
+        role="dialog"
+        aria-label={ariaLabel}
+        aria-modal={modal ? true : undefined}
+        data-testid={testId}
+        tabIndex={-1}
+        style={{
+          left: box.x,
+          top: box.y,
+          width: box.width,
+          height: box.height,
+        }}
+        onKeyDown={handleWindowKeyDown}
+      >
+        <header
+          className={styles.header}
+          onPointerDown={(event) => beginDrag(event, "move")}
+        >
+          <span className={styles.title}>{title}</span>
+          <span className={styles.spacer} />
+          <button
+            type="button"
+            className={styles.close}
+            aria-label={closeLabel}
+            title="Close window"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </header>
+        <div className={styles.body}>{children}</div>
+        <div
+          className={styles.resize}
+          role="separator"
+          aria-label={resizeLabel}
+          aria-orientation="horizontal"
+          title="Drag to resize"
+          onPointerDown={(event) => beginDrag(event, "resize")}
+        />
+      </section>
+    </div>,
+    portalTargetOf(container),
+  );
+}
+
+type Box = FloatingBox;

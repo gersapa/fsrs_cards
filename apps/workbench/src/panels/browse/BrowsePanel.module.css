@@ -1253,6 +1253,14 @@
   text-align: right;
 }
 
+.dueCell {
+  color: var(--state-due);
+}
+
+.newDueCell {
+  color: var(--state-new);
+}
+
 .flag {
   font-weight: 600;
 }

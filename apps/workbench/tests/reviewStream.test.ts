@@ -12,6 +12,7 @@ import {
   fromSessionItem,
   fromStreamItem,
   sessionDisplayKey,
+  streamCountSegments,
   streamDisplayKey,
   streamFirstItem,
 } from "../src/panels/review/reviewStream";
@@ -121,6 +122,14 @@ describe("review stream view models", () => {
     expect(
       describeStreamCounts({ learning: 2, review: 8, new: 1, total: 11 }),
     ).toBe("10 due · 2 learning · 8 review · 1 new");
+    expect(
+      streamCountSegments({ learning: 2, review: 8, new: 1, total: 11 }),
+    ).toEqual([
+      { value: 10, label: "due", tone: "due" },
+      { value: 2, label: "learning", tone: "learning" },
+      { value: 8, label: "review", tone: "review" },
+      { value: 1, label: "new", tone: "new" },
+    ]);
   });
 
   it("describes session progress by what remains", () => {

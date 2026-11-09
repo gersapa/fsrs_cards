@@ -276,15 +276,15 @@
 }
 
 .countNew {
-  color: var(--accent-text);
+  color: var(--state-new);
 }
 
 .countLearn {
-  color: var(--warning);
+  color: var(--state-learning);
 }
 
 .countDue {
-  color: var(--success);
+  color: var(--state-due);
 }
 
 .pinCell {

@@ -7,51 +7,28 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import {
+  initialFloatingBox,
+  moveFloatingBox,
+  resizeFloatingBox,
+  viewportOfWindow,
+  type FloatingBox,
+  type FloatingLimits,
+} from "../../shell/floatingWindowGeometry";
 import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import { BrowserEditCard } from "./BrowserEditCard";
 import styles from "./BrowsePanel.module.css";
 
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+type Box = FloatingBox;
 
-const MIN_WIDTH = 420;
-const MIN_HEIGHT = 320;
-const MARGIN = 8;
+const LIMITS: FloatingLimits = { minWidth: 420, minHeight: 320 };
 
 function initialBox(win: Window): Box {
-  const viewportWidth = win.innerWidth || 1280;
-  const viewportHeight = win.innerHeight || 800;
-  const width = Math.min(820, Math.max(MIN_WIDTH, viewportWidth - 120));
-  const height = Math.min(660, Math.max(MIN_HEIGHT, viewportHeight - 140));
-  return {
-    x: Math.max(MARGIN, (viewportWidth - width) / 2),
-    y: Math.max(MARGIN, (viewportHeight - height) / 2),
-    width,
-    height,
-  };
-}
-
-function clampBox(box: Box, win: Window): Box {
-  const viewportWidth = win.innerWidth || 1280;
-  const viewportHeight = win.innerHeight || 800;
-  const width = Math.min(
-    Math.max(MIN_WIDTH, box.width),
-    Math.max(MIN_WIDTH, viewportWidth - MARGIN * 2),
+  return initialFloatingBox(
+    viewportOfWindow(win),
+    { width: 820, height: 660 },
+    LIMITS,
   );
-  const height = Math.min(
-    Math.max(MIN_HEIGHT, box.height),
-    Math.max(MIN_HEIGHT, viewportHeight - MARGIN * 2),
-  );
-  return {
-    width,
-    height,
-    x: Math.min(Math.max(MARGIN, box.x), viewportWidth - width - MARGIN),
-    y: Math.min(Math.max(MARGIN, box.y), viewportHeight - height - MARGIN),
-  };
 }
 
 /**
@@ -126,15 +103,12 @@ export function EditorWindow({
     const onMove = (moveEvent: PointerEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
-      const next =
+      const viewport = viewportOfWindow(win);
+      setBox(
         mode === "move"
-          ? { ...origin, x: origin.x + deltaX, y: origin.y + deltaY }
-          : {
-              ...origin,
-              width: origin.width + deltaX,
-              height: origin.height + deltaY,
-            };
-      setBox(clampBox(next, win));
+          ? moveFloatingBox(origin, deltaX, deltaY, viewport, LIMITS)
+          : resizeFloatingBox(origin, deltaX, deltaY, viewport, LIMITS),
+      );
     };
     const onUp = () => {
       win.removeEventListener("pointermove", onMove);

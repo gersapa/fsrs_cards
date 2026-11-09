@@ -44,13 +44,37 @@ import {
   fromSessionItem,
   fromStreamItem,
   sessionDisplayKey,
+  streamCountSegments,
   streamDisplayKey,
   streamFirstItem,
   type ReviewCardView,
+  type StreamCountTone,
 } from "./reviewStream";
 import styles from "./ReviewPanel.module.css";
 
 const STATS_OPEN_KEY = "fsrs-cards.review.stats-open.v1";
+
+/** Map a card state to its legend color class. */
+const STATE_CLASSES: readonly (string | undefined)[] = [
+  styles.stateNew,
+  styles.stateLearning,
+  styles.stateReview,
+  styles.stateRelearning,
+];
+
+/** The stream-count colors; used by the Review header counts. */
+const STREAM_COUNT_CLASSES: Record<StreamCountTone, string | undefined> = {
+  due: styles.countDue,
+  learning: styles.countLearning,
+  review: styles.countReview,
+  new: styles.countNew,
+};
+
+function formatPriorityLabel(labels: PriorityLabelOut[], value: number): string {
+  return (
+    labels.find((entry) => entry.priority === value)?.label ?? String(value)
+  );
+}
 
 function readStatsOpen(): boolean {
   try {
@@ -196,6 +220,16 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [cardRetention, setCardRetention] = useState<CardRetentionOut | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [cardInfo, setCardInfo] = useState<CardInfoData | null>(null);
+  // The Deck tab's floating options window pauses the reviewer; closing it
+  // restarts the current repetition.
+  const [deckOptionsOpen, setDeckOptionsOpen] = useState(false);
+  const [timerEpoch, setTimerEpoch] = useState(0);
+  const [presentationEpoch, setPresentationEpoch] = useState(0);
+  const [presetOptionsEpoch, setPresetOptionsEpoch] = useState(0);
+  const [focusEpoch, setFocusEpoch] = useState(0);
+  const showAnswerRef = useRef<HTMLButtonElement | null>(null);
+  const reviewRootRef = useRef<HTMLElement | null>(null);
+  const restartRepetitionRef = useRef<() => void>(() => {});
   const activeCardIdRef = useRef<string | null>(null);
   const previousCardRef = useRef<ReviewCardView | null>(null);
   const lastCardRef = useRef<ReviewCardView | null>(null);
@@ -257,9 +291,14 @@ export function ReviewPanel({ instance }: PanelProps) {
       events.on("review.scopeRequested", () => void load()),
       events.on("cards.changed", () => void load()),
       events.on("library.changed", () => void load()),
+      events.on("review.repetitionRestartRequested", ({ panelId }) => {
+        if (panelId === instance.id) {
+          restartRepetitionRef.current();
+        }
+      }),
     ];
     return () => offs.forEach((off) => off());
-  }, [events, load]);
+  }, [events, instance.id, load]);
 
   const sessionItem = currentSessionItem(state);
   const streamItem = streamFirstItem(stream);
@@ -332,6 +371,45 @@ export function ReviewPanel({ instance }: PanelProps) {
         : null;
   const shownKeyRef = useRef<string | null>(null);
 
+  /**
+   * Return the current card to its question side with a fresh clock after the
+   * floating Deck Options window closes. A multiple-choice presentation records
+   * its answer permanently, so an already-served recognition card is re-served
+   * instead of being left on a question side that can no longer be answered.
+   */
+  const restartRepetition = useCallback(() => {
+    setDeckOptionsOpen(false);
+    setRevealed(false);
+    setReminder(null);
+    setSelectedOptionIds([]);
+    setTypedInput("");
+    setError(null);
+    frozenMsRef.current = null;
+    shownAtRef.current = Date.now();
+    setTimerFrozenMs(null);
+    setTimerEpoch((value) => value + 1);
+    if (isMultipleChoice && !mcFreeRecall) {
+      servedPresentationRef.current = null;
+      setPresentation(null);
+    }
+    setPresentationEpoch((value) => value + 1);
+    setPresetOptionsEpoch((value) => value + 1);
+    setFocusEpoch((value) => value + 1);
+  }, [isMultipleChoice, mcFreeRecall]);
+  restartRepetitionRef.current = restartRepetition;
+
+  useEffect(() => {
+    if (focusEpoch === 0) {
+      return;
+    }
+    const answer = showAnswerRef.current;
+    if (answer && !answer.disabled) {
+      answer.focus({ preventScroll: true });
+    } else {
+      reviewRootRef.current?.focus({ preventScroll: true });
+    }
+  }, [focusEpoch]);
+
   useEffect(() => {
     if (!cardId) {
       setRevealed(false);
@@ -387,22 +465,25 @@ export function ReviewPanel({ instance }: PanelProps) {
       }
       served.promise
         .then((result) => {
-          if (mounted) {
-            // A re-run of this effect must not replace an already answered
-            // presentation with the unanswered one that was served first.
-            setPresentation((current) =>
-              current !== null &&
-              current.card_id === result.card_id &&
-              current.answered_at !== null
-                ? current
-                : result,
-            );
+          if (!mounted || servedPresentationRef.current !== served) {
+            // A restart may have superseded this serve while it was in flight.
+            return;
           }
+          // A re-run of this effect must not replace an already answered
+          // presentation with the unanswered one that was served first.
+          setPresentation((current) =>
+            current !== null &&
+            current.card_id === result.card_id &&
+            current.answered_at !== null
+              ? current
+              : result,
+          );
         })
         .catch((caught: unknown) => {
-          if (servedPresentationRef.current?.key === displayKey) {
-            servedPresentationRef.current = null;
+          if (servedPresentationRef.current !== served) {
+            return;
           }
+          servedPresentationRef.current = null;
           if (mounted) {
             setError(
               caught instanceof Error ? caught.message : "Could not serve the card.",
@@ -479,6 +560,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     isMultipleChoice,
     mcFreeRecall,
     noteId,
+    presentationEpoch,
     sessionId,
   ]);
 
@@ -555,7 +637,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     return () => {
       active = false;
     };
-  }, [client, presetId]);
+  }, [client, presetId, presetOptionsEpoch]);
 
   useEffect(() => {
     if (
@@ -570,7 +652,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   }, [presetOptions?.stop_timer_on_answer, revealed]);
 
   useEffect(() => {
-    if (!item || !presetOptions || revealed) {
+    if (!item || !presetOptions || revealed || deckOptionsOpen) {
       return;
     }
     const seconds = presetOptions.auto_advance_question_seconds;
@@ -592,12 +674,12 @@ export function ReviewPanel({ instance }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [isMultipleChoice, item, mcFreeRecall, presetOptions, revealed]);
+  }, [deckOptionsOpen, isMultipleChoice, item, mcFreeRecall, presetOptions, revealed]);
 
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
   useEffect(() => {
-    if (!item || revealed) {
+    if (!item || revealed || deckOptionsOpen) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -627,6 +709,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    deckOptionsOpen,
     isMultipleChoice,
     item,
     mcFreeRecall,
@@ -722,7 +805,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   // Enter or Space submit Good — Anki's convention. Typing targets, focused
   // buttons, and open menus keep their keys so nothing fires twice.
   useEffect(() => {
-    if (!item || !revealed || busy) {
+    if (!item || !revealed || busy || deckOptionsOpen) {
       return;
     }
     const keyToRating = new Map<string, number>();
@@ -762,10 +845,10 @@ export function ReviewPanel({ instance }: PanelProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [item, revealed, busy, ratingKeys]);
+  }, [deckOptionsOpen, item, revealed, busy, ratingKeys]);
 
   useEffect(() => {
-    if (!item || !presetOptions || !revealed) {
+    if (!item || !presetOptions || !revealed || deckOptionsOpen) {
       return;
     }
     const seconds = presetOptions.auto_advance_answer_seconds;
@@ -785,7 +868,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [item, presetOptions, revealed]);
+  }, [deckOptionsOpen, item, presetOptions, revealed]);
 
   async function skip() {
     if (!item?.itemId) {
@@ -978,6 +1061,18 @@ export function ReviewPanel({ instance }: PanelProps) {
           : "Could not open the reschedule dialog.",
       );
     }
+  }
+
+  /** Float this card's deck options over the reviewer and pause the card. */
+  function openDeckOptions() {
+    if (!note) {
+      return;
+    }
+    setDeckOptionsOpen(true);
+    events.emit("review.deckOptionsRequested", {
+      deckId: note.deck_id,
+      panelId: instance.id,
+    });
   }
 
   async function setCardPriorityValue(value: number) {
@@ -1277,39 +1372,70 @@ export function ReviewPanel({ instance }: PanelProps) {
       : stream
         ? describeStreamCounts(stream.counts)
         : "";
+  const priorityLabel = formatPriorityLabel(priorityLabels, priority);
 
   return (
     <section
+      ref={reviewRootRef}
       className={styles.panel}
       data-testid="review-panel"
       data-card-deck={note?.deck_id ?? undefined}
       aria-label={instance.title}
+      tabIndex={-1}
     >
       <header className={styles.header}>
-        <div>
+        <div className={styles.headerTop}>
           <h1>Review</h1>
-          <p className={styles.muted}>
-            {headerCounts} · {STATE_LABELS[item.state] ?? `State ${item.state}`} · priority{" "}
-            {priority}
-          </p>
+          <div className={styles.actions}>
+            {mode === "session" ? (
+              <>
+                <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
+                  Pause
+                </button>
+                <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy}>
+                  End session
+                </button>
+                <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
+                  Skip
+                </button>
+              </>
+            ) : (
+              scopeControls
+            )}
+            {statsButton}
+          </div>
         </div>
-        <div className={styles.actions}>
-          {mode === "session" ? (
-            <>
-              <button className={styles.ghost} type="button" onClick={() => void lifecycle("pause")} disabled={busy}>
-                Pause
-              </button>
-              <button className={styles.ghost} type="button" onClick={() => void lifecycle("end")} disabled={busy}>
-                End session
-              </button>
-              <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
-                Skip
-              </button>
-            </>
+        <div
+          className={`${styles.headerMeta} ${statsOpen ? styles.headerMetaWithSidebar : ""}`}
+        >
+          {mode === "stream" && stream ? (
+            <p className={styles.muted}>
+              {streamCountSegments(stream.counts).map((segment, index) => (
+                <span key={segment.tone}>
+                  {index > 0 ? (
+                    <span className={styles.countSeparator}> · </span>
+                  ) : null}
+                  <span className={STREAM_COUNT_CLASSES[segment.tone]}>
+                    {segment.value} {segment.label}
+                  </span>
+                </span>
+              ))}
+            </p>
           ) : (
-            scopeControls
+            <p className={styles.muted}>{headerCounts}</p>
           )}
-          {statsButton}
+          {presetOptions?.show_timer ? (
+            <p className={`${styles.muted} ${styles.timer}`}>
+              <ReviewTimer
+                key={timerEpoch}
+                shownAt={shownAtRef.current}
+                frozenMs={timerFrozenMs}
+              />
+              {presetOptions.max_answer_seconds > 0
+                ? ` / ${presetOptions.max_answer_seconds}s`
+                : ""}
+            </p>
+          ) : null}
         </div>
       </header>
 
@@ -1319,33 +1445,29 @@ export function ReviewPanel({ instance }: PanelProps) {
         </p>
       ) : null}
       {reminder ? <p className={styles.warning}>{reminder}</p> : null}
-      {presetOptions?.show_timer ? (
-        <p className={styles.muted}>
-          <ReviewTimer
-            shownAt={shownAtRef.current}
-            frozenMs={timerFrozenMs}
-          />
-          {presetOptions.max_answer_seconds > 0
-            ? ` / ${presetOptions.max_answer_seconds}s`
-            : ""}
-        </p>
-      ) : null}
-
       <div className={styles.main}>
         <article className={`${styles.card} card ${styles.cardScope}`}>
         <style>{cardCss}</style>
         <div className={styles.cardBody}>
-        <p className={styles.kicker}>
-          {flag ? (
-            <span
-              className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
-              title={`Flagged: ${flagLabel(flag)}`}
-            />
-          ) : null}
-          {item.content.note_type_name} · {item.content.template_name}
-          {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
-          {cardSuspended ? " · suspended" : ""}
-        </p>
+        <div className={styles.cardTop}>
+          <p className={styles.kicker}>
+            {flag ? (
+              <span
+                className={`${styles.flagBadge} ${styles[`flag${flag}`]}`}
+                title={`Flagged: ${flagLabel(flag)}`}
+              />
+            ) : null}
+            {item.content.note_type_name} · {item.content.template_name}
+            {buriedUntil ? ` · buried until ${buriedUntil}` : ""}
+            {cardSuspended ? " · suspended" : ""}
+          </p>
+          <p className={styles.cardMeta}>
+            <span className={STATE_CLASSES[item.state]}>
+              {STATE_LABELS[item.state] ?? `State ${item.state}`}
+            </span>
+            {" · "}Priority: {priorityLabel}
+          </p>
+        </div>
         {isMultipleChoice ? (
           revealed ? (
             <TemplateSegments
@@ -1439,6 +1561,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           <>
             <span className={styles.footerSpacer} aria-hidden="true" />
             <button
+              ref={showAnswerRef}
               className={`${styles.primary} ${styles.showAnswer}`}
               type="button"
               disabled={
@@ -1455,6 +1578,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           <>
             <span className={styles.footerSpacer} aria-hidden="true" />
             <button
+              ref={showAnswerRef}
               className={`${styles.primary} ${styles.showAnswer}`}
               type="button"
               onClick={() => setRevealed(true)}
@@ -1562,14 +1686,7 @@ export function ReviewPanel({ instance }: PanelProps) {
               },
             });
           }}
-          onDeckOptions={
-            note
-              ? () =>
-                  events.emit("deck.optionsRequested", {
-                    deckId: note.deck_id,
-                  })
-              : null
-          }
+          onDeckOptions={note ? openDeckOptions : null}
           onPriority={(value) => void setCardPriorityValue(value)}
           onRetention={(value) => void setCardRetentionValue(value)}
           onDeleteNote={() => {
@@ -1643,7 +1760,9 @@ export function ReviewPanel({ instance }: PanelProps) {
               <dd>{cardInfo.item.content.template_name}</dd>
               <dt>State</dt>
               <dd>
-                {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
+                <span className={STATE_CLASSES[cardInfo.item.state]}>
+                  {STATE_LABELS[cardInfo.item.state] ?? `State ${cardInfo.item.state}`}
+                </span>
               </dd>
               <dt>Due</dt>
               <dd>
@@ -1658,7 +1777,7 @@ export function ReviewPanel({ instance }: PanelProps) {
                   : formatDue(cardInfo.item.originalDue)}
               </dd>
               <dt>Priority</dt>
-              <dd>{cardInfo.item.priority}</dd>
+              <dd>{formatPriorityLabel(priorityLabels, cardInfo.item.priority)}</dd>
               <dt>Reviews / lapses</dt>
               <dd>
                 {cardInfo.item.reps} / {cardInfo.item.lapses}

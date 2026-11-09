@@ -3,7 +3,7 @@
 - **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
   events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
   and refinement state lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-06
+- **Date:** 2026-11-09
 
 ## Regions
 
@@ -520,7 +520,11 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   every load and after each rating, so stopping needs no End. The header shows the stream
   counts (`<due> due · <n> learning · <n> review · <n> new`, where due is learning +
   review, so new cards are never counted as due) and a scope chip (`All decks` or the
-  deck chosen by Study Now, with **Show all**);
+  deck chosen by Study Now, with **Show all**); each count uses its state color (due red,
+  learning yellow, review green, new blue) and the card's top-right shows the current
+  state (New blue, Learning yellow, Review green, Relearning orange) with
+  `Priority: <label>` from the user's priority labels. Session headers keep the neutral
+  `remaining · reviewed · dropped` text.
   paused sets appear as **Resume** actions. An empty queue reads “Nothing is due today”
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
@@ -547,25 +551,34 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
-- **Card actions:** a three-dot button sits in the card's bottom bar and opens a
-  two-section popover — **Card** (flag, bury, reset, reschedule, suspend, card info,
-  previous card info, delete card) and **Note** (edit, mark, bury, suspend, create copy,
-  delete note). The flag row carries six colored swatches (red, orange, green, blue,
-  yellow, white); setting a flag is one click and clicking the active one clears it,
-  with no submenu (ADR 0043). The footer also carries the shared flag button beside the
-  ⋯ trigger: click toggles the last-used color or clears the card, and double-click,
-  ArrowDown, or right-click opens the same palette (ADR 0100). The kicker dot and the
-  in-menu swatches remain. Entries whose backend is not built yet stay laid out but disabled with a
+- **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
+  dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
+  scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
+  card info, previous card info, forget (placeholder), priority, retention, and delete
+  card; **Note** carries edit, mark, bury, suspend, create copy, change note type
+  (placeholder), and delete note. Priority/Retention and Assistant are sub-views of Card
+  with a Back item. **Media** holds the audio placeholders. The Deck tab's first item is
+  **Options**; it opens Deck Options as a floating, resizable in-app window over the
+  reviewer. The reviewer is paused while it is open, and closing it returns focus to the
+  same Review pane and fully restarts the current repetition: question side, cleared
+  typed input and multiple-choice selection, and the timer at zero. An answered
+  multiple-choice presentation is re-served. Deck-row **Options** still opens the normal
+  Dockview Deck Options pane.
+  The flag row carries six colored swatches (red, orange, green, blue, yellow, white);
+  setting a flag is one click and clicking the active one clears it, with no submenu
+  (ADR 0043). The footer also carries the shared flag button beside the ⋯ trigger: click
+  toggles the last-used color or clears the card, and double-click, ArrowDown, or
+  right-click opens the same palette (ADR 0100). The kicker dot and the in-menu swatches
+  remain. Entries whose backend is not built yet stay laid out but disabled with a
   `soon` hint (Forget card, Change note type…). Delete card soft-deletes that card and
   keeps the note while other cards remain; deleting a note's last card deletes the note
-  too. Delete note removes the whole note. A
-  divider separates the Card actions from the card options: Priority (1–5, highest first)
-  and Retention (a card override in 80–95% or Inherit). The
-  popover floats above the trigger and never reflows the card. Deck `Options` is not in
-  this menu. Actions that remove the current card call the session skip endpoint so the
-  queue advances without a review log. `Edit note` emits `note.editRequested`; the shell
-  focuses the Notes panel (opening it with a `noteId` config when absent). Card info shows
-  `Due: New` and no Original due for a card that has never been studied.
+  too. Delete note removes the whole note. Priority (1–5, highest first) and Retention
+  (a card override in 80–95% or Inherit) are Card sub-views. The popover floats above the
+  trigger and never reflows the card. Actions that remove the current card call the
+  session skip endpoint so the queue advances without a review log. `Edit note` emits
+  `note.editRequested`; the shell focuses the Notes panel (opening it with a `noteId`
+  config when absent). Card info shows `Due: New` and no Original due for a card that has
+  never been studied.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention
@@ -631,13 +644,16 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   just past the review calendar's natural width (not the full pane). The header row
   (OVERVIEW left, Study Now right) shares that centered column, aligning both edges with
   the summary border; the summary card below spans the column while its content keeps the
-  Deck Summary's 420px layout (`All Decks` New/Learning/Review, Mature/Young,
+  Deck Summary's 420px layout (`All Decks` New/Learning/Due/Review, Mature/Young,
   Learned/Unseen, Total with percentages, Done in/on); the study widget and heatmap widget
-  share the column width. Learning, Review, and Due count cards due before the next
+  share the column width. The Deck Summary's Due row is the due-review count and uses the
+  light-red Due color; Review is the full review-state count (Mature + Young) and uses
+  light green. Learning, Review, and Due count cards due before the next
   study-day start (ADR 0087), so a scoped Today bucket shows the same Review figure in its
   workload rows as its Total. The study widget shows today's studied cards/time, seconds
   per card, cards per minute,
-  estimated minutes remaining, the New/Learn/Reviews/Due/Total counters, and
+  estimated minutes remaining, the New/Learn/Reviews/Due/Total counters (New blue, Learn
+  yellow, Reviews green, Due red, Total neutral), and
   total/past-week study time. The heatmap widget renders the last 365 study days as a
   Sunday-first week grid (levels scaled to the year's maximum) with daily average, days
   learned, and longest/current streaks. Clicking a deck sets the shared overview
@@ -704,6 +720,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   already-open panel.
 - `deck.optionsRequested` — a deck row's Options menu item asks the shell to focus or open
   its Deck Options panel.
+- `review.deckOptionsRequested` — the Review Deck tab's **Options** item asks the shell to
+  float this card's Deck Options over that Review pane (`{ deckId, panelId }`).
+- `review.repetitionRestartRequested` — the shell asks one Review pane to restart its
+  current repetition after the floating Deck Options window closed (`{ panelId }`).
 - `deck.summaryRequested` — a deck row's **Open deck summary** item asks the shell to
   focus or open the Deck Summary panel for that `deckId`.
 - `transfer.deckRequested` — a deck's Import action asks the shell to focus or open
@@ -833,7 +853,8 @@ land. Event payloads carry IDs; panels fetch through their services.
   works in organize mode exactly like the **All decks** action, which stays available while
   the section is collapsed. An empty library still shows the row and zeros, with **No decks
   yet.** below it. Counts roll up through
-  every descendant and are colored (New accent, Learn warning, Due success). Parent rows
+  every descendant and are colored (New blue, Learn yellow, Due red, using the state
+  tokens). Parent rows
   have a `+`/`−` disclosure; leaves render a spacer. Deck labels match the action rows
   (13px, regular weight, secondary text), first-level labels are not bold, and indentation
   shows depth. The open/collapsed state persists under
@@ -879,7 +900,10 @@ land. Event payloads carry IDs; panels fetch through their services.
   Overdue; the three due buckets count active cards (non-new, non-suspended, non-buried)
   by whole study day, so a card scheduled later today is already Due today. Added, Edited,
   and Studied cover today and the previous study day. The All due row carries the
-  "Due today + overdue" tooltip. The due buckets, the deck table's Due column, the
+  "Due today + overdue" tooltip. All due, Due today, and Overdue carry the light-red Due
+  dot; the Card State rows use the same legend (New blue, Learning yellow, Review green),
+  and the Due column shows due-today and overdue values in light red and `New` values in
+  light blue. The due buckets, the deck table's Due column, the
   Overview's Learning/Review/Due/Total counters, and the Review header's due figure use
   the same whole-study-day availability rule (ADR 0087); only non-due counts differ (for
   example, Studied counts review logs). Tag and Today rows also
@@ -915,7 +939,11 @@ land. Event payloads carry IDs; panels fetch through their services.
   `fsrs-cards.quick-search.v1` and are edited in the Settings panel's **Quick search tool**
   section; minimum similarity and index batch size come from `fsrs-cards.search.v1`
   (Settings → Browser search). No backend setting is involved.
-- Deck Options panel: opened from a deck row's Options item. The top bar selects the deck's preset
+- Deck Options panel: opened from a deck row's Options item as a normal Dockview pane,
+  or from the Review Deck tab's **Options** item as a floating, resizable window over the
+  reviewer (ADR 0104). The floating instance is ephemeral and is never written to the
+  layout; closing it focuses the same Review pane and restarts the repetition. The top
+  bar selects the deck's preset
   (with a used-by count), saves it, and offers Add/Clone/Rename/Remove preset and Save to
   all subdecks. Saving writes the shared preset, so every deck using it changes. The
   single-plane page currently edits daily limits, learning/relearning steps, desired
@@ -1170,6 +1198,12 @@ not a dockview panel: `Workbench` mounts `FastAddDialog` permanently and toggles
 provided via `[data-theme="light"]`. Components use CSS Modules and only `var(--token)`.
 Production UI must not hard-code hex colors. Dockview is themed by mapping its variables
 to the tokens in `src/styles/dockview-theme.css`.
+
+The card-state legend is a semantic token family: `--state-new` (blue),
+`--state-learning` (yellow), `--state-review` (green), `--state-relearning` (orange), and
+`--state-due` (light red, deliberately not the rose/pink some palettes use for danger).
+Each palette tunes the hues for contrast; `tests/themeTokens.test.ts` guards the text
+pairs.
 
 ## Platform adapters
 

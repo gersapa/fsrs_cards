@@ -204,6 +204,31 @@ const TOKEN_PAIRS: TokenPair[] = [
     threshold: 4.5,
   },
   {
+    foreground: "state-new",
+    backgrounds: ["surface-0", "surface-1", "sidebar-bg"],
+    threshold: 4.5,
+  },
+  {
+    foreground: "state-learning",
+    backgrounds: ["surface-0", "surface-1", "sidebar-bg"],
+    threshold: 4.5,
+  },
+  {
+    foreground: "state-review",
+    backgrounds: ["surface-0", "surface-1", "sidebar-bg"],
+    threshold: 4.5,
+  },
+  {
+    foreground: "state-relearning",
+    backgrounds: ["surface-0", "surface-1", "sidebar-bg"],
+    threshold: 4.5,
+  },
+  {
+    foreground: "state-due",
+    backgrounds: ["surface-0", "surface-1", "sidebar-bg"],
+    threshold: 4.5,
+  },
+  {
     foreground: "on-accent",
     backgrounds: ["accent", "accent-hover"],
     threshold: 4.5,

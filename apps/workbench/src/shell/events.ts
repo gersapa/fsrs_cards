@@ -52,6 +52,11 @@ export interface WorkbenchEventMap {
   // The shell hands the request to an already-open Browse panel.
   "browse.searchIntent": BrowseSearchIntent;
   "deck.optionsRequested": { deckId: string };
+  // Review asks the shell to float this card's Deck Options over the reviewer.
+  "review.deckOptionsRequested": { deckId: string; panelId: string };
+  // The shell asks one Review pane to restart its current repetition after the
+  // floating Deck Options window closed.
+  "review.repetitionRestartRequested": { panelId: string };
   "deck.summaryRequested": { deckId: string };
   "transfer.deckRequested": { deckId: string };
   // A pane asks the shell to open the Transfer panel at an export scope.

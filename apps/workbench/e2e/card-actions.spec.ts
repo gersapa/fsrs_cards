@@ -56,26 +56,32 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await expect(review.getByText("First action card?")).toBeVisible();
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await expect(review.getByText("Card", { exact: true })).toBeVisible();
-    await expect(review.getByText("Note", { exact: true })).toBeVisible();
-    const menu = review.getByRole("menu", { name: "Card actions" });
-    await expect(menu.getByText("Deck", { exact: true })).toBeVisible();
-    await expect(menu.getByText("Audio", { exact: true })).toBeVisible();
+    const menu = review.getByRole("dialog", { name: "Card actions" });
+    for (const tab of ["Card", "Note", "Deck", "Media"]) {
+      await expect(menu.getByRole("tab", { name: tab, exact: true })).toBeVisible();
+    }
+
+    // The Deck tab is reachable without scrolling through the Card actions.
+    await menu.getByRole("tab", { name: "Deck", exact: true }).click();
     await expect(
-      menu.getByRole("menuitem", { name: "Deck options", exact: true }),
+      menu.getByRole("button", { name: "Options", exact: true }),
     ).toBeEnabled();
+
+    await menu.getByRole("tab", { name: "Media", exact: true }).click();
     await expect(
-      menu.getByRole("menuitem", { name: /Reschedule/ }),
+      menu.getByRole("button", { name: "Replay audio", exact: true }),
     ).toBeDisabled();
     await expect(
-      menu.getByRole("menuitem", { name: /Set due date|Postpone/ }),
+      menu.getByRole("button", { name: "Record own voice", exact: true }),
+    ).toBeDisabled();
+
+    await menu.getByRole("tab", { name: "Card", exact: true }).click();
+    await expect(
+      menu.getByRole("button", { name: /Reschedule/ }),
+    ).toBeDisabled();
+    await expect(
+      menu.getByRole("button", { name: /Set due date|Postpone/ }),
     ).toHaveCount(0);
-    await expect(
-      menu.getByRole("menuitem", { name: "Replay audio", exact: true }),
-    ).toBeDisabled();
-    await expect(
-      menu.getByRole("menuitem", { name: "Record own voice", exact: true }),
-    ).toBeDisabled();
     await review.getByRole("button", { name: "Flag Green", exact: true }).click();
     await expect(review.locator('[title="Flagged: Green"]')).toBeVisible();
 
@@ -88,40 +94,46 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     await expect(review.locator('[title^="Flagged:"]')).toHaveCount(0);
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("menuitem", { name: "Priority", exact: false }).click();
-    await review.getByRole("menuitemradio", { name: /Very high/ }).click();
-    await expect(review.getByText(/priority 5/)).toBeVisible();
+    await menu.getByRole("button", { name: /^Priority/ }).click();
+    await menu.getByRole("radio", { name: /Very high/ }).click();
+    await expect(review.getByText(/Priority: Very high/)).toBeVisible();
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("menuitem", { name: "Retention", exact: false }).click();
-    await review.getByRole("menuitemradio", { name: "85%", exact: true }).click();
+    await menu.getByRole("button", { name: /^Retention/ }).click();
+    await menu.getByRole("radio", { name: "85%", exact: true }).click();
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
     await expect(
-      review.getByRole("menuitem", { name: "Retention", exact: false }),
+      menu.getByRole("button", { name: /^Retention/ }),
     ).toContainText("85%");
     await page.keyboard.press("Escape");
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("menuitem", { name: "Card info", exact: true }).click();
+    await menu.getByRole("button", { name: "Card info", exact: true }).click();
     await expect(review.getByRole("dialog", { name: "Card info" })).toBeVisible();
     await review.getByRole("button", { name: "Close", exact: true }).click();
 
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await review.getByRole("menuitem", { name: "Mark note", exact: true }).click();
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
+    await menu.getByRole("button", { name: "Mark note", exact: true }).click();
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await menu.getByRole("tab", { name: "Note", exact: true }).click();
     await expect(
-      review.getByRole("menuitem", { name: "Unmark note", exact: true }),
+      menu.getByRole("button", { name: "Unmark note", exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
 
-    await review.getByRole("menuitem", { name: "Bury card", exact: true }).click();
+    await review.getByRole("button", { name: "Card actions", exact: true }).click();
+    await menu.getByRole("button", { name: "Bury card", exact: true }).click();
     await expect(review.getByText("Second action card?")).toBeVisible();
     await expect(review.getByText("First action card?")).toBeHidden();
 
     // Delete card removes only this card and advances the queue; the note stays.
     await review.getByRole("button", { name: "Card actions", exact: true }).click();
-    await expect(review.getByRole("menuitem", { name: /^Delete card/ })).toBeVisible();
-    await review.getByRole("menuitem", { name: /^Delete card/ }).click();
-    await review.getByRole("menuitem", { name: /^Confirm delete card/ }).click();
+    await expect(
+      menu.getByRole("button", { name: /^Delete card/ }),
+    ).toBeVisible();
+    await menu.getByRole("button", { name: /^Delete card/ }).click();
+    await menu.getByRole("button", { name: /^Confirm delete card/ }).click();
     await expect(review.getByText("Second action card?")).toHaveCount(0);
     await expect(
       review.getByRole("button", { name: "End session" }),

@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { FLAG_OPTIONS } from "../../shell/flags";
+import { ownerDocumentOf } from "../../shell/portalTarget";
+import {
+  CARD_ACTION_TABS,
+  edgeCardActionsTab,
+  nextCardActionsTab,
+  type CardActionsTab,
+} from "./cardActionsMenuModel";
 import styles from "./CardActionsMenu.module.css";
 
 const FALLBACK_PRIORITY_LABELS = [
@@ -57,15 +65,20 @@ export interface CardActionsMenuProps {
   onRetention: (retention: number | null) => void;
 }
 
-type View = "menu" | "priority" | "retention";
+/** The Card tab's sub-views; the other tabs show their action list directly. */
+type View = "tab" | "priority" | "retention" | "assistant";
 
 export function CardActionsMenu(props: CardActionsMenuProps) {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<View>("menu");
+  const [tab, setTab] = useState<CardActionsTab>("card");
+  const [view, setView] = useState<View>("tab");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteCard, setConfirmDeleteCard] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<CardActionsTab, HTMLButtonElement | null>>>(
+    {},
+  );
 
   useEffect(() => {
     if (!open) {
@@ -81,22 +94,32 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
         setOpen(false);
       }
     };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    const doc = ownerDocumentOf(rootRef.current);
+    doc.addEventListener("pointerdown", onPointerDown);
+    doc.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("pointerdown", onPointerDown);
+      doc.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
 
   useEffect(() => {
     if (!open) {
-      setView("menu");
+      setTab("card");
+      setView("tab");
       setConfirmDelete(false);
       setConfirmDeleteCard(false);
       setConfirmReset(false);
     }
   }, [open]);
+
+  // Opening the popover lands keyboard focus on the selected tab, so the
+  // tab strip is the first thing a keyboard user can move through.
+  useEffect(() => {
+    if (open) {
+      tabRefs.current[tab]?.focus();
+    }
+  }, [open, tab]);
 
   function close() {
     setOpen(false);
@@ -107,7 +130,39 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     close();
   }
 
+  function selectTab(next: CardActionsTab) {
+    setTab(next);
+    setView("tab");
+    setConfirmDelete(false);
+    setConfirmDeleteCard(false);
+    setConfirmReset(false);
+  }
+
+  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    let next: CardActionsTab | null = null;
+    if (event.key === "ArrowRight") {
+      next = nextCardActionsTab(tab, 1);
+    } else if (event.key === "ArrowLeft") {
+      next = nextCardActionsTab(tab, -1);
+    } else if (event.key === "Home") {
+      next = edgeCardActionsTab("first");
+    } else if (event.key === "End") {
+      next = edgeCardActionsTab("last");
+    }
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    selectTab(next);
+    tabRefs.current[next]?.focus();
+  }
+
   const rescheduleDisabled = props.cardState === 0;
+  const priorityEntries = props.priorityLabels.length
+    ? [...props.priorityLabels].sort(
+        (left, right) => right.priority - left.priority,
+      )
+    : FALLBACK_PRIORITY_LABELS;
 
   return (
     <div className={styles.anchor} ref={rootRef}>
@@ -115,7 +170,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
         className={styles.trigger}
         type="button"
         aria-label="Card actions"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         disabled={props.busy}
         onClick={() => setOpen((current) => !current)}
@@ -124,11 +179,45 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
       </button>
 
       {open ? (
-        <div className={styles.menu} role="menu" aria-label="Card actions">
-          {view === "menu" ? (
-            <>
-              <div className={styles.section}>
-                <p className={styles.sectionTitle}>Card</p>
+        <div className={styles.menu} role="dialog" aria-label="Card actions">
+          <div
+            className={styles.tabs}
+            role="tablist"
+            aria-label="Card actions sections"
+          >
+            {CARD_ACTION_TABS.map((entry) => {
+              const selected = entry.id === tab;
+              return (
+                <button
+                  key={entry.id}
+                  ref={(element) => {
+                    tabRefs.current[entry.id] = element;
+                  }}
+                  id={`card-actions-tab-${entry.id}`}
+                  className={`${styles.tab} ${selected ? styles.tabSelected : ""}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`card-actions-panel-${entry.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectTab(entry.id)}
+                  onKeyDown={handleTabKeyDown}
+                >
+                  {entry.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            id="card-actions-panel-card"
+            className={styles.panel}
+            role="tabpanel"
+            aria-labelledby="card-actions-tab-card"
+            hidden={tab !== "card"}
+          >
+            {view === "tab" ? (
+              <div className={styles.panelContent}>
                 <div
                   className={styles.flagRow}
                   role="group"
@@ -151,9 +240,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                               : `${option.name} flag`
                           }
                           onClick={() =>
-                            run(() =>
-                              props.onFlag(current ? 0 : option.value),
-                            )
+                            run(() => props.onFlag(current ? 0 : option.value))
                           }
                         >
                           <span
@@ -169,15 +256,15 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => run(props.onBuryCard)}
                 >
-                  <span>{props.buried ? "Bury until tomorrow (buried)" : "Bury card"}</span>
+                  <span>
+                    {props.buried ? "Bury until tomorrow (buried)" : "Bury card"}
+                  </span>
                 </button>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => {
                     if (confirmReset) {
                       run(props.onResetCard);
@@ -189,12 +276,13 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   <span>
                     {confirmReset ? "Confirm reset card" : "Reset card to new"}
                   </span>
-                  {confirmReset ? null : <span className={styles.itemHint}>history kept</span>}
+                  {confirmReset ? null : (
+                    <span className={styles.itemHint}>history kept</span>
+                  )}
                 </button>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   disabled={rescheduleDisabled}
                   title={
                     rescheduleDisabled
@@ -211,15 +299,15 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => run(props.onToggleSuspend)}
                 >
-                  <span>{props.suspended ? "Unsuspend card" : "Suspend card"}</span>
+                  <span>
+                    {props.suspended ? "Unsuspend card" : "Suspend card"}
+                  </span>
                 </button>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => run(props.onCardInfo)}
                 >
                   <span>Card info</span>
@@ -227,7 +315,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   disabled={props.onPreviousCardInfo === null}
                   onClick={() => {
                     props.onPreviousCardInfo?.();
@@ -239,7 +326,6 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   disabled
                   title="Forget card is planned; it will set the card back to new while keeping its review history."
                 >
@@ -250,19 +336,20 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => setView("priority")}
                 >
                   <span>Priority</span>
                   <span className={styles.itemHint}>
                     {props.priority}
-                    <span className={styles.itemArrow} aria-hidden="true"> ›</span>
+                    <span className={styles.itemArrow} aria-hidden="true">
+                      {" "}
+                      ›
+                    </span>
                   </span>
                 </button>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => setView("retention")}
                 >
                   <span>Retention</span>
@@ -270,14 +357,26 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                     {props.retention
                       ? `${Math.round(props.retention.retention * 100)}%`
                       : "—"}
-                    <span className={styles.itemArrow} aria-hidden="true"> ›</span>
+                    <span className={styles.itemArrow} aria-hidden="true">
+                      {" "}
+                      ›
+                    </span>
+                  </span>
+                </button>
+                <button
+                  className={styles.item}
+                  type="button"
+                  onClick={() => setView("assistant")}
+                >
+                  <span>Assistant</span>
+                  <span className={styles.itemArrow} aria-hidden="true">
+                    ›
                   </span>
                 </button>
                 <div className={styles.divider} />
                 <button
                   className={`${styles.item} ${styles.itemDanger}`}
                   type="button"
-                  role="menuitem"
                   onClick={() => {
                     if (confirmDeleteCard) {
                       run(props.onDeleteCard);
@@ -287,116 +386,110 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                   }}
                 >
                   <span>
-                    {confirmDeleteCard
-                      ? "Confirm delete card"
-                      : "Delete card"}
+                    {confirmDeleteCard ? "Confirm delete card" : "Delete card"}
                   </span>
                   {confirmDeleteCard ? null : (
-                    <span className={styles.itemHint}>last card deletes note</span>
+                    <span className={styles.itemHint}>
+                      last card deletes note
+                    </span>
                   )}
                 </button>
               </div>
+            ) : null}
 
-              <div className={styles.section}>
-                <p className={styles.sectionTitle}>Note</p>
+            {view === "priority" ? (
+              <div className={styles.panelContent}>
+                <p className={styles.sectionTitle}>Priority</p>
+                <div role="radiogroup" aria-label="Priority">
+                  {priorityEntries.map((entry) => (
+                    <button
+                      key={entry.priority}
+                      className={styles.item}
+                      type="button"
+                      role="radio"
+                      aria-checked={props.priority === entry.priority}
+                      onClick={() => run(() => props.onPriority(entry.priority))}
+                    >
+                      <span>{entry.label}</span>
+                      <span className={styles.itemHint}>{entry.priority}</span>
+                    </button>
+                  ))}
+                </div>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
-                  onClick={() => run(props.onEdit)}
+                  onClick={() => setView("tab")}
                 >
-                  <span>Edit note</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(props.onToggleMarked)}
-                >
-                  <span>{props.marked ? "Unmark note" : "Mark note"}</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(props.onBuryNote)}
-                >
-                  <span>Bury note</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(props.onToggleNoteSuspended)}
-                >
-                  <span>
-                    {props.noteSuspended ? "Unsuspend note" : "Suspend note"}
+                  <span className={styles.itemArrow} aria-hidden="true">
+                    ‹
                   </span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(props.onCreateCopy)}
-                >
-                  <span>Create copy</span>
-                </button>
-                <button
-                  className={styles.item}
-                  type="button"
-                  role="menuitem"
-                  disabled
-                  title="Changing the note type from the reviewer is planned; the Notes editor already does it."
-                >
-                  <span>Change note type…</span>
-                  <span className={styles.itemHint}>soon</span>
-                </button>
-                <div className={styles.divider} />
-                <button
-                  className={`${styles.item} ${styles.itemDanger}`}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    if (confirmDelete) {
-                      run(props.onDeleteNote);
-                    } else {
-                      setConfirmDelete(true);
-                    }
-                  }}
-                >
-                  <span>
-                    {confirmDelete ? "Confirm delete note" : "Delete note"}
-                  </span>
+                  <span>Back</span>
                 </button>
               </div>
+            ) : null}
 
-              <div className={styles.section}>
-                <p className={styles.sectionTitle}>Deck</p>
+            {view === "retention" ? (
+              <div className={styles.panelContent}>
+                <p className={styles.sectionTitle}>Retention</p>
+                <div role="radiogroup" aria-label="Retention">
+                  <button
+                    className={styles.item}
+                    type="button"
+                    role="radio"
+                    aria-checked={props.retention?.source !== "card"}
+                    onClick={() => run(() => props.onRetention(null))}
+                  >
+                    <span>Inherit</span>
+                    <span className={styles.itemHint}>
+                      {props.retention
+                        ? `${Math.round(props.retention.retention * 100)}% (${props.retention.source})`
+                        : "—"}
+                    </span>
+                  </button>
+                  <div className={styles.optionSeparator} />
+                  <div className={styles.optionGrid}>
+                    {[...props.retentionOptions]
+                      .sort((left, right) => left - right)
+                      .map((value) => {
+                        const percent = Math.round(value * 100);
+                        const current =
+                          props.retention?.source === "card" &&
+                          Math.round(props.retention.retention * 100) ===
+                            percent;
+                        return (
+                          <button
+                            key={percent}
+                            className={styles.flagItem}
+                            type="button"
+                            role="radio"
+                            aria-checked={current}
+                            onClick={() => run(() => props.onRetention(value))}
+                          >
+                            <span>{percent}%</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
-                  disabled={props.onDeckOptions === null}
-                  title={
-                    props.onDeckOptions === null
-                      ? "The card's deck is still loading."
-                      : "Open this card's deck options"
-                  }
-                  onClick={() => {
-                    props.onDeckOptions?.();
-                    close();
-                  }}
+                  onClick={() => setView("tab")}
                 >
-                  <span>Deck options</span>
+                  <span className={styles.itemArrow} aria-hidden="true">
+                    ‹
+                  </span>
+                  <span>Back</span>
                 </button>
               </div>
+            ) : null}
 
-              <div className={styles.section}>
+            {view === "assistant" ? (
+              <div className={styles.panelContent}>
                 <p className={styles.sectionTitle}>Assistant</p>
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => run(props.onExplain)}
                 >
                   <span>Explain this card</span>
@@ -404,117 +497,147 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
                 <button
                   className={styles.item}
                   type="button"
-                  role="menuitem"
                   onClick={() => run(props.onRewrite)}
                 >
                   <span>Rewrite for clarity</span>
                 </button>
-              </div>
-
-              <div className={styles.section}>
-                <p className={styles.sectionTitle}>Audio</p>
-                {AUDIO_PLACEHOLDERS.map((label) => (
-                  <button
-                    key={label}
-                    className={styles.item}
-                    type="button"
-                    role="menuitem"
-                    aria-label={label}
-                    disabled
-                    title="Audio is not available yet; this entry is a placeholder."
-                  >
-                    <span>{label}</span>
-                    <span className={styles.itemHint}>soon</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-
-          {view === "priority" ? (
-            <div className={styles.section}>
-              <p className={styles.sectionTitle}>Priority</p>
-              {(props.priorityLabels.length
-                ? [...props.priorityLabels].sort(
-                    (left, right) => right.priority - left.priority,
-                  )
-                : FALLBACK_PRIORITY_LABELS
-              ).map((entry) => (
                 <button
-                  key={entry.priority}
                   className={styles.item}
                   type="button"
-                  role="menuitemradio"
-                  aria-checked={props.priority === entry.priority}
-                  onClick={() => run(() => props.onPriority(entry.priority))}
+                  onClick={() => setView("tab")}
                 >
-                  <span>{entry.label}</span>
-                  <span className={styles.itemHint}>{entry.priority}</span>
+                  <span className={styles.itemArrow} aria-hidden="true">
+                    ‹
+                  </span>
+                  <span>Back</span>
                 </button>
-              ))}
-              <button
-                className={styles.item}
-                type="button"
-                role="menuitem"
-                onClick={() => setView("menu")}
-              >
-                <span className={styles.itemArrow} aria-hidden="true">‹</span>
-                <span>Back</span>
-              </button>
-            </div>
-          ) : null}
+              </div>
+            ) : null}
+          </div>
 
-          {view === "retention" ? (
-            <div className={styles.section}>
-              <p className={styles.sectionTitle}>Retention</p>
+          <div
+            id="card-actions-panel-note"
+            className={styles.panel}
+            role="tabpanel"
+            aria-labelledby="card-actions-tab-note"
+            hidden={tab !== "note"}
+          >
+            <div className={styles.panelContent}>
               <button
                 className={styles.item}
                 type="button"
-                role="menuitemradio"
-                aria-checked={props.retention?.source !== "card"}
-                onClick={() => run(() => props.onRetention(null))}
+                onClick={() => run(props.onEdit)}
               >
-                <span>Inherit</span>
-                <span className={styles.itemHint}>
-                  {props.retention
-                    ? `${Math.round(props.retention.retention * 100)}% (${props.retention.source})`
-                    : "—"}
+                <span>Edit note</span>
+              </button>
+              <button
+                className={styles.item}
+                type="button"
+                onClick={() => run(props.onToggleMarked)}
+              >
+                <span>{props.marked ? "Unmark note" : "Mark note"}</span>
+              </button>
+              <button
+                className={styles.item}
+                type="button"
+                onClick={() => run(props.onBuryNote)}
+              >
+                <span>Bury note</span>
+              </button>
+              <button
+                className={styles.item}
+                type="button"
+                onClick={() => run(props.onToggleNoteSuspended)}
+              >
+                <span>
+                  {props.noteSuspended ? "Unsuspend note" : "Suspend note"}
                 </span>
               </button>
-              <div className={styles.optionSeparator} />
-              <div className={styles.optionGrid}>
-                {[...props.retentionOptions]
-                  .sort((left, right) => left - right)
-                  .map((value) => {
-                    const percent = Math.round(value * 100);
-                    const current =
-                      props.retention?.source === "card" &&
-                      Math.round(props.retention.retention * 100) === percent;
-                    return (
-                      <button
-                        key={percent}
-                        className={styles.flagItem}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={current}
-                        onClick={() => run(() => props.onRetention(value))}
-                      >
-                        <span>{percent}%</span>
-                      </button>
-                    );
-                  })}
-              </div>
               <button
                 className={styles.item}
                 type="button"
-                role="menuitem"
-                onClick={() => setView("menu")}
+                onClick={() => run(props.onCreateCopy)}
               >
-                <span className={styles.itemArrow} aria-hidden="true">‹</span>
-                <span>Back</span>
+                <span>Create copy</span>
+              </button>
+              <button
+                className={styles.item}
+                type="button"
+                disabled
+                title="Changing the note type from the reviewer is planned; the Notes editor already does it."
+              >
+                <span>Change note type…</span>
+                <span className={styles.itemHint}>soon</span>
+              </button>
+              <div className={styles.divider} />
+              <button
+                className={`${styles.item} ${styles.itemDanger}`}
+                type="button"
+                onClick={() => {
+                  if (confirmDelete) {
+                    run(props.onDeleteNote);
+                  } else {
+                    setConfirmDelete(true);
+                  }
+                }}
+              >
+                <span>
+                  {confirmDelete ? "Confirm delete note" : "Delete note"}
+                </span>
               </button>
             </div>
-          ) : null}
+          </div>
+
+          <div
+            id="card-actions-panel-deck"
+            className={styles.panel}
+            role="tabpanel"
+            aria-labelledby="card-actions-tab-deck"
+            hidden={tab !== "deck"}
+          >
+            <div className={styles.panelContent}>
+              <button
+                className={styles.item}
+                type="button"
+                disabled={props.onDeckOptions === null}
+                title={
+                  props.onDeckOptions === null
+                    ? "The card's deck is still loading."
+                    : "Open this card's deck options"
+                }
+                onClick={() => {
+                  props.onDeckOptions?.();
+                  close();
+                }}
+              >
+                <span>Options</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="card-actions-panel-media"
+            className={styles.panel}
+            role="tabpanel"
+            aria-labelledby="card-actions-tab-media"
+            hidden={tab !== "media"}
+          >
+            <div className={styles.panelContent}>
+              {AUDIO_PLACEHOLDERS.map((label) => (
+                <button
+                  key={label}
+                  className={styles.item}
+                  type="button"
+                  aria-label={label}
+                  disabled
+                  title="Audio is not available yet; this entry is a placeholder."
+                >
+                  <span>{label}</span>
+                  <span className={styles.itemHint}>soon</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : null}
     </div>
