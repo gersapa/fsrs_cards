@@ -129,6 +129,7 @@ test("dropping an image inserts a media reference", async ({ page }) => {
 
   await expect(back).toHaveValue(/media:[0-9a-f-]{36}/);
   const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await preview.getByRole("tab", { name: "Back" }).click();
   await expect(preview.locator("img[data-media-id]").first()).toBeVisible();
 });
 

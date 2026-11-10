@@ -56,6 +56,7 @@ import {
 import { useMediaContext } from "../media/MediaContext";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
+import { scopedCss } from "../noteTypes/scopedCss";
 import {
   emptyOcclusionDocument,
   occlusionMediaId,
@@ -131,33 +132,6 @@ const DEFAULT_PRIORITY_LABELS: PriorityLabelOut[] = [
 const DEFAULT_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
 const PREVIEW_WIDTH_KEY = "fsrs-cards.notes.preview-width.v1";
-const PREVIEW_SPLIT_KEY = "fsrs-cards.notes.preview-split.v1";
-const DEFAULT_PREVIEW_SPLIT = 30;
-const MIN_PREVIEW_SPLIT = 15;
-const MAX_PREVIEW_SPLIT = 80;
-
-function readPreviewSplit(): number {
-  try {
-    const raw = Number(localStorage.getItem(PREVIEW_SPLIT_KEY));
-    if (Number.isFinite(raw) && raw >= MIN_PREVIEW_SPLIT && raw <= MAX_PREVIEW_SPLIT) {
-      return raw;
-    }
-    return DEFAULT_PREVIEW_SPLIT;
-  } catch {
-    return DEFAULT_PREVIEW_SPLIT;
-  }
-}
-
-function persistPreviewSplit(value: number): void {
-  try {
-    localStorage.setItem(
-      PREVIEW_SPLIT_KEY,
-      String(Math.round(Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, value)))),
-    );
-  } catch {
-    // Blocked storage must not break the editor.
-  }
-}
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
 
 function exportFileBase(note: NoteOut): string {
@@ -167,6 +141,7 @@ function exportFileBase(note: NoteOut): string {
 }
 
 type PaneMode = "split" | "editor";
+type PreviewFace = "front" | "back";
 
 function readPreviewWidth(): number {
   try {
@@ -392,9 +367,7 @@ export function NoteEditor({
   const fieldsPopupRef = useRef<{ window: Window; root: Root } | null>(null);
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [collapsedFields, setCollapsedFields] = useState<Record<string, boolean>>({});
-  const [previewSplit, setPreviewSplit] = useState(readPreviewSplit);
-  const [splitting, setSplitting] = useState(false);
-  const previewStackRef = useRef<HTMLDivElement | null>(null);
+  const [previewFace, setPreviewFace] = useState<PreviewFace>("front");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewRevealed, setPreviewRevealed] = useState(false);
   const [previewSelected, setPreviewSelected] = useState<string[]>([]);
@@ -487,6 +460,19 @@ export function NoteEditor({
       (entry) => entry.key === activeCard?.templateKey,
     );
     return template?.name ?? activeCard?.label ?? "";
+  }, [activeCard, selectedType]);
+  // The live preview applies the active card template's CSS (ADR 0040), the
+  // same styles scoped to the review card, so the pane renders what Review
+  // renders. The Preview window applies the same scoped styles.
+  const previewCss = useMemo(() => {
+    const template =
+      selectedType?.templates.find(
+        (entry) => entry.key === activeCard?.templateKey,
+      ) ?? selectedType?.templates[0];
+    return scopedCss(
+      String(template?.render.css ?? ""),
+      `.${styles.previewScope}`,
+    );
   }, [activeCard, selectedType]);
   // Delete belongs beside the pane controls in the top bar, not in the
   // Open/New/Save/Close row at the bottom.
@@ -636,6 +622,7 @@ export function NoteEditor({
       setRetentionMixed(false);
       setRetentionTouched(false);
       setPreviewIndex(0);
+      setPreviewFace("front");
       setFocusedField(null);
       setIoMaskEditorVisible(true);
       setIoResetGeneration((value) => value + 1);
@@ -699,6 +686,7 @@ export function NoteEditor({
     setRetentionMixed(note.retention_mixed);
     setRetentionTouched(false);
     setPreviewIndex(0);
+    setPreviewFace("front");
     setFocusedField(null);
     setIoMaskEditorVisible(true);
     setIoResetGeneration((value) => value + 1);
@@ -837,6 +825,7 @@ export function NoteEditor({
       cardId: initialCardId,
     };
     setPreviewIndex(index);
+    setPreviewFace("front");
   }, [cards, initialCardId, selectedNote]);
 
   useEffect(() => {
@@ -952,6 +941,7 @@ export function NoteEditor({
     setFields(nextFields);
     setOptions(nextOptions);
     setPreviewIndex(0);
+    setPreviewFace("front");
     setFocusedField(null);
     setIoMaskEditorVisible(true);
     setIoResetGeneration((value) => value + 1);
@@ -2061,39 +2051,6 @@ export function NoteEditor({
     window.addEventListener("pointercancel", end);
   }
 
-  function startPreviewSplitDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const stack = previewStackRef.current;
-    if (!stack) {
-      return;
-    }
-    const rect = stack.getBoundingClientRect();
-    let latest = previewSplit;
-    setSplitting(true);
-    beginWindowDrag(
-      (moveEvent) => {
-        const percent = ((moveEvent.clientY - rect.top) / rect.height) * 100;
-        latest = Math.min(MAX_PREVIEW_SPLIT, Math.max(MIN_PREVIEW_SPLIT, percent));
-        setPreviewSplit(latest);
-      },
-      () => {
-        persistPreviewSplit(latest);
-        setSplitting(false);
-      },
-    );
-  }
-
-  function adjustPreviewSplit(delta: number) {
-    setPreviewSplit((current) => {
-      const next = Math.min(
-        MAX_PREVIEW_SPLIT,
-        Math.max(MIN_PREVIEW_SPLIT, current + delta),
-      );
-      persistPreviewSplit(next);
-      return next;
-    });
-  }
-
   function wrapCloze() {
     // Only the template's cloze field generates cards; a deletion inserted in
     // any other field (for example Back Extra) would never be rendered.
@@ -2255,6 +2212,7 @@ export function NoteEditor({
               value={Math.min(previewIndex, Math.max(0, cards.length - 1))}
               onChange={(event) => {
                 setPreviewIndex(Number(event.target.value));
+                setPreviewFace("front");
                 setPreviewRevealed(false);
                 setPreviewSelected([]);
               }}
@@ -2490,81 +2448,98 @@ export function NoteEditor({
         >
           {activeCard ? (
             <article className={styles.previewCard}>
-              <div className={styles.previewStack} ref={previewStackRef}>
-                <section
-                  className={styles.previewFrontBlock}
-                  style={{
-                    flex: `0 0 ${previewSplit}%`,
-                    maxHeight: `calc(100% - 24px)`,
-                  }}
-                >
-                  <div className={styles.previewBlockHeader}>
-                    <h3 className={styles.previewBlockTitle}>Front of the Card</h3>
-                    {preview.occlusion || preview.front.length ? null : (
-                      <span className={styles.previewEmptyFlag}>Empty</span>
-                    )}
-                  </div>
-                  <div className={styles.previewQuestion}>
-                    {preview.occlusion ? (
-                      <OcclusionCard
-                        content={preview.occlusion}
-                        revealed={false}
-                        controls={false}
-                      />
-                    ) : (
-                      <TemplateSegments
-                        segments={preview.front}
-                        choices={previewFrontChoices}
-                        mode="static"
-                      />
-                    )}
-                  </div>
-                </section>
-                <div
-                  className={styles.previewSplitHandle}
-                  role="separator"
-                  aria-label="Resize front and back preview"
-                  aria-orientation="horizontal"
-                  aria-valuenow={Math.round(previewSplit)}
-                  aria-valuemin={MIN_PREVIEW_SPLIT}
-                  aria-valuemax={MAX_PREVIEW_SPLIT}
-                  tabIndex={0}
-                  data-active={splitting ? "true" : "false"}
-                  onPointerDown={startPreviewSplitDrag}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowUp") {
-                      event.preventDefault();
-                      adjustPreviewSplit(-2);
-                    } else if (event.key === "ArrowDown") {
-                      event.preventDefault();
-                      adjustPreviewSplit(2);
+              <div
+                className={styles.previewFaceTabs}
+                role="tablist"
+                aria-label="Card face"
+              >
+                {(["front", "back"] as const).map((face) => (
+                  <button
+                    key={face}
+                    id={`${formId}-${face}-face`}
+                    className={
+                      previewFace === face
+                        ? styles.previewFaceTabActive
+                        : styles.previewFaceTab
                     }
-                  }}
-                />
-                <section className={styles.previewBackBlock}>
-                  <div className={styles.previewBlockHeader}>
-                    <h3 className={styles.previewBlockTitle}>Back of the Card</h3>
-                    {preview.occlusion || preview.back.length ? null : (
-                      <span className={styles.previewEmptyFlag}>Empty</span>
-                    )}
-                  </div>
-                  <div className={styles.previewAnswerText}>
-                    {preview.occlusion ? (
+                    type="button"
+                    role="tab"
+                    aria-selected={previewFace === face}
+                    aria-controls={`${formId}-face-panel`}
+                    onClick={() => setPreviewFace(face)}
+                  >
+                    {face === "front" ? "Front" : "Back"}
+                  </button>
+                ))}
+              </div>
+              <div
+                id={`${formId}-face-panel`}
+                className={`${styles.previewFacePanel} ${styles.previewScope}`}
+                role="tabpanel"
+                aria-labelledby={`${formId}-${previewFace}-face`}
+              >
+                <style>{previewCss}</style>
+                <div className="card">
+                  {previewFace === "front" ? (
+                    preview.occlusion ? (
+                      <div className={styles.previewReviewQuestion}>
+                        <OcclusionCard
+                          content={preview.occlusion}
+                          revealed={false}
+                          controls={false}
+                        />
+                      </div>
+                    ) : preview.front.length ? (
+                      <div className={styles.previewReviewQuestion}>
+                        <TemplateSegments
+                          segments={preview.front}
+                          choices={previewFrontChoices}
+                          mode="static"
+                        />
+                      </div>
+                    ) : (
+                      <span className={styles.placeholder}>Empty front</span>
+                    )
+                  ) : preview.occlusion ? (
+                    <div className={styles.previewReviewQuestion}>
+                      {/* Non-interactive by design: the reveal toggle belongs
+                          to Review; expose it here if the preview should gain
+                          interaction later. */}
                       <OcclusionCard
                         content={preview.occlusion}
                         revealed
                         controls={false}
                       />
-                    ) : (
-                      <TemplateSegments
-                        segments={preview.back}
-                        choices={preview.choices}
-                        mode="static"
-                        correctAnswers={preview.correctAnswersText}
-                      />
-                    )}
-                  </div>
-                </section>
+                    </div>
+                  ) : (
+                    <>
+                      {selectedType?.kind === "multiple_choice" ? null : preview
+                          .front.length ? (
+                        <div className={styles.previewReviewQuestion}>
+                          <TemplateSegments
+                            segments={preview.front}
+                            choices={previewFrontChoices}
+                            mode="static"
+                          />
+                        </div>
+                      ) : (
+                        <span className={styles.placeholder}>Empty front</span>
+                      )}
+                      <div className={styles.previewReviewAnswer}>
+                        {preview.back.length ? (
+                          <TemplateSegments
+                            segments={preview.back}
+                            choices={preview.choices}
+                            mode="result"
+                            correctAnswers={preview.correctAnswersText}
+                          />
+                        ) : (
+                          <span className={styles.placeholder}>Empty back</span>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </article>
           ) : (
@@ -3640,6 +3615,7 @@ export function NoteEditor({
                     aria-pressed={index === previewIndex}
                     onClick={() => {
                       setPreviewIndex(index);
+                      setPreviewFace("front");
                       // Each card starts unrevealed: revealing one card must
                       // not carry the answer onto the next.
                       setPreviewRevealed(false);
@@ -3653,63 +3629,70 @@ export function NoteEditor({
             ) : null}
             <div className={styles.previewWindowBody}>
               <article className={styles.previewReviewCard}>
-                <div className={styles.previewReviewBody}>
+                <div
+                  className={`${styles.previewReviewBody} ${styles.previewScope}`}
+                >
+                  <style>{previewCss}</style>
                   <p className={styles.previewReviewKicker}>
                     {selectedType.name}
                     {previewTemplateName ? ` · ${previewTemplateName}` : ""}
                   </p>
-                  {preview.occlusion ? (
-                    <div className={styles.previewReviewQuestion}>
-                      <OcclusionCard
-                        content={preview.occlusion}
-                        revealed={previewRevealed}
-                        controls={false}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                  {!previewRevealed ||
-                  selectedType?.kind !== "multiple_choice" ? (
-                    <div className={styles.previewReviewQuestion}>
-                      {preview.front.length ? (
-                        <TemplateSegments
-                          segments={preview.front}
-                          choices={previewFrontChoices}
-                          mode="select"
-                          selection={
-                            selectedType?.allows_multiple_correct
-                              ? "multiple"
-                              : "single"
-                          }
-                          selectedKeys={previewSelected}
-                          onSelectionChange={setPreviewSelected}
-                          disabled={previewRevealed}
+                  <div className="card">
+                    {preview.occlusion ? (
+                      <div className={styles.previewReviewQuestion}>
+                        <OcclusionCard
+                          content={preview.occlusion}
+                          revealed={previewRevealed}
+                          controls={false}
                         />
-                      ) : (
-                        <span className={styles.placeholder}>
-                          Empty front
-                        </span>
-                      )}
-                    </div>
-                  ) : null}
+                      </div>
+                    ) : (
+                      <>
+                        {!previewRevealed ||
+                        selectedType?.kind !== "multiple_choice" ? (
+                          <div className={styles.previewReviewQuestion}>
+                            {preview.front.length ? (
+                              <TemplateSegments
+                                segments={preview.front}
+                                choices={previewFrontChoices}
+                                mode="select"
+                                selection={
+                                  selectedType?.allows_multiple_correct
+                                    ? "multiple"
+                                    : "single"
+                                }
+                                selectedKeys={previewSelected}
+                                onSelectionChange={setPreviewSelected}
+                                disabled={previewRevealed}
+                              />
+                            ) : (
+                              <span className={styles.placeholder}>
+                                Empty front
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
 
-                  {previewRevealed ? (
-                    <div className={styles.previewReviewAnswer}>
-                      {preview.back.length ? (
-                        <TemplateSegments
-                          segments={preview.back}
-                          choices={preview.choices}
-                          mode="result"
-                          selectedKeys={previewSelected}
-                          correctAnswers={preview.correctAnswersText}
-                        />
-                      ) : (
-                        <span className={styles.placeholder}>Empty back</span>
-                      )}
-                    </div>
-                  ) : null}
-                    </>
-                  )}
+                        {previewRevealed ? (
+                          <div className={styles.previewReviewAnswer}>
+                            {preview.back.length ? (
+                              <TemplateSegments
+                                segments={preview.back}
+                                choices={preview.choices}
+                                mode="result"
+                                selectedKeys={previewSelected}
+                                correctAnswers={preview.correctAnswersText}
+                              />
+                            ) : (
+                              <span className={styles.placeholder}>
+                                Empty back
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {/* The footer mirrors the review card: Show answer is pinned to

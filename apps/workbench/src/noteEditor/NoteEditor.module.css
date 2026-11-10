@@ -443,14 +443,17 @@
   outline: none;
 }
 
-.previewTabs {
+.previewTabs,
+.previewFaceTabs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
 .previewTab,
-.previewTabActive {
+.previewTabActive,
+.previewFaceTab,
+.previewFaceTabActive {
   padding: 4px 10px;
   font-size: 11px;
   color: var(--text-secondary);
@@ -460,7 +463,8 @@
   border-radius: 999px;
 }
 
-.previewTabActive {
+.previewTabActive,
+.previewFaceTabActive {
   color: var(--text-primary);
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -478,25 +482,7 @@
   border-radius: var(--radius-lg);
 }
 
-.previewStack {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.previewFrontBlock {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  gap: 6px;
-  /* Long questions scroll inside the front share instead of pushing the
-     Back block (and the whole card) out of the pane. */
-  min-height: 0;
-  overflow: auto;
-}
-
-.previewBackBlock {
+.previewFacePanel {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -505,43 +491,9 @@
   overflow: auto;
 }
 
-.previewBlockTitle {
-  margin: 0;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.previewGap {
-  flex: 0 0 8px;
-  margin: 8px 0;
-  background: var(--surface-3);
-  border-radius: var(--radius-sm);
-}
-
-.previewAnswerText {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.previewKicker {
-  margin: 0 0 12px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
-.previewQuestion {
-  margin: 0;
-  font-size: 14pt;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+/* Scoping root for the active card template's own CSS (ADR 0040). */
+.previewScope {
+  isolation: isolate;
 }
 
 .previewOptions {
@@ -1822,21 +1774,6 @@
   border-radius: var(--radius-sm);
 }
 
-.previewBlockHeader {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.previewEmptyFlag {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-
 /* Review-style card face inside the Preview window */
 .previewReviewCard {
   display: flex;
@@ -1985,21 +1922,6 @@
 
 .previewReviewPrimary:hover {
   background: var(--accent-hover);
-}
-
-.previewSplitHandle {
-  flex: 0 0 8px;
-  margin: 8px 0;
-  cursor: row-resize;
-  background: var(--surface-3);
-  border-radius: var(--radius-sm);
-}
-
-.previewSplitHandle:hover,
-.previewSplitHandle:focus-visible,
-.previewSplitHandle[data-active="true"] {
-  background: var(--accent-hover);
-  outline: none;
 }
 
 .popoverUp {

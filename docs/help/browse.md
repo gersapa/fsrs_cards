@@ -396,9 +396,9 @@ While the pane is open, the selection/action bar below the table is hidden so th
 pane keep its space; hide the pane (its **Hide** button or the top-bar pane toggle) and the
 bar returns with the selection intact.
 
-When docked right, the fields stay on top and the **Front of the Card** / **Back of the
-Card** preview moves below them, with a draggable horizontal separator. Docked at the
-bottom, the preview stays beside the fields. Save before selecting another note: switching
+When docked right, the fields stay on top and the preview moves below them, with a
+draggable horizontal separator; its **Front** and **Back** tabs show one face at a time.
+Docked at the bottom, the preview stays beside the fields. Save before selecting another note: switching
 discards unsaved edits.
 
 **Open in a window.** The open-in-window icon in the editor's own top bar, or the blue

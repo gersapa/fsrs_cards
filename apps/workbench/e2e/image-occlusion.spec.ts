@@ -373,7 +373,7 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await expect(preview.locator('[data-hidden="true"]')).toHaveCount(1);
 
   const previewImages = preview.locator("img[data-media-id]");
-  await expect(previewImages).toHaveCount(2);
+  await expect(previewImages).toHaveCount(1);
   await expect(previewImages.first()).toBeVisible();
   const previewImageBox = await previewImages.first().boundingBox();
   const previewMask = await preview
@@ -396,6 +396,10 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
     expect(previewMask.w).toBeGreaterThan(0);
     expect(previewMask.h).toBeGreaterThan(0);
   }
+
+  // The Back tab renders the real revealed state: the target mask is unmasked.
+  await preview.getByRole("tab", { name: "Back" }).click();
+  await expect(preview.locator('[data-hidden="true"]')).toHaveCount(0);
 });
 
 test("a basic note keeps the text formatting toolbar", async ({ page }) => {

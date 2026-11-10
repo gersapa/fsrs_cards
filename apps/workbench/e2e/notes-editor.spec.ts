@@ -22,10 +22,16 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("Preview answer");
-  await expect(preview.getByRole("heading", { name: "Front of the Card" })).toBeVisible();
-  await expect(preview.getByRole("heading", { name: "Back of the Card" })).toBeVisible();
+  await expect(preview.getByRole("tab", { name: "Front" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(preview.getByRole("tab", { name: "Back" })).toBeVisible();
   await expect(preview.getByText(front)).toBeVisible();
+  await expect(preview.getByText("Preview answer")).toHaveCount(0);
+  await preview.getByRole("tab", { name: "Back" }).click();
   await expect(preview.getByText("Preview answer")).toBeVisible();
+  await preview.getByRole("tab", { name: "Front" }).click();
 
   const resize = notes.getByRole("separator", { name: "Resize preview" });
   const before = await preview.boundingBox();
@@ -148,6 +154,7 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
 
   // Anki's stock Cloze answer follows the revealed text with Back Extra.
   await notes.getByRole("textbox", { name: "back_extra" }).fill("ATP is produced here");
+  await preview.getByRole("tab", { name: "Back" }).click();
   await expect(
     preview.getByText("ATP is produced here", { exact: false }),
   ).toBeVisible();
@@ -313,35 +320,39 @@ test("the pane toggle keeps the right corner and the control level", async ({
   await expect(typeButton).toBeVisible();
 });
 
-test("the front and back preview split is draggable and remembered", async ({
+test("the preview tabs default to the front and keep the chosen face", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
-  await notes.getByRole("textbox", { name: /front/i }).fill("split front");
-  await notes.getByRole("textbox", { name: /back/i }).fill("split back");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes.getByRole("textbox", { name: /front/i }).fill("tab front");
+  await notes.getByRole("textbox", { name: /back/i }).fill("tab back");
 
-  const split = preview.getByRole("separator", {
-    name: "Resize front and back preview",
-  });
-  const before = await split.boundingBox();
-  await page.mouse.move(before!.x + before!.width / 2, before!.y + 2);
-  await page.mouse.down();
-  await page.mouse.move(before!.x + before!.width / 2, before!.y + 90);
-  await page.mouse.up();
-  const after = await split.boundingBox();
-  expect(after!.y).toBeGreaterThan(before!.y + 20);
-  const stored = await page.evaluate(() =>
-    localStorage.getItem("fsrs-cards.notes.preview-split.v1"),
-  );
-  expect(Number(stored)).toBeGreaterThan(30);
+  const frontTab = preview.getByRole("tab", { name: "Front" });
+  const backTab = preview.getByRole("tab", { name: "Back" });
+  await expect(frontTab).toHaveAttribute("aria-selected", "true");
+  await expect(preview.getByText("tab front")).toBeVisible();
+  await expect(preview.getByText("tab back")).toHaveCount(0);
 
-  await split.focus();
-  await page.keyboard.press("ArrowUp");
-  const shrunk = await split.boundingBox();
-  expect(shrunk!.y).toBeLessThan(after!.y);
+  await backTab.click();
+  await expect(backTab).toHaveAttribute("aria-selected", "true");
+  await expect(preview.getByText("tab back")).toBeVisible();
+
+  // Editing and saving keep the chosen face.
+  await notes.getByRole("textbox", { name: /front/i }).fill("tab front edited");
+  await notes.getByRole("button", { name: "Save" }).click();
+  await expect(backTab).toHaveAttribute("aria-selected", "true");
+
+  // Opening another card starts on the front again.
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+  await expect(frontTab).toHaveAttribute("aria-selected", "true");
+  // The old Front/Back divider is gone.
+  await expect(
+    preview.getByRole("separator", { name: "Resize front and back preview" }),
+  ).toHaveCount(0);
 });
 
 test("fields grow with content and tags stay above the actions", async ({ page }) => {

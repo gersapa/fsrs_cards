@@ -307,7 +307,8 @@ notes to the copy, so one user's changes never touch another's. Image Occlusion'
 authored on the image canvas rather than as raw text (ADR 0108).
 
 The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
-card as stacked “Front of the Card” / “Back of the Card” panels with no front/back toggle.
+card with Front and Back tabs (ADR 0113); the Back tab shows the card as Review does after
+Show answer, and the preview applies the template CSS.
 Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links,
 remote image URLs (ADR 0058), and local PNG/JPEG/WebP images (ADR 0105) work. Uploaded
 images are stored in the companion media database and referenced as `media:<uuid>`. Audio,

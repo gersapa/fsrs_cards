@@ -22,12 +22,13 @@ The Notes panel is a create/edit window, not a library list.
   flag target to that card. A new note, or a card that has not been saved yet, shows the
   button disabled with a save-first hint. Flagging a card does not change the note's
   content or mark the editor dirty.
-- **Preview (left):** the selected generated card, stacked as **Front of the Card** and
-  **Back of the Card** (the back takes the remaining space; a small band separates them).
-  An empty side shows a small **Empty** flag at the right of its title row. The split
-  starts at 30/70; drag the divider (or focus it and use the arrow keys) to change it, and
-  the workbench remembers it in this browser profile. Each side scrolls on its own when
-  its text is longer than its share, so the Back block stays reachable.
+- **Preview (left):** the selected generated card with **Front** and **Back** tabs. Front
+  is selected whenever a card is opened; the face you choose stays while you edit and
+  save, and opening another card (New, a different note, Card type, or Note type) starts
+  on Front again. The Back tab shows the card as it appears after Show answer: the
+  question and answer for Basic and Cloze, the revealed result for Multiple Choice, and
+  the unmasked image for Image Occlusion. The pane applies the card type's template CSS.
+  An empty front or back says so in place of its content.
   The **Card type** selector in the top bar switches between the cards the note generates.
   The **Preview** button opens
   a window that looks exactly like the card during review: question, options, Show answer,

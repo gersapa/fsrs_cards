@@ -5,6 +5,8 @@
 - **Amended:** 2026-11-04 — fields render Markdown and a sanitized safe-HTML subset, and the
   formatting toolbar is active (ADR 0058); the plain-text limitation and follow-up are
   superseded.
+- **Amended:** 2026-11-10 — the stacked-preview clause is superseded by the tabbed preview
+  (ADR 0113); the toolbar, Preview window, top-bar, toggle, and action placement stand.
 - **Vocabulary:** follows ADR 0031.
 
 ## Context

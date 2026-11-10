@@ -369,12 +369,15 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   (append if the field changed during the upload), cache the local blob for an immediate
   preview, and emit one `media.changed`. The captured-selection insertion is a shared pure
   helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
-  **Open media library** opens the Media Library. The preview stacks “Front of the Card” and “Back of the
-  Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
-  adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
-  instead of placeholder text. Each block scrolls inside its share when its text is
-  longer, so a long question cannot push the Back block out of the pane. For field-based
-  Multiple Choice the blocks render the template segments, so `{{choices}}` and
+  **Open media library** opens the Media Library. The preview has **Front** and **Back**
+  tabs; Front starts selected whenever a card is opened, the chosen face survives editing
+  and saving, and opening another card (New, a different note, Card type, or Note type)
+  resets to Front. The Back tab renders the card as Review does after Show answer: the
+  question and answer for Basic and Cloze, the revealed result for Multiple Choice, and
+  the mode-aware unmasked image for Image Occlusion. The pane applies the active
+  template's scoped CSS (`render.css`, ADR 0040). An empty face says “Empty front” or
+  “Empty back” in place of its content. For field-based
+  Multiple Choice the face renders the template segments, so `{{choices}}` and
   `{{correct_answers}}` appear where the template places them (ADR 0050); previews use
   authored choice order. The Cards window offers the generated tokens in its insert menu,
   shows a **Generated** chip row under the template editor (`{{choices}}`; also
@@ -557,7 +560,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   rows keep the radio/checkbox, letter, and text on one line on the card background,
   inherit the card's font size/family, and can be restyled through the template CSS
   (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
-  the list. The Preview window reveals the back without requiring a selection. A front
+  the list. The Preview window reveals the back without requiring a selection and applies
+  the same scoped template CSS as the live preview and the Review card. A front
   template without `{{choices}}` is a self-graded free-recall card: no presentation, Show
   answer reveals the template's label followed by the generated `a) text` key rows in
   authored order, and rating records no correctness.
