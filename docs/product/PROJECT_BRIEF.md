@@ -240,12 +240,17 @@ images up to 10 MB from a file picker, clipboard paste, or drop, and inserts a s
 `media:<uuid>` Markdown reference. Images are stored in the companion media database,
 deduplicated per user by content hash, and served only to their owner through an
 authenticated endpoint; the workbench renders them in the editor preview, Review, Browse
-hover previews, Quick Search, and the Preview window. A Media panel lists every image with
-its dimensions, size, and note usage, and deletes only unused images after confirmation.
-Acceptance: an uploaded image previews immediately, survives a reload and a paired backup
-and restore, is invisible to another user, and cannot be deleted while a live note
-references it. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
-and media bytes in JSON/CSV export are out of scope.
+hover previews, Quick Search, and the Preview window. A **Media Library** browser filters by
+type (All/Images/Audio/Video), usage, and name; sorts and pages a list or thumbnail grid;
+shows created date, dimensions, size, and note usage; offers a hover preview; and opens a
+details pane listing the notes/decks that use the item with **Open note**. Used items cannot
+be deleted; unused items can be deleted individually, as a multi-selection, or in bulk for
+the current type/search. Acceptance: an uploaded image previews immediately, survives a
+reload and a paired backup and restore, is invisible to another user, appears under the
+correct type/usage/name filters, shows the notes that use it, and cannot be deleted while a
+live note references it. Remote `https:` images remain supported. Audio, video, SVG,
+`.apkg` media, and media bytes in JSON/CSV export are out of scope; the Audio/Video tabs
+show empty states until those uploads exist.
 
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.

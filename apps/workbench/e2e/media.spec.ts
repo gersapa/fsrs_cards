@@ -9,6 +9,7 @@ import {
   imagePayload,
   JPEG_1X1,
   PNG_1X1,
+  pngWithMarker,
   WEBP_1X1,
 } from "./support/media";
 
@@ -17,7 +18,7 @@ async function openMediaPanel(page: Page) {
   await page.getByRole("button", { name: /Commands/ }).click();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();
-  await palette.getByPlaceholder("Type a command…").fill("Open Media panel");
+  await palette.getByPlaceholder("Type a command…").fill("Open Media Library panel");
   await palette.getByPlaceholder("Type a command…").press("Enter");
   await expect(palette).toBeHidden();
   const panel = page.getByTestId("media-panel");
@@ -41,6 +42,7 @@ async function uploadThroughApi(
 async function createNoteWithMedia(
   request: APIRequestContext,
   mediaId: string,
+  title = "Uses this image",
 ): Promise<string> {
   const decks = await (await request.get("/api/v1/decks")).json();
   const created = await request.post("/api/v1/notes", {
@@ -48,8 +50,8 @@ async function createNoteWithMedia(
       note_type: "basic",
       deck_id: decks[0].deck_id,
       fields: {
-        front: `![image](media:${mediaId})`,
-        back: "answer",
+        front: title,
+        back: `![image](media:${mediaId})`,
       },
     },
   });
@@ -114,7 +116,7 @@ test("dropping an image inserts a media reference", async ({ page }) => {
   await expect(preview.locator("img[data-media-id]").first()).toBeVisible();
 });
 
-test("the media manager protects in-use images and deletes unused ones", async ({
+test("the media library protects in-use images and deletes unused ones", async ({
   page,
   request,
 }) => {
@@ -177,5 +179,160 @@ test("webp images are uploaded and served with their detected type", async ({
   const panel = await openMediaPanel(page);
   const row = panel.getByTestId(`media-row-${mediaId}`);
   await expect(row).toBeVisible();
-  await expect(row.locator("img[data-media-id]")).toBeVisible();
+  await expect(row.locator("img[data-media-thumbnail]")).toBeVisible();
+});
+
+test("the media library filters, searches, sorts, and switches to thumbnails", async ({
+  page,
+  request,
+}) => {
+  const token = `ui-${Date.now()}`;
+  const ids = [
+    await uploadThroughApi(
+      request,
+      `${token}-zeta.png`,
+      "image/png",
+      pngWithMarker(`${token}-zeta`),
+    ),
+    await uploadThroughApi(
+      request,
+      `${token}-alpha.png`,
+      "image/png",
+      pngWithMarker(`${token}-alpha`),
+    ),
+    await uploadThroughApi(
+      request,
+      `${token}-beta.png`,
+      "image/png",
+      pngWithMarker(`${token}-beta`),
+    ),
+  ];
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const search = panel.getByLabel("Search media by name");
+  await search.fill(token);
+  await search.press("Enter");
+  await expect(panel.getByTestId(`media-row-${ids[0]}`)).toBeVisible();
+
+  await panel.getByRole("button", { name: /^Name/ }).click();
+  await expect(
+    panel.locator("tbody tr").first().getByText(`${token}-alpha.png`),
+  ).toBeVisible();
+
+  await panel.getByRole("tab", { name: /Audio/ }).click();
+  await expect(panel.getByTestId("media-empty")).toContainText(
+    "Audio isn’t supported yet",
+  );
+  await panel.getByRole("tab", { name: /Video/ }).click();
+  await expect(panel.getByTestId("media-empty")).toContainText(
+    "Video isn’t supported yet",
+  );
+  await panel.getByRole("tab", { name: /All/ }).click();
+
+  await panel.getByRole("button", { name: "Thumbnails" }).click();
+  await expect(panel.getByTestId(`media-tile-${ids[1]}`)).toBeVisible();
+  await panel.getByRole("button", { name: "List" }).click();
+  await expect(panel.getByTestId(`media-row-${ids[1]}`)).toBeVisible();
+});
+
+test("the media library shows hover previews and used-by details", async ({
+  page,
+  request,
+}) => {
+  const token = `detail-${Date.now()}`;
+  const mediaId = await uploadThroughApi(
+    request,
+    `${token}.png`,
+    "image/png",
+    pngWithMarker(token),
+  );
+  await createNoteWithMedia(request, mediaId, "Spanish verbs");
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const row = panel.getByTestId(`media-row-${mediaId}`);
+  await expect(row).toBeVisible();
+
+  await row.hover();
+  const preview = page.getByTestId("media-hover-preview");
+  await expect(preview).toBeVisible();
+  await expect(preview).toContainText(`${token}.png`);
+  await page.mouse.move(2, 2);
+  await expect(preview).toHaveCount(0);
+
+  await row.dblclick();
+  const details = panel.getByRole("complementary", { name: "Media details" });
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("Spanish verbs");
+  await details.getByRole("button", { name: "Open note" }).click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByRole("textbox", { name: /front/i })).toHaveValue(
+    "Spanish verbs",
+  );
+});
+
+test("the media library pages and deletes only the unused selection", async ({
+  page,
+  request,
+}) => {
+  const token = `page-${Date.now()}`;
+  const ids: string[] = [];
+  for (let index = 0; index < 26; index += 1) {
+    ids.push(
+      await uploadThroughApi(
+        request,
+        `${token}-${String(index).padStart(2, "0")}.png`,
+        "image/png",
+        pngWithMarker(`${token}-${index}`),
+      ),
+    );
+  }
+  await createNoteWithMedia(request, ids[25]!, "Paged image");
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  await panel.getByLabel("Search media by name").fill(token);
+  await panel.getByLabel("Search media by name").press("Enter");
+  await panel.getByLabel("Media per page").selectOption("25");
+
+  await expect(panel.locator("footer")).toContainText("Showing 1–25 of 26");
+  await panel.getByRole("button", { name: "Next" }).click();
+  await expect(panel.locator("footer")).toContainText("Showing 26–26 of 26");
+  await panel.getByRole("button", { name: "Previous" }).click();
+  await expect(panel.locator("footer")).toContainText("Showing 1–25 of 26");
+
+  const used = ids[25]!;
+  const free = ids[24]!;
+  await panel.getByLabel(`Select ${token}-25.png`).check();
+  await panel.getByLabel(`Select ${token}-24.png`).check();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.keyboard.press("Delete");
+
+  await expect(panel.getByTestId(`media-row-${free}`)).toHaveCount(0);
+  await expect(panel.getByTestId(`media-row-${used}`)).toBeVisible();
+  await expect(panel.getByTestId(`media-row-${used}`)).toContainText("1 note");
+});
+
+test("the media library row menu opens details", async ({ page, request }) => {
+  const token = `menu-${Date.now()}`;
+  const mediaId = await uploadThroughApi(
+    request,
+    `${token}.png`,
+    "image/png",
+    pngWithMarker(token),
+  );
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const row = panel.getByTestId(`media-row-${mediaId}`);
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  const menu = page.getByTestId("media-row-menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Show details" }).click();
+  await expect(
+    panel.getByRole("complementary", { name: "Media details" }),
+  ).toBeVisible();
 });

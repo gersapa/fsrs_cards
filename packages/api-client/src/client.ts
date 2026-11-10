@@ -177,6 +177,38 @@ export type CreateBackup = Schemas["CreateBackupSchema"];
 export type MediaOut = Schemas["MediaOut"];
 export type MediaListItemOut = Schemas["MediaListItemOut"];
 export type MediaListOut = Schemas["MediaListOut"];
+export type MediaDetailOut = Schemas["MediaDetailOut"];
+export type MediaUsageNoteOut = Schemas["MediaUsageNoteOut"];
+export type MediaKindCountsOut = Schemas["MediaKindCountsOut"];
+export type MediaBulkDeleteOut = Schemas["MediaBulkDeleteOut"];
+export type MediaBulkDeleteInput = Schemas["MediaBulkDeleteSchema"];
+
+export interface MediaDeleteUnusedOptions {
+  kind?: MediaKindFilter;
+  q?: string;
+}
+
+export type MediaKind = "image" | "audio" | "video" | "other";
+export type MediaKindFilter = "all" | "image" | "audio" | "video";
+export type MediaUsageFilter = "all" | "used" | "unused";
+export type MediaSort =
+  | "created"
+  | "name"
+  | "kind"
+  | "size"
+  | "usage"
+  | "dimensions";
+export type SortDirection = "asc" | "desc";
+
+export interface MediaListOptions {
+  kind?: MediaKindFilter;
+  usage?: MediaUsageFilter;
+  q?: string;
+  sort?: MediaSort;
+  direction?: SortDirection;
+  limit?: number;
+  offset?: number;
+}
 
 export interface HealthResponse {
   status: string;
@@ -270,13 +302,24 @@ export interface FsrsCardsClient {
   listBackups(): Promise<BackupListOut>;
   createBackup(body: CreateBackup): Promise<BackupOut>;
 
-  listMedia(): Promise<MediaListOut>;
+  listMedia(
+    options?: MediaListOptions,
+    request?: { signal?: AbortSignal },
+  ): Promise<MediaListOut>;
   uploadMedia(file: File): Promise<MediaOut>;
+  getMedia(
+    mediaId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<MediaDetailOut>;
   getMediaContent(
     mediaId: string,
     options?: { signal?: AbortSignal },
   ): Promise<Blob>;
   deleteMedia(mediaId: string): Promise<void>;
+  bulkDeleteMedia(mediaIds: string[]): Promise<MediaBulkDeleteOut>;
+  deleteUnusedMedia(
+    input?: MediaDeleteUnusedOptions,
+  ): Promise<MediaBulkDeleteOut>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
   createNoteType(body: NoteTypeCreate): Promise<NoteTypeOut>;
@@ -616,18 +659,62 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     createBackup: (body) =>
       call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
 
-    listMedia: () => call<MediaListOut>("/v1/media"),
+    listMedia: (options = {}, request) => {
+      const params = new URLSearchParams();
+      if (options.kind && options.kind !== "all") {
+        params.set("kind", options.kind);
+      }
+      if (options.usage && options.usage !== "all") {
+        params.set("usage", options.usage);
+      }
+      if (options.q) {
+        params.set("q", options.q);
+      }
+      if (options.sort) {
+        params.set("sort", options.sort);
+      }
+      if (options.direction) {
+        params.set("direction", options.direction);
+      }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      if (options.offset !== undefined) {
+        params.set("offset", String(options.offset));
+      }
+      const query = params.toString();
+      return call<MediaListOut>(`/v1/media${query ? `?${query}` : ""}`, {
+        signal: request?.signal,
+      });
+    },
     uploadMedia: (file) => {
       const form = new FormData();
       form.append("file", file, file.name || "image");
       return call<MediaOut>("/v1/media", { method: "POST", body: form });
     },
+    getMedia: (mediaId, options) =>
+      call<MediaDetailOut>(`/v1/media/${mediaId}`, {
+        signal: options?.signal,
+      }),
     getMediaContent: (mediaId, options) =>
       callBlob(`/v1/media/${mediaId}/content`, {
         signal: options?.signal,
       }),
     deleteMedia: (mediaId) =>
       call<void>(`/v1/media/${mediaId}`, { method: "DELETE" }),
+    bulkDeleteMedia: (mediaIds) =>
+      call<MediaBulkDeleteOut>(
+        "/v1/media/bulk-delete",
+        jsonBody("POST", { media_ids: mediaIds }),
+      ),
+    deleteUnusedMedia: (input = {}) =>
+      call<MediaBulkDeleteOut>(
+        "/v1/media/delete-unused",
+        jsonBody("POST", {
+          kind: input.kind ?? "all",
+          q: input.q ?? "",
+        }),
+      ),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
     createNoteType: (body) =>

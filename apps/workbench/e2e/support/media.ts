@@ -16,6 +16,10 @@ export const JPEG_1X1 = Buffer.from(
   "base64",
 );
 
+export function pngWithMarker(marker: string): Buffer {
+  return Buffer.concat([PNG_1X1, Buffer.from(marker, "utf8")]);
+}
+
 export function imagePayload(
   name: string,
   mimeType: "image/png" | "image/jpeg" | "image/webp",

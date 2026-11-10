@@ -1524,7 +1524,7 @@ export function Workbench({
       },
       {
         id: "panel.add.media",
-        label: "Open Media panel",
+        label: "Open Media Library panel",
         group: "Panels",
         run: () => openPanelOfType("media"),
       },

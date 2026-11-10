@@ -70,7 +70,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
-| `media` | Companion `library.media.sqlite` store: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, authenticated content bytes, note usage via the content service, and unused deletion (implemented, ADR 0105). |
+| `media` | Companion `library.media.sqlite` store: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |

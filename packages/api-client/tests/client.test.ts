@@ -851,6 +851,7 @@ describe("media methods", () => {
     media_id: "018f0000-0000-7000-8000-000000000001",
     original_name: "pixel.png",
     mime_type: "image/png",
+    kind: "image",
     byte_size: 3,
     width: 1,
     height: 1,
@@ -932,6 +933,122 @@ describe("media methods", () => {
       status: 404,
       code: "not_found",
     });
+  });
+
+  it("lists media with filters, sorting, and paging", async () => {
+    const list = {
+      items: [{ ...media, usage_count: 0 }],
+      total: 1,
+      offset: 25,
+      limit: 25,
+      total_bytes: 3,
+      unused_count: 1,
+      kind_counts: { all: 1, image: 1, audio: 0, video: 0 },
+    };
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        return new Response(JSON.stringify(list), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const controller = new AbortController();
+
+    const result = await client.listMedia(
+      {
+        kind: "image",
+        usage: "unused",
+        q: "pix",
+        sort: "name",
+        direction: "asc",
+        limit: 25,
+        offset: 25,
+      },
+      { signal: controller.signal },
+    );
+
+    expect(result.total).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media?kind=image&usage=unused&q=pix&sort=name&direction=asc&limit=25&offset=25",
+      expect.anything(),
+    );
+  });
+
+  it("loads media detail with used-by notes", async () => {
+    const detail = {
+      ...media,
+      usage_count: 1,
+      used_by: [
+        {
+          note_id: "018f0000-0000-7000-8000-000000000002",
+          title: "Spanish verbs",
+          deck_id: "018f0000-0000-7000-8000-000000000003",
+          deck_path: "Default",
+          updated_at: "2026-11-09T10:00:00Z",
+        },
+      ],
+      used_by_truncated: false,
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(detail), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.getMedia(media.media_id);
+
+    expect(result.used_by[0]?.title).toBe("Spanish verbs");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://127.0.0.1:8000/v1/media/${media.media_id}`,
+      expect.anything(),
+    );
+  });
+
+  it("bulk deletes selected media and unused media", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        expect(init?.method).toBe("POST");
+        return new Response(
+          JSON.stringify({ deleted: [media.media_id], in_use: [], missing: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(
+      client.bulkDeleteMedia([media.media_id]),
+    ).resolves.toMatchObject({ deleted: [media.media_id] });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/bulk-delete",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ media_ids: [media.media_id] }),
+      }),
+    );
+
+    await client.deleteUnusedMedia({ kind: "image", q: "drop" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/delete-unused",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ kind: "image", q: "drop" }),
+      }),
+    );
   });
 });
 

@@ -2680,8 +2680,8 @@ export function NoteEditor({
               <button
                 className={styles.iconButton}
                 type="button"
-                aria-label="Open media manager"
-                title="Open the media manager"
+                aria-label="Open media library"
+                title="Open the media library"
                 onClick={() => events.emit("pane.openRequested", { type: "media" })}
               >
                 🗂

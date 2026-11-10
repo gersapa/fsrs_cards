@@ -1142,7 +1142,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/media/{media_id}": {
+    "/v1/media/bulk-delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1150,6 +1150,41 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        /** Bulk Delete Media */
+        post: operations["bulk_delete_media_v1_media_bulk_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/delete-unused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Unused Media */
+        post: operations["delete_unused_media_v1_media_delete_unused_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media */
+        get: operations["get_media_v1_media__media_id__get"];
         put?: never;
         post?: never;
         /** Delete Media */
@@ -3924,6 +3959,82 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MediaBulkDeleteOut */
+        MediaBulkDeleteOut: {
+            /** Deleted */
+            deleted: string[];
+            /** In Use */
+            in_use: string[];
+            /** Missing */
+            missing: string[];
+        };
+        /** MediaBulkDeleteSchema */
+        MediaBulkDeleteSchema: {
+            /** Media Ids */
+            media_ids: string[];
+        };
+        /** MediaDeleteUnusedSchema */
+        MediaDeleteUnusedSchema: {
+            /**
+             * Kind
+             * @default all
+             * @enum {string}
+             */
+            kind: "all" | "image" | "audio" | "video";
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+        };
+        /** MediaDetailOut */
+        MediaDetailOut: {
+            /** Byte Size */
+            byte_size: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Height */
+            height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "audio" | "video" | "other";
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+            /**
+             * Mime Type
+             * @enum {string}
+             */
+            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            /** Original Name */
+            original_name: string;
+            /** Usage Count */
+            usage_count: number;
+            /** Used By */
+            used_by: components["schemas"]["MediaUsageNoteOut"][];
+            /** Used By Truncated */
+            used_by_truncated: boolean;
+            /** Width */
+            width: number;
+        };
+        /** MediaKindCountsOut */
+        MediaKindCountsOut: {
+            /** All */
+            all: number;
+            /** Audio */
+            audio: number;
+            /** Image */
+            image: number;
+            /** Video */
+            video: number;
+        };
         /** MediaListItemOut */
         MediaListItemOut: {
             /** Byte Size */
@@ -3935,6 +4046,11 @@ export interface components {
             created_at: string;
             /** Height */
             height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "audio" | "video" | "other";
             /**
              * Media Id
              * Format: uuid
@@ -3956,8 +4072,17 @@ export interface components {
         MediaListOut: {
             /** Items */
             items: components["schemas"]["MediaListItemOut"][];
+            kind_counts: components["schemas"]["MediaKindCountsOut"];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
             /** Total Bytes */
             total_bytes: number;
+            /** Unused Count */
+            unused_count: number;
         };
         /** MediaOut */
         MediaOut: {
@@ -3970,6 +4095,11 @@ export interface components {
             created_at: string;
             /** Height */
             height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "audio" | "video" | "other";
             /**
              * Media Id
              * Format: uuid
@@ -3984,6 +4114,28 @@ export interface components {
             original_name: string;
             /** Width */
             width: number;
+        };
+        /** MediaUsageNoteOut */
+        MediaUsageNoteOut: {
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Deck Path */
+            deck_path: string;
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** NewDeckSchema */
         NewDeckSchema: {
@@ -8628,7 +8780,15 @@ export interface operations {
     };
     list_media_v1_media_get: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: "all" | "image" | "audio" | "video";
+                usage?: "all" | "used" | "unused";
+                q?: string;
+                sort?: "created" | "name" | "kind" | "size" | "usage" | "dimensions";
+                direction?: "asc" | "desc";
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8642,6 +8802,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8666,6 +8835,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_delete_media_v1_media_bulk_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkDeleteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaBulkDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_unused_media_v1_media_delete_unused_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaDeleteUnusedSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaBulkDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_media_v1_media__media_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaDetailOut"];
                 };
             };
             /** @description Validation Error */

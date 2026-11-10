@@ -257,6 +257,19 @@ class NoteView:
 
 
 @dataclass(frozen=True, slots=True)
+class NoteReference:
+    """Minimal note projection for media usage details."""
+
+    note_id: UUID
+    fields: object
+    sort_text: str
+    answer_text: str
+    deck_id: UUID
+    deck_path: str
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class NotePage:
     items: tuple[NoteView, ...]
     next_cursor: UUID | None

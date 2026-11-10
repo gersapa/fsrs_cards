@@ -42,8 +42,16 @@ are safe only when all files are copied together after a checkpoint.
 | `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, `content` BLOB, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. |
 
 Metadata queries select only metadata columns; the content endpoint selects `content`
-explicitly. The main DB stays at schema 35 and has no media table. On PostgreSQL the same
-store schema lives in the main database (or `MEDIA_DATABASE_URL`); `pg_dump` covers it.
+explicitly. The main DB schema is unchanged by media (currently 37) and has no media table.
+On PostgreSQL the same store schema lives in the main database (or `MEDIA_DATABASE_URL`);
+`pg_dump` covers it.
+
+The Media Library API derives a media `kind` (`image` / `audio` / `video` / `other`) from
+the MIME prefix; there is no `kind` column and no companion schema bump. `GET /v1/media`
+filters, sorts, and pages in the service after reading companion metadata and the content
+usage map; `GET /v1/media/{id}` returns the first 100 note references through the content
+module; bulk and delete-unused requests remove only unused rows. Thumbnails are generated in
+the browser, not stored.
 
 ## Backups and restore
 

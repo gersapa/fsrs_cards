@@ -12,12 +12,20 @@ import { FsrsCardsApiError } from "@fsrs-cards/api-client";
 import type { PanelServices } from "../shell/types";
 import { createMediaUrlCache, type MediaUrlCache } from "./mediaUrlCache";
 
+const THUMBNAIL_CACHE_ENTRIES = 512;
+const THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024;
+
 export interface MediaContextValue {
   resolveAndAcquire(mediaId: string): Promise<string>;
   release(mediaId: string): void;
   putLocal(mediaId: string, blob: Blob): void;
   peek(mediaId: string): string | null;
   invalidate(mediaIds: readonly string[]): void;
+  ensureBlob(mediaId: string): Promise<Blob>;
+  peekThumbnail(mediaId: string): string | null;
+  acquireThumbnail(mediaId: string): string | null;
+  releaseThumbnail(mediaId: string): void;
+  putThumbnail(mediaId: string, blob: Blob): void;
 }
 
 const MediaContext = createContext<MediaContextValue | null>(null);
@@ -38,7 +46,15 @@ export function MediaProvider({
     cacheRef.current = createMediaUrlCache();
   }
   const cache = cacheRef.current;
-  const inflight = useRef(new Map<string, Promise<void>>());
+  const thumbnailCacheRef = useRef<MediaUrlCache | null>(null);
+  if (thumbnailCacheRef.current === null) {
+    thumbnailCacheRef.current = createMediaUrlCache({
+      maxEntries: THUMBNAIL_CACHE_ENTRIES,
+      maxBytes: THUMBNAIL_CACHE_BYTES,
+    });
+  }
+  const thumbnails = thumbnailCacheRef.current;
+  const inflight = useRef(new Map<string, Promise<Blob>>());
   const missing = useRef(new Set<string>());
   const deleted = useRef(new Set<string>());
   const disposed = useRef(false);
@@ -48,9 +64,10 @@ export function MediaProvider({
     return () => {
       disposed.current = true;
       cache.clear();
+      thumbnails.clear();
       inflight.current.clear();
     };
-  }, [cache]);
+  }, [cache, thumbnails]);
 
   useEffect(
     () =>
@@ -59,6 +76,7 @@ export function MediaProvider({
           if (removed) {
             deleted.current.add(mediaId);
             cache.remove(mediaId);
+            thumbnails.remove(mediaId);
             missing.current.delete(mediaId);
           } else {
             deleted.current.delete(mediaId);
@@ -66,7 +84,37 @@ export function MediaProvider({
           }
         }
       }),
-    [cache, services.events],
+    [cache, services.events, thumbnails],
+  );
+
+  const ensureBlob = useCallback(
+    (mediaId: string): Promise<Blob> => {
+      const existing = inflight.current.get(mediaId);
+      if (existing !== undefined) {
+        return existing;
+      }
+      const request = services.client
+        .getMediaContent(mediaId)
+        .then((blob) => {
+          if (disposed.current || deleted.current.has(mediaId)) {
+            throw new Error("The image is not available.");
+          }
+          missing.current.delete(mediaId);
+          return blob;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof FsrsCardsApiError && error.status === 404) {
+            missing.current.add(mediaId);
+          }
+          throw error;
+        })
+        .finally(() => {
+          inflight.current.delete(mediaId);
+        });
+      inflight.current.set(mediaId, request);
+      return request;
+    },
+    [services.client],
   );
 
   const resolveAndAcquire = useCallback(
@@ -79,42 +127,16 @@ export function MediaProvider({
         return Promise.reject(new Error("The image is not available."));
       }
 
-      const pending =
-        inflight.current.get(mediaId) ??
-        (() => {
-          const request = (async () => {
-            const blob = await services.client.getMediaContent(mediaId);
-            if (disposed.current || deleted.current.has(mediaId)) {
-              throw new Error("The image is not available.");
-            }
-            cache.put(mediaId, blob);
-            missing.current.delete(mediaId);
-          })();
-          inflight.current.set(mediaId, request);
-          void request
-            .finally(() => {
-              inflight.current.delete(mediaId);
-            })
-            .catch(() => {});
-          return request;
-        })();
-
-      return pending
-        .then(() => {
-          const url = cache.acquire(mediaId);
-          if (url === null) {
-            throw new Error("The image is not available.");
-          }
-          return url;
-        })
-        .catch((error: unknown) => {
-          if (error instanceof FsrsCardsApiError && error.status === 404) {
-            missing.current.add(mediaId);
-          }
-          throw error;
-        });
+      return ensureBlob(mediaId).then((blob) => {
+        cache.put(mediaId, blob);
+        const url = cache.acquire(mediaId);
+        if (url === null) {
+          throw new Error("The image is not available.");
+        }
+        return url;
+      });
     },
-    [cache, services.client],
+    [cache, ensureBlob],
   );
 
   const release = useCallback(
@@ -131,23 +153,63 @@ export function MediaProvider({
     [cache],
   );
 
-  const peek = useCallback(
-    (mediaId: string) => cache.peek(mediaId),
-    [cache],
-  );
+  const peek = useCallback((mediaId: string) => cache.peek(mediaId), [cache]);
 
   const invalidate = useCallback(
     (mediaIds: readonly string[]) => {
       for (const mediaId of mediaIds) {
         cache.remove(mediaId);
+        thumbnails.remove(mediaId);
       }
     },
-    [cache],
+    [cache, thumbnails],
+  );
+
+  const peekThumbnail = useCallback(
+    (mediaId: string) => thumbnails.peek(mediaId),
+    [thumbnails],
+  );
+
+  const acquireThumbnail = useCallback(
+    (mediaId: string) => thumbnails.acquire(mediaId),
+    [thumbnails],
+  );
+
+  const releaseThumbnail = useCallback(
+    (mediaId: string) => thumbnails.release(mediaId),
+    [thumbnails],
+  );
+
+  const putThumbnail = useCallback(
+    (mediaId: string, blob: Blob) => thumbnails.put(mediaId, blob),
+    [thumbnails],
   );
 
   const value = useMemo<MediaContextValue>(
-    () => ({ resolveAndAcquire, release, putLocal, peek, invalidate }),
-    [invalidate, peek, putLocal, release, resolveAndAcquire],
+    () => ({
+      resolveAndAcquire,
+      release,
+      putLocal,
+      peek,
+      invalidate,
+      ensureBlob,
+      peekThumbnail,
+      acquireThumbnail,
+      releaseThumbnail,
+      putThumbnail,
+    }),
+    [
+      acquireThumbnail,
+      ensureBlob,
+      invalidate,
+      peek,
+      peekThumbnail,
+      putLocal,
+      putThumbnail,
+      release,
+      releaseThumbnail,
+      resolveAndAcquire,
+    ],
   );
 
   return <MediaContext.Provider value={value}>{children}</MediaContext.Provider>;

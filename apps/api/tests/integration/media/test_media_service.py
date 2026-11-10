@@ -18,6 +18,7 @@ from fsrs_cards_api.modules.media.errors import (
     UnsupportedMediaType,
 )
 from fsrs_cards_api.modules.media.imageinfo import MAX_MEDIA_BYTES
+from fsrs_cards_api.modules.media.query import MediaQuery
 from fsrs_cards_api.modules.media.service import MediaService
 from tests.support import JPEG_1X1, PNG_1X1, WEBP_1X1, png_with_dimensions
 
@@ -140,3 +141,151 @@ def test_content_round_trip(context: AppContext, user: UserId) -> None:
     record = service.get_content(user, media.media_id)
     assert record.content == JPEG_1X1
     assert record.mime_type == "image/jpeg"
+
+
+def _upload(
+    context: AppContext,
+    user: UserId,
+    name: str,
+    width: int,
+    height: int,
+) -> UUID:
+    media = context.media_service.upload(
+        user,
+        png_with_dimensions(width, height),
+        name,
+    )
+    return media.media_id
+
+
+def _note_using(
+    content: ContentService,
+    user: UserId,
+    media_id: UUID,
+    *,
+    title: str,
+) -> UUID:
+    view = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=_deck_id(content, user),
+            fields={"front": title, "back": f"media:{media_id}"},
+        ),
+    )
+    return view.note.id
+
+
+def test_list_query_filters_sorts_and_pages(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    for index, name in enumerate(("c.png", "a.png", "b.png")):
+        _upload(context, user, name, 10 + index, 10)
+
+    first = service.list_media(
+        user,
+        MediaQuery(sort="name", direction="asc", limit=2),
+    )
+    assert [item.original_name for item in first.items] == ["a.png", "b.png"]
+    assert (first.total, first.offset, first.limit) == (3, 0, 2)
+    assert first.kind_counts.image == 3
+
+    second = service.list_media(
+        user,
+        MediaQuery(sort="name", direction="asc", limit=2, offset=2),
+    )
+    assert [item.original_name for item in second.items] == ["c.png"]
+    assert (second.total, second.offset, second.limit) == (3, 2, 2)
+
+    searched = service.list_media(user, MediaQuery(q="a"))
+    assert [item.original_name for item in searched.items] == ["a.png"]
+
+
+def test_detail_returns_references_with_title_and_deck(
+    context: AppContext,
+    user: UserId,
+    content: ContentService,
+) -> None:
+    service: MediaService = context.media_service
+    media_id = _upload(context, user, "pixel.png", 3, 3)
+    _note_using(content, user, media_id, title="Spanish verbs")
+
+    detail = service.get_detail(user, media_id)
+
+    assert detail.item.usage_count == 1
+    assert detail.used_by[0].title == "Spanish verbs"
+    assert detail.used_by[0].deck_path == content.list_decks(user)[0].name
+    assert detail.used_by_truncated is False
+
+
+def test_detail_caps_references_and_reports_truncation(
+    context: AppContext,
+    user: UserId,
+    content: ContentService,
+) -> None:
+    service: MediaService = context.media_service
+    media_id = _upload(context, user, "pixel.png", 4, 4)
+    _note_using(content, user, media_id, title="First")
+    _note_using(content, user, media_id, title="Second")
+
+    detail = service.get_detail(user, media_id, used_by_limit=1)
+
+    assert detail.item.usage_count == 2
+    assert len(detail.used_by) == 1
+    assert detail.used_by_truncated is True
+
+
+def test_detail_is_user_scoped(context: AppContext, user: UserId) -> None:
+    service: MediaService = context.media_service
+    media_id = _upload(context, user, "pixel.png", 5, 5)
+    other = UserId(uuid4())
+    with pytest.raises(MediaNotFound):
+        service.get_detail(other, media_id)
+
+
+def test_bulk_delete_keeps_used_and_reports_missing(
+    context: AppContext,
+    user: UserId,
+    content: ContentService,
+) -> None:
+    service: MediaService = context.media_service
+    used = _upload(context, user, "used.png", 6, 6)
+    free_a = _upload(context, user, "free-a.png", 7, 7)
+    free_b = _upload(context, user, "free-b.png", 8, 8)
+    _note_using(content, user, used, title="Uses the first")
+    missing = uuid4()
+
+    result = service.bulk_delete(user, [used, free_a, free_b, missing])
+
+    assert set(result.deleted) == {free_a, free_b}
+    assert result.in_use == (used,)
+    assert result.missing == (missing,)
+    assert service.get_detail(user, used).item.usage_count == 1
+    with pytest.raises(MediaNotFound):
+        service.get_detail(user, free_a)
+    with pytest.raises(MediaNotFound):
+        service.get_detail(user, free_b)
+
+
+def test_delete_unused_respects_kind_and_query(
+    context: AppContext,
+    user: UserId,
+    content: ContentService,
+) -> None:
+    service: MediaService = context.media_service
+    keep = _upload(context, user, "keep.png", 9, 9)
+    drop_a = _upload(context, user, "drop-a.png", 10, 10)
+    drop_b = _upload(context, user, "drop-b.png", 11, 11)
+    _note_using(content, user, keep, title="Keeps it")
+
+    result = service.delete_unused(user, kind="image", query="drop")
+
+    assert set(result.deleted) == {drop_a, drop_b}
+    assert result.in_use == ()
+    assert service.get_detail(user, keep).item.usage_count == 1
+
+    second = service.delete_unused(user)
+    assert second.deleted == ()
+    assert second.in_use == (keep,)

@@ -319,4 +319,35 @@ describe("layout persistence", () => {
     };
     expect(migrateLayout(invalid)).toBeNull();
   });
+
+  it("renames a saved Media panel to Media Library", () => {
+    const layout = defaultLayout();
+    const migrated = migrateLayout({
+      ...layout,
+      panels: [
+        {
+          id: "media-1",
+          type: "media",
+          title: "Media",
+          config: { kind: "media" },
+        },
+      ],
+      activePanelId: "media-1",
+    });
+    expect(migrated?.panels[0]?.title).toBe("Media Library");
+
+    const notes = migrateLayout({
+      ...layout,
+      panels: [
+        {
+          id: "notes-1",
+          type: "notes",
+          title: "Notes",
+          config: { kind: "notes" },
+        },
+      ],
+      activePanelId: "notes-1",
+    });
+    expect(notes?.panels[0]?.title).toBe("Notes");
+  });
 });

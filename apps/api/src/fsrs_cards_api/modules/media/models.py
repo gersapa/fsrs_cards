@@ -1,12 +1,28 @@
-"""Image media domain models."""
+"""Media domain models."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal, cast
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
+
+from fsrs_cards_api.shared.media_references import MediaUsageReference
+
+MediaKind = Literal["image", "audio", "video", "other"]
+MediaKindFilter = Literal["all", "image", "audio", "video"]
+MediaUsageFilter = Literal["all", "used", "unused"]
+MediaSort = Literal["created", "name", "kind", "size", "usage", "dimensions"]
+SortDirection = Literal["asc", "desc"]
+
+
+def media_kind(mime_type: str) -> MediaKind:
+    prefix = mime_type.split("/", 1)[0].lower()
+    if prefix in ("image", "audio", "video"):
+        return cast(MediaKind, prefix)
+    return "other"
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +37,10 @@ class MediaMetadata:
     height: int
     created_at: datetime
 
+    @property
+    def kind(self) -> MediaKind:
+        return media_kind(self.mime_type)
+
 
 @dataclass(frozen=True, slots=True)
 class MediaFile(MediaMetadata):
@@ -33,6 +53,33 @@ class MediaListItem(MediaMetadata):
 
 
 @dataclass(frozen=True, slots=True)
+class MediaKindCounts:
+    all: int
+    image: int
+    audio: int
+    video: int
+
+
+@dataclass(frozen=True, slots=True)
 class MediaListResult:
     items: tuple[MediaListItem, ...]
+    total: int
+    offset: int
+    limit: int
     total_bytes: int
+    unused_count: int
+    kind_counts: MediaKindCounts
+
+
+@dataclass(frozen=True, slots=True)
+class MediaDetail:
+    item: MediaListItem
+    used_by: tuple[MediaUsageReference, ...]
+    used_by_truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MediaDeleteResult:
+    deleted: tuple[UUID, ...]
+    in_use: tuple[UUID, ...]
+    missing: tuple[UUID, ...]

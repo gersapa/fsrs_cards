@@ -36,6 +36,7 @@ from .models import (
     NoteGuidEntry,
     NoteImportCandidate,
     NoteOption,
+    NoteReference,
     NoteType,
     NoteTypeField,
     PresetOptimization,
@@ -184,6 +185,12 @@ class NoteRepository(Protocol):
 
     def list_live_fields(self, user_id: UserId) -> Sequence[object]:
         """Raw stored field envelopes for live notes, used by media usage."""
+        ...
+
+    def list_live_reference_rows(
+        self, user_id: UserId
+    ) -> Sequence[NoteReference]:
+        """Live notes with the projections media usage details need."""
         ...
 
     def rebuild_search_index(

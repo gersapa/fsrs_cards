@@ -15,7 +15,9 @@ from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.infrastructure.database.models import users
 from fsrs_cards_api.infrastructure.identity.tokens import create_api_token
 from fsrs_cards_api.main import create_app
-from tests.support import JPEG_1X1, PNG_1X1, WEBP_1X1
+from fsrs_cards_api.modules.content.models import CreateNoteCommand
+from fsrs_cards_api.modules.content.service import ContentService
+from tests.support import JPEG_1X1, PNG_1X1, WEBP_1X1, png_with_dimensions
 
 NOW = datetime.now(UTC)
 
@@ -196,6 +198,10 @@ def test_media_is_scoped_to_the_authenticated_user(database_url: str) -> None:
             == 404
         )
         assert (
+            client.get(f"/v1/media/{alice_media}", headers=bob_headers).status_code
+            == 404
+        )
+        assert (
             client.delete(f"/v1/media/{alice_media}", headers=bob_headers).status_code
             == 404
         )
@@ -205,3 +211,166 @@ def test_media_is_scoped_to_the_authenticated_user(database_url: str) -> None:
         assert UUID(bob_upload.json()["media_id"]) != alice_media
     finally:
         context.dispose()
+
+
+def _note_using(
+    content: ContentService,
+    user: UserId,
+    media_id: UUID,
+    *,
+    title: str,
+) -> UUID:
+    deck = content.list_decks(user)[0]
+    view = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=deck.id,
+            fields={"front": title, "back": f"media:{media_id}"},
+        ),
+    )
+    return view.note.id
+
+
+def _uploads(
+    client: TestClient,
+    names: tuple[str, ...],
+) -> list[UUID]:
+    media_ids: list[UUID] = []
+    for index, name in enumerate(names):
+        response = _upload(
+            client,
+            png_with_dimensions(10 + index, 10),
+            name,
+        )
+        assert response.status_code == 201, response.text
+        media_ids.append(UUID(response.json()["media_id"]))
+    return media_ids
+
+
+def test_upload_response_includes_kind(client: TestClient) -> None:
+    uploaded = _upload(client)
+    assert uploaded.status_code == 201
+    assert uploaded.json()["kind"] == "image"
+
+
+def test_list_filters_sorts_and_pages(client: TestClient) -> None:
+    _uploads(client, ("c.png", "a.png", "b.png"))
+
+    first = client.get("/v1/media?sort=name&direction=asc&limit=2")
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert [item["original_name"] for item in body["items"]] == ["a.png", "b.png"]
+    assert (body["total"], body["offset"], body["limit"]) == (3, 0, 2)
+    assert body["kind_counts"] == {"all": 3, "image": 3, "audio": 0, "video": 0}
+    assert body["unused_count"] == 3
+
+    second = client.get("/v1/media?sort=name&direction=asc&limit=2&offset=2")
+    assert [item["original_name"] for item in second.json()["items"]] == ["c.png"]
+    assert (second.json()["total"], second.json()["offset"]) == (3, 2)
+
+
+def test_list_filters_by_usage_kind_and_name(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    media_ids = _uploads(client, ("used.png", "free.png"))
+    _note_using(content, user, media_ids[0], title="Uses it")
+
+    used = client.get("/v1/media?usage=used").json()
+    assert [item["original_name"] for item in used["items"]] == ["used.png"]
+
+    unused = client.get("/v1/media?usage=unused").json()
+    assert [item["original_name"] for item in unused["items"]] == ["free.png"]
+
+    searched = client.get("/v1/media?q=USED").json()
+    assert [item["original_name"] for item in searched["items"]] == ["used.png"]
+
+    images = client.get("/v1/media?kind=image").json()
+    assert images["total"] == 2
+    audio = client.get("/v1/media?kind=audio").json()
+    assert (audio["total"], audio["items"]) == (0, [])
+
+
+def test_invalid_list_parameters_return_422(client: TestClient) -> None:
+    for query in (
+        "sort=unknown",
+        "direction=sideways",
+        "kind=document",
+        "usage=maybe",
+        "limit=0",
+        "limit=201",
+        "offset=-1",
+    ):
+        assert client.get(f"/v1/media?{query}").status_code == 422, query
+
+
+def test_detail_lists_used_by_notes(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    media_id = _uploads(client, ("pixel.png",))[0]
+    _note_using(content, user, media_id, title="Spanish verbs")
+
+    response = client.get(f"/v1/media/{media_id}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["usage_count"] == 1
+    assert body["used_by_truncated"] is False
+    assert body["used_by"][0]["title"] == "Spanish verbs"
+    assert body["used_by"][0]["deck_path"] == content.list_decks(user)[0].name
+
+    assert client.get(f"/v1/media/{uuid4()}").status_code == 404
+
+
+def test_bulk_delete_keeps_used_rows(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    used, free_a, free_b = _uploads(
+        client,
+        ("used.png", "free-a.png", "free-b.png"),
+    )
+    _note_using(content, user, used, title="Keeps it")
+    missing = uuid4()
+
+    response = client.post(
+        "/v1/media/bulk-delete",
+        json={"media_ids": [str(used), str(free_a), str(free_b), str(missing)]},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body["deleted"]) == {str(free_a), str(free_b)}
+    assert body["in_use"] == [str(used)]
+    assert body["missing"] == [str(missing)]
+    assert client.get(f"/v1/media/{used}").json()["usage_count"] == 1
+    assert client.get(f"/v1/media/{free_a}").status_code == 404
+
+
+def test_delete_unused_respects_kind_and_search(
+    client: TestClient,
+    content: ContentService,
+    user: UserId,
+) -> None:
+    keep, drop_a, drop_b = _uploads(
+        client,
+        ("keep.png", "drop-a.png", "drop-b.png"),
+    )
+    _note_using(content, user, keep, title="Keeps it")
+
+    response = client.post(
+        "/v1/media/delete-unused",
+        json={"kind": "image", "q": "drop"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body["deleted"]) == {str(drop_a), str(drop_b)}
+    assert body["in_use"] == []
+    assert client.get(f"/v1/media/{keep}").status_code == 200
+
+    second = client.post("/v1/media/delete-unused", json={}).json()
+    assert second["deleted"] == []
+    assert second["in_use"] == [str(keep)]

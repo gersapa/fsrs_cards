@@ -39,7 +39,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
-| Media | Companion image store: thumbnails, original name, dimensions, size, note usage, per-row delete, and delete-unused | implemented |
+| Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, and unused-only deletion | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
@@ -368,7 +368,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   (append if the field changed during the upload), cache the local blob for an immediate
   preview, and emit one `media.changed`. The captured-selection insertion is a shared pure
   helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
-  **Open media manager** opens the Media panel. The preview stacks “Front of the Card” and “Back of the
+  **Open media library** opens the Media Library. The preview stacks “Front of the Card” and “Back of the
   Card” split 30/70 by default with a draggable, profile-persisted divider and keyboard
   adjustment, no note-type kicker, and an “Empty” flag on the title row of an empty side
   instead of placeholder text. Each block scrolls inside its share when its text is
@@ -465,15 +465,32 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   tree's Top level cannot hold notes. Tag names may contain `::`; the store normalizes them
   to lowercase, and a hierarchical tag tree is future work.
 
-- **Media:** the Media panel lists every image in the companion store with a thumbnail,
-  original name, `W × H`, formatted size, and note usage (`Unused`, `1 note`, `N notes`).
-  Per-row delete is disabled while a live note references the image; **Delete unused**
-  confirms and removes the rest. It reloads on `media.changed`, `cards.changed`,
-  `note.saved`, `note.deleted`, and `library.changed`. The shell's `MediaProvider` wraps
-  every `PanelServicesProvider` root, fetches authenticated `/v1/media/{id}/content` bytes,
-  and caches `blob:` URLs with pin-aware LRU eviction; `CardMarkdown` delegates only
+- **Media Library:** the `media` pane, titled **Media Library**, is a maintenance browser
+  over the companion store (ADR 0110). The toolbar has All / Images / Audio / Video tabs
+  (audio/video show empty states), a debounced name search, an All/Used/Unused filter, a
+  List/Thumbnails toggle, sort + direction, page size (25/50/100), Refresh, **Delete
+  unused**, and a help button. List mode is a sortable `role="grid"` table with a checkbox
+  column, thumbnail, name, kind, dimensions/duration, size, created date, usage, and delete;
+  grid mode uses responsive tiles. Pages come from `GET /v1/media` with `kind`, `usage`,
+  `q`, `sort`, `direction`, `limit`, and `offset`; the response carries `total`,
+  `total_bytes`, `unused_count`, `kind_counts`, and a derived `kind` per row. Selection is
+  page-scoped (click, Ctrl/Cmd, Shift, checkboxes, header checkbox) with the shared
+  `rowSelection` keyboard helpers; grid navigation is column-aware. Space toggles, Enter
+  opens details, Delete deletes the eligible selection, Ctrl/Cmd+A selects the page, Escape
+  closes menu/preview/details, and Shift+F10 opens a `ContextMenu`. A 400 ms hover preview
+  uses the single-owner `hoverPreviewOwner` slot and the shared `shell/previewPosition`
+  math. The collapsible details pane fetches `GET /v1/media/{id}` and lists the notes using
+  the item (title, deck path, updated date, **Open note** via `note.editRequested`), with
+  **Copy reference** and delete. Per-item delete keeps the 409 in-use rule;
+  `POST /v1/media/bulk-delete` deletes only unused selected IDs;
+  `POST /v1/media/delete-unused` removes unused items matching the current type/search
+  across pages. List/grid thumbnails are client-generated with `createImageBitmap` and
+  cached in a separate small LRU; the details pane and hover preview use the full-blob
+  `MediaProvider` cache. The panel reloads on `media.changed`, `cards.changed`,
+  `note.saved`, `note.deleted`, and `library.changed`, and persists view/sort/direction/
+  page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` still delegates only
   `media:` image sources to `MediaImage`, while external HTTPS images keep the existing
-  path (ADR 0105).
+  path.
 
 ## Session UI
 
@@ -756,7 +773,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 - `cards.changed` — card-level state changed (authoring, flags, bury, suspension); the deck
   tree refreshes.
 - `media.changed` — an upload (`deleted: false`) or a manager deletion
-  (`deleted: true`) with the affected media IDs; the Media panel reloads and the media
+  (`deleted: true`) with the affected media IDs; the Media Library reloads and the media
   resolver drops deleted entries.
 - `settings.changed` — Settings saved study settings or priority labels; the Review card
   menu reloads the priority labels and retention choices.

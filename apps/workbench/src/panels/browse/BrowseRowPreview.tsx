@@ -21,7 +21,7 @@ import {
   previewWidthFor,
   type PreviewPlacementResult,
   type PreviewPoint,
-} from "./previewPosition";
+} from "../../shell/previewPosition";
 
 const VIRTUAL_WIDTH = 600;
 /** The frame's 8px padding and 1px border on each side. */
