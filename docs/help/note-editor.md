@@ -12,8 +12,10 @@ The Notes panel is a create/edit window, not a library list.
   applied when you save. A new note may switch between every type. A saved note may change
   from any type to Multiple Choice (with a warning about the positional map), but a
   Multiple Choice note cannot change to another family; a single-answer MC note may move to
-  a multi-answer clone, not the reverse. Warning text lists values with no matching
-  position before you confirm. Type and Deck are available in both new and edit modes.
+  a multi-answer clone, not the reverse. Choosing a refused target explains the rule in a
+  message and leaves the note's current type selected. Warning text lists values with no
+  matching position before you confirm. Type and Deck are available in both new and edit
+  modes.
 - **Flag button (top action bar):** shows the flag of the card currently selected by the
   **Card type** control. Click it once to toggle: an unflagged card takes the last color
   you chose (Red the first time), and a flagged card is cleared. Double-click it, press

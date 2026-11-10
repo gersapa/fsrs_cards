@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-03
 - **Supersedes:** ADR 0034's name-based mapping rule and immediate conversion rule.
+- **Amended:** 2026-11-10 — refused targets remain selectable; choosing one opens an
+  explanatory message and leaves the picker open on the current type (ADR 0114).
 - **Vocabulary:** follows ADR 0031.
 
 ## Context

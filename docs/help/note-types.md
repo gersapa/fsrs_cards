@@ -10,8 +10,10 @@ owns its own repetition data.
 Click the **Type** control above the editor. The Choose Note Type window filters the
 list by name or field, and Choose applies the selection. A new note may switch freely. A
 saved note changes type on Save: fields map positionally, the editor keeps a per-type draft
-so switching away and back restores values, and refused targets (Multiple Choice to another
-family, or multi- to single-answer MC) are disabled with a reason.
+so switching away and back restores values. A refused target (Image Occlusion to or from
+another family, Multiple Choice to another family, or multi- to single-answer MC) stays
+selectable; choosing it opens a message explaining the rule and leaves the note's current
+type selected, so you can try another type or cancel.
 
 ## The Note types activity
 

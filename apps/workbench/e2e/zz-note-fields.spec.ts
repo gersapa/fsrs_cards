@@ -308,3 +308,53 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await expect(reopened.getByLabel("Description")).toHaveValue("Edited description");
   await reopened.getByRole("button", { name: "Cancel", exact: true }).click();
 });
+
+test("a saved Multiple Choice note explains a refused type change", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await picker.getByRole("option", { name: /^Multiple Choice/ }).click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+  await notes.getByRole("textbox", { name: "front" }).fill("MC blocked prompt");
+  await notes.getByRole("textbox", { name: "choice_1" }).fill("Correct");
+  await notes.getByRole("textbox", { name: "choice_2" }).fill("Wrong");
+  await notes.getByLabel("Mark choice A correct").check();
+  await notes.getByRole("button", { name: "Save" }).click();
+  await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
+
+  const typeButton = notes.getByRole("button", { name: "Note type" });
+  await expect(typeButton).toContainText("Multiple Choice");
+  await typeButton.click();
+  await picker
+    .getByRole("option", { name: /^Basic \(and reversed card\)/ })
+    .click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+  const message = picker.getByRole("alertdialog", {
+    name: "Cannot change note type",
+  });
+  await expect(message).toBeVisible();
+  await expect(message).toContainText(
+    "Multiple Choice notes can only change between Multiple Choice variants.",
+  );
+  await expect(message).toContainText(
+    "The note keeps its current type: Multiple Choice.",
+  );
+  await expect(picker).toBeVisible();
+
+  await message.getByRole("button", { name: "Close" }).click();
+  await expect(message).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await expect(
+    picker.getByRole("option", { name: /^Multiple Choice/ }),
+  ).toHaveAttribute("aria-selected", "true");
+
+  await picker.getByRole("button", { name: "Cancel" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(typeButton).toContainText("Multiple Choice");
+});

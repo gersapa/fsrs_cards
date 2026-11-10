@@ -3836,7 +3836,7 @@ export function NoteEditor({
         <NoteTypePickerDialog
           noteTypes={noteTypes}
           selectedKey={typeKey}
-          disabledReasons={
+          blockedReasons={
             mode === "edit" && selectedNote
               ? Object.fromEntries(
                   noteTypes
