@@ -2904,7 +2904,7 @@ The desktop packaging verification (2026-10-31):
 ## Planned slices 20–21 — Mercy capacity rebalancing (ADR 0095)
 
 - **Status:** Planned, not started. The owner approved the design on 2026-11-06. Implement
-  one bounded slice at a time; migration `0039`, schema 37, ADR 0095.
+  one bounded slice at a time; migration `0040`, schema 38, ADR 0095.
 - **Requirement IDs:** proposed `REQ-SESS-020` (capacity profile and session ceiling),
   `REQ-SESS-021` (mercy preview/apply/undo), `REQ-SESS-022` (automatic mercy). Add them to
   the product brief when the first slice starts.
@@ -2950,7 +2950,7 @@ The desktop packaging verification (2026-10-31):
   every row and query is user-scoped; the migration round-trips.
 - Tests: unit — cost, priority weighting, advance bound, spillover, residual, determinism;
   integration — settings and capacity resolution, preview/apply/undo, concurrency skip,
-  Pos/projection, plan conflict, migration `0039`; workbench — pure math, dialog, settings
+  Pos/projection, plan conflict, migration `0040`; workbench — pure math, dialog, settings
   section, row/Quick Search menu items, scope switch; e2e — right-click in Browse and Quick
   Search, configure capacity, preview, apply, undo; docs gate and the gated PostgreSQL
   suite.
