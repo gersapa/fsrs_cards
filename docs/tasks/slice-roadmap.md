@@ -115,7 +115,10 @@
   Text, Arrow), a top bar (undo/redo, zoom in/out/fit, grid, snap, mask visibility, delete,
   duplicate, group/ungroup, mask settings), eight resize handles with move/resize, and
   Ctrl/Cmd+D / Ctrl/Cmd+Z / Shift+Z shortcuts. Text and arrow annotations render on the card
-  without creating cards; mask color and opacity are stored in the mask document.
+  without creating cards; mask color and opacity are stored in the mask document. Paste or
+  drop a PNG/JPEG/WebP anywhere in the editor; the canvas is a pixel-sized stage derived
+  from the available width and zoom, so portrait images and low zoom levels keep the image,
+  overlay, and masks aligned.
   **Remaining:** stable group IDs across reorder, `.apkg`/IO Enhanced import, and media
   bytes in JSON/CSV export stay out of scope. Traceability: ADR 0108 →
   `modules/content/{occlusion,note_types,rendering,validation,service,models}.py`,

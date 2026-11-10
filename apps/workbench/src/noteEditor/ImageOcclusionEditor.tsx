@@ -1,6 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   ChangeEvent,
+  ClipboardEvent as ReactClipboardEvent,
+  DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
@@ -232,6 +234,8 @@ export function ImageOcclusionEditor({
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [polygon, setPolygon] = useState<Point[]>([]);
   const [zoom, setZoom] = useState(1);
+  const [baseWidth, setBaseWidth] = useState(480);
+  const [imageReady, setImageReady] = useState(false);
   const [grid, setGrid] = useState(false);
   const [snap, setSnap] = useState(false);
   const [masksVisible, setMasksVisible] = useState(true);
@@ -247,9 +251,32 @@ export function ImageOcclusionEditor({
   const [error, setError] = useState<string | null>(null);
   const surfaceRef = useRef<SVGSVGElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recordedRef = useRef(false);
   const textCommitRef = useRef(false);
+
+  const initialImage = spec ? fields[spec.imageField] ?? "" : "";
+  const initialMediaId = occlusionMediaId(initialImage);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (element === null) {
+      return;
+    }
+    const update = () => {
+      const width = element.clientWidth - 16;
+      setBaseWidth(Math.max(160, Math.min(640, width > 0 ? width : 480)));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setImageReady(false);
+  }, [initialMediaId]);
 
   if (!spec) {
     return null;
@@ -260,6 +287,7 @@ export function ImageOcclusionEditor({
   const image = fields[spec.imageField] ?? "";
   const mediaId = occlusionMediaId(image);
   const alt = occlusionImageAlt(image);
+  const stageWidth = Math.max(80, Math.round(baseWidth * zoom));
   const shapes = document.shapes;
   const masks = shapes.filter((shape) => !isAnnotationShape(shape));
   const annotations = shapes.filter(isAnnotationShape);
@@ -377,7 +405,7 @@ export function ImageOcclusionEditor({
   }
 
   function startDraw(event: ReactPointerEvent<SVGSVGElement>): void {
-    if (disabled || !mediaId) {
+    if (disabled || !mediaId || !imageReady) {
       return;
     }
     rootRef.current?.focus();
@@ -765,9 +793,7 @@ export function ImageOcclusionEditor({
     }
   }
 
-  async function handleFiles(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const chosen = Array.from(event.target.files ?? []);
-    event.target.value = "";
+  async function uploadImageFiles(chosen: File[]): Promise<void> {
     const { accepted, rejected } = pickMediaFiles(chosen);
     const file = accepted[0];
     if (!file) {
@@ -790,6 +816,36 @@ export function ImageOcclusionEditor({
       setError("Could not upload that image.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function handleFiles(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const chosen = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    await uploadImageFiles(chosen);
+  }
+
+  function onPaste(event: ReactClipboardEvent<HTMLDivElement>): void {
+    const files = Array.from(event.clipboardData.files ?? []);
+    if (!files.some((file) => file.type.startsWith("image/"))) {
+      return;
+    }
+    event.preventDefault();
+    void uploadImageFiles(files);
+  }
+
+  function onDrop(event: ReactDragEvent<HTMLDivElement>): void {
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    void uploadImageFiles(files);
+  }
+
+  function onDragOver(event: ReactDragEvent<HTMLDivElement>): void {
+    if (event.dataTransfer.types.includes("Files")) {
+      event.preventDefault();
     }
   }
 
@@ -857,6 +913,9 @@ export function ImageOcclusionEditor({
       ref={rootRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onPaste={onPaste}
+      onDrop={onDrop}
+      onDragOver={onDragOver}
     >
       <div className={styles.topBar}>
         <div className={styles.barGroup}>
@@ -1078,7 +1137,7 @@ export function ImageOcclusionEditor({
               aria-label={entry.label}
               aria-pressed={tool === entry.tool}
               title={`${entry.label} (${entry.key.toUpperCase()})`}
-              disabled={disabled || !mediaId}
+              disabled={disabled || !mediaId || !imageReady}
               onClick={() => {
                 setTool(entry.tool);
                 setPolygon([]);
@@ -1092,17 +1151,23 @@ export function ImageOcclusionEditor({
 
         <div className={styles.main}>
           {mediaId ? (
-            <div className={styles.canvasViewport}>
+            <div className={styles.canvasViewport} ref={viewportRef}>
               <div
                 className={styles.stage}
-                style={{ width: `${Math.round(zoom * 100)}%` }}
+                data-testid="occlusion-stage"
+                style={{ width: `${stageWidth}px` }}
               >
                 <MediaImage
                   mediaId={mediaId}
                   alt={alt}
                   className={styles.image}
                   fallbackClassName={styles.imageFallback}
+                  onLoad={() => setImageReady(true)}
+                  onError={() => setError("The image could not be loaded.")}
                 />
+                {!imageReady ? (
+                  <div className={styles.loading}>Loading image…</div>
+                ) : null}
                 <svg
                   ref={surfaceRef}
                   className={styles.overlay}

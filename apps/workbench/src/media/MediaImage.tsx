@@ -9,6 +9,8 @@ export interface MediaImageProps {
   title?: string;
   className?: string;
   fallbackClassName?: string;
+  onLoad?: () => void;
+  onError?: () => void;
 }
 
 type MediaState = "loading" | "ready" | "missing";
@@ -19,6 +21,8 @@ export function MediaImage({
   title,
   className,
   fallbackClassName,
+  onLoad,
+  onError,
 }: MediaImageProps) {
   const media = useMediaContext();
   const [url, setUrl] = useState<string | null>(
@@ -75,6 +79,8 @@ export function MediaImage({
         referrerPolicy="no-referrer"
         className={className}
         data-media-id={mediaId}
+        onLoad={onLoad}
+        onError={onError}
       />
     );
   }

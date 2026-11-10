@@ -85,7 +85,10 @@ one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0â
   drag a handle to resize, Delete removes it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Y
   undo/redo. Freehand traces a mask, text places a label, and arrow draws an annotation.
   Mode, mask color, and opacity live in the settings popover; Header, Back Extra, and
-  Comments sit below the canvas.
+  Comments sit below the canvas. Paste or drop a PNG/JPEG/WebP anywhere in the editor to set
+  or replace the image. The canvas is a pixel-sized stage derived from the available width
+  and zoom, so the image and SVG overlay always share one box and masks are clipped to it;
+  drawing waits for the image to load.
 
 ### Deferred
 

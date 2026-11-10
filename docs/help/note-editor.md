@@ -74,7 +74,9 @@ a native-Anki-style canvas. The left rail holds **Select**, **Rectangle**, **Ell
 in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup, and mask
 settings. A new shape is selected immediately with eight resize handles: drag the shape to
 move it, drag a handle to resize, **Delete** removes it, `Ctrl/Cmd+D` duplicates, and
-`Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` undo and redo. Freehand traces a mask, Text places a label,
+`Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` undo and redo. Paste a PNG, JPEG, or WebP anywhere in the
+editor, or drop one on the canvas, to set or replace the image. Freehand traces a mask,
+Text places a label,
 and Arrow draws an annotation; labels and arrows never create cards. **Mode**, **Mask
 color**, and **Opacity** are in the settings popover. Each mask or grouped set becomes one
 card, and the occlusion and image fields cannot be deleted in Fields…. For other types,

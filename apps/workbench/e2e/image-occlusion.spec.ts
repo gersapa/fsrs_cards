@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-import { PNG_1X1 } from "./support/media";
+import { PNG_1X1, TALL_PNG } from "./support/media";
 
 async function chooseNoteType(notes: Locator, name: string) {
   await notes.getByRole("button", { name: "Note type" }).click();
@@ -9,6 +9,49 @@ async function chooseNoteType(notes: Locator, name: string) {
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   await expect(picker).toHaveCount(0);
 }
+
+test("pasting or dropping an image fills the occlusion canvas", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+  await chooseNoteType(notes, "Image Occlusion");
+  const editor = notes.getByTestId("image-occlusion-editor");
+  await expect(editor).toBeVisible();
+
+  await editor.evaluate((element, base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const file = new File([bytes], "pasted.png", { type: "image/png" });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }),
+    );
+  }, PNG_1X1.toString("base64"));
+  await expect(editor.locator("img[data-media-id]")).toBeVisible();
+
+  await editor.evaluate((element, base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const file = new File([bytes], "dropped.png", { type: "image/png" });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    element.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+      }),
+    );
+  }, TALL_PNG.toString("base64"));
+  await expect(editor.locator("img[data-media-id]")).toBeVisible();
+});
 
 test("an Image Occlusion note uploads an image, draws a mask, and saves", async ({
   page,
@@ -26,19 +69,44 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
 
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await editor.getByTestId("occlusion-image-input").setInputFiles({
-    name: "cell.png",
+    name: "tall.png",
     mimeType: "image/png",
-    buffer: PNG_1X1,
+    buffer: TALL_PNG,
   });
   const surface = editor.getByTestId("occlusion-surface");
   await expect(surface).toBeVisible();
-  await expect(editor.locator("img[data-media-id]")).toBeVisible();
+  const image = editor.locator("img[data-media-id]");
+  await expect(image).toBeVisible();
 
-  const box = await surface.boundingBox();
-  expect(box).not.toBeNull();
-  if (!box) {
+  // Portrait images at a low zoom are where the image, stage, and SVG overlay
+  // used to diverge. Keep them locked to the same box.
+  for (let step = 0; step < 3; step += 1) {
+    await editor.getByRole("button", { name: "Zoom out" }).click();
+  }
+  await expect(editor.getByText("25%")).toBeVisible();
+  const imageBox = await image.boundingBox();
+  const stageBox = await editor.getByTestId("occlusion-stage").boundingBox();
+  const surfaceBox = await surface.boundingBox();
+  expect(imageBox).not.toBeNull();
+  expect(stageBox).not.toBeNull();
+  expect(surfaceBox).not.toBeNull();
+  if (!imageBox || !stageBox || !surfaceBox) {
     return;
   }
+  expect(Math.abs(stageBox.width - imageBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(surfaceBox.width - imageBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(surfaceBox.height - imageBox.height)).toBeLessThanOrEqual(1);
+
+  // Work at 50% so the resize handles stay comfortably clickable on a tall
+  // portrait image.
+  await editor.getByRole("button", { name: "Zoom in" }).click();
+  await expect(editor.getByText("50%")).toBeVisible();
+  const drawingBox = await surface.boundingBox();
+  expect(drawingBox).not.toBeNull();
+  if (!drawingBox) {
+    return;
+  }
+  const box = drawingBox;
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, {
@@ -46,6 +114,26 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   });
   await page.mouse.up();
   await expect(editor.getByText(/1 mask/)).toBeVisible();
+
+  const drawnImageBox = await image.boundingBox();
+  const maskRect = await editor
+    .locator("[data-shape-id] rect")
+    .first()
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+    });
+  expect(drawnImageBox).not.toBeNull();
+  if (drawnImageBox) {
+    expect(maskRect.x).toBeGreaterThanOrEqual(drawnImageBox.x - 1);
+    expect(maskRect.y).toBeGreaterThanOrEqual(drawnImageBox.y - 1);
+    expect(maskRect.x + maskRect.w).toBeLessThanOrEqual(
+      drawnImageBox.x + drawnImageBox.width + 1,
+    );
+    expect(maskRect.y + maskRect.h).toBeLessThanOrEqual(
+      drawnImageBox.y + drawnImageBox.height + 1,
+    );
+  }
 
   // The new shape is selected with resize handles, so it can be changed
   // immediately instead of staying at the drawn size.

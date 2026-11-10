@@ -102,17 +102,24 @@ export function emptyOcclusionDocument(): OcclusionDocumentData {
   };
 }
 
-function isPoint(value: unknown): value is [number, number] {
-  return (
-    Array.isArray(value) &&
-    value.length === 2 &&
-    typeof value[0] === "number" &&
-    typeof value[1] === "number" &&
-    value[0] >= 0 &&
-    value[0] <= 1 &&
-    value[1] >= 0 &&
-    value[1] <= 1
-  );
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+function clampPoint(value: unknown): [number, number] | null {
+  if (!Array.isArray(value) || value.length !== 2) {
+    return null;
+  }
+  const [x, y] = value;
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  ) {
+    return null;
+  }
+  return [clamp01(x), clamp01(y)];
 }
 
 export function normalizeShape(value: unknown): OcclusionShapeData | null {
@@ -126,7 +133,9 @@ export function normalizeShape(value: unknown): OcclusionShapeData | null {
     return null;
   }
   const points = Array.isArray(record.points)
-    ? record.points.filter(isPoint).map((point) => [point[0], point[1]] as [number, number])
+    ? record.points
+        .map(clampPoint)
+        .filter((point): point is [number, number] => point !== null)
     : [];
   if (points.length === 0) {
     return null;
@@ -285,7 +294,8 @@ export function occlusionViewFromContent(
       kind: shape.kind as OcclusionShapeKind,
       group: shape.group_id,
       points: shape.points.map(
-        (point) => [point[0], point[1]] as [number, number],
+        (point) =>
+          [clamp01(point[0]), clamp01(point[1])] as [number, number],
       ),
       text: shape.text ?? null,
     })),

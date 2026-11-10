@@ -189,9 +189,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   reconciliation across geometry and group edits, the three modes, text/arrow annotations
   and mask color/opacity in the payload, invalid mask documents and non-media images, and
   migration `0039`. Workbench tests cover mask-document parsing, group ordering, target
-  selection, annotations, and preview views; `e2e/image-occlusion.spec.ts` uploads an
-  image, draws a rectangle, resizes it with the selection handles, deletes it, undoes the
-  deletion, saves, and asserts the mask in the preview.
+  selection, annotations, and preview views; `e2e/image-occlusion.spec.ts` uploads a
+  portrait 1170 × 2532 image, checks that the image, stage, and SVG overlay share one box at
+  25% zoom, draws and resizes a rectangle, deletes it, undoes the deletion, saves, asserts
+  the mask in the preview, and separately pastes and drops an image onto the canvas.
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,
