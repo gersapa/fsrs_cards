@@ -202,6 +202,103 @@ test("a paused session is reachable from the stream", async ({
   }
 });
 
+test("Study Now pauses a running set and names it in Review", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const runningDeck = `Running set ${suffix}`;
+  const targetDeck = `Study target ${suffix}`;
+  const targetFront = `Target question ${suffix}`;
+  const runningId = await createDeck(request, runningDeck);
+  const targetId = await createDeck(request, targetDeck);
+  await createCard(request, runningId, `Running question ${suffix}`);
+  await createCard(request, targetId, targetFront);
+
+  const started = await request.post(`${API}/v1/sessions`, {
+    data: {
+      scope: { deck_ids: [runningId], include_new: true },
+      settings: { randomization_mode: "off" },
+    },
+  });
+  expect(started.ok()).toBeTruthy();
+  const sessionId = ((await started.json()) as {
+    session: { session_id: string };
+  }).session.session_id;
+
+  try {
+    await page.goto("/");
+    await openDeckReview(page, targetDeck);
+
+    // The requested deck opens immediately; the running set is paused and
+    // offered as a Resume action labelled with its scope.
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByText(targetFront)).toBeVisible();
+    const resume = review
+      .getByTestId("resume-session")
+      .filter({ hasText: runningDeck });
+    await expect(resume).toBeVisible();
+    await expect(resume).toContainText("Resume set (Deck:");
+
+    const active = await request.get(`${API}/v1/sessions/active`);
+    expect(await active.json()).toBeNull();
+  } finally {
+    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+});
+
+test("a paused set stays reachable while another set runs", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const pausedDeck = `Paused among sets ${suffix}`;
+  const runningDeck = `Running among sets ${suffix}`;
+  const runningFront = `Running among sets question ${suffix}`;
+  const pausedId = await createDeck(request, pausedDeck);
+  const runningId = await createDeck(request, runningDeck);
+  await createCard(request, pausedId, `Paused among sets question ${suffix}`);
+  await createCard(request, runningId, runningFront);
+
+  async function start(deckId: string): Promise<string> {
+    const response = await request.post(`${API}/v1/sessions`, {
+      data: {
+        scope: { deck_ids: [deckId], include_new: true },
+        settings: { randomization_mode: "off" },
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    return ((await response.json()) as { session: { session_id: string } })
+      .session.session_id;
+  }
+
+  // Starting the second set pauses the first through the one-running-set rule.
+  const pausedSessionId = await start(pausedId);
+  const runningSessionId = await start(runningId);
+
+  try {
+    await page.goto("/");
+    await openActivityPanel(page, "Review", "Review");
+
+    const review = page.getByTestId("review-panel");
+    await expect(review.getByText(runningFront)).toBeVisible();
+    await expect(
+      review.getByTestId("resume-session").filter({ hasText: pausedDeck }),
+    ).toBeVisible();
+  } finally {
+    await request.post(`${API}/v1/sessions/${runningSessionId}/end`, {
+      data: { reason: "manual" },
+    });
+    await request.post(`${API}/v1/sessions/${pausedSessionId}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+});
+
 test("card actions refetch the stream after removing the current card", async ({
   page,
   request,

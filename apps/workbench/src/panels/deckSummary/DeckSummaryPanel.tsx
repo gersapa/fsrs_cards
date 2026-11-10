@@ -7,6 +7,7 @@ import {
   type DeckCount,
 } from "../../shell/deckTreeBuilder";
 import { deckDisplayPath } from "../../shell/deckPath";
+import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import styles from "./DeckSummaryPanel.module.css";
@@ -140,11 +141,9 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
     setBusy(true);
     setError(null);
     try {
-      const active = await client.getActiveSession();
-      if (active) {
-        setError("End or pause the active session to study this deck.");
-        return;
-      }
+      // A running set pauses rather than blocking the requested deck; it
+      // stays resumable from Review (ADR 0045).
+      await pauseRunningSet(client, events);
       events.emit("review.scopeRequested", {
         deckId: deck.deck_id,
         label: deckDisplayPath(deck, deckById),

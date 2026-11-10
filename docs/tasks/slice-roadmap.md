@@ -6,6 +6,17 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Post-slice refinement (2026-11-10, Study Now pauses a running set):** the Overview and
+  Deck Summary no longer refuse with "End or pause the active session to study this
+  scope." Study Now pauses the running set (progress preserved, resumable) and proceeds
+  with the requested stream or filtered set, consistent with ADR 0045's one-running-set
+  rule. Review shows the paused set as a **Resume** action labelled with its scope (for
+  example `Resume filtered set (tag:biology)`), whether it displays the stream or a
+  running set.
+  Traceability: `src/shell/{runningSession,sessionLabel}.ts`,
+  `src/panels/{overview/OverviewPanel,deckSummary/DeckSummaryPanel,review/ReviewPanel}.tsx`;
+  tests `tests/{runningSession,sessionLabel}.test.ts`, `e2e/review-stream.spec.ts`; docs
+  `architecture/{workbench,scheduling}.md`.
 - **Post-slice refinement (2026-11-09, Media Library browser — ADR 0110):** the simple Media
   panel is now a maintenance browser. The `media` pane is titled **Media Library** (saved
   titles normalize without a layout-version bump). It has All / Images / Audio / Video tabs

@@ -13,6 +13,7 @@ import {
   type OverviewScope,
 } from "../../shell/overviewScope";
 import { displayDeckPath } from "../../shell/deckPath";
+import { pauseRunningSet } from "../../shell/runningSession";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
 import { buildHeatmapWeeks } from "./heatmap";
@@ -113,11 +114,10 @@ export function OverviewPanel({ instance }: PanelProps) {
     setBusy(true);
     setActionError(null);
     try {
-      const active = await client.getActiveSession();
-      if (active) {
-        setActionError("End or pause the active session to study this scope.");
-        return;
-      }
+      // Study Now always proceeds: a running set is paused, not abandoned, so
+      // the requested stream or filtered set can take over (ADR 0045). The
+      // paused set stays resumable from Review.
+      await pauseRunningSet(client, events);
       if (scope.query) {
         // A filtered summary reviews every matching learning/review card and,
         // by explicit choice, NEW cards too. Filtered sets bypass the normal

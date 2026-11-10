@@ -578,7 +578,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   state (New blue, Learning yellow, Review green, Relearning orange) with
   `Priority: <label>` from the user's priority labels. Session headers keep the neutral
   `remaining · reviewed · dropped` text.
-  paused sets appear as **Resume** actions. An empty queue reads “Nothing is due today”
+  paused sets appear as **Resume** actions labelled with the set's scope (for example
+  `Resume filtered set (tag:biology)`), both in the stream and beside a running set's
+  controls, so a set paused by Study Now stays one click away. An empty queue reads
+  “Nothing is due today”
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
   card refetch the queue. The Start Session launcher remains the explicit set entry point.
@@ -733,7 +736,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Decks** returns to the collection and also clears the deck and tag highlights.
   Deck/all Study Now scopes the sessionless review stream; a query-scoped Study Now starts
   a filtered session over the query with New cards included (filtered sets bypass normal
-  allowances) and focuses Review. Neither widget changes scheduling state. A separate
+  allowances) and focuses Review. Either action first pauses a running set instead of
+  refusing (ADR 0045's one-running-set rule keeps it resumable) and leaves a scope-labelled
+  **Resume** action in Review, shown whether Review displays the stream or a running set.
+  Neither widget changes scheduling state. A separate
   `deck-summary` panel type remains registered but is not bound to a deck click; the
   Overview is the deck companion.
 
