@@ -667,9 +667,28 @@
   min-width: 0;
 }
 
-/* Image Occlusion uses its own canvas toolbar; the text tools do not apply. */
-.toolsHidden {
-  display: none;
+/* Image Occlusion actions at the right of the first toolbar row. */
+/* Image Occlusion actions at the right of the first toolbar row. */
+.ioToolbarActions {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  margin-left: auto;
+}
+
+.ioToolbarActions .ioButtonStart {
+  border-radius: 5px 0 0 5px;
+}
+
+.ioToolbarActions .ioButtonEnd {
+  border-radius: 0 5px 5px 0;
+}
+
+.ioToolbarActions .ioButtonActive,
+.ioToolbarActions .ioButtonActive:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /*

@@ -100,34 +100,55 @@ group UUIDs are the reconciliation key; draw order is the array order.
 
 ### Authoring
 
-The note editor replaces its field list with an Image Occlusion canvas built on the media
-store. It mirrors native Anki's editor:
+The note editor shows an Image Occlusion canvas in place of its field list while the
+mask editor is visible. It mirrors native Anki's editor:
 
 - Choose or replace an image through the media upload API; store the returned
   `media:<uuid>` in `image`. Paste a PNG/JPEG/WebP anywhere in the editor, or drop one on
   the canvas, to set or replace it.
-- Left tool rail: Select, Rectangle, Ellipse, Polygon, Freehand, Text, Arrow. A new shape
-  is selected immediately with eight resize handles; drag to move, drag a handle to resize.
-  A round rotate handle above the selection rotates it (Shift snaps to 15°); rotation is
-  stored per shape as clockwise degrees and applies to masks and annotations.
-- Top bar: undo/redo, zoom in/out/fit, grid, snap, mask visibility, delete, duplicate, and
-  group/ungroup. A permanently visible options row under it holds Mode, Card mask color,
-  Card opacity (10%–100%), and Snap. `Ctrl/Cmd+D` duplicates, `Ctrl/Cmd+Z`/`Shift+Z` undo
-  and redo, and Delete removes the selection.
-- The canvas is a pixel-sized stage derived from the available width and zoom; the
+- The ordinary NoteEditor formatting toolbar stays visible above the editor. For this
+  note type its first row also carries **Toggle Mask Editor** (`Ctrl+Alt+Shift+M`) and
+  **Reset Image Occlusion**. Toggling hides the canvas and shows Header, Back Extra, and
+  Comments through the normal field editor, so formatting, focus, and media insertion
+  work there; toggling back returns to the canvas with its zoom and undo history intact.
+  Reset asks for confirmation, clears every mask and annotation, and, when adding a new
+  note, clears the image so the picker returns; an existing note keeps its image. Reset
+  is disabled until an image is loaded.
+- Left tool rail, matching Anki 26.09.4: **Select** (S), **Rectangle** (R), **Ellipse** (E),
+  **Polygon** (P), **Text** (T), and **Fill** (C). A new shape is selected immediately
+  with eight blue resize handles; drag to move, drag a handle to resize. A round rotate
+  handle above the selection rotates it (Shift snaps to 15°); rotation is stored per shape
+  as clockwise degrees and applies to masks and annotations.
+- Mask toolbar, in Anki's order: mode dropdown, undo/redo, zoom out/in/reset, eye
+  (translucency), delete, duplicate, group, ungroup, select all, and an alignment dropdown
+  with the six Anki alignments. Grouped masks select, move, resize, rotate, duplicate, and
+  fill as one unit; alignment follows Anki (a single object aligns to the canvas, a
+  multi-selection to the selection bounds).
+- Zoom is continuous from 0.5 to 5 in ×1.1 steps (`[` out, `]` in, `F` reset); 1 means
+  fitted. Ctrl/Cmd+wheel zooms around the pointer, the wheel pans, and Space/middle-drag
+  pans. There is no percentage readout, grid, or snap.
+- The canvas is our existing SVG/DOM editor, retained as the supported implementation
+  rather than replaced with Fabric.js; Anki parity is applied to its behavior and
+  appearance. It is a pixel-sized stage derived from the available width and zoom; the
   image and SVG overlay share that box, masks are clipped to it, and drawing is disabled
   until the image has loaded. This keeps portrait images and low zoom levels aligned.
 - The canvas fills the editor pane's available height. The image is fitted into it at 100%
   using both width and height (`min(viewportW/imageW, viewportH/imageH)`), so a portrait
-  image uses the full height and is centered. Editor masks use the options row's Card mask
-  color and Card opacity, with a hairline black border; toggling mask visibility keeps the
-  border and removes the fill. The ordinary text-formatting toolbar is not shown for this
-  note type, so the pane's scroll area starts at the occlusion editor. Header, Back Extra,
-  and Comments follow below and the editor pane scrolls to them.
-- Freehand traces a mask; Text places a label; Arrow draws an annotation. Labels and arrows
-  never create cards.
-- The mode, mask color (`#rrggbb`), and opacity are saved in the `occlusion` document with
-  the note. Group/ungroup selected masks; the document saves with the note.
+  image uses the full height and is centered. Masks default to Anki's `#ffeba2` fill with a
+  `#212121` 1 px border; the eye toggles every mask between opaque (1) and translucent
+  (0.4). Legacy notes keep their stored mask color/opacity until changed.
+- **Fill** opens a modern color popover: current color/hex, the native browser color input,
+  a 12×4 basic palette, a persisted custom palette, and a screen-color picker when the
+  browser supports it. Clicking a mask writes that shape's `fill` (or every mask in its
+  group); new masks still start `#ffeba2`. Each fill is one undo entry.
+- **Text** creates Anki's white text object with black Arial text, initially "text" and
+  fully selected. Editing is multiline: Enter inserts a line, Ctrl/Cmd+Enter or blur
+  commits, and Escape cancels. It is movable, resizable (the font scales), and rotatable;
+  its size is stored as a fraction of the image height and scales with the image. Text
+  remains an annotation and never creates cards.
+- The mode, mask color/opacity, per-shape fill, rotation, and text size are saved in the
+  `occlusion` document with the note. Freehand and arrow shapes from older documents still
+  render but are no longer offered as tools.
 - The note editor preview, template preview, preview window, Review, Browser hover, and
   Quick Search render the same masks and annotations.
 - Fast Add does not author occlusion notes (no quick-add compatibility). CSV import maps the
@@ -144,6 +165,67 @@ Search:
 - Header above the image; Back Extra below on the answer; Comments never shown.
 - Toggle Masks and keyboard controls; alt text from the image's alt text or original name.
 - No typed answer and no Multiple Choice behavior.
+
+### Media loading and card layout
+
+- `MediaImage` resolves `media:<uuid>` references through `MediaContext`. It now reports
+  `onLoad` for an image that is already complete when the element mounts (cached blobs),
+  and reports missing media through `onError` once per media ID instead of leaving a
+  permanent loading state.
+- The Image Occlusion editor only clears `imageReady`/`imageSize` when the media ID
+  actually changes. A remount after Save therefore keeps the cached image's load result;
+  replacing or resetting the image still resets the canvas.
+- `OcclusionCard`'s viewport takes its height from the image (no CSS size containment).
+  Text size is computed from a `ResizeObserver`-measured viewport height, so the note
+  preview, template preview, preview window, Review, Browser hover, and Quick Search keep
+  non-zero image, mask, and text geometry.
+
+### Anki 26.09.4 parity status
+
+The mask editor was rebuilt against desktop Anki 26.09.4 (tag `26.09.4`). This is the
+authoritative list of what is implemented and what is intentionally different.
+
+**Implemented**
+
+| Area | Detail |
+|---|---|
+| Shell | Full-height left rail, 32 px controls, 5 px radii, MDI icons, grid layout with the toolbar above the canvas |
+| Tools | Select, Rectangle, Ellipse, Polygon, Text, Fill; shortcuts S, R, E, P, T, C |
+| Toolbar | Mode dropdown, undo/redo, zoom out/in/reset, eye/translucency, delete, duplicate, group, ungroup, select all, six-item alignment dropdown |
+| Modes | Hide All/Guess One, Hide One/Guess One, and (deliberate extra) Hide All/Reveal All |
+| Mask look | `#ffeba2` default fill, `#212121` 1 px non-scaling border, opaque/0.4 via the eye |
+| Per-mask fill | Optional shape `fill`; Fill recolors the clicked mask or its whole group; one undo entry |
+| Color picker | Modern popover with native browser input, 12×4 basic palette, persisted custom palette, hex, and EyeDropper when available |
+| Text | White box, black Arial, initial "text" selected; multiline editing (Enter adds a line, Ctrl/Cmd+Enter or blur commits, Escape cancels); editable, movable, resizable (font scales), rotatable, never a card |
+| Selection | Eight blue handles plus rotation; grouped masks select/move/resize/rotate/delete/duplicate/fill as a unit |
+| Alignment | Single object aligns to the canvas; multi-selection aligns each object to the selection bounds |
+| Zoom/pan | 0.5–5 in ×1.1 steps; `[`/`]`/`F`; Ctrl/Cmd+wheel anchored at the pointer; wheel and Space/middle-drag pan |
+| Keyboard | Anki's tool keys, Ctrl/Cmd+Z, Ctrl+Y / Ctrl/Cmd+Shift+Z, Delete, D, G, U, A, L, `[`, `]`, F, Shift+align keys; arrow nudging retained |
+| Note toolbar | `mdiViewDashboard` / `mdiTableRefresh` buttons, blue active state, exact tooltips; ADR 0111 toggle/reset behavior |
+| Data | Optional per-shape `fill` and `font_size` validated by the API, carried in the content payload, OpenAPI and generated client |
+| Renderers | Editor, note preview, template preview, preview window, Review, Browser hover, and Quick Search share the same mask/text styles |
+| Tests | Backend payload/validation tests, workbench unit tests, and eight Image Occlusion Playwright flows |
+
+**Intentional differences and not implemented**
+
+| Item | Reason |
+|---|---|
+| Hide All/Reveal All remains a third mode | User decision: keep the existing mode selectable and preserve current notes; Anki 26.09.4 offers two |
+| Modern color popover instead of Qt's Select Color window | User decision: modern design preferred; the native picker chrome is supplied by the browser/webview |
+| Pinch-to-zoom | **Future development:** not implemented in this slice; the target is desktop mouse/keyboard. Add pointer-based two-finger handling and touch testing later |
+| Fabric.js internals | **Previous behavior retained:** the existing SVG/DOM editor is the supported implementation. Keeping it preserves its gestures, undo history, serialization, and tests and avoids a rewrite; Anki parity is applied to its behavior and appearance. User-visible geometry/gestures match, pixel-level control details may differ |
+| Surrounding note editor chrome | Scope was the Image Occlusion editor only; Anki's whole Add/Edit window was not copied |
+| Freehand and Arrow tools | Removed to match Anki's six-tool rail; the document parser and renderer still accept legacy freehand/arrow shapes |
+| Grid, Snap, mask-visibility toggle, opacity slider | Not in Anki 26.09.4; removed. The eye replaces mask visibility with translucency |
+| `mdiZoomReset` / `mdiCopy` names | Not exported by `@mdi/js`; equivalent `mdiMagnifyScan` and `mdiContentCopy` icons are used |
+| Magnify `M` | Anki lists the shortcut but 26.09.4 has no magnifier implementation; the user confirmed `]` zooms in and `[` zooms out, so `M` is unused |
+| Color palette sync | Custom colors live in `localStorage` per browser profile; there is no library-level palette setting |
+| Eyedropper everywhere | The button is hidden when the browser does not expose `EyeDropper` |
+| Replace-image button | Removed for Anki parity; paste/drop still replaces the image, and Reset returns to the picker when adding. Editing Reset keeps the image by design |
+| Existing mask colors/opacity | Old notes keep their stored document color/opacity until the first fill/eye action; no destructive bulk migration |
+| Pixel-exact toolbar wrapping | Our note toolbar is larger than Anki's; in narrow panes the mask toolbar wraps rather than hiding controls |
+| `.apkg` / IO Enhanced import and stable group IDs | Pre-existing deferred items recorded in ADR 0108; unchanged by this parity work |
+| Touch/mobile layout | Desktop workbench target; no touch-specific affordances beyond pointer handling |
 
 ### Touchpoints
 

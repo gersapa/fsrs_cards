@@ -25,6 +25,10 @@ export interface OcclusionShapeData {
   text?: string | null;
   /** Clockwise rotation in degrees around the shape's bounding-box center. */
   angle?: number;
+  /** Per-mask fill; falls back to the document's mask color when absent. */
+  fill?: string | null;
+  /** Text font size as a fraction of the image height. */
+  fontSize?: number;
 }
 
 export interface OcclusionDocumentData {
@@ -45,8 +49,9 @@ export function isAnnotationShape(shape: OcclusionShapeData): boolean {
   return ANNOTATION_KINDS.has(shape.kind);
 }
 
-export const DEFAULT_MASK_COLOR = "#1f2937";
-export const DEFAULT_MASK_OPACITY = 0.92;
+export const DEFAULT_MASK_COLOR = "#ffeba2";
+export const DEFAULT_MASK_OPACITY = 1;
+export const DEFAULT_TEXT_FONT_SIZE = 0.05;
 
 /** The renderable view used by `OcclusionCard` and previews. */
 export interface OcclusionView {
@@ -131,6 +136,27 @@ export function normalizeAngle(value: unknown): number {
   return ((value % 360) + 360) % 360;
 }
 
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export function normalizeFill(value: unknown): string | null {
+  if (typeof value !== "string" || !HEX_COLOR.test(value)) {
+    return null;
+  }
+  return value.toLowerCase();
+}
+
+export function normalizeFontSize(value: unknown): number | null {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0.001 ||
+    value > 1
+  ) {
+    return null;
+  }
+  return value;
+}
+
 export function normalizeShape(value: unknown): OcclusionShapeData | null {
   if (typeof value !== "object" || value === null) {
     return null;
@@ -157,12 +183,16 @@ export function normalizeShape(value: unknown): OcclusionShapeData | null {
     typeof record.text === "string" && record.text.trim()
       ? record.text.trim()
       : null;
+  const fill = normalizeFill(record.fill);
+  const fontSize = normalizeFontSize(record.font_size);
   return {
     id,
     kind: kind as OcclusionShapeKind,
     group,
     points,
     angle: normalizeAngle(record.angle),
+    ...(fill ? { fill } : {}),
+    ...(kind === "text" && fontSize !== null ? { fontSize } : {}),
     ...(kind === "text" ? { text } : {}),
   };
 }
@@ -218,6 +248,10 @@ export function serializeOcclusion(document: OcclusionDocumentData): string {
       group: shape.group ?? null,
       points: shape.points,
       angle: shape.angle ?? 0,
+      ...(shape.fill ? { fill: shape.fill } : {}),
+      ...(shape.kind === "text" && shape.fontSize !== undefined
+        ? { font_size: shape.fontSize }
+        : {}),
       ...(shape.kind === "text" ? { text: shape.text ?? "" } : {}),
     })),
   });
@@ -300,17 +334,23 @@ export function occlusionViewFromContent(
     imageAlt: content.image_alt,
     mode: content.mode as OcclusionMode,
     targetGroup: content.target_group,
-    shapes: content.shapes.map((shape) => ({
-      id: shape.shape_id,
-      kind: shape.kind as OcclusionShapeKind,
-      group: shape.group_id,
-      points: shape.points.map(
-        (point) =>
-          [clamp01(point[0]), clamp01(point[1])] as [number, number],
-      ),
-      text: shape.text ?? null,
-      angle: normalizeAngle(shape.angle),
-    })),
+    shapes: content.shapes.map((shape) => {
+      const fill = normalizeFill(shape.fill);
+      const fontSize = normalizeFontSize(shape.font_size);
+      return {
+        id: shape.shape_id,
+        kind: shape.kind as OcclusionShapeKind,
+        group: shape.group_id,
+        points: shape.points.map(
+          (point) =>
+            [clamp01(point[0]), clamp01(point[1])] as [number, number],
+        ),
+        text: shape.text ?? null,
+        angle: normalizeAngle(shape.angle),
+        ...(fill ? { fill } : {}),
+        ...(fontSize !== null ? { fontSize } : {}),
+      };
+    }),
     header: content.header,
     backExtra: content.back_extra,
     maskColor: content.mask_color || DEFAULT_MASK_COLOR,

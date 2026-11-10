@@ -17,6 +17,10 @@ import {
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  mdiTableRefresh,
+  mdiViewDashboard,
+} from "@mdi/js";
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -26,6 +30,7 @@ import {
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
+import { MdiIcon } from "./MdiIcon";
 import {
   choiceLetterAt,
   choiceLetters,
@@ -51,6 +56,12 @@ import {
 import { useMediaContext } from "../media/MediaContext";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
+import {
+  emptyOcclusionDocument,
+  occlusionMediaId,
+  occlusionSpecOf,
+  serializeOcclusion,
+} from "../noteTypes/occlusion";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
 import { downloadText } from "../platform/download";
 import { registerThemeRoot } from "../theme/theme";
@@ -58,6 +69,7 @@ import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
 import { rememberLastFlag } from "../shell/flags";
 import { HelpButton } from "../shell/HelpButton";
+import { ownerWindowOf } from "../shell/portalTarget";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -357,6 +369,8 @@ export function NoteEditor({
   const paneMode = paneModeProp ?? paneModeState;
   const [resizing, setResizing] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [ioMaskEditorVisible, setIoMaskEditorVisible] = useState(true);
+  const [ioResetGeneration, setIoResetGeneration] = useState(0);
   const [clozeOrdinal, setClozeOrdinal] = useState(1);
   const [fieldsDialog, setFieldsDialog] = useState(false);
   const [cardsDialog, setCardsDialog] = useState(false);
@@ -440,6 +454,11 @@ export function NoteEditor({
   );
   const isClozeType = selectedType?.kind === "cloze";
   const choiceSpec = useMemo(() => choiceSpecOf(selectedType), [selectedType]);
+  const ioSpec = useMemo(() => occlusionSpecOf(selectedType), [selectedType]);
+  const isImageOcclusion = selectedType?.kind === "image_occlusion";
+  const ioImageMediaId = ioSpec
+    ? occlusionMediaId(fields[ioSpec.imageField] ?? "")
+    : "";
   const supportsOptions =
     selectedType?.kind === "multiple_choice" && choiceSpec === null;
   const cards = useMemo(() => previewCards(selectedType, fields), [fields, selectedType]);
@@ -618,6 +637,8 @@ export function NoteEditor({
       setRetentionTouched(false);
       setPreviewIndex(0);
       setFocusedField(null);
+      setIoMaskEditorVisible(true);
+      setIoResetGeneration((value) => value + 1);
       setConfirmDelete(false);
       setError(null);
       setNewDeckName("");
@@ -679,6 +700,8 @@ export function NoteEditor({
     setRetentionTouched(false);
     setPreviewIndex(0);
     setFocusedField(null);
+    setIoMaskEditorVisible(true);
+    setIoResetGeneration((value) => value + 1);
     setConfirmDelete(false);
     setError(null);
   }, []);
@@ -930,6 +953,8 @@ export function NoteEditor({
     setOptions(nextOptions);
     setPreviewIndex(0);
     setFocusedField(null);
+    setIoMaskEditorVisible(true);
+    setIoResetGeneration((value) => value + 1);
     setError(null);
   }
 
@@ -1219,6 +1244,43 @@ export function NoteEditor({
     previewOpen,
     openMenu,
   ]);
+
+  // Anki's Toggle Mask Editor shortcut; bound to this editor's owner document so
+  // the floating browser-card window works too.
+  useEffect(() => {
+    if (!isImageOcclusion) {
+      return;
+    }
+    const ownerDocument = bodyRef.current?.ownerDocument ?? document;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.repeat ||
+        !(event.ctrlKey || event.metaKey) ||
+        !event.altKey ||
+        !event.shiftKey ||
+        event.key.toLowerCase() !== "m"
+      ) {
+        return;
+      }
+      // Do not toggle another mounted editor (Notes pane vs. Browser card).
+      const active = ownerDocument.activeElement;
+      if (
+        active &&
+        active !== ownerDocument.body &&
+        !bodyRef.current?.contains(active)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setIoMaskEditorVisible((visible) => !visible);
+      setFocusedField(null);
+    };
+    ownerDocument.addEventListener("keydown", onKeyDown);
+    return () => {
+      ownerDocument.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isImageOcclusion]);
 
   async function removeNote() {
     if (!selectedNote) {
@@ -1770,6 +1832,38 @@ export function NoteEditor({
         target.setSelectionRange(innerStart, innerStart + inner.length);
       }
     });
+  }
+
+  function toggleIoMaskEditor() {
+    setIoMaskEditorVisible((visible) => !visible);
+    setFocusedField(null);
+  }
+
+  function resetImageOcclusion() {
+    if (!ioSpec || busy || !ioImageMediaId) {
+      return;
+    }
+    const win = ownerWindowOf(bodyRef.current);
+    if (
+      !win.confirm("Are you sure you want to reset this image occlusion?")
+    ) {
+      return;
+    }
+    setFields((current) => {
+      const next = {
+        ...current,
+        [ioSpec.occlusionField]: serializeOcclusion(
+          emptyOcclusionDocument(),
+        ),
+      };
+      if (mode === "new") {
+        next[ioSpec.imageField] = "";
+      }
+      return next;
+    });
+    setIoResetGeneration((value) => value + 1);
+    setIoMaskEditorVisible(true);
+    setFocusedField(null);
   }
 
   /** Wrap the selected lines in a block wrapper, with Markdown blank lines. */
@@ -2535,16 +2629,9 @@ export function NoteEditor({
         <div className={styles.editor}>
           <div
             className={
-              [
-                embedded
-                  ? `${styles.toolsHost} ${styles.toolsCollapse}`
-                  : styles.toolsHost,
-                selectedType?.kind === "image_occlusion"
-                  ? styles.toolsHidden
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" ")
+              embedded
+                ? `${styles.toolsHost} ${styles.toolsCollapse}`
+                : styles.toolsHost
             }
           >
           {embedded ? (
@@ -2647,6 +2734,38 @@ export function NoteEditor({
                 <option value="hl-blue">Blue highlight</option>
                 <option value="hl-red">Red highlight</option>
               </select>
+              {isImageOcclusion ? (
+                <div className={styles.ioToolbarActions}>
+                  <button
+                    type="button"
+                    className={[
+                      styles.iconButton,
+                      styles.ioButtonStart,
+                      ioMaskEditorVisible ? styles.ioButtonActive : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    aria-label="Toggle mask editor"
+                    aria-pressed={ioMaskEditorVisible}
+                    title="Toggle Mask Editor (Ctrl+Alt+Shift+M)"
+                    onClick={toggleIoMaskEditor}
+                  >
+                    <MdiIcon path={mdiViewDashboard} />
+                  </button>
+                  <button
+                    type="button"
+                    className={[styles.iconButton, styles.ioButtonEnd]
+                      .filter(Boolean)
+                      .join(" ")}
+                    aria-label="Reset image occlusion"
+                    title="Reset Image Occlusion"
+                    disabled={busy || !ioImageMediaId}
+                    onClick={resetImageOcclusion}
+                  >
+                    <MdiIcon path={mdiTableRefresh} />
+                  </button>
+                </div>
+              ) : null}
             </div>
             <div className={styles.formatRow} role="toolbar" aria-label="Paragraph and insert">
               {(
@@ -2848,21 +2967,31 @@ export function NoteEditor({
               void save();
             }}
           >
-            {selectedType?.kind === "image_occlusion" ? (
+            {isImageOcclusion ? (
               <ImageOcclusionEditor
-                key={selectedNote?.note_id ?? "new"}
+                key={`${selectedNote?.note_id ?? "new"}:${ioResetGeneration}`}
                 noteType={selectedType}
                 fields={fields}
+                visible={ioMaskEditorVisible}
                 onChange={(name, value) =>
                   setFields((current) => ({ ...current, [name]: value }))
                 }
                 disabled={busy}
               />
-            ) : (
+            ) : null}
+            {!(isImageOcclusion && ioMaskEditorVisible) ? (
             (selectedType?.fields ?? [])
               .filter(
                 (field) =>
                   !(choiceSpec !== null && field.name === choiceSpec.correctField),
+              )
+              .filter(
+                (field) =>
+                  !(
+                    ioSpec &&
+                    (field.name === ioSpec.occlusionField ||
+                      field.name === ioSpec.imageField)
+                  ),
               )
               .map((field) => {
                 // Choice slots render exactly like any other field; the only
@@ -3028,7 +3157,7 @@ export function NoteEditor({
               </div>
                 );
               })
-            )}
+            ) : null}
             {choiceSpec ? (
               <p className={styles.hint}>
                 Choices 1 and 2 are required; 3–8 are optional. Mark the

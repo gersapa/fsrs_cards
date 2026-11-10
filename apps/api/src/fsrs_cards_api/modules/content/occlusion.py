@@ -49,8 +49,8 @@ OCCLUSION_SHAPE_KINDS = frozenset(
 # cards of their own.
 ANNOTATION_KINDS = frozenset({SHAPE_TEXT, SHAPE_ARROW})
 
-DEFAULT_MASK_COLOR = "#1f2937"
-DEFAULT_MASK_OPACITY = 0.92
+DEFAULT_MASK_COLOR = "#ffeba2"
+DEFAULT_MASK_OPACITY = 1.0
 _MASK_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 MAX_SHAPES = 300
@@ -65,6 +65,8 @@ class OcclusionShape:
     points: tuple[tuple[float, float], ...]
     text: str | None = None
     angle: float = 0.0
+    fill: str | None = None
+    font_size: float | None = None
 
     @property
     def target_group(self) -> str:
@@ -144,6 +146,25 @@ def _shape(data: object, index: int) -> OcclusionShape:
     ):
         raise _invalid(f"shape {index} has an invalid angle")
     angle = float(raw_angle) % 360.0
+    raw_fill = data.get("fill")
+    if raw_fill is None:
+        fill = None
+    elif not isinstance(raw_fill, str) or _MASK_COLOR.match(raw_fill) is None:
+        raise _invalid(f"shape {index} has an invalid fill")
+    else:
+        fill = raw_fill.lower()
+    raw_font_size = data.get("font_size")
+    if raw_font_size is None:
+        font_size = None
+    elif (
+        not isinstance(raw_font_size, (int, float))
+        or isinstance(raw_font_size, bool)
+        or not math.isfinite(float(raw_font_size))
+        or not 0.001 <= float(raw_font_size) <= 1.0
+    ):
+        raise _invalid(f"shape {index} has an invalid font size")
+    else:
+        font_size = float(raw_font_size)
     return OcclusionShape(
         shape_id=shape_id.strip(),
         kind=str(kind),
@@ -151,6 +172,8 @@ def _shape(data: object, index: int) -> OcclusionShape:
         points=points,
         text=text if isinstance(text, str) else None,
         angle=angle,
+        fill=fill,
+        font_size=font_size,
     )
 
 

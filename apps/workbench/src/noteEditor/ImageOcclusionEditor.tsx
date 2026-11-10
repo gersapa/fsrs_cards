@@ -5,7 +5,36 @@ import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
+  CSSProperties,
 } from "react";
+import {
+  mdiAlignHorizontalCenter,
+  mdiAlignHorizontalLeft,
+  mdiAlignHorizontalRight,
+  mdiAlignVerticalBottom,
+  mdiAlignVerticalCenter,
+  mdiAlignVerticalTop,
+  mdiContentCopy,
+  mdiCursorDefaultOutline,
+  mdiDeleteOutline,
+  mdiEllipseOutline,
+  mdiEye,
+  mdiFormatAlignCenter,
+  mdiFormatColorFill,
+  mdiGroup,
+  mdiMagnifyMinus,
+  mdiMagnifyPlus,
+  mdiMagnifyScan,
+  mdiRectangleOutline,
+  mdiRedo,
+  mdiSelectAll,
+  mdiSquare,
+  mdiTextBox,
+  mdiUndo,
+  mdiUngroup,
+  mdiVectorPolygonVariant,
+  mdiViewDashboard,
+} from "@mdi/js";
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 
 import {
@@ -23,6 +52,8 @@ import {
   rotationTransform,
 } from "../noteTypes/OcclusionCard";
 import {
+  DEFAULT_MASK_COLOR,
+  DEFAULT_TEXT_FONT_SIZE,
   OCCLUSION_MODE_LABELS,
   emptyOcclusionDocument,
   isAnnotationShape,
@@ -38,28 +69,38 @@ import {
   type OcclusionShapeData,
 } from "../noteTypes/occlusion";
 import { useServices } from "../shell/PanelServicesContext";
+import { ImageOcclusionColorPicker } from "./ImageOcclusionColorPicker";
+import { MdiIcon } from "./MdiIcon";
 import styles from "./ImageOcclusionEditor.module.css";
 
-type Tool =
-  | "select"
-  | "rect"
-  | "ellipse"
-  | "polygon"
-  | "freehand"
-  | "text"
-  | "arrow";
+type Tool = "select" | "rect" | "ellipse" | "polygon" | "text" | "fill";
 type Point = [number, number];
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 type Bounds = { x1: number; y1: number; x2: number; y2: number };
 
-const TOOLS: Array<{ tool: Tool; label: string; glyph: string; key: string }> = [
-  { tool: "select", label: "Select", glyph: "V", key: "v" },
-  { tool: "rect", label: "Rectangle", glyph: "▭", key: "r" },
-  { tool: "ellipse", label: "Ellipse", glyph: "◯", key: "o" },
-  { tool: "polygon", label: "Polygon", glyph: "⬠", key: "p" },
-  { tool: "freehand", label: "Freehand", glyph: "✎", key: "f" },
-  { tool: "text", label: "Text", glyph: "T", key: "t" },
-  { tool: "arrow", label: "Arrow", glyph: "↗", key: "a" },
+const TOOLS: Array<{ tool: Tool; label: string; icon: string; key: string }> = [
+  { tool: "select", label: "Select", icon: mdiCursorDefaultOutline, key: "s" },
+  { tool: "rect", label: "Rectangle", icon: mdiRectangleOutline, key: "r" },
+  { tool: "ellipse", label: "Ellipse", icon: mdiEllipseOutline, key: "e" },
+  { tool: "polygon", label: "Polygon", icon: mdiVectorPolygonVariant, key: "p" },
+  { tool: "text", label: "Text", icon: mdiTextBox, key: "t" },
+  { tool: "fill", label: "Fill", icon: mdiFormatColorFill, key: "c" },
+];
+
+type AlignEdge = "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom";
+
+const ALIGN_ACTIONS: Array<{
+  edge: AlignEdge;
+  label: string;
+  icon: string;
+  key: string;
+}> = [
+  { edge: "left", label: "Align Left", icon: mdiAlignHorizontalLeft, key: "Shift+L" },
+  { edge: "hcenter", label: "Align H Centers", icon: mdiAlignHorizontalCenter, key: "Shift+H" },
+  { edge: "right", label: "Align Right", icon: mdiAlignHorizontalRight, key: "Shift+R" },
+  { edge: "top", label: "Align Top", icon: mdiAlignVerticalTop, key: "Shift+T" },
+  { edge: "vcenter", label: "Align V Centers", icon: mdiAlignVerticalCenter, key: "Shift+V" },
+  { edge: "bottom", label: "Align Bottom", icon: mdiAlignVerticalBottom, key: "Shift+B" },
 ];
 
 const HANDLES: Array<{ handle: Handle; cursor: string }> = [
@@ -77,8 +118,7 @@ const MIN_SIZE = 0.01;
 const MAX_SHAPES = 300;
 
 type Gesture =
-  | { kind: "draw-rect" | "draw-ellipse" | "draw-arrow"; start: Point; current: Point }
-  | { kind: "freehand"; points: Point[] }
+  | { kind: "draw-rect" | "draw-ellipse"; start: Point; current: Point }
   | { kind: "move"; start: Point; originals: OcclusionShapeData[] }
   | {
       kind: "resize";
@@ -101,6 +141,8 @@ export interface ImageOcclusionEditorProps {
   fields: Record<string, string>;
   onChange: (name: string, value: string) => void;
   disabled?: boolean;
+  /** Anki's Toggle Mask Editor hides the canvas while the note fields show. */
+  visible?: boolean;
 }
 
 function clamp01(value: number): number {
@@ -121,6 +163,62 @@ function boundsOf(shapes: readonly OcclusionShapeData[]): Bounds | null {
       y2 = Math.max(y2, y);
       found = true;
     }
+  }
+  return found ? { x1, y1, x2, y2 } : null;
+}
+
+function textBounds(
+  shape: OcclusionShapeData,
+  imageAspect: number,
+): Bounds | null {
+  const anchor = shape.points[0];
+  if (!anchor) {
+    return null;
+  }
+  const fontSize = shape.fontSize ?? DEFAULT_TEXT_FONT_SIZE;
+  const lines = (shape.text ?? "").split("\n");
+  const longest = Math.max(1, ...lines.map((line) => line.length));
+  const width = Math.min(
+    0.98,
+    longest * fontSize * 0.55 * imageAspect + 0.02,
+  );
+  const height = Math.min(0.98, lines.length * fontSize * 1.2 + 0.02);
+  return {
+    x1: clamp01(anchor[0] - width / 2),
+    x2: clamp01(anchor[0] + width / 2),
+    y1: clamp01(anchor[1] - height / 2),
+    y2: clamp01(anchor[1] + height / 2),
+  };
+}
+
+function shapeBounds(
+  shape: OcclusionShapeData,
+  imageAspect: number,
+): Bounds | null {
+  return shape.kind === "text"
+    ? textBounds(shape, imageAspect)
+    : boundsOf([shape]);
+}
+
+function shapesBounds(
+  shapes: readonly OcclusionShapeData[],
+  imageAspect: number,
+): Bounds | null {
+  let x1 = 1;
+  let y1 = 1;
+  let x2 = 0;
+  let y2 = 0;
+  let found = false;
+  for (const shape of shapes) {
+    const bounds = shapeBounds(shape, imageAspect);
+    if (!bounds) {
+      continue;
+    }
+    x1 = Math.min(x1, bounds.x1);
+    y1 = Math.min(y1, bounds.y1);
+    x2 = Math.max(x2, bounds.x2);
+    y2 = Math.max(y2, bounds.y2);
+    found = true;
   }
   return found ? { x1, y1, x2, y2 } : null;
 }
@@ -152,16 +250,22 @@ function scaleShape(
   const height = from.y2 - from.y1;
   const sx = width > 0 ? (to.x2 - to.x1) / width : 1;
   const sy = height > 0 ? (to.y2 - to.y1) / height : 1;
-  return {
-    ...shape,
-    points: shape.points.map(
-      ([x, y]) =>
-        [
-          clamp01(to.x1 + (x - from.x1) * sx),
-          clamp01(to.y1 + (y - from.y1) * sy),
-        ] as Point,
-    ),
-  };
+  const points = shape.points.map(
+    ([x, y]) =>
+      [
+        clamp01(to.x1 + (x - from.x1) * sx),
+        clamp01(to.y1 + (y - from.y1) * sy),
+      ] as Point,
+  );
+  if (shape.kind === "text") {
+    const factor = Math.min(10, Math.max(0.1, sy));
+    return {
+      ...shape,
+      points,
+      fontSize: (shape.fontSize ?? DEFAULT_TEXT_FONT_SIZE) * factor,
+    };
+  }
+  return { ...shape, points };
 }
 
 function replaceShapes(
@@ -243,15 +347,16 @@ function annotationLabel(shape: OcclusionShapeData): string {
 }
 
 /**
- * Native-Anki-style Image Occlusion authoring surface: tool rail, selection
- * with move/resize handles, zoom, mask visibility, undo/redo, grouping,
- * freehand, text and arrow annotations, color and opacity.
+ * Anki 26.09.4-style Image Occlusion authoring surface: full-height tool rail,
+ * top mask toolbar, selection with move/resize/rotate handles, zoom, undo/redo,
+ * grouping, alignment, text and fill tools.
  */
 export function ImageOcclusionEditor({
   noteType,
   fields,
   onChange,
   disabled = false,
+  visible = true,
 }: ImageOcclusionEditorProps) {
   const { client } = useServices();
   const media = useMediaContext();
@@ -268,9 +373,10 @@ export function ImageOcclusionEditor({
     height: number;
   } | null>(null);
   const [imageReady, setImageReady] = useState(false);
-  const [grid, setGrid] = useState(false);
-  const [snap, setSnap] = useState(false);
-  const [masksVisible, setMasksVisible] = useState(true);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [alignOpen, setAlignOpen] = useState(false);
+  const [fillColor, setFillColor] = useState(DEFAULT_MASK_COLOR);
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [textDraft, setTextDraft] = useState<{
     id: string | null;
     point: Point;
@@ -281,14 +387,24 @@ export function ImageOcclusionEditor({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const surfaceRef = useRef<SVGSVGElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const fillButtonRef = useRef<HTMLButtonElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recordedRef = useRef(false);
   const textCommitRef = useRef(false);
+  const spaceRef = useRef(false);
+  const panRef = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
 
   const initialImage = spec ? fields[spec.imageField] ?? "" : "";
   const initialMediaId = occlusionMediaId(initialImage);
+  const previousMediaIdRef = useRef(initialMediaId);
 
   useEffect(() => {
     const parent = rootRef.current?.parentElement;
@@ -296,7 +412,7 @@ export function ImageOcclusionEditor({
       return;
     }
     const update = () => {
-      setAvailableHeight(Math.max(320, parent.clientHeight));
+      setAvailableHeight(Math.max(0, parent.clientHeight));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -323,9 +439,43 @@ export function ImageOcclusionEditor({
   }, [initialMediaId]);
 
   useEffect(() => {
+    // Do not clear a cached image that has already loaded during mount; only
+    // reset when the media actually changes (replace image / reset).
+    if (previousMediaIdRef.current === initialMediaId) {
+      return;
+    }
+    previousMediaIdRef.current = initialMediaId;
     setImageReady(false);
     setImageSize(null);
   }, [initialMediaId]);
+
+  useEffect(() => {
+    const clear = () => {
+      spaceRef.current = false;
+      panRef.current = null;
+    };
+    window.addEventListener("blur", clear);
+    return () => window.removeEventListener("blur", clear);
+  }, []);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
+      }
+      event.preventDefault();
+      if (disabled || !imageSize) {
+        return;
+      }
+      zoomAt(event.clientX, event.clientY, event.deltaY < 0 ? 1.1 : 1 / 1.1);
+    };
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
+  }, [disabled, imageSize, zoom]);
 
   if (!spec) {
     return null;
@@ -351,11 +501,12 @@ export function ImageOcclusionEditor({
   const stageHeight = imageSize
     ? Math.max(1, Math.round(imageSize.height * fit * zoom))
     : 0;
+  const imageAspect = imageSize ? imageSize.height / imageSize.width : 1;
   const shapes = document.shapes;
   const masks = shapes.filter((shape) => !isAnnotationShape(shape));
   const annotations = shapes.filter(isAnnotationShape);
   const selectedShapes = shapes.filter((shape) => selected.includes(shape.id));
-  const selectionBounds = boundsOf(selectedShapes);
+  const selectionBounds = shapesBounds(selectedShapes, imageAspect);
   const selectionAngle =
     selectedShapes.length === 1
       ? normalizeAngle(selectedShapes[0]?.angle ?? 0)
@@ -366,10 +517,15 @@ export function ImageOcclusionEditor({
         (selectionBounds.y1 + selectionBounds.y2) / 2,
       ]
     : [0.5, 0.5];
-
-  function snapValue(value: number): number {
-    return snap ? Math.round(value * 40) / 40 : value;
-  }
+  const textDraftLines = textDraft ? textDraft.value.split("\n") : [];
+  const textDraftRows = Math.max(1, textDraftLines.length);
+  const textDraftCols = Math.max(4, ...textDraftLines.map((line) => line.length));
+  const textDraftFontSize = textDraft
+    ? textDraft.id
+      ? (shapes.find((shape) => shape.id === textDraft.id)?.fontSize ??
+          DEFAULT_TEXT_FONT_SIZE) * stageHeight
+      : 40 * zoom
+    : 40 * zoom;
 
   function localPoint(clientX: number, clientY: number): Point {
     const rect = surfaceRef.current?.getBoundingClientRect();
@@ -377,9 +533,82 @@ export function ImageOcclusionEditor({
       return [0.5, 0.5];
     }
     return [
-      snapValue(clamp01((clientX - rect.left) / rect.width)),
-      snapValue(clamp01((clientY - rect.top) / rect.height)),
+      clamp01((clientX - rect.left) / rect.width),
+      clamp01((clientY - rect.top) / rect.height),
     ];
+  }
+
+  /**
+   * Zoom around a point in the viewport, keeping the image point under the
+   * pointer in place (Anki's Ctrl+wheel behavior).
+   */
+  function zoomAt(clientX: number, clientY: number, factor: number): void {
+    const stage = stageRef.current;
+    const viewport = viewportRef.current;
+    const nextZoom = Math.min(5, Math.max(0.5, zoom * factor));
+    if (nextZoom === zoom) {
+      return;
+    }
+    if (!stage || !viewport) {
+      setZoom(nextZoom);
+      return;
+    }
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width === 0 || stageRect.height === 0) {
+      setZoom(nextZoom);
+      return;
+    }
+    const normX = clamp01((clientX - stageRect.left) / stageRect.width);
+    const normY = clamp01((clientY - stageRect.top) / stageRect.height);
+    setZoom(nextZoom);
+    window.requestAnimationFrame(() => {
+      const after = stageRef.current;
+      const scroller = viewportRef.current;
+      if (!after || !scroller) {
+        return;
+      }
+      const rect = after.getBoundingClientRect();
+      scroller.scrollLeft += rect.left + normX * rect.width - clientX;
+      scroller.scrollTop += rect.top + normY * rect.height - clientY;
+    });
+  }
+
+  function beginPan(event: ReactPointerEvent<HTMLDivElement>): void {
+    if (!(spaceRef.current || event.button === 1)) {
+      return;
+    }
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    rootRef.current?.focus();
+    panRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      left: viewport.scrollLeft,
+      top: viewport.scrollTop,
+    };
+    viewport.setPointerCapture(event.pointerId);
+  }
+
+  function movePan(event: ReactPointerEvent<HTMLDivElement>): void {
+    const pan = panRef.current;
+    const viewport = viewportRef.current;
+    if (!pan || !viewport) {
+      return;
+    }
+    viewport.scrollLeft = pan.left - (event.clientX - pan.x);
+    viewport.scrollTop = pan.top - (event.clientY - pan.y);
+  }
+
+  function endPan(event: ReactPointerEvent<HTMLDivElement>): void {
+    const viewport = viewportRef.current;
+    if (viewport?.hasPointerCapture(event.pointerId)) {
+      viewport.releasePointerCapture(event.pointerId);
+    }
+    panRef.current = null;
   }
 
   function commit(next: OcclusionDocumentData): void {
@@ -425,6 +654,71 @@ export function ImageOcclusionEditor({
     replaceDocument(next);
   }
 
+  function chooseTool(next: Tool): void {
+    setTool(next);
+    setPolygon([]);
+    setTextDraft(null);
+    setModeOpen(false);
+    setAlignOpen(false);
+    if (next === "fill") {
+      setColorPickerOpen(true);
+    }
+  }
+
+  function applyFill(shape: OcclusionShapeData): void {
+    if (disabled) {
+      return;
+    }
+    const ids = new Set(
+      shape.group
+        ? shapes
+            .filter(
+              (entry) =>
+                entry.group === shape.group && !isAnnotationShape(entry),
+            )
+            .map((entry) => entry.id)
+        : [shape.id],
+    );
+    const color = fillColor.toLowerCase();
+    const changed = shapes.some(
+      (entry) =>
+        ids.has(entry.id) &&
+        (entry.fill ?? document.maskColor).toLowerCase() !== color,
+    );
+    if (!changed) {
+      return;
+    }
+    apply({
+      ...document,
+      shapes: document.shapes.map((entry) =>
+        ids.has(entry.id) ? { ...entry, fill: color } : entry,
+      ),
+    });
+  }
+
+  function colorPickerStyle(): CSSProperties {
+    const rect = fillButtonRef.current?.getBoundingClientRect();
+    if (!rect || typeof window === "undefined") {
+      return { position: "fixed", left: 16, top: 16 };
+    }
+    return {
+      position: "fixed",
+      left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 320)),
+      top: Math.max(8, Math.min(rect.top, window.innerHeight - 436)),
+    };
+  }
+
+  function groupSelectionIds(shape: OcclusionShapeData): string[] {
+    if (!shape.group) {
+      return [shape.id];
+    }
+    return shapes
+      .filter(
+        (entry) => entry.group === shape.group && !isAnnotationShape(entry),
+      )
+      .map((entry) => entry.id);
+  }
+
   function startMove(
     event: ReactPointerEvent<Element>,
     shape: OcclusionShapeData,
@@ -436,16 +730,18 @@ export function ImageOcclusionEditor({
     event.preventDefault();
     rootRef.current?.focus();
     const point = localPoint(event.clientX, event.clientY);
+    const clickedIds = groupSelectionIds(shape);
     let nextSelected = selected;
     if (event.shiftKey) {
-      nextSelected = selected.includes(shape.id)
-        ? selected.filter((id) => id !== shape.id)
-        : [...selected, shape.id];
+      const allSelected = clickedIds.every((id) => selected.includes(id));
+      nextSelected = allSelected
+        ? selected.filter((id) => !clickedIds.includes(id))
+        : Array.from(new Set([...selected, ...clickedIds]));
       setSelected(nextSelected);
       return;
     }
-    if (!selected.includes(shape.id)) {
-      nextSelected = [shape.id];
+    if (!clickedIds.every((id) => selected.includes(id))) {
+      nextSelected = clickedIds;
       setSelected(nextSelected);
     }
     const originals = shapes
@@ -453,7 +749,6 @@ export function ImageOcclusionEditor({
       .map(cloneShape);
     recordedRef.current = false;
     setGesture({ kind: "move", start: point, originals });
-    surfaceRef.current?.setPointerCapture(event.pointerId);
   }
 
   function startResize(
@@ -512,6 +807,8 @@ export function ImageOcclusionEditor({
     }
     event.preventDefault();
     rootRef.current?.focus();
+    setModeOpen(false);
+    setAlignOpen(false);
     if (tool === "select") {
       setSelected([]);
       return;
@@ -522,21 +819,16 @@ export function ImageOcclusionEditor({
       return;
     }
     if (tool === "text") {
-      setTextDraft({ id: null, point, value: "" });
+      setTextDraft({ id: null, point, value: "text" });
+      return;
+    }
+    if (tool === "fill") {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (tool === "freehand") {
-      setGesture({ kind: "freehand", points: [point] });
-      return;
-    }
-    if (tool === "rect" || tool === "ellipse" || tool === "arrow") {
+    if (tool === "rect" || tool === "ellipse") {
       setGesture({
-        kind: tool === "rect"
-          ? "draw-rect"
-          : tool === "ellipse"
-            ? "draw-ellipse"
-            : "draw-arrow",
+        kind: tool === "rect" ? "draw-rect" : "draw-ellipse",
         start: point,
         current: point,
       });
@@ -547,20 +839,11 @@ export function ImageOcclusionEditor({
     if (!gesture) {
       return;
     }
-    const point = localPoint(event.clientX, event.clientY);
-    if (gesture.kind === "freehand") {
-      const last = gesture.points[gesture.points.length - 1];
-      if (last && Math.hypot(point[0] - last[0], point[1] - last[1]) < 0.004) {
-        return;
-      }
-      setGesture({ kind: "freehand", points: [...gesture.points, point] });
-      return;
+    if (!surfaceRef.current?.hasPointerCapture(event.pointerId)) {
+      surfaceRef.current?.setPointerCapture(event.pointerId);
     }
-    if (
-      gesture.kind === "draw-rect" ||
-      gesture.kind === "draw-ellipse" ||
-      gesture.kind === "draw-arrow"
-    ) {
+    const point = localPoint(event.clientX, event.clientY);
+    if (gesture.kind === "draw-rect" || gesture.kind === "draw-ellipse") {
       setGesture({ ...gesture, current: point });
       return;
     }
@@ -665,6 +948,7 @@ export function ImageOcclusionEditor({
                 gestureToCommit.kind === "draw-rect" ? "rect" : "ellipse",
               group: null,
               points: [gestureToCommit.start, gestureToCommit.current],
+              fill: DEFAULT_MASK_COLOR,
             },
           ],
         });
@@ -674,51 +958,6 @@ export function ImageOcclusionEditor({
       }
       setSelected([]);
       return;
-    }
-    if (gestureToCommit.kind === "draw-arrow") {
-      const length = Math.hypot(
-        gestureToCommit.current[0] - gestureToCommit.start[0],
-        gestureToCommit.current[1] - gestureToCommit.start[1],
-      );
-      if (length > 0.02) {
-        const id = newOcclusionId();
-        apply({
-          ...document,
-          shapes: [
-            ...document.shapes,
-            {
-              id,
-              kind: "arrow",
-              group: null,
-              points: [gestureToCommit.start, gestureToCommit.current],
-            },
-          ],
-        });
-        setSelected([id]);
-        setTool("select");
-        return;
-      }
-      setSelected([]);
-      return;
-    }
-    if (gestureToCommit.kind === "freehand") {
-      if (gestureToCommit.points.length >= 2) {
-        const id = newOcclusionId();
-        apply({
-          ...document,
-          shapes: [
-            ...document.shapes,
-            {
-              id,
-              kind: "freehand",
-              group: null,
-              points: gestureToCommit.points,
-            },
-          ],
-        });
-        setSelected([id]);
-        setTool("select");
-      }
     }
   }
 
@@ -741,12 +980,20 @@ export function ImageOcclusionEditor({
       ...document,
       shapes: [
         ...document.shapes,
-        { id, kind: "polygon", group: null, points: polygon },
+        { id, kind: "polygon", group: null, points: polygon, fill: DEFAULT_MASK_COLOR },
       ],
     });
     setPolygon([]);
     setSelected([id]);
     setTool("select");
+  }
+
+  function defaultTextFontSize(): number {
+    const fitHeight = zoom > 0 ? stageHeight / zoom : stageHeight;
+    if (fitHeight <= 0) {
+      return DEFAULT_TEXT_FONT_SIZE;
+    }
+    return Math.min(0.4, Math.max(0.005, 40 / fitHeight));
   }
 
   function commitText(): void {
@@ -765,7 +1012,14 @@ export function ImageOcclusionEditor({
           ...document,
           shapes: [
             ...document.shapes,
-            { id, kind: "text", group: null, points: [textDraft.point], text: value },
+            {
+              id,
+              kind: "text",
+              group: null,
+              points: [textDraft.point],
+              text: value,
+              fontSize: defaultTextFontSize(),
+            },
           ],
         });
         setSelected([id]);
@@ -828,20 +1082,84 @@ export function ImageOcclusionEditor({
     if (selected.length === 0 || shapes.length + selected.length > MAX_SHAPES) {
       return;
     }
-    const copies = selectedShapes.map((shape) => ({
-      ...cloneShape(shape),
-      id: newOcclusionId(),
-      group: null,
-      points: shape.points.map(
-        ([x, y]) => [clamp01(x + 0.02), clamp01(y + 0.02)] as Point,
-      ),
-    }));
+    const groupMap = new Map<string, string>();
+    const copies = selectedShapes.map((shape) => {
+      let group: string | null = null;
+      if (shape.group) {
+        group = groupMap.get(shape.group) ?? newOcclusionId();
+        groupMap.set(shape.group, group);
+      }
+      return {
+        ...cloneShape(shape),
+        id: newOcclusionId(),
+        group,
+        points: shape.points.map(
+          ([x, y]) => [clamp01(x + 0.02), clamp01(y + 0.02)] as Point,
+        ),
+      };
+    });
     apply({ ...document, shapes: [...document.shapes, ...copies] });
     setSelected(copies.map((shape) => shape.id));
   }
 
   function selectAll(): void {
     setSelected(shapes.map((shape) => shape.id));
+  }
+
+  function toggleTranslucency(): void {
+    apply({
+      ...document,
+      maskOpacity: document.maskOpacity < 0.99 ? 1 : 0.4,
+    });
+  }
+
+  function alignSelection(edge: AlignEdge): void {
+    if (!selectionBounds || selected.length === 0) {
+      return;
+    }
+    // Anki aligns a single object to the canvas and a multi-selection to the
+    // selection bounds, moving each object independently.
+    const targets =
+      selectedShapes.length === 1
+        ? { x1: 0, y1: 0, x2: 1, y2: 1 }
+        : selectionBounds;
+    apply({
+      ...document,
+      shapes: document.shapes.map((shape) => {
+        if (!selected.includes(shape.id)) {
+          return shape;
+        }
+        const bounds = shapeBounds(shape, imageAspect);
+        if (!bounds) {
+          return shape;
+        }
+        let dx = 0;
+        let dy = 0;
+        switch (edge) {
+          case "left":
+            dx = targets.x1 - bounds.x1;
+            break;
+          case "hcenter":
+            dx =
+              (targets.x1 + targets.x2) / 2 - (bounds.x1 + bounds.x2) / 2;
+            break;
+          case "right":
+            dx = targets.x2 - bounds.x2;
+            break;
+          case "top":
+            dy = targets.y1 - bounds.y1;
+            break;
+          case "vcenter":
+            dy =
+              (targets.y1 + targets.y2) / 2 - (bounds.y1 + bounds.y2) / 2;
+            break;
+          case "bottom":
+            dy = targets.y2 - bounds.y2;
+            break;
+        }
+        return translateShape(shape, dx, dy);
+      }),
+    });
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
@@ -895,6 +1213,8 @@ export function ImageOcclusionEditor({
       setPolygon([]);
       setTextDraft(null);
       setSelected([]);
+      setModeOpen(false);
+      setAlignOpen(false);
       return;
     }
     if (
@@ -921,11 +1241,73 @@ export function ImageOcclusionEditor({
       return;
     }
     const entry = TOOLS.find((candidate) => candidate.key === key);
-    if (entry && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (plain && event.key === " ") {
       event.preventDefault();
-      setTool(entry.tool);
-      setPolygon([]);
-      setTextDraft(null);
+      spaceRef.current = true;
+      return;
+    }
+    if (plain && event.shiftKey) {
+      const alignByKey: Record<string, AlignEdge> = {
+        l: "left",
+        h: "hcenter",
+        r: "right",
+        t: "top",
+        v: "vcenter",
+        b: "bottom",
+      };
+      const align = alignByKey[key];
+      if (align) {
+        event.preventDefault();
+        alignSelection(align);
+        return;
+      }
+    }
+    if (plain && !event.shiftKey) {
+      if (key === "g") {
+        event.preventDefault();
+        groupSelected();
+        return;
+      }
+      if (key === "u") {
+        event.preventDefault();
+        ungroupSelected();
+        return;
+      }
+      if (key === "a") {
+        event.preventDefault();
+        selectAll();
+        return;
+      }
+      if (key === "d") {
+        event.preventDefault();
+        duplicateSelected();
+        return;
+      }
+      if (key === "l") {
+        event.preventDefault();
+        toggleTranslucency();
+        return;
+      }
+      if (key === "[") {
+        event.preventDefault();
+        setZoom((value) => Math.max(0.5, value / 1.1));
+        return;
+      }
+      if (key === "]") {
+        event.preventDefault();
+        setZoom((value) => Math.min(5, value * 1.1));
+        return;
+      }
+      if (key === "f") {
+        event.preventDefault();
+        setZoom(1);
+        return;
+      }
+    }
+    if (entry && plain && !event.shiftKey) {
+      event.preventDefault();
+      chooseTool(entry.tool);
     }
   }
 
@@ -985,44 +1367,29 @@ export function ImageOcclusionEditor({
     }
   }
 
-  function textField(name: string, label: string, rows = 2) {
-    return (
-      <label className={styles.textField}>
-        <span>{label}</span>
-        <textarea
-          rows={rows}
-          value={fields[name] ?? ""}
-          disabled={disabled}
-          onChange={(event) => onChange(name, event.target.value)}
-        />
-      </label>
-    );
-  }
-
   const draftShape: OcclusionShapeData | null =
-    gesture &&
-    (gesture.kind === "draw-rect" ||
-      gesture.kind === "draw-ellipse" ||
-      gesture.kind === "draw-arrow")
+    gesture && (gesture.kind === "draw-rect" || gesture.kind === "draw-ellipse")
       ? {
           id: "draft",
-          kind:
-            gesture.kind === "draw-rect"
-              ? "rect"
-              : gesture.kind === "draw-ellipse"
-                ? "ellipse"
-                : "arrow",
+          kind: gesture.kind === "draw-rect" ? "rect" : "ellipse",
           points: [gesture.start, gesture.current],
         }
       : null;
 
   return (
     <div
-      className={styles.editor}
+      className={[styles.editor, visible ? "" : styles.hidden]
+        .filter(Boolean)
+        .join(" ")}
       data-testid="image-occlusion-editor"
       ref={rootRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onKeyUp={(event) => {
+        if (event.key === " ") {
+          spaceRef.current = false;
+        }
+      }}
       onPaste={onPaste}
       onDrop={onDrop}
       onDragOver={onDragOver}
@@ -1033,191 +1400,13 @@ export function ImageOcclusionEditor({
         data-testid="occlusion-canvas-area"
         style={{ height: `${availableHeight}px` }}
       >
-      <div className={styles.topBar}>
-        <div className={styles.barGroup}>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Undo"
-            title="Undo (Ctrl/Cmd+Z)"
-            disabled={disabled || history.length === 0}
-            onClick={undo}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Redo"
-            title="Redo (Ctrl/Cmd+Shift+Z)"
-            disabled={disabled || future.length === 0}
-            onClick={redo}
-          >
-            ↷
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Zoom out"
-            title="Zoom out"
-            disabled={zoom <= 0.25}
-            onClick={() => setZoom((value) => Math.max(0.25, value - 0.25))}
-          >
-            −
-          </button>
-          <span className={styles.zoomLabel}>{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Zoom in"
-            title="Zoom in"
-            disabled={zoom >= 4}
-            onClick={() => setZoom((value) => Math.min(4, value + 0.25))}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Fit to view"
-            title="Fit to view"
-            onClick={() => setZoom(1)}
-          >
-            ⤢
-          </button>
-        </div>
-        <div className={styles.barGroup}>
-          <button
-            type="button"
-            className={[styles.iconButton, grid ? styles.activeButton : ""]
-              .filter(Boolean)
-              .join(" ")}
-            aria-label="Grid"
-            aria-pressed={grid}
-            title="Show grid"
-            onClick={() => setGrid((value) => !value)}
-          >
-            #
-          </button>
-          <button
-            type="button"
-            className={[styles.iconButton, masksVisible ? styles.activeButton : ""]
-              .filter(Boolean)
-              .join(" ")}
-            aria-label="Toggle mask visibility"
-            aria-pressed={masksVisible}
-            title="Show or hide masks"
-            onClick={() => setMasksVisible((value) => !value)}
-          >
-            👁
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Delete selected"
-            title="Delete selected (Delete)"
-            disabled={disabled || selected.length === 0}
-            onClick={deleteSelected}
-          >
-            🗑
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Duplicate selected"
-            title="Duplicate selected (Ctrl/Cmd+D)"
-            disabled={disabled || selected.length === 0}
-            onClick={duplicateSelected}
-          >
-            ⧉
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Group selected"
-            title="Group selected masks"
-            disabled={disabled || selected.length < 2}
-            onClick={groupSelected}
-          >
-            ▣
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="Ungroup selected"
-            title="Ungroup selected masks"
-            disabled={disabled || selected.length === 0}
-            onClick={ungroupSelected}
-          >
-            ⬚
-          </button>
-        </div>
-      </div>
-
-      <div className={styles.settings}>
-          <label className={styles.settingRow}>
-            <span>Mode</span>
-            <select
-              value={document.mode}
-              disabled={disabled}
-              onChange={(event) =>
-                apply({
-                  ...document,
-                  mode: event.target.value as OcclusionMode,
-                })
-              }
-            >
-              {Object.entries(OCCLUSION_MODE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.settingRow}>
-            <span>Card mask color</span>
-            <input
-              type="color"
-              value={document.maskColor}
-              disabled={disabled}
-              onChange={(event) =>
-                apply({ ...document, maskColor: event.target.value })
-              }
-            />
-          </label>
-          <label className={styles.settingRow}>
-            <span>Card opacity</span>
-            <input
-              type="range"
-              min={0.1}
-              max={1}
-              step={0.05}
-              value={document.maskOpacity}
-              disabled={disabled}
-              onChange={(event) =>
-                apply({
-                  ...document,
-                  maskOpacity: Number(event.target.value),
-                })
-              }
-            />
-          </label>
-          <label className={styles.settingRow}>
-            <span>Snap</span>
-            <input
-              type="checkbox"
-              checked={snap}
-              onChange={(event) => setSnap(event.target.checked)}
-            />
-          </label>
-        </div>
-
       <div className={styles.workspace}>
         <div className={styles.toolRail} role="toolbar" aria-label="Mask tools">
           {TOOLS.map((entry) => (
             <button
               key={entry.tool}
               type="button"
+              ref={entry.tool === "fill" ? fillButtonRef : undefined}
               className={[
                 styles.toolButton,
                 tool === entry.tool ? styles.toolActive : "",
@@ -1228,23 +1417,253 @@ export function ImageOcclusionEditor({
               aria-pressed={tool === entry.tool}
               title={`${entry.label} (${entry.key.toUpperCase()})`}
               disabled={disabled || !mediaId || !imageReady}
-              onClick={() => {
-                setTool(entry.tool);
-                setPolygon([]);
-                setTextDraft(null);
-              }}
+              onClick={() => chooseTool(entry.tool)}
             >
-              {entry.glyph}
+              {entry.tool === "fill" ? (
+                <span
+                  className={styles.fillToolIcon}
+                  style={{ "--fill-color": fillColor } as CSSProperties}
+                >
+                  <MdiIcon path={entry.icon} />
+                </span>
+              ) : (
+                <MdiIcon path={entry.icon} />
+              )}
             </button>
           ))}
         </div>
 
         <div className={styles.main}>
+          <div className={styles.topBar} role="toolbar" aria-label="Mask actions">
+            <div className={styles.barGroup}>
+              <button
+                type="button"
+                className={[styles.iconButton, modeOpen ? styles.activeButton : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-label="Image occlusion mode"
+                aria-haspopup="menu"
+                aria-expanded={modeOpen}
+                title="Image Occlusion Mode"
+                onClick={() => {
+                  setModeOpen((value) => !value);
+                  setAlignOpen(false);
+                }}
+              >
+                <MdiIcon
+                  path={
+                    document.mode === "hide_one_guess_one"
+                      ? mdiSquare
+                      : mdiViewDashboard
+                  }
+                />
+              </button>
+              {modeOpen ? (
+                <div
+                  className={styles.menu}
+                  role="menu"
+                  aria-label="Image occlusion mode"
+                >
+                  {(
+                    Object.entries(OCCLUSION_MODE_LABELS) as Array<
+                      [OcclusionMode, string]
+                    >
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={document.mode === value}
+                      className={[
+                        styles.menuItem,
+                        document.mode === value ? styles.menuActive : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onClick={() => {
+                        setModeOpen(false);
+                        apply({ ...document, mode: value });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div className={styles.barGroup}>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Undo"
+                title="Undo (Ctrl+Z)"
+                disabled={disabled || history.length === 0}
+                onClick={undo}
+              >
+                <MdiIcon path={mdiUndo} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Redo"
+                title="Redo (Ctrl+Y)"
+                disabled={disabled || future.length === 0}
+                onClick={redo}
+              >
+                <MdiIcon path={mdiRedo} />
+              </button>
+            </div>
+            <div className={styles.barGroup}>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Zoom out"
+                title="Zoom Out ([)"
+                disabled={zoom <= 0.5}
+                onClick={() => setZoom((value) => Math.max(0.5, value / 1.1))}
+              >
+                <MdiIcon path={mdiMagnifyMinus} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Zoom in"
+                title="Zoom In (])"
+                disabled={zoom >= 5}
+                onClick={() => setZoom((value) => Math.min(5, value * 1.1))}
+              >
+                <MdiIcon path={mdiMagnifyPlus} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Reset zoom"
+                title="Reset Zoom (F)"
+                onClick={() => setZoom(1)}
+              >
+                <MdiIcon path={mdiMagnifyScan} />
+              </button>
+            </div>
+            <div className={styles.barGroup}>
+              <button
+                type="button"
+                className={[
+                  styles.iconButton,
+                  document.maskOpacity < 0.99 ? styles.activeButton : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-label="Toggle translucency"
+                aria-pressed={document.maskOpacity < 0.99}
+                title="Toggle Translucency (L)"
+                onClick={toggleTranslucency}
+              >
+                <MdiIcon path={mdiEye} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Delete selected"
+                title="Delete (Delete)"
+                disabled={disabled || selected.length === 0}
+                onClick={deleteSelected}
+              >
+                <MdiIcon path={mdiDeleteOutline} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Duplicate selected"
+                title="Duplicate (D)"
+                disabled={disabled || selected.length === 0}
+                onClick={duplicateSelected}
+              >
+                <MdiIcon path={mdiContentCopy} />
+              </button>
+            </div>
+            <div className={styles.barGroup}>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Group selected"
+                title="Group Selection (G)"
+                disabled={disabled || selected.length < 2}
+                onClick={groupSelected}
+              >
+                <MdiIcon path={mdiGroup} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Ungroup selected"
+                title="Ungroup Selection (U)"
+                disabled={disabled || selected.length === 0}
+                onClick={ungroupSelected}
+              >
+                <MdiIcon path={mdiUngroup} />
+              </button>
+              <button
+                type="button"
+                className={styles.iconButton}
+                aria-label="Select all"
+                title="Select All (A)"
+                disabled={disabled || shapes.length === 0}
+                onClick={selectAll}
+              >
+                <MdiIcon path={mdiSelectAll} />
+              </button>
+              <button
+                type="button"
+                className={[styles.iconButton, alignOpen ? styles.activeButton : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-label="Alignment"
+                aria-haspopup="menu"
+                aria-expanded={alignOpen}
+                title="Alignment"
+                disabled={disabled || selected.length === 0}
+                onClick={() => {
+                  setAlignOpen((value) => !value);
+                  setModeOpen(false);
+                }}
+              >
+                <MdiIcon path={mdiFormatAlignCenter} />
+              </button>
+              {alignOpen ? (
+                <div
+                  className={`${styles.menu} ${styles.alignMenu}`}
+                  role="menu"
+                  aria-label="Alignment"
+                >
+                  {ALIGN_ACTIONS.map((entry) => (
+                    <button
+                      key={entry.edge}
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      title={`${entry.label} (${entry.key})`}
+                      onClick={() => {
+                        setAlignOpen(false);
+                        alignSelection(entry.edge);
+                      }}
+                    >
+                      <MdiIcon path={entry.icon} />
+                      <span>{entry.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
           {mediaId ? (
             <div
               className={styles.canvasViewport}
               data-testid="occlusion-canvas-viewport"
               ref={viewportRef}
+              onPointerDownCapture={beginPan}
+              onPointerMove={movePan}
+              onPointerUp={endPan}
+              onPointerCancel={endPan}
             >
               {!imageReady ? (
                 <div className={styles.loading}>
@@ -1255,6 +1674,7 @@ export function ImageOcclusionEditor({
               <div
                 className={styles.stage}
                 data-testid="occlusion-stage"
+                ref={stageRef}
                 style={{ width: stageWidth, height: stageHeight }}
               >
                 <MediaImage
@@ -1282,6 +1702,7 @@ export function ImageOcclusionEditor({
                   role="application"
                   aria-label="Image occlusion mask canvas"
                   data-testid="occlusion-surface"
+                  data-tool={tool}
                   onMouseDown={(event) => event.preventDefault()}
                   onPointerDown={startDraw}
                   onPointerMove={onPointerMove}
@@ -1292,41 +1713,39 @@ export function ImageOcclusionEditor({
                     }
                   }}
                 >
-                  {grid ? (
-                    <g className={styles.grid}>
-                      {Array.from({ length: 9 }, (_, index) => {
-                        const at = (index + 1) / 10;
-                        return (
-                          <g key={at}>
-                            <line x1={at} y1={0} x2={at} y2={1} />
-                            <line x1={0} y1={at} x2={1} y2={at} />
-                          </g>
-                        );
-                      })}
-                    </g>
-                  ) : null}
                   {masks.map((shape) => (
                     <g
                       key={shape.id}
                       className={[
                         styles.shape,
                         selected.includes(shape.id) ? styles.shapeSelected : "",
-                        masksVisible ? "" : styles.shapeHidden,
                       ]
                         .filter(Boolean)
                         .join(" ")}
                       data-shape-id={shape.id}
                       data-group={shape.group ?? undefined}
+                      data-fill={shape.fill ?? document.maskColor}
+                      data-selected={
+                        selected.includes(shape.id) ? "true" : undefined
+                      }
                       transform={rotationTransform(shape)}
                       style={{
-                        fill: masksVisible ? document.maskColor : "transparent",
-                        fillOpacity: masksVisible ? document.maskOpacity : 0,
-                        stroke: "#000",
-                        strokeOpacity: masksVisible ? 1 : 0.5,
+                        fill: shape.fill ?? document.maskColor,
+                        fillOpacity: document.maskOpacity,
+                        stroke: "#212121",
                         pointerEvents:
-                          tool === "select" ? "auto" : "none",
+                          tool === "select" || tool === "fill"
+                            ? "auto"
+                            : "none",
                       }}
-                      onPointerDown={(event) => startMove(event, shape)}
+                      onPointerDown={(event) => {
+                        if (tool === "fill") {
+                          applyFill(shape);
+                          setColorPickerOpen(false);
+                          return;
+                        }
+                        startMove(event, shape);
+                      }}
                     >
                       <OcclusionShapeGeometry shape={shape} />
                     </g>
@@ -1379,16 +1798,6 @@ export function ImageOcclusionEditor({
                       <OcclusionShapeGeometry shape={draftShape} />
                     </g>
                   ) : null}
-                  {gesture?.kind === "freehand" ? (
-                    <polyline
-                      className={styles.draftLine}
-                      points={gesture.points
-                        .map(([x, y]) => `${x},${y}`)
-                        .join(" ")}
-                      fill="none"
-                      pointerEvents="none"
-                    />
-                  ) : null}
                   {polygon.length > 0 ? (
                     <>
                       <polyline
@@ -1426,6 +1835,7 @@ export function ImageOcclusionEditor({
                         left: `${shape.points[0][0] * 100}%`,
                         top: `${shape.points[0][1] * 100}%`,
                         transform: `translate(-50%, -50%) rotate(${shape.angle ?? 0}deg)`,
+                        fontSize: `${(shape.fontSize ?? DEFAULT_TEXT_FONT_SIZE) * stageHeight}px`,
                         pointerEvents:
                           tool === "select" ? "auto" : "none",
                       }}
@@ -1444,21 +1854,28 @@ export function ImageOcclusionEditor({
                   ) : null,
                 )}
                 {textDraft ? (
-                  <input
+                  <textarea
                     className={styles.textInput}
                     style={{
                       left: `${textDraft.point[0] * 100}%`,
                       top: `${textDraft.point[1] * 100}%`,
+                      width: `${textDraftCols + 1}ch`,
+                      fontSize: `${textDraftFontSize}px`,
                     }}
+                    rows={textDraftRows}
                     autoFocus
+                    onFocus={(event) => event.currentTarget.select()}
                     value={textDraft.value}
-                    placeholder="Label text"
+                    placeholder="Text"
                     aria-label="Annotation text"
                     onChange={(event) =>
                       setTextDraft({ ...textDraft, value: event.target.value })
                     }
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") {
+                      if (
+                        event.key === "Enter" &&
+                        (event.ctrlKey || event.metaKey)
+                      ) {
                         event.preventDefault();
                         commitText();
                       } else if (event.key === "Escape") {
@@ -1519,57 +1936,35 @@ export function ImageOcclusionEditor({
               </div>
             </div>
           ) : (
-            <div className={styles.dropzone}>
+            <div
+              className={styles.dropzone}
+              role="button"
+              tabIndex={0}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  inputRef.current?.click();
+                }
+              }}
+            >
               <p>Choose a PNG, JPEG, or WebP image to start masking.</p>
             </div>
           )}
-          <div className={styles.footerRow}>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              disabled={disabled || uploading}
-              onClick={() => inputRef.current?.click()}
-            >
-              {mediaId ? "Replace image" : "Choose image"}
-            </button>
-            {polygon.length > 0 ? (
-              <>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  disabled={polygon.length < 3}
-                  onClick={finishPolygon}
-                >
-                  Finish polygon
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={() => setPolygon([])}
-                >
-                  Cancel polygon
-                </button>
-              </>
-            ) : null}
-            <span className={styles.count}>
-              {masks.length} mask{masks.length === 1 ? "" : "s"} ·{" "}
-              {selected.length} selected · {document.mode.replaceAll("_", " ")}
-            </span>
-          </div>
           {uploading ? <p className={styles.hint}>Uploading image…</p> : null}
           {error ? <p className={styles.error}>{error}</p> : null}
-          <p className={styles.hint}>
-            {tool === "select"
-              ? "Drag a shape to move it; use the handles to resize. Delete removes the selection, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes."
-              : tool === "polygon"
-                ? "Click points, then Enter, Finish polygon, or double-click to close."
-                : tool === "text"
-                  ? "Click the image to place a label."
-                  : "Drag on the image to draw. The new shape is selected so you can move or resize it."}
-          </p>
         </div>
       </div>
       </div>
+
+      {colorPickerOpen ? (
+        <ImageOcclusionColorPicker
+          color={fillColor}
+          onChange={setFillColor}
+          onClose={() => setColorPickerOpen(false)}
+          style={colorPickerStyle()}
+        />
+      ) : null}
 
       <input
         ref={inputRef}
@@ -1580,10 +1975,6 @@ export function ImageOcclusionEditor({
         tabIndex={-1}
         onChange={(event) => void handleFiles(event)}
       />
-
-      {textField(spec.headerField, "Header")}
-      {textField(spec.extraField, "Back Extra")}
-      {textField("comments", "Comments", 1)}
     </div>
   );
 }

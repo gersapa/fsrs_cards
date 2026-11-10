@@ -82,6 +82,7 @@ function document(
           [0.3, 0.3],
         ],
         angle: 0,
+        fill: "#e5ff73",
       },
       {
         id: "s2",
@@ -105,8 +106,8 @@ function document(
         angle: 0,
       },
     ],
-    maskColor: "#1f2937",
-    maskOpacity: 0.92,
+    maskColor: "#ffeba2",
+    maskOpacity: 1,
   };
 }
 
@@ -126,6 +127,16 @@ describe("occlusion documents", () => {
       }),
     );
     expect(parsed?.shapes).toEqual([]);
+    const badFill = parseOcclusion(
+      JSON.stringify({
+        version: 1,
+        mode: "hide_all_guess_one",
+        shapes: [
+          { id: "x", kind: "rect", points: [[0, 0], [1, 1]], fill: "yellow" },
+        ],
+      }),
+    );
+    expect(badFill?.shapes[0]?.fill).toBeUndefined();
   });
 
   it("returns an empty document with the stock mode", () => {
@@ -133,8 +144,8 @@ describe("occlusion documents", () => {
       version: 1,
       mode: "hide_all_guess_one",
       shapes: [],
-      maskColor: "#1f2937",
-      maskOpacity: 0.92,
+      maskColor: "#ffeba2",
+      maskOpacity: 1,
     });
   });
 });
@@ -182,6 +193,7 @@ describe("occlusion card groups", () => {
     expect(parsed?.maskColor).toBe("#112233");
     expect(parsed?.maskOpacity).toBe(0.5);
     expect(parsed?.shapes[0]?.angle).toBe(45);
+    expect(parsed?.shapes[0]?.fill).toBe("#e5ff73");
   });
 });
 

@@ -1,53 +1,60 @@
 .editor {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
   outline: none;
+}
+
+/* Toggle Mask Editor keeps the canvas mounted but hidden, like Anki. */
+.hidden {
+  display: none;
 }
 
 .canvasArea {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex: 1;
   min-height: 0;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .topBar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--sidebar-bg);
+  gap: 2px;
+  padding: 0 0 6px;
 }
 
 .barGroup {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .iconButton {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 1rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .iconButton:hover:not(:disabled) {
   color: var(--text-primary);
-  border-color: var(--border-strong);
+  background: var(--sidebar-bg);
 }
 
 .iconButton:disabled {
@@ -55,58 +62,60 @@
   cursor: default;
 }
 
-.activeButton {
+.activeButton,
+.activeButton:hover:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.menu {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--sidebar-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.alignMenu {
+  right: 0;
+  left: auto;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--accent-soft);
+}
+
+.menuActive {
   color: var(--accent-text, var(--accent));
   background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.zoomLabel {
-  min-width: 3.5em;
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.settings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--sidebar-bg);
-}
-
-.settingRow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-}
-
-.settingRow select,
-.settingRow input[type="color"] {
-  font: inherit;
-  color: var(--text-primary);
-  background: var(--sidebar-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-}
-
-.settingRow input[type="color"] {
-  width: 34px;
-  height: 24px;
-  padding: 1px;
 }
 
 .workspace {
   display: flex;
   flex: 1;
-  gap: 8px;
+  gap: 0;
   min-height: 0;
   align-items: stretch;
 }
@@ -114,18 +123,22 @@
 .toolRail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
+  gap: 0;
+  width: 32px;
+  padding: 0 4px 100px 0;
+  border-right: 1px solid var(--border);
   background: var(--sidebar-bg);
 }
 
 .toolButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm, 4px);
+  padding: 6px;
+  border: 0;
+  border-radius: 5px;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
@@ -134,8 +147,8 @@
 }
 
 .toolButton:hover:not(:disabled) {
-  border-color: var(--border-strong);
   color: var(--text-primary);
+  background: var(--accent-soft);
 }
 
 .toolButton:disabled {
@@ -143,10 +156,17 @@
   cursor: default;
 }
 
-.toolActive {
+.toolActive,
+.toolActive:hover:not(:disabled) {
   color: var(--on-accent);
   background: var(--accent);
-  border-color: var(--accent);
+}
+
+/* Anki tints the fill bucket with the current paint colour. */
+.fillToolIcon svg path {
+  fill: var(--fill-color, currentColor);
+  stroke: #000;
+  stroke-width: 0.6px;
 }
 
 .main {
@@ -156,6 +176,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-left: 8px;
 }
 
 .canvasViewport {
@@ -165,8 +186,7 @@
   min-height: 0;
   overflow: auto;
   padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
+  border: 0.5px solid var(--border-strong);
   background: var(--sidebar-bg);
 }
 
@@ -222,11 +242,12 @@
   -webkit-user-select: none;
 }
 
-.grid {
-  stroke: var(--border-strong);
-  stroke-width: 1px;
-  opacity: 0.32;
-  vector-effect: non-scaling-stroke;
+.overlay[data-tool="select"] {
+  cursor: default;
+}
+
+.overlay[data-tool="fill"] {
+  cursor: pointer;
 }
 
 .shape,
@@ -234,7 +255,6 @@
 .selectionOutline,
 .draft,
 .draftLine,
-.grid,
 .annotation line,
 .arrowHit {
   vector-effect: non-scaling-stroke;
@@ -264,11 +284,6 @@
   stroke-width: 2px;
 }
 
-.shapeHidden {
-  stroke: var(--text-muted);
-  stroke-dasharray: 3 3;
-}
-
 .annotation line {
   stroke: #f59e0b;
   stroke-width: 2px;
@@ -289,20 +304,21 @@
 .selectionOutline {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 2px;
-  stroke-dasharray: 4 3;
+  stroke-width: 1px;
 }
 
 .selectionLayer {
   position: absolute;
   z-index: 2;
   transform-origin: center;
+  /* Let clicks through the frame to the mask; the handles stay interactive. */
+  pointer-events: none;
 }
 
 .selectionBox {
   position: absolute;
   inset: 0;
-  border: 1px dashed var(--accent);
+  border: 1px solid var(--accent);
   pointer-events: none;
   box-sizing: border-box;
 }
@@ -330,6 +346,7 @@
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
+  pointer-events: auto;
   font-size: 0.75rem;
   line-height: 1;
   cursor: grab;
@@ -339,14 +356,15 @@
 .handle {
   position: absolute;
   z-index: 2;
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   padding: 0;
   transform: translate(-50%, -50%);
   border: 1px solid var(--on-accent);
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--accent-soft);
+  pointer-events: auto;
   touch-action: none;
 }
 
@@ -369,69 +387,38 @@
 .annotationText {
   position: absolute;
   transform: translate(-50%, -50%);
-  max-width: 80%;
-  padding: 1px 5px;
+  max-width: 90%;
+  padding: 5px;
   border: 1px solid transparent;
-  border-radius: 3px;
-  background: rgb(0 0 0 / 65%);
-  color: #fbbf24;
-  font-size: 0.8rem;
-  line-height: 1.25;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  line-height: 1;
   white-space: pre-wrap;
   cursor: move;
 }
 
 .annotationTextSelected {
-  border-color: var(--warning);
-  box-shadow: 0 0 0 1px var(--warning);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .textInput {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 2;
-  min-width: 140px;
-  padding: 3px 6px;
+  min-width: 60px;
+  padding: 5px;
   border: 1px solid var(--accent);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--sidebar-bg);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 0.85rem;
-}
-
-.footerRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.secondaryButton {
-  padding: 3px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.secondaryButton:hover:not(:disabled) {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
-
-.secondaryButton:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.count {
-  margin-left: auto;
-  color: var(--text-muted);
-  font-size: 0.78rem;
+  border-radius: 2px;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  line-height: 1;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  box-sizing: border-box;
 }
 
 .fileInput {
@@ -451,25 +438,6 @@
   border-radius: var(--radius-md, 6px);
   color: var(--text-secondary);
   font-size: 0.85rem;
-}
-
-.textField {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-}
-
-.textField textarea {
-  width: 100%;
-  resize: vertical;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--sidebar-bg);
-  color: var(--text-primary);
-  font: inherit;
 }
 
 .hint {

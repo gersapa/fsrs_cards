@@ -597,6 +597,8 @@ class OcclusionShapeContent:
     points: tuple[tuple[float, float], ...]
     text: str | None = None
     angle: float = 0.0
+    fill: str | None = None
+    font_size: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,8 +613,8 @@ class OcclusionContent:
     shapes: tuple[OcclusionShapeContent, ...]
     header: str = ""
     back_extra: str = ""
-    mask_color: str = "#1f2937"
-    mask_opacity: float = 0.92
+    mask_color: str = "#ffeba2"
+    mask_opacity: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)

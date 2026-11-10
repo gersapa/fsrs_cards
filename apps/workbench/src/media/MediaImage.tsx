@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useMediaContext } from "./MediaContext";
 import styles from "./MediaImage.module.css";
@@ -33,6 +33,36 @@ export function MediaImage({
   const [state, setState] = useState<MediaState>(
     url === null ? "loading" : "ready",
   );
+  const reportedSrcRef = useRef<string | null>(null);
+  const missingReportedRef = useRef<string | null>(null);
+
+  const reportLoad = useCallback(
+    (image: HTMLImageElement) => {
+      if (reportedSrcRef.current === image.src) {
+        return;
+      }
+      reportedSrcRef.current = image.src;
+      onLoad?.(image);
+    },
+    [onLoad],
+  );
+
+  const attachImageRef = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image && image.complete && image.naturalWidth > 0) {
+        reportLoad(image);
+      }
+    },
+    [reportLoad],
+  );
+
+  useEffect(() => {
+    if (state !== "missing" || missingReportedRef.current === mediaId) {
+      return;
+    }
+    missingReportedRef.current = mediaId;
+    onError?.();
+  }, [mediaId, onError, state]);
 
   useEffect(() => {
     const initial = media?.peek(mediaId) ?? null;
@@ -73,6 +103,7 @@ export function MediaImage({
   if (url !== null) {
     return (
       <img
+        ref={attachImageRef}
         src={url}
         alt={alt ?? ""}
         title={title}
@@ -82,7 +113,7 @@ export function MediaImage({
         className={className}
         data-media-id={mediaId}
         draggable={false}
-        onLoad={(event) => onLoad?.(event.currentTarget)}
+        onLoad={(event) => reportLoad(event.currentTarget)}
         onError={onError}
       />
     );

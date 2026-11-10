@@ -226,6 +226,8 @@ def build_card_content(
                         points=shape.points,
                         text=shape.text,
                         angle=shape.angle,
+                        fill=shape.fill,
+                        font_size=shape.font_size,
                     )
                     for shape in document.shapes
                 ),

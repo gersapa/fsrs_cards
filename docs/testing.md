@@ -187,18 +187,25 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   preview flow.
 - **Image Occlusion:** backend tests cover one-card-per-group generation, ordinal
   reconciliation across geometry and group edits, the three modes, text/arrow annotations,
-  mask color/opacity and shape rotation in the payload, invalid mask documents and
-  non-media images, and migration `0039`. Workbench tests cover mask-document parsing,
-  group ordering, target selection, annotations, rotation/opacity round-trip, and preview
-  views; `e2e/image-occlusion.spec.ts` uploads a portrait 1170 × 2532 image, checks that
-  the canvas area fills the editor pane, that the ordinary text-formatting toolbar is
-  hidden for Image Occlusion and present for Basic, that the image is fitted at 100% with
-  the stage and SVG overlay sharing its box, draws and resizes a rectangle, applies the
-  options-row mask color and 50% opacity, rotates the selection and checks the mask's
-  `rotate(...)` transform, deletes it, undoes the deletion, saves, asserts the preview image
-  and mask, and separately pastes and drops an image onto the canvas. It also checks that
-  the selection stroke stays a hairline and does not cover the image (the `vector-effect`
-  regression).
+  mask color/opacity, per-shape fill, rotation, and text font size in the payload, invalid
+  mask documents (including bad fill/font size) and non-media images, and migration
+  `0039`. Workbench tests cover mask-document parsing, group ordering, target selection,
+  annotations, fill/font-size/rotation round-trip, and preview views;
+  `e2e/image-occlusion.spec.ts` uploads a portrait 1170 × 2532 image, checks the six-tool
+  Anki rail and mask-toolbar order, the absence of the old grid/snap/options controls,
+  Anki's pale-yellow `#212121`-bordered masks, and that the standard note toolbar carries
+  the dashboard/table-refresh IO buttons (and Basic does not). It draws and resizes a
+  rectangle, rotates it, deletes and undoes, saves, and checks the preview image/mask;
+  separately pastes and drops an image; verifies grouped selection, select-all, alignment,
+  the eye's 1↔0.4 opacity, the three-mode dropdown, tool/zoom keys, Ctrl+wheel zoom,
+  Space-drag pan, and the `vector-effect` hairline regression. It also exercises the Fill
+  popover (48 basic swatches, native input, custom-palette persistence, hex entry,
+  group fill, undo), Anki-style multiline text creation/editing/resize/preview styles, the
+  mask-editor toggle (button and `Ctrl+Alt+Shift+M`), Reset restoring the picker on a new
+  note, and the note-toolbar icon/active assertions. It also verifies that a saved note
+  remounts with its cached image instead of the loading overlay, that the preview card
+  image/mask have non-zero size, and that the Review card and the Browser embedded editor
+  render the image and masks.
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,

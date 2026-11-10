@@ -116,6 +116,8 @@ class OcclusionShapeOut(BaseModel):
     points: list[tuple[float, float]]
     text: str | None = None
     angle: float = 0.0
+    fill: str | None = None
+    font_size: float | None = None
 
 
 class SessionOcclusionOut(BaseModel):
@@ -129,8 +131,8 @@ class SessionOcclusionOut(BaseModel):
     shapes: list[OcclusionShapeOut]
     header: str = ""
     back_extra: str = ""
-    mask_color: str = "#1f2937"
-    mask_opacity: float = 0.92
+    mask_color: str = "#ffeba2"
+    mask_opacity: float = 1.0
 
 
 class SessionCardContentOut(BaseModel):
@@ -262,6 +264,8 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
                         points=list(shape.points),
                         text=shape.text,
                         angle=shape.angle,
+                        fill=shape.fill,
+                        font_size=shape.font_size,
                     )
                     for shape in content.occlusion.shapes
                 ],

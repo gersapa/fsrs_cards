@@ -48,19 +48,29 @@
 }
 
 .mask {
-  fill: var(--occlusion-mask, #1f2937);
+  fill: var(--occlusion-mask, #ffeba2);
+  stroke: #212121;
+  stroke-width: 1px;
+}
+
+.overlay rect,
+.overlay ellipse,
+.overlay polygon,
+.overlay polyline,
+.overlay line,
+.overlay circle {
+  vector-effect: non-scaling-stroke;
 }
 
 .annotationText {
   position: absolute;
   transform: translate(-50%, -50%);
-  max-width: 80%;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: rgb(0 0 0 / 65%);
-  color: #fbbf24;
-  font-size: 0.8rem;
-  line-height: 1.25;
+  max-width: 90%;
+  padding: 5px;
+  background: #fff;
+  color: #000;
+  font-family: Arial, sans-serif;
+  line-height: 1;
   white-space: pre-wrap;
   pointer-events: none;
 }

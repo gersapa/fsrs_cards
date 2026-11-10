@@ -276,6 +276,7 @@ def _occlusion(
             "kind": "rect",
             "group": "g1",
             "points": [[first_point, 0.1], [0.3, 0.3]],
+            "fill": "#E5FF73",
         },
         {
             "id": "s2",
@@ -332,8 +333,10 @@ def test_image_occlusion_generates_one_card_per_group(
     assert first.occlusion.mode == "hide_all_guess_one"
     assert first.occlusion.target_group == "g1"
     assert len(first.occlusion.shapes) == 3
-    assert first.occlusion.mask_color == "#1f2937"
-    assert first.occlusion.mask_opacity == 0.92
+    assert first.occlusion.mask_color == "#ffeba2"
+    assert first.occlusion.mask_opacity == 1.0
+    filled = next(shape for shape in first.occlusion.shapes if shape.shape_id == "s1")
+    assert filled.fill == "#e5ff73"
     second = content.card_contents(user, (cards[1].card.id,))[cards[1].card.id]
     assert second.occlusion is not None
     assert second.occlusion.target_group == "s3"
@@ -409,6 +412,7 @@ def test_image_occlusion_annotations_render_without_cards(
                     "kind": "text",
                     "points": [[0.6, 0.6]],
                     "text": "Label",
+                    "font_size": 0.08,
                 },
             ],
         }
@@ -436,6 +440,10 @@ def test_image_occlusion_annotations_render_without_cards(
         shape for shape in payload.occlusion.shapes if shape.kind == "rect"
     )
     assert rotated.angle == 30.0
+    labelled = next(
+        shape for shape in payload.occlusion.shapes if shape.kind == "text"
+    )
+    assert labelled.font_size == 0.08
 
 
 def test_image_occlusion_rejects_invalid_masks_and_images(
@@ -490,6 +498,39 @@ def test_image_occlusion_rejects_invalid_masks_and_images(
                             "kind": "rect",
                             "points": [[0.1, 0.1], [0.2, 0.2]],
                             "angle": "sideways",
+                        }
+                    ],
+                }
+            ),
+        },
+        {
+            **base,
+            "occlusion": json.dumps(
+                {
+                    "version": 1,
+                    "shapes": [
+                        {
+                            "id": "m1",
+                            "kind": "rect",
+                            "points": [[0.1, 0.1], [0.2, 0.2]],
+                            "fill": "yellow",
+                        }
+                    ],
+                }
+            ),
+        },
+        {
+            **base,
+            "occlusion": json.dumps(
+                {
+                    "version": 1,
+                    "shapes": [
+                        {
+                            "id": "t1",
+                            "kind": "text",
+                            "points": [[0.5, 0.5]],
+                            "text": "Label",
+                            "font_size": 2,
                         }
                     ],
                 }

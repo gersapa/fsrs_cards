@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CardMarkdown } from "./CardMarkdown";
 import { MediaImage } from "../media/MediaImage";
 import {
+  DEFAULT_TEXT_FONT_SIZE,
   isAnnotationShape,
   shapeTargetGroup,
   type OcclusionShapeData,
@@ -135,9 +136,23 @@ export function OcclusionCard({
   controls = true,
 }: OcclusionCardProps) {
   const [showAll, setShowAll] = useState(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
   useEffect(() => {
     setShowAll(false);
   }, [content.targetGroup, content.mode, revealed]);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) {
+      return;
+    }
+    const update = () => setViewportHeight(element.clientHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const masks = useMemo(
     () => content.shapes.filter((shape) => !isAnnotationShape(shape)),
@@ -196,6 +211,7 @@ export function OcclusionCard({
       ) : null}
       <div
         className={styles.viewport}
+        ref={viewportRef}
         role="img"
         aria-label={content.imageAlt || content.header || "Image occlusion"}
       >
@@ -217,7 +233,7 @@ export function OcclusionCard({
                 key={shape.id}
                 className={styles.mask}
                 style={{
-                  fill: content.maskColor,
+                  fill: shape.fill ?? content.maskColor,
                   fillOpacity: content.maskOpacity,
                 }}
                 data-shape-id={shape.id}
@@ -245,6 +261,7 @@ export function OcclusionCard({
                 left: `${shape.points[0][0] * 100}%`,
                 top: `${shape.points[0][1] * 100}%`,
                 transform: `translate(-50%, -50%) rotate(${shape.angle ?? 0}deg)`,
+                fontSize: `${(shape.fontSize ?? DEFAULT_TEXT_FONT_SIZE) * viewportHeight}px`,
               }}
             >
               {shape.text}

@@ -4640,6 +4640,10 @@ export interface components {
              * @default 0
              */
             angle: number;
+            /** Fill */
+            fill?: string | null;
+            /** Font Size */
+            font_size?: number | null;
             /** Group Id */
             group_id: string;
             /** Kind */
@@ -6012,12 +6016,12 @@ export interface components {
             image_alt: string;
             /**
              * Mask Color
-             * @default #1f2937
+             * @default #ffeba2
              */
             mask_color: string;
             /**
              * Mask Opacity
-             * @default 0.92
+             * @default 1
              */
             mask_opacity: number;
             /** Media Id */

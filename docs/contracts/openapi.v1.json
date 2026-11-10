@@ -6474,6 +6474,28 @@
             "title": "Angle",
             "type": "number"
           },
+          "fill": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill"
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Size"
+          },
           "group_id": {
             "title": "Group Id",
             "type": "string"
@@ -10115,12 +10137,12 @@
             "type": "string"
           },
           "mask_color": {
-            "default": "#1f2937",
+            "default": "#ffeba2",
             "title": "Mask Color",
             "type": "string"
           },
           "mask_opacity": {
-            "default": 0.92,
+            "default": 1.0,
             "title": "Mask Opacity",
             "type": "number"
           },

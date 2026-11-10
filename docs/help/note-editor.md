@@ -69,23 +69,33 @@ correctness.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. An Image Occlusion note replaces the field list with
-a native-Anki-style canvas and hides that formatting toolbar. The left rail holds
-**Select**, **Rectangle**, **Ellipse**, **Polygon**, **Freehand**, **Text**, and
-**Arrow**; the top bar holds undo/redo, zoom in/out/fit, grid, snap, mask visibility,
-delete, duplicate, and group/ungroup. A new shape is selected immediately with eight resize
-handles: drag the shape to move it, drag a handle to resize, drag the round handle above it
-to rotate (hold Shift to snap to 15°), **Delete** removes it, `Ctrl/Cmd+D` duplicates, and
-`Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` undo and redo. The canvas fills the available editor height;
-the image is fitted into it at 100% (a tall image uses the full height) and masks float
-over it using the **Card mask color** and **Card opacity** (10%–100%) from the options row
-below the top bar, with a thin black border. Header, Back Extra, and Comments sit below the
-canvas and the pane scrolls to reach them. Paste a PNG, JPEG, or WebP anywhere in the
-editor, or drop one on the canvas, to set or replace the image. Freehand traces a mask,
-Text places a label, and Arrow draws an annotation; labels and arrows never create cards.
-**Mode**, **Card mask color**, **Card opacity**, and **Snap** are always visible in the
-options row. Each mask or grouped set becomes one card, and the occlusion and image fields
-cannot be deleted in Fields…. For other types,
-bold, italic, strikethrough, underline, highlight,
+a native-Anki-style canvas, and the toolbar gains two adjacent buttons at the right of its
+first row: the blue dashboard **Toggle Mask Editor** (`Ctrl+Alt+Shift+M`) and the
+table-refresh **Reset Image Occlusion**. The mask editor is shown by default; toggling it
+off shows the **Header**, **Back Extra**, and **Comments** fields in the normal editor
+(the occlusion and image fields stay hidden), so the formatting tools, focus, and image
+insertion work there. The left rail holds **Select** (S), **Rectangle** (R), **Ellipse**
+(E), **Polygon** (P), **Text** (T), and **Fill** (C). The mask toolbar holds the mode
+dropdown (Hide All/Guess One, Hide One/Guess One, Hide All/Reveal All), undo/redo, zoom
+out/in/reset, the eye (translucency), delete, duplicate, group, ungroup, select all, and
+alignment. A new shape is selected immediately with eight resize handles: drag the shape to
+move it, drag a handle to resize, drag the round handle above it to rotate (hold Shift to
+snap to 15°), **Delete** removes it, `D` duplicates, `G`/`U` group/ungroup, and `A` selects
+all. Zoom with the magnifier buttons, `[`/`]`, or Ctrl/Cmd+wheel (wheel and Space-drag pan);
+`F` resets the zoom. Clicking a grouped mask selects the whole group. The canvas fills the
+available editor height; the image is fitted into it at 100% (a tall image uses the full
+height) and masks use Anki's pale-yellow fill with a thin dark border. The eye switches
+every mask between opaque and 40% translucent. **Fill** opens a colour popover with basic,
+custom, native, and screen-pick controls; click a mask to recolour it (or its group), and
+new masks still start pale yellow. **Text** creates a white box with black Arial text,
+initially "text"; it can be edited, moved, resized, and rotated and never creates a card.
+Press Enter for a new line, Ctrl/Cmd+Enter or click away to commit, and Escape to cancel.
+**Reset Image Occlusion** asks for confirmation, clears every mask and annotation, and
+returns to the image picker when you are adding a note (an existing note keeps its image);
+it is disabled until an image is loaded. Paste a PNG, JPEG, or WebP anywhere in the editor,
+or drop one on the canvas, to set or replace the image. Each mask or grouped set becomes
+one card, and the occlusion and image fields cannot be deleted in Fields…. For
+other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
 PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.

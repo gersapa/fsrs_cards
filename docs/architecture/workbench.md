@@ -424,16 +424,22 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   separator resizes the preview (20–70%, remembered), and the pane-layout icon toggles
   the two-area view and editor-only. Field editors start one line tall and auto-grow with
   their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
-  with the type-settings gear and
-  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field. An Image Occlusion note replaces the field
-  list with a native-Anki-style canvas (ADR 0108): a left tool rail (Select, Rectangle,
-  Ellipse, Polygon, Freehand, Text, Arrow) and a top bar (undo/redo, zoom in/out/fit, grid,
-  snap, mask visibility, delete, duplicate, group/ungroup, mask settings). A new shape is
-  selected with eight resize handles; drag to move, drag a handle to resize, Delete removes
-  it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Shift+Z undo and redo. Text labels and amber
-  arrows are annotations and never create cards; mode, mask color, and opacity live in the
-  settings popover. Each mask or grouped set becomes one card and the preview panels render
-  its masks.
+  with the type-settings gear and then style, paragraph, and insert groups, with Cloze
+  (for Cloze notes) and Clear field. An Image Occlusion note replaces the field list with
+  a native-Anki-style canvas while its mask editor is visible (ADR 0108, ADR 0112): the
+  ordinary toolbar stays and its first row adds the Anki Dashboard/Table-refresh buttons
+  for Toggle Mask Editor (Ctrl+Alt+Shift+M) and Reset Image Occlusion; the canvas has a
+  full-height left rail (Select, Rectangle, Ellipse, Polygon, Text, Fill) and Anki's mask
+  toolbar (mode dropdown, undo/redo, zoom out/in/reset, translucency, delete, duplicate,
+  group/ungroup/select all, alignment). A new shape is selected with eight resize handles;
+  drag to move, drag a handle to resize, Delete removes it, Ctrl/Cmd+D duplicates, and
+  Ctrl/Cmd+Z/Shift+Z undo and redo. Ctrl/Cmd+wheel zooms around the pointer and
+  Space-drag pans; `[`/`]`/`F` also zoom. Fill opens a basic/custom/native/screen color
+  picker and recolors a clicked mask or its group; text is Anki's white Arial object.
+  Legacy freehand/arrow shapes still render but are not tools. Toggling the mask editor
+  shows Header, Back Extra, and Comments in the normal field editor; reset confirms,
+  clears the masks, and returns to the image picker when adding. Each mask or grouped set
+  becomes one card and the preview panels render its masks.
   Fields… opens a floating **Fields for {note type}** window that moves by its title bar,
   resizes from its corner, and detaches into its own window. It is split by a draggable
   divider (default 38% left): the left half holds the ☰ menu, the note type's field list

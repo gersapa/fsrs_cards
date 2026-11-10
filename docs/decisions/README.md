@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
-- **Status:** 110 accepted records, numbered 0001–0110; this page indexes every ADR.
-- **Date:** 2026-11-09
+- **Status:** 112 accepted records, numbered 0001–0112; this page indexes every ADR.
+- **Date:** 2026-11-10
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -121,6 +121,8 @@ authority for its decision, status, and supersession history.
 | 0108 | [Image Occlusion note type](0108-image-occlusion-note-type.md) |
 | 0109 | [Read-only simulation and workload forecasting](0109-read-only-simulation.md) |
 | 0110 | [Media Library browser](0110-media-library-browser.md) |
+| 0111 | [Image Occlusion toolbar, mask-editor toggle, and reset](0111-image-occlusion-toolbar-and-mask-toggle.md) |
+| 0112 | [Image Occlusion editor parity with Anki 26.09.4](0112-image-occlusion-anki-parity.md) |
 
 ## Adding a decision
 
