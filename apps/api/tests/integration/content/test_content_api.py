@@ -17,6 +17,7 @@ def test_note_types_and_bootstrap_defaults(client: TestClient) -> None:
         "basic_reversed",
         "basic_type_in_answer",
         "cloze",
+        "image_occlusion",
         "multiple_choice",
     }
 

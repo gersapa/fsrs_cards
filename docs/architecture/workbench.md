@@ -424,7 +424,12 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   the two-area view and editor-only. Field editors start one line tall and auto-grow with
   their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
   with the type-settings gear and
-  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field.
+  then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field. An Image Occlusion note replaces the field
+  list with an image canvas (ADR 0108): choose or replace a PNG/JPEG/WebP through the media
+  store, drag rectangles and ellipses, click polygon points and press Enter or Finish,
+  shift-click to multi-select, then Group, Ungroup, or Delete. A mode selector, Header, Back
+  Extra, and Comments sit around the canvas; each shape or group becomes one card and the
+  preview panels render its masks.
   Fields… opens a floating **Fields for {note type}** window that moves by its title bar,
   resizes from its corner, and detaches into its own window. It is split by a draggable
   divider (default 38% left): the left half holds the ☰ menu, the note type's field list
@@ -532,6 +537,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Typed-answer cards show a **Type the answer** input and compare after trimming,
   case-folding, and collapsing whitespace. Both reveal correctness before the manual rating.
   Other note types keep the reveal-then-rate flow (ADRs 0046, 0049, 0050).
+  Image Occlusion cards render the image with SVG masks: `hide_all_guess_one` hides every
+  mask and reveals the target on the answer, `hide_one_guess_one` hides only the target, and
+  `hide_all_reveal_all` reveals every mask. An answer-side **Toggle masks** control reveals
+  all masks temporarily (ADR 0108).
 - **Review stream (Slice 13, ADR 0045):** with no active session the Review panel renders
   `GET /v1/review/queue` instead of requiring a Start action. The queue is recomputed on
   every load and after each rating, so stopping needs no End. The header shows the stream

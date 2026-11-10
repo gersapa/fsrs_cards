@@ -12,14 +12,15 @@
 
 .viewport {
   position: relative;
-  display: inline-block;
-  max-width: 100%;
+  display: block;
+  width: 100%;
+  max-width: 640px;
   line-height: 0;
 }
 
 .image {
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
   border-radius: var(--radius-sm, 4px);
 }

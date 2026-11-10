@@ -1,9 +1,8 @@
 # Image Occlusion
 
-- **Status:** The note type, mask document, card generation, content payload, and read
-  renderer are **implemented** (ADR 0108, schema 37). The authoring canvas is the next
-  slice; freehand/text tools, labels, stable group IDs, and Anki interop remain out of
-  scope.
+- **Status:** **Implemented** (ADR 0108, schema 37): the note type, mask document, card
+  generation, content payload, read renderer, and authoring canvas. Freehand/text tools,
+  labels, stable group IDs, and Anki interop remain out of scope.
 - **Date:** 2026-11-09
 
 ## Why this exists

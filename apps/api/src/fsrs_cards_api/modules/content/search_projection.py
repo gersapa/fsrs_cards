@@ -95,6 +95,14 @@ def project_note(
         (spec.name for spec in ordered if spec.name != sort_name),
         "",
     )
+    # Image Occlusion's structural fields are not human-readable browser
+    # columns; use the header and Back Extra instead.
+    field_names = {spec.name for spec in ordered}
+    if "occlusion" in field_names:
+        if "header" in field_names:
+            sort_name = "header"
+        if "back_extra" in field_names:
+            answer_name = "back_extra"
     search_raw = (
         f"{DELIMITER}{DELIMITER.join(searchable_raw)}{DELIMITER}"
         if searchable_raw

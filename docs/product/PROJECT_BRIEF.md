@@ -285,6 +285,7 @@ be audited. Ordinary review does not create one.
 | Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
 | Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
 | Multiple Choice | front, choice_1…choice_8, correct | 1; choices 1 and 2 are required, 3–8 optional |
+| Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
 
 Note types are managed in-app (ADR 0030): a user can add one by cloning an existing
 type, rename it, delete it when no note uses it, and set its LaTeX header/footer and
@@ -294,8 +295,9 @@ Fields are editable (ADR 0032): add, delete, rename, and reorder them, and set e
 field's description, editing font and size, sort field, RTL, legacy HTML-editor, collapse,
 and search-exclusion flags. Renames migrate note values and template references; deletions
 remove both. Editing a built-in type copies it into the profile and moves the profile's
-notes to the copy, so one user's changes never touch another's. Image occlusion is out
-of scope.
+notes to the copy, so one user's changes never touch another's. Image Occlusion's
+`occlusion` and `image` fields are structural and cannot be deleted; its mask document is
+authored on the image canvas rather than as raw text (ADR 0108).
 
 The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
 card as stacked “Front of the Card” / “Back of the Card” panels with no front/back toggle.
@@ -303,14 +305,18 @@ Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, 
 remote image URLs (ADR 0058), and local PNG/JPEG/WebP images (ADR 0105) work. Uploaded
 images are stored in the companion media database and referenced as `media:<uuid>`. Audio,
 video, SVG, math and a WYSIWYG editor remain out of scope. Fields are stored and exported
-as raw text.
+as raw text. Image Occlusion notes replace the field list with an image canvas: upload or
+replace the image, draw rectangles, ellipses, and polygons, group shapes, choose the mode,
+and fill Header, Back Extra, and Comments. Each shape or group becomes one card; Review
+reveals the target mask (or all masks) on the answer.
 
 Changing a note's type is supported (ADR 0047): fields map **positionally** (target field
 *i* takes source field *i*), the editor keeps a per-type draft so switching away and back
 restores typed values, and the conversion is applied on Save. A new note may switch between
 every type. A saved note may change from any default type to Multiple Choice (with a warning
 about the positional map), but not from Multiple Choice to a non-Multiple-Choice type; a
-single-answer MC note may change to a multi-answer clone, but not the reverse. Refused
+single-answer MC note may change to a multi-answer clone, but not the reverse. Image
+Occlusion notes cannot change type in either direction (ADR 0108). Refused
 directions return 422 and are disabled in the type picker. A target that generates no card,
 or leaves a required/MC field invalid, is refused without changing the note. Note types are
 also reachable by selecting the **Note types** activity and choosing **Open Note Types

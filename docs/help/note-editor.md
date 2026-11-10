@@ -68,7 +68,13 @@ label stays and the generated `a) text` key rows follow on the next line; rating
 correctness.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
-style, paragraph, and insert groups. Bold, italic, strikethrough, underline, highlight,
+style, paragraph, and insert groups. An Image Occlusion note replaces the field list with
+an image canvas: **Choose image** uploads a PNG, JPEG, or WebP; **Rectangle** and
+**Ellipse** draw by dragging; **Polygon** adds a point per click and **Finish polygon**
+(or Enter) closes it; **Select** with Shift-click selects several shapes for **Group**,
+**Ungroup**, and **Delete**. Choose the mode, and fill Header, Back Extra, and Comments.
+Each shape, or grouped set, becomes one card; the occlusion and image fields cannot be
+deleted in Fields…. For other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
 PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.

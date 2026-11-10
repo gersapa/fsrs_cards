@@ -161,10 +161,11 @@ def test_upgrade_seeds_the_builtin_and_downgrade_removes_it(
                 tables["note_types"].c.key,
                 tables["note_types"].c.name,
                 tables["note_types"].c.user_id,
+                tables["note_types"].c.sort_field_ordinal,
             )
         ).all()
         assert [tuple(row) for row in note_types] == [
-            ("image_occlusion", "Image Occlusion", None)
+            ("image_occlusion", "Image Occlusion", None, 2)
         ]
         fields = connection.execute(
             sa.select(

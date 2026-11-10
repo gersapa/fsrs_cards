@@ -15,6 +15,7 @@ DEFAULT_KEYS = {
     "basic_reversed",
     "basic_type_in_answer",
     "cloze",
+    "image_occlusion",
     "multiple_choice",
 }
 

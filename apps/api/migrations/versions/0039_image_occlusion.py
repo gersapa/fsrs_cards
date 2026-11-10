@@ -88,6 +88,19 @@ def _seed() -> None:
         )
     ).first()
     if existing is not None:
+        # A fresh database seeded the row from migration 0003 before the sort
+        # column existed, so make the sort field explicit here.
+        op.execute(
+            sa.text(
+                "UPDATE note_types SET sort_field_ordinal = :ordinal "
+                "WHERE note_type_id = :id"
+            ).bindparams(
+                sa.bindparam("ordinal", value=note_type.sort_field_ordinal),
+                sa.bindparam(
+                    "id", value=note_type.id, type_=sa.Uuid(as_uuid=True)
+                ),
+            )
+        )
         return
     now = datetime.now(UTC)
     tables = _tables()
@@ -103,7 +116,7 @@ def _seed() -> None:
                 "latex_header": note_type.latex_header,
                 "latex_footer": note_type.latex_footer,
                 "latex_svg": note_type.latex_svg,
-                "sort_field_ordinal": 0,
+                "sort_field_ordinal": note_type.sort_field_ordinal,
                 "allows_multiple_correct": False,
                 "quick_add": note_type.quick_add,
                 "created_at": now,

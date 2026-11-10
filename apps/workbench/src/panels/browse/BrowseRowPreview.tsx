@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { cardCssFor, previewForRow } from "../../noteTypes/preview";
+import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
@@ -178,7 +179,22 @@ export function BrowseRowPreview({
           >
             <div className={`${styles.hoverPreviewCard} ${scopeClass}`}>
               {preview ? (
-                <>
+                preview.occlusion ? (
+                  <>
+                    <OcclusionCard
+                      content={preview.occlusion}
+                      revealed={false}
+                      controls={false}
+                    />
+                    <hr className={styles.hoverPreviewRule} />
+                    <OcclusionCard
+                      content={preview.occlusion}
+                      revealed
+                      controls={false}
+                    />
+                  </>
+                ) : (
+                  <>
                   <TemplateSegments
                     segments={preview.front}
                     choices={frontChoices}
@@ -191,7 +207,8 @@ export function BrowseRowPreview({
                     mode="static"
                     correctAnswers={preview.correctAnswersText}
                   />
-                </>
+                  </>
+                )
               ) : (
                 <>
                   <p className={styles.hoverPreviewFallback}>{row.sort_field}</p>

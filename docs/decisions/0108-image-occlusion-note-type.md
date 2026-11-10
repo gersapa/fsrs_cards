@@ -1,6 +1,6 @@
 # 0108 — Image Occlusion note type
 
-- **Status:** Accepted (partially implemented; the authoring canvas follows)
+- **Status:** Accepted
 - **Date:** 2026-11-09
 - **Amends:** ADR 0030, ADR 0105
 - **Related:** ADR 0106, ADR 0107
@@ -73,12 +73,16 @@ image.
 - The image field must contain a `media:<uuid>` reference; the media store supplies bytes,
   usage counting, deletion protection, and backup pairing.
 
+- The note editor replaces the field list with an image canvas: choose/replace the image
+  through the media store, drag rectangles and ellipses, click polygon points and finish
+  with Enter, shift-select to group/ungroup/delete, choose the mode, and edit Header, Back
+  Extra, and Comments.
+
 ### Deferred
 
-- The authoring canvas (draw/select/group/labels) is the next slice; until it lands, Image
-  Occlusion notes are authored through the API/import and read in Review and previews.
-- Freehand/text tools, labels, stable group IDs, `.apkg`/IO Enhanced interop, media bytes in
-  JSON/CSV export, and hosted thumbnails remain out of scope.
+- Freehand and text tools, labels, stable group IDs across group reorder, `.apkg`/IO
+  Enhanced interop, media bytes in JSON/CSV export, and hosted thumbnails remain out of
+  scope.
 
 ## Consequences
 

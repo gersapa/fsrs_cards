@@ -9,6 +9,7 @@ import {
   renderPreview,
   type PreviewContent,
 } from "../../noteTypes/preview";
+import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import type { QuickResult } from "./quickSearchResults";
@@ -109,11 +110,19 @@ export function QuickSearchPreview({
         data-testid="quick-search-preview"
       >
         {preview ? (
-          <TemplateSegments
-            segments={preview.front}
-            choices={frontChoices}
-            mode="static"
-          />
+          preview.occlusion ? (
+            <OcclusionCard
+              content={preview.occlusion}
+              revealed={false}
+              controls={false}
+            />
+          ) : (
+            <TemplateSegments
+              segments={preview.front}
+              choices={frontChoices}
+              mode="static"
+            />
+          )
         ) : (
           <p className={styles.previewFallback}>{result.primary}</p>
         )}

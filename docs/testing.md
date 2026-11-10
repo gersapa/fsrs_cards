@@ -185,6 +185,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   is covered by migration `0038`, the content-service answer assertion, the Browser Answer
   column, the preview/quick-add unit tests, and the `notes-editor.spec.ts` Back Extra
   preview flow.
+- **Image Occlusion:** backend tests cover one-card-per-group generation, ordinal
+  reconciliation across geometry and group edits, the three modes, invalid mask documents
+  and non-media images, the structured content payload, and migration `0039`. Workbench
+  tests cover mask-document parsing, group ordering, target selection, and preview views;
+  `e2e/image-occlusion.spec.ts` uploads an image, draws a rectangle on the canvas, saves,
+  and asserts the mask in the preview.
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,

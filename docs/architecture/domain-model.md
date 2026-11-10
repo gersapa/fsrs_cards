@@ -55,8 +55,8 @@ future hosted webapp does not need a schema fork.
 ## Content
 
 **NoteType** — stable ID, name (`basic`, `basic_reversed`, `basic_optional_reversed`,
-`basic_type_in_answer`, `cloze`, `multiple_choice`), a field schema, one or more
-templates, and per-type options (LaTeX header/footer, dvisvgm, the Multiple Choice
+`basic_type_in_answer`, `cloze`, `multiple_choice`, `image_occlusion`), a field schema, one
+or more templates, and per-type options (LaTeX header/footer, dvisvgm, the Multiple Choice
 `allows_multiple_correct` flag, and `quick_add` for the Fast Add selector). Built-in
 types are shared code-seeded rows; per-user renames, options, hidden flag, multi-answer
 and quick-add overrides live in `note_type_user_prefs`, and custom types are owned by
@@ -84,11 +84,13 @@ one soft-deletes those cards and the template row, and renaming or reordering mo
 cards. Tokens must name real fields; field-based Multiple Choice templates may also use the
 generated `{{choices}}`/`{{correct_answers}}` tokens described below, and the front template
 must not be empty. Each template creates one card type. The render spec is keyed by `kind`
-(`basic`, `cloze`, `multiple_choice`); an optional `requires_field` makes the card type
+(`basic`, `cloze`, `multiple_choice`, `image_occlusion`); an optional `requires_field` makes the card type
 conditional (the reverse card type of Basic (optional reversed card) requires
 `add_reverse`), `answer_mode: "typed"` marks a typed-answer card type, and a cloze
 template's `extra_field` names the field appended below the revealed cloze on the answer
-(the built-in Cloze's `back_extra`, ADR 0106). A field-based
+(the built-in Cloze's `back_extra`, ADR 0106). An Image Occlusion template names its mask
+document (`field`), image (`image_field`), header (`header_field`), and answer extra
+(`extra_field`) and emits one card per mask group (ADR 0108). A field-based
 Multiple Choice template names its choice slots and correct field in
 `render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
 keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may

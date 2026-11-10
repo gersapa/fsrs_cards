@@ -25,6 +25,7 @@ import {
   mapFieldsPositionally,
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
+import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
 import {
   choiceLetterAt,
   choiceLetters,
@@ -867,6 +868,13 @@ export function NoteEditor({
   function typeChangeBlocked(target: NoteTypeOut): string | null {
     if (mode !== "edit" || !selectedNote || !selectedType) {
       return null;
+    }
+    if (
+      (selectedType.kind === "image_occlusion" ||
+        target.kind === "image_occlusion") &&
+      selectedType.kind !== target.kind
+    ) {
+      return "Image Occlusion notes cannot change note type.";
     }
     if (
       selectedType.kind === "multiple_choice" &&
@@ -2833,7 +2841,17 @@ export function NoteEditor({
               void save();
             }}
           >
-            {(selectedType?.fields ?? [])
+            {selectedType?.kind === "image_occlusion" ? (
+              <ImageOcclusionEditor
+                noteType={selectedType}
+                fields={fields}
+                onChange={(name, value) =>
+                  setFields((current) => ({ ...current, [name]: value }))
+                }
+                disabled={busy}
+              />
+            ) : (
+            (selectedType?.fields ?? [])
               .filter(
                 (field) =>
                   !(choiceSpec !== null && field.name === choiceSpec.correctField),
@@ -3001,7 +3019,8 @@ export function NoteEditor({
                 ) : null}
               </div>
                 );
-              })}
+              })
+            )}
             {choiceSpec ? (
               <p className={styles.hint}>
                 Choices 1 and 2 are required; 3–8 are optional. Mark the

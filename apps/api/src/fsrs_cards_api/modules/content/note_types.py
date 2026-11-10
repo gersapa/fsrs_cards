@@ -92,6 +92,7 @@ class BuiltinNoteType:
     latex_svg: bool = False
     allows_multiple_correct: bool = False
     quick_add: bool = False
+    sort_field_ordinal: int = 0
 
 
 BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
@@ -265,6 +266,7 @@ BUILTIN_NOTE_TYPES: tuple[BuiltinNoteType, ...] = (
         id=IMAGE_OCCLUSION_NOTE_TYPE_ID,
         key="image_occlusion",
         name="Image Occlusion",
+        sort_field_ordinal=2,
         fields=(
             BuiltinField("occlusion", "text", True),
             BuiltinField("image", "text", True),

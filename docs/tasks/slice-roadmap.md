@@ -83,15 +83,23 @@
   template preview, and the preview window render the image with SVG masks for the three
   modes and Toggle Masks; the content API carries a structured `occlusion` payload.
   Migration `0039_image_occlusion` seeds existing libraries and schema is **37**.
-  Conversion to/from Image Occlusion is refused and Fast Add excludes it.
-  **Remaining:** the authoring canvas (draw/select/group/ungroup and labels) is the next
-  slice; freehand/text tools, stable group IDs across reorder, `.apkg`/IO Enhanced import,
-  and media bytes in JSON/CSV export stay out of scope. Traceability: ADR 0108 →
+  Conversion to/from Image Occlusion is refused and Fast Add excludes it. The note editor's
+  image canvas uploads/replaces the image, draws rectangles, ellipses, and polygons,
+  shift-selects shapes for Group/Ungroup/Delete, chooses the mode, and edits Header, Back
+  Extra, and Comments. **Remaining:** freehand/text tools, labels, stable group IDs across
+  reorder, `.apkg`/IO Enhanced import, and media bytes in JSON/CSV export stay out of
+  scope. Traceability: ADR 0108 →
   `modules/content/{occlusion,note_types,rendering,validation,service,models}.py`,
   `modules/sessions/schemas.py`, `migrations/versions/0039_image_occlusion.py`,
   `src/noteTypes/{occlusion.ts,OcclusionCard.tsx}`, `src/panels/review/ReviewPanel.tsx`,
-  `src/noteEditor/NoteEditor.tsx`, `src/noteTypes/{preview,TemplatesEditor}.tsx`,
-  `docs/architecture/image-occlusion.md`.
+  `src/noteEditor/{NoteEditor,ImageOcclusionEditor}.tsx`,
+  `src/noteTypes/{preview,TemplatesEditor}.tsx`, `e2e/image-occlusion.spec.ts`,
+  `docs/architecture/image-occlusion.md`. Evidence (2026-11-09): the backend gate passes
+  (ruff and strict mypy clean; pytest 649 passed with 7 PostgreSQL skipped);
+  `pnpm ci:frontend` passes (client 32 tests, workbench 611 tests across 75 files, both
+  typechecks, Vite build); `e2e/image-occlusion.spec.ts` passes 1/1 and the focused
+  `notes-editor.spec.ts` passes 8/8 on isolated ports; the documentation test passes 5/5.
+  The OpenAPI snapshot and generated client carry `SessionOcclusionOut`.
 - **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
   `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
   forecasting, retention experiments, and synthetic histories. The integration assessment

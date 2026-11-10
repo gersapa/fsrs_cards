@@ -241,6 +241,10 @@ def _browser_row(
         names[0] if names else "",
     )
     answer_name = next((name for name in names if name != sort_name), "")
+    if "occlusion" in names:
+        if "header" in names:
+            sort_name = "header"
+        answer_name = "back_extra" if "back_extra" in names else ""
     due_day = day_of(record.due)
     return BrowserRow(
         card_id=record.card_id,
@@ -3816,7 +3820,16 @@ class ContentService:
         card_filter: CardFilter,
     ) -> tuple[CardId, ...]:
         with self._uow() as uow:
-            return self._scope_card_ids(uow, user_id, card_filter)
+            return self.scope_card_ids_in(uow, user_id, card_filter)
+
+    def scope_card_ids_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_filter: CardFilter,
+    ) -> tuple[CardId, ...]:
+        """Resolve a scope inside an existing read-only unit of work."""
+        return self._scope_card_ids(uow, user_id, card_filter)
 
     def active_card_ids(
         self,
@@ -3860,30 +3873,39 @@ class ContentService:
         card_ids: Sequence[CardId],
     ) -> Mapping[CardId, CardContext]:
         with self._uow() as uow:
-            deck_map = uow.card_definitions.card_deck_map(user_id, card_ids)
-            decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
+            return self.card_contexts_in(uow, user_id, card_ids)
 
-            def nearest_override(deck_id: UUID) -> float | None:
-                seen: set[UUID] = set()
-                current: UUID | None = deck_id
-                while current is not None and current not in seen:
-                    seen.add(current)
-                    deck = decks.get(current)
-                    if deck is None:
-                        return None
-                    if deck.retention_override is not None:
-                        return deck.retention_override
-                    current = deck.parent_id
-                return None
+    def card_contexts_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[CardId],
+    ) -> Mapping[CardId, CardContext]:
+        """Resolve deck context inside an existing read-only unit of work."""
+        deck_map = uow.card_definitions.card_deck_map(user_id, card_ids)
+        decks = {deck.id: deck for deck in uow.decks.list_for_user(user_id)}
 
-            return {
-                card_id: CardContext(
-                    card_id=card_id,
-                    deck_id=deck_id,
-                    deck_retention_override=nearest_override(deck_id),
-                )
-                for card_id, deck_id in deck_map.items()
-            }
+        def nearest_override(deck_id: UUID) -> float | None:
+            seen: set[UUID] = set()
+            current: UUID | None = deck_id
+            while current is not None and current not in seen:
+                seen.add(current)
+                deck = decks.get(current)
+                if deck is None:
+                    return None
+                if deck.retention_override is not None:
+                    return deck.retention_override
+                current = deck.parent_id
+            return None
+
+        return {
+            card_id: CardContext(
+                card_id=card_id,
+                deck_id=deck_id,
+                deck_retention_override=nearest_override(deck_id),
+            )
+            for card_id, deck_id in deck_map.items()
+        }
 
     def card_contents(
         self,
@@ -4312,7 +4334,16 @@ class ContentService:
         card_ids: Sequence[UUID],
     ) -> set[UUID]:
         with self._uow() as uow:
-            return uow.suspensions.suspended_ids(user_id, card_ids)
+            return self.suspended_card_ids_in(uow, user_id, card_ids)
+
+    def suspended_card_ids_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        """Suspended ids inside an existing read-only unit of work."""
+        return uow.suspensions.suspended_ids(user_id, card_ids)
 
     def suspend_card(
         self,
@@ -4767,13 +4798,24 @@ class ContentService:
         if not card_ids:
             return set()
         with self._uow() as uow:
-            now, calendar = self._study_clock(uow, user_id)
-            day = calendar.study_day(now)
-            return uow.burials.buried_ids(
-                user_id,
-                card_ids,
-                on_day=day.value.isoformat(),
-            )
+            return self.buried_card_ids_in(uow, user_id, card_ids)
+
+    def buried_card_ids_in(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> set[UUID]:
+        """Actively buried ids inside an existing read-only unit of work."""
+        if not card_ids:
+            return set()
+        now, calendar = self._study_clock(uow, user_id)
+        day = calendar.study_day(now)
+        return uow.burials.buried_ids(
+            user_id,
+            card_ids,
+            on_day=day.value.isoformat(),
+        )
 
     def _bury(self, uow: ContentUnitOfWork, user_id: UserId, card_ids: Sequence[CardId]) -> None:
         now, calendar = self._study_clock(uow, user_id)
