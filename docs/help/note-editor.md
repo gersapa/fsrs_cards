@@ -69,19 +69,22 @@ correctness.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. An Image Occlusion note replaces the field list with
-a native-Anki-style canvas. The left rail holds **Select**, **Rectangle**, **Ellipse**,
-**Polygon**, **Freehand**, **Text**, and **Arrow**; the top bar holds undo/redo, zoom
-in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup, and mask
-settings. A new shape is selected immediately with eight resize handles: drag the shape to
-move it, drag a handle to resize, **Delete** removes it, `Ctrl/Cmd+D` duplicates, and
+a native-Anki-style canvas and hides that formatting toolbar. The left rail holds
+**Select**, **Rectangle**, **Ellipse**, **Polygon**, **Freehand**, **Text**, and
+**Arrow**; the top bar holds undo/redo, zoom in/out/fit, grid, snap, mask visibility,
+delete, duplicate, and group/ungroup. A new shape is selected immediately with eight resize
+handles: drag the shape to move it, drag a handle to resize, drag the round handle above it
+to rotate (hold Shift to snap to 15°), **Delete** removes it, `Ctrl/Cmd+D` duplicates, and
 `Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` undo and redo. The canvas fills the available editor height;
 the image is fitted into it at 100% (a tall image uses the full height) and masks float
-translucently over it. Header, Back Extra, and Comments sit below the canvas and the pane
-scrolls to reach them. Paste a PNG, JPEG, or WebP anywhere in the editor, or drop one on the
-canvas, to set or replace the image. Freehand traces a mask, Text places a label,
-and Arrow draws an annotation; labels and arrows never create cards. **Mode**, **Mask
-color**, and **Opacity** are in the settings popover. Each mask or grouped set becomes one
-card, and the occlusion and image fields cannot be deleted in Fields…. For other types,
+over it using the **Card mask color** and **Card opacity** (10%–100%) from the options row
+below the top bar, with a thin black border. Header, Back Extra, and Comments sit below the
+canvas and the pane scrolls to reach them. Paste a PNG, JPEG, or WebP anywhere in the
+editor, or drop one on the canvas, to set or replace the image. Freehand traces a mask,
+Text places a label, and Arrow draws an annotation; labels and arrows never create cards.
+**Mode**, **Card mask color**, **Card opacity**, and **Snap** are always visible in the
+options row. Each mask or grouped set becomes one card, and the occlusion and image fields
+cannot be deleted in Fields…. For other types,
 bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a

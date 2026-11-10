@@ -58,6 +58,7 @@ test("pasting or dropping an image fills the occlusion canvas", async ({
 test("an Image Occlusion note uploads an image, draws a mask, and saves", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
@@ -68,6 +69,12 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await chooseNoteType(notes, "Image Occlusion");
   const editor = notes.getByTestId("image-occlusion-editor");
   await expect(editor).toBeVisible();
+
+  // Image Occlusion notes do not use the ordinary text-formatting toolbar, so
+  // the scroll area starts at the occlusion editor.
+  await expect(
+    notes.locator('[role="toolbar"][aria-label="Card editing"]'),
+  ).toBeHidden();
 
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await editor.getByTestId("occlusion-image-input").setInputFiles({
@@ -131,6 +138,47 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await expect(editor.getByText(/1 mask/)).toBeVisible();
 
   const drawnImageBox = await image.boundingBox();
+  await expect(editor.getByText(/1 mask/)).toBeVisible();
+
+  // Editor masks follow the option bar's color and opacity (10%..100%) and
+  // carry a hairline black border, matching the saved card.
+  const opacity = editor.getByLabel("Card opacity");
+  await expect(opacity).toHaveAttribute("min", "0.1");
+  await expect(opacity).toHaveAttribute("max", "1");
+  await editor.getByLabel("Card mask color").evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, "#ffcc00");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await opacity.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, "0.5");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const maskStyle = await editor
+    .locator("g[data-shape-id]")
+    .first()
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        fill: style.fill,
+        fillOpacity: style.fillOpacity,
+        stroke: style.stroke,
+      };
+    });
+  expect(maskStyle.fill).toBe("rgb(255, 204, 0)");
+  expect(maskStyle.fillOpacity).toBe("0.5");
+  expect(maskStyle.stroke).toBe("rgb(0, 0, 0)");
   const maskRect = await editor
     .locator("[data-shape-id] rect")
     .first()
@@ -187,6 +235,27 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   }
   await expect(editor.getByText(/1 mask/)).toBeVisible();
 
+  // The selection has a rotation handle; dragging it rotates the mask and the
+  // rotation is saved as the shape's angle. The shape stays selected after the
+  // resize gesture above, and the selection layer intercepts clicks on the mask.
+  const rotateHandle = editor.getByRole("button", {
+    name: "Rotate selection",
+  });
+  await expect(rotateHandle).toHaveCount(1);
+  const rotateBox = await rotateHandle.boundingBox();
+  expect(rotateBox).not.toBeNull();
+  if (rotateBox) {
+    const startX = rotateBox.x + rotateBox.width / 2;
+    const startY = rotateBox.y + rotateBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 70, startY + 45, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(
+    editor.locator("g[data-shape-id]").first(),
+  ).toHaveAttribute("transform", /rotate\(/);
+
   await editor.getByRole("button", { name: "Delete selected" }).click();
   await expect(editor.getByText(/0 masks/)).toBeVisible();
 
@@ -222,4 +291,21 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
       previewImageBox.y + previewImageBox.height + 1,
     );
   }
+});
+
+test("a basic note keeps the text formatting toolbar", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await picker.getByRole("option", { name: /^Basic \d+ notes$/ }).click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+
+  await expect(
+    notes.locator('[role="toolbar"][aria-label="Card editing"]'),
+  ).toBeVisible();
 });

@@ -20,12 +20,14 @@ import { MediaImage } from "../media/MediaImage";
 import {
   ArrowAnnotation,
   OcclusionShapeGeometry,
+  rotationTransform,
 } from "../noteTypes/OcclusionCard";
 import {
   OCCLUSION_MODE_LABELS,
   emptyOcclusionDocument,
   isAnnotationShape,
   newOcclusionId,
+  normalizeAngle,
   occlusionImageAlt,
   occlusionMediaId,
   occlusionSpecOf,
@@ -84,6 +86,14 @@ type Gesture =
       start: Point;
       originals: OcclusionShapeData[];
       bounds: Bounds;
+      angle: number;
+      center: Point;
+    }
+  | {
+      kind: "rotate";
+      center: Point;
+      startPointerAngle: number;
+      originals: Array<{ id: string; angle: number }>;
     };
 
 export interface ImageOcclusionEditorProps {
@@ -177,6 +187,24 @@ function clampedDelta(
   ];
 }
 
+function rotatePoint(point: Point, center: Point, degrees: number): Point {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = point[0] - center[0];
+  const dy = point[1] - center[1];
+  return [
+    center[0] + dx * cos - dy * sin,
+    center[1] + dx * sin + dy * cos,
+  ];
+}
+
+function handlePercent(handle: Handle): [number, number] {
+  const x = handle.includes("w") ? 0 : handle.includes("e") ? 100 : 50;
+  const y = handle.includes("n") ? 0 : handle.includes("s") ? 100 : 50;
+  return [x, y];
+}
+
 function resizeBounds(
   bounds: Bounds,
   handle: Handle,
@@ -243,7 +271,6 @@ export function ImageOcclusionEditor({
   const [grid, setGrid] = useState(false);
   const [snap, setSnap] = useState(false);
   const [masksVisible, setMasksVisible] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [textDraft, setTextDraft] = useState<{
     id: string | null;
     point: Point;
@@ -329,6 +356,16 @@ export function ImageOcclusionEditor({
   const annotations = shapes.filter(isAnnotationShape);
   const selectedShapes = shapes.filter((shape) => selected.includes(shape.id));
   const selectionBounds = boundsOf(selectedShapes);
+  const selectionAngle =
+    selectedShapes.length === 1
+      ? normalizeAngle(selectedShapes[0]?.angle ?? 0)
+      : 0;
+  const selectionCenterPoint: Point = selectionBounds
+    ? [
+        (selectionBounds.x1 + selectionBounds.x2) / 2,
+        (selectionBounds.y1 + selectionBounds.y2) / 2,
+      ]
+    : [0.5, 0.5];
 
   function snapValue(value: number): number {
     return snap ? Math.round(value * 40) / 40 : value;
@@ -438,6 +475,33 @@ export function ImageOcclusionEditor({
       start: point,
       originals,
       bounds: { ...selectionBounds },
+      angle: selectionAngle,
+      center: selectionCenterPoint,
+    });
+    surfaceRef.current?.setPointerCapture(event.pointerId);
+  }
+
+  function startRotate(event: ReactPointerEvent<HTMLButtonElement>): void {
+    if (selectedShapes.length === 0 || !selectionBounds) {
+      return;
+    }
+    event.stopPropagation();
+    event.preventDefault();
+    rootRef.current?.focus();
+    const point = localPoint(event.clientX, event.clientY);
+    const center = selectionCenterPoint;
+    recordedRef.current = false;
+    setGesture({
+      kind: "rotate",
+      center,
+      startPointerAngle: Math.atan2(
+        point[1] - center[1],
+        point[0] - center[0],
+      ),
+      originals: selectedShapes.map((shape) => ({
+        id: shape.id,
+        angle: normalizeAngle(shape.angle ?? 0),
+      })),
     });
     surfaceRef.current?.setPointerCapture(event.pointerId);
   }
@@ -525,10 +589,13 @@ export function ImageOcclusionEditor({
         recordHistory();
         recordedRef.current = true;
       }
+      const localPointForResize = gesture.angle
+        ? rotatePoint(point, gesture.center, -gesture.angle)
+        : point;
       const nextBounds = resizeBounds(
         gesture.bounds,
         gesture.handle,
-        point,
+        localPointForResize,
       );
       if (!nextBounds) {
         return;
@@ -541,6 +608,36 @@ export function ImageOcclusionEditor({
             scaleShape(shape, gesture.bounds, nextBounds),
           ),
         ),
+      });
+      return;
+    }
+    if (gesture.kind === "rotate") {
+      const currentAngle = Math.atan2(
+        point[1] - gesture.center[1],
+        point[0] - gesture.center[0],
+      );
+      let delta =
+        ((currentAngle - gesture.startPointerAngle) * 180) / Math.PI;
+      if (!recordedRef.current) {
+        if (Math.abs(delta) < 0.5) {
+          return;
+        }
+        recordHistory();
+        recordedRef.current = true;
+      }
+      if (event.shiftKey) {
+        delta = Math.round(delta / 15) * 15;
+      }
+      commit({
+        ...document,
+        shapes: document.shapes.map((shape) => {
+          const original = gesture.originals.find(
+            (entry) => entry.id === shape.id,
+          );
+          return original
+            ? { ...shape, angle: normalizeAngle(original.angle + delta) }
+            : shape;
+        }),
       });
     }
   }
@@ -888,32 +985,6 @@ export function ImageOcclusionEditor({
     }
   }
 
-  function handlePoint(handle: Handle): Point {
-    if (!selectionBounds) {
-      return [0, 0];
-    }
-    const midX = (selectionBounds.x1 + selectionBounds.x2) / 2;
-    const midY = (selectionBounds.y1 + selectionBounds.y2) / 2;
-    switch (handle) {
-      case "nw":
-        return [selectionBounds.x1, selectionBounds.y1];
-      case "n":
-        return [midX, selectionBounds.y1];
-      case "ne":
-        return [selectionBounds.x2, selectionBounds.y1];
-      case "e":
-        return [selectionBounds.x2, midY];
-      case "se":
-        return [selectionBounds.x2, selectionBounds.y2];
-      case "s":
-        return [midX, selectionBounds.y2];
-      case "sw":
-        return [selectionBounds.x1, selectionBounds.y2];
-      case "w":
-        return [selectionBounds.x1, midY];
-    }
-  }
-
   function textField(name: string, label: string, rows = 2) {
     return (
       <label className={styles.textField}>
@@ -1030,18 +1101,6 @@ export function ImageOcclusionEditor({
           </button>
           <button
             type="button"
-            className={[styles.iconButton, snap ? styles.activeButton : ""]
-              .filter(Boolean)
-              .join(" ")}
-            aria-label="Snap to grid"
-            aria-pressed={snap}
-            title="Snap to grid"
-            onClick={() => setSnap((value) => !value)}
-          >
-            ⊞
-          </button>
-          <button
-            type="button"
             className={[styles.iconButton, masksVisible ? styles.activeButton : ""]
               .filter(Boolean)
               .join(" ")}
@@ -1092,23 +1151,10 @@ export function ImageOcclusionEditor({
           >
             ⬚
           </button>
-          <button
-            type="button"
-            className={[styles.iconButton, settingsOpen ? styles.activeButton : ""]
-              .filter(Boolean)
-              .join(" ")}
-            aria-label="Mask settings"
-            aria-expanded={settingsOpen}
-            title="Mask settings"
-            onClick={() => setSettingsOpen((value) => !value)}
-          >
-            ⚙
-          </button>
         </div>
       </div>
 
-      {settingsOpen ? (
-        <div className={styles.settings}>
+      <div className={styles.settings}>
           <label className={styles.settingRow}>
             <span>Mode</span>
             <select
@@ -1143,7 +1189,7 @@ export function ImageOcclusionEditor({
             <span>Card opacity</span>
             <input
               type="range"
-              min={0.2}
+              min={0.1}
               max={1}
               step={0.05}
               value={document.maskOpacity}
@@ -1165,7 +1211,6 @@ export function ImageOcclusionEditor({
             />
           </label>
         </div>
-      ) : null}
 
       <div className={styles.workspace}>
         <div className={styles.toolRail} role="toolbar" aria-label="Mask tools">
@@ -1272,11 +1317,11 @@ export function ImageOcclusionEditor({
                         .join(" ")}
                       data-shape-id={shape.id}
                       data-group={shape.group ?? undefined}
+                      transform={rotationTransform(shape)}
                       style={{
-                        fill: masksVisible
-                          ? "color-mix(in srgb, var(--warning) 30%, transparent)"
-                          : "transparent",
-                        stroke: "var(--warning)",
+                        fill: masksVisible ? document.maskColor : "transparent",
+                        fillOpacity: masksVisible ? document.maskOpacity : 0,
+                        stroke: "#000",
                         strokeOpacity: masksVisible ? 1 : 0.5,
                         pointerEvents:
                           tool === "select" ? "auto" : "none",
@@ -1299,6 +1344,7 @@ export function ImageOcclusionEditor({
                           .filter(Boolean)
                           .join(" ")}
                         data-shape-id={shape.id}
+                        transform={rotationTransform(shape)}
                         style={{
                           pointerEvents:
                             tool === "select" ? "auto" : "none",
@@ -1322,6 +1368,7 @@ export function ImageOcclusionEditor({
                       <g
                         key={`outline-${shape.id}`}
                         className={styles.selectionOutline}
+                        transform={rotationTransform(shape)}
                         pointerEvents="none"
                       >
                         <OcclusionShapeGeometry shape={shape} />
@@ -1378,6 +1425,7 @@ export function ImageOcclusionEditor({
                       style={{
                         left: `${shape.points[0][0] * 100}%`,
                         top: `${shape.points[0][1] * 100}%`,
+                        transform: `translate(-50%, -50%) rotate(${shape.angle ?? 0}deg)`,
                         pointerEvents:
                           tool === "select" ? "auto" : "none",
                       }}
@@ -1422,18 +1470,21 @@ export function ImageOcclusionEditor({
                   />
                 ) : null}
                 {selectionBounds ? (
-                  <>
-                    <div
-                      className={styles.selectionBox}
-                      style={{
-                        left: `${selectionBounds.x1 * 100}%`,
-                        top: `${selectionBounds.y1 * 100}%`,
-                        width: `${(selectionBounds.x2 - selectionBounds.x1) * 100}%`,
-                        height: `${(selectionBounds.y2 - selectionBounds.y1) * 100}%`,
-                      }}
-                    />
+                  <div
+                    className={styles.selectionLayer}
+                    style={{
+                      left: `${selectionBounds.x1 * 100}%`,
+                      top: `${selectionBounds.y1 * 100}%`,
+                      width: `${(selectionBounds.x2 - selectionBounds.x1) * 100}%`,
+                      height: `${(selectionBounds.y2 - selectionBounds.y1) * 100}%`,
+                      transform: selectionAngle
+                        ? `rotate(${selectionAngle}deg)`
+                        : undefined,
+                    }}
+                  >
+                    <div className={styles.selectionBox} />
                     {HANDLES.map(({ handle, cursor }) => {
-                      const [x, y] = handlePoint(handle);
+                      const [x, y] = handlePercent(handle);
                       return (
                         <button
                           key={handle}
@@ -1442,8 +1493,8 @@ export function ImageOcclusionEditor({
                           data-handle={handle}
                           aria-label={`Resize ${handle}`}
                           style={{
-                            left: `${x * 100}%`,
-                            top: `${y * 100}%`,
+                            left: `${x}%`,
+                            top: `${y}%`,
                             cursor,
                           }}
                           onPointerDown={(event) =>
@@ -1452,7 +1503,17 @@ export function ImageOcclusionEditor({
                         />
                       );
                     })}
-                  </>
+                    <div className={styles.rotateStem} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className={styles.rotateHandle}
+                      aria-label="Rotate selection"
+                      title="Rotate selection (Shift snaps to 15°)"
+                      onPointerDown={startRotate}
+                    >
+                      ⟳
+                    </button>
+                  </div>
                 ) : null}
               </div>
               </div>

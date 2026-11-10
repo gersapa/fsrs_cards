@@ -23,6 +23,8 @@ export interface OcclusionShapeData {
   group?: string | null;
   points: [number, number][];
   text?: string | null;
+  /** Clockwise rotation in degrees around the shape's bounding-box center. */
+  angle?: number;
 }
 
 export interface OcclusionDocumentData {
@@ -122,6 +124,13 @@ function clampPoint(value: unknown): [number, number] | null {
   return [clamp01(x), clamp01(y)];
 }
 
+export function normalizeAngle(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 0;
+  }
+  return ((value % 360) + 360) % 360;
+}
+
 export function normalizeShape(value: unknown): OcclusionShapeData | null {
   if (typeof value !== "object" || value === null) {
     return null;
@@ -153,6 +162,7 @@ export function normalizeShape(value: unknown): OcclusionShapeData | null {
     kind: kind as OcclusionShapeKind,
     group,
     points,
+    angle: normalizeAngle(record.angle),
     ...(kind === "text" ? { text } : {}),
   };
 }
@@ -207,6 +217,7 @@ export function serializeOcclusion(document: OcclusionDocumentData): string {
       kind: shape.kind,
       group: shape.group ?? null,
       points: shape.points,
+      angle: shape.angle ?? 0,
       ...(shape.kind === "text" ? { text: shape.text ?? "" } : {}),
     })),
   });
@@ -298,6 +309,7 @@ export function occlusionViewFromContent(
           [clamp01(point[0]), clamp01(point[1])] as [number, number],
       ),
       text: shape.text ?? null,
+      angle: normalizeAngle(shape.angle),
     })),
     header: content.header,
     backExtra: content.back_extra,

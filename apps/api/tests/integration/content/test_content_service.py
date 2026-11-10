@@ -397,6 +397,7 @@ def test_image_occlusion_annotations_render_without_cards(
                     "id": "m1",
                     "kind": "rect",
                     "points": [[0.1, 0.1], [0.3, 0.3]],
+                    "angle": 30,
                 },
                 {
                     "id": "a1",
@@ -431,6 +432,10 @@ def test_image_occlusion_annotations_render_without_cards(
         "arrow",
         "text",
     }
+    rotated = next(
+        shape for shape in payload.occlusion.shapes if shape.kind == "rect"
+    )
+    assert rotated.angle == 30.0
 
 
 def test_image_occlusion_rejects_invalid_masks_and_images(
@@ -474,6 +479,22 @@ def test_image_occlusion_rejects_invalid_masks_and_images(
         },
         {**base, "occlusion": json.dumps({"version": 1, "mask_color": "red", "shapes": _occlusion_shapes()})},
         {**base, "occlusion": json.dumps({"version": 1, "mask_opacity": 2, "shapes": _occlusion_shapes()})},
+        {
+            **base,
+            "occlusion": json.dumps(
+                {
+                    "version": 1,
+                    "shapes": [
+                        {
+                            "id": "m1",
+                            "kind": "rect",
+                            "points": [[0.1, 0.1], [0.2, 0.2]],
+                            "angle": "sideways",
+                        }
+                    ],
+                }
+            ),
+        },
         {**base, "image": "https://example.com/cell.png"},
     ):
         with pytest.raises(InvalidNote):

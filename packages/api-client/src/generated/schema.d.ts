@@ -4635,6 +4635,11 @@ export interface components {
         };
         /** OcclusionShapeOut */
         OcclusionShapeOut: {
+            /**
+             * Angle
+             * @default 0
+             */
+            angle: number;
             /** Group Id */
             group_id: string;
             /** Kind */

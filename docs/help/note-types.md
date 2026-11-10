@@ -68,6 +68,6 @@ token into a template to use it.
 | Basic (type in the answer) | front, back | one card with a typed-answer box |
 | Cloze | text, back_extra | one card per `{{cN::…}}` deletion (hints allowed); back_extra, when filled, follows the revealed text on the answer |
 | Multiple Choice | front, choice_1…choice_8, correct, explanation | one card; choices 1 and 2 required; explanation optional; templates may use the generated `{{choices}}`/`{{correct_answers}}` tokens |
-| Image Occlusion | occlusion, image, header, back_extra, comments | one card per mask shape or grouped set; Hide All/Reveal All is one card; text and arrow annotations never create cards; the image is a `media:` reference and masks are drawn in the editor |
+| Image Occlusion | occlusion, image, header, back_extra, comments | one card per mask shape or grouped set; Hide All/Reveal All is one card; text and arrow annotations never create cards; the image is a `media:` reference and masks are drawn, colored, and rotated in the editor |
 
 Renaming a built-in note type and deleting it affect only your profile.

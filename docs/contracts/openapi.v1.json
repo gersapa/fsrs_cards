@@ -6469,6 +6469,11 @@
       },
       "OcclusionShapeOut": {
         "properties": {
+          "angle": {
+            "default": 0.0,
+            "title": "Angle",
+            "type": "number"
+          },
           "group_id": {
             "title": "Group Id",
             "type": "string"

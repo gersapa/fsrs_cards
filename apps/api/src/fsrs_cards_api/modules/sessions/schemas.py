@@ -115,6 +115,7 @@ class OcclusionShapeOut(BaseModel):
     kind: str
     points: list[tuple[float, float]]
     text: str | None = None
+    angle: float = 0.0
 
 
 class SessionOcclusionOut(BaseModel):
@@ -260,6 +261,7 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
                         kind=shape.kind,
                         points=list(shape.points),
                         text=shape.text,
+                        angle=shape.angle,
                     )
                     for shape in content.occlusion.shapes
                 ],

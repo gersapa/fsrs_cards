@@ -179,7 +179,6 @@
   display: block;
   margin: 0 auto;
   line-height: 0;
-  overflow: hidden;
 }
 
 .image {
@@ -294,11 +293,47 @@
   stroke-dasharray: 4 3;
 }
 
+.selectionLayer {
+  position: absolute;
+  z-index: 2;
+  transform-origin: center;
+}
+
 .selectionBox {
   position: absolute;
+  inset: 0;
   border: 1px dashed var(--accent);
   pointer-events: none;
   box-sizing: border-box;
+}
+
+.rotateStem {
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  height: 30px;
+  border-left: 1px solid var(--accent);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.rotateHandle {
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--on-accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
 }
 
 .handle {

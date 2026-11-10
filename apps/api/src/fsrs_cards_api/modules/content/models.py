@@ -596,6 +596,7 @@ class OcclusionShapeContent:
     kind: str
     points: tuple[tuple[float, float], ...]
     text: str | None = None
+    angle: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

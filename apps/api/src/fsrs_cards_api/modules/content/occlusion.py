@@ -9,6 +9,7 @@ ungrouped shape is its own group. See ``docs/architecture/image-occlusion.md``.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -63,6 +64,7 @@ class OcclusionShape:
     group_id: str | None
     points: tuple[tuple[float, float], ...]
     text: str | None = None
+    angle: float = 0.0
 
     @property
     def target_group(self) -> str:
@@ -134,12 +136,21 @@ def _shape(data: object, index: int) -> OcclusionShape:
         text = text.strip()
     elif text is not None and not isinstance(text, str):
         raise _invalid(f"shape {index} has invalid text")
+    raw_angle = data.get("angle", 0.0)
+    if (
+        not isinstance(raw_angle, (int, float))
+        or isinstance(raw_angle, bool)
+        or not math.isfinite(float(raw_angle))
+    ):
+        raise _invalid(f"shape {index} has an invalid angle")
+    angle = float(raw_angle) % 360.0
     return OcclusionShape(
         shape_id=shape_id.strip(),
         kind=str(kind),
         group_id=group.strip() if isinstance(group, str) else None,
         points=points,
         text=text if isinstance(text, str) else None,
+        angle=angle,
     )
 
 

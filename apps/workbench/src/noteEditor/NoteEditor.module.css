@@ -667,6 +667,11 @@
   min-width: 0;
 }
 
+/* Image Occlusion uses its own canvas toolbar; the text tools do not apply. */
+.toolsHidden {
+  display: none;
+}
+
 /*
  * Browser editor: the formatting tools are replaced by a slim grab bar above
  * the first field and slide open when the pointer or keyboard focus reaches

@@ -186,15 +186,19 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   column, the preview/quick-add unit tests, and the `notes-editor.spec.ts` Back Extra
   preview flow.
 - **Image Occlusion:** backend tests cover one-card-per-group generation, ordinal
-  reconciliation across geometry and group edits, the three modes, text/arrow annotations
-  and mask color/opacity in the payload, invalid mask documents and non-media images, and
-  migration `0039`. Workbench tests cover mask-document parsing, group ordering, target
-  selection, annotations, and preview views; `e2e/image-occlusion.spec.ts` uploads a
-  portrait 1170 × 2532 image, checks that the canvas area fills the editor pane, that the
-  image is fitted at 100% with the stage and SVG overlay sharing its box, draws and resizes a
-  rectangle, deletes it, undoes the deletion, saves, asserts the preview image and mask, and
-  separately pastes and drops an image onto the canvas. It also checks that the selection
-  stroke stays a hairline and does not cover the image (the `vector-effect` regression).
+  reconciliation across geometry and group edits, the three modes, text/arrow annotations,
+  mask color/opacity and shape rotation in the payload, invalid mask documents and
+  non-media images, and migration `0039`. Workbench tests cover mask-document parsing,
+  group ordering, target selection, annotations, rotation/opacity round-trip, and preview
+  views; `e2e/image-occlusion.spec.ts` uploads a portrait 1170 × 2532 image, checks that
+  the canvas area fills the editor pane, that the ordinary text-formatting toolbar is
+  hidden for Image Occlusion and present for Basic, that the image is fitted at 100% with
+  the stage and SVG overlay sharing its box, draws and resizes a rectangle, applies the
+  options-row mask color and 50% opacity, rotates the selection and checks the mask's
+  `rotate(...)` transform, deletes it, undoes the deletion, saves, asserts the preview image
+  and mask, and separately pastes and drops an image onto the canvas. It also checks that
+  the selection stroke stays a hairline and does not cover the image (the `vector-effect`
+  regression).
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,

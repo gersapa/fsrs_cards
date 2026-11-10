@@ -72,7 +72,8 @@ function document(
   return {
     version: 1,
     mode,
-    shapes: [      {
+    shapes: [
+      {
         id: "s1",
         kind: "rect",
         group: "g1",
@@ -80,6 +81,7 @@ function document(
           [0.1, 0.1],
           [0.3, 0.3],
         ],
+        angle: 0,
       },
       {
         id: "s2",
@@ -89,6 +91,7 @@ function document(
           [0.4, 0.4],
           [0.6, 0.6],
         ],
+        angle: 0,
       },
       {
         id: "s3",
@@ -99,6 +102,7 @@ function document(
           [0.8, 0.7],
           [0.75, 0.9],
         ],
+        angle: 0,
       },
     ],
     maskColor: "#1f2937",
@@ -169,11 +173,15 @@ describe("occlusion card groups", () => {
     expect(occlusionCardGroups(withLabels)).toEqual(["g1", "s3"]);
   });
 
-  it("preserves mask color and opacity", () => {
-    const source = { ...document(), maskColor: "#112233", maskOpacity: 0.5 };
+  it("preserves mask color, opacity, and rotation", () => {
+    const source = document();
+    source.maskColor = "#112233";
+    source.maskOpacity = 0.5;
+    source.shapes[0] = { ...source.shapes[0]!, angle: 45 };
     const parsed = parseOcclusion(serializeOcclusion(source));
     expect(parsed?.maskColor).toBe("#112233");
     expect(parsed?.maskOpacity).toBe(0.5);
+    expect(parsed?.shapes[0]?.angle).toBe(45);
   });
 });
 

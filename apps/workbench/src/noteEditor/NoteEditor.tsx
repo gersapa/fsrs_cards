@@ -2535,9 +2535,16 @@ export function NoteEditor({
         <div className={styles.editor}>
           <div
             className={
-              embedded
-                ? `${styles.toolsHost} ${styles.toolsCollapse}`
-                : styles.toolsHost
+              [
+                embedded
+                  ? `${styles.toolsHost} ${styles.toolsCollapse}`
+                  : styles.toolsHost,
+                selectedType?.kind === "image_occlusion"
+                  ? styles.toolsHidden
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
             }
           >
           {embedded ? (

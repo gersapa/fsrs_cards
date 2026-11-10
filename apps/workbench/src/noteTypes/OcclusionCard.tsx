@@ -24,6 +24,31 @@ function maskPoints(shape: OcclusionShapeData): string {
   return shape.points.map(([x, y]) => `${x},${y}`).join(" ");
 }
 
+export function shapeCenter(shape: OcclusionShapeData): [number, number] {
+  let x1 = 1;
+  let y1 = 1;
+  let x2 = 0;
+  let y2 = 0;
+  for (const [x, y] of shape.points) {
+    x1 = Math.min(x1, x);
+    y1 = Math.min(y1, y);
+    x2 = Math.max(x2, x);
+    y2 = Math.max(y2, y);
+  }
+  return [(x1 + x2) / 2, (y1 + y2) / 2];
+}
+
+export function rotationTransform(
+  shape: OcclusionShapeData,
+): string | undefined {
+  const angle = shape.angle ?? 0;
+  if (!angle) {
+    return undefined;
+  }
+  const [cx, cy] = shapeCenter(shape);
+  return `rotate(${angle} ${cx} ${cy})`;
+}
+
 export function OcclusionShapeGeometry({
   shape,
 }: {
@@ -197,6 +222,7 @@ export function OcclusionCard({
                 }}
                 data-shape-id={shape.id}
                 data-hidden="true"
+                transform={rotationTransform(shape)}
               >
                 <OcclusionShapeGeometry shape={shape} />
               </g>
@@ -204,7 +230,9 @@ export function OcclusionCard({
           )}
           {annotations.map((shape) =>
             shape.kind === "arrow" ? (
-              <ArrowAnnotation key={shape.id} shape={shape} />
+              <g key={shape.id} transform={rotationTransform(shape)}>
+                <ArrowAnnotation shape={shape} />
+              </g>
             ) : null,
           )}
         </svg>
@@ -216,6 +244,7 @@ export function OcclusionCard({
               style={{
                 left: `${shape.points[0][0] * 100}%`,
                 top: `${shape.points[0][1] * 100}%`,
+                transform: `translate(-50%, -50%) rotate(${shape.angle ?? 0}deg)`,
               }}
             >
               {shape.text}

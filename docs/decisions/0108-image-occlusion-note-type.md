@@ -47,8 +47,9 @@ The `occlusion` field stores versioned JSON (version 1):
   "mask_opacity": 0.92,
   "shapes": [
     {"id": "<shape-uuid>", "kind": "rect", "group": "<group-uuid>|null",
-     "points": [[0.12, 0.2], [0.3, 0.42]]},
-    {"id": "<shape-uuid>", "kind": "arrow", "points": [[0.1, 0.1], [0.5, 0.5]]}
+     "points": [[0.12, 0.2], [0.3, 0.42]], "angle": 0},
+    {"id": "<shape-uuid>", "kind": "arrow", "points": [[0.1, 0.1], [0.5, 0.5]],
+     "angle": 0}
   ]
 }
 ```
@@ -57,7 +58,9 @@ Coordinates are normalized fractions of the image. Shape kinds are `rect`, `elli
 `polygon`, `freehand`, `text`, and `arrow`; `text` and `arrow` are annotations that render
 on the card but never generate cards. A shape without `group` is its own group. Modes are
 `hide_all_guess_one`, `hide_one_guess_one`, and `hide_all_reveal_all`; the last presents
-one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0–1.
+one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0–1. Each
+shape's optional `angle` is clockwise degrees normalized to 0–360 and rotates the mask or
+annotation about its bounding-box center; it never affects card generation or ordinals.
 
 ### Card generation and review
 
@@ -80,18 +83,20 @@ one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0�
 
 - The note editor replaces the field list with a native-Anki-style canvas: a left tool rail
   (select, rectangle, ellipse, polygon, freehand, text, arrow) and a top bar (undo/redo,
-  zoom in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup, mask
-  settings). A new shape is selected immediately with eight resize handles; drag to move,
-  drag a handle to resize, Delete removes it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Y
-  undo/redo. Freehand traces a mask, text places a label, and arrow draws an annotation.
-  Mode, mask color, and opacity live in the settings popover; Header, Back Extra, and
+  zoom in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup). A
+  permanently visible options row holds mode, card mask color, card opacity (10%–100%), and
+  snap. A new shape is selected immediately with eight resize handles; drag to move, drag a
+  handle to resize, and drag the round handle above the selection to rotate (Shift snaps to
+  15°). Delete removes it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Y undo/redo. Freehand
+  traces a mask, text places a label, and arrow draws an annotation. Header, Back Extra, and
   Comments sit below the canvas. Paste or drop a PNG/JPEG/WebP anywhere in the editor to set
   or replace the image. The canvas fills the editor pane's available height, and the image
-  is fitted into it at 100% (like Anki), with translucent editor masks over the image; the
-  Header, Back Extra, and Comments fields follow below and the pane scrolls to them. The
-  canvas is a pixel-sized stage derived from the fitted image size and zoom, so the image and
-  SVG overlay always share one box and masks are clipped to it; drawing waits for the image
-  to load.
+  is fitted into it at 100% (like Anki), with editor masks drawn in the card mask color and
+  opacity and a hairline black border; the ordinary text-formatting toolbar is hidden for
+  this note type. The Header, Back Extra, and Comments fields follow below and the pane
+  scrolls to them. The canvas is a pixel-sized stage derived from the fitted image size and
+  zoom, so the image and SVG overlay always share one box and masks are clipped to it;
+  drawing waits for the image to load.
 
 ### Deferred
 
