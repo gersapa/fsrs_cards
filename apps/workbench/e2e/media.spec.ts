@@ -59,6 +59,22 @@ async function createNoteWithMedia(
   return (await created.json()).note_id as string;
 }
 
+test("the activity bar opens the Media Library without duplicating it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator('[data-workbench-ready="true"]')).toBeVisible();
+  const shortcut = page.getByTestId("media-shortcut");
+  await expect(shortcut).toHaveAttribute("aria-label", "Media Library");
+  await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+  await shortcut.click();
+  await expect(page.getByTestId("media-panel")).toBeVisible();
+  await expect(shortcut).toHaveAttribute("aria-pressed", "true");
+  await shortcut.click();
+  await expect(page.getByTestId("media-panel")).toHaveCount(1);
+  await expect(shortcut).toHaveAttribute("aria-pressed", "true");
+});
+
 test("the editor uploads an image and renders it in the preview", async ({
   page,
 }) => {

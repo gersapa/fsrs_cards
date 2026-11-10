@@ -53,17 +53,21 @@ export function ActivityBar({
   active,
   sidebarOpen,
   notesActive,
+  mediaActive,
   onSelect,
   onAddNote,
   onOpenNotes,
+  onOpenMedia,
   onResetLayout,
 }: {
   active: ActivityId;
   sidebarOpen: boolean;
   notesActive: boolean;
+  mediaActive: boolean;
   onSelect: (activity: ActivityId) => void;
   onAddNote: () => void;
   onOpenNotes: () => void;
+  onOpenMedia: () => void;
   onResetLayout: () => void;
 }) {
   return (
@@ -141,6 +145,45 @@ export function ActivityBar({
             fill="none"
             stroke="currentColor"
             strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={styles.item}
+        aria-label="Media Library"
+        title="Media Library"
+        aria-pressed={mediaActive}
+        data-active={mediaActive ? "true" : undefined}
+        data-testid="media-shortcut"
+        onClick={onOpenMedia}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <rect
+            x="3"
+            y="5"
+            width="18"
+            height="14"
+            rx="1.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+          <circle
+            cx="8"
+            cy="10"
+            r="1.4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="m4.5 17 4.5-4.5 3 3 3-3.5 4.5 5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
             strokeLinejoin="round"
           />
         </svg>

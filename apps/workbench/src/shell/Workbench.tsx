@@ -980,6 +980,10 @@ export function Workbench({
     }
   }, [addPanel, focusPanel]);
 
+  const openMedia = useCallback(() => {
+    openPanelOfType("media");
+  }, [openPanelOfType]);
+
   const requestNoteEdit = useCallback(
     (payload: { noteId: string }) => {
       const existing = panelsRef.current.find(
@@ -1705,9 +1709,11 @@ export function Workbench({
           active={activity}
           sidebarOpen={sidebarOpen}
           notesActive={activePanel?.type === "notes"}
+          mediaActive={activePanel?.type === "media"}
           onSelect={selectActivity}
           onAddNote={addNoteFromContext}
           onOpenNotes={openNotes}
+          onOpenMedia={openMedia}
           onResetLayout={resetLayout}
         />
         <ContextualSidebar

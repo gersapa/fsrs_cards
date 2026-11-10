@@ -40,9 +40,9 @@ them from a temporary local URL.
 
 ## The Media Library
 
-Open the **Media Library** from the command palette (**Open Media Library panel**) or from
-the editor toolbar. It is a normal workbench pane; use the pane-layout button to detach it
-into its own window.
+Open the **Media Library** from its icon on the fixed activity bar, the command palette
+(**Open Media Library panel**), or the editor toolbar. It is a normal workbench pane; use the
+pane-layout button to detach it into its own window.
 
 - **Type tabs:** All, Images, Audio, and Video. Audio and Video show an “isn’t supported
   yet” empty state until those formats are added.

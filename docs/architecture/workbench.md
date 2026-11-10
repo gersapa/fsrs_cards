@@ -863,7 +863,8 @@ land. Event payloads carry IDs; panels fetch through their services.
   `shell/reviewCardScope.ts`. A divider-separated Note Editor shortcut below the
   activities always focuses or opens the Notes pane without changing the activity; it
   carries the accent left border and `aria-pressed="true"` while the Notes pane is the
-  active one.
+  active one. A Media Library shortcut beside it does the same for the `media` pane
+  (open when absent, focus when present, no duplicate), with the same active styling.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally
