@@ -72,7 +72,6 @@ const HANDLES: Array<{ handle: Handle; cursor: string }> = [
 ];
 
 const MIN_SIZE = 0.01;
-const HANDLE_SIZE = 0.014;
 const MAX_SHAPES = 300;
 
 type Gesture =
@@ -420,7 +419,7 @@ export function ImageOcclusionEditor({
   }
 
   function startResize(
-    event: ReactPointerEvent<SVGRectElement>,
+    event: ReactPointerEvent<HTMLElement>,
     handle: Handle,
   ): void {
     if (!selectionBounds) {
@@ -1358,37 +1357,6 @@ export function ImageOcclusionEditor({
                       ))}
                     </>
                   ) : null}
-                  {selectionBounds ? (
-                    <>
-                      <rect
-                        className={styles.selectionBox}
-                        x={selectionBounds.x1}
-                        y={selectionBounds.y1}
-                        width={selectionBounds.x2 - selectionBounds.x1}
-                        height={selectionBounds.y2 - selectionBounds.y1}
-                        fill="none"
-                        pointerEvents="none"
-                      />
-                      {HANDLES.map(({ handle, cursor }) => {
-                        const [x, y] = handlePoint(handle);
-                        return (
-                          <rect
-                            key={handle}
-                            className={styles.handle}
-                            x={x - HANDLE_SIZE / 2}
-                            y={y - HANDLE_SIZE / 2}
-                            width={HANDLE_SIZE}
-                            height={HANDLE_SIZE}
-                            style={{ cursor }}
-                            data-handle={handle}
-                            onPointerDown={(event) =>
-                              startResize(event, handle)
-                            }
-                          />
-                        );
-                      })}
-                    </>
-                  ) : null}
                 </svg>
                 {annotations.map((shape) =>
                   shape.kind === "text" && shape.points[0] ? (
@@ -1447,6 +1415,39 @@ export function ImageOcclusionEditor({
                     }}
                     onBlur={commitText}
                   />
+                ) : null}
+                {selectionBounds ? (
+                  <>
+                    <div
+                      className={styles.selectionBox}
+                      style={{
+                        left: `${selectionBounds.x1 * 100}%`,
+                        top: `${selectionBounds.y1 * 100}%`,
+                        width: `${(selectionBounds.x2 - selectionBounds.x1) * 100}%`,
+                        height: `${(selectionBounds.y2 - selectionBounds.y1) * 100}%`,
+                      }}
+                    />
+                    {HANDLES.map(({ handle, cursor }) => {
+                      const [x, y] = handlePoint(handle);
+                      return (
+                        <button
+                          key={handle}
+                          type="button"
+                          className={styles.handle}
+                          data-handle={handle}
+                          aria-label={`Resize ${handle}`}
+                          style={{
+                            left: `${x * 100}%`,
+                            top: `${y * 100}%`,
+                            cursor,
+                          }}
+                          onPointerDown={(event) =>
+                            startResize(event, handle)
+                          }
+                        />
+                      );
+                    })}
+                  </>
                 ) : null}
               </div>
               </div>
