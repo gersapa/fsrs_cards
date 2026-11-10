@@ -234,7 +234,12 @@ export function ImageOcclusionEditor({
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [polygon, setPolygon] = useState<Point[]>([]);
   const [zoom, setZoom] = useState(1);
-  const [baseWidth, setBaseWidth] = useState(480);
+  const [availableHeight, setAvailableHeight] = useState(520);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [imageSize, setImageSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [imageReady, setImageReady] = useState(false);
   const [grid, setGrid] = useState(false);
   const [snap, setSnap] = useState(false);
@@ -260,22 +265,40 @@ export function ImageOcclusionEditor({
   const initialMediaId = occlusionMediaId(initialImage);
 
   useEffect(() => {
-    const element = viewportRef.current;
-    if (element === null) {
+    const parent = rootRef.current?.parentElement;
+    if (parent === null || parent === undefined) {
       return;
     }
     const update = () => {
-      const width = element.clientWidth - 16;
-      setBaseWidth(Math.max(160, Math.min(640, width > 0 ? width : 480)));
+      setAvailableHeight(Math.max(320, parent.clientHeight));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (element === null) {
+      setViewportSize({ width: 0, height: 0 });
+      return;
+    }
+    const update = () => {
+      setViewportSize({
+        width: Math.max(0, element.clientWidth - 16),
+        height: Math.max(0, element.clientHeight - 16),
+      });
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [initialMediaId]);
 
   useEffect(() => {
     setImageReady(false);
+    setImageSize(null);
   }, [initialMediaId]);
 
   if (!spec) {
@@ -287,7 +310,21 @@ export function ImageOcclusionEditor({
   const image = fields[spec.imageField] ?? "";
   const mediaId = occlusionMediaId(image);
   const alt = occlusionImageAlt(image);
-  const stageWidth = Math.max(80, Math.round(baseWidth * zoom));
+  const fit =
+    imageSize &&
+    viewportSize.width > 0 &&
+    viewportSize.height > 0
+      ? Math.min(
+          viewportSize.width / imageSize.width,
+          viewportSize.height / imageSize.height,
+        )
+      : 1;
+  const stageWidth = imageSize
+    ? Math.max(1, Math.round(imageSize.width * fit * zoom))
+    : 0;
+  const stageHeight = imageSize
+    ? Math.max(1, Math.round(imageSize.height * fit * zoom))
+    : 0;
   const shapes = document.shapes;
   const masks = shapes.filter((shape) => !isAnnotationShape(shape));
   const annotations = shapes.filter(isAnnotationShape);
@@ -917,6 +954,11 @@ export function ImageOcclusionEditor({
       onDrop={onDrop}
       onDragOver={onDragOver}
     >
+      <div
+        className={styles.canvasArea}
+        data-testid="occlusion-canvas-area"
+        style={{ height: `${availableHeight}px` }}
+      >
       <div className={styles.topBar}>
         <div className={styles.barGroup}>
           <button
@@ -1084,7 +1126,7 @@ export function ImageOcclusionEditor({
             </select>
           </label>
           <label className={styles.settingRow}>
-            <span>Mask color</span>
+            <span>Card mask color</span>
             <input
               type="color"
               value={document.maskColor}
@@ -1095,7 +1137,7 @@ export function ImageOcclusionEditor({
             />
           </label>
           <label className={styles.settingRow}>
-            <span>Opacity</span>
+            <span>Card opacity</span>
             <input
               type="range"
               min={0.2}
@@ -1151,23 +1193,39 @@ export function ImageOcclusionEditor({
 
         <div className={styles.main}>
           {mediaId ? (
-            <div className={styles.canvasViewport} ref={viewportRef}>
+            <div
+              className={styles.canvasViewport}
+              data-testid="occlusion-canvas-viewport"
+              ref={viewportRef}
+            >
+              {!imageReady ? (
+                <div className={styles.loading}>
+                  {error ? "Image unavailable" : "Loading image…"}
+                </div>
+              ) : null}
+              <div className={styles.canvasCenter}>
               <div
                 className={styles.stage}
                 data-testid="occlusion-stage"
-                style={{ width: `${stageWidth}px` }}
+                style={{ width: stageWidth, height: stageHeight }}
               >
                 <MediaImage
                   mediaId={mediaId}
                   alt={alt}
                   className={styles.image}
                   fallbackClassName={styles.imageFallback}
-                  onLoad={() => setImageReady(true)}
+                  loading="eager"
+                  onLoad={(element) => {
+                    if (element.naturalWidth > 0 && element.naturalHeight > 0) {
+                      setImageSize({
+                        width: element.naturalWidth,
+                        height: element.naturalHeight,
+                      });
+                      setImageReady(true);
+                    }
+                  }}
                   onError={() => setError("The image could not be loaded.")}
                 />
-                {!imageReady ? (
-                  <div className={styles.loading}>Loading image…</div>
-                ) : null}
                 <svg
                   ref={surfaceRef}
                   className={styles.overlay}
@@ -1211,8 +1269,11 @@ export function ImageOcclusionEditor({
                       data-shape-id={shape.id}
                       data-group={shape.group ?? undefined}
                       style={{
-                        fill: masksVisible ? document.maskColor : "transparent",
-                        fillOpacity: document.maskOpacity,
+                        fill: masksVisible
+                          ? "color-mix(in srgb, var(--warning) 30%, transparent)"
+                          : "transparent",
+                        stroke: "var(--warning)",
+                        strokeOpacity: masksVisible ? 1 : 0.5,
                         pointerEvents:
                           tool === "select" ? "auto" : "none",
                       }}
@@ -1388,6 +1449,7 @@ export function ImageOcclusionEditor({
                   />
                 ) : null}
               </div>
+              </div>
             </div>
           ) : (
             <div className={styles.dropzone}>
@@ -1439,6 +1501,7 @@ export function ImageOcclusionEditor({
                   : "Drag on the image to draw. The new shape is selected so you can move or resize it."}
           </p>
         </div>
+      </div>
       </div>
 
       <input

@@ -111,9 +111,14 @@ store. It mirrors native Anki's editor:
 - Top bar: undo/redo, zoom in/out/fit, grid, snap, mask visibility, delete, duplicate,
   group/ungroup, and mask settings. `Ctrl/Cmd+D` duplicates, `Ctrl/Cmd+Z`/`Shift+Z` undo and
   redo, and Delete removes the selection.
-- The canvas is a pixel-sized stage derived from the available width and the zoom; the
+- The canvas is a pixel-sized stage derived from the available width and zoom; the
   image and SVG overlay share that box, masks are clipped to it, and drawing is disabled
   until the image has loaded. This keeps portrait images and low zoom levels aligned.
+- The canvas fills the editor pane's available height. The image is fitted into it at 100%
+  using both width and height (`min(viewportW/imageW, viewportH/imageH)`), so a portrait
+  image uses the full height and is centered. Editor masks are drawn translucent so the
+  image stays visible underneath; Header, Back Extra, and Comments follow below and the
+  editor pane scrolls to them.
 - Freehand traces a mask; Text places a label; Arrow draws an annotation. Labels and arrows
   never create cards.
 - Mode, mask color (`#rrggbb`), and opacity live in the settings popover. Group/ungroup

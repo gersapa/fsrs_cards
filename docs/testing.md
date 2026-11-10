@@ -190,9 +190,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   and mask color/opacity in the payload, invalid mask documents and non-media images, and
   migration `0039`. Workbench tests cover mask-document parsing, group ordering, target
   selection, annotations, and preview views; `e2e/image-occlusion.spec.ts` uploads a
-  portrait 1170 × 2532 image, checks that the image, stage, and SVG overlay share one box at
-  25% zoom, draws and resizes a rectangle, deletes it, undoes the deletion, saves, asserts
-  the mask in the preview, and separately pastes and drops an image onto the canvas.
+  portrait 1170 × 2532 image, checks that the canvas area fills the editor pane, that the
+  image is fitted at 100% with the stage and SVG overlay sharing its box, draws and resizes a
+  rectangle, deletes it, undoes the deletion, saves, asserts the preview image and mask, and
+  separately pastes and drops an image onto the canvas.
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,

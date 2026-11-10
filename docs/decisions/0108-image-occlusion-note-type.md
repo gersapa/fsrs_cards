@@ -86,9 +86,12 @@ one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0â
   undo/redo. Freehand traces a mask, text places a label, and arrow draws an annotation.
   Mode, mask color, and opacity live in the settings popover; Header, Back Extra, and
   Comments sit below the canvas. Paste or drop a PNG/JPEG/WebP anywhere in the editor to set
-  or replace the image. The canvas is a pixel-sized stage derived from the available width
-  and zoom, so the image and SVG overlay always share one box and masks are clipped to it;
-  drawing waits for the image to load.
+  or replace the image. The canvas fills the editor pane's available height, and the image
+  is fitted into it at 100% (like Anki), with translucent editor masks over the image; the
+  Header, Back Extra, and Comments fields follow below and the pane scrolls to them. The
+  canvas is a pixel-sized stage derived from the fitted image size and zoom, so the image and
+  SVG overlay always share one box and masks are clipped to it; drawing waits for the image
+  to load.
 
 ### Deferred
 

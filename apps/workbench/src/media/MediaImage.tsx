@@ -9,7 +9,8 @@ export interface MediaImageProps {
   title?: string;
   className?: string;
   fallbackClassName?: string;
-  onLoad?: () => void;
+  loading?: "eager" | "lazy";
+  onLoad?: (image: HTMLImageElement) => void;
   onError?: () => void;
 }
 
@@ -21,6 +22,7 @@ export function MediaImage({
   title,
   className,
   fallbackClassName,
+  loading = "lazy",
   onLoad,
   onError,
 }: MediaImageProps) {
@@ -74,12 +76,12 @@ export function MediaImage({
         src={url}
         alt={alt ?? ""}
         title={title}
-        loading="lazy"
+        loading={loading}
         decoding="async"
         referrerPolicy="no-referrer"
         className={className}
         data-media-id={mediaId}
-        onLoad={onLoad}
+        onLoad={(event) => onLoad?.(event.currentTarget)}
         onError={onError}
       />
     );

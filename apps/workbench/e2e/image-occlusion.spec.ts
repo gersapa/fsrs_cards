@@ -10,6 +10,8 @@ async function chooseNoteType(notes: Locator, name: string) {
   await expect(picker).toHaveCount(0);
 }
 
+test.use({ viewport: { width: 1280, height: 900 } });
+
 test("pasting or dropping an image fills the occlusion canvas", async ({
   page,
 }) => {
@@ -78,12 +80,21 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   const image = editor.locator("img[data-media-id]");
   await expect(image).toBeVisible();
 
-  // Portrait images at a low zoom are where the image, stage, and SVG overlay
-  // used to diverge. Keep them locked to the same box.
-  for (let step = 0; step < 3; step += 1) {
-    await editor.getByRole("button", { name: "Zoom out" }).click();
+  // The canvas area fills the editor pane and the image is fitted at 100%.
+  const formHeight = await editor.evaluate(
+    (root) => (root.parentElement as HTMLElement | null)?.clientHeight ?? 0,
+  );
+  const areaBox = await editor
+    .getByTestId("occlusion-canvas-area")
+    .boundingBox();
+  const viewportBox = await editor
+    .getByTestId("occlusion-canvas-viewport")
+    .boundingBox();
+  expect(areaBox).not.toBeNull();
+  expect(viewportBox).not.toBeNull();
+  if (areaBox) {
+    expect(Math.abs(areaBox.height - formHeight)).toBeLessThanOrEqual(4);
   }
-  await expect(editor.getByText("25%")).toBeVisible();
   const imageBox = await image.boundingBox();
   const stageBox = await editor.getByTestId("occlusion-stage").boundingBox();
   const surfaceBox = await surface.boundingBox();
@@ -96,11 +107,15 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   expect(Math.abs(stageBox.width - imageBox.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(surfaceBox.width - imageBox.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(surfaceBox.height - imageBox.height)).toBeLessThanOrEqual(1);
+  if (viewportBox) {
+    expect(imageBox.width).toBeLessThanOrEqual(viewportBox.width + 1);
+    expect(imageBox.height).toBeLessThanOrEqual(viewportBox.height + 1);
+  }
+  await expect(editor.getByText("100%")).toBeVisible();
 
-  // Work at 50% so the resize handles stay comfortably clickable on a tall
-  // portrait image.
+  // Zoom in once so the resize handles stay comfortably clickable.
   await editor.getByRole("button", { name: "Zoom in" }).click();
-  await expect(editor.getByText("50%")).toBeVisible();
+  await expect(editor.getByText("125%")).toBeVisible();
   const drawingBox = await surface.boundingBox();
   expect(drawingBox).not.toBeNull();
   if (!drawingBox) {
@@ -165,4 +180,26 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await expect(preview.getByTestId("occlusion-card").first()).toBeVisible();
   await expect(preview.getByText("Cell").first()).toBeVisible();
   await expect(preview.locator('[data-hidden="true"]')).toHaveCount(1);
+
+  const previewImages = preview.locator("img[data-media-id]");
+  await expect(previewImages).toHaveCount(2);
+  await expect(previewImages.first()).toBeVisible();
+  const previewImageBox = await previewImages.first().boundingBox();
+  const previewMask = await preview
+    .locator("[data-shape-id] rect")
+    .first()
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+    });
+  if (previewImageBox) {
+    expect(previewMask.x).toBeGreaterThanOrEqual(previewImageBox.x - 1);
+    expect(previewMask.y).toBeGreaterThanOrEqual(previewImageBox.y - 1);
+    expect(previewMask.x + previewMask.w).toBeLessThanOrEqual(
+      previewImageBox.x + previewImageBox.width + 1,
+    );
+    expect(previewMask.y + previewMask.h).toBeLessThanOrEqual(
+      previewImageBox.y + previewImageBox.height + 1,
+    );
+  }
 });
