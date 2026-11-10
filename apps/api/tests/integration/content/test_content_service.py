@@ -260,6 +260,10 @@ def test_cloze_answer_appends_back_extra(
 MEDIA_REF = "![cell](media:00000000-0000-4000-8000-00000000abcd)"
 
 
+def _occlusion_shapes() -> list[dict[str, object]]:
+    return [{"id": "m1", "kind": "rect", "points": [[0.1, 0.1], [0.2, 0.2]]}]
+
+
 def _occlusion(
     *,
     extra_shape: bool = False,
@@ -328,6 +332,8 @@ def test_image_occlusion_generates_one_card_per_group(
     assert first.occlusion.mode == "hide_all_guess_one"
     assert first.occlusion.target_group == "g1"
     assert len(first.occlusion.shapes) == 3
+    assert first.occlusion.mask_color == "#1f2937"
+    assert first.occlusion.mask_opacity == 0.92
     second = content.card_contents(user, (cards[1].card.id,))[cards[1].card.id]
     assert second.occlusion is not None
     assert second.occlusion.target_group == "s3"
@@ -376,6 +382,57 @@ def test_image_occlusion_generates_one_card_per_group(
     assert content_value.occlusion.target_group == ""
 
 
+def test_image_occlusion_annotations_render_without_cards(
+    content: ContentService,
+    user: UserId,
+) -> None:
+    document = json.dumps(
+        {
+            "version": 1,
+            "mode": "hide_all_guess_one",
+            "mask_color": "#112233",
+            "mask_opacity": 0.5,
+            "shapes": [
+                {
+                    "id": "m1",
+                    "kind": "rect",
+                    "points": [[0.1, 0.1], [0.3, 0.3]],
+                },
+                {
+                    "id": "a1",
+                    "kind": "arrow",
+                    "points": [[0.1, 0.1], [0.5, 0.5]],
+                },
+                {
+                    "id": "t1",
+                    "kind": "text",
+                    "points": [[0.6, 0.6]],
+                    "text": "Label",
+                },
+            ],
+        }
+    )
+    note = content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="image_occlusion",
+            deck_id=_deck_id(content, user),
+            fields={"occlusion": document, "image": MEDIA_REF},
+        ),
+    )
+    assert len(note.cards) == 1
+    card = note.cards[0]
+    payload = content.card_contents(user, (card.card.id,))[card.card.id]
+    assert payload.occlusion is not None
+    assert payload.occlusion.mask_color == "#112233"
+    assert payload.occlusion.mask_opacity == 0.5
+    assert {shape.kind for shape in payload.occlusion.shapes} == {
+        "rect",
+        "arrow",
+        "text",
+    }
+
+
 def test_image_occlusion_rejects_invalid_masks_and_images(
     content: ContentService,
     user: UserId,
@@ -400,6 +457,23 @@ def test_image_occlusion_rejects_invalid_masks_and_images(
                 }
             ),
         },
+        {
+            **base,
+            "occlusion": json.dumps(
+                {
+                    "version": 1,
+                    "shapes": [
+                        {
+                            "id": "a1",
+                            "kind": "arrow",
+                            "points": [[0.1, 0.1]],
+                        }
+                    ],
+                }
+            ),
+        },
+        {**base, "occlusion": json.dumps({"version": 1, "mask_color": "red", "shapes": _occlusion_shapes()})},
+        {**base, "occlusion": json.dumps({"version": 1, "mask_opacity": 2, "shapes": _occlusion_shapes()})},
         {**base, "image": "https://example.com/cell.png"},
     ):
         with pytest.raises(InvalidNote):

@@ -610,6 +610,8 @@ class OcclusionContent:
     shapes: tuple[OcclusionShapeContent, ...]
     header: str = ""
     back_extra: str = ""
+    mask_color: str = "#1f2937"
+    mask_opacity: float = 0.92
 
 
 @dataclass(frozen=True, slots=True)

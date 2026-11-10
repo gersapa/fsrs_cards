@@ -9,6 +9,7 @@ ungrouped shape is its own group. See ``docs/architecture/image-occlusion.md``.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,11 +33,26 @@ SHAPE_ELLIPSE = "ellipse"
 SHAPE_POLYGON = "polygon"
 SHAPE_FREEHAND = "freehand"
 SHAPE_TEXT = "text"
+SHAPE_ARROW = "arrow"
 OCCLUSION_SHAPE_KINDS = frozenset(
-    {SHAPE_RECT, SHAPE_ELLIPSE, SHAPE_POLYGON, SHAPE_FREEHAND, SHAPE_TEXT}
+    {
+        SHAPE_RECT,
+        SHAPE_ELLIPSE,
+        SHAPE_POLYGON,
+        SHAPE_FREEHAND,
+        SHAPE_TEXT,
+        SHAPE_ARROW,
+    }
 )
+# Text and arrows are annotations: they render on the card but never create
+# cards of their own.
+ANNOTATION_KINDS = frozenset({SHAPE_TEXT, SHAPE_ARROW})
 
-MAX_SHAPES = 200
+DEFAULT_MASK_COLOR = "#1f2937"
+DEFAULT_MASK_OPACITY = 0.92
+_MASK_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+MAX_SHAPES = 300
 MAX_POINTS = 500
 
 
@@ -53,12 +69,18 @@ class OcclusionShape:
         """The card group this shape belongs to; ungrouped shapes stand alone."""
         return self.group_id or self.shape_id
 
+    @property
+    def is_mask(self) -> bool:
+        return self.kind not in ANNOTATION_KINDS
+
 
 @dataclass(frozen=True, slots=True)
 class OcclusionDocument:
     version: int
     mode: str
     shapes: tuple[OcclusionShape, ...]
+    mask_color: str = DEFAULT_MASK_COLOR
+    mask_opacity: float = DEFAULT_MASK_OPACITY
 
 
 def _invalid(message: str) -> InvalidNote:
@@ -97,6 +119,8 @@ def _shape(data: object, index: int) -> OcclusionShape:
     points = tuple(_point(point) for point in raw_points)
     if kind in (SHAPE_RECT, SHAPE_ELLIPSE) and len(points) != 2:
         raise _invalid(f"{kind} shapes need exactly two corner points")
+    if kind == SHAPE_ARROW and len(points) != 2:
+        raise _invalid("arrow shapes need a start and an end point")
     if kind == SHAPE_POLYGON and len(points) < 3:
         raise _invalid("polygon shapes need at least three points")
     if kind == SHAPE_FREEHAND and len(points) < 2:
@@ -133,6 +157,16 @@ def parse_occlusion(raw: str) -> OcclusionDocument:
     mode = data.get("mode", MODE_HIDE_ALL_GUESS_ONE)
     if mode not in OCCLUSION_MODES:
         raise _invalid(f"unknown mask mode {mode!r}")
+    mask_color = data.get("mask_color", DEFAULT_MASK_COLOR)
+    if not isinstance(mask_color, str) or not _MASK_COLOR.fullmatch(mask_color):
+        raise _invalid("mask color must be a #rrggbb value")
+    mask_opacity = data.get("mask_opacity", DEFAULT_MASK_OPACITY)
+    if (
+        not isinstance(mask_opacity, (int, float))
+        or isinstance(mask_opacity, bool)
+        or not 0.0 <= float(mask_opacity) <= 1.0
+    ):
+        raise _invalid("mask opacity must be between 0 and 1")
     raw_shapes = data.get("shapes")
     if not isinstance(raw_shapes, list) or not raw_shapes:
         raise _invalid("at least one mask shape is required")
@@ -142,9 +176,15 @@ def parse_occlusion(raw: str) -> OcclusionDocument:
     ids = [shape.shape_id for shape in shapes]
     if len(set(ids)) != len(ids):
         raise _invalid("shape ids must be unique")
-    if all(shape.kind == SHAPE_TEXT for shape in shapes):
+    if all(shape.kind in ANNOTATION_KINDS for shape in shapes):
         raise _invalid("at least one mask shape is required")
-    return OcclusionDocument(version=version, mode=str(mode), shapes=shapes)
+    return OcclusionDocument(
+        version=version,
+        mode=str(mode),
+        shapes=shapes,
+        mask_color=mask_color.lower(),
+        mask_opacity=float(mask_opacity),
+    )
 
 
 def card_groups(document: OcclusionDocument) -> tuple[str, ...]:
@@ -157,7 +197,7 @@ def card_groups(document: OcclusionDocument) -> tuple[str, ...]:
         return ("",)
     groups: list[str] = []
     for shape in document.shapes:
-        if shape.kind == SHAPE_TEXT:
+        if not shape.is_mask:
             continue
         group = shape.target_group
         if group not in groups:
@@ -169,11 +209,9 @@ def shapes_in_group(
     document: OcclusionDocument, group_id: str
 ) -> tuple[OcclusionShape, ...]:
     if group_id == "":
-        return tuple(
-            shape for shape in document.shapes if shape.kind != SHAPE_TEXT
-        )
+        return tuple(shape for shape in document.shapes if shape.is_mask)
     return tuple(
         shape
         for shape in document.shapes
-        if shape.kind != SHAPE_TEXT and shape.target_group == group_id
+        if shape.is_mask and shape.target_group == group_id
     )

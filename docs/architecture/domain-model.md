@@ -90,7 +90,8 @@ conditional (the reverse card type of Basic (optional reversed card) requires
 template's `extra_field` names the field appended below the revealed cloze on the answer
 (the built-in Cloze's `back_extra`, ADR 0106). An Image Occlusion template names its mask
 document (`field`), image (`image_field`), header (`header_field`), and answer extra
-(`extra_field`) and emits one card per mask group (ADR 0108). A field-based
+(`extra_field`) and emits one card per mask group; text and arrow shapes are annotations
+that never generate cards (ADR 0108). A field-based
 Multiple Choice template names its choice slots and correct field in
 `render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
 keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may

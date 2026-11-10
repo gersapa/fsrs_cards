@@ -14,7 +14,8 @@ export type OcclusionShapeKind =
   | "ellipse"
   | "polygon"
   | "freehand"
-  | "text";
+  | "text"
+  | "arrow";
 
 export interface OcclusionShapeData {
   id: string;
@@ -28,7 +29,22 @@ export interface OcclusionDocumentData {
   version: 1;
   mode: OcclusionMode;
   shapes: OcclusionShapeData[];
+  maskColor: string;
+  maskOpacity: number;
 }
+
+/** Text and arrows render on the card but never create cards. */
+export const ANNOTATION_KINDS: ReadonlySet<OcclusionShapeKind> = new Set([
+  "text",
+  "arrow",
+]);
+
+export function isAnnotationShape(shape: OcclusionShapeData): boolean {
+  return ANNOTATION_KINDS.has(shape.kind);
+}
+
+export const DEFAULT_MASK_COLOR = "#1f2937";
+export const DEFAULT_MASK_OPACITY = 0.92;
 
 /** The renderable view used by `OcclusionCard` and previews. */
 export interface OcclusionView {
@@ -40,6 +56,8 @@ export interface OcclusionView {
   shapes: OcclusionShapeData[];
   header: string;
   backExtra: string;
+  maskColor: string;
+  maskOpacity: number;
 }
 
 export const OCCLUSION_MODE_LABELS: Record<OcclusionMode, string> = {
@@ -60,7 +78,9 @@ const SHAPE_KINDS: OcclusionShapeKind[] = [
   "polygon",
   "freehand",
   "text",
+  "arrow",
 ];
+const MASK_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const MEDIA_ID = /media:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
 const MEDIA_ALT = /!\[([^\]]*)\]\(\s*media:/;
@@ -73,7 +93,13 @@ export function newOcclusionId(): string {
 }
 
 export function emptyOcclusionDocument(): OcclusionDocumentData {
-  return { version: 1, mode: "hide_all_guess_one", shapes: [] };
+  return {
+    version: 1,
+    mode: "hide_all_guess_one",
+    shapes: [],
+    maskColor: DEFAULT_MASK_COLOR,
+    maskOpacity: DEFAULT_MASK_OPACITY,
+  };
 }
 
 function isPoint(value: unknown): value is [number, number] {
@@ -136,7 +162,26 @@ export function parseOcclusion(raw: string): OcclusionDocumentData | null {
     const shapes = rawShapes
       .map(normalizeShape)
       .filter((shape): shape is OcclusionShapeData => shape !== null);
-    return { version: 1, mode, shapes };
+    const maskColor =
+      typeof record.mask_color === "string" &&
+      MASK_COLOR.test(record.mask_color)
+        ? record.mask_color
+        : DEFAULT_MASK_COLOR;
+    const rawOpacity = record.mask_opacity;
+    const maskOpacity =
+      typeof rawOpacity === "number" &&
+      Number.isFinite(rawOpacity) &&
+      rawOpacity >= 0 &&
+      rawOpacity <= 1
+        ? rawOpacity
+        : DEFAULT_MASK_OPACITY;
+    return {
+      version: 1,
+      mode,
+      shapes,
+      maskColor,
+      maskOpacity,
+    };
   } catch {
     return null;
   }
@@ -146,6 +191,8 @@ export function serializeOcclusion(document: OcclusionDocumentData): string {
   return JSON.stringify({
     version: 1,
     mode: document.mode,
+    mask_color: document.maskColor,
+    mask_opacity: document.maskOpacity,
     shapes: document.shapes.map((shape) => ({
       id: shape.id,
       kind: shape.kind,
@@ -168,7 +215,7 @@ export function occlusionCardGroups(
   }
   const groups: string[] = [];
   for (const shape of document.shapes) {
-    if (shape.kind === "text") {
+    if (isAnnotationShape(shape)) {
       continue;
     }
     const group = shapeTargetGroup(shape);
@@ -184,7 +231,7 @@ export function occlusionShapesForGroup(
   group: string,
 ): OcclusionShapeData[] {
   return document.shapes.filter((shape) => {
-    if (shape.kind === "text") {
+    if (isAnnotationShape(shape)) {
       return false;
     }
     return group === "" || shapeTargetGroup(shape) === group;
@@ -244,6 +291,11 @@ export function occlusionViewFromContent(
     })),
     header: content.header,
     backExtra: content.back_extra,
+    maskColor: content.mask_color || DEFAULT_MASK_COLOR,
+    maskOpacity:
+      typeof content.mask_opacity === "number"
+        ? content.mask_opacity
+        : DEFAULT_MASK_OPACITY,
   };
 }
 
@@ -275,8 +327,10 @@ export function occlusionViewFromFields(
     imageAlt: occlusionImageAlt(image),
     mode: document.mode,
     targetGroup: target,
-    shapes: document.shapes.filter((shape) => shape.kind !== "text"),
+    shapes: document.shapes,
     header: (fields[spec.headerField] ?? "").trim(),
     backExtra: (fields[spec.extraField] ?? "").trim(),
+    maskColor: document.maskColor,
+    maskOpacity: document.maskOpacity,
   };
 }

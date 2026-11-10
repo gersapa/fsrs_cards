@@ -2,61 +2,76 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  outline: none;
 }
 
-.toolbar,
-.actions {
+.topBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--sidebar-bg);
 }
 
-.toolButton,
-.secondaryButton,
-.primaryButton {
-  padding: 3px 10px;
-  border: 1px solid var(--border);
+.barGroup {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.iconButton {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm, 4px);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 1rem;
+  line-height: 1;
   cursor: pointer;
 }
 
-.toolButton:hover,
-.secondaryButton:hover {
+.iconButton:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
 
-.toolButton:disabled,
-.secondaryButton:disabled,
-.primaryButton:disabled {
-  opacity: 0.5;
+.iconButton:disabled {
+  opacity: 0.35;
   cursor: default;
 }
 
-.toolActive {
-  border-color: var(--accent);
+.activeButton {
   color: var(--accent-text, var(--accent));
   background: var(--accent-soft);
-}
-
-.primaryButton {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
-.divider {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
+.zoomLabel {
+  min-width: 3.5em;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.modeField {
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--sidebar-bg);
+}
+
+.settingRow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -64,32 +79,86 @@
   font-size: 0.8rem;
 }
 
-.modeField select {
+.settingRow select,
+.settingRow input[type="color"] {
   font: inherit;
   color: var(--text-primary);
   background: var(--sidebar-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 4px);
-  padding: 2px 6px;
 }
 
-.count {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  margin-right: auto;
+.settingRow input[type="color"] {
+  width: 34px;
+  height: 24px;
+  padding: 1px;
 }
 
-.fileInput {
-  display: none;
+.workspace {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }
 
-.canvas {
-  position: relative;
-  display: block;
-  width: 100%;
-  max-width: 640px;
+.toolRail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 4px);
+  background: var(--sidebar-bg);
+}
+
+.toolButton {
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.toolButton:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.toolButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.toolActive {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.canvasViewport {
+  overflow: auto;
+  max-height: 70vh;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--sidebar-bg);
+}
+
+.stage {
+  position: relative;
+  display: block;
+  margin: 0 auto;
   line-height: 0;
 }
 
@@ -100,11 +169,11 @@
 }
 
 .imageFallback {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 200px;
-  min-height: 120px;
+  min-width: 240px;
+  min-height: 140px;
   padding: 12px;
   color: var(--text-muted);
   font-size: 0.85rem;
@@ -119,28 +188,74 @@
   cursor: crosshair;
 }
 
-.overlay:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.grid {
+  stroke: var(--border-strong);
+  stroke-width: 1px;
+  opacity: 0.32;
+  vector-effect: non-scaling-stroke;
 }
 
 .shape,
 .shapeSelected,
+.selectionOutline,
+.selectionBox,
 .draft,
-.polygonDraft {
+.draftLine,
+.grid,
+.annotation line,
+.arrowHit {
   vector-effect: non-scaling-stroke;
-  stroke-width: 1px;
 }
 
 .shape {
-  fill: color-mix(in srgb, var(--accent) 26%, transparent);
-  stroke: var(--accent);
+  stroke: var(--text-muted);
+  stroke-width: 1px;
 }
 
 .shapeSelected {
-  fill: color-mix(in srgb, var(--warning) 34%, transparent);
   stroke: var(--warning);
   stroke-width: 2px;
+}
+
+.shapeHidden {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 3;
+}
+
+.annotation line {
+  stroke: #f59e0b;
+  stroke-width: 2px;
+}
+
+.annotationSelected line {
+  stroke: var(--warning);
+  stroke-width: 3px;
+}
+
+.arrowHit {
+  stroke: transparent;
+  stroke-width: 14px;
+  fill: none;
+  pointer-events: stroke;
+}
+
+.selectionOutline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 4 3;
+}
+
+.selectionBox {
+  stroke: var(--accent);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+}
+
+.handle {
+  fill: var(--accent);
+  stroke: var(--on-accent);
+  stroke-width: 1px;
 }
 
 .draft {
@@ -149,14 +264,86 @@
   stroke-dasharray: 4 3;
 }
 
-.polygonDraft {
-  fill: none;
+.draftLine {
   stroke: var(--accent);
-  stroke-width: 1.5px;
+  stroke-width: 2px;
+  stroke-dasharray: 4 3;
 }
 
-.polygonPoint {
+.draftPoint {
   fill: var(--accent);
+}
+
+.annotationText {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 80%;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 65%);
+  color: #fbbf24;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  cursor: move;
+}
+
+.annotationTextSelected {
+  border-color: var(--warning);
+  box-shadow: 0 0 0 1px var(--warning);
+}
+
+.textInput {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  min-width: 140px;
+  padding: 3px 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--sidebar-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.footerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.secondaryButton {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.secondaryButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.fileInput {
+  display: none;
 }
 
 .dropzone {

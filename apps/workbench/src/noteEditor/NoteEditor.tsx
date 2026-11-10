@@ -2843,6 +2843,7 @@ export function NoteEditor({
           >
             {selectedType?.kind === "image_occlusion" ? (
               <ImageOcclusionEditor
+                key={selectedNote?.note_id ?? "new"}
                 noteType={selectedType}
                 fields={fields}
                 onChange={(name, value) =>

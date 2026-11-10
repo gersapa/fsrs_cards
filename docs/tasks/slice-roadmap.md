@@ -111,11 +111,13 @@
   modes and Toggle Masks; the content API carries a structured `occlusion` payload.
   Migration `0039_image_occlusion` seeds existing libraries and schema is **37**.
   Conversion to/from Image Occlusion is refused and Fast Add excludes it. The note editor's
-  image canvas uploads/replaces the image, draws rectangles, ellipses, and polygons,
-  shift-selects shapes for Group/Ungroup/Delete, chooses the mode, and edits Header, Back
-  Extra, and Comments. **Remaining:** freehand/text tools, labels, stable group IDs across
-  reorder, `.apkg`/IO Enhanced import, and media bytes in JSON/CSV export stay out of
-  scope. Traceability: ADR 0108 →
+  canvas follows native Anki: a tool rail (Select, Rectangle, Ellipse, Polygon, Freehand,
+  Text, Arrow), a top bar (undo/redo, zoom in/out/fit, grid, snap, mask visibility, delete,
+  duplicate, group/ungroup, mask settings), eight resize handles with move/resize, and
+  Ctrl/Cmd+D / Ctrl/Cmd+Z / Shift+Z shortcuts. Text and arrow annotations render on the card
+  without creating cards; mask color and opacity are stored in the mask document.
+  **Remaining:** stable group IDs across reorder, `.apkg`/IO Enhanced import, and media
+  bytes in JSON/CSV export stay out of scope. Traceability: ADR 0108 →
   `modules/content/{occlusion,note_types,rendering,validation,service,models}.py`,
   `modules/sessions/schemas.py`, `migrations/versions/0039_image_occlusion.py`,
   `src/noteTypes/{occlusion.ts,OcclusionCard.tsx}`, `src/panels/review/ReviewPanel.tsx`,

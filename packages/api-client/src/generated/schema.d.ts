@@ -6005,6 +6005,16 @@ export interface components {
              * @default
              */
             image_alt: string;
+            /**
+             * Mask Color
+             * @default #1f2937
+             */
+            mask_color: string;
+            /**
+             * Mask Opacity
+             * @default 0.92
+             */
+            mask_opacity: number;
             /** Media Id */
             media_id: string;
             /** Mode */

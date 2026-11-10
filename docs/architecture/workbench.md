@@ -426,11 +426,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
   with the type-settings gear and
   then style, paragraph, and insert groups, with Cloze (for Cloze notes) and Clear field. An Image Occlusion note replaces the field
-  list with an image canvas (ADR 0108): choose or replace a PNG/JPEG/WebP through the media
-  store, drag rectangles and ellipses, click polygon points and press Enter or Finish,
-  shift-click to multi-select, then Group, Ungroup, or Delete. A mode selector, Header, Back
-  Extra, and Comments sit around the canvas; each shape or group becomes one card and the
-  preview panels render its masks.
+  list with a native-Anki-style canvas (ADR 0108): a left tool rail (Select, Rectangle,
+  Ellipse, Polygon, Freehand, Text, Arrow) and a top bar (undo/redo, zoom in/out/fit, grid,
+  snap, mask visibility, delete, duplicate, group/ungroup, mask settings). A new shape is
+  selected with eight resize handles; drag to move, drag a handle to resize, Delete removes
+  it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Shift+Z undo and redo. Text labels and amber
+  arrows are annotations and never create cards; mode, mask color, and opacity live in the
+  settings popover. Each mask or grouped set becomes one card and the preview panels render
+  its masks.
   Fields… opens a floating **Fields for {note type}** window that moves by its title bar,
   resizes from its corner, and detaches into its own window. It is split by a draggable
   divider (default 38% left): the left half holds the ☰ menu, the note type's field list

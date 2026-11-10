@@ -28,7 +28,6 @@ from .models import (
 from .note_types import CLOZE_PATTERN
 from .occlusion import (
     MODE_HIDE_ALL_REVEAL_ALL,
-    SHAPE_TEXT,
     card_groups,
     parse_occlusion,
 )
@@ -228,10 +227,11 @@ def build_card_content(
                         text=shape.text,
                     )
                     for shape in document.shapes
-                    if shape.kind != SHAPE_TEXT
                 ),
                 header=header,
                 back_extra=back_extra,
+                mask_color=document.mask_color,
+                mask_opacity=document.mask_opacity,
             ),
         )
     if kind == "cloze":

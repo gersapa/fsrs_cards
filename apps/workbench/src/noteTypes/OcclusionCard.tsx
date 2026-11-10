@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CardMarkdown } from "./CardMarkdown";
 import { MediaImage } from "../media/MediaImage";
 import {
+  isAnnotationShape,
   shapeTargetGroup,
   type OcclusionShapeData,
   type OcclusionView,
@@ -16,6 +17,8 @@ export interface OcclusionCardProps {
   /** Draw the Toggle Masks control on the answer side. */
   controls?: boolean;
 }
+
+const ANNOTATION_COLOR = "#f59e0b";
 
 function maskPoints(shape: OcclusionShapeData): string {
   return shape.points.map(([x, y]) => `${x},${y}`).join(" ");
@@ -57,12 +60,48 @@ export function OcclusionShapeGeometry({
   return <polygon points={maskPoints(shape)} />;
 }
 
+export function ArrowAnnotation({ shape }: { shape: OcclusionShapeData }) {
+  const start = shape.points[0];
+  const end = shape.points[1];
+  if (!start || !end) {
+    return null;
+  }
+  const angle = Math.atan2(end[1] - start[1], end[0] - start[0]);
+  const size = 0.018;
+  const left: [number, number] = [
+    end[0] - size * Math.cos(angle - 0.45),
+    end[1] - size * Math.sin(angle - 0.45),
+  ];
+  const right: [number, number] = [
+    end[0] - size * Math.cos(angle + 0.45),
+    end[1] - size * Math.sin(angle + 0.45),
+  ];
+  return (
+    <>
+      <line
+        x1={start[0]}
+        y1={start[1]}
+        x2={end[0]}
+        y2={end[1]}
+        stroke={ANNOTATION_COLOR}
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
+      <polygon
+        points={`${end[0]},${end[1]} ${left[0]},${left[1]} ${right[0]},${right[1]}`}
+        fill={ANNOTATION_COLOR}
+      />
+    </>
+  );
+}
+
 /**
  * One Image Occlusion card: the image with mask shapes over it. The target
  * group drives Anki's three modes:
  * - hide_all_guess_one: every mask is hidden; the answer reveals the target.
  * - hide_one_guess_one: only the target is hidden; the answer reveals it.
  * - hide_all_reveal_all: every mask is hidden; the answer reveals all.
+ * Text and arrow annotations render in every state.
  */
 export function OcclusionCard({
   content,
@@ -75,10 +114,18 @@ export function OcclusionCard({
     setShowAll(false);
   }, [content.targetGroup, content.mode, revealed]);
 
+  const masks = useMemo(
+    () => content.shapes.filter((shape) => !isAnnotationShape(shape)),
+    [content.shapes],
+  );
+  const annotations = useMemo(
+    () => content.shapes.filter(isAnnotationShape),
+    [content.shapes],
+  );
   const targetIds = useMemo(
     () =>
       new Set(
-        content.shapes
+        masks
           .filter(
             (shape) =>
               content.targetGroup === "" ||
@@ -86,7 +133,7 @@ export function OcclusionCard({
           )
           .map((shape) => shape.id),
       ),
-    [content.shapes, content.targetGroup],
+    [masks, content.targetGroup],
   );
 
   function hidden(shape: OcclusionShapeData): boolean {
@@ -139,11 +186,15 @@ export function OcclusionCard({
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {content.shapes.map((shape) =>
+          {masks.map((shape) =>
             hidden(shape) ? (
               <g
                 key={shape.id}
                 className={styles.mask}
+                style={{
+                  fill: content.maskColor,
+                  fillOpacity: content.maskOpacity,
+                }}
                 data-shape-id={shape.id}
                 data-hidden="true"
               >
@@ -151,7 +202,26 @@ export function OcclusionCard({
               </g>
             ) : null,
           )}
+          {annotations.map((shape) =>
+            shape.kind === "arrow" ? (
+              <ArrowAnnotation key={shape.id} shape={shape} />
+            ) : null,
+          )}
         </svg>
+        {annotations.map((shape) =>
+          shape.kind === "text" && shape.points[0] ? (
+            <span
+              key={shape.id}
+              className={styles.annotationText}
+              style={{
+                left: `${shape.points[0][0] * 100}%`,
+                top: `${shape.points[0][1] * 100}%`,
+              }}
+            >
+              {shape.text}
+            </span>
+          ) : null,
+        )}
       </div>
       {canToggle ? (
         <button

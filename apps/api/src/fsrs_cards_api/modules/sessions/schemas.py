@@ -128,6 +128,8 @@ class SessionOcclusionOut(BaseModel):
     shapes: list[OcclusionShapeOut]
     header: str = ""
     back_extra: str = ""
+    mask_color: str = "#1f2937"
+    mask_opacity: float = 0.92
 
 
 class SessionCardContentOut(BaseModel):
@@ -263,6 +265,8 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
                 ],
                 header=content.occlusion.header,
                 back_extra=content.occlusion.back_extra,
+                mask_color=content.occlusion.mask_color,
+                mask_opacity=content.occlusion.mask_opacity,
             )
             if content.occlusion is not None
             else None

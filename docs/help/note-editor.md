@@ -69,12 +69,16 @@ correctness.
 
 Above the fields is the editing toolbar: Fields…, Cards…, Type settings, Preview, then
 style, paragraph, and insert groups. An Image Occlusion note replaces the field list with
-an image canvas: **Choose image** uploads a PNG, JPEG, or WebP; **Rectangle** and
-**Ellipse** draw by dragging; **Polygon** adds a point per click and **Finish polygon**
-(or Enter) closes it; **Select** with Shift-click selects several shapes for **Group**,
-**Ungroup**, and **Delete**. Choose the mode, and fill Header, Back Extra, and Comments.
-Each shape, or grouped set, becomes one card; the occlusion and image fields cannot be
-deleted in Fields…. For other types, bold, italic, strikethrough, underline, highlight,
+a native-Anki-style canvas. The left rail holds **Select**, **Rectangle**, **Ellipse**,
+**Polygon**, **Freehand**, **Text**, and **Arrow**; the top bar holds undo/redo, zoom
+in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup, and mask
+settings. A new shape is selected immediately with eight resize handles: drag the shape to
+move it, drag a handle to resize, **Delete** removes it, `Ctrl/Cmd+D` duplicates, and
+`Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` undo and redo. Freehand traces a mask, Text places a label,
+and Arrow draws an annotation; labels and arrows never create cards. **Mode**, **Mask
+color**, and **Opacity** are in the settings popover. Each mask or grouped set becomes one
+card, and the occlusion and image fields cannot be deleted in Fields…. For other types,
+bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
 PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.

@@ -47,6 +47,30 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   await page.mouse.up();
   await expect(editor.getByText(/1 mask/)).toBeVisible();
 
+  // The new shape is selected with resize handles, so it can be changed
+  // immediately instead of staying at the drawn size.
+  const handle = editor.locator('[data-handle="se"]');
+  await expect(handle).toHaveCount(1);
+  const handleBox = await handle.boundingBox();
+  expect(handleBox).not.toBeNull();
+  if (handleBox) {
+    await page.mouse.move(
+      handleBox.x + handleBox.width / 2,
+      handleBox.y + handleBox.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(handleBox.x - 40, handleBox.y - 40, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(editor.getByText(/1 mask/)).toBeVisible();
+
+  await editor.getByRole("button", { name: "Delete selected" }).click();
+  await expect(editor.getByText(/0 masks/)).toBeVisible();
+
+  await editor.getByTestId("occlusion-surface").click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("Control+z");
+  await expect(editor.getByText(/1 mask/)).toBeVisible();
+
   await editor.getByLabel("Header").fill("Cell");
   await notes.getByRole("button", { name: "Save", exact: true }).click();
 

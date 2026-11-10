@@ -72,8 +72,7 @@ function document(
   return {
     version: 1,
     mode,
-    shapes: [
-      {
+    shapes: [      {
         id: "s1",
         kind: "rect",
         group: "g1",
@@ -102,6 +101,8 @@ function document(
         ],
       },
     ],
+    maskColor: "#1f2937",
+    maskOpacity: 0.92,
   };
 }
 
@@ -128,6 +129,8 @@ describe("occlusion documents", () => {
       version: 1,
       mode: "hide_all_guess_one",
       shapes: [],
+      maskColor: "#1f2937",
+      maskOpacity: 0.92,
     });
   });
 });
@@ -147,15 +150,30 @@ describe("occlusion card groups", () => {
     expect(occlusionCardGroups(document("hide_all_reveal_all"))).toEqual([""]);
   });
 
-  it("skips text annotations", () => {
-    const withLabel = document();
-    withLabel.shapes.push({
+  it("skips text and arrow annotations", () => {
+    const withLabels = document();
+    withLabels.shapes.push({
       id: "t1",
       kind: "text",
       points: [[0.5, 0.5]],
       text: "label",
     });
-    expect(occlusionCardGroups(withLabel)).toEqual(["g1", "s3"]);
+    withLabels.shapes.push({
+      id: "a1",
+      kind: "arrow",
+      points: [
+        [0.1, 0.1],
+        [0.5, 0.5],
+      ],
+    });
+    expect(occlusionCardGroups(withLabels)).toEqual(["g1", "s3"]);
+  });
+
+  it("preserves mask color and opacity", () => {
+    const source = { ...document(), maskColor: "#112233", maskOpacity: 0.5 };
+    const parsed = parseOcclusion(serializeOcclusion(source));
+    expect(parsed?.maskColor).toBe("#112233");
+    expect(parsed?.maskOpacity).toBe(0.5);
   });
 });
 

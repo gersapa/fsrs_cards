@@ -195,8 +195,9 @@ Rules enforced by the module:
 - Editing cloze text reconciles cards by ordinal: retained ordinals keep their FSRS card,
   new ordinals get a new card, removed ordinals are soft-deleted.
 - Image Occlusion parses the `occlusion` mask document and creates one card per shape
-  group (or one card for Hide All/Reveal All), reconciling by template ordinal; the
-  `image` field must contain a `media:<uuid>` reference (ADR 0108).
+  group (or one card for Hide All/Reveal All), reconciling by template ordinal; text and
+  arrow annotations are skipped, and the `image` field must contain a `media:<uuid>`
+  reference (ADR 0108).
 - Notes and their card bindings (`card_definitions`) use soft deletion (`deleted_at`). The FSRS card rows remain
   so review logs stay append-only; session composition filters through active card
   definitions in the session slice.

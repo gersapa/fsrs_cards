@@ -43,45 +43,54 @@ The `occlusion` field stores versioned JSON (version 1):
 {
   "version": 1,
   "mode": "hide_all_guess_one",
+  "mask_color": "#1f2937",
+  "mask_opacity": 0.92,
   "shapes": [
     {"id": "<shape-uuid>", "kind": "rect", "group": "<group-uuid>|null",
-     "points": [[0.12, 0.2], [0.3, 0.42]]}
+     "points": [[0.12, 0.2], [0.3, 0.42]]},
+    {"id": "<shape-uuid>", "kind": "arrow", "points": [[0.1, 0.1], [0.5, 0.5]]}
   ]
 }
 ```
 
 Coordinates are normalized fractions of the image. Shape kinds are `rect`, `ellipse`,
-`polygon`, `freehand`, and `text`; `text` shapes are annotations and never generate cards.
-A shape without `group` is its own group. Modes are `hide_all_guess_one`,
-`hide_one_guess_one`, and `hide_all_reveal_all`; the last presents one card for the whole
-image.
+`polygon`, `freehand`, `text`, and `arrow`; `text` and `arrow` are annotations that render
+on the card but never generate cards. A shape without `group` is its own group. Modes are
+`hide_all_guess_one`, `hide_one_guess_one`, and `hide_all_reveal_all`; the last presents
+one card for the whole image. `mask_color` is `#rrggbb` and `mask_opacity` is 0–1.
 
 ### Card generation and review
 
-- Card generation parses the document and emits one card per group in draw order. Template
-  key plus ordinal is the reconciliation key, so geometry edits inside a group preserve the
-  card's FSRS state; adding a group appends cards, and removing one soft-deletes its card.
-  Reordering groups can move scheduling between ordinals; stable group IDs are a later
-  refinement.
+- Card generation parses the document and emits one card per mask group in draw order;
+  text and arrow annotations are skipped. Template key plus ordinal is the reconciliation
+  key, so geometry edits inside a group preserve the card's FSRS state; adding a group
+  appends cards, and removing one soft-deletes its card. Reordering groups can move
+  scheduling between ordinals; stable group IDs are a later refinement.
 - The content payload gains a structured `occlusion` object (image reference, media ID, alt
-  text, mode, target group, shapes, header, back extra). The server leaves the answer text
-  as header plus Back Extra; the workbench renderer owns the masks.
+  text, mode, target group, shapes including annotations, header, back extra, mask color,
+  opacity). The server leaves the answer text as header plus Back Extra; the workbench
+  renderer owns the masks.
 - Review, the note editor preview, the template preview, and the preview window render the
   image with SVG masks. `hide_all_guess_one` hides every mask and reveals the target on the
   answer; `hide_one_guess_one` hides only the target; `hide_all_reveal_all` reveals every
-  mask on the answer. A Toggle Masks control reveals all on the answer.
+  mask on the answer. A Toggle Masks control reveals all on the answer. Text labels and
+  amber arrows render in every state.
 - The image field must contain a `media:<uuid>` reference; the media store supplies bytes,
   usage counting, deletion protection, and backup pairing.
 
-- The note editor replaces the field list with an image canvas: choose/replace the image
-  through the media store, drag rectangles and ellipses, click polygon points and finish
-  with Enter, shift-select to group/ungroup/delete, choose the mode, and edit Header, Back
-  Extra, and Comments.
+- The note editor replaces the field list with a native-Anki-style canvas: a left tool rail
+  (select, rectangle, ellipse, polygon, freehand, text, arrow) and a top bar (undo/redo,
+  zoom in/out/fit, grid, snap, mask visibility, delete, duplicate, group/ungroup, mask
+  settings). A new shape is selected immediately with eight resize handles; drag to move,
+  drag a handle to resize, Delete removes it, Ctrl/Cmd+D duplicates, and Ctrl/Cmd+Z/Y
+  undo/redo. Freehand traces a mask, text places a label, and arrow draws an annotation.
+  Mode, mask color, and opacity live in the settings popover; Header, Back Extra, and
+  Comments sit below the canvas.
 
 ### Deferred
 
-- Freehand and text tools, labels, stable group IDs across group reorder, `.apkg`/IO
-  Enhanced interop, media bytes in JSON/CSV export, and hosted thumbnails remain out of
+- Stable group IDs across group reorder, `.apkg`/IO Enhanced interop, media bytes in
+  JSON/CSV export, and hosted thumbnails remain out of
   scope.
 
 ## Consequences
