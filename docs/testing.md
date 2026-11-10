@@ -193,7 +193,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   portrait 1170 × 2532 image, checks that the canvas area fills the editor pane, that the
   image is fitted at 100% with the stage and SVG overlay sharing its box, draws and resizes a
   rectangle, deletes it, undoes the deletion, saves, asserts the preview image and mask, and
-  separately pastes and drops an image onto the canvas.
+  separately pastes and drops an image onto the canvas. It also checks that the selection
+  stroke stays a hairline and does not cover the image (the `vector-effect` regression).
 - **Editor tag suggestions:** `tests/tagSuggestions.test.ts` covers case-insensitive
   filtering against typed and saved tags plus the append/dedupe rule;
   `tests/tagSuggestionPreferences.test.ts` covers the profile-local default, normalization,

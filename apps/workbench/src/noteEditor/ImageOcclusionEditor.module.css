@@ -10,6 +10,8 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .topBar {
@@ -217,6 +219,8 @@
   height: 100%;
   touch-action: none;
   cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .grid {
@@ -234,6 +238,20 @@
 .grid,
 .annotation line,
 .arrowHit {
+  vector-effect: non-scaling-stroke;
+}
+
+/*
+ * `vector-effect` does not inherit from a <g>, so it must sit on the shape
+ * elements themselves. Without this, a 2px stroke is scaled by the 0..1
+ * viewBox into a huge band that covers the whole canvas.
+ */
+.overlay rect,
+.overlay ellipse,
+.overlay polygon,
+.overlay polyline,
+.overlay line,
+.overlay circle {
   vector-effect: non-scaling-stroke;
 }
 

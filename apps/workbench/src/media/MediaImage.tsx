@@ -81,6 +81,7 @@ export function MediaImage({
         referrerPolicy="no-referrer"
         className={className}
         data-media-id={mediaId}
+        draggable={false}
         onLoad={(event) => onLoad?.(event.currentTarget)}
         onError={onError}
       />

@@ -396,6 +396,7 @@ export function ImageOcclusionEditor({
       return;
     }
     event.stopPropagation();
+    event.preventDefault();
     rootRef.current?.focus();
     const point = localPoint(event.clientX, event.clientY);
     let nextSelected = selected;
@@ -426,6 +427,7 @@ export function ImageOcclusionEditor({
       return;
     }
     event.stopPropagation();
+    event.preventDefault();
     rootRef.current?.focus();
     const point = localPoint(event.clientX, event.clientY);
     const originals = selectedShapes.map(cloneShape);
@@ -444,6 +446,7 @@ export function ImageOcclusionEditor({
     if (disabled || !mediaId || !imageReady) {
       return;
     }
+    event.preventDefault();
     rootRef.current?.focus();
     if (tool === "select") {
       setSelected([]);
@@ -952,6 +955,7 @@ export function ImageOcclusionEditor({
       onPaste={onPaste}
       onDrop={onDrop}
       onDragOver={onDragOver}
+      onDragStart={(event) => event.preventDefault()}
     >
       <div
         className={styles.canvasArea}
@@ -1233,6 +1237,7 @@ export function ImageOcclusionEditor({
                   role="application"
                   aria-label="Image occlusion mask canvas"
                   data-testid="occlusion-surface"
+                  onMouseDown={(event) => event.preventDefault()}
                   onPointerDown={startDraw}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}

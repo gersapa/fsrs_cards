@@ -150,6 +150,26 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
     );
   }
 
+  // The selection stroke must stay a hairline. Without vector-effect on the
+  // shape elements, a 2px stroke is scaled by the 0..1 viewBox into a huge
+  // band that covers the image (the original bug).
+  const outsideMaskHit = await editor.evaluate((root) => {
+    const stage = root.querySelector('[data-testid="occlusion-stage"]');
+    const rect = stage?.getBoundingClientRect();
+    if (!rect) {
+      return null;
+    }
+    const element = document.elementFromPoint(
+      rect.x + rect.width * 0.8,
+      rect.y + rect.height * 0.3,
+    );
+    return {
+      tag: element?.tagName ?? "",
+      shapeId: element?.getAttribute("data-shape-id") ?? "",
+    };
+  });
+  expect(outsideMaskHit?.shapeId ?? "").toBe("");
+
   // The new shape is selected with resize handles, so it can be changed
   // immediately instead of staying at the drawn size.
   const handle = editor.locator('[data-handle="se"]');
