@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fsrs_core.adapters.fsrs.engine import PyFsrsEngine
 from fsrs_core.adapters.fsrs.optimizer import RustOptimizer
+from fsrs_core.adapters.fsrs.simulation import RustSimulationEngine
 from fsrs_core.kernel.clock import Clock, SystemClock
 from fsrs_core.kernel.ids import UserId
 from fsrs_core.ports.unit_of_work import UnitOfWorkFactory
@@ -65,6 +66,7 @@ from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.service import ReviewSubmissionService
 from fsrs_cards_api.modules.sessions.service import SessionService
+from fsrs_cards_api.modules.simulation.service import SimulationService
 from fsrs_cards_api.modules.statistics.service import GraphicsStatisticsService
 
 DEFAULT_LIBRARY_PATH = "data/library.sqlite"
@@ -113,6 +115,7 @@ class AppContext:
     statistics_service: GraphicsStatisticsService
     planning_service: PlanningService
     transfer_service: TransferService
+    simulation_service: SimulationService
     identity_settings: IdentitySettings
     identity_service: IdentityService
     media_store: MediaStore
@@ -277,6 +280,13 @@ def create_app_context(
         engine=fsrs_engine,
         optimizer=RustOptimizer(),
     )
+    simulation_service = SimulationService(
+        content_uow_factory,
+        content_service,
+        app_clock,
+        fsrs_engine,
+        simulation_engine=RustSimulationEngine(),
+    )
     media_service = MediaService(
         SqlMediaUnitOfWorkFactory(media_store.session_factory),
         app_clock,
@@ -368,6 +378,7 @@ def create_app_context(
         statistics_service=statistics_service,
         planning_service=planning_service,
         transfer_service=transfer_service,
+        simulation_service=simulation_service,
         identity_settings=settings,
         identity_service=identity_service,
         media_store=media_store,

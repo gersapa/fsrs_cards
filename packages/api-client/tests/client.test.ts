@@ -135,6 +135,78 @@ describe("createFsrsCardsClient", () => {
     );
   });
 
+  it("posts simulation forecasts and retention requests", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.simulationForecast({
+      horizon_days: 30,
+      ratings: "good",
+      method: "schedule",
+      seed: 42,
+      replicates: 1,
+      deck_id: null,
+      query: "",
+      max_reviews_per_day: null,
+      max_seconds_per_day: null,
+    });
+    await client.simulationRetention({
+      retentions: [0.8, 0.9],
+      horizon_days: 90,
+      ratings: "profile",
+      seed: 7,
+      replicates: 1,
+      deck_id: null,
+      query: "",
+      max_reviews_per_day: 200,
+      max_seconds_per_day: 1800,
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/simulation/forecast",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          horizon_days: 30,
+          ratings: "good",
+          method: "schedule",
+          seed: 42,
+          replicates: 1,
+          deck_id: null,
+          query: "",
+          max_reviews_per_day: null,
+          max_seconds_per_day: null,
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/simulation/retention",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          retentions: [0.8, 0.9],
+          horizon_days: 90,
+          ratings: "profile",
+          seed: 7,
+          replicates: 1,
+          deck_id: null,
+          query: "",
+          max_reviews_per_day: 200,
+          max_seconds_per_day: 1800,
+        }),
+      }),
+    );
+  });
+
   it("fetches deck roll-up ownership counts", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

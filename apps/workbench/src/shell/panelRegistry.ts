@@ -214,6 +214,16 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
       })),
     ),
   },
+  simulation: {
+    type: "simulation",
+    title: "Simulation",
+    defaultConfig: { kind: "simulation" },
+    component: lazyPanel(() =>
+      import("../panels/simulation/SimulationPanel").then((module) => ({
+        default: module.SimulationPanel,
+      })),
+    ),
+  },
 };
 
 export interface CreatePanelOptions {

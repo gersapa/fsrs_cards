@@ -2040,6 +2040,40 @@ export interface paths {
         patch: operations["update_settings_v1_settings_patch"];
         trace?: never;
     };
+    "/v1/simulation/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forecast */
+        post: operations["forecast_v1_simulation_forecast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/simulation/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retention */
+        post: operations["retention_v1_simulation_retention_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/graphics": {
         parameters: {
             query?: never;
@@ -5967,6 +6001,202 @@ export interface components {
             timezone?: string | null;
             /** Version */
             version: number;
+        };
+        /** SimulationAssumptionsOut */
+        SimulationAssumptionsOut: {
+            /** Daily Limits */
+            daily_limits: boolean;
+            /** Fuzzing */
+            fuzzing: boolean;
+            /** Method */
+            method: string;
+            /** New Card Order */
+            new_card_order: string;
+            /** Notes */
+            notes: string[];
+            /** Ratings */
+            ratings: string;
+            /** Replicates */
+            replicates: number;
+            /** Review Hour Local */
+            review_hour_local: number;
+            /** Seed */
+            seed: number | null;
+            /** Timezone Aware */
+            timezone_aware: boolean;
+            /** Upstream Ignores Limits */
+            upstream_ignores_limits: boolean;
+        };
+        /** SimulationDayOut */
+        SimulationDayOut: {
+            /** Date */
+            date: string;
+            /** Estimated Seconds */
+            estimated_seconds: number;
+            /** Learning Reviews */
+            learning_reviews: number;
+            /** New Introduced */
+            new_introduced: number;
+            /** Overdue Reviews */
+            overdue_reviews: number;
+            /** Overloaded */
+            overloaded: boolean;
+            /** Review Reviews */
+            review_reviews: number;
+            /** Static Due */
+            static_due?: number | null;
+            /** Total Reviews */
+            total_reviews: number;
+        };
+        /** SimulationForecastOut */
+        SimulationForecastOut: {
+            assumptions: components["schemas"]["SimulationAssumptionsOut"];
+            /** Backlog At End */
+            backlog_at_end: number;
+            /** Card Count */
+            card_count: number;
+            /** Days */
+            days: components["schemas"]["SimulationDayOut"][];
+            /** Horizon Days */
+            horizon_days: number;
+            /** Mean Reviews Per Day */
+            mean_reviews_per_day: number;
+            /** Measured Retention */
+            measured_retention: number | null;
+            /** Method */
+            method: string;
+            /** Overloaded Days */
+            overloaded_days: string[];
+            /** Peak Reviews Per Day */
+            peak_reviews_per_day: number;
+            /** Pending New At End */
+            pending_new_at_end: number;
+            /** Schedule Length Days */
+            schedule_length_days: number | null;
+            /** Total Reviews */
+            total_reviews: number;
+            /** Total Seconds */
+            total_seconds: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** SimulationForecastRequest */
+        SimulationForecastRequest: {
+            /** Deck Id */
+            deck_id?: string | null;
+            /**
+             * Horizon Days
+             * @default 30
+             */
+            horizon_days: number;
+            /** Max Reviews Per Day */
+            max_reviews_per_day?: number | null;
+            /** Max Seconds Per Day */
+            max_seconds_per_day?: number | null;
+            /**
+             * Method
+             * @default schedule
+             * @enum {string}
+             */
+            method: "schedule" | "upstream";
+            /**
+             * Query
+             * @default
+             */
+            query: string;
+            /**
+             * Ratings
+             * @default good
+             * @enum {string}
+             */
+            ratings: "good" | "profile";
+            /**
+             * Replicates
+             * @default 1
+             */
+            replicates: number;
+            /** Review Hour Local */
+            review_hour_local?: number | null;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
+        /** SimulationRetentionOut */
+        SimulationRetentionOut: {
+            /** Horizon Days */
+            horizon_days: number;
+            /** Official Optimum */
+            official_optimum: number | null;
+            /** Points */
+            points: components["schemas"]["SimulationRetentionPointOut"][];
+            recommended: components["schemas"]["SimulationRetentionRecommendationOut"];
+        };
+        /** SimulationRetentionPointOut */
+        SimulationRetentionPointOut: {
+            /** Feasible */
+            feasible: boolean;
+            /** Mean Reviews Per Day */
+            mean_reviews_per_day: number;
+            /** Peak Reviews Per Day */
+            peak_reviews_per_day: number;
+            /** Retention */
+            retention: number;
+            /** Total Reviews */
+            total_reviews: number;
+            /** Total Seconds */
+            total_seconds: number;
+        };
+        /** SimulationRetentionRecommendationOut */
+        SimulationRetentionRecommendationOut: {
+            /** Feasible */
+            feasible: boolean;
+            /** Method */
+            method: string;
+            /** Notes */
+            notes: string[];
+            /** Official Optimum */
+            official_optimum?: number | null;
+            /** Retention */
+            retention: number;
+        };
+        /** SimulationRetentionRequest */
+        SimulationRetentionRequest: {
+            /** Deck Id */
+            deck_id?: string | null;
+            /**
+             * Horizon Days
+             * @default 90
+             */
+            horizon_days: number;
+            /** Max Reviews Per Day */
+            max_reviews_per_day?: number | null;
+            /** Max Seconds Per Day */
+            max_seconds_per_day?: number | null;
+            /**
+             * Query
+             * @default
+             */
+            query: string;
+            /**
+             * Ratings
+             * @default profile
+             * @enum {string}
+             */
+            ratings: "good" | "profile";
+            /**
+             * Replicates
+             * @default 1
+             */
+            replicates: number;
+            /** Retentions */
+            retentions?: number[];
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
         };
         /** StaleResolutionSchema */
         StaleResolutionSchema: {
@@ -10680,6 +10910,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forecast_v1_simulation_forecast_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationForecastRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationForecastOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retention_v1_simulation_retention_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationRetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationRetentionOut"];
                 };
             };
             /** @description Validation Error */

@@ -70,8 +70,9 @@ The 400/1,000-review thresholds and the "30 days and twice the reviews" due rule
 
 `fsrs-full` also exposes a read-only forecast and simulation surface: schedule and upstream
 workload projections, retention comparisons, what-if scenarios, and synthetic histories.
-No simulation code is implemented in this application yet. The integration assessment,
-the app-side scoped UnitOfWork gap, the planned first slice, and the dependency/pin notes
+The app uses the schedule and upstream forecasts and the retention grid through
+`modules/simulation/` and the Simulation panel (ADR 0109); they never write cards, review
+logs, presets, or settings. The scoped wrapper, endpoints, panel, and dependency/pin notes
 are in [Simulation](simulation.md).
 
 ## Deadline planning

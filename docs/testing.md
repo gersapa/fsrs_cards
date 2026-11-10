@@ -259,6 +259,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the shared captured-selection insertion helper, the Media panel's protected and bulk
   delete, Fast Add paste/drop and upload-gated saves, and the Playwright
   picker/drop/manager/WebP flows in `e2e/media.spec.ts`.
+- **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
+  filtering, deck subtree and Browser query scope, pagination across base pages, nearest
+  deck retention projection, card writes refused), request bounds, deterministic
+  seeded forecasts, Schedule/Upstream labels and assumptions, truncation/backlog/pending
+  new, retention grid feasibility and recommendation, and no card/review-log/settings
+  version changes. Vitest covers the pure request/chart/summary/stale-signature model;
+  `e2e/simulation.spec.ts` covers activity and command-palette entry, the auto-run
+  forecast, the stale marker after a horizon change, the retention table and
+  recommendation, and reload restoration.
 
 ## E2E operations
 

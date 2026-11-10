@@ -59,6 +59,7 @@ export const ACTIVITY_IDS = [
   "statistics",
   "graphics",
   "planner",
+  "simulation",
   "noteTypes",
 ] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
@@ -149,6 +150,10 @@ const quickSearchPanelConfigSchema = z.strictObject({
 
 const mediaPanelConfigSchema = z.strictObject({
   kind: z.literal("media").optional(),
+});
+
+const simulationPanelConfigSchema = z.strictObject({
+  kind: z.literal("simulation").optional(),
 });
 
 const panelBase = {
@@ -256,6 +261,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("media"),
     config: mediaPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("simulation"),
+    config: simulationPanelConfigSchema,
   }),
 ]);
 

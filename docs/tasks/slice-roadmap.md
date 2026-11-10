@@ -100,16 +100,40 @@
   typechecks, Vite build); `e2e/image-occlusion.spec.ts` passes 1/1 and the focused
   `notes-editor.spec.ts` passes 8/8 on isolated ports; the documentation test passes 5/5.
   The OpenAPI snapshot and generated client carry `SessionOcclusionOut`.
-- **Planned — Simulation area (2026-11-08, not started):** `fsrs-full` commit
-  `a1c10c45d81c8fffd0272a6063997fea25e3800b` adds read-only simulation, workload
-  forecasting, retention experiments, and synthetic histories. The integration assessment
-  is in [Simulation](../architecture/simulation.md): no new Python or frontend dependency,
-  the existing fsrs ports already satisfy `ForecastService`, and the only pin change is
-  `FSRS_FULL_REF` (currently `790cb53…`; the simulation commit is `a1c10c4…`). The first
-  slice would add a scoped simulation UnitOfWork (suspension/burial and optional
-  deck/query filtering), a `modules/simulation/` API, and a read-only Simulation panel.
-  It needs a product-brief revision and an ADR before implementation. No code, API, schema,
-  dependency, or configuration change has been made yet.
+- **Delivered — Refinement (2026-11-09, read-only Simulation — ADR 0109):** `fsrs-full`
+  commit `a1c10c45d81c8fffd0272a6063997fea25e3800b` is the audited pin. `POST
+  /v1/simulation/forecast` exposes Schedule (the product forecast) and Upstream (labelled
+  separately, never averaged), with Good/Profile outcomes, seed/replicates, optional
+  deck/Browser-query scope, and daily caps. `POST /v1/simulation/retention` runs the
+  Schedule grid against a daily budget and returns the highest feasible retention (the
+  official optimum is deferred). A per-request, read-only `SqlContentUnitOfWork` wrapper
+  resolves active cards in the same session, excludes suspended/actively buried cards,
+  filters deck/query scope, fills pages without truncating pagination, projects the nearest
+  deck retention override onto cards without one, and refuses writes. The new Simulation
+  activity/panel (also in the command palette) auto-runs once, requires Run after a control
+  change, renders the new/learning/review chart with the static due overlay, totals,
+  overload warnings, and the retention table; results carry a signature and data epoch so a
+  late response is discarded and card/review/settings/library/deck events mark them stale.
+  Request bounds are horizon 1–365, 2–10 retentions, 1–10 replicates, and a 20,000,000
+  card-day budget. **No schema migration, no new dependency, no persisted forecasts.**
+  **Deferred:** official `optimal_retention`, persisted scenarios, what-if and
+  synthetic-history UI, and tag/group/saved-search scopes. Traceability: ADR 0109 →
+  `modules/simulation/{api,schemas,service,scoped_uow,errors}.py`,
+  `modules/content/service.py` (`_in` scope/context/suspension/burial helpers),
+  `composition.py`, `app_factory.py`, `shared/errors.py`,
+  `src/panels/simulation/*`, `src/charts/*`,
+  `src/shell/{types,panelRegistry,activities,ActivityBar,Workbench}.tsx`,
+  `src/shell/layout/schema.ts`, `packages/api-client/src/client.ts`,
+  `tests/{unit,integration}/simulation/*`, `tests/simulationModel.test.ts`,
+  `e2e/simulation.spec.ts`, `docs/architecture/{simulation,overview,scheduling,workbench}.md`,
+  `docs/help/simulation.md`, `docs/SDLC-GOVERNANCE.md`. Evidence (2026-11-09):
+  `pnpm ci:backend` passes 649 with 7 PostgreSQL skipped (ruff and strict mypy clean, 186
+  source files); the focused simulation suite passes 13/13 after the final edits;
+  `pnpm ci:frontend` passes (client 33 tests, workbench 618 tests across 76 files, both
+  typechecks, Vite build); `e2e/simulation.spec.ts` passes 4/4 on isolated ports; the
+  documentation test passes 5/5; `pnpm desktop:backend:build` succeeds and
+  `pnpm desktop:smoke` reports schema 37. The GitHub `FSRS_FULL_REF` repository variable
+  still needs the audited SHA set outside the repository.
 - **Post-slice refinement (2026-11-09, tabbed Review card actions and floating Deck
   Options):** the Review kebab menu is now a four-tab dialog — **Card**, **Note**,
   **Deck**, and **Media** — with a fixed tab strip and a fixed-height frame, so the Deck

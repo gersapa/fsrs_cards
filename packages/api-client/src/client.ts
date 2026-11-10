@@ -143,6 +143,10 @@ export type ReviewLogOut = Schemas["ReviewLogOut"];
 export type StatsSummaryOut = Schemas["StatsSummaryOut"];
 export type GraphicsStatsOut = Schemas["GraphicsStatsOut"];
 export type OverviewStatsOut = Schemas["OverviewStatsOut"];
+export type SimulationForecastRequest = Schemas["SimulationForecastRequest"];
+export type SimulationForecastOut = Schemas["SimulationForecastOut"];
+export type SimulationRetentionRequest = Schemas["SimulationRetentionRequest"];
+export type SimulationRetentionOut = Schemas["SimulationRetentionOut"];
 export type PresentationOut = Schemas["PresentationOut"];
 export type ServePresentation = Schemas["ServePresentationSchema"];
 export type AnswerPresentation = Schemas["AnswerPresentationSchema"];
@@ -446,6 +450,13 @@ export interface FsrsCardsClient {
     deckId?: string | null,
     query?: string | null,
   ): Promise<OverviewStatsOut>;
+
+  simulationForecast(
+    body: SimulationForecastRequest,
+  ): Promise<SimulationForecastOut>;
+  simulationRetention(
+    body: SimulationRetentionRequest,
+  ): Promise<SimulationRetentionOut>;
 
   servePresentation(body: ServePresentation): Promise<PresentationOut>;
   getPresentation(presentationId: string): Promise<PresentationOut>;
@@ -1058,6 +1069,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/stats/overview${search ? `?${search}` : ""}`,
       );
     },
+
+    simulationForecast: (body) =>
+      call<SimulationForecastOut>(
+        "/v1/simulation/forecast",
+        jsonBody("POST", body),
+      ),
+    simulationRetention: (body) =>
+      call<SimulationRetentionOut>(
+        "/v1/simulation/retention",
+        jsonBody("POST", body),
+      ),
 
     servePresentation: (body) =>
       call<PresentationOut>("/v1/presentations", jsonBody("POST", body)),

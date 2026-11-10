@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0108.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0109.
 
 ## Online help
 
@@ -71,6 +71,8 @@ authority.
 - [Graphics statistics](help/graphics-statistics.md) — scope, tabs, graphs, visibility.
 - [Transfer](help/transfer.md) — import/export formats, scopes, identity rules.
 - [Media](help/media.md) — image formats, upload/paste/drop, references, and the manager.
+- [Simulation](help/simulation.md) — read-only workload forecasts, engines, retention
+  comparison, and warnings.
 - [Assistant](help/assistant.md) — providers, keys, library consent, current-card
   context, and the read-only boundary.
 

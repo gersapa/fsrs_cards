@@ -46,6 +46,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
+| Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state | implemented |
 | Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
@@ -663,6 +664,20 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   tab's order persist under `fsrs-cards.statistics.active-tab.v1` and
   `fsrs-cards.statistics.graph-order.v1`. A tab with every graph hidden shows an
   instruction instead of a blank page, and the ⋯ menu resets options or the order.
+- **Simulation:** the `simulation` activity (and **Open Simulation panel** in the command
+  palette) opens a read-only panel backed by `POST /v1/simulation/forecast` and
+  `POST /v1/simulation/retention`. Scope is the whole active collection or one deck subtree,
+  optionally intersected with a Browser query; suspended, buried, and soft-deleted cards are
+  always excluded. Controls set the horizon, Good/Profile outcomes, Schedule/Upstream engine,
+  seed, and replicates. The Schedule result renders new/learning/review bars plus the static
+  due overlay, totals/mean/peak/time, overloaded days, and an explicit
+  truncated/backlog/pending-new warning; Upstream is labelled separately and never averaged
+  with Schedule (its static overlay is not shown). Retention runs a scheduled grid against a
+  daily minutes budget and shows per-retention workload, feasibility, and the highest
+  feasible retention. The panel auto-runs once on open, then requires **Run forecast** after
+  a control change; a result carries the submitted signature and data epoch, so a late
+  response is discarded and cards/reviews/settings/library/deck events mark the result stale
+  without refetching. Nothing is saved and no scheduling state changes.
 - **Overview:** the Decks sidebar's **Open Overview panel** menu item opens or focuses
   the `overview` panel without changing its scope; clicking a deck/tag/Today row also
   re-scopes and opens it. The panel is collection-scoped by default and can be re-scoped to any

@@ -40,6 +40,8 @@ In scope:
 - Standard reviews with FSRS ratings, previews, and review history.
 - Multiple-choice reviews with reshuffled option positions.
 - Exam-date planning with replanning and capacity/forecast reporting.
+- Read-only workload forecasting and retention simulation over the active collection or a
+  deck/Browser-query scope (ADR 0109).
 - Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
 - One portable SQLite library per collection: `library.sqlite` for content and scheduling,
   plus a companion `library.media.sqlite` once images are used.
@@ -458,6 +460,32 @@ Requirements:
 - Exam planning priority is separate from card priority. The default recommendation is
   plan-first; the final exam-vs-user-priority rule is a later decision.
 
+### Simulation and forecasting
+
+A read-only Simulation panel projects daily workload and compares retention choices over
+the active, non-suspended, non-buried cards. It never schedules a card, writes a review
+log, changes a preset or setting, or persists a forecast.
+
+- **REQ-SIM-001 — Workload forecast.** Choose a horizon, outcome mode (Good or seeded
+  Profile), engine (Schedule by default, Upstream separately), and an optional deck-subtree
+  or Browser-query scope. Show per-day new/learning/review workload, totals, mean and peak,
+  overloaded days, and truncation/backlog/pending-new warnings. Acceptance: the chart and
+  totals match the response; suspended, buried, and soft-deleted cards are excluded; the
+  engine and assumptions are labelled; a truncated horizon is visibly not feasible.
+- **REQ-SIM-002 — Retention comparison.** Choose a retention grid and a daily budget
+  (minutes and/or reviews). Show workload per retention, feasibility, and the highest
+  feasible retention; when none fits, show the lowest-work point and say so. Acceptance:
+  points match the server grid; feasibility is false for a truncated point; the
+  recommendation never labels an infeasible point feasible.
+- **REQ-SIM-003 — Read-only and honest.** The Schedule and Upstream engines are labelled
+  separately and never averaged. Backlog and pending new cards are always surfaced. The
+  request is bounded by horizon, replicates, retention points, and card-days. Acceptance:
+  no card, review-log, preset, or settings version changes; an oversized request is
+  rejected with the standard error envelope.
+
+Deferred: persisted scenarios, the what-if scenario-comparison UI, synthetic-history UI,
+the official `optimal_retention` action, and tag/group/saved-search scopes.
+
 ## 7. Import and export
 
 - CSV/TSV import with **positional** field mapping to a chosen note type and deck, a separator
@@ -638,5 +666,6 @@ Requirements:
 A learner can author Basic, Basic+Reversed, Cloze, and Multiple Choice notes; set card
 priorities and desired retention at the appropriate scopes; review with FSRS scheduling;
 run normal, weighted, ahead, and filtered sessions over arbitrary scopes; import and export
-CSV/TSV and JSON; create an exam plan, follow it, and replan after reviews; and open the
-same library pair from another machine without the application.
+CSV/TSV and JSON; create an exam plan, follow it, and replan after reviews; forecast
+workload and compare retention choices without changing the schedule; and open the same
+library pair from another machine without the application.

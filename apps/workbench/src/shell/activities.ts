@@ -10,6 +10,7 @@ export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
   statistics: "statistics",
   graphics: "graphics-statistics",
   planner: "planner",
+  simulation: "simulation",
   noteTypes: "note-types",
 };
 
@@ -22,5 +23,6 @@ export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   statistics: "Statistics",
   graphics: "Graphics statistics",
   planner: "Planner",
+  simulation: "Simulation",
   noteTypes: "Note types",
 };

@@ -74,6 +74,7 @@ Modules are created only when a slice uses them:
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
+| `simulation` | Read-only workload forecasts and retention comparisons through the app-owned scoped fsrs unit of work; Schedule/Upstream engines, deck/query scope, and the Simulation panel (implemented, ADR 0109). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
 | `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus scoped Library JSON/CSV export (note, search/selection, deck/subtree, collection; full or simple CSV) over the documented schema (implemented). |
 | `assistant` | Durable proposal batches/items/events: validate note drafts against the target note type, group the AI Inbox by deck, and apply an approved batch through the content service in one transaction (implemented, slice A2). |

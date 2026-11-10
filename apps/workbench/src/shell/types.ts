@@ -25,6 +25,7 @@ export const PANEL_TYPES = [
   "related-notes",
   "quick-search",
   "media",
+  "simulation",
 ] as const;
 export type PanelType = (typeof PANEL_TYPES)[number];
 
@@ -115,6 +116,10 @@ export interface MediaPanelConfig {
   readonly kind?: "media";
 }
 
+export interface SimulationPanelConfig {
+  readonly kind?: "simulation";
+}
+
 export type PanelInstance = {
   id: string;
   title: string;
@@ -139,6 +144,7 @@ export type PanelInstance = {
   | { type: "related-notes"; config: RelatedNotesPanelConfig }
   | { type: "quick-search"; config: QuickSearchPanelConfig }
   | { type: "media"; config: MediaPanelConfig }
+  | { type: "simulation"; config: SimulationPanelConfig }
 );
 
 export interface PanelServices {

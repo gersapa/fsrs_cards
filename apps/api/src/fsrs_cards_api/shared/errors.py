@@ -126,6 +126,7 @@ from fsrs_cards_api.modules.sessions.errors import (
     SessionNotDeleted,
     SessionNotFound,
 )
+from fsrs_cards_api.modules.simulation.errors import SimulationRequestTooLarge
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +282,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (AssistantError, 422, "assistant_error"),
         (RetrievalUnavailable, 503, "retrieval_unavailable"),
         (RetrievalError, 422, "retrieval_error"),
+        (SimulationRequestTooLarge, 422, "simulation_too_large"),
     ]
     for error_type, status, code in mappings:
         app.add_exception_handler(error_type, _domain_handler(status, code))

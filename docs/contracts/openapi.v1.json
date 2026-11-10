@@ -10284,6 +10284,548 @@
         "title": "SettingsUpdateSchema",
         "type": "object"
       },
+      "SimulationAssumptionsOut": {
+        "properties": {
+          "daily_limits": {
+            "title": "Daily Limits",
+            "type": "boolean"
+          },
+          "fuzzing": {
+            "title": "Fuzzing",
+            "type": "boolean"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "new_card_order": {
+            "title": "New Card Order",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "ratings": {
+            "title": "Ratings",
+            "type": "string"
+          },
+          "replicates": {
+            "title": "Replicates",
+            "type": "integer"
+          },
+          "review_hour_local": {
+            "title": "Review Hour Local",
+            "type": "integer"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "timezone_aware": {
+            "title": "Timezone Aware",
+            "type": "boolean"
+          },
+          "upstream_ignores_limits": {
+            "title": "Upstream Ignores Limits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method",
+          "ratings",
+          "seed",
+          "replicates",
+          "review_hour_local",
+          "fuzzing",
+          "daily_limits",
+          "new_card_order",
+          "timezone_aware",
+          "upstream_ignores_limits",
+          "notes"
+        ],
+        "title": "SimulationAssumptionsOut",
+        "type": "object"
+      },
+      "SimulationDayOut": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "estimated_seconds": {
+            "title": "Estimated Seconds",
+            "type": "number"
+          },
+          "learning_reviews": {
+            "title": "Learning Reviews",
+            "type": "integer"
+          },
+          "new_introduced": {
+            "title": "New Introduced",
+            "type": "integer"
+          },
+          "overdue_reviews": {
+            "title": "Overdue Reviews",
+            "type": "integer"
+          },
+          "overloaded": {
+            "title": "Overloaded",
+            "type": "boolean"
+          },
+          "review_reviews": {
+            "title": "Review Reviews",
+            "type": "integer"
+          },
+          "static_due": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Static Due"
+          },
+          "total_reviews": {
+            "title": "Total Reviews",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "new_introduced",
+          "learning_reviews",
+          "review_reviews",
+          "total_reviews",
+          "estimated_seconds",
+          "overdue_reviews",
+          "overloaded"
+        ],
+        "title": "SimulationDayOut",
+        "type": "object"
+      },
+      "SimulationForecastOut": {
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/SimulationAssumptionsOut"
+          },
+          "backlog_at_end": {
+            "title": "Backlog At End",
+            "type": "integer"
+          },
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/SimulationDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "horizon_days": {
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "mean_reviews_per_day": {
+            "title": "Mean Reviews Per Day",
+            "type": "number"
+          },
+          "measured_retention": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Retention"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "overloaded_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Overloaded Days",
+            "type": "array"
+          },
+          "peak_reviews_per_day": {
+            "title": "Peak Reviews Per Day",
+            "type": "integer"
+          },
+          "pending_new_at_end": {
+            "title": "Pending New At End",
+            "type": "integer"
+          },
+          "schedule_length_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Length Days"
+          },
+          "total_reviews": {
+            "title": "Total Reviews",
+            "type": "integer"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "method",
+          "card_count",
+          "horizon_days",
+          "days",
+          "total_reviews",
+          "mean_reviews_per_day",
+          "peak_reviews_per_day",
+          "total_seconds",
+          "overloaded_days",
+          "truncated",
+          "backlog_at_end",
+          "pending_new_at_end",
+          "schedule_length_days",
+          "measured_retention",
+          "assumptions"
+        ],
+        "title": "SimulationForecastOut",
+        "type": "object"
+      },
+      "SimulationForecastRequest": {
+        "properties": {
+          "deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
+          "horizon_days": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "max_reviews_per_day": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Reviews Per Day"
+          },
+          "max_seconds_per_day": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds Per Day"
+          },
+          "method": {
+            "default": "schedule",
+            "enum": [
+              "schedule",
+              "upstream"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Query",
+            "type": "string"
+          },
+          "ratings": {
+            "default": "good",
+            "enum": [
+              "good",
+              "profile"
+            ],
+            "title": "Ratings",
+            "type": "string"
+          },
+          "replicates": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Replicates",
+            "type": "integer"
+          },
+          "review_hour_local": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Hour Local"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "title": "SimulationForecastRequest",
+        "type": "object"
+      },
+      "SimulationRetentionOut": {
+        "properties": {
+          "horizon_days": {
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "official_optimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Optimum"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SimulationRetentionPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "recommended": {
+            "$ref": "#/components/schemas/SimulationRetentionRecommendationOut"
+          }
+        },
+        "required": [
+          "horizon_days",
+          "points",
+          "recommended",
+          "official_optimum"
+        ],
+        "title": "SimulationRetentionOut",
+        "type": "object"
+      },
+      "SimulationRetentionPointOut": {
+        "properties": {
+          "feasible": {
+            "title": "Feasible",
+            "type": "boolean"
+          },
+          "mean_reviews_per_day": {
+            "title": "Mean Reviews Per Day",
+            "type": "number"
+          },
+          "peak_reviews_per_day": {
+            "title": "Peak Reviews Per Day",
+            "type": "integer"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "number"
+          },
+          "total_reviews": {
+            "title": "Total Reviews",
+            "type": "integer"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "retention",
+          "mean_reviews_per_day",
+          "peak_reviews_per_day",
+          "total_reviews",
+          "total_seconds",
+          "feasible"
+        ],
+        "title": "SimulationRetentionPointOut",
+        "type": "object"
+      },
+      "SimulationRetentionRecommendationOut": {
+        "properties": {
+          "feasible": {
+            "title": "Feasible",
+            "type": "boolean"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "official_optimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Optimum"
+          },
+          "retention": {
+            "title": "Retention",
+            "type": "number"
+          }
+        },
+        "required": [
+          "retention",
+          "method",
+          "feasible",
+          "notes"
+        ],
+        "title": "SimulationRetentionRecommendationOut",
+        "type": "object"
+      },
+      "SimulationRetentionRequest": {
+        "properties": {
+          "deck_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Id"
+          },
+          "horizon_days": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Horizon Days",
+            "type": "integer"
+          },
+          "max_reviews_per_day": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Reviews Per Day"
+          },
+          "max_seconds_per_day": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds Per Day"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Query",
+            "type": "string"
+          },
+          "ratings": {
+            "default": "profile",
+            "enum": [
+              "good",
+              "profile"
+            ],
+            "title": "Ratings",
+            "type": "string"
+          },
+          "replicates": {
+            "default": 1,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Replicates",
+            "type": "integer"
+          },
+          "retentions": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "title": "Retentions",
+            "type": "array"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "title": "SimulationRetentionRequest",
+        "type": "object"
+      },
       "StaleResolutionSchema": {
         "properties": {
           "resolution": {
@@ -17723,6 +18265,98 @@
         "summary": "Update Settings",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/simulation/forecast": {
+      "post": {
+        "operationId": "forecast_v1_simulation_forecast_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationForecastOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Forecast",
+        "tags": [
+          "simulation"
+        ]
+      }
+    },
+    "/v1/simulation/retention": {
+      "post": {
+        "operationId": "retention_v1_simulation_retention_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationRetentionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Retention",
+        "tags": [
+          "simulation"
         ]
       }
     },

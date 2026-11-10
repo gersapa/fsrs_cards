@@ -24,6 +24,7 @@ from fsrs_cards_api.modules.planning.api import router as planning_router
 from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
 from fsrs_cards_api.modules.reviews.api import router as reviews_router
 from fsrs_cards_api.modules.sessions.api import router as sessions_router
+from fsrs_cards_api.modules.simulation.api import router as simulation_router
 from fsrs_cards_api.modules.statistics.api import router as statistics_router
 from fsrs_cards_api.shared.errors import install_error_handlers
 
@@ -52,6 +53,7 @@ def create_app(context: AppContext | None = None) -> FastAPI:
     application.include_router(sessions_router)
     application.include_router(reviews_router)
     application.include_router(statistics_router)
+    application.include_router(simulation_router)
     application.include_router(planning_router)
     application.include_router(transfer_router)
     install_error_handlers(application)

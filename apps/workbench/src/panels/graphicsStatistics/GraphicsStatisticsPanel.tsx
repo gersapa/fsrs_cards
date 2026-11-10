@@ -24,7 +24,12 @@ import {
   type StatisticsTabId,
 } from "../../shell/statisticsPreferences";
 import type { PanelProps } from "../../shell/types";
-import { BarChart, CalendarHeatmap, ChartLegend, PieChart } from "./charts";
+import {
+  BarChart,
+  CalendarHeatmap,
+  ChartLegend,
+  PieChart,
+} from "../../charts/charts";
 import styles from "./GraphicsStatisticsPanel.module.css";
 
 type Report = GraphicsStatsOut;

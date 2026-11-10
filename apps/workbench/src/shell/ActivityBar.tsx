@@ -42,6 +42,11 @@ const ACTIVITIES: Array<{ id: ActivityId; label: string; path: string }> = [
     label: "Planner",
     path: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 8h3v3H8v-3Z",
   },
+  {
+    id: "simulation",
+    label: "Simulation",
+    path: "M4 20V4m0 16h16M7 15l3-4 3 3 4-6m0 0h-3m3 0v3",
+  },
 ];
 
 export function ActivityBar({

@@ -15,7 +15,7 @@ backend is a FastAPI modular monolith over a portable SQLite library pair (Postg
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, refinements, browser search, the browser column/metric/
-thumbnail/reschedule slices, image media, and the Image Occlusion note type are complete; schema 37; ADRs 0001–0108; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+thumbnail/reschedule slices, image media, the Image Occlusion note type, and read-only simulation are complete; schema 37; ADRs 0001–0109; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 
@@ -144,7 +144,7 @@ apps/api/          FastAPI backend
     infrastructure/    database; fsrs_adapter; content/session/review/statistics/
                        planning/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
-                       statistics, planning, import_export, assistant, retrieval, bridge
+                       statistics, planning, simulation, import_export, assistant, retrieval, bridge
   migrations/          Alembic (0001–0033)
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres

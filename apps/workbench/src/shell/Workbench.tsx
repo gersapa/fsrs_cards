@@ -141,6 +141,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "related-notes": PanelHost,
   "quick-search": PanelHost,
   media: PanelHost,
+  simulation: PanelHost,
 };
 
 /**
@@ -1503,6 +1504,12 @@ export function Workbench({
         label: "Open Planner panel",
         group: "Panels",
         run: () => openPanelOfType("planner"),
+      },
+      {
+        id: "panel.add.simulation",
+        label: "Open Simulation panel",
+        group: "Panels",
+        run: () => openPanelOfType("simulation"),
       },
       {
         id: "panel.add.transfer",
