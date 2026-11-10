@@ -4,29 +4,13 @@ import {
   type SessionStateOut,
 } from "@fsrs-cards/api-client";
 
-import { deckDisplayPath } from "./deckPath";
 import type { WorkbenchEventBus } from "./events";
-
-/** Deck id → display path. Resolved only when a set is actually paused. */
-export async function loadDeckLabels(
-  client: Pick<FsrsCardsClient, "listDecks">,
-): Promise<Map<string, string>> {
-  try {
-    const decks = await client.listDecks();
-    const byId = new Map(decks.map((deck) => [deck.deck_id, deck]));
-    return new Map(
-      decks.map((deck) => [deck.deck_id, deckDisplayPath(deck, byId)]),
-    );
-  } catch {
-    // The paused set is still usable without deck names.
-    return new Map();
-  }
-}
 
 /**
  * Study Now's zero-friction entry to another scope. The one-running-set rule
  * pauses the current set rather than abandoning it, so the requested stream or
- * filtered set can start; progress is preserved and Review offers Resume.
+ * filtered set can start. Progress is preserved and the set can be resumed from
+ * Session History.
  */
 export async function pauseRunningSet(
   client: FsrsCardsClient,

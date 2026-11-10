@@ -14,6 +14,7 @@ import {
   ContextMenu,
   type ContextMenuCloseReason,
 } from "../../shell/ContextMenu";
+import { loadDeckLabels } from "../../shell/deckLabels";
 import { ownerWindowOf } from "../../shell/portalTarget";
 import { useServices } from "../../shell/PanelServicesContext";
 import {
@@ -22,6 +23,11 @@ import {
   rangeIds,
   toggleId,
 } from "../../shell/rowSelection";
+import {
+  describeSession,
+  describeSessionScope,
+  sessionHasDeckScope,
+} from "../../shell/sessionLabel";
 import type { PanelProps } from "../../shell/types";
 import { HistoryConfirmDialog } from "./HistoryConfirmDialog";
 import {
@@ -57,6 +63,9 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
   const { client, events } = useServices();
   const [sessions, setSessions] = useState<SessionSummaryOut[]>([]);
   const [states, setStates] = useState<Record<string, SessionStateOut>>({});
+  // Deck ids resolve to display paths for the Scope column; fetched once per
+  // load, and only when a loaded row is deck-scoped.
+  const [deckLabels, setDeckLabels] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,12 +89,17 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
     const bin = view === "bin";
     try {
       const list = await client.listSessions(20, bin);
-      const loaded = await Promise.all(
-        list.map(async (session) => [
-          session.session_id,
-          await client.getSession(session.session_id, bin),
-        ] as const),
-      );
+      const [loaded, labels] = await Promise.all([
+        Promise.all(
+          list.map(async (session) => [
+            session.session_id,
+            await client.getSession(session.session_id, bin),
+          ] as const),
+        ),
+        list.some((session) => sessionHasDeckScope(session.scope))
+          ? loadDeckLabels(client)
+          : Promise.resolve(new Map<string, string>()),
+      ]);
       if (seq !== loadSeqRef.current) {
         return;
       }
@@ -100,6 +114,7 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
       });
       setSessions(reconciled);
       setStates(byId);
+      setDeckLabels(labels);
       setSelected((previous) => pruneSelection(previous, reconciled));
       setFocusedId((previous) =>
         previous && reconciled.some((session) => session.session_id === previous)
@@ -247,6 +262,7 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
     setView(next);
     setSessions([]);
     setStates({});
+    setDeckLabels(new Map());
     setSelected([]);
     anchorRef.current = null;
     setFocusedId(null);
@@ -895,6 +911,7 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
           <tr role="row">
             <th role="columnheader">Started</th>
             <th role="columnheader">Mode</th>
+            <th role="columnheader">Scope</th>
             <th role="columnheader">Status</th>
             <th role="columnheader">Cards</th>
             <th role="columnheader">Kinds</th>
@@ -912,6 +929,9 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
             const state = states[session.session_id];
             const id = session.session_id;
             const isSelected = selected.includes(id);
+            const deckLabel = (deckId: string) =>
+              deckLabels.get(deckId) ?? null;
+            const scopeLabel = describeSessionScope(session.scope, deckLabel);
             return (
               <tr
                 key={id}
@@ -944,6 +964,9 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
                   {new Date(session.created_at).toLocaleString()}
                 </td>
                 <td role="gridcell">{session.mode}</td>
+                <td role="gridcell" title={scopeLabel}>
+                  <span className={styles.scopeLabel}>{scopeLabel}</span>
+                </td>
                 <td role="gridcell">
                   <span className={styles.status} data-status={session.status}>
                     {session.status}
@@ -985,7 +1008,10 @@ export function HistoryPanel({ instance, active = false }: PanelProps) {
                     tabIndex={-1}
                     aria-haspopup="menu"
                     aria-expanded={menu?.sessionId === id}
-                    aria-label={`Session actions for ${new Date(
+                    aria-label={`Session actions for ${describeSession(
+                      session,
+                      deckLabel,
+                    )}, started ${new Date(
                       session.created_at,
                     ).toLocaleString()}`}
                     data-testid={`history-row-menu-${id}`}

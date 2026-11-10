@@ -4,6 +4,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import {
   openActivityPanel,
   openOverviewFromDecksMenu,
+  selectActivity,
 } from "./support/activity";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -66,6 +67,15 @@ async function openDeckReview(page: Page, deckName: string): Promise<void> {
     .getByRole("button", { name: deckName, exact: true })
     .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
+}
+
+async function openSessionHistory(page: Page): Promise<void> {
+  await selectActivity(page, "Review");
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Session history" })
+    .click();
+  await expect(page.getByTestId("history-panel")).toBeVisible();
 }
 
 test("the stream reviews a due card and recalculates on reload", async ({
@@ -164,15 +174,16 @@ test("a multiple-choice card is served without a session", async ({
   );
 });
 
-test("a paused session is reachable from the stream", async ({
+test("a paused set is resumed from Session History, not Review", async ({
   page,
   request,
 }) => {
   await endActiveSession(request);
   const suffix = Date.now();
   const deckName = `Stream paused ${suffix}`;
+  const question = `Paused stream question ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  await createCard(request, deckId, `Paused stream question ${suffix}`);
+  await createCard(request, deckId, question);
 
   const started = await request.post(`${API}/v1/sessions`, {
     data: {
@@ -191,10 +202,18 @@ test("a paused session is reachable from the stream", async ({
     await page.goto("/");
     await openActivityPanel(page, "Review", "Review");
     const review = page.getByTestId("review-panel");
-    await expect(review.getByTestId("resume-session").first()).toBeVisible();
-    await review.getByTestId("resume-session").first().click();
+    await expect(review.getByTestId("review-scope")).toBeVisible();
+    await expect(review.getByTestId("resume-session")).toHaveCount(0);
+
+    await openSessionHistory(page);
+    const row = page.locator(`tr[data-session-id="${sessionId}"]`);
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(`Deck: ${deckName}`);
+    await row.click();
+    await page.getByTestId("history-resume").click();
+
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
-    await expect(review.getByText(`Paused stream question ${suffix}`)).toBeVisible();
+    await expect(review.getByText(question)).toBeVisible();
   } finally {
     await request.post(`${API}/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
@@ -202,7 +221,7 @@ test("a paused session is reachable from the stream", async ({
   }
 });
 
-test("Study Now pauses a running set and names it in Review", async ({
+test("Study Now pauses a running set instead of refusing", async ({
   page,
   request,
 }) => {
@@ -231,18 +250,22 @@ test("Study Now pauses a running set and names it in Review", async ({
     await page.goto("/");
     await openDeckReview(page, targetDeck);
 
-    // The requested deck opens immediately; the running set is paused and
-    // offered as a Resume action labelled with its scope.
+    // The requested deck opens immediately and Review carries no controls for
+    // the set that was paused.
     const review = page.getByTestId("review-panel");
     await expect(review.getByText(targetFront)).toBeVisible();
-    const resume = review
-      .getByTestId("resume-session")
-      .filter({ hasText: runningDeck });
-    await expect(resume).toBeVisible();
-    await expect(resume).toContainText("Resume set (Deck:");
+    await expect(review.getByTestId("resume-session")).toHaveCount(0);
 
     const active = await request.get(`${API}/v1/sessions/active`);
     expect(await active.json()).toBeNull();
+    const list = await request.get(`${API}/v1/sessions?limit=20`);
+    const sessions = (await list.json()) as Array<{
+      session_id: string;
+      status: string;
+    }>;
+    expect(
+      sessions.find((session) => session.session_id === sessionId)?.status,
+    ).toBe("paused");
   } finally {
     await request.post(`${API}/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
@@ -250,7 +273,7 @@ test("Study Now pauses a running set and names it in Review", async ({
   }
 });
 
-test("a paused set stays reachable while another set runs", async ({
+test("a set paused by a newer set is restarted from Session History", async ({
   page,
   request,
 }) => {
@@ -258,10 +281,11 @@ test("a paused set stays reachable while another set runs", async ({
   const suffix = Date.now();
   const pausedDeck = `Paused among sets ${suffix}`;
   const runningDeck = `Running among sets ${suffix}`;
+  const pausedFront = `Paused among sets question ${suffix}`;
   const runningFront = `Running among sets question ${suffix}`;
   const pausedId = await createDeck(request, pausedDeck);
   const runningId = await createDeck(request, runningDeck);
-  await createCard(request, pausedId, `Paused among sets question ${suffix}`);
+  await createCard(request, pausedId, pausedFront);
   await createCard(request, runningId, runningFront);
 
   async function start(deckId: string): Promise<string> {
@@ -286,9 +310,18 @@ test("a paused set stays reachable while another set runs", async ({
 
     const review = page.getByTestId("review-panel");
     await expect(review.getByText(runningFront)).toBeVisible();
-    await expect(
-      review.getByTestId("resume-session").filter({ hasText: pausedDeck }),
-    ).toBeVisible();
+    await expect(review.getByTestId("resume-session")).toHaveCount(0);
+
+    await openSessionHistory(page);
+    const row = page.locator(`tr[data-session-id="${pausedSessionId}"]`);
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-status="paused"]')).toBeVisible();
+    await expect(row).toContainText(`Deck: ${pausedDeck}`);
+    await row.click();
+    await page.getByTestId("history-resume").click();
+
+    await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect(review.getByText(pausedFront)).toBeVisible();
   } finally {
     await request.post(`${API}/v1/sessions/${runningSessionId}/end`, {
       data: { reason: "manual" },

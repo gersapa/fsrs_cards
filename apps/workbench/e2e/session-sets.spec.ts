@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
-import { openOverviewFromDecksMenu } from "./support/activity";
+import {
+  openOverviewFromDecksMenu,
+  selectActivity,
+} from "./support/activity";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
@@ -152,7 +155,7 @@ test("a paused set drops a member reviewed in the stream on resume", async ({
   try {
     await openDeckReview(page, deckName);
     const review = page.getByTestId("review-panel");
-    await expect(review.getByTestId("resume-session").first()).toBeVisible();
+    await expect(review.getByTestId("resume-session")).toHaveCount(0);
     await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
 
     const reviewedFront = (await review.getByText(firstFront).isVisible())
@@ -165,7 +168,19 @@ test("a paused set drops a member reviewed in the stream on resume", async ({
     await review.getByRole("button", { name: /Good/ }).click();
     await expect(review.getByText(remainingFront)).toBeVisible();
 
-    await review.getByTestId("resume-session").first().click();
+    // Paused sets are resumed from Session History; Review has no controls for
+    // another set.
+    await selectActivity(page, "Review");
+    await page
+      .getByTestId("contextual-sidebar")
+      .getByRole("button", { name: "Session history" })
+      .click();
+    await expect(page.getByTestId("history-panel")).toBeVisible();
+    const row = page.locator(`tr[data-session-id="${sessionId}"]`);
+    await expect(row).toBeVisible();
+    await row.click();
+    await page.getByTestId("history-resume").click();
+
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(/1 remaining/)).toBeVisible();
     await expect(review.getByText(reviewedFront)).toHaveCount(0);

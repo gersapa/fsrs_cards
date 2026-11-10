@@ -10,13 +10,13 @@
   Deck Summary no longer refuse with "End or pause the active session to study this
   scope." Study Now pauses the running set (progress preserved, resumable) and proceeds
   with the requested stream or filtered set, consistent with ADR 0045's one-running-set
-  rule. Review shows the paused set as a **Resume** action labelled with its scope (for
-  example `Resume filtered set (tag:biology)`), whether it displays the stream or a
-  running set.
-  Traceability: `src/shell/{runningSession,sessionLabel}.ts`,
-  `src/panels/{overview/OverviewPanel,deckSummary/DeckSummaryPanel,review/ReviewPanel}.tsx`;
-  tests `tests/{runningSession,sessionLabel}.test.ts`, `e2e/review-stream.spec.ts`; docs
-  `architecture/{workbench,scheduling}.md`.
+  rule. Review shows only the current set or stream, with no controls for other sets;
+  paused sets are listed with their scope in Session History and resumed from there.
+  Traceability: `src/shell/{runningSession,sessionLabel,deckLabels}.ts`,
+  `src/panels/{overview/OverviewPanel,deckSummary/DeckSummaryPanel,review/ReviewPanel,history/HistoryPanel}.tsx`;
+  tests `tests/sessionLabel.test.ts`,
+  `e2e/{review-stream,session-sets,history-lifecycle}.spec.ts`; docs
+  `architecture/{workbench,scheduling}`, `help/browse.md`, `product/PROJECT_BRIEF.md`.
 - **Post-slice refinement (2026-11-09, Media Library browser — ADR 0110):** the simple Media
   panel is now a maintenance browser. The `media` pane is titled **Media Library** (saved
   titles normalize without a layout-version bump). It has All / Images / Audio / Video tabs
@@ -949,7 +949,7 @@
   first entry is **Review set now**. It starts a filtered set over the selected cards
   through the existing `POST /v1/sessions` filtered path and emits `session.started`, so
   the shell focuses Review on that block (ADR 0045); the set is real session state and
-  therefore appears in Review's paused list if it is left. Suspended and buried cards are
+  therefore appears in Session History, where it can be resumed, if it is left. Suspended and buried cards are
   skipped by the backend, and a selection made only of them reports that there is nothing
   to review instead of starting an empty set. The entry is disabled with no selection or
   while a bulk action runs; the rest of the menu keeps ADR 0066's order. Frontend only; no
@@ -1098,7 +1098,7 @@
   selects, Shift+click/Shift+Arrow selects a block, and Enter or right-click **Review**
   starts a filtered session over the selected cards; semantic results are note-level and
   are resolved to card ids through `getNote` before Review. Sessions stay durable: an
-  unfinished block remains active in the Review panel or in its Resume list. Hovering a
+  unfinished block remains active in the Review panel or can be resumed from Session History. Hovering a
   result for the configured delay (500 ms default, 0 off) shows a temporary front-card
   thumbnail over the rows, right-aligned to the search box's right border (300 px default,
   200–400), rendered through the shared preview pipeline and dismissed on leave. The semantic icon wires to ADR 0061's retrieval API, enabled only
@@ -1478,8 +1478,8 @@
   the existing commit hook, is idempotent by `review_log_id`, skips items/staleness, keeps
   the leech action, and returns `session: null`. Presentation serving accepts a null
   session. Untagged log activity is added to the statistics `normal` kind. The workbench
-  Review panel renders the stream, counts, a deck scope chip, paused-session Resume actions,
-  a "Nothing is due" empty state, and a stable per-card `review_log_id`; Study Now emits
+  Review panel renders the stream, counts, a deck scope chip, a "Nothing is due" empty
+  state, and a stable per-card `review_log_id`; Study Now emits
   `review.scopeRequested` instead of starting a session. `reviewScope.ts` stores the scope
   in memory so a panel created by the event still sees it. The OpenAPI snapshot and
   generated client were regenerated; `getReviewQueue` was added.

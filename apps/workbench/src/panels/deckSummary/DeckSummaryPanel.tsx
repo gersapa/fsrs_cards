@@ -142,7 +142,7 @@ export function DeckSummaryPanel({ instance }: PanelProps) {
     setError(null);
     try {
       // A running set pauses rather than blocking the requested deck; it
-      // stays resumable from Review (ADR 0045).
+      // stays resumable from Session History (ADR 0045).
       await pauseRunningSet(client, events);
       events.emit("review.scopeRequested", {
         deckId: deck.deck_id,

@@ -166,8 +166,8 @@ Ordinary review is sessionless:
   a query-scoped Study Now (a tag summary) starts a filtered session over the query with
   New cards included and focuses Review (ADR 0057). A scoped Study Now first pauses the
   running set under the one-running-set rule below rather than refusing; the paused set
-  stays resumable and Review labels it with its scope.
-- A paused session is not the default Review screen; the stream shows a Resume action.
+  stays resumable from Session History.
+- A paused session is not shown in Review; resume it from Session History.
 
 ### Sets and session lifecycle (Slice 15, ADR 0045)
 

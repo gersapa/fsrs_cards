@@ -61,6 +61,14 @@
   border-bottom: 1px solid var(--border);
 }
 
+.scopeLabel {
+  display: block;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .status {
   padding: 2px 8px;
   font-size: 11px;

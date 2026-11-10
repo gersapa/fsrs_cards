@@ -15,12 +15,14 @@ let restoreLimits: (() => Promise<void>) | null = null;
 let firstPaused = "";
 let secondPaused = "";
 let running = "";
+let deckName = "";
 
 test.beforeEach(async ({ request }) => {
   await endAllSessions(request);
   restoreLimits = await raiseDailyLimits(request);
   const suffix = Date.now();
-  const deckId = await createDeck(request, `History lifecycle ${suffix}`);
+  deckName = `History lifecycle ${suffix}`;
+  const deckId = await createDeck(request, deckName);
   await createCard(request, deckId, `History first ${suffix}`);
   await createCard(request, deckId, `History second ${suffix}`);
   firstPaused = await startSession(request, deckId);
@@ -54,6 +56,13 @@ test("session history selects rows and enables only the applicable actions", asy
   page,
 }) => {
   await openHistory(page);
+
+  // Every row names the set's scope, so a paused set is identifiable before
+  // it is resumed.
+  await expect(
+    page.getByRole("columnheader", { name: "Scope" }),
+  ).toBeVisible();
+  await expect(row(page, running)).toContainText(`Deck: ${deckName}`);
 
   await row(page, running).click();
   await expect(row(page, running)).toHaveAttribute("aria-selected", "true");

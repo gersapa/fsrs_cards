@@ -54,6 +54,11 @@ export function describeSessionScope(
   return "All due cards";
 }
 
+/** True when a set's scope names decks, so labels need deck display paths. */
+export function sessionHasDeckScope(scope: Record<string, unknown>): boolean {
+  return stringList(scope.deck_ids).length > 0;
+}
+
 /** The set's kind and scope, for example `filtered set (tag:biology)`. */
 export function describeSession(
   session: SessionSummaryOut,

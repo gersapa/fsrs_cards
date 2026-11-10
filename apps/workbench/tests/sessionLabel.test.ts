@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeSession,
   describeSessionScope,
+  sessionHasDeckScope,
 } from "../src/shell/sessionLabel";
 
 function summary(
@@ -49,6 +50,13 @@ describe("session labels", () => {
     expect(describeSessionScope({ deck_ids: ["deck-1"] })).toBe("Deck set");
     expect(describeSessionScope({ deck_ids: ["a", "b"] })).toBe("2 decks");
     expect(describeSessionScope({})).toBe("All due cards");
+  });
+
+  it("knows which scopes need deck labels", () => {
+    expect(sessionHasDeckScope({ deck_ids: ["deck-1"] })).toBe(true);
+    expect(sessionHasDeckScope({ query: "tag:bio" })).toBe(false);
+    expect(sessionHasDeckScope({ tag: "bio" })).toBe(false);
+    expect(sessionHasDeckScope({})).toBe(false);
   });
 
   it("labels a set by kind and scope", () => {

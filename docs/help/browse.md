@@ -349,7 +349,8 @@ while right-clicking inside a multi-selection keeps that selection. Every action
 the whole selection. Sections:
 
 - **Review set now** studies the selected cards as a bounded filtered set (ADR 0045):
-  Review opens with those cards, and the set stays in Review's paused list if you leave it.
+  Review opens with those cards, and the set can be resumed from Session History if you
+  leave it.
   Suspended and buried cards are skipped; a selection made only of them reports that there
   is nothing to review.
 - **Edit note** opens the embedded editor; **Edit in Notes panel** opens the full editor

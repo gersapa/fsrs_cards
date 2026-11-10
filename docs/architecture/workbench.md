@@ -41,7 +41,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, and unused-only deletion | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
-| Review | queue, reveal, ratings with interval previews, skip, pause/resume/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
+| Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
 | Planner | exam target, two-way start/days window, blackout count, capacity, plan preview/replan, versions, stale notification | implemented |
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
@@ -519,8 +519,11 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   category order, priority-first/due-first, and randomization. The panel shows a running
   set and its remaining/reviewed/dropped counts. Starting a set pauses the running one,
   never abandons it.
-- **Session history:** the newest 20 sessions with status and planned/reviewed/skipped
-  counts. Rows support single, Ctrl/Cmd-toggle, and Shift-range selection, Arrow/Home/End/
+- **Session history:** the newest 20 sessions with status, scope, and
+  planned/reviewed/skipped counts. The **Scope** column names the set's deck path,
+  tag, query, saved group, card selection, or “All due cards”, so a paused set is
+  identifiable before it is resumed. Rows support single, Ctrl/Cmd-toggle, and
+  Shift-range selection, Arrow/Home/End/
   Page navigation, Ctrl/Cmd+A, Escape, Space, Enter/double-click resume, and Shift+F10 or
   the context-menu key. While the panel is the active pane, Ctrl/Cmd+A selects every
   loaded row from anywhere in the panel — the grid, the header, the toolbar, or the
@@ -582,10 +585,8 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   state (New blue, Learning yellow, Review green, Relearning orange) with
   `Priority: <label>` from the user's priority labels. Session headers keep the neutral
   `remaining · reviewed · dropped` text.
-  paused sets appear as **Resume** actions labelled with the set's scope (for example
-  `Resume filtered set (tag:biology)`), both in the stream and beside a running set's
-  controls, so a set paused by Study Now stays one click away. An empty queue reads
-  “Nothing is due today”
+  Review shows only the current set or the stream; paused sets are not listed here and
+  are resumed from Session History. An empty queue reads “Nothing is due today”
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
   card refetch the queue. The Start Session launcher remains the explicit set entry point.
@@ -741,9 +742,9 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   Deck/all Study Now scopes the sessionless review stream; a query-scoped Study Now starts
   a filtered session over the query with New cards included (filtered sets bypass normal
   allowances) and focuses Review. Either action first pauses a running set instead of
-  refusing (ADR 0045's one-running-set rule keeps it resumable) and leaves a scope-labelled
-  **Resume** action in Review, shown whether Review displays the stream or a running set.
-  Neither widget changes scheduling state. A separate
+  refusing; ADR 0045's one-running-set rule keeps it resumable from Session History, and
+  Review stays on the requested stream or set. Neither widget changes scheduling state.
+  A separate
   `deck-summary` panel type remains registered but is not bound to a deck click; the
   Overview is the deck companion.
 
@@ -1005,7 +1006,7 @@ land. Event payloads carry IDs; panels fetch through their services.
   right-click **Review** starts a filtered session over the selected card ids; semantic
   results are note-level and are resolved through `getNote(...).cards` before the session
   starts. Sessions are already durable: leaving an unfinished review keeps it active on the
-  Review panel, and paused sets appear in its Resume list. Semantic rows carry the same
+  Review panel, and paused sets can be resumed from Session History. Semantic rows carry the same
   `#rank · NN%` match badge as the Browser's Match column, to the left of the two text
   lines. The meaning field is disabled only when `GET /v1/retrieval/status` reports
   unavailable; when it has text it calls `POST /v1/retrieval/search` with the shared

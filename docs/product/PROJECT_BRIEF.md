@@ -630,7 +630,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   back field. It searches as you type with the full Browser grammar. Click selects,
   Shift+click/Shift+Arrow selects a block, and Enter or right-click **Review** starts a
   filtered session over the selected cards; leaving it unfinished keeps it available in
-  the Review panel's active/Resume list. A semantic icon is enabled only when the retrieval
+  Session History, where it can be resumed. A semantic icon is enabled only when the retrieval
   status is available, searches semantic notes, and resolves their cards for Review; an
   incomplete index offers Index now. A result hovered for the configured delay (500 ms by
   default, 0 disables) shows a temporary front-card thumbnail over the result rows,
@@ -640,7 +640,7 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   Acceptance: Search opens/focuses the panel without the Browser tree; type-ahead results
   honor the row setting; select/block/Enter/right-click Review produce a filtered session;
   hover respects the delay/size/off setting; semantic availability and indexing are handled.
-  A dedicated sessions list is deferred; the Review panel is the sessions list.
+  Session History is the sessions list.
 - Typed panel instances addressable by id; opening a panel whose type is already active
   focuses the existing instance rather than duplicating it. Panel config contains
   references, never note or card content.

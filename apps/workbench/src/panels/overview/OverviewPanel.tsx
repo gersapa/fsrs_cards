@@ -116,7 +116,7 @@ export function OverviewPanel({ instance }: PanelProps) {
     try {
       // Study Now always proceeds: a running set is paused, not abandoned, so
       // the requested stream or filtered set can take over (ADR 0045). The
-      // paused set stays resumable from Review.
+      // paused set stays resumable from Session History.
       await pauseRunningSet(client, events);
       if (scope.query) {
         // A filtered summary reviews every matching learning/review card and,

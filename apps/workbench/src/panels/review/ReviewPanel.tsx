@@ -7,7 +7,6 @@ import type {
   PriorityLabelOut,
   ReviewLogOut,
   ReviewStreamOut,
-  SessionSummaryOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,8 +28,6 @@ import {
   type ReviewScope,
 } from "../../shell/reviewScope";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
-import { loadDeckLabels } from "../../shell/runningSession";
-import { describeSession } from "../../shell/sessionLabel";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
@@ -165,12 +162,6 @@ export function ReviewPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
   const [state, setState] = useState<SessionStateOut | null>(null);
   const [stream, setStream] = useState<ReviewStreamOut | null>(null);
-  const [paused, setPaused] = useState<SessionSummaryOut[]>([]);
-  // Paused sets are labelled with their scope; deck names are fetched only
-  // when at least one paused set is present.
-  const [deckLabels, setDeckLabels] = useState<Map<string, string>>(
-    new Map(),
-  );
   const [deckScope, setDeckScope] = useState<ReviewScope>(() => getReviewScope());
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
@@ -256,51 +247,14 @@ export function ReviewPanel({ instance }: PanelProps) {
       if (active && active.session.status === "active") {
         setState(active);
         setStream(null);
-        // Another set may be paused; keep it one click away while this one
-        // runs (ADR 0045's one-running-set rule).
-        const sessions = await client
-          .listSessions(20)
-          .catch(() => [] as SessionSummaryOut[]);
-        if (seq !== loadSeqRef.current) {
-          return;
-        }
-        const pausedSessions = sessions.filter(
-          (session) => session.status === "paused",
-        );
-        const labels =
-          pausedSessions.length > 0
-            ? await loadDeckLabels(client)
-            : new Map<string, string>();
-        if (seq !== loadSeqRef.current) {
-          return;
-        }
-        setPaused(pausedSessions);
-        setDeckLabels(labels);
       } else {
         const scope = getReviewScope();
-        const [queue, sessions] = await Promise.all([
-          client.getReviewQueue({ deckId: scope.deckId }),
-          client
-            .listSessions(20)
-            .catch(() => [] as SessionSummaryOut[]),
-        ]);
-        if (seq !== loadSeqRef.current) {
-          return;
-        }
-        const pausedSessions = sessions.filter(
-          (session) => session.status === "paused",
-        );
-        const labels =
-          pausedSessions.length > 0
-            ? await loadDeckLabels(client)
-            : new Map<string, string>();
+        const queue = await client.getReviewQueue({ deckId: scope.deckId });
         if (seq !== loadSeqRef.current) {
           return;
         }
         setState(null);
         setStream(queue);
-        setPaused(pausedSessions);
-        setDeckLabels(labels);
         setDeckScope(scope);
       }
       setError(null);
@@ -951,26 +905,6 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
-  async function resumePaused(pausedId: string) {
-    setBusy(true);
-    try {
-      const next = await client.resumeSession(pausedId);
-      if (next.session.status === "active") {
-        setState(next);
-        setStream(null);
-        setPaused([]);
-        events.emit("session.started", { sessionId: pausedId });
-      } else {
-        // Reconciliation emptied the set, so it completed instead of resuming.
-        await load();
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not resume the session.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function requestAhead() {
     if (!state) {
       return;
@@ -1264,38 +1198,19 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
   }
 
-  // Paused sets stay reachable whether the panel shows the stream or a
-  // running set, so pause-then-study never loses the previous place.
-  const pausedControls = paused.map((session) => (
-    <button
-      key={session.session_id}
-      className={styles.ghost}
-      type="button"
-      data-testid="resume-session"
-      onClick={() => void resumePaused(session.session_id)}
-      disabled={busy}
-    >
-      Resume{" "}
-      {describeSession(session, (deckId) => deckLabels.get(deckId) ?? null)}
-    </button>
-  ));
-
   const scopeControls = (
-    <>
-      <span className={styles.scopeChip} data-testid="review-scope">
-        {deckScope.deckId ? `Deck: ${deckScope.label}` : "All decks"}
-        {deckScope.deckId ? (
-          <button
-            className={styles.linkButton}
-            type="button"
-            onClick={() => events.emit("review.requested", {})}
-          >
-            Show all
-          </button>
-        ) : null}
-      </span>
-      {pausedControls}
-    </>
+    <span className={styles.scopeChip} data-testid="review-scope">
+      {deckScope.deckId ? `Deck: ${deckScope.label}` : "All decks"}
+      {deckScope.deckId ? (
+        <button
+          className={styles.linkButton}
+          type="button"
+          onClick={() => events.emit("review.requested", {})}
+        >
+          Show all
+        </button>
+      ) : null}
+    </span>
   );
 
   const statsButton = (
@@ -1388,7 +1303,7 @@ export function ReviewPanel({ instance }: PanelProps) {
             <p className={styles.muted}>{emptyMessage}</p>
           </div>
           <div className={styles.actions}>
-            {mode === "stream" ? scopeControls : pausedControls}
+            {mode === "stream" ? scopeControls : null}
           </div>
         </header>
         {error ? (
@@ -1444,7 +1359,6 @@ export function ReviewPanel({ instance }: PanelProps) {
                 <button className={styles.ghost} type="button" onClick={skip} disabled={busy}>
                   Skip
                 </button>
-                {pausedControls}
               </>
             ) : (
               scopeControls
