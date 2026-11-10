@@ -38,14 +38,34 @@ notes; it is stored once per library.
 Images are served only to the signed-in user. The workbench fetches the bytes and shows
 them from a temporary local URL.
 
-## The Media panel
+## The Media Library
 
-Open the Media panel from the command palette (**Open Media panel**) or from the editor
-toolbar. It lists every image with its dimensions, size, and how many notes use it.
+Open the **Media Library** from the command palette (**Open Media Library panel**) or from
+the editor toolbar. It is a normal workbench pane; use the pane-layout button to detach it
+into its own window.
 
-- **Used** images cannot be deleted. Remove the reference from the note first.
-- **Unused** images can be deleted individually or with **Delete unused**.
-- Deletion is permanent.
+- **Type tabs:** All, Images, Audio, and Video. Audio and Video show an “isn’t supported
+  yet” empty state until those formats are added.
+- **Search** filters by file name. **Usage** filters to All, Used, or Unused.
+- **List** shows a thumbnail, name, kind, dimensions (or duration later), size, created
+  date, and usage state/count. Click a column title to sort; the arrows set the direction.
+  **Thumbnails** switches to a responsive grid.
+- **Page size** is 25, 50, or 100. The footer shows the current range, matching size,
+  selection, and unused count; **Previous** and **Next** move between pages.
+- **Used** items show `1 note` or `N notes` and cannot be deleted until the references are
+  removed. **Unused** items can be deleted individually, in a multi-selection, or with
+  **Delete unused** (which applies to the current type and search across all pages).
+  Deleting is permanent; removing a reference from a note never deletes the image by
+  itself.
+- **Selection:** click, Ctrl/Cmd-click, Shift-click, or the checkboxes. Keyboard: arrows,
+  Home/End, Page Up/Down, Space to toggle, Ctrl/Cmd+A for the page, Enter for details,
+  Delete to delete the unused selection, Escape to close, Shift+F10 for the row menu.
+- **Hover preview:** pause over a row or tile to see a larger image with its metadata.
+- **Details** (double-click, Enter, or the toolbar/menu action) shows the selected item and
+  the notes that use it, with **Open note** and **Copy reference**. A multi-selection shows
+  the selected count and size instead.
+
+Audio and video uploads, playback, and server-generated thumbnails are not available yet.
 
 ## Backups, copies, and export
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 MEDIA_REF_PATTERN = re.compile(
@@ -36,3 +38,19 @@ def media_ids_in_fields(fields: object) -> set[UUID]:
         if isinstance(value, str):
             found.update(media_ids_in_text(value))
     return found
+
+
+@dataclass(frozen=True, slots=True)
+class MediaUsageReference:
+    note_id: UUID
+    title: str
+    deck_id: UUID
+    deck_path: str
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MediaUsageReferencePage:
+    items: tuple[MediaUsageReference, ...]
+    total: int
+

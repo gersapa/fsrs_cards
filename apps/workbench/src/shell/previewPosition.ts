@@ -34,6 +34,29 @@ export const PREVIEW_MAX_WIDTH = 450;
 export const PREVIEW_ASPECT_RATIO = 3 / 4;
 export const PREVIEW_VIEWPORT_MARGIN = 8;
 export const PREVIEW_CURSOR_GAP = 20;
+export const MEDIA_PREVIEW_MAX_EDGE = 360;
+
+/** Media preview frame: preserve the image aspect ratio inside a square cap. */
+export function mediaPreviewSize(
+  width: number,
+  height: number,
+  viewportWidth: number,
+): PreviewSize {
+  const available = Math.max(
+    1,
+    Math.min(
+      MEDIA_PREVIEW_MAX_EDGE,
+      viewportWidth - 2 * PREVIEW_VIEWPORT_MARGIN,
+    ),
+  );
+  const ratio = width > 0 && height > 0 ? height / width : 1;
+  const frameWidth = available;
+  const frameHeight = Math.min(
+    MEDIA_PREVIEW_MAX_EDGE,
+    Math.max(1, Math.round(frameWidth * ratio)),
+  );
+  return { width: frameWidth, height: frameHeight };
+}
 
 /** The widest frame that still leaves the viewport margin on both sides. */
 export function previewWidthFor(viewportWidth: number): number {

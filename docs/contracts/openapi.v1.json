@@ -4756,6 +4756,190 @@
         "title": "LoginSchema",
         "type": "object"
       },
+      "MediaBulkDeleteOut": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Deleted",
+            "type": "array"
+          },
+          "in_use": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "In Use",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted",
+          "in_use",
+          "missing"
+        ],
+        "title": "MediaBulkDeleteOut",
+        "type": "object"
+      },
+      "MediaBulkDeleteSchema": {
+        "properties": {
+          "media_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Media Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "title": "MediaBulkDeleteSchema",
+        "type": "object"
+      },
+      "MediaDeleteUnusedSchema": {
+        "properties": {
+          "kind": {
+            "default": "all",
+            "enum": [
+              "all",
+              "image",
+              "audio",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "q": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "title": "MediaDeleteUnusedSchema",
+        "type": "object"
+      },
+      "MediaDetailOut": {
+        "properties": {
+          "byte_size": {
+            "title": "Byte Size",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "audio",
+              "video",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_id": {
+            "format": "uuid",
+            "title": "Media Id",
+            "type": "string"
+          },
+          "mime_type": {
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "original_name": {
+            "title": "Original Name",
+            "type": "string"
+          },
+          "usage_count": {
+            "title": "Usage Count",
+            "type": "integer"
+          },
+          "used_by": {
+            "items": {
+              "$ref": "#/components/schemas/MediaUsageNoteOut"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "used_by_truncated": {
+            "title": "Used By Truncated",
+            "type": "boolean"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_id",
+          "original_name",
+          "mime_type",
+          "kind",
+          "byte_size",
+          "width",
+          "height",
+          "created_at",
+          "usage_count",
+          "used_by",
+          "used_by_truncated"
+        ],
+        "title": "MediaDetailOut",
+        "type": "object"
+      },
+      "MediaKindCountsOut": {
+        "properties": {
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "audio": {
+            "title": "Audio",
+            "type": "integer"
+          },
+          "image": {
+            "title": "Image",
+            "type": "integer"
+          },
+          "video": {
+            "title": "Video",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "image",
+          "audio",
+          "video"
+        ],
+        "title": "MediaKindCountsOut",
+        "type": "object"
+      },
       "MediaListItemOut": {
         "properties": {
           "byte_size": {
@@ -4770,6 +4954,16 @@
           "height": {
             "title": "Height",
             "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "audio",
+              "video",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "media_id": {
             "format": "uuid",
@@ -4802,6 +4996,7 @@
           "media_id",
           "original_name",
           "mime_type",
+          "kind",
           "byte_size",
           "width",
           "height",
@@ -4820,14 +5015,38 @@
             "title": "Items",
             "type": "array"
           },
+          "kind_counts": {
+            "$ref": "#/components/schemas/MediaKindCountsOut"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
           "total_bytes": {
             "title": "Total Bytes",
+            "type": "integer"
+          },
+          "unused_count": {
+            "title": "Unused Count",
             "type": "integer"
           }
         },
         "required": [
           "items",
-          "total_bytes"
+          "total",
+          "offset",
+          "limit",
+          "total_bytes",
+          "unused_count",
+          "kind_counts"
         ],
         "title": "MediaListOut",
         "type": "object"
@@ -4846,6 +5065,16 @@
           "height": {
             "title": "Height",
             "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "audio",
+              "video",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
           },
           "media_id": {
             "format": "uuid",
@@ -4874,12 +5103,49 @@
           "media_id",
           "original_name",
           "mime_type",
+          "kind",
           "byte_size",
           "width",
           "height",
           "created_at"
         ],
         "title": "MediaOut",
+        "type": "object"
+      },
+      "MediaUsageNoteOut": {
+        "properties": {
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "deck_path": {
+            "title": "Deck Path",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id",
+          "title",
+          "deck_id",
+          "deck_path",
+          "updated_at"
+        ],
+        "title": "MediaUsageNoteOut",
         "type": "object"
       },
       "NewDeckSchema": {
@@ -15156,6 +15422,105 @@
     "/v1/media": {
       "get": {
         "operationId": "list_media_v1_media_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "image",
+                "audio",
+                "video"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "usage",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "used",
+                "unused"
+              ],
+              "title": "Usage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "created",
+              "enum": [
+                "created",
+                "name",
+                "kind",
+                "size",
+                "usage",
+                "dimensions"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -15166,6 +15531,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -15223,6 +15598,98 @@
         ]
       }
     },
+    "/v1/media/bulk-delete": {
+      "post": {
+        "operationId": "bulk_delete_media_v1_media_bulk_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaBulkDeleteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaBulkDeleteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Bulk Delete Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/delete-unused": {
+      "post": {
+        "operationId": "delete_unused_media_v1_media_delete_unused_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaDeleteUnusedSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaBulkDeleteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Unused Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
     "/v1/media/{media_id}": {
       "delete": {
         "operationId": "delete_media_v1_media__media_id__delete",
@@ -15265,6 +15732,52 @@
           }
         ],
         "summary": "Delete Media",
+        "tags": [
+          "media"
+        ]
+      },
+      "get": {
+        "operationId": "get_media_v1_media__media_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Media",
         "tags": [
           "media"
         ]

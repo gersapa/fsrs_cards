@@ -119,3 +119,14 @@ class SqlMediaRepository:
                 media_files.c.media_id == media_id,
             )
         )
+
+    def delete_many(self, user_id: UserId, media_ids: Sequence[UUID]) -> None:
+        ids = list(media_ids)
+        if not ids:
+            return
+        self._session.execute(
+            delete(media_files).where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id.in_(ids),
+            )
+        )

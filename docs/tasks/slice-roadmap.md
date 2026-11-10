@@ -6,6 +6,33 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Post-slice refinement (2026-11-09, Media Library browser — ADR 0110):** the simple Media
+  panel is now a maintenance browser. The `media` pane is titled **Media Library** (saved
+  titles normalize without a layout-version bump). It has All / Images / Audio / Video tabs
+  with empty audio/video states, a debounced name search, All/Used/Unused filtering, a
+  sortable list and a responsive thumbnail grid, sort + direction, page size (25/50/100),
+  paging, keyboard/multi-selection, a 400 ms single-owner hover preview, and a details pane
+  listing the notes/decks that use the item with **Open note**. `GET /v1/media` gains
+  `kind`, `usage`, `q`, `sort`, `direction`, `limit`, and `offset` with `total`,
+  `total_bytes`, `unused_count`, `kind_counts`, and a derived `kind`; `GET /v1/media/{id}`
+  returns the first 100 used-by references; `POST /v1/media/bulk-delete` and
+  `/v1/media/delete-unused` delete only unused rows. List/grid thumbnails are generated in
+  the browser with `createImageBitmap` and a separate small LRU; the full-blob cache is
+  reserved for details and the hover preview. The main and companion schemas are unchanged.
+  Traceability: ADR 0110 →
+  `modules/media/{query,schemas,service,api,ports,models}.py`,
+  `infrastructure/media/repositories.py`,
+  `modules/content/{media_usage,models,ports}.py`,
+  `infrastructure/content/repositories.py`, `shared/media_references.py`,
+  `src/panels/media/*`, `src/media/{MediaContext,MediaThumbnail,thumbnailMath,MediaKindIcon}.ts(x)`,
+  `src/shell/{previewPosition,layout/migrate,panelRegistry}.ts`,
+  `packages/api-client/{src/client.ts,tests/client.test.ts}`,
+  `e2e/media.spec.ts`; docs `architecture/{workbench,database,domain-model,overview}.md`,
+  `help/media.md`, `testing.md`, `product/PROJECT_BRIEF.md`, `decisions/README.md`,
+  `CLAUDE.md`. Evidence (2026-11-09): the merged tree passes `pnpm ci:frontend` (client
+  36 tests, workbench 630 tests across 78 files, both typechecks, Vite build);
+  `e2e/media.spec.ts` passes 8/8 on isolated ports; `pnpm ci:backend` passes 670 with 11
+  skipped (ruff and strict mypy clean); the documentation test passes 5/5.
 - **Delivered — Slice 22 (2026-11-09, image media library — ADR 0105):** PNG, JPEG, and
   WebP images can be uploaded, pasted, or dropped into note fields. The editor inserts a
   stable `media:<uuid>` reference, and the shared `CardMarkdown` resolver renders it in the

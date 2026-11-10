@@ -40,6 +40,7 @@ from fsrs_cards_api.modules.content.models import (
     NoteGuidEntry,
     NoteImportCandidate,
     NoteOption,
+    NoteReference,
     NoteType,
     PresetOptimization,
     PresetOptions,
@@ -878,6 +879,45 @@ class SqlNoteRepository:
                     notes.c.deleted_at.is_(None),
                 )
             ).scalars()
+        )
+
+    def list_live_reference_rows(
+        self, user_id: UserId
+    ) -> Sequence[NoteReference]:
+        """Live notes with the projections used by media usage details."""
+        rows = self._session.execute(
+            select(
+                notes.c.note_id,
+                notes.c.fields,
+                notes.c.sort_text,
+                notes.c.answer_text,
+                notes.c.deck_id,
+                notes.c.updated_at,
+                decks.c.path_text,
+            )
+            .join(
+                decks,
+                and_(
+                    decks.c.user_id == notes.c.user_id,
+                    decks.c.deck_id == notes.c.deck_id,
+                ),
+            )
+            .where(
+                notes.c.user_id == user_id,
+                notes.c.deleted_at.is_(None),
+            )
+        ).mappings()
+        return tuple(
+            NoteReference(
+                note_id=row["note_id"],
+                fields=row["fields"],
+                sort_text=row["sort_text"],
+                answer_text=row["answer_text"],
+                deck_id=row["deck_id"],
+                deck_path=row["path_text"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
         )
 
     def add(self, user_id: UserId, note: Note) -> None:

@@ -8,6 +8,8 @@ from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
+from fsrs_cards_api.shared.media_references import MediaUsageReferencePage
+
 from .models import MediaFile, MediaMetadata
 
 
@@ -24,6 +26,10 @@ class MediaRepository(Protocol):
 
     def delete(self, user_id: UserId, media_id: UUID) -> None: ...
 
+    def delete_many(
+        self, user_id: UserId, media_ids: Sequence[UUID]
+    ) -> None: ...
+
 
 class MediaUsagePort(Protocol):
     """Read-only view of how many live notes reference each media id.
@@ -35,6 +41,14 @@ class MediaUsagePort(Protocol):
     def counts(self, user_id: UserId) -> Mapping[UUID, int]: ...
 
     def count(self, user_id: UserId, media_id: UUID) -> int: ...
+
+    def references(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        limit: int,
+    ) -> MediaUsageReferencePage: ...
 
 
 class MediaUnitOfWork(Protocol):

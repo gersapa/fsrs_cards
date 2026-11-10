@@ -170,5 +170,17 @@ export function migrateLayout(raw: unknown): Layout | null {
   }
 
   const result = layoutSchema.safeParse(candidate);
-  return result.success ? result.data : null;
+  if (!result.success) {
+    return null;
+  }
+  const layout = result.data;
+  return {
+    ...layout,
+    // The Media pane became the Media Library without a layout-version bump.
+    panels: layout.panels.map((panel) =>
+      panel.type === "media" && panel.title === "Media"
+        ? { ...panel, title: "Media Library" }
+        : panel,
+    ),
+  };
 }

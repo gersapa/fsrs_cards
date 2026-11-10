@@ -5,7 +5,7 @@ import {
   placePreview,
   previewFrameHeight,
   previewWidthFor,
-} from "../src/panels/browse/previewPosition";
+} from "../src/shell/previewPosition";
 
 const viewport = { width: 1200, height: 800 };
 const size = { width: 450, height: 200 };

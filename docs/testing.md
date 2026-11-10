@@ -256,9 +256,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   415/413/422/409/404, ETag/304 serving, note usage counts and the unused-delete rule,
   paired backup creation/verification/retention, Rust paired restore and rollback,
   resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
-  the shared captured-selection insertion helper, the Media panel's protected and bulk
-  delete, Fast Add paste/drop and upload-gated saves, and the Playwright
-  picker/drop/manager/WebP flows in `e2e/media.spec.ts`.
+  the shared captured-selection insertion helper, Fast Add paste/drop and upload-gated
+  saves, and the Media Library browser: derived kind; list filters/sorts/paging/totals/
+  kind counts; detail used-by titles/decks and truncation; bulk/delete-unused scoping;
+  preference normalization; thumbnail sizing/concurrency; selection, grid navigation, and
+  mixed-selection deletion; and the Playwright filter/search/sort/pager/grid/hover/details/
+  keyboard/delete flows in `e2e/media.spec.ts`.
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

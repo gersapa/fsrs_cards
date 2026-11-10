@@ -206,7 +206,7 @@ export const PANEL_REGISTRY: Record<PanelType, PanelDefinition> = {
   },
   media: {
     type: "media",
-    title: "Media",
+    title: "Media Library",
     defaultConfig: { kind: "media" },
     component: lazyPanel(() =>
       import("../panels/media/MediaPanel").then((module) => ({

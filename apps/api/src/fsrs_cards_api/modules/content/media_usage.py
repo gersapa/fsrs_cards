@@ -1,4 +1,4 @@
-"""Media usage counts exposed to the media module.
+"""Media usage counts and references exposed to the media module.
 
 The media module owns the companion store; this service owns the only read of
 main-library note fields, so the boundary stays at an application interface.
@@ -11,9 +11,54 @@ from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.shared.media_references import media_ids_in_fields
+from fsrs_cards_api.shared.media_references import (
+    MediaUsageReference,
+    MediaUsageReferencePage,
+    media_ids_in_fields,
+)
 
 from .ports import ContentUnitOfWorkFactory
+
+TITLE_MAX_LENGTH = 120
+UNTITLED_NOTE = "Untitled note"
+
+
+def _truncate(collapsed: str, max_length: int) -> str:
+    if len(collapsed) <= max_length:
+        return collapsed
+    return f"{collapsed[: max_length - 1].rstrip()}…"
+
+
+def note_title(
+    sort_text: str,
+    answer_text: str,
+    *,
+    max_length: int = TITLE_MAX_LENGTH,
+) -> str:
+    for candidate in (sort_text, answer_text):
+        collapsed = " ".join(candidate.split())
+        if collapsed:
+            return _truncate(collapsed, max_length)
+    return UNTITLED_NOTE
+
+
+def note_title_from_fields(
+    fields: object,
+    sort_text: str,
+    answer_text: str,
+    *,
+    max_length: int = TITLE_MAX_LENGTH,
+) -> str:
+    if isinstance(fields, Mapping):
+        values = fields.get("values")
+        if not isinstance(values, Mapping):
+            values = fields
+        for value in values.values():
+            if isinstance(value, str):
+                collapsed = " ".join(value.split())
+                if collapsed:
+                    return _truncate(collapsed, max_length)
+    return note_title(sort_text, answer_text, max_length=max_length)
 
 
 class ContentMediaUsageService:
@@ -31,3 +76,36 @@ class ContentMediaUsageService:
 
     def count(self, user_id: UserId, media_id: UUID) -> int:
         return self.counts(user_id).get(media_id, 0)
+
+    def references(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        limit: int,
+    ) -> MediaUsageReferencePage:
+        with self._uow() as uow:
+            rows = uow.notes.list_live_reference_rows(user_id)
+        references = [
+            MediaUsageReference(
+                note_id=row.note_id,
+                title=note_title_from_fields(
+                    row.fields,
+                    row.sort_text,
+                    row.answer_text,
+                ),
+                deck_id=row.deck_id,
+                deck_path=row.deck_path,
+                updated_at=row.updated_at,
+            )
+            for row in rows
+            if media_id in media_ids_in_fields(row.fields)
+        ]
+        references.sort(key=lambda reference: str(reference.note_id))
+        references.sort(key=lambda reference: reference.updated_at, reverse=True)
+        total = len(references)
+        if limit <= 0:
+            items: tuple[MediaUsageReference, ...] = ()
+        else:
+            items = tuple(references[:limit])
+        return MediaUsageReferencePage(items=items, total=total)

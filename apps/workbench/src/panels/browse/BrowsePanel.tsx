@@ -104,7 +104,7 @@ import {
 import { BrowseMenuBar } from "./BrowseMenuBar";
 import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
 import { BrowseRowPreview } from "./BrowseRowPreview";
-import type { PreviewPoint } from "./previewPosition";
+import type { PreviewPoint } from "../../shell/previewPosition";
 import { BrowseShortcutsDialog } from "./BrowseShortcutsDialog";
 import {
   CELL_PADDING_X,

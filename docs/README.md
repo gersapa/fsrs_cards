@@ -60,7 +60,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0109.
+- [ADR index](decisions/README.md) — all accepted decisions, 0001–0110.
 
 ## Online help
 

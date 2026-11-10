@@ -152,7 +152,10 @@ as one tag and there is no tag parent table.
 creation time. Notes reference it from field text as `media:<uuid>`; the reference is
 content and participates in the note's canonical hash, while the bytes do not. Identical
 bytes are stored once per user. Media is library-local and user-scoped, and a row is
-hard-deleted only when no live note references it (ADR 0105).
+hard-deleted only when no live note references it (ADR 0105). The Media Library browser
+filters and sorts by a derived `kind` (`image`/`audio`/`video`/`other`) and by usage, and
+lists the notes that reference an item; `kind` is computed from the MIME type and is never
+stored (ADR 0110).
 
 ## Priority and retention
 
@@ -341,4 +344,5 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     field text only as `media:<uuid>`. A media row is hard-deleted only when no live note
     references it; this is the sole v1 hard-delete exception, and soft-deleted notes do not
     protect media. Media bytes never participate in `content_hash`; the `media:` reference
-    text does.
+    text does. A bulk delete removes only the unused selection or the unused rows matching
+    a type/name scope; it never cascades from a reference edit or a note deletion.

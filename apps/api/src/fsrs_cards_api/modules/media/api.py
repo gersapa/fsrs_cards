@@ -2,22 +2,46 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 
 from fsrs_cards_api.modules.media.errors import MediaTooLarge
 from fsrs_cards_api.modules.media.imageinfo import MAX_MEDIA_BYTES
 from fsrs_cards_api.modules.media.models import (
+    MediaDeleteResult,
+    MediaDetail,
     MediaFile,
+    MediaKindFilter,
+    MediaListItem,
     MediaListResult,
     MediaMetadata,
+    MediaSort,
+    MediaUsageFilter,
+    SortDirection,
 )
+from fsrs_cards_api.modules.media.query import MediaQuery
 from fsrs_cards_api.modules.media.schemas import (
+    MediaBulkDeleteOut,
+    MediaBulkDeleteSchema,
+    MediaDeleteUnusedSchema,
+    MediaDetailOut,
+    MediaKindCountsOut,
     MediaListItemOut,
     MediaListOut,
+    MediaMimeType,
     MediaOut,
+    MediaUsageNoteOut,
 )
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
@@ -40,7 +64,8 @@ def _media_out(record: MediaMetadata) -> MediaOut:
     return MediaOut(
         media_id=record.media_id,
         original_name=record.original_name,
-        mime_type=record.mime_type,  # type: ignore[arg-type]
+        mime_type=cast(MediaMimeType, record.mime_type),
+        kind=record.kind,
         byte_size=record.byte_size,
         width=record.width,
         height=record.height,
@@ -48,16 +73,52 @@ def _media_out(record: MediaMetadata) -> MediaOut:
     )
 
 
+def _list_item_out(item: MediaListItem) -> MediaListItemOut:
+    return MediaListItemOut(
+        **_media_out(item).model_dump(),
+        usage_count=item.usage_count,
+    )
+
+
 def _list_out(result: MediaListResult) -> MediaListOut:
     return MediaListOut(
-        items=[
-            MediaListItemOut(
-                **_media_out(item).model_dump(),
-                usage_count=item.usage_count,
-            )
-            for item in result.items
-        ],
+        items=[_list_item_out(item) for item in result.items],
+        total=result.total,
+        offset=result.offset,
+        limit=result.limit,
         total_bytes=result.total_bytes,
+        unused_count=result.unused_count,
+        kind_counts=MediaKindCountsOut(
+            all=result.kind_counts.all,
+            image=result.kind_counts.image,
+            audio=result.kind_counts.audio,
+            video=result.kind_counts.video,
+        ),
+    )
+
+
+def _detail_out(detail: MediaDetail) -> MediaDetailOut:
+    return MediaDetailOut(
+        **_list_item_out(detail.item).model_dump(),
+        used_by=[
+            MediaUsageNoteOut(
+                note_id=reference.note_id,
+                title=reference.title,
+                deck_id=reference.deck_id,
+                deck_path=reference.deck_path,
+                updated_at=reference.updated_at,
+            )
+            for reference in detail.used_by
+        ],
+        used_by_truncated=detail.used_by_truncated,
+    )
+
+
+def _delete_out(result: MediaDeleteResult) -> MediaBulkDeleteOut:
+    return MediaBulkDeleteOut(
+        deleted=list(result.deleted),
+        in_use=list(result.in_use),
+        missing=list(result.missing),
     )
 
 
@@ -78,8 +139,60 @@ async def upload_media(
 
 
 @router.get("/media", response_model=MediaListOut)
-def list_media(user_id: UserDep, service: ServiceDep) -> MediaListOut:
-    return _list_out(service.list_media(user_id))
+def list_media(
+    user_id: UserDep,
+    service: ServiceDep,
+    kind: MediaKindFilter = "all",
+    usage: MediaUsageFilter = "all",
+    q: Annotated[str, Query(max_length=200)] = "",
+    sort: MediaSort = "created",
+    direction: SortDirection = "desc",
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> MediaListOut:
+    return _list_out(
+        service.list_media(
+            user_id,
+            MediaQuery(
+                kind=kind,
+                usage=usage,
+                q=q,
+                sort=sort,
+                direction=direction,
+                limit=limit,
+                offset=offset,
+            ),
+        )
+    )
+
+
+@router.get("/media/{media_id}", response_model=MediaDetailOut)
+def get_media(
+    media_id: UUID,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaDetailOut:
+    return _detail_out(service.get_detail(user_id, media_id))
+
+
+@router.post("/media/bulk-delete", response_model=MediaBulkDeleteOut)
+def bulk_delete_media(
+    payload: MediaBulkDeleteSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaBulkDeleteOut:
+    return _delete_out(service.bulk_delete(user_id, payload.media_ids))
+
+
+@router.post("/media/delete-unused", response_model=MediaBulkDeleteOut)
+def delete_unused_media(
+    payload: MediaDeleteUnusedSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaBulkDeleteOut:
+    return _delete_out(
+        service.delete_unused(user_id, kind=payload.kind, query=payload.q)
+    )
 
 
 @router.get(
