@@ -1,5 +1,5 @@
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { isQuickAddCompatible } from "../noteTypes/quickAdd";
 import { HelpButton } from "../shell/HelpButton";
@@ -78,14 +78,14 @@ function Frame({
 export function NoteTypePickerDialog({
   noteTypes,
   selectedKey,
-  disabledReasons = {},
+  blockedReasons = {},
   onChoose,
   onManage,
   onClose,
 }: {
   noteTypes: NoteTypeOut[];
   selectedKey: string;
-  disabledReasons?: Record<string, string>;
+  blockedReasons?: Record<string, string>;
   onChoose: (key: string) => void;
   onManage: () => void;
   onClose: () => void;
@@ -95,6 +95,8 @@ export function NoteTypePickerDialog({
     const index = noteTypes.findIndex((type) => type.key === selectedKey);
     return index >= 0 ? index : 0;
   });
+  const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
+  const filterRef = useRef<HTMLInputElement | null>(null);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -110,17 +112,49 @@ export function NoteTypePickerDialog({
 
   const active = results[Math.min(highlight, Math.max(0, results.length - 1))];
 
+  const currentTypeName =
+    noteTypes.find((type) => type.key === selectedKey)?.name ?? selectedKey;
+
+  function choose(key: string): void {
+    const reason = blockedReasons[key];
+    if (reason) {
+      setBlockedMessage(reason);
+      // Return the cursor to the note's current type and clear the filter so
+      // it is visible; the user can try another target or cancel.
+      setQuery("");
+      const index = noteTypes.findIndex((type) => type.key === selectedKey);
+      setHighlight(index >= 0 ? index : 0);
+      return;
+    }
+    onChoose(key);
+  }
+
+  function handleClose(): void {
+    if (blockedMessage) {
+      setBlockedMessage(null);
+      return;
+    }
+    onClose();
+  }
+
+  useEffect(() => {
+    if (!blockedMessage) {
+      filterRef.current?.focus();
+    }
+  }, [blockedMessage]);
+
   return (
     <Frame
       title="Choose Note Type"
       subject="note type picker"
       hint="Pick the note type that decides which cards this note creates."
       className={styles.pickerWindow}
-      onClose={onClose}
+      onClose={handleClose}
     >
       <label className={styles.filterField}>
         <span>Filter</span>
         <input
+          ref={filterRef}
           autoFocus
           aria-label="Filter note types"
           value={query}
@@ -137,46 +171,31 @@ export function NoteTypePickerDialog({
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setHighlight((current) => Math.max(0, current - 1));
-            } else if (
-              event.key === "Enter" &&
-              active &&
-              !disabledReasons[active.key]
-            ) {
+            } else if (event.key === "Enter" && active) {
               event.preventDefault();
-              onChoose(active.key);
+              choose(active.key);
             }
           }}
         />
       </label>
       <ul className={styles.list} role="listbox" aria-label="Note types">
-        {results.map((type, index) => {
-          const reason = disabledReasons[type.key];
-          return (
-            <li key={type.note_type_id}>
-              <button
-                className={index === highlight ? styles.rowActive : styles.row}
-                type="button"
-                role="option"
-                aria-selected={index === highlight}
-                aria-disabled={reason ? true : undefined}
-                disabled={Boolean(reason)}
-                title={reason}
-                onClick={() => setHighlight(index)}
-                onDoubleClick={() => {
-                  if (!reason) {
-                    onChoose(type.key);
-                  }
-                }}
-              >
-                <span>{type.name}</span>
-                <span className={styles.rowMeta}>
-                  {reason ??
-                    `${type.note_count} note${type.note_count === 1 ? "" : "s"}`}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {results.map((type, index) => (
+          <li key={type.note_type_id}>
+            <button
+              className={index === highlight ? styles.rowActive : styles.row}
+              type="button"
+              role="option"
+              aria-selected={index === highlight}
+              onClick={() => setHighlight(index)}
+              onDoubleClick={() => choose(type.key)}
+            >
+              <span>{type.name}</span>
+              <span className={styles.rowMeta}>
+                {`${type.note_count} note${type.note_count === 1 ? "" : "s"}`}
+              </span>
+            </button>
+          </li>
+        ))}
         {results.length === 0 ? (
           <li className={styles.empty}>No note type matches this filter.</li>
         ) : null}
@@ -185,8 +204,8 @@ export function NoteTypePickerDialog({
         <button
           className={styles.primary}
           type="button"
-          disabled={!active || Boolean(disabledReasons[active.key])}
-          onClick={() => active && !disabledReasons[active.key] && onChoose(active.key)}
+          disabled={!active}
+          onClick={() => active && choose(active.key)}
         >
           Choose
         </button>
@@ -198,6 +217,39 @@ export function NoteTypePickerDialog({
           Cancel
         </button>
       </footer>
+      {blockedMessage ? (
+        <div
+          className={styles.messageBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setBlockedMessage(null);
+            }
+          }}
+        >
+          <div
+            className={styles.messageDialog}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Cannot change note type"
+          >
+            <h3>Cannot change note type</h3>
+            <p className={styles.messageText}>{blockedMessage}</p>
+            <p className={styles.messageText}>
+              The note keeps its current type: {currentTypeName}.
+            </p>
+            <div className={styles.messageActions}>
+              <button
+                autoFocus
+                className={styles.primary}
+                type="button"
+                onClick={() => setBlockedMessage(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </Frame>
   );
 }

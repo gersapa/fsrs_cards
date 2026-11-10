@@ -235,8 +235,9 @@ authoritative list of what is implemented and what is intentionally different.
   `image_occlusion`; rendering and validation branch on the template's `kind`.
 - Workbench: every `kind` branch (Note Types panel, note editor, preview, quick add,
   template editor, options, fields editor) needs an occlusion case.
-- Note-type conversion: disable to and from occlusion in both directions (422 and disabled
-  picker), like the Multiple Choice family rule in `_validate_type_change`.
+- Note-type conversion: refuse to and from occlusion in both directions (422 on save), like
+  the Multiple Choice family rule in `_validate_type_change`; the picker lets the target be
+  selected and explains the refusal in a message without changing the note.
 - Templates editor: the single occlusion template has no front/back text; it shows mode and
   shape-editor settings instead.
 - Schema: one main-library migration for `occlusion_group_id` (or the mapping table) when

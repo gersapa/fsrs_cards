@@ -1094,3 +1094,118 @@ test("an Image Occlusion note shows its image in the Browser editor", async ({
   expect(maskBox.w).toBeGreaterThan(0);
   expect(maskBox.h).toBeGreaterThan(0);
 });
+
+test("a saved Image Occlusion note explains a refused type change", async ({
+  page,
+  request,
+}) => {
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `IO type change ${suffix}`);
+  const uploaded = await request.post(`${API}/v1/media`, {
+    multipart: {
+      file: {
+        name: "io-type-change.png",
+        mimeType: "image/png",
+        buffer: TALL_PNG,
+      },
+    },
+  });
+  expect(uploaded.ok()).toBeTruthy();
+  const { media_id: mediaId } = (await uploaded.json()) as {
+    media_id: string;
+  };
+  const tag = `io-type-change-${suffix}`;
+  const created = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: "image_occlusion",
+      deck_id: deckId,
+      tags: [tag],
+      fields: {
+        occlusion: JSON.stringify({
+          version: 1,
+          mode: "hide_all_guess_one",
+          mask_color: "#ffeba2",
+          mask_opacity: 1,
+          shapes: [
+            {
+              id: "m1",
+              kind: "rect",
+              group: null,
+              points: [
+                [0.1, 0.1],
+                [0.5, 0.5],
+              ],
+              angle: 0,
+              fill: "#ffeba2",
+            },
+          ],
+        }),
+        image: `![io](media:${mediaId})`,
+        header: `IO type change ${suffix}`,
+      },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("button", { name: "Open…", exact: true }).click();
+  const openNote = notes.getByRole("dialog", { name: "Open note" });
+  await openNote.getByLabel("Search notes").fill(tag);
+  await openNote.locator("li button").first().click();
+
+  const typeButton = notes.getByRole("button", { name: "Note type" });
+  await expect(typeButton).toContainText("Image Occlusion");
+  await typeButton.click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  const basic = picker.getByRole("option", {
+    name: /^Basic \(and reversed card\)/,
+  });
+  await expect(basic).toBeEnabled();
+  await expect(basic).not.toContainText(
+    "Image Occlusion notes cannot change note type.",
+  );
+  await expect(
+    picker.getByText("Image Occlusion notes cannot change note type."),
+  ).toHaveCount(0);
+
+  await basic.click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+  const message = picker.getByRole("alertdialog", {
+    name: "Cannot change note type",
+  });
+  await expect(message).toBeVisible();
+  await expect(message).toContainText(
+    "Image Occlusion notes cannot change note type.",
+  );
+  await expect(message).toContainText(
+    "The note keeps its current type: Image Occlusion.",
+  );
+  await expect(picker).toBeVisible();
+
+  await message.getByRole("button", { name: "Close" }).click();
+  await expect(message).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await expect(
+    picker.getByRole("option", { name: /^Image Occlusion/ }).first(),
+  ).toHaveAttribute("aria-selected", "true");
+
+  // Enter from the filter and double-click reach the same message.
+  const filter = picker.getByLabel("Filter note types");
+  await filter.fill("basic (and reversed");
+  await filter.press("Enter");
+  await expect(message).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(message).toHaveCount(0);
+  await expect(picker).toBeVisible();
+
+  await basic.dblclick();
+  await expect(message).toBeVisible();
+  await message.getByRole("button", { name: "Close" }).click();
+  await expect(message).toHaveCount(0);
+
+  await picker.getByRole("button", { name: "Cancel" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(typeButton).toContainText("Image Occlusion");
+});

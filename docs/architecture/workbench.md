@@ -419,8 +419,10 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   **Choose Note Type** window (filter, list, Choose / Manage… / Cancel). Changing type keeps a
   per-type draft of the fields and correct marks, maps positionally, and applies on Save; a
   new note may switch freely, a saved non-MC note may move to MC with a warning, and MC notes
-  may not leave the family or move from multi- to single-answer (ADR 0047). The picker disables
-  refused targets with a reason. **Manage…** opens the **Note Types** window (note counts, Add… by cloning an
+  may not leave the family or move from multi- to single-answer (ADR 0047). Choosing a refused
+  target opens a message explaining the rule, leaves the picker open on the note's current
+  type, and changes nothing; the server still rejects such a save with 422. **Manage…** opens
+  the **Note Types** window (note counts, Add… by cloning an
   existing type, Rename…, Delete, Options…, Close), and **Options…** edits the type's
   LaTeX header/footer and dvisvgm flag. Built-in types are shared rows with per-user
   name/option overrides; custom types belong to the profile (ADR 0030). A vertical

@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 113 accepted records, numbered 0001–0113; this page indexes every ADR.
+- **Status:** 114 accepted records, numbered 0001–0114; this page indexes every ADR.
 - **Date:** 2026-11-10
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -124,6 +124,7 @@ authority for its decision, status, and supersession history.
 | 0111 | [Image Occlusion toolbar, mask-editor toggle, and reset](0111-image-occlusion-toolbar-and-mask-toggle.md) |
 | 0112 | [Image Occlusion editor parity with Anki 26.09.4](0112-image-occlusion-anki-parity.md) |
 | 0113 | [Tabbed note-editor card preview](0113-tabbed-note-editor-preview.md) |
+| 0114 | [Explain refused note-type changes in the picker](0114-explain-refused-note-type-changes.md) |
 
 ## Adding a decision
 
