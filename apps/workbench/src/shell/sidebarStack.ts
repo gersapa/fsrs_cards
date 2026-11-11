@@ -8,6 +8,8 @@
  * presentation, so it lives in localStorage rather than the layout schema.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const DECK_SIDEBAR_SECTIONS_STORAGE =
   "fsrs-cards.deck-sidebar.sections.v1";
 
@@ -123,7 +125,7 @@ function normalizeLoaded(state: SidebarStackState): SidebarStackState {
 
 export function loadSidebarStackState(): SidebarStackState {
   try {
-    const raw = globalThis.localStorage?.getItem(DECK_SIDEBAR_SECTIONS_STORAGE);
+    const raw = profileStorage()?.getItem(DECK_SIDEBAR_SECTIONS_STORAGE);
     if (!raw) {
       return defaultSidebarStackState();
     }
@@ -161,7 +163,7 @@ function defaultEnabledFor(definition: SectionDefinition): boolean {
 
 export function saveSidebarStackState(state: SidebarStackState): void {
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       DECK_SIDEBAR_SECTIONS_STORAGE,
       JSON.stringify({ version: 1, sections: state }),
     );

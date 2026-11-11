@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { mdiClose, mdiEyedropper, mdiPlus } from "@mdi/js";
 
 import { DEFAULT_MASK_COLOR } from "../noteTypes/occlusion";
+import { profileStorage } from "../shell/profileStorage";
 import styles from "./ImageOcclusionColorPicker.module.css";
 
 const STORAGE_KEY = "fsrs-cards.io.custom-colours";
@@ -24,7 +25,7 @@ const DEFAULT_CUSTOM = [DEFAULT_MASK_COLOR, "#e5ff73"];
 
 function loadCustomColors(): string[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = profileStorage()?.getItem(STORAGE_KEY);
     if (!raw) {
       return [...DEFAULT_CUSTOM];
     }
@@ -45,7 +46,7 @@ function loadCustomColors(): string[] {
 
 function saveCustomColors(colors: string[]): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(colors));
+    profileStorage()?.setItem(STORAGE_KEY, JSON.stringify(colors));
   } catch {
     // The palette is a convenience; a blocked storage must not break the editor.
   }

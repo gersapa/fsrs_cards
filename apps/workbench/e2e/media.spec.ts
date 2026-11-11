@@ -137,11 +137,13 @@ test("the media library protects in-use images and deletes unused ones", async (
   page,
   request,
 }) => {
+  // A unique payload keeps this test independent of images reused by other
+  // specs in the shared E2E library.
   const usedId = await uploadThroughApi(
     request,
-    "used.webp",
-    "image/webp",
-    WEBP_1X1,
+    "used.png",
+    "image/png",
+    pngWithMarker(`in-use-${Date.now()}`),
   );
   await createNoteWithMedia(request, usedId);
   const unusedId = await uploadThroughApi(

@@ -341,6 +341,20 @@ test("the browser starts with the metric columns and a header chooser", async ({
     browse.getByRole("columnheader", { name: "Time average" }),
   ).toHaveCount(0);
 
+  // New cards have no scheduled due: the Due cell shows an em dash, never New.
+  const dueIndex = await browse
+    .getByRole("columnheader")
+    .evaluateAll((nodes) =>
+      nodes.findIndex(
+        (node) =>
+          node.getAttribute("aria-label") === "Next Repetition (Due)",
+      ),
+    );
+  expect(dueIndex).toBeGreaterThanOrEqual(0);
+  await expect(
+    browse.locator("tbody tr").first().locator("td").nth(dueIndex),
+  ).toHaveText("—");
+
   await browse
     .getByRole("columnheader", { name: "Sort Field", exact: true })
     .click({ button: "right" });
@@ -592,6 +606,8 @@ test("rescheduling a reviewed card from the row menu counts a postpone", async (
     await menu.getByRole("menuitem", { name: "Reschedule…" }).click();
     const dialog = browse.getByRole("dialog", { name: "Reschedule card" });
     await expect(dialog).toBeVisible();
+    // The dialog opens in "From history" mode; Spread lives under Target date.
+    await dialog.getByRole("button", { name: "Target date" }).click();
     await expect(
       dialog.getByRole("button", { name: "Spread", exact: true }),
     ).toBeDisabled();

@@ -69,11 +69,16 @@ Audio and video uploads, playback, and server-generated thumbnails are not avail
 
 ## Backups, copies, and export
 
-The library is two files: `library.sqlite` and, once images are used,
-`library.media.sqlite`. Desktop backups and restore handle both together.
+The library is the main `library.sqlite`, a small `library.media.sqlite` metadata database,
+and the image files in `library.media/`. Desktop backups handle all three together; images
+are copied only when they are new, so a large image library does not make every snapshot
+large. **Save a backup folder…** writes a self-contained copy with friendly image names and
+a `media-index.csv`; **Restore from folder…** validates it before restoring.
 
 - If you copy only `library.sqlite` to another computer, the notes and scheduling arrive but
   the images do not; each image shows its alt text instead.
-- Copy both files to carry the complete library.
+- Copy the main file, the media metadata file, and the `library.media` folder to carry the
+  complete library.
+- Do not edit files inside `library.media`; their names and hashes are managed by the app.
 - CSV and JSON export carry the `media:` reference text but not the image bytes, and
   `.apkg` is not supported.

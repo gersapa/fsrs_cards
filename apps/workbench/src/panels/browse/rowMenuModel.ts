@@ -20,6 +20,8 @@ export interface RowMenuContext {
   allMarked: boolean;
   commonFlag: number | null;
   anyNonNew: boolean;
+  /** The Scheduling tools settings allow a selected-card history reschedule. */
+  allowHistoryReschedule?: boolean;
   busy: boolean;
 }
 
@@ -33,6 +35,7 @@ export type RowMenuActionId =
   | "unbury"
   | "reset"
   | "reschedule"
+  | "reschedule-history"
   | "flags"
   | "info"
   | "mark"
@@ -163,6 +166,14 @@ export function buildRowMenuItems(
       disabled: busy || cards === 0 || !context.anyNonNew,
       hint: context.anyNonNew ? undefined : "new cards",
     }),
+    ...(context.allowHistoryReschedule
+      ? [
+          item("reschedule-history", "Reschedule from history…", {
+            disabled: busy || cards === 0 || !context.anyNonNew,
+            hint: context.anyNonNew ? undefined : "new cards",
+          }),
+        ]
+      : []),
     item("flags", "Flag", {
       hasSubmenu: true,
       disabled: busy || cards === 0,

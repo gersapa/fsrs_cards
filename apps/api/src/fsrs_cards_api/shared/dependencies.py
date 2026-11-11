@@ -56,7 +56,8 @@ def get_principal(
                 credentials.credentials, context.local_api_token
             ):
                 raise _unauthorized()
-        return ApiTokenPrincipal(user_id=context.local_profile_id())
+        context.local_profile_lock.require_unlocked()
+        return ApiTokenPrincipal(user_id=context.local_profile_lock.user_id())
 
     if credentials is None:
         raise _unauthorized()
@@ -84,3 +85,32 @@ CurrentPrincipalDep = Annotated[ApiTokenPrincipal, Depends(get_principal)]
 CurrentUserDep = Annotated[UserId, Depends(get_current_user)]
 # Backwards-compatible name used by module routers; now auth-mode aware.
 LocalUserDep = CurrentUserDep
+
+
+def get_local_launch_context(
+    context: ContextDep,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Security(bearer_scheme),
+    ],
+) -> AppContext:
+    """Local-only dependency that does not require an unlocked profile.
+
+    Profile status/unlock endpoints need the launch token but must work while
+    the profile is locked.
+    """
+    if context.auth_mode != "local":
+        raise ApiError(
+            403,
+            "auth_unavailable",
+            "Local profiles are only available in local mode.",
+        )
+    if context.local_api_token:
+        if credentials is None or not secrets.compare_digest(
+            credentials.credentials, context.local_api_token
+        ):
+            raise _unauthorized()
+    return context
+
+
+LocalLaunchDep = Annotated[AppContext, Depends(get_local_launch_context)]

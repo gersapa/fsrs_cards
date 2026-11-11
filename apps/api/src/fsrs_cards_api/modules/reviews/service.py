@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -13,6 +14,7 @@ from fsrs_core.domain.dto import ReviewPreview, ReviewResult
 from fsrs_core.domain.review_log import ReviewLog
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.enums import Rating, State
+from fsrs_core.kernel.errors import CardNotFound, FsrsCoreError
 from fsrs_core.kernel.ids import CardId, ReviewLogId, UserId
 from fsrs_core.kernel.study_day import StudyDay
 from fsrs_core.ports.scheduler_engine import SchedulerEngine
@@ -38,7 +40,12 @@ from fsrs_cards_api.modules.sessions.service import SessionService
 from fsrs_cards_api.shared.generation import library_generation
 
 from .errors import PresentationConflict, PresentationNotAnswered
-from .models import ReviewSubmission, StatsReport, SubmitReviewCommand
+from .models import (
+    HistoryRescheduleItem,
+    ReviewSubmission,
+    StatsReport,
+    SubmitReviewCommand,
+)
 from .ports import StalenessNotifier
 from .presentation_service import PresentationService
 
@@ -329,6 +336,159 @@ class ReviewSubmissionService:
             review_log_id=log_id,
             deck_retention_override=deck_override,
         )
+
+    # -- full-history reschedule -------------------------------------------
+
+    def reschedule_from_history(
+        self,
+        user_id: UserId,
+        card_ids: Sequence[UUID],
+    ) -> list[HistoryRescheduleItem]:
+        """Replay each card's full review history and save the replayed state.
+
+        This is the native FSRS Helper-style reschedule. It never appends a
+        review log and never writes ``card_schedule_changes``; the core service
+        saves the replayed stability, difficulty, and due date with cas. Only
+        review-state cards are eligible. The returned list preserves the input
+        order and reports per-card outcomes, so one bad card does not abort the
+        batch.
+        """
+
+        ids = tuple(dict.fromkeys(CardId(card_id) for card_id in card_ids))
+        if not ids:
+            return []
+
+        active, suspended, buried = self._content.card_membership(user_id, ids)
+        contexts = self._content.card_contexts(user_id, ids)
+        service = CoreReviewService(self._fsrs_uow, self._engine, self._clock)
+        items: list[HistoryRescheduleItem] = []
+
+        for card_id in ids:
+            if card_id not in active:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=None,
+                        new_due=None,
+                        old_stability=None,
+                        new_stability=None,
+                        old_difficulty=None,
+                        new_difficulty=None,
+                        message="Card is not active.",
+                    )
+                )
+                continue
+            if card_id in suspended:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=None,
+                        new_due=None,
+                        old_stability=None,
+                        new_stability=None,
+                        old_difficulty=None,
+                        new_difficulty=None,
+                        message="Card is suspended.",
+                    )
+                )
+                continue
+            if card_id in buried:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=None,
+                        new_due=None,
+                        old_stability=None,
+                        new_stability=None,
+                        old_difficulty=None,
+                        new_difficulty=None,
+                        message="Card is buried.",
+                    )
+                )
+                continue
+
+            with self._fsrs_uow() as uow:
+                before = uow.cards.get(user_id, card_id)
+            if before is None:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=None,
+                        new_due=None,
+                        old_stability=None,
+                        new_stability=None,
+                        old_difficulty=None,
+                        new_difficulty=None,
+                        message="Card was not found.",
+                    )
+                )
+                continue
+            if before.state is not State.REVIEW:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="skipped",
+                        old_due=before.due,
+                        new_due=None,
+                        old_stability=before.stability,
+                        new_stability=None,
+                        old_difficulty=before.difficulty,
+                        new_difficulty=None,
+                        message="Only review-state cards are rescheduled.",
+                    )
+                )
+                continue
+
+            context = contexts.get(card_id)
+            override = (
+                context.deck_retention_override if context is not None else None
+            )
+            try:
+                after = service.reschedule(
+                    user_id,
+                    card_id,
+                    deck_retention_override=override,
+                )
+            except (CardNotFound, FsrsCoreError) as exc:
+                items.append(
+                    HistoryRescheduleItem(
+                        card_id=card_id,
+                        outcome="failed",
+                        old_due=before.due,
+                        new_due=None,
+                        old_stability=before.stability,
+                        new_stability=None,
+                        old_difficulty=before.difficulty,
+                        new_difficulty=None,
+                        message=str(exc),
+                    )
+                )
+                continue
+
+            if after.due > before.due:
+                outcome = "postponed"
+            elif after.due < before.due:
+                outcome = "advanced"
+            else:
+                outcome = "unchanged"
+            items.append(
+                HistoryRescheduleItem(
+                    card_id=card_id,
+                    outcome=outcome,
+                    old_due=before.due,
+                    new_due=after.due,
+                    old_stability=before.stability,
+                    new_stability=after.stability,
+                    old_difficulty=before.difficulty,
+                    new_difficulty=after.difficulty,
+                )
+            )
+
+        return items
 
     def _apply_leech(
         self,

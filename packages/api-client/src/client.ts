@@ -61,12 +61,21 @@ export type RetrievalSuggestOut = Schemas["RetrievalSuggestOut"];
 export type RetrievalSuggestRequest = Schemas["RetrievalSuggestSchema"];
 export type RetrievalSuggestedTagOut = Schemas["RetrievalSuggestedTagOut"];
 export type RetrievalSuggestedDeckOut = Schemas["RetrievalSuggestedDeckOut"];
+export type ProfileStatusOut = Schemas["ProfileStatusOut"];
+export type UnlockProfileInput = Schemas["UnlockProfileSchema"];
+export type SetProfilePasswordInput = Schemas["SetProfilePasswordSchema"];
+export type RemoveProfilePasswordInput = Schemas["RemoveProfilePasswordSchema"];
+export type RenameProfileInput = Schemas["RenameProfileSchema"];
+export type PrepareProfileDeleteInput = Schemas["PrepareProfileDeleteSchema"];
+export type ProfileDeletePrepareOut = Schemas["ProfileDeletePrepareOut"];
 export type CardOut = Schemas["CardOut"];
 export type CardBulkFlagOut = Schemas["CardBulkFlagOut"];
 export type CardBulkUpdateOut = Schemas["CardBulkUpdateOut"];
 export type CardBurialOut = Schemas["CardBurialOut"];
 export type CardReschedule = Schemas["CardRescheduleSchema"];
 export type CardRescheduleOut = Schemas["CardRescheduleOut"];
+export type HistoryRescheduleOut = Schemas["HistoryRescheduleOut"];
+export type HistoryRescheduleItemOut = Schemas["HistoryRescheduleItemOut"];
 export type CardRescheduleContextOut = Schemas["CardRescheduleContextOut"];
 export type CardFlagBulkUpdate = Schemas["CardFlagBulkUpdateSchema"];
 export type CardFlagOut = Schemas["CardFlagOut"];
@@ -178,6 +187,13 @@ export type LoginInput = Schemas["LoginSchema"];
 export type BackupOut = Schemas["BackupOut"];
 export type BackupListOut = Schemas["BackupListOut"];
 export type CreateBackup = Schemas["CreateBackupSchema"];
+export type BackupSettingsOut = Schemas["BackupSettingsOut"];
+export type BackupSettingsUpdateOut = Schemas["BackupSettingsUpdateOut"];
+export type UpdateBackupSettings = Schemas["UpdateBackupSettingsSchema"];
+export type BackupExportOut = Schemas["BackupExportOut"];
+export type ExportBackup = Schemas["ExportBackupSchema"];
+export type BackupValidationOut = Schemas["BackupValidationOut"];
+export type ValidateBackup = Schemas["ValidateBackupSchema"];
 export type MediaOut = Schemas["MediaOut"];
 export type MediaListItemOut = Schemas["MediaListItemOut"];
 export type MediaListOut = Schemas["MediaListOut"];
@@ -303,8 +319,25 @@ export interface FsrsCardsClient {
   me(): Promise<AuthUser>;
   logout(): Promise<void>;
 
+  getProfileStatus(): Promise<ProfileStatusOut>;
+  unlockProfile(body: UnlockProfileInput): Promise<ProfileStatusOut>;
+  setProfilePassword(body: SetProfilePasswordInput): Promise<ProfileStatusOut>;
+  removeProfilePassword(
+    body: RemoveProfilePasswordInput,
+  ): Promise<ProfileStatusOut>;
+  renameProfile(body: RenameProfileInput): Promise<ProfileStatusOut>;
+  prepareProfileDelete(
+    body: PrepareProfileDeleteInput,
+  ): Promise<ProfileDeletePrepareOut>;
+
   listBackups(): Promise<BackupListOut>;
   createBackup(body: CreateBackup): Promise<BackupOut>;
+  getBackupSettings(): Promise<BackupSettingsOut>;
+  updateBackupSettings(
+    body: UpdateBackupSettings,
+  ): Promise<BackupSettingsUpdateOut>;
+  exportBackup(body: ExportBackup): Promise<BackupExportOut>;
+  validateBackup(body: ValidateBackup): Promise<BackupValidationOut>;
 
   listMedia(
     options?: MediaListOptions,
@@ -378,6 +411,9 @@ export interface FsrsCardsClient {
   unburyCard(cardId: string): Promise<void>;
   resetCard(cardId: string): Promise<void>;
   rescheduleCard(cardId: string, body: CardReschedule): Promise<CardRescheduleOut>;
+  rescheduleCardsFromHistory(
+    cardIds: string[],
+  ): Promise<HistoryRescheduleOut>;
   getCardRescheduleContext(cardId: string): Promise<CardRescheduleContextOut>;
 
   listTags(): Promise<TagOut[]>;
@@ -666,9 +702,44 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     me: () => call<AuthUser>("/v1/auth/me"),
     logout: () => call<void>("/v1/auth/logout", { method: "POST" }),
 
+    getProfileStatus: () => call<ProfileStatusOut>("/v1/profiles/status"),
+    unlockProfile: (body) =>
+      call<ProfileStatusOut>("/v1/profiles/unlock", jsonBody("POST", body)),
+    setProfilePassword: (body) =>
+      call<ProfileStatusOut>("/v1/profiles/password", jsonBody("PUT", body)),
+    removeProfilePassword: (body) =>
+      call<ProfileStatusOut>(
+        "/v1/profiles/password/remove",
+        jsonBody("POST", body),
+      ),
+    renameProfile: (body) =>
+      call<ProfileStatusOut>("/v1/profiles/rename", jsonBody("POST", body)),
+    prepareProfileDelete: (body) =>
+      call<ProfileDeletePrepareOut>(
+        "/v1/profiles/delete/prepare",
+        jsonBody("POST", body),
+      ),
+
     listBackups: () => call<BackupListOut>("/v1/maintenance/backups"),
     createBackup: (body) =>
       call<BackupOut>("/v1/maintenance/backups", jsonBody("POST", body)),
+    getBackupSettings: () =>
+      call<BackupSettingsOut>("/v1/maintenance/backups/settings"),
+    updateBackupSettings: (body) =>
+      call<BackupSettingsUpdateOut>(
+        "/v1/maintenance/backups/settings",
+        jsonBody("PUT", body),
+      ),
+    exportBackup: (body) =>
+      call<BackupExportOut>(
+        "/v1/maintenance/backups/export",
+        jsonBody("POST", body),
+      ),
+    validateBackup: (body) =>
+      call<BackupValidationOut>(
+        "/v1/maintenance/backups/validate",
+        jsonBody("POST", body),
+      ),
 
     listMedia: (options = {}, request) => {
       const params = new URLSearchParams();
@@ -853,6 +924,11 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<CardRescheduleOut>(
         `/v1/cards/${cardId}/reschedule`,
         jsonBody("POST", body),
+      ),
+    rescheduleCardsFromHistory: (cardIds) =>
+      call<HistoryRescheduleOut>(
+        "/v1/cards/reschedule-history",
+        jsonBody("POST", { card_ids: cardIds }),
       ),
     getCardRescheduleContext: (cardId) =>
       call<CardRescheduleContextOut>(

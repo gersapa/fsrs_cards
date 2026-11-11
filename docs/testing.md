@@ -3,7 +3,7 @@
 - **Status:** Operational test map: layers, local gates, per-area expectations, and E2E
   notes. Governance remains the process authority; the canonical release sequence lives in
   `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-09
+- **Date:** 2026-11-11
 
 ## Layers and locations
 
@@ -52,6 +52,22 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   normalization, register/login/me/logout, duplicate/weak/inactive/expired/revoked cases,
   rate-limit rollover, reset-password revocation, local-mode rejection, migration `0008`,
   and the gated PostgreSQL identity suite.
+- **Desktop profiles (ADR 0118):** `tests/integration/profiles/` covers status while
+  locked, `423 profile_locked` on business endpoints, unlock wrong/right, rate limiting,
+  set/change/remove password (8-character local minimum), rename gating, delete
+  preparation (archive outside the profile, inside-profile refusal, wrong password,
+  unprotected prepare, authorization contents), launch-token enforcement, and hosted-mode
+  route absence. `profiles.rs` covers the registry round-trip, duplicate/unknown-version
+  rejection, `.bak` recovery, orphan-folder rebuild, legacy migration and snapshot
+  failure, interrupted-migration recovery, and delete-authorization token/expiry/path
+  checks. Workbench Vitest covers profile name validation, sorting, switch/delete warning
+  text, profile-scoped storage prefix/isolation/clear, the one-time legacy migration, Fast
+  Add key folding, and a source-usage guard that allows raw `localStorage` only in
+  device-level modules and the storage seam. Profile switching, sidecar restart,
+  migration, and folder deletion are Tauri-only; the browser E2E suite hides profile
+  controls, so those paths require the packaged manual drill (upgrade with legacy data,
+  create/switch, set password, restart/lock, wrong password, unlock, rename, delete with
+  archive, erase, last-profile rule). A Playwright Tauri IPC shim remains future work.
 - **Activity bar and sidebar:** every icon selects/switches or collapses/expands only the
   contextual sidebar; the middle pane and scopes are unchanged by icon clicks; the active
   icon stays current while collapsed; a collapsed state and activity survive reload; the
@@ -117,14 +133,16 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   that keeps its menu and row menu in the popup window.
 - **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
   short/long labels, formatting of retention/interval/first-last/reviews/postponed/
-  retrievability/difficulty/ED/time, note-average priority and its tooltip, width
+  retrievability/difficulty/ED/time, the Due cell's `—` for new cards and its state tones
+  (learning, relearning, due today, overdue), note-average priority and its tooltip, width
   clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
   columns at 20ch, old-default migration), every column being removable (including zero),
   field-column insertion and lookup, and pinned-column fallback/storage. Reschedule math
   tests cover the `d/w/m/y` parser, relative-due formatting, study-day label arithmetic,
   per-card postponed/advanced/unchanged classification, and priority-sorted spread.
   Backend integration covers the projection metric columns, the retention chain, review-log
-  aggregates, priority averages, every new sort key including `none` and `field:<name>`,
+  aggregates, priority averages, every new sort key including `none`, `field:<name>`, and
+  the `due` sort's new-cards-last partition,
   and the reschedule endpoint (absolute target, per-card classification, new-card refusal,
   past-target refusal, counter growth for postponed only, unchanged FSRS state). Playwright
   covers the default column order, right-click header
@@ -195,7 +213,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Anki rail and mask-toolbar order, the absence of the old grid/snap/options controls,
   Anki's pale-yellow `#212121`-bordered masks, and that the standard note toolbar carries
   the dashboard/table-refresh IO buttons (and Basic does not). It draws and resizes a
-  rectangle, rotates it, deletes and undoes, saves, and checks the preview image/mask;
+  rectangle, rotates it, deletes and undoes, saves, and checks the preview image/mask; the
+  rotated mask's screen corners are checked for equal opposite sides and right angles
+  (aspect-compensated rotation, not a parallelogram);
   separately pastes and drops an image; verifies grouped selection, select-all, alignment,
   the eye's 1↔0.4 opacity, the three-mode dropdown, tool/zoom keys, Ctrl+wheel zoom,
   Space-drag pan, and the `vector-effect` hairline regression. It also exercises the Fill
@@ -240,13 +260,18 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   counts and is not part of the gate. Match case covers raw/folded text, wildcards, and
   the client query parameter.
 - **Backups and import:** WAL-inclusive online backups, integrity/schema, naming and
-  listing, the 24-hour daily rule, retention, pre-migration failure aborts, maintenance
-  API/auth, CSV-imported cards entering and completing a review, malformed CSV rows whose
-  parsed column count differs from the header being reported and skipped, Notes JSON and
-  Library JSON restore/merge, GUID and first-field matching, Update/Ignore/Duplicate, JSON
-  schema-version validation, client backup methods, the import-review and Settings-backup
-  Playwright specs, and Rust restore name/path/rollback helpers. Import is idempotent for
-  unchanged content under Update.
+  listing, the 30-minute automatic interval, GFS recent/daily/weekly/monthly selection
+  (date, ISO week/year, month, gaps, ties, legacy `daily`), the configured folder, foreign
+  `library_id` filtering in shared folders, incremental media manifests/blobs, portable
+  folder export/overwrite, read-only file/folder validation (junk, newer schema, another
+  library, missing manifest/blob, path traversal, live-set rejection), pre-migration
+  local-first snapshots and fallback, maintenance API/auth, CSV-imported cards entering and
+  completing a review, malformed CSV rows whose parsed column count differs from the header
+  being reported and skipped, Notes JSON and Library JSON restore/merge, GUID and first-field
+  matching, Update/Ignore/Duplicate, JSON schema-version validation, client backup methods,
+  the import-review and Settings-backup Playwright specs (including tier persistence and
+  hidden desktop-only actions), and Rust absolute-path/manifest/blob/rollback helpers.
+  Import is idempotent for unchanged content under Update.
 - **Scoped export:** JSON by note GUID/ID, Browser search, exact deck, and deck plus
   subdecks (including an empty subdeck); scope metadata; dependency closure (note
   types/prefs, deck ancestors, presets/settings, cards/logs, groups/profiles/sessions);
@@ -267,9 +292,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   DST, and non-hour offsets whenever scheduling code changes.
 - **Media:** header-only PNG/JPEG/WebP parsing (VP8/VP8L/VP8X, truncation, pixel cap), the
   `media:` reference grammar, the companion store's bootstrap/schema/library-identity
-  checks, per-user dedupe and isolation, upload/list/content/delete with
-  415/413/422/409/404, ETag/304 serving, note usage counts and the unused-delete rule,
-  paired backup creation/verification/retention, Rust paired restore and rollback,
+  checks, the schema-1→2 friendly blob migration (hash mismatch, free space, crash
+  recovery, `.pre-v2`), friendly-name sanitization/collisions and the media index,
+  per-user dedupe and isolation, upload/read/delete with 415/413/422/409/404, missing-blob
+  repair, reference-counted blob cleanup and startup sweep safety, ETag/304 serving, note
+  usage counts and the unused-delete rule, incremental backup manifests/blobs and Rust
+  manifest/blob restore with rollback,
   resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
   the shared captured-selection insertion helper, Fast Add paste/drop and upload-gated
   saves, and the Media Library browser: derived kind; list filters/sorts/paging/totals/

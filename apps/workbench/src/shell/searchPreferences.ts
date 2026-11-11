@@ -7,6 +7,8 @@
  * are normalized on read and write.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const SEARCH_PREFERENCES_STORAGE = "fsrs-cards.search.v1";
 
 export const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
@@ -64,7 +66,7 @@ const listeners = new Set<() => void>();
 
 export function loadSearchPrefs(): SearchPrefs {
   try {
-    const raw = globalThis.localStorage?.getItem(SEARCH_PREFERENCES_STORAGE);
+    const raw = profileStorage()?.getItem(SEARCH_PREFERENCES_STORAGE);
     if (!raw) {
       return DEFAULT_SEARCH_PREFS;
     }
@@ -83,7 +85,7 @@ export function saveSearchPrefs(next: SearchPrefs): SearchPrefs {
   const normalized = normalizeSearchPrefs(next);
   current = normalized;
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       SEARCH_PREFERENCES_STORAGE,
       JSON.stringify(normalized),
     );

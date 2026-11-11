@@ -3,6 +3,9 @@
  * conveniences. They hold no card content and are shared by the Browser and
  * the Transfer export scopes.
  */
+
+import { profileStorage } from "./profileStorage";
+
 export interface SavedSearch {
   name: string;
   /** Browser search grammar. Transfer uses this as its export scope. */
@@ -17,11 +20,7 @@ export interface SavedSearch {
 const SEARCHES_KEY = "fsrs-cards.browse.saved-searches";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 function isSavedSearch(value: unknown): value is SavedSearch {

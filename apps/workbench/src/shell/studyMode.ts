@@ -6,6 +6,8 @@
  * plan-first review slice lands.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const STUDY_MODE_STORAGE = "fsrs-cards.study-mode.v1";
 
 export type StudyMode = "srs" | "exam";
@@ -18,7 +20,7 @@ function isStudyMode(value: unknown): value is StudyMode {
 
 export function loadStudyMode(): StudyMode {
   try {
-    const raw = globalThis.localStorage?.getItem(STUDY_MODE_STORAGE);
+    const raw = profileStorage()?.getItem(STUDY_MODE_STORAGE);
     if (!raw) {
       return DEFAULT_STUDY_MODE;
     }
@@ -31,7 +33,7 @@ export function loadStudyMode(): StudyMode {
 
 export function saveStudyMode(mode: StudyMode): void {
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       STUDY_MODE_STORAGE,
       JSON.stringify(mode),
     );

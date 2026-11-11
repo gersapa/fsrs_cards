@@ -65,6 +65,7 @@ describe("session token storage", () => {
   it("keeps the Tauri adapter session-free", () => {
     expect(tauriPlatform.canLogin).toBe(false);
     expect(tauriPlatform.canRestoreBackups).toBe(true);
+    expect(tauriPlatform.canManageBackupFiles).toBe(true);
     expect(tauriPlatform.getSessionToken()).toBeNull();
     expect(() => tauriPlatform.setSessionToken("ignored")).not.toThrow();
   });

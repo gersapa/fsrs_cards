@@ -11,9 +11,17 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
-const READY_TIMEOUT: Duration = Duration::from_secs(60);
-const CORS_ORIGINS: &str =
-    "http://tauri.localhost,https://tauri.localhost,tauri://localhost,\
+use crate::profiles::{
+    self, CommandProfileAdmin, ProfileAdmin, ProfileEntry, ProfileSummary, ProfilesList,
+};
+use crate::restore_media::{
+    discard_blobs, install_blobs, live_blob_root, resolve_restore_source, rollback_blobs,
+    stage_restore, MediaExpectation,
+};
+
+// The first launch after the media-library upgrade can copy many images.
+const READY_TIMEOUT: Duration = Duration::from_secs(900);
+const CORS_ORIGINS: &str = "http://tauri.localhost,https://tauri.localhost,tauri://localhost,\
      http://127.0.0.1:5173,http://localhost:5173";
 
 #[derive(Clone, Serialize)]
@@ -25,6 +33,8 @@ pub struct BackendInfo {
     pub error: Option<String>,
     pub log_path: Option<String>,
     pub library_path: Option<String>,
+    pub profile_id: Option<String>,
+    pub profile_name: Option<String>,
 }
 
 impl BackendInfo {
@@ -36,35 +46,84 @@ impl BackendInfo {
             error: None,
             log_path: None,
             library_path: None,
+            profile_id: None,
+            profile_name: None,
         }
     }
 
-    fn ready(
-        base_url: String,
-        token: Option<String>,
-        log_path: Option<PathBuf>,
-        library_path: Option<PathBuf>,
-    ) -> Self {
+    fn external(base_url: String, token: Option<String>) -> Self {
         Self {
             status: "ready".into(),
             base_url,
             token,
             error: None,
-            log_path: log_path.map(|path| path.display().to_string()),
-            library_path: library_path.map(|path| path.display().to_string()),
+            log_path: None,
+            library_path: None,
+            profile_id: None,
+            profile_name: None,
         }
     }
 
-    fn error(message: String, log_path: Option<PathBuf>, library_path: Option<PathBuf>) -> Self {
+    fn profiles(message: String) -> Self {
+        Self {
+            status: "profiles".into(),
+            base_url: String::new(),
+            token: None,
+            error: Some(message),
+            log_path: None,
+            library_path: None,
+            profile_id: None,
+            profile_name: None,
+        }
+    }
+
+    fn ready(base_url: String, token: Option<String>, paths: &ProfilePaths) -> Self {
+        Self {
+            status: "ready".into(),
+            base_url,
+            token,
+            error: None,
+            log_path: Some(paths.log_path.display().to_string()),
+            library_path: Some(paths.library.display().to_string()),
+            profile_id: Some(paths.profile.id.clone()),
+            profile_name: Some(paths.profile.name.clone()),
+        }
+    }
+
+    fn error(message: String) -> Self {
         Self {
             status: "error".into(),
             base_url: String::new(),
             token: None,
             error: Some(message),
-            log_path: log_path.map(|path| path.display().to_string()),
-            library_path: library_path.map(|path| path.display().to_string()),
+            log_path: None,
+            library_path: None,
+            profile_id: None,
+            profile_name: None,
         }
     }
+
+    fn error_paths(message: String, paths: &ProfilePaths) -> Self {
+        Self {
+            status: "error".into(),
+            base_url: String::new(),
+            token: None,
+            error: Some(message),
+            log_path: Some(paths.log_path.display().to_string()),
+            library_path: Some(paths.library.display().to_string()),
+            profile_id: Some(paths.profile.id.clone()),
+            profile_name: Some(paths.profile.name.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ProfilePaths {
+    pub profile: ProfileEntry,
+    pub library: PathBuf,
+    pub log_path: PathBuf,
+    pub model_dir: PathBuf,
+    pub archive_dir: PathBuf,
 }
 
 struct Running {
@@ -77,6 +136,7 @@ pub struct BackendState {
     running: Mutex<Option<Running>>,
     spawning: AtomicBool,
     restoring: AtomicBool,
+    switching: AtomicBool,
 }
 
 impl BackendState {
@@ -86,6 +146,7 @@ impl BackendState {
             running: Mutex::new(None),
             spawning: AtomicBool::new(false),
             restoring: AtomicBool::new(false),
+            switching: AtomicBool::new(false),
         }
     }
 
@@ -124,7 +185,7 @@ pub fn start_async(app: AppHandle) {
 
     if !should_spawn() {
         let (base_url, token) = external_target();
-        state.replace_info(BackendInfo::ready(base_url, token, None, None));
+        state.replace_info(BackendInfo::external(base_url, token));
         state.spawning.store(false, Ordering::SeqCst);
         return;
     }
@@ -132,17 +193,47 @@ pub fn start_async(app: AppHandle) {
     state.replace_info(BackendInfo::starting());
     std::thread::spawn(move || {
         let state = app.state::<BackendState>();
+        let data = match app.path().app_local_data_dir() {
+            Ok(data) => data,
+            Err(error) => {
+                state.replace_info(BackendInfo::error(format!(
+                    "cannot resolve the app data directory: {error}"
+                )));
+                state.spawning.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+        let exe = match resolve_backend_exe(&app) {
+            Ok(exe) => exe,
+            Err(message) => {
+                state.replace_info(BackendInfo::error(message));
+                state.spawning.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+        let admin = CommandProfileAdmin::new(exe);
+        let registry = match profiles::initialize(&data, &admin) {
+            Ok(registry) => registry,
+            Err(message) => {
+                state.replace_info(BackendInfo::error(message));
+                state.spawning.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+        if registry.active().is_none() {
+            state.replace_info(BackendInfo::profiles(
+                "Choose a profile to continue.".into(),
+            ));
+            state.spawning.store(false, Ordering::SeqCst);
+            return;
+        }
         match prepare_paths(&app) {
-            Ok((library, log_path)) => {
-                if let Err(message) = launch(&app, &state, &library, &log_path) {
-                    state.replace_info(BackendInfo::error(
-                        message,
-                        Some(log_path),
-                        Some(library),
-                    ));
+            Ok(paths) => {
+                if let Err(message) = launch(&app, &state, &paths) {
+                    state.replace_info(BackendInfo::error_paths(message, &paths));
                 }
             }
-            Err(message) => state.replace_info(BackendInfo::error(message, None, None)),
+            Err(message) => state.replace_info(BackendInfo::error(message)),
         }
         state.spawning.store(false, Ordering::SeqCst);
     });
@@ -150,7 +241,10 @@ pub fn start_async(app: AppHandle) {
 
 pub fn restart(app: &AppHandle) {
     let state = app.state::<BackendState>();
-    if state.restoring.load(Ordering::SeqCst) || state.spawning.load(Ordering::SeqCst) {
+    if state.restoring.load(Ordering::SeqCst)
+        || state.spawning.load(Ordering::SeqCst)
+        || state.switching.load(Ordering::SeqCst)
+    {
         return;
     }
     stop(&state);
@@ -168,17 +262,28 @@ pub struct RestoreOutcome {
 pub fn restore(
     app: &AppHandle,
     state: &BackendState,
-    backup_name: &str,
+    backup_path: &str,
+    expect_media: &str,
+    is_folder: bool,
+    expected_library_id: Option<&str>,
 ) -> Result<RestoreOutcome, String> {
     if !should_spawn() {
-        return Err(
-            "Restore is only available when the desktop manages the library.".into(),
-        );
+        return Err("Restore is only available when the desktop manages the library.".into());
+    }
+    if state.switching.load(Ordering::SeqCst) {
+        return Err("A profile change is in progress.".into());
     }
     if state.restoring.swap(true, Ordering::SeqCst) {
         return Err("A restore is already in progress.".into());
     }
-    let result = restore_inner(app, state, backup_name);
+    let result = restore_inner(
+        app,
+        state,
+        backup_path,
+        expect_media,
+        is_folder,
+        expected_library_id,
+    );
     state.restoring.store(false, Ordering::SeqCst);
     result
 }
@@ -186,45 +291,83 @@ pub fn restore(
 fn restore_inner(
     app: &AppHandle,
     state: &BackendState,
-    backup_name: &str,
+    backup_path: &str,
+    expect_media: &str,
+    is_folder: bool,
+    expected_library_id: Option<&str>,
 ) -> Result<RestoreOutcome, String> {
     if state.spawning.load(Ordering::SeqCst) {
         return Err("The backend is still starting; try again in a moment.".into());
     }
+    let expectation = MediaExpectation::parse(expect_media)?;
 
-    let (library, log_path) = prepare_paths(app)?;
-    let backups_dir = library
-        .parent()
-        .ok_or_else(|| "cannot resolve the library directory".to_string())?
-        .join("backups");
-    let backup = validate_backup_name(&backups_dir, backup_name)?;
+    let paths = prepare_paths(app)?;
+    let library = paths.library.clone();
+    let source = resolve_restore_source(
+        &library,
+        Path::new(backup_path),
+        is_folder,
+        expectation,
+        expected_library_id,
+    )?;
     if !library.is_file() {
         return Err("there is no current library to back up before restoring".into());
     }
+
+    // Copy the selected pair before stopping the sidecar so a file that
+    // changes or disappears after validation cannot leave a half-restore.
+    let stage_dir = library
+        .parent()
+        .ok_or_else(|| "cannot resolve the library directory".to_string())?
+        .join(format!("restore-stage-{}", Uuid::new_v4().simple()));
+    fs::create_dir_all(&stage_dir)
+        .map_err(|error| format!("cannot create the restore staging folder: {error}"))?;
+    let staged = match stage_restore(&source, &stage_dir) {
+        Ok(staged) => staged,
+        Err(message) => {
+            let _ = fs::remove_dir_all(&stage_dir);
+            return Err(format!(
+                "Restore failed before changing the library ({message})."
+            ));
+        }
+    };
 
     stop(state);
 
     let rollback_dir = library
         .parent()
         .ok_or_else(|| "cannot resolve the library directory".to_string())?
-        .join(format!(
-            "restore-rollback-{}",
-            Uuid::new_v4().simple()
-        ));
-    fs::create_dir_all(&rollback_dir)
-        .map_err(|error| format!("cannot create the rollback directory: {error}"))?;
+        .join(format!("restore-rollback-{}", Uuid::new_v4().simple()));
+    if let Err(error) = fs::create_dir_all(&rollback_dir) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        let relaunch = launch(app, state, &paths);
+        return match relaunch {
+            Ok(()) => Err(format!(
+                "Restore failed before changing the library (cannot create the rollback directory: {error}); the library is running."
+            )),
+            Err(second) => {
+                state.replace_info(BackendInfo::error_paths(
+                    format!("cannot create the rollback directory: {error}; restart failed: {second}"),
+                    &paths,
+                ));
+                Err(format!(
+                    "Restore failed (cannot create the rollback directory: {error}); the backend could not restart ({second})."
+                ))
+            }
+        };
+    }
     if let Err(message) = copy_library_set(&library, &rollback_dir) {
         let _ = fs::remove_dir_all(&rollback_dir);
-        let relaunch = launch(app, state, &library, &log_path);
+        let _ = fs::remove_dir_all(&stage_dir);
+        let relaunch = launch(app, state, &paths);
         return match relaunch {
             Ok(()) => Err(format!(
                 "Restore failed before changing the library ({message}); the library is running."
             )),
             Err(second) => {
-                state.replace_info(BackendInfo::error(
+                state.replace_info(BackendInfo::error_paths(
                     format!("{message}; restart failed: {second}"),
-                    Some(log_path),
-                    Some(library),
+                    &paths,
                 ));
                 Err(format!(
                     "Restore failed ({message}); the backend could not restart ({second})."
@@ -233,20 +376,65 @@ fn restore_inner(
         };
     }
 
-    let replace_result = replace_library_with(&library, &backup);
+    let live_blobs = live_blob_root(&library);
+    let old_blobs = if let (MediaExpectation::Current, Some(manifest), Some(blobs_root)) = (
+        expectation,
+        source.manifest_data.as_ref(),
+        source.blobs_root.as_ref(),
+    ) {
+        match install_blobs(manifest, blobs_root, &live_blobs) {
+            Ok(old) => old,
+            Err(message) => {
+                let _ = fs::remove_dir_all(&rollback_dir);
+                let _ = fs::remove_dir_all(&stage_dir);
+                let relaunch = launch(app, state, &paths);
+                return match relaunch {
+                    Ok(()) => Err(format!(
+                        "Restore failed before replacing the library ({message}); the current library is running."
+                    )),
+                    Err(second) => {
+                        state.replace_info(BackendInfo::error_paths(
+                            format!("{message}; restart failed: {second}"),
+                            &paths,
+                        ));
+                        Err(format!(
+                            "Restore failed ({message}); the backend could not restart ({second})."
+                        ))
+                    }
+                };
+            }
+        }
+    } else {
+        None
+    };
+
+    let replace_result = replace_library_with(&library, &staged);
     if let Err(message) = replace_result {
-        let _ = restore_library_set(&rollback_dir, &library);
-        let relaunch = launch(app, state, &library, &log_path);
+        let restore_result = restore_library_set(&rollback_dir, &library);
+        if matches!(expectation, MediaExpectation::Current) {
+            rollback_blobs(&live_blobs, &old_blobs);
+        }
+        let _ = fs::remove_dir_all(&stage_dir);
+        if let Err(rollback_message) = restore_result {
+            state.replace_info(BackendInfo::error_paths(
+                format!("{message}; rollback failed: {rollback_message}"),
+                &paths,
+            ));
+            return Err(format!(
+                "Restore failed ({message}); rolling back failed ({rollback_message}). The rollback files remain in {}.",
+                rollback_dir.display()
+            ));
+        }
+        let relaunch = launch(app, state, &paths);
         let _ = fs::remove_dir_all(&rollback_dir);
         return match relaunch {
             Ok(()) => Err(format!(
                 "Restore failed before replacing the library ({message}); the previous library is running."
             )),
             Err(second) => {
-                state.replace_info(BackendInfo::error(
+                state.replace_info(BackendInfo::error_paths(
                     format!("{message}; restart failed: {second}"),
-                    Some(log_path),
-                    Some(library),
+                    &paths,
                 ));
                 Err(format!(
                     "Restore failed ({message}); the previous library could not be restarted ({second})."
@@ -255,9 +443,11 @@ fn restore_inner(
         };
     }
 
-    match launch(app, state, &library, &log_path) {
+    match launch(app, state, &paths) {
         Ok(()) => {
+            discard_blobs(&old_blobs);
             let _ = fs::remove_dir_all(&rollback_dir);
+            let _ = fs::remove_dir_all(&stage_dir);
             Ok(RestoreOutcome {
                 restored: true,
                 backend_restarted: true,
@@ -267,20 +457,21 @@ fn restore_inner(
         Err(first) => {
             let _ = remove_library_set(&library);
             let restore_result = restore_library_set(&rollback_dir, &library);
+            if matches!(expectation, MediaExpectation::Current) {
+                rollback_blobs(&live_blobs, &old_blobs);
+            }
             if let Err(message) = restore_result {
-                state.replace_info(BackendInfo::error(
-                    message.clone(),
-                    Some(log_path.clone()),
-                    Some(library.clone()),
-                ));
+                let _ = fs::remove_dir_all(&stage_dir);
+                state.replace_info(BackendInfo::error_paths(message.clone(), &paths));
                 return Err(format!(
                     "Restore failed ({first}); rolling back failed ({message}). The rollback files remain in {}.",
                     rollback_dir.display()
                 ));
             }
-            match launch(app, state, &library, &log_path) {
+            match launch(app, state, &paths) {
                 Ok(()) => {
                     let _ = fs::remove_dir_all(&rollback_dir);
+                    let _ = fs::remove_dir_all(&stage_dir);
                     Ok(RestoreOutcome {
                         restored: false,
                         backend_restarted: true,
@@ -290,10 +481,10 @@ fn restore_inner(
                     })
                 }
                 Err(second) => {
-                    state.replace_info(BackendInfo::error(
+                    let _ = fs::remove_dir_all(&stage_dir);
+                    state.replace_info(BackendInfo::error_paths(
                         format!("{first}; rollback also failed: {second}"),
-                        Some(log_path.clone()),
-                        Some(library.clone()),
+                        &paths,
                     ));
                     Err(format!(
                         "Restore failed ({first}); the previous library could not restart ({second}). Rollback files remain in {}.",
@@ -317,7 +508,7 @@ fn media_library(library: &Path) -> PathBuf {
     library.with_file_name(format!("{stem}.media.sqlite"))
 }
 
-fn media_backup_for(backup: &Path) -> PathBuf {
+pub(crate) fn media_backup_for(backup: &Path) -> PathBuf {
     let stem = backup
         .file_stem()
         .and_then(|value| value.to_str())
@@ -352,26 +543,27 @@ fn copy_library_set(library: &Path, destination: &Path) -> Result<(), String> {
         let name = path
             .file_name()
             .ok_or_else(|| format!("cannot resolve {}", path.display()))?;
-        fs::copy(&path, destination.join(name)).map_err(|error| {
-            format!("cannot copy {} for rollback: {error}", path.display())
-        })?;
+        fs::copy(&path, destination.join(name))
+            .map_err(|error| format!("cannot copy {} for rollback: {error}", path.display()))?;
     }
     Ok(())
 }
 
 fn restore_library_set(source: &Path, library: &Path) -> Result<(), String> {
-    let _ = remove_library_set(library);
+    remove_library_set(library)?;
     for entry in fs::read_dir(source).map_err(|error| {
-        format!("cannot read the rollback directory {}: {error}", source.display())
+        format!(
+            "cannot read the rollback directory {}: {error}",
+            source.display()
+        )
     })? {
         let entry = entry.map_err(|error| format!("cannot read rollback entry: {error}"))?;
         let target = library
             .parent()
             .ok_or_else(|| "cannot resolve the library directory".to_string())?
             .join(entry.file_name());
-        fs::copy(entry.path(), target).map_err(|error| {
-            format!("cannot restore {}: {error}", entry.path().display())
-        })?;
+        fs::copy(entry.path(), target)
+            .map_err(|error| format!("cannot restore {}: {error}", entry.path().display()))?;
     }
     Ok(())
 }
@@ -419,30 +611,60 @@ fn replace_library_with(library: &Path, backup: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn validate_backup_name(backups_dir: &Path, name: &str) -> Result<PathBuf, String> {
-    if name.is_empty()
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains('\0')
-        || !name.starts_with("library-")
-        || !name.ends_with(".sqlite")
-    {
-        return Err("invalid backup name".into());
+fn path_key(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.to_ascii_lowercase()
+    } else {
+        text.into_owned()
     }
-    if Path::new(name).file_name().and_then(|value| value.to_str()) != Some(name) {
-        return Err("invalid backup name".into());
+}
+
+fn live_library_set(library: &Path) -> Vec<PathBuf> {
+    let mut files = main_library_files(library);
+    files.extend(media_library_files(library));
+    files
+        .into_iter()
+        .filter_map(|path| path.canonicalize().ok())
+        .collect()
+}
+
+pub(crate) fn validate_backup_path(library: &Path, raw: &str) -> Result<PathBuf, String> {
+    if raw.is_empty() || raw.contains('\0') {
+        return Err("invalid backup path".into());
     }
-    let canonical_dir = backups_dir
-        .canonicalize()
-        .map_err(|error| format!("cannot access the backups directory: {error}"))?;
-    let candidate = canonical_dir
-        .join(name)
+    let candidate = PathBuf::from(raw);
+    if !candidate.is_absolute() {
+        return Err("choose a backup file by its full path".into());
+    }
+    let canonical = candidate
         .canonicalize()
         .map_err(|error| format!("cannot access the backup: {error}"))?;
-    if candidate.parent() != Some(canonical_dir.as_path()) || !candidate.is_file() {
-        return Err("backup is outside the backups directory".into());
+    if !canonical.is_file() {
+        return Err("the selected backup is not a file".into());
     }
-    Ok(candidate)
+    let extension = canonical
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    if !extension.eq_ignore_ascii_case("sqlite") {
+        return Err("choose a .sqlite backup file".into());
+    }
+    let name = canonical
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    if name.to_ascii_lowercase().ends_with(".media.sqlite") {
+        return Err("choose the main library backup, not its media companion".into());
+    }
+    let key = path_key(&canonical);
+    if live_library_set(library)
+        .iter()
+        .any(|path| path_key(path) == key)
+    {
+        return Err("choose a backup file, not a file in the open library".into());
+    }
+    Ok(canonical)
 }
 
 pub fn stop(state: &BackendState) {
@@ -485,21 +707,46 @@ fn external_target() -> (String, Option<String>) {
     }
 }
 
-fn prepare_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf), String> {
+fn prepare_paths(app: &AppHandle) -> Result<ProfilePaths, String> {
     let data = app
         .path()
         .app_local_data_dir()
         .map_err(|error| format!("cannot resolve the app data directory: {error}"))?;
-    let library_dir = data.join("library");
+    let registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let profile = registry
+        .active()
+        .cloned()
+        .ok_or_else(|| "No profile is active. Choose a profile.".to_string())?;
+    let directory = profiles::profile_dir(&data, &profile.id);
+    if !directory.is_dir() {
+        return Err(format!(
+            "The selected profile folder is missing: {}",
+            directory.display()
+        ));
+    }
     let logs_dir = data.join("logs");
-    fs::create_dir_all(&library_dir)
-        .map_err(|error| format!("cannot create {}: {error}", library_dir.display()))?;
     fs::create_dir_all(&logs_dir)
         .map_err(|error| format!("cannot create {}: {error}", logs_dir.display()))?;
-    Ok((
-        library_dir.join("library.sqlite"),
-        logs_dir.join("api.log"),
-    ))
+    let archive_dir = profiles::archive_dir(&data);
+    fs::create_dir_all(&archive_dir)
+        .map_err(|error| format!("cannot create {}: {error}", archive_dir.display()))?;
+    let shared_model = profiles::models_dir(&data).join(profiles::EMBEDDING_MODEL_DIR);
+    let profile_model = directory.join("models").join(profiles::EMBEDDING_MODEL_DIR);
+    let model_dir = if shared_model.is_dir() {
+        shared_model
+    } else if profile_model.is_dir() {
+        profile_model
+    } else {
+        shared_model
+    };
+    Ok(ProfilePaths {
+        library: profiles::library_path(&data, &profile.id),
+        log_path: profiles::log_path(&data),
+        model_dir,
+        archive_dir,
+        profile,
+    })
 }
 
 fn executable_name() -> &'static str {
@@ -522,11 +769,7 @@ fn resolve_backend_exe(app: &AppHandle) -> Result<PathBuf, String> {
                 .join("fsrs-cards-api")
                 .join(executable_name()),
         );
-        candidates.push(
-            resource_dir
-                .join("fsrs-cards-api")
-                .join(executable_name()),
-        );
+        candidates.push(resource_dir.join("fsrs-cards-api").join(executable_name()));
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
@@ -560,19 +803,10 @@ fn resolve_backend_exe(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn new_token() -> String {
-    format!(
-        "{}{}",
-        Uuid::new_v4().simple(),
-        Uuid::new_v4().simple()
-    )
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
-fn launch(
-    app: &AppHandle,
-    state: &BackendState,
-    library: &Path,
-    log_path: &Path,
-) -> Result<(), String> {
+fn launch(app: &AppHandle, state: &BackendState, paths: &ProfilePaths) -> Result<(), String> {
     let exe = resolve_backend_exe(app)?;
     let token = new_token();
 
@@ -582,10 +816,13 @@ fn launch(
         .arg("127.0.0.1")
         .arg("--port")
         .arg("0")
-        .env("LIBRARY_PATH", library)
+        .env("LIBRARY_PATH", &paths.library)
         .env("APP_ENV", "production")
         .env("AUTH_MODE", "local")
         .env("FSRS_API_TOKEN", &token)
+        .env("FSRS_PROFILE_NAME", &paths.profile.name)
+        .env("FSRS_EMBEDDING_MODEL_DIR", &paths.model_dir)
+        .env("FSRS_PROFILE_ARCHIVE_DIR", &paths.archive_dir)
         .env("CORS_ORIGINS", CORS_ORIGINS)
         .env_remove("DATABASE_URL")
         .stdin(Stdio::piped())
@@ -613,8 +850,8 @@ fn launch(
         .ok_or_else(|| "backend stderr was not piped".to_string())?;
 
     let (sender, receiver) = mpsc::channel::<Result<u16, String>>();
-    spawn_stdout_reader(stdout, log_path.to_path_buf(), sender);
-    spawn_stderr_reader(stderr, log_path.to_path_buf());
+    spawn_stdout_reader(stdout, paths.log_path.clone(), sender);
+    spawn_stderr_reader(stderr, paths.log_path.clone());
 
     match receiver.recv_timeout(READY_TIMEOUT) {
         Ok(Ok(port)) => {
@@ -622,8 +859,7 @@ fn launch(
             state.replace_info(BackendInfo::ready(
                 format!("http://127.0.0.1:{port}"),
                 Some(token),
-                Some(log_path.to_path_buf()),
-                Some(library.to_path_buf()),
+                paths,
             ));
             Ok(())
         }
@@ -703,6 +939,310 @@ fn append_log(path: &Path, line: &str) {
     }
 }
 
+fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map_err(|error| format!("cannot resolve the app data directory: {error}"))
+}
+
+fn ensure_managed() -> Result<(), String> {
+    if should_spawn() {
+        Ok(())
+    } else {
+        Err("Profiles are only available when the desktop manages the library.".into())
+    }
+}
+
+pub fn list_profiles(app: &AppHandle) -> Result<ProfilesList, String> {
+    let data = app_data_dir(app)?;
+    let registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    Ok(profiles::summarize(&data, &registry))
+}
+
+pub fn create_profile(app: &AppHandle, name: &str) -> Result<ProfileSummary, String> {
+    ensure_managed()?;
+    let data = app_data_dir(app)?;
+    let mut registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let name = profiles::validate_name(name)?;
+    if registry
+        .profiles
+        .iter()
+        .any(|profile| profile.name.eq_ignore_ascii_case(&name))
+    {
+        return Err("A profile with that name already exists.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    let directory = profiles::profile_dir(&data, &id);
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("cannot create the profile folder: {error}"))?;
+    let now = profiles::now_unix();
+    let entry = ProfileEntry {
+        id,
+        name,
+        created_at: now,
+        last_used_at: now,
+        password_protected: false,
+        legacy_default: false,
+    };
+    registry.profiles.push(entry.clone());
+    if let Err(message) = profiles::save(&data, &registry) {
+        let _ = fs::remove_dir_all(&directory);
+        return Err(message);
+    }
+    Ok(profiles::summary_for(
+        &data,
+        &registry.active_profile_id,
+        &entry,
+    ))
+}
+
+pub fn switch_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
+    ensure_managed()?;
+    let state = app.state::<BackendState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("A restore is in progress.".into());
+    }
+    if state.spawning.load(Ordering::SeqCst) {
+        return Err("The backend is still starting; try again in a moment.".into());
+    }
+    if state.switching.swap(true, Ordering::SeqCst) {
+        return Err("A profile change is already in progress.".into());
+    }
+    let result = switch_profile_inner(app, &state, profile_id);
+    state.switching.store(false, Ordering::SeqCst);
+    result
+}
+
+fn switch_profile_inner(
+    app: &AppHandle,
+    state: &BackendState,
+    profile_id: &str,
+) -> Result<(), String> {
+    let data = app_data_dir(app)?;
+    let mut registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let target = registry
+        .find(profile_id)
+        .cloned()
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    let directory = profiles::profile_dir(&data, &target.id);
+    if !directory.is_dir() {
+        return Err(format!(
+            "The profile folder is missing: {}",
+            directory.display()
+        ));
+    }
+    if registry.active_profile_id.as_deref() == Some(profile_id) {
+        return Ok(());
+    }
+    let now = profiles::now_unix();
+    if let Some(entry) = registry.find_mut(profile_id) {
+        entry.last_used_at = now;
+    }
+    registry.active_profile_id = Some(profile_id.to_string());
+    profiles::save(&data, &registry)?;
+    stop(state);
+    start_async(app.clone());
+    Ok(())
+}
+
+pub fn show_profile_picker(app: &AppHandle) -> Result<(), String> {
+    ensure_managed()?;
+    let data = app_data_dir(app)?;
+    let mut registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    registry.active_profile_id = None;
+    profiles::save(&data, &registry)?;
+    let state = app.state::<BackendState>();
+    stop(&state);
+    state.replace_info(BackendInfo::profiles(
+        "Choose a profile to continue.".into(),
+    ));
+    Ok(())
+}
+
+pub fn sync_profile_identity(
+    app: &AppHandle,
+    profile_id: &str,
+    name: &str,
+    password_protected: bool,
+) -> Result<(), String> {
+    let data = app_data_dir(app)?;
+    let mut registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let name = profiles::validate_name(name)?;
+    if registry
+        .profiles
+        .iter()
+        .any(|profile| profile.id != profile_id && profile.name.eq_ignore_ascii_case(&name))
+    {
+        return Err("A profile with that name already exists.".into());
+    }
+    let entry = registry
+        .find_mut(profile_id)
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    entry.name = name;
+    entry.password_protected = password_protected;
+    profiles::save(&data, &registry)
+}
+
+pub fn delete_profile(
+    app: &AppHandle,
+    profile_id: &str,
+    token: Option<&str>,
+) -> Result<(), String> {
+    ensure_managed()?;
+    let state = app.state::<BackendState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("A restore is in progress.".into());
+    }
+    if state.spawning.load(Ordering::SeqCst) {
+        return Err("The backend is still starting; try again in a moment.".into());
+    }
+    if state.switching.swap(true, Ordering::SeqCst) {
+        return Err("A profile change is already in progress.".into());
+    }
+    let result = delete_profile_inner(app, &state, profile_id, token);
+    state.switching.store(false, Ordering::SeqCst);
+    result
+}
+
+fn delete_profile_inner(
+    app: &AppHandle,
+    state: &BackendState,
+    profile_id: &str,
+    token: Option<&str>,
+) -> Result<(), String> {
+    let data = app_data_dir(app)?;
+    let registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let entry = registry
+        .find(profile_id)
+        .cloned()
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    if registry.profiles.len() <= 1 {
+        return Err("Create another profile before deleting the last one.".into());
+    }
+    let directory = profiles::profile_dir(&data, &entry.id);
+    let library = profiles::library_path(&data, &entry.id);
+    let active = registry.active_profile_id.as_deref() == Some(profile_id);
+
+    if active {
+        let token = token.ok_or_else(|| {
+            "Deleting this profile requires the final backup authorization.".to_string()
+        })?;
+        let authorization = profiles::read_delete_authorization(&directory, profiles::now_unix())?;
+        profiles::validate_delete_authorization(&authorization, token, &directory)?;
+        stop(state);
+    } else {
+        if !directory.is_dir() {
+            return Err(format!(
+                "The profile folder is missing: {}",
+                directory.display()
+            ));
+        }
+        let archive_dir = profiles::archive_dir(&data);
+        if library.is_file() {
+            let admin = CommandProfileAdmin::new(resolve_backend_exe(app)?);
+            if admin
+                .lock_state(&library)
+                .map_err(|message| format!("cannot check the profile password: {message}"))?
+            {
+                return Err("Open and unlock this profile before deleting it.".into());
+            }
+            fs::create_dir_all(&archive_dir)
+                .map_err(|error| format!("cannot create {}: {error}", archive_dir.display()))?;
+            let destination =
+                archive_dir.join(format!("profile-{}-{}", entry.id, profiles::now_unix()));
+            admin
+                .export(&library, &destination)
+                .map_err(|message| format!("cannot write the final backup: {message}"))?;
+        }
+    }
+
+    if let Err(message) = profiles::remove_profile_dir(&directory) {
+        if active {
+            start_async(app.clone());
+        }
+        return Err(message);
+    }
+    finish_profile_removal(app, state, &data, registry, profile_id)
+}
+
+pub fn erase_profile(app: &AppHandle, profile_id: &str, confirm_name: &str) -> Result<(), String> {
+    ensure_managed()?;
+    let state = app.state::<BackendState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("A restore is in progress.".into());
+    }
+    if state.spawning.load(Ordering::SeqCst) {
+        return Err("The backend is still starting; try again in a moment.".into());
+    }
+    if state.switching.swap(true, Ordering::SeqCst) {
+        return Err("A profile change is already in progress.".into());
+    }
+    let result = erase_profile_inner(app, &state, profile_id, confirm_name);
+    state.switching.store(false, Ordering::SeqCst);
+    result
+}
+
+fn erase_profile_inner(
+    app: &AppHandle,
+    state: &BackendState,
+    profile_id: &str,
+    confirm_name: &str,
+) -> Result<(), String> {
+    let data = app_data_dir(app)?;
+    let registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let entry = registry
+        .find(profile_id)
+        .cloned()
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    if entry.name != confirm_name.trim() {
+        return Err("Type the profile name exactly to erase it.".into());
+    }
+    let directory = profiles::profile_dir(&data, &entry.id);
+    let active = registry.active_profile_id.as_deref() == Some(profile_id);
+    if active {
+        stop(state);
+    }
+    if let Err(message) = profiles::remove_profile_dir(&directory) {
+        if active {
+            start_async(app.clone());
+        }
+        return Err(message);
+    }
+    finish_profile_removal(app, state, &data, registry, profile_id)
+}
+
+fn finish_profile_removal(
+    app: &AppHandle,
+    state: &BackendState,
+    data: &Path,
+    mut registry: profiles::Registry,
+    removed_id: &str,
+) -> Result<(), String> {
+    let was_active = registry.active_profile_id.as_deref() == Some(removed_id);
+    registry.profiles.retain(|profile| profile.id != removed_id);
+    if was_active {
+        registry.active_profile_id = registry.profiles.first().map(|profile| profile.id.clone());
+    }
+    profiles::save(data, &registry)?;
+    if was_active {
+        if registry.active_profile_id.is_some() {
+            start_async(app.clone());
+        } else {
+            state.replace_info(BackendInfo::profiles(
+                "Create a profile to continue.".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -729,40 +1269,52 @@ mod tests {
     }
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "fsrs-backend-test-{}",
-            Uuid::new_v4().simple()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("fsrs-backend-test-{}", Uuid::new_v4().simple()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
-    fn validates_backup_names_inside_the_backups_directory() {
+    fn validates_absolute_backup_paths_outside_the_live_set() {
         let root = temp_dir();
+        let library = root.join("library.sqlite");
+        let media = media_library(&library);
+        let wal = library_sidecar(&library, "wal");
+        fs::write(&library, b"main").unwrap();
+        fs::write(&media, b"media").unwrap();
+        fs::write(&wal, b"wal").unwrap();
         let backups = root.join("backups");
         fs::create_dir_all(&backups).unwrap();
         let name = "library-20261031-090000-manual.sqlite";
         let backup = backups.join(name);
         fs::write(&backup, b"db").unwrap();
 
-        let resolved = validate_backup_name(&backups, name).unwrap();
+        let resolved = validate_backup_path(&library, backup.to_str().unwrap()).unwrap();
         assert_eq!(resolved, backup.canonicalize().unwrap());
 
         for invalid in [
-            "",
-            "../x.sqlite",
-            "a/b.sqlite",
-            "a\\b.sqlite",
-            "library-x.txt",
-            "manual.sqlite",
-            "C:\\library-x.sqlite",
+            String::new(),
+            "relative.sqlite".to_string(),
+            format!("{}.txt", backup.display()),
+            media.to_str().unwrap().to_string(),
+            wal.to_str().unwrap().to_string(),
+            backup
+                .with_file_name("library-x.media.sqlite")
+                .to_str()
+                .unwrap()
+                .to_string(),
+            library.to_str().unwrap().to_string(),
         ] {
             assert!(
-                validate_backup_name(&backups, invalid).is_err(),
+                validate_backup_path(&library, &invalid).is_err(),
                 "{invalid}"
             );
         }
+
+        let case_variant = library.to_string_lossy().to_uppercase();
+        assert!(validate_backup_path(&library, &case_variant).is_err());
+        assert!(validate_backup_path(&library, backups.to_str().unwrap()).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

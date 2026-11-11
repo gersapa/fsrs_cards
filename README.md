@@ -114,9 +114,17 @@ index.
 ## Desktop app (Windows, unsigned)
 
 The Tauri shell bundles a PyInstaller one-dir backend and starts it automatically on a
-random loopback port. The library lives in
-`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite`; logs are written to
-`logs\api.log` beside it. The first launch creates and migrates the library.
+random loopback port. Each **local profile** is a complete library under
+`%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\library.sqlite`; the app-level
+`profiles.json` lists them and logs are written to `logs\api.log`. The first launch creates
+and migrates the library. An existing pre-profile `library\` folder moves once into a
+profile named **Default**.
+
+Use the command palette (**Switch profile…**, **Create profile…**) or
+**Settings → Profile** to add, switch, rename, password-protect, or delete a profile. A
+switch restarts the app; an optional password locks a protected profile on every start.
+The password is app access only, not file encryption, and there is no recovery beyond
+external backups. See [Profiles](docs/help/profiles.md) and ADR 0118.
 
 ```powershell
 pnpm install
@@ -136,14 +144,22 @@ sidecar instead.
 
 ### Backups and restore
 
-Complete SQLite snapshots live in
-`%LOCALAPPDATA%\app.fsrscards.workbench\library\backups\`. The desktop creates a snapshot
-before a schema upgrade, once per launch day, before a restore, and whenever you click
-**Settings → Data & backups → Back up now**. Ten daily snapshots are kept; other snapshots
-remain until you delete them. Restoring is confirmed twice, saves a pre-restore snapshot,
-restarts the app, and rolls back if the restored library cannot start. Backups are
-unencrypted and contain the entire local library; protect the backups folder. Hosted
-PostgreSQL deployments continue to use `pg_dump`/`pg_restore`.
+Complete snapshots live in
+`%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\backups\` by default for the active
+profile. The desktop creates an automatic snapshot every 30 minutes while it is open,
+before a schema upgrade, before a restore, and whenever you click **Settings → Data &
+backups → Back up now**. The section keeps 10 recent, 7 daily, 4 weekly, and 6 monthly
+recovery points by default; every count is editable, and manual/pre-restore snapshots
+remain until you delete them. Backups and backup settings are per profile; a shared folder
+is safe because the app filters by library identity. Images are stored as individual
+content-addressed files, so snapshots copy only new images instead of the whole media
+database. **Save a backup folder…** writes a self-contained copy, and **Restore from
+file…** / **Restore from folder…** validate a backup before the confirmed restore.
+Restoring saves a pre-restore snapshot, restarts the app, and rolls back the database and
+image folder if the restored library cannot start. Deleting a profile writes a final
+portable archive under `profile-archives\` before removing its folder. Backups are
+unencrypted; protect the backups folder. Hosted PostgreSQL deployments continue to use
+`pg_dump`/`pg_restore`.
 
 ## Hosted deployment
 

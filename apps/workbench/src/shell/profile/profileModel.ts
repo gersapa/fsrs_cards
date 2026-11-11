@@ -1,0 +1,53 @@
+import type { ProfileSummary, ProfilesList } from "../../platform";
+
+export function validateProfileName(name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return "Enter a profile name.";
+  }
+  if (trimmed.length > 200) {
+    return "Profile names can be at most 200 characters.";
+  }
+  // Match the Rust registry: no control characters.
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return "Profile names cannot contain control characters.";
+  }
+  return null;
+}
+
+/** Active profile first, then name; stable for the picker. */
+export function sortProfiles(list: ProfilesList): ProfileSummary[] {
+  return [...list.profiles].sort((left, right) => {
+    if (left.active !== right.active) {
+      return left.active ? -1 : 1;
+    }
+    return left.name.localeCompare(right.name, undefined, {
+      sensitivity: "base",
+    });
+  });
+}
+
+export function formatLastUsed(lastUsedAt: number): string {
+  if (!lastUsedAt) {
+    return "Never used";
+  }
+  const date = new Date(lastUsedAt * 1000);
+  if (Number.isNaN(date.getTime())) {
+    return "Never used";
+  }
+  return `Last used ${date.toLocaleDateString()}`;
+}
+
+export function profileSwitchWarning(
+  profile: ProfileSummary,
+  hasDirtyEditors = false,
+): string {
+  if (hasDirtyEditors) {
+    return `Switching to “${profile.name}” restarts the app. Unsaved editor changes will be discarded, and an in-progress review will be paused first.`;
+  }
+  return `Switching to “${profile.name}” restarts the app. An in-progress review will be paused first.`;
+}
+
+export function profileDeleteWarning(profile: ProfileSummary): string {
+  return `Delete “${profile.name}”? A final backup is written to the profile archive folder first. Backups stored inside the profile folder are then removed; external backups remain.`;
+}

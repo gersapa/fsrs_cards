@@ -6,6 +6,8 @@
  * is a per-profile convenience used by the single-click toggle.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const FLAG_LAST_USED_KEY = "fsrs-cards.flags.last.v1";
 export const DEFAULT_FLAG_COLOR = 1;
 
@@ -67,11 +69,7 @@ export function toggleFlag(current: number, lastUsed: number): number {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function readLastFlag(storage: Storage | null = storageOrNull()): number {

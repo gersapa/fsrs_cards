@@ -5,6 +5,7 @@ import {
   type BrowseColumnId,
   type BrowseColumnKey,
 } from "./browseUtils";
+import { profileStorage } from "../../shell/profileStorage";
 
 // Saved searches moved to the shell so the Transfer panel can offer them as
 // export scopes without importing another panel. Re-exported here to keep the
@@ -37,11 +38,7 @@ function isLegacyDefault(columns: BrowseColumnKey[]): boolean {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 function isColumnId(value: unknown): value is BrowseColumnKey {

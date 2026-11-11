@@ -42,3 +42,38 @@ def test_app_context_resolves_and_caches_the_local_profile(context: AppContext) 
     with context.session_factory() as session:
         total = session.execute(select(func.count()).select_from(users)).scalar_one()
     assert total == 1
+
+
+def test_ensure_local_profile_adopts_a_desktop_profile_name(context: AppContext) -> None:
+    first = ensure_local_profile(context.session_factory, now=NOW)
+    second = ensure_local_profile(
+        context.session_factory,
+        now=NOW,
+        display_name="Default",
+    )
+    third = ensure_local_profile(
+        context.session_factory,
+        now=NOW,
+        display_name="Something else",
+    )
+
+    assert first == second == third
+    with context.session_factory() as session:
+        name = session.execute(
+            select(users.c.display_name).where(users.c.user_id == first)
+        ).scalar_one()
+    # The placeholder is replaced once; a later launch does not rename the user.
+    assert name == "Default"
+
+
+def test_ensure_local_profile_uses_the_name_on_insert(context: AppContext) -> None:
+    user_id = ensure_local_profile(
+        context.session_factory,
+        now=NOW,
+        display_name="Study",
+    )
+    with context.session_factory() as session:
+        name = session.execute(
+            select(users.c.display_name).where(users.c.user_id == user_id)
+        ).scalar_one()
+    assert name == "Study"

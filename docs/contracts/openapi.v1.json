@@ -401,6 +401,88 @@
         "title": "AutomationTokenOut",
         "type": "object"
       },
+      "BackupExportOut": {
+        "properties": {
+          "media_blob_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Bytes"
+          },
+          "media_blob_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Count"
+          },
+          "media_format": {
+            "default": "none",
+            "enum": [
+              "none",
+              "legacy",
+              "current"
+            ],
+            "title": "Media Format",
+            "type": "string"
+          },
+          "media_size_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Size Bytes"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "size_bytes": {
+            "minimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "size_bytes",
+          "schema_version"
+        ],
+        "title": "BackupExportOut",
+        "type": "object"
+      },
       "BackupListOut": {
         "properties": {
           "backup_dir": {
@@ -421,6 +503,12 @@
             "title": "Backups",
             "type": "array"
           },
+          "disk_usage_bytes": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Disk Usage Bytes",
+            "type": "integer"
+          },
           "library_path": {
             "anyOf": [
               {
@@ -431,6 +519,16 @@
               }
             ],
             "title": "Library Path"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supported": {
             "title": "Supported",
@@ -453,6 +551,40 @@
             "title": "Created At",
             "type": "string"
           },
+          "media_blob_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Bytes"
+          },
+          "media_blob_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Count"
+          },
+          "media_format": {
+            "default": "none",
+            "enum": [
+              "none",
+              "legacy",
+              "current"
+            ],
+            "title": "Media Format",
+            "type": "string"
+          },
           "media_size_bytes": {
             "anyOf": [
               {
@@ -467,6 +599,10 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
             "type": "string"
           },
           "reason": {
@@ -494,16 +630,251 @@
             "minimum": 0.0,
             "title": "Size Bytes",
             "type": "integer"
+          },
+          "tiers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tiers",
+            "type": "array"
           }
         },
         "required": [
           "name",
+          "path",
           "reason",
           "created_at",
           "size_bytes",
           "schema_version"
         ],
         "title": "BackupOut",
+        "type": "object"
+      },
+      "BackupSettingsOut": {
+        "properties": {
+          "auto_interval_minutes": {
+            "title": "Auto Interval Minutes",
+            "type": "integer"
+          },
+          "daily_count": {
+            "title": "Daily Count",
+            "type": "integer"
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directory"
+          },
+          "directory_available": {
+            "default": true,
+            "title": "Directory Available",
+            "type": "boolean"
+          },
+          "monthly_count": {
+            "title": "Monthly Count",
+            "type": "integer"
+          },
+          "recent_count": {
+            "title": "Recent Count",
+            "type": "integer"
+          },
+          "weekly_count": {
+            "title": "Weekly Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "directory",
+          "auto_interval_minutes",
+          "recent_count",
+          "daily_count",
+          "weekly_count",
+          "monthly_count"
+        ],
+        "title": "BackupSettingsOut",
+        "type": "object"
+      },
+      "BackupSettingsUpdateOut": {
+        "properties": {
+          "auto_interval_minutes": {
+            "title": "Auto Interval Minutes",
+            "type": "integer"
+          },
+          "backup_dir": {
+            "title": "Backup Dir",
+            "type": "string"
+          },
+          "daily_count": {
+            "title": "Daily Count",
+            "type": "integer"
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directory"
+          },
+          "directory_available": {
+            "default": true,
+            "title": "Directory Available",
+            "type": "boolean"
+          },
+          "monthly_count": {
+            "title": "Monthly Count",
+            "type": "integer"
+          },
+          "pruned_count": {
+            "minimum": 0.0,
+            "title": "Pruned Count",
+            "type": "integer"
+          },
+          "recent_count": {
+            "title": "Recent Count",
+            "type": "integer"
+          },
+          "weekly_count": {
+            "title": "Weekly Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "directory",
+          "auto_interval_minutes",
+          "recent_count",
+          "daily_count",
+          "weekly_count",
+          "monthly_count",
+          "backup_dir",
+          "pruned_count"
+        ],
+        "title": "BackupSettingsUpdateOut",
+        "type": "object"
+      },
+      "BackupValidationOut": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "is_folder": {
+            "default": false,
+            "title": "Is Folder",
+            "type": "boolean"
+          },
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Id"
+          },
+          "media_blob_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Bytes"
+          },
+          "media_blob_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Blob Count"
+          },
+          "media_format": {
+            "default": "none",
+            "enum": [
+              "none",
+              "legacy",
+              "current"
+            ],
+            "title": "Media Format",
+            "type": "string"
+          },
+          "media_size_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Size Bytes"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "valid",
+          "schema_version"
+        ],
+        "title": "BackupValidationOut",
         "type": "object"
       },
       "Body_upload_media_v1_media_post": {
@@ -3493,6 +3864,25 @@
         "title": "EndSessionSchema",
         "type": "object"
       },
+      "ExportBackupSchema": {
+        "properties": {
+          "destination": {
+            "minLength": 1,
+            "title": "Destination",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "destination"
+        ],
+        "title": "ExportBackupSchema",
+        "type": "object"
+      },
       "ExportCsvRequest": {
         "properties": {
           "delimiter": {
@@ -4055,6 +4445,169 @@
           "count"
         ],
         "title": "HistogramBinOut",
+        "type": "object"
+      },
+      "HistoryRescheduleItemOut": {
+        "properties": {
+          "card_id": {
+            "format": "uuid",
+            "title": "Card Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "new_difficulty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Difficulty"
+          },
+          "new_due": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Due"
+          },
+          "new_stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Stability"
+          },
+          "old_difficulty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Difficulty"
+          },
+          "old_due": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Due"
+          },
+          "old_stability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Stability"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "outcome"
+        ],
+        "title": "HistoryRescheduleItemOut",
+        "type": "object"
+      },
+      "HistoryRescheduleOut": {
+        "properties": {
+          "advanced": {
+            "title": "Advanced",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryRescheduleItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "postponed": {
+            "title": "Postponed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matched",
+          "postponed",
+          "advanced",
+          "unchanged",
+          "skipped",
+          "failed",
+          "items"
+        ],
+        "title": "HistoryRescheduleOut",
+        "type": "object"
+      },
+      "HistoryRescheduleSchema": {
+        "properties": {
+          "card_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "card_ids"
+        ],
+        "title": "HistoryRescheduleSchema",
         "type": "object"
       },
       "HourlyBreakdownOut": {
@@ -7348,6 +7901,24 @@
         "title": "PlannedReviewOut",
         "type": "object"
       },
+      "PrepareProfileDeleteSchema": {
+        "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "PrepareProfileDeleteSchema",
+        "type": "object"
+      },
       "PresentationOptionOut": {
         "properties": {
           "display_position": {
@@ -8512,6 +9083,63 @@
         "title": "PriorityLabelsUpdateSchema",
         "type": "object"
       },
+      "ProfileDeletePrepareOut": {
+        "properties": {
+          "backup_path": {
+            "title": "Backup Path",
+            "type": "string"
+          },
+          "expires_at_unix": {
+            "title": "Expires At Unix",
+            "type": "integer"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "backup_path",
+          "expires_at_unix"
+        ],
+        "title": "ProfileDeletePrepareOut",
+        "type": "object"
+      },
+      "ProfileStatusOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "password_min_length": {
+            "title": "Password Min Length",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "locked",
+          "has_password",
+          "password_min_length"
+        ],
+        "title": "ProfileStatusOut",
+        "type": "object"
+      },
       "ProposalBatchOut": {
         "properties": {
           "applied_at": {
@@ -8795,6 +9423,48 @@
           "password"
         ],
         "title": "RegisterSchema",
+        "type": "object"
+      },
+      "RemoveProfilePasswordSchema": {
+        "properties": {
+          "current_password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password"
+        ],
+        "title": "RemoveProfilePasswordSchema",
+        "type": "object"
+      },
+      "RenameProfileSchema": {
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RenameProfileSchema",
         "type": "object"
       },
       "RetentionRowOut": {
@@ -10427,6 +11097,33 @@
         "title": "SessionSummaryOut",
         "type": "object"
       },
+      "SetProfilePasswordSchema": {
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "new_password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password"
+        ],
+        "title": "SetProfilePasswordSchema",
+        "type": "object"
+      },
       "SettingsOut": {
         "properties": {
           "browser": {
@@ -11538,6 +12235,76 @@
         "title": "TodayStatsOut",
         "type": "object"
       },
+      "UnlockProfileSchema": {
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "UnlockProfileSchema",
+        "type": "object"
+      },
+      "UpdateBackupSettingsSchema": {
+        "properties": {
+          "auto_interval_minutes": {
+            "maximum": 240.0,
+            "minimum": 5.0,
+            "title": "Auto Interval Minutes",
+            "type": "integer"
+          },
+          "daily_count": {
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Daily Count",
+            "type": "integer"
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directory"
+          },
+          "monthly_count": {
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Monthly Count",
+            "type": "integer"
+          },
+          "recent_count": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Recent Count",
+            "type": "integer"
+          },
+          "weekly_count": {
+            "maximum": 104.0,
+            "minimum": 0.0,
+            "title": "Weekly Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "directory",
+          "auto_interval_minutes",
+          "recent_count",
+          "daily_count",
+          "weekly_count",
+          "monthly_count"
+        ],
+        "title": "UpdateBackupSettingsSchema",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "display_name": {
@@ -11572,6 +12339,20 @@
           "is_local"
         ],
         "title": "UserOut",
+        "type": "object"
+      },
+      "ValidateBackupSchema": {
+        "properties": {
+          "path": {
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "ValidateBackupSchema",
         "type": "object"
       },
       "ValidationError": {
@@ -13630,6 +14411,53 @@
         ]
       }
     },
+    "/v1/cards/reschedule-history": {
+      "post": {
+        "description": "Replay full review history for the selected cards and save the result.",
+        "operationId": "reschedule_cards_from_history_v1_cards_reschedule_history_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryRescheduleSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRescheduleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Reschedule Cards From History",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
     "/v1/cards/{card_id}": {
       "delete": {
         "operationId": "delete_card_v1_cards__card_id__delete",
@@ -15451,6 +16279,168 @@
           }
         ],
         "summary": "Create Backup",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/maintenance/backups/export": {
+      "post": {
+        "operationId": "export_backup_v1_maintenance_backups_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportBackupSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Backup",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/maintenance/backups/settings": {
+      "get": {
+        "operationId": "get_backup_settings_v1_maintenance_backups_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get Backup Settings",
+        "tags": [
+          "maintenance"
+        ]
+      },
+      "put": {
+        "operationId": "update_backup_settings_v1_maintenance_backups_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBackupSettingsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSettingsUpdateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Backup Settings",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/maintenance/backups/validate": {
+      "post": {
+        "operationId": "validate_backup_v1_maintenance_backups_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateBackupSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupValidationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Validate Backup",
         "tags": [
           "maintenance"
         ]
@@ -17815,6 +18805,262 @@
         "summary": "Save Priority Labels",
         "tags": [
           "content"
+        ]
+      }
+    },
+    "/v1/profiles/delete/prepare": {
+      "post": {
+        "operationId": "prepare_profile_delete_v1_profiles_delete_prepare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareProfileDeleteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDeletePrepareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Prepare Profile Delete",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/v1/profiles/password": {
+      "put": {
+        "operationId": "set_profile_password_v1_profiles_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProfilePasswordSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Set Profile Password",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/v1/profiles/password/remove": {
+      "post": {
+        "operationId": "remove_profile_password_v1_profiles_password_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveProfilePasswordSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Remove Profile Password",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/v1/profiles/rename": {
+      "post": {
+        "operationId": "rename_profile_v1_profiles_rename_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameProfileSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Rename Profile",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/v1/profiles/status": {
+      "get": {
+        "operationId": "profile_status_v1_profiles_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Profile Status",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/v1/profiles/unlock": {
+      "post": {
+        "operationId": "unlock_profile_v1_profiles_unlock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockProfileSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Unlock Profile",
+        "tags": [
+          "profiles"
         ]
       }
     },

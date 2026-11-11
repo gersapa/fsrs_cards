@@ -11,6 +11,7 @@ import argparse
 import json
 import logging
 import os
+import shutil
 import socket
 import sqlite3
 import sys
@@ -33,8 +34,14 @@ from fsrs_cards_api.composition import (
 )
 from fsrs_cards_api.infrastructure.backup.service import BackupEntry, BackupService
 from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
-from fsrs_cards_api.infrastructure.media.store import media_library_path_for
-from fsrs_cards_api.modules.maintenance.errors import BackupError
+from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
+from fsrs_cards_api.infrastructure.media.store import (
+    media_blob_root_for,
+    media_library_path_for,
+)
+from fsrs_cards_api.modules.maintenance.errors import (
+    BackupError,
+)
 
 
 def bundle_root() -> Path:
@@ -101,45 +108,166 @@ def assert_supported_schema(database_url: str) -> None:
         )
 
 
+def read_backup_settings(database_url: str) -> str | None:
+    """Read the local profile's backup folder, tolerating an older schema.
+
+    This runs before and after migrations, so it must not depend on the live
+    ORM metadata. A missing table, row, or malformed value means the default.
+    The read is read-only so preflight cannot create WAL/SHM state.
+    """
+    path = _sqlite_path(database_url)
+    if path is None or not path.exists():
+        return None
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(
+            f"{path.resolve().as_uri()}?mode=ro",
+            uri=True,
+            timeout=5,
+        )
+        row = connection.execute(
+            "SELECT bs.directory "
+            "FROM backup_settings bs "
+            "JOIN users u ON u.user_id = bs.user_id "
+            "WHERE u.is_local = 1 "
+            "ORDER BY u.created_at LIMIT 1"
+        ).fetchone()
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+    finally:
+        if connection is not None:
+            connection.close()
+    if row is None or not row[0]:
+        return None
+    candidate = Path(str(row[0])).expanduser()
+    if not candidate.is_absolute():
+        logging.getLogger(__name__).warning(
+            "Ignoring the relative backup folder %s; using the default.",
+            row[0],
+        )
+        return None
+    return str(candidate)
+
+
+def _backup_service(
+    database_url: str,
+    path: Path,
+    *,
+    backup_dir: Path | None = None,
+) -> BackupService:
+    media_path = media_library_path_for(database_url)
+    blob_store = (
+        MediaBlobStore(media_blob_root_for(media_path))
+        if media_path is not None
+        else None
+    )
+    return BackupService(
+        path,
+        SystemClock(),
+        backup_dir=backup_dir,
+        media_library_path=media_path,
+        media_blob_root=blob_store.root if blob_store is not None else None,
+        media_blob_lock=blob_store.lock if blob_store is not None else None,
+    )
+
+
 def backup_before_migration(database_url: str) -> BackupEntry | None:
-    """Snapshot an existing older library before Alembic mutates it."""
+    """Snapshot an existing older library before Alembic mutates it.
+
+    The recovery snapshot always lives beside the library. A configured backup
+    folder receives a best-effort copy so a disconnected drive can never block
+    or delay a schema upgrade.
+    """
     path = _sqlite_path(database_url)
     if path is None or not path.exists():
         return None
     current = read_schema_version(database_url)
     if current is not None and current >= EXPECTED_SCHEMA_VERSION:
         return None
-    backup_dir = path.parent / "backups"
+    directory = read_backup_settings(database_url)
+    service = _backup_service(database_url, path)
     try:
-        return BackupService(
-            path,
-            SystemClock(),
-            media_library_path=media_library_path_for(database_url),
-        ).create("pre-migration")
+        entry = service.create("pre-migration")
     except BackupError as exc:
         raise RuntimeError(
             "Refusing to migrate without a pre-migration backup in "
-            f"{backup_dir}: {exc}"
+            f"{path.parent / 'backups'}: {exc}"
         ) from exc
 
+    if directory is not None:
+        if entry.media_format == "current":
+            logging.getLogger(__name__).warning(
+                "The pre-migration snapshot includes incremental images in the "
+                "local backups folder; use Save a backup folder after launch to "
+                "copy it to %s.",
+                directory,
+            )
+        else:
+            try:
+                target_dir = Path(directory).expanduser()
+                target_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(entry.path, target_dir / entry.name)
+                media = entry.path.with_name(
+                    entry.name[: -len(".sqlite")] + ".media.sqlite"
+                )
+                if media.is_file():
+                    shutil.copy2(media, target_dir / media.name)
+            except OSError:
+                logging.getLogger(__name__).warning(
+                    "Could not copy the pre-migration snapshot to %s; the local "
+                    "snapshot remains.",
+                    directory,
+                    exc_info=True,
+                )
+    return entry
 
-def create_startup_daily_backup(database_url: str) -> BackupEntry | None:
-    """Create at most one daily snapshot per 24 hours; never block startup."""
-    path = _sqlite_path(database_url)
-    if path is None or not path.exists():
+
+def create_startup_backup(context: AppContext) -> BackupEntry | None:
+    """Create at most one daily snapshot per 24 hours; never block startup.
+
+    This runs after the app context exists so the one-time media upgrade has
+    completed and the snapshot can use the incremental image store.
+    """
+    if context.library_file is None or not Path(context.library_file).is_file():
+        return None
+    service = context.maintenance_service
+    if not service.supported:
         return None
     try:
-        return BackupService(
-            path,
-            SystemClock(),
-            media_library_path=media_library_path_for(database_url),
-        ).ensure_daily()
+        return service.ensure_automatic(context.local_profile_id())
     except Exception:
         logging.getLogger(__name__).warning(
             "Daily library backup failed; continuing startup.",
             exc_info=True,
         )
         return None
+
+
+def _automatic_backup_loop(
+    context: AppContext,
+    stop: threading.Event,
+) -> None:
+    """Create automatic snapshots while the desktop sidecar is running."""
+    service = context.maintenance_service
+    if not service.supported:
+        return
+    try:
+        user = context.local_profile_id()
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "Could not resolve the local profile for automatic backups.",
+            exc_info=True,
+        )
+        return
+    logger = logging.getLogger(__name__)
+    while not stop.wait(60):
+        try:
+            service.ensure_automatic(user)
+        except Exception:
+            logger.warning(
+                "Automatic library backup failed; retrying later.",
+                exc_info=True,
+            )
 
 
 def migrate(database_url: str) -> None:
@@ -199,15 +327,99 @@ def _checkpoint_wal(database_url: str) -> None:
         connection.close()
 
 
+def _run_profile_admin(args: argparse.Namespace) -> int:
+    """Read-only (except snapshot/export) profile operations used by the shell.
+
+    This runs before the database URL, migrations, or the HTTP server. Rust uses
+    it to snapshot the old library before moving it, to inspect or export an
+    inactive profile, and to read a password hint.
+    """
+    if not args.library:
+        print(json.dumps({"error": "--library is required"}), flush=True)
+        return 1
+    library = Path(args.library).expanduser()
+    if not library.is_absolute():
+        library = library.resolve()
+    if not library.is_file():
+        print(
+            json.dumps({"error": f"library not found: {library}"}),
+            flush=True,
+        )
+        return 1
+    database_url = f"sqlite+pysqlite:///{library.as_posix()}"
+    try:
+        if args.profile_admin == "snapshot":
+            if not args.backup_dir:
+                raise ValueError("--backup-dir is required for snapshot")
+            backup_dir = Path(args.backup_dir).expanduser()
+            service = _backup_service(database_url, library, backup_dir=backup_dir)
+            entry = service.create("pre-migration")
+            print(json.dumps({"ok": True, "path": str(entry.path)}), flush=True)
+        elif args.profile_admin == "export":
+            if not args.destination:
+                raise ValueError("--destination is required for export")
+            service = _backup_service(database_url, library)
+            entry = service.export(Path(args.destination).expanduser(), overwrite=False)
+            print(json.dumps({"ok": True, "path": str(entry.path)}), flush=True)
+        elif args.profile_admin in ("lock-state", "describe"):
+            name = "Local user"
+            locked = False
+            try:
+                connection = sqlite3.connect(
+                    f"{library.resolve().as_uri()}?mode=ro",
+                    uri=True,
+                    timeout=5,
+                )
+                try:
+                    row = connection.execute(
+                        "SELECT display_name, password_hash FROM users "
+                        "WHERE is_local = 1 ORDER BY created_at LIMIT 1"
+                    ).fetchone()
+                finally:
+                    connection.close()
+                if row is not None:
+                    name = str(row[0]) if row[0] else name
+                    locked = bool(row[1])
+            except sqlite3.Error:
+                # A lock hint is advisory; a missing/old table means unlocked.
+                pass
+            if args.profile_admin == "lock-state":
+                print(json.dumps({"locked": locked}), flush=True)
+            else:
+                print(
+                    json.dumps({"displayName": name, "locked": locked}),
+                    flush=True,
+                )
+        else:
+            raise ValueError(f"unknown profile admin operation: {args.profile_admin}")
+        return 0
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}), flush=True)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fsrs-cards-api")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument(
+        "--profile-admin",
+        choices=["snapshot", "export", "lock-state", "describe"],
+        default=None,
+    )
+    parser.add_argument("--library", default=None)
+    parser.add_argument("--backup-dir", default=None)
+    parser.add_argument("--destination", default=None)
     args = parser.parse_args(argv)
+
+    if args.profile_admin is not None:
+        return _run_profile_admin(args)
 
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
     context: AppContext | None = None
     sock: socket.socket | None = None
+    backup_stop: threading.Event | None = None
+    backup_thread: threading.Thread | None = None
     try:
         database_url = default_database_url()
         assert_supported_schema(database_url)
@@ -215,10 +427,18 @@ def main(argv: list[str] | None = None) -> int:
         library_existed = branch is not None and branch.exists()
         backup_before_migration(database_url)
         migrate(database_url)
-        if library_existed:
-            create_startup_daily_backup(database_url)
 
         context = create_app_context(database_url=database_url)
+        if library_existed:
+            create_startup_backup(context)
+        if context.maintenance_service.supported:
+            backup_stop = threading.Event()
+            backup_thread = threading.Thread(
+                target=_automatic_backup_loop,
+                args=(context, backup_stop),
+                daemon=True,
+            )
+            backup_thread.start()
         application = create_app(context)
         sock = bind_socket(args.host, args.port)
         bound_sock = sock
@@ -250,6 +470,10 @@ def main(argv: list[str] | None = None) -> int:
         emit("error", message=str(exc))
         return 1
     finally:
+        if backup_stop is not None:
+            backup_stop.set()
+        if backup_thread is not None:
+            backup_thread.join(timeout=5)
         if context is not None:
             context.dispose()
         if sock is not None:

@@ -1,7 +1,14 @@
-import type { BackendInfo, PlatformAdapter, RestoreOutcome } from "./types";
+import type {
+  BackendInfo,
+  PlatformAdapter,
+  ProfileSummary,
+  ProfilesList,
+  RestoreOptions,
+  RestoreOutcome,
+} from "./types";
 
 const POLL_INTERVAL_MS = 250;
-const STARTUP_TIMEOUT_MS = 120_000;
+const STARTUP_TIMEOUT_MS = 900_000;
 
 function startupTimeout(): BackendInfo {
   return {
@@ -14,6 +21,8 @@ function startupTimeout(): BackendInfo {
 export const tauriPlatform: PlatformAdapter = {
   canLogin: false,
   canRestoreBackups: true,
+  canManageBackupFiles: true,
+  canManageProfiles: true,
   async resolveBackend(): Promise<BackendInfo> {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
@@ -36,9 +45,61 @@ export const tauriPlatform: PlatformAdapter = {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("backend_restart");
   },
-  async restoreBackup(name: string): Promise<RestoreOutcome> {
+  async restoreBackup(
+    path: string,
+    options: RestoreOptions,
+  ): Promise<RestoreOutcome> {
     const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<RestoreOutcome>("restore_backup", { name });
+    return invoke<RestoreOutcome>("restore_backup", {
+      path,
+      expectMedia: options.expectMedia,
+      isFolder: options.isFolder,
+      expectedLibraryId: options.expectedLibraryId ?? null,
+    });
+  },
+  async chooseBackupFolder(): Promise<string | null> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string | null>("choose_backup_folder");
+  },
+  async chooseBackupFile(): Promise<string | null> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string | null>("choose_backup_file");
+  },
+  async listProfiles(): Promise<ProfilesList> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<ProfilesList>("profiles_list");
+  },
+  async createProfile(name: string): Promise<ProfileSummary> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<ProfileSummary>("profile_create", { name });
+  },
+  async switchProfile(profileId: string): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_switch", { profileId });
+  },
+  async showProfilePicker(): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_show_picker");
+  },
+  async syncProfileIdentity(
+    profileId: string,
+    name: string,
+    passwordProtected: boolean,
+  ): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_sync_identity", {
+      profileId,
+      name,
+      passwordProtected,
+    });
+  },
+  async deleteProfile(profileId: string, token: string | null): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_delete", { profileId, token });
+  },
+  async eraseProfile(profileId: string, confirmName: string): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_erase", { profileId, confirmName });
   },
   getSessionToken(): string | null {
     return null;

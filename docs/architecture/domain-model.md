@@ -47,7 +47,7 @@ Consequences of these definitions:
 | Sessions | `review_sessions`, `review_session_items` | reviews/session module |
 | Presentation | `card_presentations`, `card_presentation_options` | content/reviews |
 | Planning | `revision_plans`, `revision_plan_versions`, `revision_plan_days`, `revision_planned_reviews`, `revision_capacity_observations`, `revision_plan_adjustments`, plus stale columns | planning module |
-| Media (companion) | `media_files`, `media_meta` in `library.media.sqlite` | media module |
+| Media (companion) | `media_files`, `media_meta` in `library.media.sqlite`; image bytes under `library.media/` | media module |
 
 Every user-owned row carries `user_id`. The local profile is a real `users` row so the
 future hosted webapp does not need a schema fork.
@@ -148,9 +148,10 @@ moves are rejected.
 use `::` for hierarchy (e.g. `medicine::cardiology::arrhythmias`); the full path is stored
 as one tag and there is no tag parent table.
 
-**Media** — a PNG, JPEG, or WebP image in the companion `library.media.sqlite` store:
-`media_id`, owner, SHA-256, MIME type, original name, byte size, dimensions, content, and
-creation time. Notes reference it from field text as `media:<uuid>`; the reference is
+**Media** — a PNG, JPEG, or WebP image with metadata in the companion
+`library.media.sqlite` and bytes in the content-addressed `library.media/` folder:
+`media_id`, owner, SHA-256, MIME type, original name, storage name, byte size, dimensions,
+and creation time. Notes reference it from field text as `media:<uuid>`; the reference is
 content and participates in the note's canonical hash, while the bytes do not. Identical
 bytes are stored once per user. Media is library-local and user-scoped, and a row is
 hard-deleted only when no live note references it (ADR 0105). The Media Library browser

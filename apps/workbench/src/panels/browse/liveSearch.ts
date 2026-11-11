@@ -3,6 +3,8 @@
  * saved searches, columns, and editor geometry, and holds no card content.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 /** How long typing must pause before the draft query is committed. */
 export const LIVE_SEARCH_DELAY_MS = 200;
 
@@ -13,11 +15,7 @@ export function normalizeLiveSearch(value: unknown): boolean {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function loadLiveSearch(storage = storageOrNull()): boolean {

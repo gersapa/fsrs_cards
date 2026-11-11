@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 114 accepted records, numbered 0001–0114; this page indexes every ADR.
+- **Status:** 118 accepted records, numbered 0001–0118; this page indexes every ADR.
 - **Date:** 2026-11-10
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -125,6 +125,10 @@ authority for its decision, status, and supersession history.
 | 0112 | [Image Occlusion editor parity with Anki 26.09.4](0112-image-occlusion-anki-parity.md) |
 | 0113 | [Tabbed note-editor card preview](0113-tabbed-note-editor-preview.md) |
 | 0114 | [Explain refused note-type changes in the picker](0114-explain-refused-note-type-changes.md) |
+| 0115 | [Backup folder, retention, and portable copies](0115-backup-folder-retention-and-portable-copies.md) |
+| 0116 | [Content-addressed media and incremental media backups](0116-content-addressed-media-and-incremental-backups.md) |
+| 0117 | [Tiered automatic backups](0117-tiered-automatic-backups.md) |
+| 0118 | [Desktop local profiles as separate libraries](0118-desktop-local-profiles.md) |
 
 ## Adding a decision
 

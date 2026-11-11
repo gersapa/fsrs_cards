@@ -1,9 +1,17 @@
-export type BackendStatus = "starting" | "ready" | "error";
+export type BackendStatus = "starting" | "ready" | "error" | "profiles";
 
 export interface RestoreOutcome {
   restored: boolean;
   backendRestarted: boolean;
   message: string;
+}
+
+export type BackupMediaFormat = "none" | "legacy" | "current";
+
+export interface RestoreOptions {
+  expectMedia: BackupMediaFormat;
+  isFolder: boolean;
+  expectedLibraryId?: string | null;
 }
 
 export interface BackendConfig {
@@ -16,14 +24,49 @@ export interface BackendInfo extends BackendConfig {
   error?: string;
   logPath?: string;
   libraryPath?: string;
+  profileId?: string;
+  profileName?: string;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  active: boolean;
+  locked: boolean;
+  missing: boolean;
+  legacyDefault: boolean;
+  lastUsedAt: number;
+}
+
+export interface ProfilesList {
+  activeProfileId: string | null;
+  profiles: ProfileSummary[];
 }
 
 export interface PlatformAdapter {
   readonly canLogin: boolean;
   readonly canRestoreBackups: boolean;
+  readonly canManageBackupFiles: boolean;
+  readonly canManageProfiles: boolean;
   resolveBackend(): Promise<BackendInfo>;
   restartBackend(): Promise<void>;
-  restoreBackup(name: string): Promise<RestoreOutcome>;
+  restoreBackup(
+    path: string,
+    options: RestoreOptions,
+  ): Promise<RestoreOutcome>;
+  chooseBackupFolder(): Promise<string | null>;
+  chooseBackupFile(): Promise<string | null>;
+  listProfiles(): Promise<ProfilesList>;
+  createProfile(name: string): Promise<ProfileSummary>;
+  switchProfile(profileId: string): Promise<void>;
+  showProfilePicker(): Promise<void>;
+  syncProfileIdentity(
+    profileId: string,
+    name: string,
+    passwordProtected: boolean,
+  ): Promise<void>;
+  deleteProfile(profileId: string, token: string | null): Promise<void>;
+  eraseProfile(profileId: string, confirmName: string): Promise<void>;
   revealPath(path: string): Promise<void>;
   getSessionToken(): string | null;
   setSessionToken(token: string | null): void;

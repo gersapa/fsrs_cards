@@ -29,6 +29,7 @@ import {
   mapFieldsPositionally,
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
+import { setEditorDirty } from "../shell/editorDirtyState";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
 import { MdiIcon } from "./MdiIcon";
 import {
@@ -563,6 +564,11 @@ export function NoteEditor({
     tagsText,
     typeKey,
   ]);
+  const dirtyRegistration = useId();
+  useEffect(() => {
+    setEditorDirty(dirtyRegistration, dirty);
+    return () => setEditorDirty(dirtyRegistration, false);
+  }, [dirty, dirtyRegistration]);
   const focusedFieldDef = selectedType?.fields.find(
     (field) => field.name === focusedField,
   );

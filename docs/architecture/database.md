@@ -3,24 +3,28 @@
 - **Status:** Architecture of record for the library file, schema, migrations, backups,
   import/export storage, and PostgreSQL portability. Current slice and refinement state
   lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-09
+- **Date:** 2026-11-11
 
 ## Library files
 
 A library is a main `.sqlite` file plus, once images are used, a companion
-`library.media.sqlite` in the same directory. The main file holds content, scheduling,
-presentation, planning, and identity rows. Users can copy both files between PCs and open
-the main file with any SQLite client; copying only the main file keeps notes and scheduling
-but every image renders its alt-text fallback.
+`library.media.sqlite` metadata database and a `library.media/` image folder in the same
+directory. The main file holds content, scheduling, presentation, planning, and identity
+rows. Users can copy all three between PCs and open the main file with any SQLite client;
+copying only the main file keeps notes and scheduling but every image renders its
+alt-text fallback.
 
-The default development paths are `apps/api/data/library.sqlite` and
-`apps/api/data/library.media.sqlite` (`LIBRARY_PATH` overrides the main path;
-`MEDIA_DATABASE_URL` overrides the companion entirely).
+The default development paths are `apps/api/data/library.sqlite`,
+`apps/api/data/library.media.sqlite`, and the `apps/api/data/library.media/` image folder
+(`LIBRARY_PATH` overrides the main path; `MEDIA_DATABASE_URL` overrides the companion
+entirely).
 
-The packaged desktop app stores the pair in the Tauri local app-data directory:
-`%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` and
-`library.media.sqlite` on Windows. The sidecar runs Alembic before serving, so installing a
-newer app migrates an existing library on the next launch. It refuses to open a main
+The packaged desktop app stores each **profile's** set under
+`%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<profile-id>\library.sqlite`,
+`library.media.sqlite`, and `library.media\` on Windows. An app-level `profiles.json`
+beside the `profiles\` folder lists profile UUIDs, names, lock hints, and the active
+profile; it holds no card content. The sidecar runs Alembic before serving, so installing
+a newer app migrates an existing library on the next launch. It refuses to open a main
 library whose `library_meta.schema_version` is newer than the app supports and never
 deletes data on failure. Its log is written to
 `%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log`.
@@ -31,20 +35,62 @@ creates consistent snapshots with SQLite's online backup API rather than copying
 file; the sidecar also checkpoints WAL on clean shutdown. Manual copies of a live library
 are safe only when all files are copied together after a checkpoint.
 
+## Desktop profiles
+
+A desktop profile is a complete library set, not a row in a shared library: its own main
+database, media metadata, image folder, assistant index, `backups/` folder, settings, and
+optional password hash. Nothing is shared between profiles at the data level.
+
+- **Registry:** `profiles.json` (version 1) beside `profiles\`. Profile UUIDs derive the
+  folder path; no user-editable path is stored. Writes are atomic with a `profiles.json.bak`
+  copy. A corrupt registry is quarantined and rebuilt from `profiles\<uuid>` folders; a
+  newer registry version is refused, never overwritten.
+- **One active profile:** the Tauri shell stops the sidecar, updates the registry, and
+  launches the sidecar with that profile's `LIBRARY_PATH`. The backend process serves one
+  profile at a time.
+- **Migration:** on the first launch after ADR 0118, the old `library\` folder is renamed
+  into `profiles\<id>\` (same volume, atomic), the embedding model moves to the shared
+  `models\` folder, a `pre-migration` snapshot is written first, and the registry is
+  written last. A marker and orphan-folder scan recover an interrupted move. The move is
+  one-way.
+- **Backups:** each profile has its own backup settings (stored in its library) and default
+  `backups\` folder. A shared folder remains safe because listings/pruning filter by
+  `library_meta.library_id`.
+- **Final archives:** deleting a profile writes a self-contained portable folder under
+  `profile-archives\<...>` outside the profile, then removes the profile folder. The
+  last profile cannot be deleted normally; the lock screen's erase escape hatch is the
+  recovery path for a forgotten password.
+- **Restore safety:** restore targets the active profile. A backup from another profile is
+  refused by `library_meta.library_id`, and a backup whose library identity cannot be
+  proven is not accepted. Copying a profile folder duplicates its library identity and is
+  unsupported.
+- **Schema:** profiles add no tables and no migration; the main schema remains **39** and
+  the media companion schema remains **2**.
+
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 1`), created idempotently at startup:
+(`media_meta.schema_version = 2`), created idempotently at startup. Desktop image bytes live
+in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
-| Table | Contract notes |
+| Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, `content` BLOB, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. |
+| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions, and media id. |
 
-Metadata queries select only metadata columns; the content endpoint selects `content`
-explicitly. The main DB schema is unchanged by media (currently 37) and has no media table.
-On PostgreSQL the same store schema lives in the main database (or `MEDIA_DATABASE_URL`);
-`pg_dump` covers it.
+A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
+the blob root, the metadata is copied into a new schema-2 database, and the old file is kept
+as `*.pre-v2*`. Uploads are atomic; deleting a row removes a file only when no user still
+references its hash. A startup sweep removes old unreferenced files and refuses to run when
+a newly created or identity-less companion meets a non-empty blob root.
+
+The content endpoint reads the blob file (or the hosted BLOB); metadata queries select only
+metadata columns. The main DB schema is unchanged by media (currently 39) and has no media
+table. On PostgreSQL the same metadata table lives in the main database (or
+`MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore image
+placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is a
+development override.
 
 The Media Library API derives a media `kind` (`image` / `audio` / `video` / `other`) from
 the MIME prefix; there is no `kind` column and no companion schema bump. `GET /v1/media`
@@ -55,30 +101,66 @@ the browser, not stored.
 
 ## Backups and restore
 
-The desktop backup service writes complete SQLite files to `<library_dir>/backups/` named
-`library-YYYYMMDD-HHMMSS-<reason>.sqlite`, with reasons `daily`, `pre-migration`, `manual`,
-and `pre-restore`. Each snapshot is written through a temporary file, checked with
-`PRAGMA integrity_check`, and tagged with the source `library_meta.schema_version`.
+The desktop backup service writes main snapshots named
+`library-YYYYMMDD-HHMMSS-<reason>.sqlite`, with reasons `auto`, legacy `daily`,
+`pre-migration`, `manual`, and `pre-restore`. Each snapshot is written through a unique
+temporary file, checked with `PRAGMA integrity_check` in read-only mode, and tagged with the
+source `library_meta.schema_version`. Automatic snapshots are attempted every 30 minutes
+while the sidecar runs (settings `auto_interval_minutes`); startup also creates one when due.
 
-When the companion exists, the same snapshot also writes
-`library-YYYYMMDD-HHMMSS-<reason>.media.sqlite` with the same stem. The main file is
-snapshotted first, then the companion, so a race can leave extra media but not a missing
-blob for a newly uploaded image. Both temporary files are verified before either is moved
-into place; a failure removes any half-written pair.
+For a current media store, the same snapshot writes a small
+`library-YYYYMMDD-HHMMSS-<reason>.media.sqlite` metadata database, a
+`*.media.manifest.json` listing `{sha256, storage_name, size}`, and shares a per-library
+hash-named image store under `<backup_dir>/media-blobs/<library_id>/`. The service takes a
+media metadata snapshot before and after the main snapshot, ensures both sets of blobs
+(hardlink or verified copy), merges the metadata, and publishes the main database last.
+This closes the upload/delete race between the two databases and copies only new images.
+Legacy schema-1 companions (BLOB media) are snapshotted as a pair and migrate on restore.
 
-- A `pre-migration` snapshot is created before upgrading an older main library; if it fails
-  the sidecar refuses to migrate.
-- A `daily` snapshot is created after migration when the newest daily is older than 24 hours;
-  the newest 10 are kept, and daily pruning removes the paired media snapshot too.
+`backup_settings` (migrations `0040_backup_settings` then
+`0041_backup_retention_tiers`, schema **39**) stores one row per user: nullable `directory`
+(NULL means `<library_dir>/backups`), `auto_interval_minutes` (30, 5–240), and
+`recent_count` 10, `daily_count` 7, `weekly_count` 4, `monthly_count` 6. The tier counts
+form a GFS union: the newest recent snapshots plus the newest snapshot per selected UTC
+day, ISO year-week, and month. A file can serve several tiers. The preference is
+machine-local and is not part of Library JSON. The list also returns
+`directory_available`, tier labels, and total disk usage.
+
+- Backup settings and default folders are **per profile** because each profile is its own
+  library. A shared folder is safe: listings and pruning compare `library_meta.library_id`,
+  so another profile's snapshots are neither listed nor deleted.
+- Deleting a profile first writes a self-contained portable archive under
+  `profile-archives\` outside the profile. The archive is an archival recovery artifact,
+  not a new snapshot in the maintenance listing; profile-local backups inside the deleted
+  folder are removed with it.
+- A `pre-migration` snapshot is always created beside the library before upgrading an older
+  main library; if it fails the sidecar refuses to migrate. When a custom folder is
+  configured, a verified copy is also written there best-effort, so a disconnected drive
+  cannot block or delay the upgrade.
+- `auto` snapshots are created after the configured interval; pruning runs only after a
+  successful create or settings change and never deletes manual/pre-migration/pre-restore
+  snapshots. If the configured folder is unusable, automatic snapshots fall back to the
+  library-adjacent folder.
 - Manual and pre-restore snapshots come from `/v1/maintenance/backups`; they are never
-  auto-pruned.
-- Restore is desktop-only. Rust stops the sidecar, keeps a transient rollback copy of both
-  file sets (DB + WAL + SHM), replaces the pair when the media snapshot exists, and
-  relaunches. A snapshot from before media existed restores the main file and leaves the
-  current companion untouched. A startup failure rolls back both sets and relaunches the
-  previous library; the UI reloads because the port and launch token change.
+  auto-pruned. `POST /v1/maintenance/backups/export` writes a self-contained portable folder
+  (`library.sqlite`, `library.media.sqlite`, manifest, index, and friendly-named images)
+  after confirming overwrite.
+- Listings and pruning only consider snapshots whose `library_meta.library_id` matches the
+  open library, so a shared folder cannot leak another collection's backups or lose them to
+  this library's retention.
+- `POST /v1/maintenance/backups/validate` checks a file or folder read-only: integrity,
+  schema version, expected tables, library identity, the media metadata format, manifest
+  hashes/names/paths, and image presence/size. It refuses the live library set and backups
+  from another library.
+- Restore is desktop-only. Rust validates the absolute path or portable folder, the manifest
+  and every image before stopping the sidecar, stages the database pair and manifest, keeps a
+  transient rollback copy of both file sets (DB + WAL + SHM), moves the live image folder
+  aside, materializes the restored friendly-named images, replaces the pair, and relaunches.
+  A failed launch removes the new image folder and restores the previous one. The UI reloads
+  because the port and launch token change.
 - Snapshots contain the entire library pair (including identity rows) and are unencrypted;
-  they inherit the user profile's file permissions. Hosted PostgreSQL backups remain
+  they inherit the user profile's file permissions. Backup images and image files are
+  content-addressed and must not be edited. Hosted PostgreSQL backups remain
   `pg_dump`/`pg_restore` operations.
 
 ## Connection settings
@@ -534,18 +616,20 @@ field to the built-in Cloze note type and renders it below the revealed cloze on
 answer, bumping to **36** (ADR 0106); user-owned Cloze copies are untouched.
 `0039_image_occlusion` seeds the built-in Image Occlusion note type (fields, template, and
 the mask render spec) in existing libraries and bumps to **37** (ADR 0108); a fresh
-database already seeds it from the live built-in tuple. Each
+database already seeds it from the live built-in tuple. `0040_backup_settings` adds the
+per-profile backup folder and daily-retention row and bumps to **38** (ADR 0115).
+`0041_backup_retention_tiers` replaces the fixed daily retention with the automatic
+interval and four GFS counts and bumps to **39** (ADR 0117). Each
 downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 37);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 39);
 that constant must be bumped with each schema version.
 
-The media companion is deliberately outside this chain: its schema is created and
-version-checked by `infrastructure/media/store.py` (`media_meta.schema_version = 1`). The
-main library schema stays 35, so no Alembic revision is consumed and the planned Mercy
-slice keeps `0038`.
+The media companion is deliberately outside this chain: its schema is created,
+migrated, and version-checked by `infrastructure/media/store.py`
+(`media_meta.schema_version = 2`), so it consumes no Alembic revision.
 
 ## PostgreSQL portability
 
@@ -557,7 +641,7 @@ slice keeps `0038`.
 | Cursors | `(timestamp, id)` tuple comparison | Native row-value comparison |
 | Session weights | Integer tenths 0–1000 | Same integer type; no floating arithmetic |
 | Partial unique index | Supported (`WHERE status='active'`) | Supported |
-| Media | Companion `library.media.sqlite` store | `media_files` in the main DB (or `MEDIA_DATABASE_URL`); `pg_dump` covers it |
+| Media | `library.media.sqlite` metadata + `library.media/` files | `media_files` BLOB in the main DB (or `MEDIA_DATABASE_URL`); `pg_dump` covers it |
 | Migrations | Batch mode | Native ALTER |
 | Tests | `run_store_contract` plus SQLite concurrency tests | Same contract plus PostgreSQL concurrency tests |
 

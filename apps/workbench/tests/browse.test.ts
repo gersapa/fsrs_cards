@@ -9,6 +9,7 @@ import {
   cellText,
   combineFilters,
   deckSearch,
+  dueCellTone,
   flagColor,
   formatDueCell,
   formatDueFact,
@@ -239,16 +240,16 @@ describe("browse search helpers", () => {
     ]);
   });
 
-  it("shows New for unstudied cards and study-day due values", () => {
+  it("shows no due value for unstudied cards and study-day due values", () => {
     const newCard = row({
       state: 0,
       due: "2026-11-01T09:00:00Z",
       due_day: "2026-11-01",
       days_until_due: -5,
     });
-    expect(cellText(newCard, "due")).toBe("New");
-    expect(formatDueCell(newCard)).toBe("New");
-    expect(formatDueFact(newCard)).toBe("New");
+    expect(cellText(newCard, "due")).toBe("—");
+    expect(formatDueCell(newCard)).toBe("—");
+    expect(formatDueFact(newCard)).toBe("—");
     expect(formatDueCell(newCard)).not.toContain("-5");
     expect(formatDueCell(newCard)).not.toContain(
       formatShortDay("2026-11-01"),
@@ -296,6 +297,24 @@ describe("browse search helpers", () => {
       formatDueCell(overdueReview),
     );
     expect(formatDueFact(overdueReview)).toContain("·");
+  });
+
+  it("tones the due cell by state and due day", () => {
+    expect(dueCellTone(row({ state: 0 }))).toBeNull();
+    expect(dueCellTone(row({ state: 1 }))).toBe("learning");
+    expect(dueCellTone(row({ state: 3 }))).toBe("relearning");
+    expect(dueCellTone(row({ state: 2, days_until_due: 0 }))).toBe("due");
+    expect(dueCellTone(row({ state: 2, days_until_due: -2 }))).toBe(
+      "overdue",
+    );
+    expect(dueCellTone(row({ state: 2, days_until_due: 3 }))).toBeNull();
+    expect(
+      dueCellTone(row({ state: 2, suspended: true, days_until_due: -2 })),
+    ).toBeNull();
+    expect(
+      dueCellTone(row({ state: 3, buried: true, days_until_due: 0 })),
+    ).toBeNull();
+    expect(dueCellTone(row({ state: 9 }))).toBeNull();
   });
 
   it("formats every configurable cell", () => {

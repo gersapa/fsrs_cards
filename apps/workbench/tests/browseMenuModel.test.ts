@@ -207,6 +207,19 @@ describe("browse menu model", () => {
     });
   });
 
+  it("shows the history reschedule only when the scheduling setting allows it", () => {
+    expect(findItem(entriesOf("cards", context()), "reschedule-history")).toBeUndefined();
+    expect(
+      findItem(
+        entriesOf("cards", context({ allowHistoryReschedule: true })),
+        "reschedule-history",
+      ),
+    ).toMatchObject({
+      label: "Reschedule from History…",
+      disabled: false,
+    });
+  });
+
   it("marks planned Anki actions as soon", () => {
     const all = buildBrowseMenus(context()).flatMap((menu) => menu.entries);
     for (const id of [

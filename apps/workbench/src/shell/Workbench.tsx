@@ -51,8 +51,11 @@ import {
 } from "./quickSearchIntent";
 import { resetReviewScope, setReviewScope } from "./reviewScope";
 import { getReviewCardDeck } from "./reviewCardScope";
+import { pauseRunningSet } from "./runningSession";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
+import { ProfilePicker } from "./profile/ProfilePicker";
+import type { ProfileSummary } from "../platform";
 import {
   setPendingExportIntent,
   type TransferExportIntent,
@@ -202,6 +205,8 @@ export function Workbench({
     ...DEFAULT_DECK_COLUMNS,
   });
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [profilePickerOpen, setProfilePickerOpen] = useState(false);
+  const [profilePickerCreate, setProfilePickerCreate] = useState(false);
   const [fastAddOpen, setFastAddOpen] = useState(false);
   const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
   const [statusHint, setStatusHint] = useState<string | null>(null);
@@ -230,6 +235,20 @@ export function Workbench({
     panelsRef.current = next;
     setPanelsState(next);
   }, []);
+
+  const openProfilePicker = useCallback((create: boolean) => {
+    setProfilePickerCreate(create);
+    setProfilePickerOpen(true);
+  }, []);
+
+  const switchProfile = useCallback(
+    async (profile: ProfileSummary) => {
+      await pauseRunningSet(services.client, services.events);
+      await services.platform.switchProfile(profile.id);
+      window.location.reload();
+    },
+    [services.client, services.events, services.platform],
+  );
 
   const setActivePanel = useCallback((next: string | null) => {
     activePanelRef.current = next;
@@ -1593,6 +1612,28 @@ export function Workbench({
         group: "Workspace",
         run: resetLayout,
       },
+      ...(services.platform.canManageProfiles && user?.is_local
+        ? [
+            {
+              id: "profile.switch",
+              label: "Switch profile…",
+              group: "Profile",
+              run: () => openProfilePicker(false),
+            },
+            {
+              id: "profile.create",
+              label: "Create profile…",
+              group: "Profile",
+              run: () => openProfilePicker(true),
+            },
+            {
+              id: "profile.manage",
+              label: "Manage profiles…",
+              group: "Profile",
+              run: () => openProfilePicker(false),
+            },
+          ]
+        : []),
       ...(user && onSignOut
         ? [
             {
@@ -1611,10 +1652,12 @@ export function Workbench({
       focusPanel,
       openFastAdd,
       openPanelOfType,
+      openProfilePicker,
       panels,
       requestQuickSearch,
       resetLayout,
       scheduleSave,
+      services.platform,
       setSecondarySidebarOpen,
       setSidebarOpen,
       splitPanel,
@@ -1843,6 +1886,15 @@ export function Workbench({
           openNotes();
         }}
       />
+      {profilePickerOpen ? (
+        <ProfilePicker
+          platform={services.platform}
+          mode="modal"
+          initialCreate={profilePickerCreate}
+          onClose={() => setProfilePickerOpen(false)}
+          onSwitch={switchProfile}
+        />
+      ) : null}
     </div>
   );
 }

@@ -51,14 +51,20 @@ use, so this FSRS-only library has no equivalent value to show.
 - **Sorting.** A header cycles ascending → descending → none. Field columns use
   `sort=field:<name>` (the `note_search_fields` join). `none` is a real API sort
   (`sort=none`) ordered by note creation and card ordinal; the initial table state is
-  none. Retrievability is display-only because it changes with the clock.
+  none. Retrievability is display-only because it changes with the clock. `sort=due`
+  keeps the internal due timestamp but treats a new card (state 0, no scheduled due) as
+  a missing value, so new cards sort last in both directions through the shared
+  `MISSING_RULES` policy.
 - **Metrics.** Priority shows the note average when a note has several cards, with each
   card type and value in the tooltip; sorting uses the average. Desired retention
   resolves card → deck → preset. Interval is current `due − last_review`. First/last
   repetition come from review-log study days. Reviews counts Review and Relearning
   state-before rows (learning excluded). Time average is mean review duration.
   Difficulty shows the stored FSRS value on its native 1–10 scale (up to one decimal);
-  retrievability is computed for the visible page by `fsrs_core`.
+  retrievability is computed for the visible page by `fsrs_core`. The Due cell shows `—`
+  for a new card and never `New`; otherwise it shows the due day/relative time and is
+  colored by state: learning yellow, relearning orange, due today light red/pink,
+  overdue red. Future review cards keep the normal text color.
 - **Ease.** No Ease column is added. The experimental **ED** column is
   `(interval ÷ stability) × 10`, rounded to one decimal with no sign (raw `350%` → `35`,
   `150%` → `15`), so it sits on a scale comparable to difficulty's native 1–10. New cards

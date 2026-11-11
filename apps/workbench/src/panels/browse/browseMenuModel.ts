@@ -91,6 +91,7 @@ export type BrowseMenuActionId =
   | "review-set"
   | "deck-change"
   | "reschedule"
+  | "reschedule-history"
   | "grade-now"
   | "reset-cards"
   | "reposition"
@@ -172,6 +173,8 @@ export interface BrowseMenuContext {
   allMarked: boolean;
   commonFlag: number | null;
   anyNonNew: boolean;
+  /** The Scheduling tools settings allow a selected-card history reschedule. */
+  allowHistoryReschedule?: boolean;
   /** Any grammar or meaning layer is active (or a pin exists). */
   hasQuery: boolean;
   /** The working fields have text; a pin alone does not count. */
@@ -457,6 +460,14 @@ export function buildBrowseMenus(context: BrowseMenuContext): BrowseMenu[] {
           disabled: !idle || cards === 0 || !context.anyNonNew,
           hint: context.anyNonNew ? undefined : "new cards",
         }),
+        ...(context.allowHistoryReschedule
+          ? [
+              item("reschedule-history", "Reschedule from History…", {
+                disabled: !idle || cards === 0 || !context.anyNonNew,
+                hint: context.anyNonNew ? undefined : "new cards",
+              }),
+            ]
+          : []),
         item("reset-cards", "Reset Cards… (Forget)", {
           disabled: !idle || cards === 0,
         }),

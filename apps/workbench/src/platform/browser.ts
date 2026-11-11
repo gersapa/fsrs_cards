@@ -1,5 +1,12 @@
 import { browserStorage, loadSessionToken, saveSessionToken } from "./session";
-import type { BackendInfo, PlatformAdapter, RestoreOutcome } from "./types";
+import type {
+  BackendInfo,
+  PlatformAdapter,
+  ProfileSummary,
+  ProfilesList,
+  RestoreOptions,
+  RestoreOutcome,
+} from "./types";
 
 export interface BrowserEnv {
   VITE_API_BASE_URL?: string;
@@ -19,11 +26,53 @@ export function browserBackendInfo(
 export const browserPlatform: PlatformAdapter = {
   canLogin: true,
   canRestoreBackups: false,
+  canManageBackupFiles: false,
+  canManageProfiles: false,
   async resolveBackend(): Promise<BackendInfo> {
     return browserBackendInfo();
   },
-  async restoreBackup(_name: string): Promise<RestoreOutcome> {
+  async restoreBackup(
+    _path: string,
+    _options: RestoreOptions,
+  ): Promise<RestoreOutcome> {
     throw new Error("Restoring backups is only available in the desktop app.");
+  },
+  async chooseBackupFolder(): Promise<string | null> {
+    return null;
+  },
+  async chooseBackupFile(): Promise<string | null> {
+    return null;
+  },
+  async listProfiles(): Promise<ProfilesList> {
+    return { activeProfileId: null, profiles: [] };
+  },
+  async createProfile(_name: string): Promise<ProfileSummary> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async switchProfile(_profileId: string): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async showProfilePicker(): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async syncProfileIdentity(
+    _profileId: string,
+    _name: string,
+    _passwordProtected: boolean,
+  ): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async deleteProfile(
+    _profileId: string,
+    _token: string | null,
+  ): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async eraseProfile(
+    _profileId: string,
+    _confirmName: string,
+  ): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
   },
   getSessionToken(): string | null {
     return loadSessionToken(browserStorage());

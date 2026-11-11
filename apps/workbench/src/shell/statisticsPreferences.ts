@@ -5,6 +5,8 @@
  * toggles. Settings edits it and the statistics window listens for the event.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const STATISTICS_GRAPH_IDS = [
   "today",
   "future-due",
@@ -44,7 +46,7 @@ export const STATISTICS_VISIBILITY_STORAGE =
 
 export function loadStatisticsVisibility(): Set<StatisticsGraphId> {
   try {
-    const raw = globalThis.localStorage?.getItem(
+    const raw = profileStorage()?.getItem(
       STATISTICS_VISIBILITY_STORAGE,
     );
     if (!raw) {
@@ -69,7 +71,7 @@ export function saveStatisticsVisibility(
   visible: Iterable<StatisticsGraphId>,
 ): void {
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       STATISTICS_VISIBILITY_STORAGE,
       JSON.stringify([...visible]),
     );
@@ -159,7 +161,7 @@ function isTabId(value: string): value is StatisticsTabId {
 
 export function loadActiveStatisticsTab(): StatisticsTabId {
   try {
-    const raw = globalThis.localStorage?.getItem(
+    const raw = profileStorage()?.getItem(
       STATISTICS_ACTIVE_TAB_STORAGE,
     );
     if (raw && isTabId(raw)) {
@@ -173,7 +175,7 @@ export function loadActiveStatisticsTab(): StatisticsTabId {
 
 export function saveActiveStatisticsTab(tab: StatisticsTabId): void {
   try {
-    globalThis.localStorage?.setItem(STATISTICS_ACTIVE_TAB_STORAGE, tab);
+    profileStorage()?.setItem(STATISTICS_ACTIVE_TAB_STORAGE, tab);
   } catch {
     // Storage can be unavailable; the choice simply is not remembered.
   }
@@ -182,7 +184,7 @@ export function saveActiveStatisticsTab(tab: StatisticsTabId): void {
 export function loadStatisticsOrder(): StatisticsGraphOrder {
   const fallback = defaultStatisticsOrder();
   try {
-    const raw = globalThis.localStorage?.getItem(STATISTICS_ORDER_STORAGE);
+    const raw = profileStorage()?.getItem(STATISTICS_ORDER_STORAGE);
     if (!raw) {
       return fallback;
     }
@@ -225,7 +227,7 @@ export function loadStatisticsOrder(): StatisticsGraphOrder {
 
 export function saveStatisticsOrder(order: StatisticsGraphOrder): void {
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       STATISTICS_ORDER_STORAGE,
       JSON.stringify(order),
     );

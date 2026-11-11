@@ -4,7 +4,7 @@
   workbench, thin desktop shell, hosted mode, and library safety. Current slice and
   refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
   design that exists, not a delivery log.
-- **Date:** 2026-11-09
+- **Date:** 2026-11-11
 
 ## System context
 
@@ -70,7 +70,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
-| `media` | Companion `library.media.sqlite` store: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110). |
+| `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` image folder: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
@@ -81,7 +81,8 @@ Modules are created only when a slice uses them:
 | `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |
 | `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
-| `maintenance` | SQLite backup snapshots (paired with the media companion), listing/creation API, and automatic pre-migration/daily snapshots (implemented). |
+| `profiles` | Local desktop profile status, optional password unlock/set/change/remove, rename, and delete preparation (implemented, ADR 0118). Mounted only in local mode. |
+| `maintenance` | SQLite backup snapshots (paired with media metadata, a manifest, and an incremental image store), listing/creation/validation/export API, and pre-migration plus 30-minute GFS automatic snapshots (implemented, ADRs 0115–0117). |
 | `shared` | Error envelope, dependencies, common validation. |
 
 Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`
@@ -108,12 +109,30 @@ another module's tables.
 | Environment | Backend | Database | Frontend |
 |---|---|---|---|
 | Development | uvicorn `127.0.0.1:8000` | `apps/api/data/library.sqlite` | Vite `127.0.0.1:5173` |
-| Desktop | PyInstaller one-dir sidecar on an ephemeral loopback port | `%LOCALAPPDATA%\app.fsrscards.workbench\library\library.sqlite` | Tauri WebView |
+| Desktop | PyInstaller one-dir sidecar on an ephemeral loopback port | `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\library.sqlite` | Tauri WebView |
 | Hosted web | FastAPI (Docker) | PostgreSQL | browser (workbench hosted separately) |
 
 Hosted mode sets `AUTH_MODE=bearer` and resolves SHA-256-hashed API tokens to users; local
-mode uses the single local profile. CORS origins and JSON logging are environment-driven.
+mode uses the active desktop profile. CORS origins and JSON logging are environment-driven.
 See `deploy/README.md` and ADR 0021.
+
+The desktop manages **multiple local profiles**, each a complete library pair under
+`%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\`. An app-level `profiles.json`
+registry lists them and records the active profile; it stores no card content. One profile
+is active per running backend. A switch stops the sidecar, updates the registry, launches
+the new `LIBRARY_PATH`, and reloads. The old single `library/` folder migrates once into a
+profile named **Default**. Profile-level browser preferences are namespaced by the local
+`user_id`; theme and layout stay device-level. See ADR 0118 and
+[Profiles help](../help/profiles.md).
+
+Local profiles may set an optional password. The backend holds a process-level unlocked
+flag initialized from `users.password_hash`, so a protected profile locks on every start
+and switch restart. Business endpoints return `423 profile_locked` until
+`POST /v1/profiles/unlock` succeeds; the lock screen appears before `/v1/auth/me`. The
+password is app access only, not file encryption, and there is no recovery: the lock screen
+can erase the profile after a typed-name confirmation. Deletion prepares a portable
+archive outside the profile and then removes the folder. Hosted accounts are unchanged and
+still use email/password login.
 
 Hosted users register with a unique normalized email and an Argon2id password
 (`REGISTRATION_ENABLED`), then log in to receive an opaque bearer token with an expiry
@@ -137,12 +156,15 @@ drop handler and HTML5 drag/drop (deck organize, graph reorder, field reorder) d
 work on Windows. Changing `tauri.conf.json` requires restarting `pnpm desktop:dev` or
 rebuilding the packaged app.
 
-The desktop sidecar keeps online SQLite snapshots beside the library under `backups/`
-(pre-migration, daily, manual, pre-restore), and Rust can restore one by stopping the
-sidecar, replacing the library with a transient rollback copy in hand, and relaunching.
-Hosted PostgreSQL backups remain operator `pg_dump`/`pg_restore`. The Transfer panel reads
+The desktop sidecar keeps online SQLite snapshots beside the active profile's library
+under `backups/` (pre-migration, automatic, manual, pre-restore), and Rust can restore one
+by stopping the sidecar, replacing the library with a transient rollback copy in hand, and
+relaunching. Backups and backup settings are per profile; a shared backup folder is safe
+because listings and pruning filter by `library_meta.library_id`. Final profile-delete
+archives are self-contained folders under `profile-archives/`, outside the profile. Hosted
+PostgreSQL backups remain operator `pg_dump`/`pg_restore`. The Transfer panel reads
 files, offers a sample CSV, and refreshes other panels after an import. Backed-up snapshots
-contain the whole local library and are unencrypted.
+contain the whole active profile and are unencrypted.
 
 The dev workbench still proxies `/api/*` to the backend; only packaged builds use the
 dynamic loopback transport.

@@ -14,11 +14,15 @@
   bridge (REQ-ASSIST-003…011, ADRs 0059–0062). Direct writes, deletion, note-type/schema,
   scheduling, settings, code, and filesystem changes remain out of scope. The 2026-11-02
   write prohibition is superseded only by the proposal/approval boundary defined here.
+- **Revision:** 2026-11-11 — media bytes move out of the companion database into a
+  content-addressed `library.media/` folder with friendly names and a small
+  `library.media.sqlite` metadata store (ADR 0116); backups become incremental for images
+  and use 30-minute/GFS tiers (ADR 0117). Audio, video, SVG, `.apkg` media, and media bytes
+  in JSON/CSV export remain out of scope.
 - **Revision:** 2026-11-09 — PNG, JPEG, and WebP images are admitted to card fields as a
   local media library (REQ-CONTENT-004, ADR 0105). Image bytes live in a companion
   `library.media.sqlite` beside the main library; backups, restore, and copies treat the
-  two files as a pair. Audio, video, SVG, `.apkg` media, and media bytes in JSON/CSV
-  export remain out of scope.
+  two files as a pair.
 
 ## 1. Product
 
@@ -44,7 +48,8 @@ In scope:
   deck/Browser-query scope (ADR 0109).
 - Import/export: CSV/TSV, Notes JSON, and Library JSON import; CSV/TSV and native JSON export.
 - One portable SQLite library per collection: `library.sqlite` for content and scheduling,
-  plus a companion `library.media.sqlite` once images are used.
+  plus a small `library.media.sqlite` metadata companion and the `library.media/` image
+  folder once images are used.
 - **REQ-ASSIST-001 — Built-in study assistant** (ADR 0037). An optional chat in the
   secondary sidebar helps the learner reason about FSRS scheduling, study plans, and app
   use, and — only when the learner explicitly enables the library-read scope — look up
@@ -185,10 +190,19 @@ Out of scope, permanently or until an explicit later decision:
   of scope.
 - Mobile applications.
 - Anki `.apkg`/`.colpkg` import/export in v1.
-- Server sync. Hosted multi-user accounts were added after v1 (slice 11); the desktop
-  remains a single local profile.
+- Server sync. Hosted multi-user accounts were added after v1 (slice 11); desktop local
+  profiles (ADR 0118) keep separate libraries for different people on one machine. They
+  are not server sync, are not shared with hosted accounts, and copying a profile folder
+  is unsupported. Encryption at rest and password recovery are future work.
 
 ## 3. Core concepts
+
+**Profile** — a desktop-local library: its own cards, decks, review history, statistics,
+settings, media, and backups. Different people sharing one Windows account use different
+profiles; nothing is shared at the data level. One profile is active per running app.
+Switching restarts the app. A profile may have an optional password that locks the app
+(not the files) on every start; deletion is password-gated and writes a final archive
+outside the profile. Hosted accounts are separate and unchanged.
 
 **Note** — the authored content: one value per field defined by its note type, plus its
 deck and tags. Notes are divided by note types.
@@ -651,10 +665,11 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 
 ## 9. Storage and portability
 
-- One library is a portable pair: `library.sqlite` contains all content, scheduling,
+- One library is a portable set: `library.sqlite` contains all content, scheduling,
   session, priority, group, weight, and planning data; `library.media.sqlite` contains
-  image metadata and bytes once images are used. Copy both files together for a complete
-  library; the main file alone still opens and shows image alt text.
+  image metadata, and `library.media/` contains the content-addressed image files. Copy
+  all three together for a complete library; the main file alone still opens and shows
+  image alt text.
 - The main schema is a public interoperability contract: stable table/column names, a
   `library_meta` version row, UTC timestamps, and documented JSON payload versions. The
   companion media store has its own `media_meta.schema_version`.

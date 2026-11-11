@@ -2,18 +2,33 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
+from fsrs_cards_api.infrastructure.backup.media import (
+    media_manifest_path,
+    read_manifest,
+)
 from fsrs_cards_api.infrastructure.backup.service import (
     BackupService,
     media_backup_path,
 )
-from fsrs_cards_api.modules.maintenance.errors import BackupError
-from tests.support import sqlite_url, upgrade
+from fsrs_cards_api.infrastructure.media.blobs import (
+    MediaBlobStore,
+    base_storage_name,
+)
+from fsrs_cards_api.modules.maintenance.errors import (
+    BackupConflict,
+    BackupError,
+    InvalidBackupRequest,
+)
+from fsrs_cards_api.modules.maintenance.settings import BackupSettings
+from tests.support import PNG_1X1, sqlite_url, upgrade
 
 
 class MutableClock:
@@ -51,7 +66,7 @@ def test_backup_includes_committed_wal_data(tmp_path: Path) -> None:
     entry = service.create("manual")
 
     assert entry.reason == "manual"
-    assert entry.schema_version == 37
+    assert entry.schema_version == 39
     assert entry.size_bytes > 0
     assert entry.name.startswith("library-20261031-090000-manual")
     assert entry.name.endswith(".sqlite")
@@ -82,20 +97,21 @@ def test_listing_and_collision_suffix(tmp_path: Path) -> None:
     assert second.name in names
 
 
-def test_ensure_daily_once_per_24_hours(tmp_path: Path) -> None:
+def test_ensure_automatic_respects_the_interval(tmp_path: Path) -> None:
     library = _library(tmp_path)
     clock = MutableClock(START)
     service = BackupService(library, clock)
+    settings = BackupSettings()
 
-    created = service.ensure_daily()
+    created = service.ensure_automatic(settings)
     assert created is not None
-    assert created.reason == "daily"
+    assert created.reason == "auto"
 
-    clock.advance(timedelta(hours=1))
-    assert service.ensure_daily() is None
+    clock.advance(timedelta(minutes=29))
+    assert service.ensure_automatic(settings) is None
 
-    clock.advance(timedelta(hours=24))
-    second = service.ensure_daily()
+    clock.advance(timedelta(minutes=2))
+    second = service.ensure_automatic(settings)
     assert second is not None
     assert second.name != created.name
 
@@ -103,7 +119,13 @@ def test_ensure_daily_once_per_24_hours(tmp_path: Path) -> None:
 def test_daily_retention_keeps_ten_and_other_reasons(tmp_path: Path) -> None:
     library = _library(tmp_path)
     clock = MutableClock(START)
-    service = BackupService(library, clock, daily_retention=3)
+    service = BackupService(library, clock)
+    settings = BackupSettings(
+        recent_count=3,
+        daily_count=0,
+        weekly_count=0,
+        monthly_count=0,
+    )
 
     for _ in range(4):
         service.create("daily")
@@ -112,7 +134,7 @@ def test_daily_retention_keeps_ten_and_other_reasons(tmp_path: Path) -> None:
     pre_migration = service.create("pre-migration")
     pre_restore = service.create("pre-restore")
 
-    service.prune_daily()
+    service.prune_automatic(settings)
 
     daily = [entry for entry in service.list_backups() if entry.reason == "daily"]
     assert len(daily) == 3
@@ -209,7 +231,12 @@ def test_daily_retention_removes_the_paired_media_snapshot(tmp_path: Path) -> No
         library,
         clock,
         media_library_path=media,
-        daily_retention=2,
+    )
+    settings = BackupSettings(
+        recent_count=2,
+        daily_count=0,
+        weekly_count=0,
+        monthly_count=0,
     )
 
     entries = []
@@ -217,7 +244,7 @@ def test_daily_retention_removes_the_paired_media_snapshot(tmp_path: Path) -> No
         entries.append(service.create("daily"))
         clock.advance(timedelta(minutes=1))
 
-    service.prune_daily()
+    service.prune_automatic(settings)
 
     remaining = service.list_backups()
     assert len(remaining) == 2
@@ -225,3 +252,418 @@ def test_daily_retention_removes_the_paired_media_snapshot(tmp_path: Path) -> No
     assert not (service.backup_dir / pruned.name).exists()
     assert not media_backup_path(service.backup_dir / pruned.name).exists()
     assert media_backup_path(service.backup_dir / remaining[0].name).exists()
+
+
+def _library_id(library: Path) -> str:
+    connection = sqlite3.connect(library)
+    try:
+        row = connection.execute("SELECT library_id FROM library_meta").fetchone()
+    finally:
+        connection.close()
+    assert row is not None
+    return str(row[0])
+
+
+def _media_database(path: Path, library_id: str) -> Path:
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (schema_version INTEGER NOT NULL, "
+            "library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, ?, '2026-11-10')",
+            (library_id,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return path
+
+
+def test_custom_directory_is_used_for_create_and_list(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    custom = tmp_path / "portable backups"
+    service = BackupService(library, MutableClock(START))
+
+    entry = service.create("manual", backup_dir=custom)
+
+    assert entry.path.parent == custom.resolve()
+    assert (custom / entry.name).is_file()
+    assert [item.name for item in service.list_backups(backup_dir=custom)] == [
+        entry.name
+    ]
+    assert service.list_backups() == []
+
+
+def test_foreign_library_snapshots_are_hidden_and_not_pruned(
+    tmp_path: Path,
+) -> None:
+    library_a = _library(tmp_path)
+    library_b = tmp_path / "other" / "library.sqlite"
+    library_b.parent.mkdir()
+    upgrade(sqlite_url(library_b))
+    custom = tmp_path / "shared backups"
+    custom.mkdir()
+    clock_a = MutableClock(START)
+    clock_b = MutableClock(START - timedelta(days=2))
+    service_a = BackupService(library_a, clock_a)
+    service_b = BackupService(library_b, clock_b)
+
+    foreign = service_b.create("daily", backup_dir=custom)
+    own = service_a.create("daily", backup_dir=custom)
+
+    assert [entry.name for entry in service_a.list_backups(backup_dir=custom)] == [
+        own.name
+    ]
+    service_a.prune_automatic(
+        BackupSettings(
+            recent_count=1,
+            daily_count=0,
+            weekly_count=0,
+            monthly_count=0,
+        ),
+        backup_dir=custom,
+    )
+    assert (custom / foreign.name).is_file()
+    assert (custom / own.name).is_file()
+
+
+def test_export_writes_a_folder_and_refuses_a_silent_overwrite(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    service = BackupService(library, MutableClock(START))
+    destination = tmp_path / "copy"
+
+    entry = service.export(destination)
+
+    assert entry.path == destination.resolve()
+    assert (destination / "library.sqlite").is_file()
+    assert service.inspect(destination).valid is True
+    with pytest.raises(BackupConflict):
+        service.export(destination)
+    service.export(destination, overwrite=True)
+
+
+def test_export_pairs_legacy_media_and_removes_a_stale_companion(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    media = _media_database(_media_library(tmp_path), _library_id(library))
+    destination = tmp_path / "copy"
+    with_media = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+    )
+
+    entry = with_media.export(destination)
+    companion = destination / "library.media.sqlite"
+    assert entry.media_size_bytes == companion.stat().st_size
+    assert companion.is_file()
+    assert entry.media_format == "legacy"
+
+    without_media = BackupService(library, MutableClock(START))
+    without_media.export(destination, overwrite=True)
+    assert (destination / "library.sqlite").is_file()
+    assert not companion.exists()
+
+
+def test_export_rejects_the_live_library_set(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    media = _media_database(_media_library(tmp_path), _library_id(library))
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+    )
+
+    with pytest.raises(InvalidBackupRequest):
+        service.export(tmp_path, overwrite=True)
+    with pytest.raises(InvalidBackupRequest):
+        service.export(library, overwrite=True)
+
+
+def test_inspect_rejects_junk_newer_foreign_and_live_files(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    service = BackupService(library, MutableClock(START))
+
+    junk = tmp_path / "junk.sqlite"
+    junk.write_text("not a database", encoding="utf-8")
+    assert service.inspect(junk).valid is False
+    assert service.inspect(library).valid is False
+
+    newer = tmp_path / "newer.sqlite"
+    connection = sqlite3.connect(newer)
+    try:
+        connection.execute("CREATE TABLE library_meta (schema_version INTEGER)")
+        connection.execute("INSERT INTO library_meta VALUES (99)")
+        connection.commit()
+    finally:
+        connection.close()
+    result = service.inspect(newer)
+    assert result.valid is False
+    assert "newer version" in (result.error or "")
+
+    other = tmp_path / "other" / "library.sqlite"
+    other.parent.mkdir()
+    upgrade(sqlite_url(other))
+    assert service.inspect(other).valid is False
+    assert "different library" in (service.inspect(other).error or "")
+
+
+def test_inspect_validates_the_legacy_media_companion(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    media = _media_database(_media_library(tmp_path), _library_id(library))
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+    )
+    destination = tmp_path / "copy"
+    service.export(destination)
+
+    valid = service.inspect(destination)
+    assert valid.valid is True
+    assert valid.is_folder is True
+    assert valid.media_format == "legacy"
+    assert valid.media_size_bytes is not None
+
+    companion = destination / "library.media.sqlite"
+    connection = sqlite3.connect(companion)
+    try:
+        connection.execute(
+            "UPDATE media_meta SET library_id = ?",
+            ("0" * 32,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    invalid = service.inspect(destination)
+    assert invalid.valid is False
+    assert "another library" in (invalid.error or "")
+
+
+def _current_media(
+    tmp_path: Path,
+    library_id: str,
+) -> tuple[Path, MediaBlobStore, str]:
+    media_path = tmp_path / "library.media.sqlite"
+    blob_store = MediaBlobStore(tmp_path / "library.media")
+    storage_name = base_storage_name(START, "heart_chambers.png", "image/png")
+    blob_store.write(storage_name, PNG_1X1)
+    sha256 = hashlib.sha256(PNG_1X1).hexdigest()
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 2, ?, ?)",
+            (library_id, "2026-11-10 09:00:00.000000"),
+        )
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
+            "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
+            "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
+            "created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', "
+            "'heart_chambers.png', ?, 1, 1, NULL, ?, ?)",
+            (
+                uuid4().hex,
+                uuid4().hex,
+                sha256,
+                len(PNG_1X1),
+                storage_name,
+                "2026-11-10 09:00:00.000000",
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return media_path, blob_store, storage_name
+
+
+def test_current_media_snapshot_uses_a_manifest_and_incremental_blobs(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    library_id = _library_id(library)
+    media, blobs, storage_name = _current_media(tmp_path, library_id)
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+        media_blob_root=blobs.root,
+        media_blob_lock=blobs.lock,
+    )
+
+    entry = service.create("manual")
+
+    assert entry.media_format == "current"
+    assert entry.media_blob_count == 1
+    assert entry.media_blob_bytes == len(PNG_1X1)
+    manifest = read_manifest(media_manifest_path(entry.path))
+    assert manifest is not None
+    assert manifest.blobs[0].storage_name == storage_name
+    backup_blob = (
+        service.backup_dir
+        / "media-blobs"
+        / library_id
+        / manifest.blobs[0].sha256[:2]
+        / manifest.blobs[0].sha256
+    )
+    assert backup_blob.is_file()
+    assert service.inspect(entry.path).valid is True
+
+    second = service.create("manual")
+    manifest_second = read_manifest(media_manifest_path(second.path))
+    assert manifest_second is not None
+    assert manifest_second.blobs[0].sha256 == manifest.blobs[0].sha256
+    assert (service.backup_dir / "media-blobs").is_dir()
+
+
+def test_current_media_export_is_a_browsable_folder(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    library_id = _library_id(library)
+    media, blobs, storage_name = _current_media(tmp_path, library_id)
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+        media_blob_root=blobs.root,
+        media_blob_lock=blobs.lock,
+    )
+    destination = tmp_path / "portable"
+
+    entry = service.export(destination)
+
+    assert entry.media_format == "current"
+    assert (destination / "library.sqlite").is_file()
+    assert (destination / "library.media.sqlite").is_file()
+    assert (destination / "media-manifest.json").is_file()
+    assert (
+        destination / "media" / storage_name
+    ).read_bytes() == PNG_1X1
+    assert (destination / "media" / "media-index.csv").is_file()
+    valid = service.inspect(destination)
+    assert valid.valid is True
+    assert valid.is_folder is True
+    assert valid.media_format == "current"
+    assert valid.media_blob_count == 1
+
+
+def _make_backup(service: BackupService, clock: MutableClock, moment: datetime, reason: str = "auto"):
+    clock.instant = moment
+    return service.create(reason)
+
+
+def test_gfs_selection_keeps_a_union_of_tiers(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(library, clock)
+    moments = [
+        datetime(2026, 9, 1, 9, tzinfo=UTC),
+        datetime(2026, 10, 1, 9, tzinfo=UTC),
+        datetime(2026, 11, 1, 9, tzinfo=UTC),
+        *[
+            datetime(2026, 11, day, 9, tzinfo=UTC)
+            for day in range(2, 11)
+        ],
+    ]
+    for moment in moments:
+        _make_backup(service, clock, moment)
+
+    entries = service.list_backups()
+    settings = BackupSettings(
+        recent_count=2,
+        daily_count=3,
+        weekly_count=2,
+        monthly_count=2,
+    )
+    kept = service.select_retained(entries, settings)
+
+    # The two newest days, three daily representatives, two weekly and two
+    # monthly representatives form a union; a file may carry several labels.
+    names = {name for name, tiers in kept.items() if "recent" in tiers}
+    assert len(names) == 2
+    assert any("daily" in tiers for tiers in kept.values())
+    assert any("weekly" in tiers for tiers in kept.values())
+    assert any("monthly" in tiers for tiers in kept.values())
+    assert len(kept) <= 2 + 3 + 2 + 2
+
+
+def test_gfs_selection_handles_iso_year_boundary(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(library, clock)
+    for moment in (
+        datetime(2026, 12, 21, 9, tzinfo=UTC),
+        datetime(2026, 12, 28, 9, tzinfo=UTC),  # ISO 2027-W01
+        datetime(2027, 1, 4, 9, tzinfo=UTC),
+    ):
+        _make_backup(service, clock, moment)
+
+    kept = service.select_retained(
+        service.list_backups(),
+        BackupSettings(
+            recent_count=1,
+            daily_count=0,
+            weekly_count=2,
+            monthly_count=0,
+        ),
+    )
+
+    assert sum(1 for tiers in kept.values() if "weekly" in tiers) == 2
+
+
+def test_future_dated_snapshot_is_treated_as_due(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(library, clock)
+    settings = BackupSettings()
+    first = service.ensure_automatic(settings)
+    assert first is not None
+
+    clock.instant = START - timedelta(hours=1)
+    second = service.ensure_automatic(settings)
+    assert second is not None
+    assert second.name != first.name
+
+
+def test_gfs_prune_removes_only_unselected_automatic_snapshots(
+    tmp_path: Path,
+) -> None:
+    library = _library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(library, clock)
+    entries = []
+    for index in range(5):
+        entries.append(
+            _make_backup(
+                service,
+                clock,
+                START + timedelta(minutes=index),
+            )
+        )
+    manual = service.create("manual")
+    settings = BackupSettings(
+        recent_count=2,
+        daily_count=0,
+        weekly_count=0,
+        monthly_count=0,
+    )
+
+    service.prune_automatic(settings)
+
+    names = {entry.name for entry in service.list_backups()}
+    assert {entry.name for entry in entries[:3]}.isdisjoint(names)
+    assert {entry.name for entry in entries[3:]}.issubset(names)
+    assert manual.name in names

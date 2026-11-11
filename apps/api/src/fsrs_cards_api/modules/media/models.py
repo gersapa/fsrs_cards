@@ -83,3 +83,21 @@ class MediaDeleteResult:
     deleted: tuple[UUID, ...]
     in_use: tuple[UUID, ...]
     missing: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaBlobRef:
+    sha256: str
+    storage_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MediaIndexRow:
+    created_at: datetime
+    original_name: str
+    storage_name: str
+    sha256: str
+    byte_size: int
+    width: int
+    height: int
+    media_id: UUID

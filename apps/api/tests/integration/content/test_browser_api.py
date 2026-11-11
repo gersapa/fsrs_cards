@@ -251,6 +251,7 @@ def test_sort_and_pagination(client: TestClient) -> None:
 
 MIXED_MISSING_SORTS = frozenset(
     {
+        "due",
         "interval",
         "first_review",
         "last_review",

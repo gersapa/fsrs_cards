@@ -7,6 +7,8 @@ import { browserBackendInfo } from "../src/platform/browser";
 const platform: PlatformAdapter = {
   canLogin: true,
   canRestoreBackups: false,
+  canManageBackupFiles: false,
+  canManageProfiles: false,
   resolveBackend: async () => browserBackendInfo({}),
   restartBackend: async () => undefined,
   restoreBackup: async () => ({
@@ -14,6 +16,27 @@ const platform: PlatformAdapter = {
     backendRestarted: false,
     message: "not available",
   }),
+  chooseBackupFolder: async () => null,
+  chooseBackupFile: async () => null,
+  listProfiles: async () => ({ activeProfileId: null, profiles: [] }),
+  createProfile: async () => {
+    throw new Error("not available");
+  },
+  switchProfile: async () => {
+    throw new Error("not available");
+  },
+  showProfilePicker: async () => {
+    throw new Error("not available");
+  },
+  syncProfileIdentity: async () => {
+    throw new Error("not available");
+  },
+  deleteProfile: async () => {
+    throw new Error("not available");
+  },
+  eraseProfile: async () => {
+    throw new Error("not available");
+  },
   revealPath: async () => undefined,
   getSessionToken: () => null,
   setSessionToken: () => undefined,

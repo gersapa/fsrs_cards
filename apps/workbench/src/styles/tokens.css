@@ -47,6 +47,9 @@
   --state-review: #7bc96f;
   --state-relearning: #f0a35e;
   --state-due: #ff6b6b;
+  /* The Browser Due cell distinguishes today's reviews from overdue ones. */
+  --state-due-today: #ff9d9d;
+  --state-overdue: #ff4d4f;
 
   /* Card-text highlights; translucent so they sit on card backgrounds. */
   --mark-yellow: rgb(204 167 0 / 32%);
@@ -623,4 +626,6 @@
   --state-review: #2a6e2d;
   --state-relearning: #8f4300;
   --state-due: #b02316;
+  --state-due-today: #b03b4a;
+  --state-overdue: #a10f0f;
 }
