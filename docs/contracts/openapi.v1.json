@@ -3871,6 +3871,15 @@
             "title": "Destination",
             "type": "string"
           },
+          "mode": {
+            "default": "exact",
+            "enum": [
+              "exact",
+              "dated"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "overwrite": {
             "default": false,
             "title": "Overwrite",
@@ -3971,6 +3980,142 @@
           "scope"
         ],
         "title": "ExportJsonRequest",
+        "type": "object"
+      },
+      "ExternalReminderOut": {
+        "properties": {
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalReminderSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalReminderStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported"
+        ],
+        "title": "ExternalReminderOut",
+        "type": "object"
+      },
+      "ExternalReminderSettingsOut": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "default_directory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Directory"
+          },
+          "default_directory_available": {
+            "title": "Default Directory Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "unit": {
+            "enum": [
+              "days",
+              "weeks",
+              "months"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "amount",
+          "unit",
+          "default_directory",
+          "default_directory_available"
+        ],
+        "title": "ExternalReminderSettingsOut",
+        "type": "object"
+      },
+      "ExternalReminderStatusOut": {
+        "properties": {
+          "is_due": {
+            "title": "Is Due",
+            "type": "boolean"
+          },
+          "last_external_export_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last External Export At"
+          },
+          "next_due_at": {
+            "format": "date-time",
+            "title": "Next Due At",
+            "type": "string"
+          },
+          "snooze_days": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Snooze Days",
+            "type": "integer"
+          },
+          "snoozed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snoozed Until"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "started_at",
+          "last_external_export_at",
+          "snoozed_until",
+          "next_due_at",
+          "is_due",
+          "snooze_days"
+        ],
+        "title": "ExternalReminderStatusOut",
         "type": "object"
       },
       "FieldRewriteSchema": {
@@ -12305,6 +12450,62 @@
         "title": "UpdateBackupSettingsSchema",
         "type": "object"
       },
+      "UpdateExternalReminderSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "default_directory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Directory"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "days",
+                  "weeks",
+                  "months"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "title": "UpdateExternalReminderSchema",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "display_name": {
@@ -16325,6 +16526,102 @@
           }
         ],
         "summary": "Export Backup",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/maintenance/backups/reminder": {
+      "get": {
+        "operationId": "get_external_reminder_v1_maintenance_backups_reminder_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get External Reminder",
+        "tags": [
+          "maintenance"
+        ]
+      },
+      "patch": {
+        "operationId": "update_external_reminder_v1_maintenance_backups_reminder_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExternalReminderSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update External Reminder",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/v1/maintenance/backups/reminder/snooze": {
+      "post": {
+        "operationId": "snooze_external_reminder_v1_maintenance_backups_reminder_snooze_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalReminderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Snooze External Reminder",
         "tags": [
           "maintenance"
         ]
