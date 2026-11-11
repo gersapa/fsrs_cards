@@ -151,6 +151,8 @@ export interface PanelServices {
   client: FsrsCardsClient;
   events: WorkbenchEventBus;
   platform: PlatformAdapter;
+  /** True only when the desktop shell owns and has initialized profiles. */
+  profilesManaged: boolean;
 }
 
 export interface PanelProps {

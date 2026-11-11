@@ -11,6 +11,7 @@ export interface ProfileLockScreenProps {
   client: FsrsCardsClient;
   status: ProfileStatusOut;
   profileId: string | null;
+  profilesManaged: boolean;
   onUnlocked: () => void;
   onChooseProfile: () => Promise<void> | void;
   onErase: (confirmName: string) => Promise<void> | void;
@@ -31,6 +32,7 @@ export function ProfileLockScreen({
   client,
   status,
   profileId,
+  profilesManaged,
   onUnlocked,
   onChooseProfile,
   onErase,
@@ -134,14 +136,16 @@ export function ProfileLockScreen({
           >
             {busy ? "Unlocking…" : "Unlock"}
           </button>
-          <button
-            type="button"
-            className={styles.link}
-            onClick={() => void chooseProfile()}
-            disabled={busy}
-          >
-            Choose another profile
-          </button>
+          {profilesManaged ? (
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => void chooseProfile()}
+              disabled={busy}
+            >
+              Choose another profile
+            </button>
+          ) : null}
         </div>
 
         <p className={styles.note}>
@@ -149,7 +153,7 @@ export function ProfileLockScreen({
           files on disk.
         </p>
 
-        {profileId ? (
+        {profilesManaged && profileId ? (
           <div className={styles.erase}>
             {eraseOpen ? (
               <div className={styles.eraseBox}>

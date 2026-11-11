@@ -56,6 +56,7 @@ import { pauseRunningSet } from "./runningSession";
 import { SecondarySidebar } from "./SecondarySidebar";
 import { StatusBar } from "./StatusBar";
 import { ProfilePicker } from "./profile/ProfilePicker";
+import { ProfileManager } from "./profile/ProfileManager";
 import type { ProfileSummary } from "../platform";
 import {
   setPendingExportIntent,
@@ -208,6 +209,13 @@ export function Workbench({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [profilePickerOpen, setProfilePickerOpen] = useState(false);
   const [profilePickerCreate, setProfilePickerCreate] = useState(false);
+  const [profileManagerOpen, setProfileManagerOpen] = useState(false);
+  const [profileDisplayName, setProfileDisplayName] = useState(
+    user?.display_name ?? "",
+  );
+  useEffect(() => {
+    setProfileDisplayName(user?.display_name ?? "");
+  }, [user?.display_name]);
   const [fastAddOpen, setFastAddOpen] = useState(false);
   const [fastAddDeckId, setFastAddDeckId] = useState<string | null>(null);
   const [statusHint, setStatusHint] = useState<string | null>(null);
@@ -1613,7 +1621,7 @@ export function Workbench({
         group: "Workspace",
         run: resetLayout,
       },
-      ...(services.platform.canManageProfiles && user?.is_local
+      ...(services.profilesManaged && user?.is_local
         ? [
             {
               id: "profile.switch",
@@ -1631,7 +1639,7 @@ export function Workbench({
               id: "profile.manage",
               label: "Manage profiles…",
               group: "Profile",
-              run: () => openProfilePicker(false),
+              run: () => setProfileManagerOpen(true),
             },
           ]
         : []),
@@ -1658,7 +1666,7 @@ export function Workbench({
       requestQuickSearch,
       resetLayout,
       scheduleSave,
-      services.platform,
+      services.profilesManaged,
       setSecondarySidebarOpen,
       setSidebarOpen,
       splitPanel,
@@ -1669,6 +1677,13 @@ export function Workbench({
 
   const activePanel = panels.find((panel) => panel.id === activePanelId);
   const activeTitle = activePanel?.title ?? "Welcome";
+  const libraryLabel = user?.is_local
+    ? profileDisplayName
+      ? `Local library · ${profileDisplayName}`
+      : "Local library"
+    : user
+      ? "Hosted library"
+      : "Local library";
 
   return (
     <div
@@ -1678,9 +1693,7 @@ export function Workbench({
       <header className={styles.header}>
         <div className={styles.headerLeft}>
           <span className={styles.brand}>FSRS Cards</span>
-          <span className={styles.subtitle}>
-            {user && !user.is_local ? "Hosted library" : "Local library"}
-          </span>
+          <span className={styles.subtitle}>{libraryLabel}</span>
         </div>
         <div className={styles.headerCenter}>
           <button
@@ -1769,6 +1782,7 @@ export function Workbench({
           onDeckColumnsChange={setDeckColumns}
           onOpenPanel={openPanelOfType}
           onOpenPalette={() => setPaletteOpen(true)}
+          onOpenProfiles={() => setProfileManagerOpen(true)}
         />
         {sidebarOpen ? (
           <div
@@ -1853,7 +1867,20 @@ export function Workbench({
           width={secondarySidebarWidth}
         />
       </div>
-      <StatusBar activeTitle={activeTitle} hint={statusHint} />
+      <StatusBar
+        activeTitle={activeTitle}
+        hint={statusHint}
+        libraryLabel={libraryLabel}
+      />
+      {profileManagerOpen ? (
+        <ProfileManager
+          platform={services.platform}
+          client={services.client}
+          onClose={() => setProfileManagerOpen(false)}
+          onSwitch={switchProfile}
+          onProfileRenamed={setProfileDisplayName}
+        />
+      ) : null}
       {paletteOpen ? (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       ) : null}

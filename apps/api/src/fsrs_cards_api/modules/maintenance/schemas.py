@@ -17,7 +17,7 @@ from fsrs_cards_api.modules.maintenance.settings import (
     MIN_RECENT_COUNT,
 )
 
-BackupReason = Literal["daily", "pre-migration", "manual", "pre-restore"]
+BackupReason = Literal["auto", "daily", "pre-migration", "manual", "pre-restore"]
 MediaFormat = Literal["none", "legacy", "current"]
 ReminderUnit = Literal["days", "weeks", "months"]
 

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ProfileSummary, ProfilesList } from "../src/platform";
 import {
   formatLastUsed,
+  profileAvatarColor,
   profileDeleteWarning,
+  profileInitials,
   profileSwitchWarning,
   sortProfiles,
   validateProfileName,
@@ -59,6 +61,36 @@ describe("sortProfiles", () => {
       ]),
     );
     expect(sorted.map((entry) => entry.name)).toEqual(["Beta", "ana", "Zoe"]);
+  });
+
+  it("orders the non-active profiles by most recent use", () => {
+    const sorted = sortProfiles(
+      list([
+        profile("a", "Older", { lastUsedAt: 10 }),
+        profile("b", "Newer", { lastUsedAt: 30 }),
+        profile("c", "Current", { active: true, lastUsedAt: 20 }),
+      ]),
+    );
+    expect(sorted.map((entry) => entry.name)).toEqual([
+      "Current",
+      "Newer",
+      "Older",
+    ]);
+  });
+});
+
+describe("profile avatars", () => {
+  it("uses the first and last initials", () => {
+    expect(profileInitials("Alice")).toBe("A");
+    expect(profileInitials("Ana Maria Silva")).toBe("AS");
+    expect(profileInitials("   ")).toBe("?");
+  });
+
+  it("returns a stable colour for the same id", () => {
+    expect(profileAvatarColor("profile-1")).toBe(
+      profileAvatarColor("profile-1"),
+    );
+    expect(profileAvatarColor("profile-1")).toMatch(/^hsl\(/);
   });
 });
 

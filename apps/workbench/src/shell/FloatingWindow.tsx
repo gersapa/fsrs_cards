@@ -11,7 +11,9 @@ import { createPortal } from "react-dom";
 import {
   initialFloatingBox,
   moveFloatingBox,
+  readRememberedSize,
   resizeFloatingBox,
+  saveRememberedSize,
   viewportOfWindow,
   type FloatingBox,
   type FloatingLimits,
@@ -35,6 +37,8 @@ export interface FloatingWindowProps {
   minWidth?: number;
   minHeight?: number;
   testId?: string;
+  /** Persist this window's size (not position) under a device-level key. */
+  rememberSizeKey?: string;
 }
 
 /**
@@ -59,15 +63,20 @@ export function FloatingWindow({
   minWidth = 420,
   minHeight = 320,
   testId,
+  rememberSizeKey,
 }: FloatingWindowProps) {
   const limits: FloatingLimits = { minWidth, minHeight };
+  const remembered = rememberSizeKey
+    ? readRememberedSize(ownerWindowOf(container), rememberSizeKey)
+    : null;
   const [box, setBox] = useState<Box>(() =>
     initialFloatingBox(
       viewportOfWindow(ownerWindowOf(container)),
-      { width: preferredWidth, height: preferredHeight },
+      remembered ?? { width: preferredWidth, height: preferredHeight },
       limits,
     ),
   );
+  const boxRef = useRef<Box>(box);
   const sectionRef = useRef<HTMLElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
@@ -106,16 +115,20 @@ export function FloatingWindow({
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
       const viewport = viewportOfWindow(win);
-      setBox(
+      const next =
         mode === "move"
           ? moveFloatingBox(origin, deltaX, deltaY, viewport, limits)
-          : resizeFloatingBox(origin, deltaX, deltaY, viewport, limits),
-      );
+          : resizeFloatingBox(origin, deltaX, deltaY, viewport, limits);
+      boxRef.current = next;
+      setBox(next);
     };
     const onUp = () => {
       win.removeEventListener("pointermove", onMove);
       win.removeEventListener("pointerup", onUp);
       cleanupRef.current = null;
+      if (mode === "resize" && rememberSizeKey) {
+        saveRememberedSize(win, rememberSizeKey, boxRef.current);
+      }
     };
     cleanupRef.current = onUp;
     win.addEventListener("pointermove", onMove);

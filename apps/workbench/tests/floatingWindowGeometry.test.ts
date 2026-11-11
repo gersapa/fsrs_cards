@@ -4,7 +4,9 @@ import {
   clampFloatingBox,
   initialFloatingBox,
   moveFloatingBox,
+  readRememberedSize,
   resizeFloatingBox,
+  saveRememberedSize,
   type FloatingLimits,
 } from "../src/shell/floatingWindowGeometry";
 
@@ -74,5 +76,63 @@ describe("floating window geometry", () => {
         limits,
       ),
     ).toEqual({ x: 8, y: 8, width: 1184, height: 784 });
+  });
+});
+
+describe("remembered floating window size", () => {
+  class MemoryStorage implements Storage {
+    private values = new Map<string, string>();
+    get length() {
+      return this.values.size;
+    }
+    clear() {
+      this.values.clear();
+    }
+    getItem(key: string) {
+      return this.values.get(key) ?? null;
+    }
+    key(index: number) {
+      return [...this.values.keys()][index] ?? null;
+    }
+    removeItem(key: string) {
+      this.values.delete(key);
+    }
+    setItem(key: string, value: string) {
+      this.values.set(key, value);
+    }
+  }
+
+  function rememberedWindow(storage: Storage) {
+    return { localStorage: storage } as Pick<Window, "localStorage">;
+  }
+
+  it("round-trips a valid size", () => {
+    const storage = new MemoryStorage();
+    const win = rememberedWindow(storage);
+    saveRememberedSize(win, "size", { width: 600.4, height: 500.6 });
+    expect(readRememberedSize(win, "size")).toEqual({
+      width: 600,
+      height: 501,
+    });
+  });
+
+  it("ignores missing or malformed values", () => {
+    const storage = new MemoryStorage();
+    const win = rememberedWindow(storage);
+    expect(readRememberedSize(win, "size")).toBeNull();
+    storage.setItem("size", "not json");
+    expect(readRememberedSize(win, "size")).toBeNull();
+    storage.setItem("size", JSON.stringify({ width: -1, height: 400 }));
+    expect(readRememberedSize(win, "size")).toBeNull();
+  });
+
+  it("clamps a remembered size below the minimum", () => {
+    const box = initialFloatingBox(
+      { width: 1400, height: 900 },
+      { width: 200, height: 100 },
+      limits,
+    );
+    expect(box.width).toBe(420);
+    expect(box.height).toBe(320);
   });
 });

@@ -37,6 +37,12 @@ const platform: PlatformAdapter = {
   eraseProfile: async () => {
     throw new Error("not available");
   },
+  renameInactiveProfile: async () => {
+    throw new Error("not available");
+  },
+  forgetProfile: async () => {
+    throw new Error("not available");
+  },
   revealPath: async () => undefined,
   getSessionToken: () => null,
   setSessionToken: () => undefined,

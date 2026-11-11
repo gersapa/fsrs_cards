@@ -35,6 +35,7 @@ pub struct BackendInfo {
     pub library_path: Option<String>,
     pub profile_id: Option<String>,
     pub profile_name: Option<String>,
+    pub profiles_managed: bool,
 }
 
 impl BackendInfo {
@@ -48,6 +49,7 @@ impl BackendInfo {
             library_path: None,
             profile_id: None,
             profile_name: None,
+            profiles_managed: false,
         }
     }
 
@@ -61,6 +63,7 @@ impl BackendInfo {
             library_path: None,
             profile_id: None,
             profile_name: None,
+            profiles_managed: false,
         }
     }
 
@@ -74,6 +77,7 @@ impl BackendInfo {
             library_path: None,
             profile_id: None,
             profile_name: None,
+            profiles_managed: true,
         }
     }
 
@@ -87,6 +91,7 @@ impl BackendInfo {
             library_path: Some(paths.library.display().to_string()),
             profile_id: Some(paths.profile.id.clone()),
             profile_name: Some(paths.profile.name.clone()),
+            profiles_managed: true,
         }
     }
 
@@ -100,6 +105,7 @@ impl BackendInfo {
             library_path: None,
             profile_id: None,
             profile_name: None,
+            profiles_managed: true,
         }
     }
 
@@ -113,6 +119,7 @@ impl BackendInfo {
             library_path: Some(paths.library.display().to_string()),
             profile_id: Some(paths.profile.id.clone()),
             profile_name: Some(paths.profile.name.clone()),
+            profiles_managed: true,
         }
     }
 }
@@ -954,6 +961,7 @@ fn ensure_managed() -> Result<(), String> {
 }
 
 pub fn list_profiles(app: &AppHandle) -> Result<ProfilesList, String> {
+    ensure_managed()?;
     let data = app_data_dir(app)?;
     let registry =
         profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
@@ -1092,7 +1100,7 @@ pub fn delete_profile(
     app: &AppHandle,
     profile_id: &str,
     token: Option<&str>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     ensure_managed()?;
     let state = app.state::<BackendState>();
     if state.restoring.load(Ordering::SeqCst) {
@@ -1114,7 +1122,7 @@ fn delete_profile_inner(
     state: &BackendState,
     profile_id: &str,
     token: Option<&str>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let data = app_data_dir(app)?;
     let registry =
         profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
@@ -1128,6 +1136,7 @@ fn delete_profile_inner(
     let directory = profiles::profile_dir(&data, &entry.id);
     let library = profiles::library_path(&data, &entry.id);
     let active = registry.active_profile_id.as_deref() == Some(profile_id);
+    let mut archive_path: Option<String> = None;
 
     if active {
         let token = token.ok_or_else(|| {
@@ -1135,6 +1144,7 @@ fn delete_profile_inner(
         })?;
         let authorization = profiles::read_delete_authorization(&directory, profiles::now_unix())?;
         profiles::validate_delete_authorization(&authorization, token, &directory)?;
+        archive_path = Some(authorization.archive_path);
         stop(state);
     } else {
         if !directory.is_dir() {
@@ -1159,6 +1169,7 @@ fn delete_profile_inner(
             admin
                 .export(&library, &destination)
                 .map_err(|message| format!("cannot write the final backup: {message}"))?;
+            archive_path = Some(destination.display().to_string());
         }
     }
 
@@ -1168,7 +1179,8 @@ fn delete_profile_inner(
         }
         return Err(message);
     }
-    finish_profile_removal(app, state, &data, registry, profile_id)
+    finish_profile_removal(app, state, &data, registry, profile_id)?;
+    Ok(archive_path)
 }
 
 pub fn erase_profile(app: &AppHandle, profile_id: &str, confirm_name: &str) -> Result<(), String> {
@@ -1241,6 +1253,91 @@ fn finish_profile_removal(
         }
     }
     Ok(())
+}
+
+pub fn rename_inactive_profile(
+    app: &AppHandle,
+    profile_id: &str,
+    name: &str,
+) -> Result<ProfileSummary, String> {
+    ensure_managed()?;
+    let data = app_data_dir(app)?;
+    let mut registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let entry = registry
+        .find(profile_id)
+        .cloned()
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    if registry.active_profile_id.as_deref() == Some(profile_id) {
+        return Err("The active profile is renamed through the app.".into());
+    }
+    let name = profiles::validate_name(name)?;
+    if registry
+        .profiles
+        .iter()
+        .any(|profile| profile.id != profile_id && profile.name.eq_ignore_ascii_case(&name))
+    {
+        return Err("A profile with that name already exists.".into());
+    }
+    let library = profiles::library_path(&data, &entry.id);
+    if library.is_file() {
+        let admin = CommandProfileAdmin::new(resolve_backend_exe(app)?);
+        if admin
+            .lock_state(&library)
+            .map_err(|message| format!("cannot check the profile password: {message}"))?
+        {
+            return Err("Open and unlock this profile before renaming it.".into());
+        }
+        admin
+            .rename(&library, &name)
+            .map_err(|message| format!("cannot rename the profile: {message}"))?;
+    }
+    let active = registry.active_profile_id.clone();
+    let summary = {
+        let profile = registry
+            .find_mut(profile_id)
+            .ok_or_else(|| "That profile does not exist.".to_string())?;
+        profile.name = name;
+        profiles::summary_for(&data, &active, profile)
+    };
+    profiles::save(&data, &registry)?;
+    Ok(summary)
+}
+
+pub fn forget_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
+    ensure_managed()?;
+    let state = app.state::<BackendState>();
+    if state.restoring.load(Ordering::SeqCst) {
+        return Err("A restore is in progress.".into());
+    }
+    if state.spawning.load(Ordering::SeqCst) {
+        return Err("The backend is still starting; try again in a moment.".into());
+    }
+    if state.switching.swap(true, Ordering::SeqCst) {
+        return Err("A profile change is already in progress.".into());
+    }
+    let result = forget_profile_inner(app, &state, profile_id);
+    state.switching.store(false, Ordering::SeqCst);
+    result
+}
+
+fn forget_profile_inner(
+    app: &AppHandle,
+    state: &BackendState,
+    profile_id: &str,
+) -> Result<(), String> {
+    let data = app_data_dir(app)?;
+    let registry =
+        profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
+    let entry = registry
+        .find(profile_id)
+        .cloned()
+        .ok_or_else(|| "That profile does not exist.".to_string())?;
+    let directory = profiles::profile_dir(&data, &entry.id);
+    if directory.is_dir() {
+        return Err("The profile folder still exists; open it to delete the profile.".into());
+    }
+    finish_profile_removal(app, state, &data, registry, profile_id)
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ export interface BackendInfo extends BackendConfig {
   libraryPath?: string;
   profileId?: string;
   profileName?: string;
+  profilesManaged?: boolean;
 }
 
 export interface ProfileSummary {
@@ -65,8 +66,13 @@ export interface PlatformAdapter {
     name: string,
     passwordProtected: boolean,
   ): Promise<void>;
-  deleteProfile(profileId: string, token: string | null): Promise<void>;
+  deleteProfile(profileId: string, token: string | null): Promise<string | null>;
   eraseProfile(profileId: string, confirmName: string): Promise<void>;
+  renameInactiveProfile(
+    profileId: string,
+    name: string,
+  ): Promise<ProfileSummary>;
+  forgetProfile(profileId: string): Promise<void>;
   revealPath(path: string): Promise<void>;
   getSessionToken(): string | null;
   setSessionToken(token: string | null): void;

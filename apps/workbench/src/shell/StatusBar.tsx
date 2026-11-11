@@ -3,9 +3,11 @@ import styles from "./StatusBar.module.css";
 export function StatusBar({
   activeTitle,
   hint = null,
+  libraryLabel = "Local library",
 }: {
   activeTitle: string;
   hint?: string | null;
+  libraryLabel?: string;
 }) {
   return (
     <footer className={styles.bar} data-testid="status-bar">
@@ -17,7 +19,7 @@ export function StatusBar({
           {hint}
         </span>
       ) : null}
-      <span className={styles.item}>Local library</span>
+      <span className={styles.item}>{libraryLabel}</span>
       <span className={styles.item}>Ready</span>
     </footer>
   );

@@ -65,13 +65,22 @@ export const browserPlatform: PlatformAdapter = {
   async deleteProfile(
     _profileId: string,
     _token: string | null,
-  ): Promise<void> {
+  ): Promise<string | null> {
     throw new Error("Profiles are only available in the desktop app.");
   },
   async eraseProfile(
     _profileId: string,
     _confirmName: string,
   ): Promise<void> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async renameInactiveProfile(
+    _profileId: string,
+    _name: string,
+  ): Promise<ProfileSummary> {
+    throw new Error("Profiles are only available in the desktop app.");
+  },
+  async forgetProfile(_profileId: string): Promise<void> {
     throw new Error("Profiles are only available in the desktop app.");
   },
   getSessionToken(): string | null {

@@ -140,8 +140,8 @@ function SettingsCategory({
 }
 
 export function SettingsPanel({ instance }: PanelProps) {
-  const { client, events, platform } = useServices();
-  const categories = platform.canManageProfiles
+  const { client, events, platform, profilesManaged } = useServices();
+  const categories = profilesManaged
     ? SETTINGS_CATEGORIES
     : SETTINGS_CATEGORIES.filter((category) => category.id !== "profile");
   const [settings, setSettings] = useState<SettingsOut | null>(null);
@@ -961,7 +961,7 @@ export function SettingsPanel({ instance }: PanelProps) {
               <BackupsSection />
             </SettingsCategory>
 
-            {platform.canManageProfiles ? (
+            {profilesManaged ? (
               <SettingsCategory category={SETTINGS_CATEGORIES[6]}>
                 <ProfileSettingsSection client={client} platform={platform} />
               </SettingsCategory>

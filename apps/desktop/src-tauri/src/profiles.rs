@@ -107,6 +107,7 @@ pub trait ProfileAdmin {
     fn describe(&self, library: &Path) -> Result<Option<ProfileDescription>, String>;
     fn lock_state(&self, library: &Path) -> Result<bool, String>;
     fn export(&self, library: &Path, destination: &Path) -> Result<(), String>;
+    fn rename(&self, library: &Path, name: &str) -> Result<(), String>;
 }
 
 #[derive(Clone, Debug)]
@@ -204,6 +205,18 @@ impl ProfileAdmin for CommandProfileAdmin {
             Self::library_args(library),
             OsString::from("--destination"),
             destination.as_os_str().to_owned(),
+        ])?;
+        Ok(())
+    }
+
+    fn rename(&self, library: &Path, name: &str) -> Result<(), String> {
+        self.run(&[
+            OsString::from("--profile-admin"),
+            OsString::from("rename"),
+            OsString::from("--library"),
+            Self::library_args(library),
+            OsString::from("--name"),
+            OsString::from(name),
         ])?;
         Ok(())
     }
@@ -734,6 +747,14 @@ mod tests {
         }
 
         fn export(&self, _library: &Path, _destination: &Path) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn rename(&self, library: &Path, name: &str) -> Result<(), String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("rename:{}:{}", library.display(), name));
             Ok(())
         }
     }

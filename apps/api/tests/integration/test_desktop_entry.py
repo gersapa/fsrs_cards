@@ -381,3 +381,70 @@ def test_profile_admin_reports_a_missing_library(
     assert code == 1
     payload = _profile_admin_payload(capsys)
     assert "not found" in str(payload["error"])
+
+
+def _insert_local_user(path: Path, password_hash: str | None = None) -> None:
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, password_hash, "
+            "created_at, updated_at) values (?, 'Bob', 1, ?, ?, ?)",
+            (uuid4().hex, password_hash, NOW, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_profile_admin_renames_an_unprotected_profile(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "library.sqlite"
+    desktop.migrate(sqlite_url(path))
+    _insert_local_user(path)
+
+    code = desktop.main(
+        [
+            "--profile-admin",
+            "rename",
+            "--library",
+            str(path),
+            "--name",
+            "Ana",
+        ]
+    )
+
+    assert code == 0
+    assert _profile_admin_payload(capsys)["displayName"] == "Ana"
+    connection = sqlite3.connect(path)
+    try:
+        display_name = connection.execute(
+            "select display_name from users where is_local = 1"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert display_name == "Ana"
+
+
+def test_profile_admin_rename_refuses_a_protected_profile(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "library.sqlite"
+    desktop.migrate(sqlite_url(path))
+    _insert_local_user(path, "argon2-hash")
+
+    code = desktop.main(
+        [
+            "--profile-admin",
+            "rename",
+            "--library",
+            str(path),
+            "--name",
+            "Ana",
+        ]
+    )
+
+    assert code == 1
+    assert "unlock" in str(_profile_admin_payload(capsys)["error"])

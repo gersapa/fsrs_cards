@@ -18,6 +18,8 @@ import sys
 import threading
 import time
 import traceback
+import unicodedata
+from datetime import UTC, datetime
 from pathlib import Path
 
 import uvicorn
@@ -361,6 +363,47 @@ def _run_profile_admin(args: argparse.Namespace) -> int:
             service = _backup_service(database_url, library)
             entry = service.export(Path(args.destination).expanduser(), overwrite=False)
             print(json.dumps({"ok": True, "path": str(entry.path)}), flush=True)
+        elif args.profile_admin == "rename":
+            if not args.name:
+                raise ValueError("--name is required for rename")
+            name = args.name.strip()
+            if (
+                not name
+                or len(name) > 200
+                or any(unicodedata.category(char) == "Cc" for char in name)
+            ):
+                raise ValueError(
+                    "Enter a profile name of 1-200 characters without control characters."
+                )
+            connection = sqlite3.connect(
+                f"{library.resolve().as_uri()}?mode=rw",
+                uri=True,
+                timeout=5,
+            )
+            try:
+                row = connection.execute(
+                    "SELECT password_hash FROM users "
+                    "WHERE is_local = 1 ORDER BY created_at LIMIT 1"
+                ).fetchone()
+                if row is None:
+                    raise ValueError("the library has no local profile")
+                if row[0] is not None:
+                    raise ValueError(
+                        "Open and unlock this profile before renaming it."
+                    )
+                now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
+                connection.execute(
+                    "UPDATE users SET display_name = ?, updated_at = ? "
+                    "WHERE is_local = 1",
+                    (name, now),
+                )
+                connection.commit()
+            finally:
+                connection.close()
+            print(
+                json.dumps({"ok": True, "displayName": name}),
+                flush=True,
+            )
         elif args.profile_admin in ("lock-state", "describe"):
             name = "Local user"
             locked = False
@@ -404,12 +447,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument(
         "--profile-admin",
-        choices=["snapshot", "export", "lock-state", "describe"],
+        choices=["snapshot", "export", "lock-state", "describe", "rename"],
         default=None,
     )
     parser.add_argument("--library", default=None)
     parser.add_argument("--backup-dir", default=None)
     parser.add_argument("--destination", default=None)
+    parser.add_argument("--name", default=None)
     args = parser.parse_args(argv)
 
     if args.profile_admin is not None:

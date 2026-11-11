@@ -6,6 +6,7 @@ import type { PanelServices } from "../shell/types";
 
 export interface PanelServiceOptions {
   onUnauthorized?: (error: FsrsCardsApiError) => void;
+  profilesManaged?: boolean;
 }
 
 export function createPanelServices(
@@ -21,5 +22,6 @@ export function createPanelServices(
     }),
     events: new WorkbenchEventBus(),
     platform,
+    profilesManaged: options.profilesManaged ?? false,
   };
 }

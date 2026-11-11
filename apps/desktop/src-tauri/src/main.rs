@@ -103,7 +103,7 @@ fn profile_delete(
     app: tauri::AppHandle,
     profile_id: String,
     token: Option<String>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     backend::delete_profile(&app, &profile_id, token.as_deref())
 }
 
@@ -114,6 +114,20 @@ fn profile_erase(
     confirm_name: String,
 ) -> Result<(), String> {
     backend::erase_profile(&app, &profile_id, &confirm_name)
+}
+
+#[tauri::command]
+fn profile_rename_inactive(
+    app: tauri::AppHandle,
+    profile_id: String,
+    name: String,
+) -> Result<profiles::ProfileSummary, String> {
+    backend::rename_inactive_profile(&app, &profile_id, &name)
+}
+
+#[tauri::command]
+fn profile_forget(app: tauri::AppHandle, profile_id: String) -> Result<(), String> {
+    backend::forget_profile(&app, &profile_id)
 }
 
 fn main() {
@@ -140,7 +154,9 @@ fn main() {
             profile_show_picker,
             profile_sync_identity,
             profile_delete,
-            profile_erase
+            profile_erase,
+            profile_rename_inactive,
+            profile_forget
         ])
         .setup(|app| {
             backend::start_async(app.handle().clone());

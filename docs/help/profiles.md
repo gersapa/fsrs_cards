@@ -5,6 +5,31 @@ cards, notes, decks, review history, statistics, settings, media, and backups. P
 are for different people sharing one Windows account; they are not hosted accounts and
 they never share cards or settings.
 
+## Managing profiles
+
+**Home → Profiles…** opens a floating Profiles window. It is non-modal and can stay open
+beside the workbench; close it with `Esc` or `✕`. The window lists every profile with an
+initial avatar, name, last-used time, and badges for **Current**, **Password**, **Default**,
+and **Folder missing**.
+
+- **Switch** — shown on other profiles. It restarts the app; an active review is paused
+  first and unsaved editor drafts are discarded after confirmation.
+- **Rename** — the current profile renames inline; a current password is required when one
+  is set. Another profile without a password can also be renamed from the window. A
+  password-protected profile that is not open must be opened and unlocked first.
+- **Password…** — available for the current profile: set, change, or remove the optional
+  password. The minimum is 8 characters.
+- **Delete** — asks you to type the profile name and, for a protected active profile, the
+  current password. It writes a final portable backup outside the profile before removing
+  it. The last profile cannot be deleted.
+- **Remove** — for a profile whose folder is missing; removes only the list entry, because
+  there is no data left to delete.
+- **+ New profile** — creates an empty profile with the normal defaults. It does not switch
+  automatically; choose **Switch** when ready.
+
+The window remembers its size between opens. The workbench header and status bar show the
+active profile name, for example `Local library · Alice`.
+
 ## Switching profiles
 
 Open the command palette (`Ctrl/Cmd+K`) and choose **Switch profile…**, or use
@@ -21,7 +46,8 @@ empty profile with the normal default deck, preset, and settings.
 
 ## Passwords
 
-A profile password is optional. Set, change, or remove it in **Settings → Profile**.
+A profile password is optional. Set, change, or remove it in **Settings → Profile** or in
+the **Profiles…** window's **Password…** action for the current profile.
 
 - Passwords are at least 8 characters.
 - A protected profile locks on every app start and every switch restart. Enter the
@@ -41,10 +67,10 @@ defence against a determined local user.
 
 ## Deleting a profile
 
-**Settings → Profile → Delete this profile** writes a final portable backup outside the
-profile folder, then removes the profile. Backups stored inside the folder are deleted;
-external/shared-folder backups remain. You must type the profile name and provide the
-current password when one is set.
+**Settings → Profile → Delete this profile** or the **Profiles…** window writes a final
+portable backup outside the profile folder, then removes the profile. Backups stored inside
+the folder are deleted; external/shared-folder backups remain. You must type the profile
+name and provide the current password when one is set.
 
 The last remaining profile cannot be deleted normally. Create another profile first, or
 use the lock screen's erase path if the password is lost.
@@ -70,6 +96,16 @@ On Windows the app keeps:
 
 Copying or moving a profile folder by hand is unsupported because it duplicates the
 library identity. Use backups and the restore flow instead.
+
+## Development note
+
+Profile management is available only when the desktop shell owns and initializes its
+backend. The development shell started with `pnpm desktop:dev` normally uses the external
+dev API and does not manage profiles; in that mode the **Profiles…** action and Settings →
+Profile are hidden. To exercise profiles in development, run
+`pnpm desktop:backend:build`, make sure `FSRS_CARDS_API_URL` is unset, set
+`FSRS_CARDS_SPAWN_BACKEND=1`, then run `pnpm desktop:dev`. The packaged app always manages
+its own backend.
 
 ## Hosted accounts
 

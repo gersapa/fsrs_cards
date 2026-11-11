@@ -170,7 +170,7 @@ export function App() {
         if (cancelled) {
           return;
         }
-        if (platform.canManageProfiles && user.is_local) {
+        if ((info.profilesManaged ?? false) && user.is_local) {
           let known = false;
           let legacyDefault = false;
           try {
@@ -203,9 +203,12 @@ export function App() {
           createPanelServices(
             { baseUrl: info.baseUrl, token: selected.token ?? undefined },
             platform,
-            selected.source === "session"
-              ? { onUnauthorized: handleUnauthorized }
-              : {},
+            {
+              ...(selected.source === "session"
+                ? { onUnauthorized: handleUnauthorized }
+                : {}),
+              profilesManaged: info.profilesManaged ?? false,
+            },
           ),
         );
         setPhase("ready");
@@ -314,6 +317,7 @@ export function App() {
         client={lockedProfile.client}
         status={lockedProfile.status}
         profileId={profileId}
+        profilesManaged={backend?.profilesManaged ?? false}
         onUnlocked={() => setAttempt((value) => value + 1)}
         onChooseProfile={async () => {
           await platform.showProfilePicker();
@@ -385,7 +389,9 @@ export function App() {
       status={phase === "error" ? "error" : "starting"}
       info={errorInfo}
       onChooseProfile={
-        platform.canManageProfiles && phase === "error"
+        platform.canManageProfiles &&
+        (backend?.profilesManaged ?? false) &&
+        phase === "error"
           ? () => {
               void platform.showProfilePicker().then(
                 () => setAttempt((value) => value + 1),

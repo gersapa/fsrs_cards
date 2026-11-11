@@ -26,6 +26,7 @@ export function ContextualSidebar({
   onDeckColumnsChange,
   onOpenPanel,
   onOpenPalette,
+  onOpenProfiles,
 }: {
   activity: ActivityId;
   hidden: boolean;
@@ -34,9 +35,10 @@ export function ContextualSidebar({
   onDeckColumnsChange: (next: DeckColumns) => void;
   onOpenPanel: (type: PanelType) => void;
   onOpenPalette: () => void;
+  onOpenProfiles: () => void;
 }) {
   const panelType = ACTIVITY_PANEL[activity];
-  const { client, events } = useServices();
+  const { client, events, profilesManaged } = useServices();
   const [deckMenuOpen, setDeckMenuOpen] = useState(false);
   const [organizeDecks, setOrganizeDecks] = useState(false);
   const [newDeckOpen, setNewDeckOpen] = useState(false);
@@ -277,6 +279,16 @@ export function ContextualSidebar({
       ) : panelType ? (
         <section className={styles.section}>
           <h2 className={styles.heading}>{ACTIVITY_TITLE[activity]}</h2>
+          {activity === "home" && profilesManaged ? (
+            <button
+              className={styles.action}
+              type="button"
+              data-testid="activity-profiles"
+              onClick={onOpenProfiles}
+            >
+              Profiles…
+            </button>
+          ) : null}
           <button
             className={styles.action}
             type="button"

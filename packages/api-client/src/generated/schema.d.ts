@@ -2653,7 +2653,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "daily" | "pre-migration" | "manual" | "pre-restore";
+            reason: "auto" | "daily" | "pre-migration" | "manual" | "pre-restore";
             /** Schema Version */
             schema_version: number | null;
             /** Size Bytes */
