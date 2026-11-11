@@ -6,6 +6,8 @@
  * values are normalized on read and write.
  */
 
+import { profileStorage } from "../shell/profileStorage";
+
 export const TAG_SUGGESTION_PREFERENCES_STORAGE =
   "fsrs-cards.tag-suggestions.v1";
 
@@ -37,7 +39,7 @@ const listeners = new Set<() => void>();
 
 export function loadTagSuggestionPrefs(): TagSuggestionPrefs {
   try {
-    const raw = globalThis.localStorage?.getItem(
+    const raw = profileStorage()?.getItem(
       TAG_SUGGESTION_PREFERENCES_STORAGE,
     );
     if (!raw) {
@@ -60,7 +62,7 @@ export function saveTagSuggestionPrefs(
   const normalized = normalizeTagSuggestionPrefs(next);
   current = normalized;
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       TAG_SUGGESTION_PREFERENCES_STORAGE,
       JSON.stringify(normalized),
     );

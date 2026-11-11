@@ -1,0 +1,369 @@
+"""Companion media schema 1 -> 2 migration and blob storage."""
+
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from fsrs_core.kernel.clock import SystemClock
+
+from fsrs_cards_api.composition import create_app_context
+from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
+from fsrs_cards_api.infrastructure.media.store import (
+    MediaStoreError,
+    media_blob_root_for,
+    migrate_companion_if_needed,
+)
+from tests.support import PNG_1X1, sqlite_url, upgrade
+
+NOW = "2026-11-10 09:00:00.000000"
+
+
+def _library(tmp_path: Path) -> tuple[Path, str]:
+    path = tmp_path / "library.sqlite"
+    upgrade(sqlite_url(path))
+    connection = sqlite3.connect(path)
+    try:
+        row = connection.execute("SELECT library_id FROM library_meta").fetchone()
+    finally:
+        connection.close()
+    assert row is not None
+    return path, str(row[0])
+
+
+def _add_local_user(path: Path) -> str:
+    user_id = uuid4().hex
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, created_at, "
+            "updated_at) values (?, 'Local', 1, ?, ?)",
+            (user_id, NOW, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return user_id
+
+
+def _v1_media(
+    path: Path,
+    library_id: str,
+    rows: list[tuple[str, bytes, str]],
+    *,
+    user_id: str | None = None,
+) -> None:
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 1, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
+            "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
+            "width INTEGER, height INTEGER, content BLOB NOT NULL, created_at TEXT)"
+        )
+        for sha, data, name in rows:
+            connection.execute(
+                "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', ?, ?, "
+                "1, 1, ?, ?)",
+                (
+                    uuid4().hex,
+                    user_id or uuid4().hex,
+                    sha,
+                    name,
+                    len(data),
+                    data,
+                    NOW,
+                ),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_v1_companion_migrates_to_friendly_blob_files(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    _v1_media(media_path, library_id, [(sha, PNG_1X1, "Heart Chambers.png")])
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+
+    migrate_companion_if_needed(
+        media_path,
+        blob_store,
+        SystemClock(),
+        library_id=None,
+    )
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (2,)
+        row = connection.execute(
+            "SELECT storage_name, content FROM media_files"
+        ).fetchone()
+    finally:
+        connection.close()
+    assert row is not None
+    storage_name, content = row
+    assert content is None
+    assert storage_name == "2026/11/20261110-Heart Chambers.png"
+    assert (blob_store.root / storage_name).read_bytes() == PNG_1X1
+    assert (tmp_path / "library.media.sqlite.pre-v2").is_file()
+    assert (blob_store.root / "media-index.csv").is_file()
+
+
+def test_hash_mismatch_aborts_and_keeps_the_original(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _v1_media(
+        media_path,
+        library_id,
+        [("0" * 64, PNG_1X1, "broken.png")],
+    )
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    original = media_path.read_bytes()
+
+    with pytest.raises(MediaStoreError, match="hash"):
+        migrate_companion_if_needed(
+            media_path,
+            blob_store,
+            SystemClock(),
+            library_id=None,
+        )
+
+    assert media_path.read_bytes() == original
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+def test_build_context_migrates_a_v1_companion(tmp_path: Path) -> None:
+    library_path, library_id = _library(tmp_path)
+    local_user = _add_local_user(library_path)
+    media_path = tmp_path / "library.media.sqlite"
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    _v1_media(
+        media_path,
+        library_id,
+        [(sha, PNG_1X1, "pixel.png")],
+        user_id=local_user,
+    )
+
+    context = create_app_context(
+        database_url=sqlite_url(library_path),
+        environment="test",
+    )
+    try:
+        user = context.local_profile_id()
+        records = context.media_service.list_media(user)
+        assert len(records.items) == 1
+        record = context.media_service.get_content(user, records.items[0].media_id)
+        assert record.content == PNG_1X1
+        assert context.media_store.blob_root is not None
+        assert context.media_store.blob_root.is_dir()
+    finally:
+        context.dispose()
+
+
+def test_valid_empty_companion_sweeps_old_unreferenced_files(
+    tmp_path: Path,
+) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    # Valid metadata but no rows; a non-empty blob root must not be swept.
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 2, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
+            "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
+            "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
+            "created_at TEXT)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    blob_store.write("2026/11/20261110-old.png", PNG_1X1)
+    old_mtime = datetime(2026, 1, 1, tzinfo=UTC).timestamp()
+
+    import os
+
+    os.utime(blob_store.root / "2026/11/20261110-old.png", (old_mtime, old_mtime))
+
+    # A valid companion with zero rows is trusted; the file survives the grace
+    # window only if it is recent, so make it old and confirm it is removed.
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    main_url = sqlite_url(_library_path)
+    engine = create_db_engine(main_url)
+    try:
+        store = build_media_store(
+            main_url,
+            engine,
+            create_session_factory(engine),
+            SystemClock(),
+            library_id=None,
+        )
+        assert store.blob_root is not None
+        assert not (store.blob_root / "2026/11/20261110-old.png").exists()
+    finally:
+        engine.dispose()
+
+
+def test_identityless_companion_with_files_refuses_to_open(
+    tmp_path: Path,
+) -> None:
+    library_path, _library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    blob_store.write("2026/11/20261110-orphan.png", PNG_1X1)
+
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        with pytest.raises(MediaStoreError, match="identity"):
+            build_media_store(
+                main_url,
+                engine,
+                create_session_factory(engine),
+                SystemClock(),
+                library_id=None,
+            )
+    finally:
+        engine.dispose()
+    connection = sqlite3.connect(media_path)
+    try:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    finally:
+        connection.close()
+    assert "media_meta" not in tables
+    assert blob_store.exists("2026/11/20261110-orphan.png")
+
+
+def test_empty_image_root_with_media_rows_refuses_to_open(
+    tmp_path: Path,
+) -> None:
+    library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 2, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
+            "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
+            "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
+            "created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', 'pixel.png', "
+            "1, 1, 1, NULL, '2026/11/20261110-pixel.png', ?)",
+            (uuid4().hex, uuid4().hex, "0" * 64, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    MediaBlobStore(media_blob_root_for(media_path)).root.mkdir(parents=True)
+
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        with pytest.raises(MediaStoreError, match="empty"):
+            build_media_store(
+                main_url,
+                engine,
+                create_session_factory(engine),
+                SystemClock(),
+                library_id=None,
+            )
+    finally:
+        engine.dispose()
+
+
+def test_new_companion_with_files_refuses_to_open(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    blob_root = media_blob_root_for(tmp_path / "library.media.sqlite")
+    blob_store = MediaBlobStore(blob_root)
+    blob_store.write("2026/11/20261110-orphan.png", PNG_1X1)
+    media_path = tmp_path / "library.media.sqlite"
+    # No companion file at all, but the image folder is non-empty.
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    main_url = sqlite_url(_library_path)
+    engine = create_db_engine(main_url)
+    try:
+        with pytest.raises(MediaStoreError, match="image folder"):
+            build_media_store(
+                main_url,
+                engine,
+                create_session_factory(engine),
+                SystemClock(),
+                library_id=None,
+            )
+    finally:
+        engine.dispose()
+    assert not media_path.exists()
+    assert blob_store.exists("2026/11/20261110-orphan.png")

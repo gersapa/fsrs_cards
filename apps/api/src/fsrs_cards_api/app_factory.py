@@ -21,6 +21,7 @@ from fsrs_cards_api.modules.import_export.api import router as transfer_router
 from fsrs_cards_api.modules.maintenance.api import router as maintenance_router
 from fsrs_cards_api.modules.media.api import router as media_router
 from fsrs_cards_api.modules.planning.api import router as planning_router
+from fsrs_cards_api.modules.profiles.api import router as profiles_router
 from fsrs_cards_api.modules.retrieval.api import router as retrieval_router
 from fsrs_cards_api.modules.reviews.api import router as reviews_router
 from fsrs_cards_api.modules.sessions.api import router as sessions_router
@@ -43,6 +44,8 @@ def create_app(context: AppContext | None = None) -> FastAPI:
         )
     application.include_router(health_router)
     application.include_router(identity_router)
+    if app_context.auth_mode == "local":
+        application.include_router(profiles_router)
     application.include_router(maintenance_router)
     application.include_router(content_router)
     application.include_router(media_router)

@@ -83,9 +83,14 @@ from fsrs_cards_api.modules.import_export.errors import (
     UnsupportedFormatVersion,
     UnsupportedLibrarySchema,
 )
-from fsrs_cards_api.modules.maintenance.errors import BackupError
+from fsrs_cards_api.modules.maintenance.errors import (
+    BackupConflict,
+    BackupError,
+    InvalidBackupRequest,
+)
 from fsrs_cards_api.modules.media.errors import (
     InvalidMedia,
+    MediaBlobMissing,
     MediaError,
     MediaInUse,
     MediaNotFound,
@@ -261,8 +266,11 @@ def install_error_handlers(app: FastAPI) -> None:
         (InvalidImportRequest, 422, "validation_error"),
         (ExportScopeError, 422, "invalid_export_scope"),
         (TransferError, 422, "transfer_error"),
+        (InvalidBackupRequest, 422, "invalid_backup_request"),
+        (BackupConflict, 409, "backup_conflict"),
         (BackupError, 500, "backup_failed"),
         (MediaNotFound, 404, "not_found"),
+        (MediaBlobMissing, 500, "media_blob_missing"),
         (MediaInUse, 409, "media_in_use"),
         (UnsupportedMediaType, 415, "unsupported_media_type"),
         (MediaTooLarge, 413, "media_too_large"),

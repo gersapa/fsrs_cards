@@ -1,3 +1,5 @@
+import { profileStorage } from "./profileStorage";
+
 import type Anthropic from "@anthropic-ai/sdk";
 
 import type {
@@ -473,7 +475,7 @@ export function buildTurnContent(turn: ChatTurn): string {
 
 export function loadConversations(): AssistantConversation[] {
   try {
-    const raw = window.localStorage.getItem(ASSISTANT_CONVERSATIONS_STORAGE);
+    const raw = profileStorage()?.getItem(ASSISTANT_CONVERSATIONS_STORAGE) ?? null;
     if (raw === null) {
       return [];
     }
@@ -487,7 +489,7 @@ export function saveConversations(
   conversations: AssistantConversation[],
 ): void {
   try {
-    window.localStorage.setItem(
+    profileStorage()?.setItem(
       ASSISTANT_CONVERSATIONS_STORAGE,
       JSON.stringify(conversations.slice(0, MAX_CONVERSATIONS)),
     );
@@ -498,7 +500,7 @@ export function saveConversations(
 
 export function loadActiveConversationId(): string | null {
   try {
-    return window.localStorage.getItem(ASSISTANT_ACTIVE_STORAGE);
+    return profileStorage()?.getItem(ASSISTANT_ACTIVE_STORAGE) ?? null;
   } catch {
     return null;
   }
@@ -507,9 +509,9 @@ export function loadActiveConversationId(): string | null {
 export function saveActiveConversationId(id: string | null): void {
   try {
     if (id === null) {
-      window.localStorage.removeItem(ASSISTANT_ACTIVE_STORAGE);
+      profileStorage()?.removeItem(ASSISTANT_ACTIVE_STORAGE);
     } else {
-      window.localStorage.setItem(ASSISTANT_ACTIVE_STORAGE, id);
+      profileStorage()?.setItem(ASSISTANT_ACTIVE_STORAGE, id);
     }
   } catch {
     // Browser storage can be unavailable; the choice then lasts this session.
@@ -518,7 +520,7 @@ export function saveActiveConversationId(id: string | null): void {
 
 export function loadAssistantMode(): AssistantMode {
   try {
-    const value = window.localStorage.getItem(ASSISTANT_MODE_STORAGE);
+    const value = profileStorage()?.getItem(ASSISTANT_MODE_STORAGE) ?? null;
     return isAssistantMode(value) ? value : "chat";
   } catch {
     return "chat";
@@ -527,7 +529,7 @@ export function loadAssistantMode(): AssistantMode {
 
 export function saveAssistantMode(mode: AssistantMode): void {
   try {
-    window.localStorage.setItem(ASSISTANT_MODE_STORAGE, mode);
+    profileStorage()?.setItem(ASSISTANT_MODE_STORAGE, mode);
   } catch {
     // Browser storage can be unavailable; the choice then lasts this session.
   }
@@ -552,7 +554,7 @@ export function clampAssistantFontSize(value: number): number {
 
 export function loadAssistantFontSize(): number {
   try {
-    const raw = window.localStorage.getItem(ASSISTANT_FONT_SIZE_STORAGE);
+    const raw = profileStorage()?.getItem(ASSISTANT_FONT_SIZE_STORAGE);
     return raw === null
       ? ASSISTANT_FONT_SIZE_DEFAULT
       : clampAssistantFontSize(Number(raw));
@@ -563,7 +565,7 @@ export function loadAssistantFontSize(): number {
 
 export function saveAssistantFontSize(percent: number): void {
   try {
-    window.localStorage.setItem(
+    profileStorage()?.setItem(
       ASSISTANT_FONT_SIZE_STORAGE,
       String(clampAssistantFontSize(percent)),
     );
@@ -638,7 +640,7 @@ function apiKeyStorageKey(provider: AssistantProvider): string {
 
 export function loadAssistantProvider(): AssistantProvider {
   try {
-    const value = window.localStorage.getItem(ASSISTANT_PROVIDER_STORAGE);
+    const value = profileStorage()?.getItem(ASSISTANT_PROVIDER_STORAGE) ?? null;
     return isAssistantProvider(value) ? value : "anthropic";
   } catch {
     return "anthropic";
@@ -647,7 +649,7 @@ export function loadAssistantProvider(): AssistantProvider {
 
 export function saveAssistantProvider(provider: AssistantProvider): void {
   try {
-    window.localStorage.setItem(ASSISTANT_PROVIDER_STORAGE, provider);
+    profileStorage()?.setItem(ASSISTANT_PROVIDER_STORAGE, provider);
   } catch {
     // Browser storage can be unavailable; the choice then lasts this session.
   }
@@ -662,7 +664,7 @@ export function loadAssistantModel(
   provider: AssistantProvider,
 ): string {
   try {
-    const stored = window.localStorage.getItem(modelStorageKey(provider));
+    const stored = profileStorage()?.getItem(modelStorageKey(provider)) ?? null;
     return stored !== null && isAssistantModel(provider, stored)
       ? stored
       : providerDefaultModel(provider);
@@ -676,7 +678,7 @@ export function saveAssistantModel(
   model: string,
 ): void {
   try {
-    window.localStorage.setItem(
+    profileStorage()?.setItem(
       modelStorageKey(provider),
       isAssistantModel(provider, model) ? model : providerDefaultModel(provider),
     );
@@ -698,7 +700,7 @@ export function loadAssistantLibraryRead(
 ): boolean {
   try {
     return (
-      window.localStorage.getItem(libraryReadStorageKey(provider)) === "on"
+      profileStorage()?.getItem(libraryReadStorageKey(provider)) === "on"
     );
   } catch {
     return false;
@@ -711,9 +713,9 @@ export function saveAssistantLibraryRead(
 ): void {
   try {
     if (enabled) {
-      window.localStorage.setItem(libraryReadStorageKey(provider), "on");
+      profileStorage()?.setItem(libraryReadStorageKey(provider), "on");
     } else {
-      window.localStorage.removeItem(libraryReadStorageKey(provider));
+      profileStorage()?.removeItem(libraryReadStorageKey(provider));
     }
   } catch {
     // Browser storage can be unavailable; the choice then lasts this session.
@@ -730,7 +732,7 @@ function proposeStorageKey(provider: AssistantProvider): string {
  */
 export function loadAssistantPropose(provider: AssistantProvider): boolean {
   try {
-    return window.localStorage.getItem(proposeStorageKey(provider)) === "on";
+    return profileStorage()?.getItem(proposeStorageKey(provider)) === "on";
   } catch {
     return false;
   }
@@ -742,9 +744,9 @@ export function saveAssistantPropose(
 ): void {
   try {
     if (enabled) {
-      window.localStorage.setItem(proposeStorageKey(provider), "on");
+      profileStorage()?.setItem(proposeStorageKey(provider), "on");
     } else {
-      window.localStorage.removeItem(proposeStorageKey(provider));
+      profileStorage()?.removeItem(proposeStorageKey(provider));
     }
   } catch {
     // Browser storage can be unavailable; the choice then lasts this session.
@@ -760,7 +762,7 @@ export function loadAssistantProvenance(
   provider: AssistantProvider,
 ): boolean {
   try {
-    return window.localStorage.getItem(provenanceStorageKey(provider)) !== "off";
+    return profileStorage()?.getItem(provenanceStorageKey(provider)) !== "off";
   } catch {
     return true;
   }
@@ -772,9 +774,9 @@ export function saveAssistantProvenance(
 ): void {
   try {
     if (enabled) {
-      window.localStorage.removeItem(provenanceStorageKey(provider));
+      profileStorage()?.removeItem(provenanceStorageKey(provider));
     } else {
-      window.localStorage.setItem(provenanceStorageKey(provider), "off");
+      profileStorage()?.setItem(provenanceStorageKey(provider), "off");
     }
   } catch {
     // Browser storage can be unavailable; the default is on.
@@ -785,12 +787,12 @@ export function loadAssistantApiKey(
   provider: AssistantProvider,
 ): string | null {
   try {
-    const stored = window.localStorage.getItem(apiKeyStorageKey(provider));
+    const stored = profileStorage()?.getItem(apiKeyStorageKey(provider)) ?? null;
     if (stored !== null) {
       return stored;
     }
     if (provider === "anthropic") {
-      return window.localStorage.getItem(LEGACY_API_KEY_STORAGE);
+      return profileStorage()?.getItem(LEGACY_API_KEY_STORAGE) ?? null;
     }
     return null;
   } catch {
@@ -803,7 +805,7 @@ export function saveAssistantApiKey(
   key: string,
 ): void {
   try {
-    window.localStorage.setItem(apiKeyStorageKey(provider), key.trim());
+    profileStorage()?.setItem(apiKeyStorageKey(provider), key.trim());
   } catch {
     // Browser storage can be unavailable; the key then lasts for this session.
   }
@@ -811,7 +813,7 @@ export function saveAssistantApiKey(
 
 export function clearAssistantApiKey(provider: AssistantProvider): void {
   try {
-    window.localStorage.removeItem(apiKeyStorageKey(provider));
+    profileStorage()?.removeItem(apiKeyStorageKey(provider));
   } catch {
     // Nothing to remove when storage is unavailable.
   }

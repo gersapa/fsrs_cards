@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from fsrs_core.adapters.fsrs.engine import PyFsrsEngine
@@ -29,7 +29,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.unit_of_work import (
     SqlUnitOfWorkFactory,
 )
 from fsrs_cards_api.infrastructure.identity.rate_limit import FixedWindowRateLimiter
-from fsrs_cards_api.infrastructure.local_profile import ensure_local_profile
+from fsrs_cards_api.infrastructure.local_profile import LocalProfileLock
 from fsrs_cards_api.infrastructure.media.store import (
     MediaStore,
     build_media_store,
@@ -59,6 +59,7 @@ from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
 from fsrs_cards_api.modules.import_export.service import TransferService
+from fsrs_cards_api.modules.maintenance.service import MaintenanceService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
@@ -100,9 +101,11 @@ class AppContext:
     environment: str
     database_url: str
     library_file: str | None
+    profile_archive_dir: Path | None
     db_engine: Engine
     session_factory: sessionmaker[Session]
     clock: Clock
+    local_profile_lock: LocalProfileLock
     uow_factory: UnitOfWorkFactory
     content_service: ContentService
     proposal_service: ProposalService
@@ -124,24 +127,23 @@ class AppContext:
     auth_mode: str
     cors_origins: tuple[str, ...]
     local_api_token: str | None = None
-    _local_user_id: UserId | None = field(default=None, init=False, repr=False)
 
     @property
     def dev_auth_enabled(self) -> bool:
         return self.environment == "development"
 
-    def local_profile_id(self) -> UserId:
-        """Resolve (and lazily create) the single local profile.
+    @property
+    def maintenance_service(self) -> MaintenanceService:
+        """Backup policy for this request; reflects a replaced backup service."""
+        return MaintenanceService(
+            self.session_factory,
+            self.clock,
+            self.backup_service,
+        )
 
-        Later modules call this once per request or service construction and
-        scope every repository call by the returned ID.
-        """
-        if self._local_user_id is None:
-            self._local_user_id = ensure_local_profile(
-                self.session_factory,
-                now=self.clock.now_utc(),
-            )
-        return self._local_user_id
+    def local_profile_id(self) -> UserId:
+        """Resolve (and lazily create) the single local profile."""
+        return self.local_profile_lock.user_id()
 
     def dispose(self) -> None:
         self.db_engine.dispose()
@@ -213,6 +215,7 @@ def create_app_context(
     identity_settings: IdentitySettings | None = None,
     rate_limiter: FixedWindowRateLimiter | None = None,
     embedder: TextEmbedder | None = None,
+    profile_archive_dir: str | Path | None = None,
 ) -> AppContext:
     url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
     _ensure_sqlite_parent(url)
@@ -241,8 +244,21 @@ def create_app_context(
     engine = create_db_engine(url)
     parsed = make_url(url)
     library_file = parsed.database if parsed.get_backend_name() == "sqlite" else None
+    archive_setting = (
+        profile_archive_dir or os.environ.get("FSRS_PROFILE_ARCHIVE_DIR")
+    )
+    profile_archive_path = (
+        Path(archive_setting).expanduser().resolve()
+        if archive_setting
+        else None
+    )
     session_factory = create_session_factory(engine)
     app_clock = clock or SystemClock()
+    local_profile_lock = LocalProfileLock(
+        session_factory,
+        now=app_clock.now_utc,
+        display_name=os.environ.get("FSRS_PROFILE_NAME"),
+    )
     media_store = build_media_store(
         url,
         engine,
@@ -259,6 +275,12 @@ def create_app_context(
             Path(library_file).expanduser().resolve(),
             app_clock,
             media_library_path=media_store.library_path,
+            media_blob_root=media_store.blob_root,
+            media_blob_lock=(
+                media_store.blob_store.lock
+                if media_store.blob_store is not None
+                else None
+            ),
         )
     limiter = rate_limiter or FixedWindowRateLimiter(app_clock)
     identity_service = IdentityService(
@@ -288,9 +310,13 @@ def create_app_context(
         simulation_engine=RustSimulationEngine(),
     )
     media_service = MediaService(
-        SqlMediaUnitOfWorkFactory(media_store.session_factory),
+        SqlMediaUnitOfWorkFactory(
+            media_store.session_factory,
+            media_store.blob_store,
+        ),
         app_clock,
         ContentMediaUsageService(content_uow_factory),
+        media_store.blob_store,
     )
     proposal_service = ProposalService(
         SqlAssistantUnitOfWorkFactory(session_factory),
@@ -363,9 +389,11 @@ def create_app_context(
         environment=env,
         database_url=url,
         library_file=library_file,
+        profile_archive_dir=profile_archive_path,
         db_engine=engine,
         session_factory=session_factory,
         clock=app_clock,
+        local_profile_lock=local_profile_lock,
         uow_factory=fsrs_uow_factory,
         content_service=content_service,
         proposal_service=proposal_service,

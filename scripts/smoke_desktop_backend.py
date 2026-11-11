@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE_NAME = "fsrs-cards-api.exe" if os.name == "nt" else "fsrs-cards-api"
 EXE = ROOT / "apps" / "desktop" / "src-tauri" / "backend-dist" / "fsrs-cards-api" / EXE_NAME
 # Mirrors apps/api/src/fsrs_cards_api/infrastructure/database/schema.py.
-EXPECTED_SCHEMA_VERSION = 37
+EXPECTED_SCHEMA_VERSION = 39
 TOKEN = "smoke-test-token-0123456789"
 MODEL_SOURCE = (
     ROOT

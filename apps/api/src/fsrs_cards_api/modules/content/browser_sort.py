@@ -8,7 +8,10 @@ exactly the same way by Python.
 Rows with no value always sort below rows that have one, in both directions.
 Zero is only "no value" where the column's zero is the default for an
 unstudied card (Rep, Rev, Lap, Pos) or means "no flag". Real zeros (Due today,
-Priority, Interval, Stability, Time average, State New) keep their place.
+Priority, Interval, Stability, Time average) keep their place. Due is special:
+a new card (state 0) has no scheduled due — its stored instant is only the
+creation time — so new cards sort last in both directions while every other
+card keeps the raw due order.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ class MissingRule:
 
 
 MISSING_RULES: dict[str, MissingRule] = {
+    "due": MissingRule("zero", "state", "state"),
     "interval": MissingRule("null", "interval_days", "interval_days"),
     "first_review": MissingRule("null", "first_review", "first_review"),
     "last_review": MissingRule("null", "last_review", "last_review"),
@@ -56,7 +60,6 @@ SPECIAL_SORTS = frozenset({"easyness", "time_average"})
 
 NEVER_MISSING_SORTS = frozenset(
     {
-        "due",
         "retention",
         "priority",
         "state",

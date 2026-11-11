@@ -6,6 +6,8 @@
  * are normalized on read and write.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const QUICK_SEARCH_PREFERENCES_STORAGE = "fsrs-cards.quick-search.v1";
 
 export interface QuickSearchPrefs {
@@ -53,7 +55,7 @@ const listeners = new Set<() => void>();
 
 export function loadQuickSearchPrefs(): QuickSearchPrefs {
   try {
-    const raw = globalThis.localStorage?.getItem(
+    const raw = profileStorage()?.getItem(
       QUICK_SEARCH_PREFERENCES_STORAGE,
     );
     if (!raw) {
@@ -76,7 +78,7 @@ export function saveQuickSearchPrefs(
   const normalized = normalizeQuickSearchPrefs(next);
   current = normalized;
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       QUICK_SEARCH_PREFERENCES_STORAGE,
       JSON.stringify(normalized),
     );

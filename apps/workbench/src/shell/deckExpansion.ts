@@ -6,11 +6,13 @@
  * the deck list reloads.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const DECK_EXPANSION_STORAGE = "fsrs-cards.deck-tree.expanded.v1";
 
 export function loadExpandedDecks(): Set<string> {
   try {
-    const raw = globalThis.localStorage?.getItem(DECK_EXPANSION_STORAGE);
+    const raw = profileStorage()?.getItem(DECK_EXPANSION_STORAGE);
     if (!raw) {
       return new Set();
     }
@@ -28,7 +30,7 @@ export function loadExpandedDecks(): Set<string> {
 
 export function saveExpandedDecks(expanded: Iterable<string>): void {
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       DECK_EXPANSION_STORAGE,
       JSON.stringify([...expanded]),
     );

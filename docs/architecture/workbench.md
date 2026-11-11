@@ -3,7 +3,7 @@
 - **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
   events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
   and refinement state lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-09
+- **Date:** 2026-11-11
 
 ## Regions
 
@@ -31,6 +31,35 @@ the primary-sidebar and secondary-sidebar toggles; Commands sits on the left.
 
 Users may move panels anywhere Dockview supports; the regions are defaults only.
 
+## Desktop profiles
+
+The workbench is shared by the browser, hosted, and Tauri builds. Profile management is
+desktop-local: `platform.canManageProfiles` is true only for the Tauri adapter, and every
+profile control is hidden otherwise. The hosted login path is unchanged.
+
+- **Boot phases:** `profiles` (no active profile) renders the full-screen `ProfilePicker`;
+  `locked` renders `ProfileLockScreen` before `/v1/auth/me`; `ready` mounts the Workbench.
+  A missing active folder or a failed boot shows `BootScreen` with **Choose profile**.
+- **Entry points:** the command palette has **Switch profile…**, **Create profile…**, and
+  **Manage profiles…**; Settings has a **Profile** category with rename, set/change/remove
+  password, and delete. There is no new File menu.
+- **Switching:** the picker warns, checks for dirty editors and an active review, pauses
+  the review, calls `profile_switch`, and reloads. The reload resets module-level
+  preference caches; the next boot re-establishes the storage scope.
+- **Lock:** Flow A. A protected profile locks on every start/restart/switch. The lock
+  screen unlocks, offers **Choose another profile**, and exposes the typed-name **Erase**
+  escape for a forgotten password. Erasing is destructive and profile-local backups are
+  removed with the folder.
+- **Deletion:** Settings → Profile prepares the backend's final portable archive outside
+  the profile and then removes it; the picker can delete inactive unprotected profiles.
+  The last profile cannot be deleted normally.
+- **Browser storage:** `shell/profileStorage.ts` prefixes profile-level keys with the local
+  `user_id`; device-level appearance/layout keys stay raw. The first migrated `Default`
+  profile receives the old unscoped values once; a new profile never inherits another
+  person's assistant keys, conversations, or saved searches. A source-usage test allows
+  raw `localStorage` only in device-level modules and the storage seam. Hosted/browser
+  mode keeps the unscoped behavior.
+
 ## Panel catalog
 
 | Panel | Responsibility | Status |
@@ -47,7 +76,7 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
@@ -252,11 +281,14 @@ Users may move panels anywhere Dockview supports; the regions are defaults only.
   counted), Time is mean review duration in seconds, Difficulty
   shows the stored FSRS value on its native 1–10 scale (up to one decimal), and ED is the
   experimental `(interval ÷ stability) × 10` relative score with one decimal and no sign.
-  Sorting stays on the raw ratio because the scale is monotonic. The Due cell reads `New`
-  for a card that has never been studied (a new card is never due or overdue); otherwise
-  it shows the due study day and the relative days, with learning/relearning also showing
-  their scheduled time and a non-zero offset including the day. Card info uses the same
-  rule.
+  Sorting stays on the raw ratio because the scale is monotonic. The Due cell reads `—`
+  for a card that has never been studied (a new card has no scheduled due); otherwise it
+  shows the due study day and the relative days, with learning/relearning also showing
+  their scheduled time and a non-zero offset including the day. The value is colored by
+  state — learning yellow, relearning orange, due today light red/pink, overdue red — and
+  suspended/buried cards stay uncolored. `sort=due` uses the internal due timestamp, but
+  `MISSING_RULES` in `browser_sort.py` treats state 0 as missing, so new cards sort last
+  in both directions. Card info uses the same rule.
   Back renders the raw answer source; every card face renders it. Reschedule… appears in
   the Review card menu, the Browser row menu, and the Cards menu (single or multiple
   selected cards): one shared dialog sets an absolute study day from a short duration or an
@@ -1306,7 +1338,9 @@ pairs.
 
 `src/platform/` exposes `PlatformAdapter` (`resolveBackend`, `restartBackend`,
 `revealPath`, `canLogin`, `getSessionToken`, `setSessionToken`, `canRestoreBackups`,
-`restoreBackup`, `openExternal`, `notify`).
+`canManageBackupFiles`, `restoreBackup`, `chooseBackupFolder`, `chooseBackupFile`,
+`openExternal`, `notify`). `restoreBackup` carries the validated media format, whether the
+source is a folder, and the expected library id.
 `createPlatformAdapter` chooses the browser or Tauri implementation; dynamic Tauri imports
 stay inside `src/platform/tauri.ts`. Panels never import Tauri APIs. Adding a desktop
 capability requires a plugin, Rust initialization, a capability entry, and an adapter
@@ -1353,11 +1387,24 @@ offers "Review these cards" (`review.requested`); the shell focuses or adds Revi
 unless a Library JSON restore carried explicit scheduling state.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
-snapshots (reason, time, size, schema), creates a manual snapshot, reveals the backups
-folder, and performs a two-step restore. Restore is only offered when
-`platform.canRestoreBackups`; it creates a pre-restore snapshot through the API, invokes the
-Rust restore command, and reloads the app on success (or shows a reload action after a
-post-stop failure).
+snapshots (reason, time, size, schema, image count/size, and Recent/Daily/Weekly/Monthly
+tier badges), creates a manual snapshot, reveals the backups folder, and edits the automatic
+interval (5–240 minutes) and the four GFS counts (recent 1–100; daily/weekly/monthly may be
+0). The list reports the effective recovery window, total disk use, and an unavailable custom
+folder rather than silently looking empty. Restore is only offered when
+`platform.canRestoreBackups`; selecting a snapshot validates it through the API, creates a
+pre-restore snapshot, invokes the Rust restore command with the validated media format and
+library id, and reloads the app on success (or shows a reload action after a post-stop
+failure).
+
+When `platform.canManageBackupFiles` is true (desktop only), the section also offers
+**Save a backup folder…**, **Restore from file…**, and **Restore from folder…**. The Rust
+shell owns the folder and file pickers; the workbench never imports Tauri APIs. Saving a
+copy writes a self-contained folder (main database, media metadata, manifest, index, and
+friendly-named images) and asks before replacing a non-empty folder. Restoring validates the
+source first, warns when images are absent or legacy, and uses the same two-step confirmed
+restore. The browser workbench shows the settings and snapshot list but hides the folder and
+file actions.
 
 ## API client
 
@@ -1372,7 +1419,8 @@ post-stop failure).
 - The hand-written client wraps `fetch`, maps the error envelope to `FsrsCardsApiError`,
   accepts `baseUrl`/`authToken`/`fetch`/`onUnauthorized` options, and is injectable for
   tests. It also exposes `getAuthConfig`, `register`, `login`, `me`, `logout`, `listBackups`,
-  and `createBackup`.
+  `createBackup`, `getBackupSettings`, `updateBackupSettings`, `exportBackup`, and
+  `validateBackup`.
 - The Vite dev server proxies `/api/*` to `127.0.0.1:8000`, stripping the prefix.
 - A packaged build has no proxy: the client receives the sidecar's dynamic loopback URL
   and the per-launch bearer token from the platform adapter.
@@ -1382,7 +1430,8 @@ post-stop failure).
 - Vitest: layout schema/migration, registry, event bus, pure command logic, backend config,
   session storage, auth token precedence, CSV headers, and client token/backup plumbing.
 - Playwright: the main suite runs the local-mode workbench, including an import→review flow
-  (sample/file input, Notes refresh, imported card rated), Settings backup list/create,
+  (sample/file input, Notes refresh, imported card rated), Settings backup list/create and
+  retention persistence,
   pane replacement/split/close, detaching a group into a popout window, the Browse card
   browser (search, filters, selection, columns, saved searches), and its embedded editor
   (row load, full table width, collapse, dock right with the stacked preview, detach into

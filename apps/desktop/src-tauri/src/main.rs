@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod profiles;
+mod restore_media;
 
 use tauri::Manager;
 
@@ -17,14 +19,101 @@ fn backend_restart(app: tauri::AppHandle) {
 #[tauri::command]
 async fn restore_backup(
     app: tauri::AppHandle,
-    name: String,
+    path: String,
+    expect_media: String,
+    is_folder: bool,
+    expected_library_id: Option<String>,
 ) -> Result<backend::RestoreOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<backend::BackendState>();
-        backend::restore(&app, &state, &name)
+        backend::restore(
+            &app,
+            &state,
+            &path,
+            &expect_media,
+            is_folder,
+            expected_library_id.as_deref(),
+        )
     })
     .await
     .map_err(|error| format!("restore task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn choose_backup_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        app.dialog()
+            .file()
+            .blocking_pick_folder()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.display().to_string())
+    })
+    .await
+    .map_err(|error| format!("folder picker failed: {error}"))
+}
+
+#[tauri::command]
+async fn choose_backup_file(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        app.dialog()
+            .file()
+            .add_filter("SQLite library", &["sqlite"])
+            .blocking_pick_file()
+            .and_then(|file| file.into_path().ok())
+            .map(|path| path.display().to_string())
+    })
+    .await
+    .map_err(|error| format!("backup picker failed: {error}"))
+}
+
+#[tauri::command]
+fn profiles_list(app: tauri::AppHandle) -> Result<profiles::ProfilesList, String> {
+    backend::list_profiles(&app)
+}
+
+#[tauri::command]
+fn profile_create(app: tauri::AppHandle, name: String) -> Result<profiles::ProfileSummary, String> {
+    backend::create_profile(&app, &name)
+}
+
+#[tauri::command]
+fn profile_switch(app: tauri::AppHandle, profile_id: String) -> Result<(), String> {
+    backend::switch_profile(&app, &profile_id)
+}
+
+#[tauri::command]
+fn profile_show_picker(app: tauri::AppHandle) -> Result<(), String> {
+    backend::show_profile_picker(&app)
+}
+
+#[tauri::command]
+fn profile_sync_identity(
+    app: tauri::AppHandle,
+    profile_id: String,
+    name: String,
+    password_protected: bool,
+) -> Result<(), String> {
+    backend::sync_profile_identity(&app, &profile_id, &name, password_protected)
+}
+
+#[tauri::command]
+fn profile_delete(
+    app: tauri::AppHandle,
+    profile_id: String,
+    token: Option<String>,
+) -> Result<(), String> {
+    backend::delete_profile(&app, &profile_id, token.as_deref())
+}
+
+#[tauri::command]
+fn profile_erase(
+    app: tauri::AppHandle,
+    profile_id: String,
+    confirm_name: String,
+) -> Result<(), String> {
+    backend::erase_profile(&app, &profile_id, &confirm_name)
 }
 
 fn main() {
@@ -42,7 +131,16 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             backend_info,
             backend_restart,
-            restore_backup
+            restore_backup,
+            choose_backup_folder,
+            choose_backup_file,
+            profiles_list,
+            profile_create,
+            profile_switch,
+            profile_show_picker,
+            profile_sync_identity,
+            profile_delete,
+            profile_erase
         ])
         .setup(|app| {
             backend::start_async(app.handle().clone());

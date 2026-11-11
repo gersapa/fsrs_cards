@@ -5,16 +5,14 @@
  * text. Kept in the shell so Browse and Quick Search share one value.
  */
 
+import { profileStorage } from "./profileStorage";
+
 const STORAGE_KEY = "fsrs-cards.browse.match-case.v1";
 
 const listeners = new Set<(value: boolean) => void>();
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function normalizeMatchCase(value: unknown): boolean {

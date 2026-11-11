@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -72,6 +72,7 @@ def row(index: int, **overrides: object) -> BrowserRow:
 
 
 MISSING_CASES = [
+    ("due", {"state": 2}, {"state": 0}),
     ("interval", {}, {"interval_days": None}),
     ("first_review", {}, {"first_review": None}),
     ("last_review", {}, {"last_review": None}),
@@ -116,9 +117,27 @@ def test_easyness_is_missing_for_zero_stability() -> None:
     assert not is_missing(row(2, stability=0.1), "easyness")
 
 
+def test_due_keeps_the_timestamp_but_puts_new_cards_last() -> None:
+    earlier = row(1, state=2, due=NOW)
+    later = row(2, state=2, due=NOW + timedelta(days=1))
+    new = row(3, state=0, due=NOW - timedelta(days=5))
+
+    assert not is_missing(earlier, "due")
+    assert is_missing(new, "due")
+    assert has_missing_policy("due")
+
+    rows = [later, earlier, new]
+    sort_browser_rows(rows, "due", "asc")
+    assert rows == [earlier, later, new]
+
+    rows = [earlier, later, new]
+    sort_browser_rows(rows, "due", "desc")
+    assert rows == [later, earlier, new]
+
+
 @pytest.mark.parametrize(
     "sort",
-    ["due", "retention", "priority", "state", "added", "edited", "none"],
+    ["retention", "priority", "state", "added", "edited", "none"],
 )
 def test_real_zeros_and_always_present_sorts_are_not_missing(sort: str) -> None:
     assert not is_missing(

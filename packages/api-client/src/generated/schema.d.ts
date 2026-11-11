@@ -669,6 +669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/reschedule-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reschedule Cards From History
+         * @description Replay full review history for the selected cards and save the result.
+         */
+        post: operations["reschedule_cards_from_history_v1_cards_reschedule_history_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards/{card_id}": {
         parameters: {
             query?: never;
@@ -1118,6 +1138,58 @@ export interface paths {
         put?: never;
         /** Create Backup */
         post: operations["create_backup_v1_maintenance_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/maintenance/backups/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Backup */
+        post: operations["export_backup_v1_maintenance_backups_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/maintenance/backups/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Backup Settings */
+        get: operations["get_backup_settings_v1_maintenance_backups_settings_get"];
+        /** Update Backup Settings */
+        put: operations["update_backup_settings_v1_maintenance_backups_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/maintenance/backups/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Backup */
+        post: operations["validate_backup_v1_maintenance_backups_validate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1743,6 +1815,108 @@ export interface paths {
         /** Save Priority Labels */
         put: operations["save_priority_labels_v1_priority_labels_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/delete/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Profile Delete */
+        post: operations["prepare_profile_delete_v1_profiles_delete_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Profile Password */
+        put: operations["set_profile_password_v1_profiles_password_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/password/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Profile Password */
+        post: operations["remove_profile_password_v1_profiles_password_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Profile */
+        post: operations["rename_profile_v1_profiles_rename_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profile Status */
+        get: operations["profile_status_v1_profiles_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/profiles/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock Profile */
+        post: operations["unlock_profile_v1_profiles_unlock_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2377,14 +2551,43 @@ export interface components {
             /** Token Prefix */
             token_prefix: string;
         };
+        /** BackupExportOut */
+        BackupExportOut: {
+            /** Media Blob Bytes */
+            media_blob_bytes?: number | null;
+            /** Media Blob Count */
+            media_blob_count?: number | null;
+            /**
+             * Media Format
+             * @default none
+             * @enum {string}
+             */
+            media_format: "none" | "legacy" | "current";
+            /** Media Size Bytes */
+            media_size_bytes?: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Schema Version */
+            schema_version: number | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
         /** BackupListOut */
         BackupListOut: {
             /** Backup Dir */
             backup_dir: string | null;
             /** Backups */
             backups: components["schemas"]["BackupOut"][];
+            /**
+             * Disk Usage Bytes
+             * @default 0
+             */
+            disk_usage_bytes: number;
             /** Library Path */
             library_path: string | null;
+            settings?: components["schemas"]["BackupSettingsOut"] | null;
             /** Supported */
             supported: boolean;
         };
@@ -2395,10 +2598,22 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Media Blob Bytes */
+            media_blob_bytes?: number | null;
+            /** Media Blob Count */
+            media_blob_count?: number | null;
+            /**
+             * Media Format
+             * @default none
+             * @enum {string}
+             */
+            media_format: "none" | "legacy" | "current";
             /** Media Size Bytes */
             media_size_bytes?: number | null;
             /** Name */
             name: string;
+            /** Path */
+            path: string;
             /**
              * Reason
              * @enum {string}
@@ -2408,6 +2623,87 @@ export interface components {
             schema_version: number | null;
             /** Size Bytes */
             size_bytes: number;
+            /**
+             * Tiers
+             * @default []
+             */
+            tiers: string[];
+        };
+        /** BackupSettingsOut */
+        BackupSettingsOut: {
+            /** Auto Interval Minutes */
+            auto_interval_minutes: number;
+            /** Daily Count */
+            daily_count: number;
+            /** Directory */
+            directory: string | null;
+            /**
+             * Directory Available
+             * @default true
+             */
+            directory_available: boolean;
+            /** Monthly Count */
+            monthly_count: number;
+            /** Recent Count */
+            recent_count: number;
+            /** Weekly Count */
+            weekly_count: number;
+        };
+        /** BackupSettingsUpdateOut */
+        BackupSettingsUpdateOut: {
+            /** Auto Interval Minutes */
+            auto_interval_minutes: number;
+            /** Backup Dir */
+            backup_dir: string;
+            /** Daily Count */
+            daily_count: number;
+            /** Directory */
+            directory: string | null;
+            /**
+             * Directory Available
+             * @default true
+             */
+            directory_available: boolean;
+            /** Monthly Count */
+            monthly_count: number;
+            /** Pruned Count */
+            pruned_count: number;
+            /** Recent Count */
+            recent_count: number;
+            /** Weekly Count */
+            weekly_count: number;
+        };
+        /** BackupValidationOut */
+        BackupValidationOut: {
+            /** Error */
+            error?: string | null;
+            /**
+             * Is Folder
+             * @default false
+             */
+            is_folder: boolean;
+            /** Library Id */
+            library_id?: string | null;
+            /** Media Blob Bytes */
+            media_blob_bytes?: number | null;
+            /** Media Blob Count */
+            media_blob_count?: number | null;
+            /**
+             * Media Format
+             * @default none
+             * @enum {string}
+             */
+            media_format: "none" | "legacy" | "current";
+            /** Media Size Bytes */
+            media_size_bytes?: number | null;
+            /** Path */
+            path: string;
+            /** Schema Version */
+            schema_version: number | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Valid */
+            valid: boolean;
         };
         /** Body_upload_media_v1_media_post */
         Body_upload_media_v1_media_post: {
@@ -3521,6 +3817,16 @@ export interface components {
              */
             reason: string;
         };
+        /** ExportBackupSchema */
+        ExportBackupSchema: {
+            /** Destination */
+            destination: string;
+            /**
+             * Overwrite
+             * @default false
+             */
+            overwrite: boolean;
+        };
         /** ExportCsvRequest */
         ExportCsvRequest: {
             /**
@@ -3728,6 +4034,52 @@ export interface components {
             high: number;
             /** Low */
             low: number;
+        };
+        /** HistoryRescheduleItemOut */
+        HistoryRescheduleItemOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Message */
+            message?: string | null;
+            /** New Difficulty */
+            new_difficulty?: number | null;
+            /** New Due */
+            new_due?: string | null;
+            /** New Stability */
+            new_stability?: number | null;
+            /** Old Difficulty */
+            old_difficulty?: number | null;
+            /** Old Due */
+            old_due?: string | null;
+            /** Old Stability */
+            old_stability?: number | null;
+            /** Outcome */
+            outcome: string;
+        };
+        /** HistoryRescheduleOut */
+        HistoryRescheduleOut: {
+            /** Advanced */
+            advanced: number;
+            /** Failed */
+            failed: number;
+            /** Items */
+            items: components["schemas"]["HistoryRescheduleItemOut"][];
+            /** Matched */
+            matched: number;
+            /** Postponed */
+            postponed: number;
+            /** Skipped */
+            skipped: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /** HistoryRescheduleSchema */
+        HistoryRescheduleSchema: {
+            /** Card Ids */
+            card_ids: string[];
         };
         /** HourlyBreakdownOut */
         HourlyBreakdownOut: {
@@ -4968,6 +5320,11 @@ export interface components {
              */
             study_day: string;
         };
+        /** PrepareProfileDeleteSchema */
+        PrepareProfileDeleteSchema: {
+            /** Password */
+            password?: string | null;
+        };
         /** PresentationOptionOut */
         PresentationOptionOut: {
             /** Display Position */
@@ -5354,6 +5711,31 @@ export interface components {
             /** Labels */
             labels: components["schemas"]["PriorityLabelSchema"][];
         };
+        /** ProfileDeletePrepareOut */
+        ProfileDeletePrepareOut: {
+            /** Backup Path */
+            backup_path: string;
+            /** Expires At Unix */
+            expires_at_unix: number;
+            /** Token */
+            token: string;
+        };
+        /** ProfileStatusOut */
+        ProfileStatusOut: {
+            /** Display Name */
+            display_name: string;
+            /** Has Password */
+            has_password: boolean;
+            /** Locked */
+            locked: boolean;
+            /** Password Min Length */
+            password_min_length: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
         /** ProposalBatchOut */
         ProposalBatchOut: {
             /** Applied At */
@@ -5440,6 +5822,18 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** RemoveProfilePasswordSchema */
+        RemoveProfilePasswordSchema: {
+            /** Current Password */
+            current_password: string;
+        };
+        /** RenameProfileSchema */
+        RenameProfileSchema: {
+            /** Current Password */
+            current_password?: string | null;
+            /** Name */
+            name: string;
         };
         /** RetentionRowOut */
         RetentionRowOut: {
@@ -6135,6 +6529,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SetProfilePasswordSchema */
+        SetProfilePasswordSchema: {
+            /** Current Password */
+            current_password?: string | null;
+            /** New Password */
+            new_password: string;
+        };
         /** SettingsOut */
         SettingsOut: {
             browser: components["schemas"]["BrowserSettingsOut"];
@@ -6515,6 +6916,26 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** UnlockProfileSchema */
+        UnlockProfileSchema: {
+            /** Password */
+            password: string;
+        };
+        /** UpdateBackupSettingsSchema */
+        UpdateBackupSettingsSchema: {
+            /** Auto Interval Minutes */
+            auto_interval_minutes: number;
+            /** Daily Count */
+            daily_count: number;
+            /** Directory */
+            directory: string | null;
+            /** Monthly Count */
+            monthly_count: number;
+            /** Recent Count */
+            recent_count: number;
+            /** Weekly Count */
+            weekly_count: number;
+        };
         /** UserOut */
         UserOut: {
             /** Display Name */
@@ -6528,6 +6949,11 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** ValidateBackupSchema */
+        ValidateBackupSchema: {
+            /** Path */
+            path: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -7831,6 +8257,39 @@ export interface operations {
             };
         };
     };
+    reschedule_cards_from_history_v1_cards_reschedule_history_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryRescheduleSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryRescheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_card_v1_cards__card_id__delete: {
         parameters: {
             query?: never;
@@ -9014,6 +9473,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_backup_v1_maintenance_backups_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportBackupSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_backup_settings_v1_maintenance_backups_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettingsOut"];
+                };
+            };
+        };
+    };
+    update_backup_settings_v1_maintenance_backups_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBackupSettingsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSettingsUpdateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_backup_v1_maintenance_backups_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateBackupSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupValidationOut"];
                 };
             };
             /** @description Validation Error */
@@ -10539,6 +11117,191 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriorityLabelOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_profile_delete_v1_profiles_delete_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareProfileDeleteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileDeletePrepareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_profile_password_v1_profiles_password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProfilePasswordSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_profile_password_v1_profiles_password_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveProfilePasswordSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_profile_v1_profiles_rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameProfileSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    profile_status_v1_profiles_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileStatusOut"];
+                };
+            };
+        };
+    };
+    unlock_profile_v1_profiles_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockProfileSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileStatusOut"];
                 };
             };
             /** @description Validation Error */

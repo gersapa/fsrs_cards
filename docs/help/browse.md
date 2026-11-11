@@ -239,8 +239,11 @@ removed; if none remain the table shows a **Choose columns…** empty state.
 Click a column header to sort ascending, again for descending, and a third time to
 return to the unsorted collection order. Rows with no value always sort below rows that
 have one, in both directions. No value means a dash/NULL metric, a blank text cell, zero
-Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: due today,
-Priority, Interval below 0.1 d, and 0% retrievability are values. Because ascending no
+Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Priority,
+Interval below 0.1 d, and 0% retrievability are values. A new card has no scheduled due,
+so its Due cell reads — and the Due sort always puts new cards last in both directions.
+The Due value is colored by state: learning yellow, relearning orange, due today light
+red/pink, and overdue red; future review cards keep the normal color. Because ascending no
 longer puts never-reviewed cards first, use `is:new`, `flag:0`, or the sidebar filters to
 find them. **Ret** is display-only because it changes with
 the clock. Drag the thin edge at the right of a header to resize the column;

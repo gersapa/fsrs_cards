@@ -14,6 +14,7 @@ from fsrs_cards_api.infrastructure.assistant import (  # noqa: F401
     automation_tokens as automation_token_models,
 )
 from fsrs_cards_api.infrastructure.assistant import models as assistant_models  # noqa: F401
+from fsrs_cards_api.infrastructure.backup import models as backup_models  # noqa: F401
 from fsrs_cards_api.infrastructure.content import models as content_models  # noqa: F401
 from fsrs_cards_api.infrastructure.database import models  # noqa: F401
 from fsrs_cards_api.infrastructure.database.base import metadata

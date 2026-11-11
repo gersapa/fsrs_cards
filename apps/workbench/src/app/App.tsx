@@ -3,6 +3,8 @@ import {
   FsrsCardsApiError,
   type AuthConfig,
   type AuthUser,
+  type FsrsCardsClient,
+  type ProfileStatusOut,
 } from "@fsrs-cards/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,6 +12,12 @@ import { createPlatformAdapter } from "../platform";
 import type { BackendInfo, PlatformAdapter } from "../platform";
 import { PanelServicesProvider } from "../shell/PanelServicesContext";
 import { Workbench } from "../shell/Workbench";
+import { ProfilePicker } from "../shell/profile/ProfilePicker";
+import { ProfileLockScreen } from "../shell/profile/ProfileLockScreen";
+import {
+  migrateLegacyProfileStorage,
+  setProfileStorageScope,
+} from "../shell/profileStorage";
 import type { PanelServices } from "../shell/types";
 import {
   authErrorText,
@@ -21,7 +29,7 @@ import { BootScreen } from "./BootScreen";
 import { LoginScreen, type LoginValues } from "./LoginScreen";
 import { createPanelServices } from "./services";
 
-type Phase = "booting" | "login" | "ready" | "error";
+type Phase = "booting" | "profiles" | "locked" | "login" | "ready" | "error";
 
 interface AuthState {
   token: string | null;
@@ -37,6 +45,10 @@ export function App() {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [auth, setAuth] = useState<AuthState>(EMPTY_AUTH);
   const [services, setServices] = useState<PanelServices | null>(null);
+  const [lockedProfile, setLockedProfile] = useState<{
+    client: FsrsCardsClient;
+    status: ProfileStatusOut;
+  } | null>(null);
   const [phase, setPhase] = useState<Phase>("booting");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -51,6 +63,7 @@ export function App() {
     }
     unauthorizedGuard.current = true;
     platform.setSessionToken(null);
+    setProfileStorageScope(null, false);
     setServices(null);
     setAuth(EMPTY_AUTH);
     const loginEnabled = configRef.current?.login_enabled ?? false;
@@ -70,11 +83,13 @@ export function App() {
     setBackend(null);
     setConfig(null);
     setAuth(EMPTY_AUTH);
+    setLockedProfile(null);
     setErrorMessage(null);
     setLoginError(null);
     setBusy(false);
     configRef.current = null;
     unauthorizedGuard.current = false;
+    setProfileStorageScope(null, false);
 
     async function boot(): Promise<void> {
       const info = await platform.resolveBackend();
@@ -82,6 +97,10 @@ export function App() {
         return;
       }
       setBackend(info);
+      if (info.status === "profiles") {
+        setPhase("profiles");
+        return;
+      }
       if (info.status !== "ready") {
         setErrorMessage(info.error ?? "The backend is unavailable.");
         setPhase("error");
@@ -120,10 +139,64 @@ export function App() {
         baseUrl: info.baseUrl,
         authToken: selected.token ?? undefined,
       });
+      if (platform.canManageProfiles && authConfig.auth_mode === "local") {
+        try {
+          const profileStatus = await client.getProfileStatus();
+          if (cancelled) {
+            return;
+          }
+          try {
+            if (info.profileId) {
+              await platform.syncProfileIdentity(
+                info.profileId,
+                profileStatus.display_name,
+                profileStatus.has_password,
+              );
+            }
+          } catch {
+            // The picker hint is best effort; the backend remains authoritative.
+          }
+          if (profileStatus.locked) {
+            setLockedProfile({ client, status: profileStatus });
+            setPhase("locked");
+            return;
+          }
+        } catch {
+          // Fall through to me(); the normal error path reports the failure.
+        }
+      }
       try {
         const user = await client.me();
         if (cancelled) {
           return;
+        }
+        if (platform.canManageProfiles && user.is_local) {
+          let known = false;
+          let legacyDefault = false;
+          try {
+            const profiles = await platform.listProfiles();
+            legacyDefault =
+              profiles.profiles.find(
+                (profile) => profile.id === profiles.activeProfileId,
+              )?.legacyDefault ?? false;
+            known = true;
+          } catch {
+            // The registry hint is best effort. Keep the old unscoped behavior
+            // for this session and retry on the next launch.
+          }
+          if (cancelled) {
+            return;
+          }
+          if (!known) {
+            setProfileStorageScope(null, false);
+          } else {
+            const migrated = legacyDefault
+              ? migrateLegacyProfileStorage(user.user_id)
+              : true;
+            setProfileStorageScope(user.user_id, migrated);
+          }
+        } else {
+          setProfileStorageScope(null, false);
         }
         setAuth({ token: selected.token, source: selected.source, user });
         setServices(
@@ -222,6 +295,7 @@ export function App() {
       }
     }
     platform.setSessionToken(null);
+    setProfileStorageScope(null, false);
     setServices(null);
     setAuth(EMPTY_AUTH);
     const loginEnabled = configRef.current?.login_enabled ?? false;
@@ -231,6 +305,42 @@ export function App() {
   async function retry(): Promise<void> {
     await platform.restartBackend().catch(() => undefined);
     setAttempt((value) => value + 1);
+  }
+
+  if (phase === "locked" && lockedProfile) {
+    const profileId = backend?.profileId ?? null;
+    return (
+      <ProfileLockScreen
+        client={lockedProfile.client}
+        status={lockedProfile.status}
+        profileId={profileId}
+        onUnlocked={() => setAttempt((value) => value + 1)}
+        onChooseProfile={async () => {
+          await platform.showProfilePicker();
+          setAttempt((value) => value + 1);
+        }}
+        onErase={async (confirmName) => {
+          if (!profileId) {
+            throw new Error("The profile identity is unavailable.");
+          }
+          await platform.eraseProfile(profileId, confirmName);
+          window.location.reload();
+        }}
+      />
+    );
+  }
+
+  if (phase === "profiles" && backend) {
+    return (
+      <ProfilePicker
+        platform={platform}
+        mode="full"
+        onSwitch={async (profile) => {
+          await platform.switchProfile(profile.id);
+          window.location.reload();
+        }}
+      />
+    );
   }
 
   if (phase === "ready" && services && backend && auth.user) {
@@ -274,6 +384,16 @@ export function App() {
     <BootScreen
       status={phase === "error" ? "error" : "starting"}
       info={errorInfo}
+      onChooseProfile={
+        platform.canManageProfiles && phase === "error"
+          ? () => {
+              void platform.showProfilePicker().then(
+                () => setAttempt((value) => value + 1),
+                (error: unknown) => setErrorMessage(String(error)),
+              );
+            }
+          : undefined
+      }
       onRetry={phase === "error" ? () => void retry() : undefined}
       onReveal={
         logPath

@@ -13,6 +13,8 @@ from fsrs_cards_api.modules.reviews.models import SubmitReviewCommand
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
 from fsrs_cards_api.modules.reviews.schemas import (
     AnswerPresentationSchema,
+    HistoryRescheduleOut,
+    HistoryRescheduleSchema,
     PresentationOut,
     PreviewOut,
     ReviewLogOut,
@@ -20,6 +22,7 @@ from fsrs_cards_api.modules.reviews.schemas import (
     StatsSummaryOut,
     SubmitReviewOut,
     SubmitReviewSchema,
+    history_reschedule_out,
     presentation_out,
     preview_out,
     review_log_out,
@@ -131,6 +134,19 @@ def card_history(
         review_log_out(log)
         for log in service.history(user, card_id, limit=limit)
     ]
+
+
+@router.post("/cards/reschedule-history", response_model=HistoryRescheduleOut)
+def reschedule_cards_from_history(
+    payload: HistoryRescheduleSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> HistoryRescheduleOut:
+    """Replay full review history for the selected cards and save the result."""
+
+    return history_reschedule_out(
+        service.reschedule_from_history(user, payload.card_ids)
+    )
 
 
 @router.get("/stats/summary", response_model=StatsSummaryOut)

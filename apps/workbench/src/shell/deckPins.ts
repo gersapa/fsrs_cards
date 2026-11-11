@@ -8,6 +8,8 @@
  * decks are.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const DECK_PINS_STORAGE = "fsrs-cards.deck-pins.v1";
 
 export interface DeckPins {
@@ -32,7 +34,7 @@ function readIds(record: Record<string, unknown>): string[] {
 
 export function loadDeckPins(): DeckPins {
   try {
-    const raw = globalThis.localStorage?.getItem(DECK_PINS_STORAGE);
+    const raw = profileStorage()?.getItem(DECK_PINS_STORAGE);
     if (!raw) {
       return { deckIds: [] };
     }
@@ -50,7 +52,7 @@ export function loadDeckPins(): DeckPins {
 
 export function saveDeckPins(pins: DeckPins): void {
   try {
-    globalThis.localStorage?.setItem(DECK_PINS_STORAGE, JSON.stringify(pins));
+    profileStorage()?.setItem(DECK_PINS_STORAGE, JSON.stringify(pins));
   } catch {
     // Storage can be unavailable; pins still work for this mount.
   }

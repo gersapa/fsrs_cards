@@ -32,6 +32,8 @@ import { BackupsSection } from "./BackupsSection";
 import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
+import { ProfileSettingsSection } from "./ProfileSettingsSection";
+import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
 import { ThemeSettingsSection } from "./ThemeSettingsSection";
@@ -80,6 +82,12 @@ const SETTINGS_CATEGORIES = [
       "Calendar, presets, daily limits, review shortcuts, and priority labels.",
   },
   {
+    id: "scheduling",
+    title: "Scheduling tools",
+    summary:
+      "Allowed scopes and FSRS Helper-style scheduling actions.",
+  },
+  {
     id: "review",
     title: "Review & search",
     summary:
@@ -94,7 +102,12 @@ const SETTINGS_CATEGORIES = [
   {
     id: "data",
     title: "Data & backups",
-    summary: "Library backup history and restore.",
+    summary: "Backup folder, retention, history, and restore.",
+  },
+  {
+    id: "profile",
+    title: "Profile",
+    summary: "Name, password, and this desktop profile.",
   },
 ] as const;
 
@@ -123,7 +136,10 @@ function SettingsCategory({
 }
 
 export function SettingsPanel({ instance }: PanelProps) {
-  const { client, events } = useServices();
+  const { client, events, platform } = useServices();
+  const categories = platform.canManageProfiles
+    ? SETTINGS_CATEGORIES
+    : SETTINGS_CATEGORIES.filter((category) => category.id !== "profile");
   const [settings, setSettings] = useState<SettingsOut | null>(null);
   const [presets, setPresets] = useState<PresetOut[]>([]);
   const [labels, setLabels] = useState<PriorityLabelOut[]>([]);
@@ -198,7 +214,7 @@ export function SettingsPanel({ instance }: PanelProps) {
     if (!root || typeof IntersectionObserver === "undefined") {
       return;
     }
-    const sections = SETTINGS_CATEGORIES.map((category) =>
+    const sections = categories.map((category) =>
       root.querySelector<HTMLElement>(
         `[data-settings-category="${category.id}"]`,
       ),
@@ -218,7 +234,7 @@ export function SettingsPanel({ instance }: PanelProps) {
           return;
         }
         const id = (top.target as HTMLElement).dataset.settingsCategory;
-        const match = SETTINGS_CATEGORIES.find((category) => category.id === id);
+        const match = categories.find((category) => category.id === id);
         if (match) {
           setActiveCategory(match.id);
         }
@@ -444,7 +460,7 @@ export function SettingsPanel({ instance }: PanelProps) {
         <div className={styles.layout}>
           <nav className={styles.nav} aria-label="Settings sections">
             <ul className={styles.navList}>
-              {SETTINGS_CATEGORIES.map((category) => {
+              {categories.map((category) => {
                 const active = category.id === activeCategory;
                 return (
                   <li key={category.id}>
@@ -758,6 +774,10 @@ export function SettingsPanel({ instance }: PanelProps) {
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[2]}>
+              <SchedulingToolsSettingsSection />
+            </SettingsCategory>
+
+            <SettingsCategory category={SETTINGS_CATEGORIES[3]}>
               <section className={styles.block} data-testid="statistics-settings">
                 <h2>Statistics</h2>
                 <p className={styles.blockHint}>
@@ -895,7 +915,7 @@ export function SettingsPanel({ instance }: PanelProps) {
               <QuickSearchSettingsSection />
             </SettingsCategory>
 
-            <SettingsCategory category={SETTINGS_CATEGORIES[3]}>
+            <SettingsCategory category={SETTINGS_CATEGORIES[4]}>
               {settings ? (
                 <SuggestionSettingsSection settings={settings} onSaved={setSettings} />
               ) : null}
@@ -905,9 +925,15 @@ export function SettingsPanel({ instance }: PanelProps) {
               <AutomationTokensSection />
             </SettingsCategory>
 
-            <SettingsCategory category={SETTINGS_CATEGORIES[4]}>
+            <SettingsCategory category={SETTINGS_CATEGORIES[5]}>
               <BackupsSection />
             </SettingsCategory>
+
+            {platform.canManageProfiles ? (
+              <SettingsCategory category={SETTINGS_CATEGORIES[6]}>
+                <ProfileSettingsSection client={client} platform={platform} />
+              </SettingsCategory>
+            ) : null}
           </div>
         </div>
       </div>

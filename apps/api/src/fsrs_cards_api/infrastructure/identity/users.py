@@ -92,7 +92,7 @@ def insert_user(
 def update_password_hash(
     session: Session,
     user_id: UserId,
-    password_hash: str,
+    password_hash: str | None,
     *,
     now: datetime,
 ) -> None:
@@ -100,4 +100,18 @@ def update_password_hash(
         update(users)
         .where(users.c.user_id == user_id)
         .values(password_hash=password_hash, updated_at=now)
+    )
+
+
+def update_display_name(
+    session: Session,
+    user_id: UserId,
+    display_name: str,
+    *,
+    now: datetime,
+) -> None:
+    session.execute(
+        update(users)
+        .where(users.c.user_id == user_id)
+        .values(display_name=display_name, updated_at=now)
     )

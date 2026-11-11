@@ -6,11 +6,18 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import delete, select
+from sqlalchemy import delete, literal, select
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
 
-from fsrs_cards_api.modules.media.models import MediaFile, MediaMetadata
+from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
+from fsrs_cards_api.modules.media.errors import MediaBlobMissing
+from fsrs_cards_api.modules.media.models import (
+    MediaBlobRef,
+    MediaFile,
+    MediaIndexRow,
+    MediaMetadata,
+)
 
 from .models import media_files
 
@@ -42,24 +49,64 @@ def _metadata(mapping: RowMapping) -> MediaMetadata:
 
 
 class SqlMediaRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(
+        self,
+        session: Session,
+        blob_store: MediaBlobStore | None = None,
+    ) -> None:
         self._session = session
+        self._blob_store = blob_store
+
+    @property
+    def uses_blob_store(self) -> bool:
+        return self._blob_store is not None
 
     def add(self, record: MediaFile) -> None:
-        self._session.execute(
-            media_files.insert().values(
-                media_id=record.media_id,
-                user_id=record.user_id,
-                sha256=record.sha256,
-                mime_type=record.mime_type,
-                original_name=record.original_name,
-                byte_size=record.byte_size,
-                width=record.width,
-                height=record.height,
-                content=record.content,
-                created_at=record.created_at,
+        if self._blob_store is None:
+            self._session.execute(
+                media_files.insert().values(
+                    media_id=record.media_id,
+                    user_id=record.user_id,
+                    sha256=record.sha256,
+                    mime_type=record.mime_type,
+                    original_name=record.original_name,
+                    byte_size=record.byte_size,
+                    width=record.width,
+                    height=record.height,
+                    content=record.content,
+                    storage_name=None,
+                    created_at=record.created_at,
+                )
             )
-        )
+            return
+
+        with self._blob_store.lock:
+            storage_name = self._storage_for_hash(record.sha256)
+            if storage_name is None or not self._blob_store.exists(
+                storage_name
+            ):
+                storage_name = self._blob_store.unique_name(
+                    record.created_at,
+                    record.original_name,
+                    record.mime_type,
+                    taken=self._all_storage_names(),
+                )
+            self._session.execute(
+                media_files.insert().values(
+                    media_id=record.media_id,
+                    user_id=record.user_id,
+                    sha256=record.sha256,
+                    mime_type=record.mime_type,
+                    original_name=record.original_name,
+                    byte_size=record.byte_size,
+                    width=record.width,
+                    height=record.height,
+                    content=None,
+                    storage_name=storage_name,
+                    created_at=record.created_at,
+                )
+            )
+            self._blob_store.write(storage_name, record.content)
 
     def find_by_hash(self, user_id: UserId, sha256: str) -> MediaMetadata | None:
         row = self._session.execute(
@@ -72,6 +119,25 @@ class SqlMediaRepository:
         ).first()
         return None if row is None else _metadata(row._mapping)
 
+    def get_storage_name(self, user_id: UserId, media_id: UUID) -> str | None:
+        row = self._session.execute(
+            select(media_files.c.storage_name).where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id == media_id,
+            )
+        ).first()
+        return None if row is None else row[0]
+
+    def ensure_blob(self, user_id: UserId, media_id: UUID, data: bytes) -> None:
+        """Repair a missing file for an existing row after a re-upload."""
+        if self._blob_store is None:
+            return
+        storage_name = self.get_storage_name(user_id, media_id)
+        if storage_name is None:
+            return
+        if not self._blob_store.exists(storage_name):
+            self._blob_store.write(storage_name, data)
+
     def list_metadata(self, user_id: UserId) -> Sequence[MediaMetadata]:
         rows = self._session.execute(
             select(*_METADATA_COLUMNS)
@@ -79,6 +145,40 @@ class SqlMediaRepository:
             .order_by(media_files.c.created_at.desc(), media_files.c.media_id)
         ).all()
         return [_metadata(row._mapping) for row in rows]
+
+    def index_rows(self, user_id: UserId) -> Sequence[MediaIndexRow]:
+        if self._blob_store is None:
+            return ()
+        rows = self._session.execute(
+            select(
+                media_files.c.media_id,
+                media_files.c.created_at,
+                media_files.c.original_name,
+                media_files.c.storage_name,
+                media_files.c.sha256,
+                media_files.c.byte_size,
+                media_files.c.width,
+                media_files.c.height,
+            )
+            .where(
+                media_files.c.user_id == user_id,
+                media_files.c.storage_name.is_not(None),
+            )
+            .order_by(media_files.c.created_at, media_files.c.media_id)
+        ).all()
+        return [
+            MediaIndexRow(
+                created_at=row.created_at,
+                original_name=row.original_name,
+                storage_name=row.storage_name,
+                sha256=row.sha256,
+                byte_size=row.byte_size,
+                width=row.width,
+                height=row.height,
+                media_id=row.media_id,
+            )
+            for row in rows
+        ]
 
     def get_metadata(self, user_id: UserId, media_id: UUID) -> MediaMetadata | None:
         row = self._session.execute(
@@ -99,6 +199,15 @@ class SqlMediaRepository:
         if row is None:
             return None
         metadata = _metadata(row._mapping)
+        if self._blob_store is not None:
+            storage_name = row._mapping["storage_name"]
+            if not storage_name:
+                raise MediaBlobMissing("")
+            content = self._blob_store.read(storage_name)
+        else:
+            content = row._mapping["content"]
+            if content is None:
+                raise MediaBlobMissing("")
         return MediaFile(
             media_id=metadata.media_id,
             user_id=metadata.user_id,
@@ -109,24 +218,93 @@ class SqlMediaRepository:
             width=metadata.width,
             height=metadata.height,
             created_at=metadata.created_at,
-            content=row._mapping["content"],
+            content=content,
         )
 
-    def delete(self, user_id: UserId, media_id: UUID) -> None:
+    def delete(self, user_id: UserId, media_id: UUID) -> list[MediaBlobRef]:
+        row = self._session.execute(
+            select(media_files.c.sha256, media_files.c.storage_name).where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id == media_id,
+            )
+        ).first()
+        if row is None:
+            return []
         self._session.execute(
             delete(media_files).where(
                 media_files.c.user_id == user_id,
                 media_files.c.media_id == media_id,
             )
         )
+        return [MediaBlobRef(sha256=row.sha256, storage_name=row.storage_name)]
 
-    def delete_many(self, user_id: UserId, media_ids: Sequence[UUID]) -> None:
+    def delete_many(
+        self, user_id: UserId, media_ids: Sequence[UUID]
+    ) -> list[MediaBlobRef]:
         ids = list(media_ids)
         if not ids:
-            return
+            return []
+        rows = self._session.execute(
+            select(media_files.c.sha256, media_files.c.storage_name).where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id.in_(ids),
+            )
+        ).all()
         self._session.execute(
             delete(media_files).where(
                 media_files.c.user_id == user_id,
                 media_files.c.media_id.in_(ids),
             )
         )
+        return [
+            MediaBlobRef(sha256=row.sha256, storage_name=row.storage_name)
+            for row in rows
+        ]
+
+    def release_blobs(self, refs: Sequence[MediaBlobRef]) -> None:
+        """Remove files whose hash is no longer referenced by any row."""
+        if self._blob_store is None:
+            return
+        with self._blob_store.lock:
+            seen: set[str] = set()
+            for ref in refs:
+                if ref.sha256 in seen:
+                    continue
+                seen.add(ref.sha256)
+                referenced = self._session.execute(
+                    select(literal(1))
+                    .where(media_files.c.sha256 == ref.sha256)
+                    .limit(1)
+                ).first()
+                if referenced is not None:
+                    continue
+                if ref.storage_name:
+                    try:
+                        self._blob_store.path(ref.storage_name).unlink(
+                            missing_ok=True
+                        )
+                    except (OSError, ValueError):
+                        continue
+
+    # -- helpers -----------------------------------------------------------
+
+    def _storage_for_hash(self, sha256: str) -> str | None:
+        if self._blob_store is None:
+            return None
+        row = self._session.execute(
+            select(media_files.c.storage_name)
+            .where(
+                media_files.c.sha256 == sha256,
+                media_files.c.storage_name.is_not(None),
+            )
+            .limit(1)
+        ).first()
+        return None if row is None else row[0]
+
+    def _all_storage_names(self) -> set[str]:
+        rows = self._session.execute(
+            select(media_files.c.storage_name).where(
+                media_files.c.storage_name.is_not(None)
+            )
+        ).all()
+        return {row[0] for row in rows if row[0]}

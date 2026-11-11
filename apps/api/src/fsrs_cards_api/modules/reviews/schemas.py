@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from uuid import UUID
 
@@ -13,7 +14,11 @@ from fsrs_core.domain.dto import (
 from fsrs_core.domain.review_log import ReviewLog
 from pydantic import BaseModel, Field
 
-from fsrs_cards_api.modules.reviews.models import PresentationView, StatsReport
+from fsrs_cards_api.modules.reviews.models import (
+    HistoryRescheduleItem,
+    PresentationView,
+    StatsReport,
+)
 from fsrs_cards_api.modules.sessions.models import SessionState
 from fsrs_cards_api.modules.sessions.schemas import (
     SessionStateOut,
@@ -192,6 +197,60 @@ def review_log_out(log: ReviewLog) -> ReviewLogOut:
         duration_ms=log.duration_ms,
         elapsed_study_days=log.elapsed_study_days,
         elapsed_engine_days=log.elapsed_engine_days,
+    )
+
+
+class HistoryRescheduleSchema(BaseModel):
+    card_ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class HistoryRescheduleItemOut(BaseModel):
+    card_id: UUID
+    outcome: str
+    old_due: datetime | None = None
+    new_due: datetime | None = None
+    old_stability: float | None = None
+    new_stability: float | None = None
+    old_difficulty: float | None = None
+    new_difficulty: float | None = None
+    message: str | None = None
+
+
+class HistoryRescheduleOut(BaseModel):
+    matched: int
+    postponed: int
+    advanced: int
+    unchanged: int
+    skipped: int
+    failed: int
+    items: list[HistoryRescheduleItemOut]
+
+
+def history_reschedule_out(
+    items: Sequence[HistoryRescheduleItem],
+) -> HistoryRescheduleOut:
+    outcomes = [item.outcome for item in items]
+    return HistoryRescheduleOut(
+        matched=len(items),
+        postponed=outcomes.count("postponed"),
+        advanced=outcomes.count("advanced"),
+        unchanged=outcomes.count("unchanged"),
+        skipped=outcomes.count("skipped"),
+        failed=outcomes.count("failed"),
+        items=[
+            HistoryRescheduleItemOut(
+                card_id=item.card_id,
+                outcome=item.outcome,
+                old_due=item.old_due,
+                new_due=item.new_due,
+                old_stability=item.old_stability,
+                new_stability=item.new_stability,
+                old_difficulty=item.old_difficulty,
+                new_difficulty=item.new_difficulty,
+                message=item.message,
+            )
+            for item in items
+        ],
     )
 
 

@@ -7,9 +7,16 @@ export interface BootScreenProps {
   info?: BackendInfo;
   onRetry?: () => void;
   onReveal?: () => void;
+  onChooseProfile?: () => void;
 }
 
-export function BootScreen({ status, info, onRetry, onReveal }: BootScreenProps) {
+export function BootScreen({
+  status,
+  info,
+  onRetry,
+  onReveal,
+  onChooseProfile,
+}: BootScreenProps) {
   return (
     <div className={styles.screen} role="status" aria-live="polite">
       <div className={styles.card}>
@@ -25,6 +32,11 @@ export function BootScreen({ status, info, onRetry, onReveal }: BootScreenProps)
             ) : null}
             {info?.logPath ? <p className={styles.path}>Log: {info.logPath}</p> : null}
             <div className={styles.actions}>
+              {onChooseProfile ? (
+                <button className={styles.button} onClick={onChooseProfile}>
+                  Choose profile
+                </button>
+              ) : null}
               {onRetry ? (
                 <button className={styles.button} onClick={onRetry}>
                   Retry

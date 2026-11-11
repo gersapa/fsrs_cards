@@ -31,6 +31,17 @@ class MediaNotFound(MediaError, LookupError):
         self.media_id = media_id
 
 
+class MediaBlobMissing(MediaError, LookupError):
+    """The metadata exists but its image file is missing from the blob root."""
+
+    def __init__(self, storage_name: str) -> None:
+        super().__init__(
+            "The image file is missing from the media library. "
+            "Restore the media store from a backup or re-upload the image."
+        )
+        self.storage_name = storage_name
+
+
 class MediaInUse(MediaError, ValueError):
     def __init__(self, usage_count: int) -> None:
         super().__init__(

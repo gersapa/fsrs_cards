@@ -69,9 +69,10 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "suggestion_settings",
             "browser_settings",
             "card_schedule_changes",
+            "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (37, "0.1.0")
+        assert row == (39, "0.1.0")
         note_columns = {
             row[1] for row in connection.execute("pragma table_info(notes)")
         }

@@ -47,7 +47,10 @@ media_files = Table(
     Column("byte_size", Integer, nullable=False),
     Column("width", Integer, nullable=False),
     Column("height", Integer, nullable=False),
-    Column("content", LargeBinary(), nullable=False),
+    # Desktop rows store the image in the content-addressed blob root and keep
+    # this NULL; hosted PostgreSQL rows keep the BLOB here.
+    Column("content", LargeBinary(), nullable=True),
+    Column("storage_name", String(255), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
     UniqueConstraint("user_id", "sha256", name="uq_media_files_user_id_sha256"),
     CheckConstraint("byte_size > 0", name="ck_media_files_byte_size"),
@@ -62,4 +65,8 @@ Index(
     "ix_media_files_user_id_created_at",
     media_files.c.user_id,
     media_files.c.created_at,
+)
+Index(
+    "ix_media_files_storage_name",
+    media_files.c.storage_name,
 )

@@ -171,7 +171,7 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     heading: "Due",
     label: "Next Repetition (Due)",
     description:
-      "The next due date and the relative time until it; new cards show New.",
+      "The next due date and the relative time until it; new cards show —. Colored by state: learning, relearning, due today, or overdue.",
     defaultVisible: true,
     sort: "due",
     minChars: 6,
@@ -507,13 +507,13 @@ function formatDueTime(value: string): string {
 
 /**
  * Anki-style due cell. A new card has never been studied, so its stored due
- * instant is only its creation time: it is never due or overdue and reads New.
+ * instant is only its creation time: it has no scheduled due and reads "—".
  * Learning and relearning keep their minute-level time; a step that crossed a
  * study-day boundary also shows the day.
  */
 export function formatDueCell(row: BrowserRowOut): string {
   if (row.state === 0) {
-    return "New";
+    return "—";
   }
   const relative = `(${formatRelativeDays(row.days_until_due)})`;
   if (row.state === 1 || row.state === 3) {
@@ -528,22 +528,43 @@ export function formatDueCell(row: BrowserRowOut): string {
 /** The Card info Due fact: the grid cell plus the absolute instant, except NEW. */
 export function formatDueFact(row: BrowserRowOut): string {
   return row.state === 0
-    ? "New"
+    ? "—"
     : `${formatDueCell(row)} · ${formatTimestamp(row.due)}`;
 }
 
+export type DueCellTone =
+  | "learning"
+  | "relearning"
+  | "due"
+  | "overdue"
+  | null;
+
 /**
- * The Due cell's legend tone: `new` for an unstudied card, `due` for an active
- * card scheduled for today or earlier, and null for a future or inactive card.
+ * The Due cell's legend tone. New cards have no scheduled due and stay
+ * uncolored; suspended/buried cards stay muted. Learning and relearning follow
+ * their state color. A review card is light red/pink on its due day and red
+ * once that day has passed; future review cards keep the normal color.
  */
-export function dueCellTone(row: BrowserRowOut): "new" | "due" | null {
-  if (row.state === 0) {
-    return "new";
-  }
-  if (row.suspended || row.buried) {
+export function dueCellTone(row: BrowserRowOut): DueCellTone {
+  if (row.state === 0 || row.suspended || row.buried) {
     return null;
   }
-  return row.days_until_due <= 0 ? "due" : null;
+  if (row.state === 1) {
+    return "learning";
+  }
+  if (row.state === 3) {
+    return "relearning";
+  }
+  if (row.state !== 2) {
+    return null;
+  }
+  if (row.days_until_due < 0) {
+    return "overdue";
+  }
+  if (row.days_until_due === 0) {
+    return "due";
+  }
+  return null;
 }
 
 export function formatIntervalDays(days: number | null): string {

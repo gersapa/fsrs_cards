@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+
+import type { ProfileSummary, ProfilesList } from "../src/platform";
+import {
+  formatLastUsed,
+  profileDeleteWarning,
+  profileSwitchWarning,
+  sortProfiles,
+  validateProfileName,
+} from "../src/shell/profile/profileModel";
+
+function profile(
+  id: string,
+  name: string,
+  overrides: Partial<ProfileSummary> = {},
+): ProfileSummary {
+  return {
+    id,
+    name,
+    active: false,
+    locked: false,
+    missing: false,
+    legacyDefault: false,
+    lastUsedAt: 1,
+    ...overrides,
+  };
+}
+
+function list(profiles: ProfileSummary[]): ProfilesList {
+  return {
+    activeProfileId: profiles.find((entry) => entry.active)?.id ?? null,
+    profiles,
+  };
+}
+
+describe("validateProfileName", () => {
+  it("requires a non-empty name", () => {
+    expect(validateProfileName("   ")).toBe("Enter a profile name.");
+  });
+
+  it("rejects control characters", () => {
+    expect(validateProfileName("Ana\u0000")).toBe(
+      "Profile names cannot contain control characters.",
+    );
+  });
+
+  it("accepts a normal name", () => {
+    expect(validateProfileName("  Ana  ")).toBeNull();
+  });
+});
+
+describe("sortProfiles", () => {
+  it("puts the active profile first and sorts the rest by name", () => {
+    const sorted = sortProfiles(
+      list([
+        profile("c", "Zoe"),
+        profile("b", "ana"),
+        profile("a", "Beta", { active: true }),
+      ]),
+    );
+    expect(sorted.map((entry) => entry.name)).toEqual(["Beta", "ana", "Zoe"]);
+  });
+});
+
+describe("formatLastUsed", () => {
+  it("handles a missing timestamp", () => {
+    expect(formatLastUsed(0)).toBe("Never used");
+  });
+
+  it("formats a Unix timestamp", () => {
+    expect(formatLastUsed(1_700_000_000)).toMatch(/^Last used /);
+  });
+});
+
+describe("profileSwitchWarning", () => {
+  it("mentions unsaved editor changes when there are dirty editors", () => {
+    expect(profileSwitchWarning(profile("a", "Ana"), true)).toContain(
+      "Unsaved editor changes",
+    );
+  });
+
+  it("always explains the restart and review pause", () => {
+    const warning = profileSwitchWarning(profile("a", "Ana"));
+    expect(warning).toContain("restarts the app");
+    expect(warning).toContain("review will be paused");
+  });
+});
+
+describe("profileDeleteWarning", () => {
+  it("explains the final backup and the profile-local loss", () => {
+    const warning = profileDeleteWarning(profile("a", "Ana"));
+    expect(warning).toContain("final backup");
+    expect(warning).toContain("Backups stored inside the profile");
+    expect(warning).toContain("external backups remain");
+  });
+});

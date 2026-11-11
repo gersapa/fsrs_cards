@@ -185,4 +185,6 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
 subset arrive as ordinary field text; `https://` image links and `media:` references travel
 as text, but uploaded image bytes are not included in CSV or JSON export. Native JSON is
-content transfer, not a backup; use Settings → Data & backups for library snapshots.
+content transfer, not a backup; use Settings → Data & backups for library snapshots,
+**Save a backup folder…** for a self-contained copy outside the backups folder, and
+**Restore from file…** or **Restore from folder…** to restore one.

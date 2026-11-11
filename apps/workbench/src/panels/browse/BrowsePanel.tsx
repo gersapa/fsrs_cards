@@ -40,6 +40,11 @@ import {
   semanticMatchTitle,
 } from "../../shell/semanticMatch";
 import {
+  getSchedulingTools,
+  subscribeSchedulingTools,
+  type SchedulingToolsPreferences,
+} from "../../shell/schedulingToolsPreferences";
+import {
   getSearchPrefs,
   subscribeSearchPrefs,
   type SearchPrefs,
@@ -307,12 +312,18 @@ function countSuffix(count: number | undefined): string {
 
 /** The color class for a Due cell, following the card-state legend. */
 function dueCellClass(row: BrowserRowOut): string | undefined {
-  const tone = dueCellTone(row);
-  return tone === "due"
-    ? styles.dueCell
-    : tone === "new"
-      ? styles.newDueCell
-      : undefined;
+  switch (dueCellTone(row)) {
+    case "due":
+      return styles.dueCell;
+    case "overdue":
+      return styles.overdueDueCell;
+    case "learning":
+      return styles.learningDueCell;
+    case "relearning":
+      return styles.relearningDueCell;
+    default:
+      return undefined;
+  }
 }
 
 /** 1-based semantic rank and cosine similarity per note, in hit order. */
@@ -482,6 +493,8 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [rescheduleCards, setRescheduleCards] = useState<
     RescheduleCard[] | null
   >(null);
+  const [schedulingTools, setSchedulingTools] =
+    useState<SchedulingToolsPreferences>(getSchedulingTools);
   const [cardInfo, setCardInfo] = useState<BrowserRowOut | null>(null);
   const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestGenerationRef = useRef(0);
@@ -824,6 +837,10 @@ export function BrowsePanel({ instance }: PanelProps) {
   }, [pinnedCells, shownCellKeys]);
   useEffect(
     () => subscribeSearchPrefs(() => setSearchPrefs(getSearchPrefs())),
+    [],
+  );
+  useEffect(
+    () => subscribeSchedulingTools(() => setSchedulingTools(getSchedulingTools())),
     [],
   );
 
@@ -2731,6 +2748,9 @@ export function BrowsePanel({ instance }: PanelProps) {
     return items[0]?.card_id ?? null;
   }, [page, focusedCardId, activeRow]);
 
+  const allowHistoryReschedule =
+    schedulingTools.tools.reschedule && schedulingTools.scopes.selected;
+
   const rowMenuContext: RowMenuContext = useMemo(
     () => ({
       cardCount: selectedRows.length,
@@ -2745,9 +2765,10 @@ export function BrowsePanel({ instance }: PanelProps) {
         selectedRows.length > 0 && selectedRows.every((row) => row.marked),
       commonFlag: commonFlag(selectedRows.map((row) => row.flag)),
       anyNonNew: selectedRows.some((row) => row.state !== 0),
+      allowHistoryReschedule,
       busy,
     }),
-    [selectedRows, selectedNoteIds, busy],
+    [selectedRows, selectedNoteIds, allowHistoryReschedule, busy],
   );
 
   const focusIndex = focusedCardId
@@ -2774,6 +2795,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       allMarked: rowMenuContext.allMarked,
       commonFlag: rowMenuContext.commonFlag,
       anyNonNew: rowMenuContext.anyNonNew,
+      allowHistoryReschedule,
       hasQuery: effectiveGrammar !== "" || effectiveMeaning.trim() !== "",
       hasWorkingQuery:
         keywordQuery.trim() !== "" || meaningQuery.trim() !== "",
@@ -2805,6 +2827,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       activeRetention,
       activeRow,
       allSelected,
+      allowHistoryReschedule,
       busy,
       columns,
       direction,
@@ -2992,6 +3015,57 @@ export function BrowsePanel({ instance }: PanelProps) {
         caught instanceof Error
           ? caught.message
           : "Could not reschedule the cards.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyHistoryReschedule() {
+    const cardIds = (rescheduleCards ?? []).map((card) => card.cardId);
+    if (cardIds.length === 0) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      let postponed = 0;
+      let advanced = 0;
+      let unchanged = 0;
+      let skipped = 0;
+      let failed = 0;
+      for (let start = 0; start < cardIds.length; start += 500) {
+        const result = await client.rescheduleCardsFromHistory(
+          cardIds.slice(start, start + 500),
+        );
+        postponed += result.postponed;
+        advanced += result.advanced;
+        unchanged += result.unchanged;
+        skipped += result.skipped;
+        failed += result.failed;
+      }
+      const parts = [
+        postponed > 0 ? `${postponed} postponed` : "",
+        advanced > 0 ? `${advanced} advanced` : "",
+        unchanged > 0 ? `${unchanged} unchanged` : "",
+        skipped > 0 ? `${skipped} skipped` : "",
+        failed > 0 ? `${failed} failed` : "",
+      ].filter(Boolean);
+      showMessage(
+        `History reschedule: ${parts.length > 0 ? parts.join(", ") : "nothing to change"}.`,
+      );
+      if (failed > 0) {
+        setError(
+          `${failed} card${failed === 1 ? "" : "s"} could not be rescheduled.`,
+        );
+      }
+      events.emit("cards.changed", {});
+      reload();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not reschedule the selected cards.",
       );
     } finally {
       setBusy(false);
@@ -3632,6 +3706,9 @@ export function BrowsePanel({ instance }: PanelProps) {
       case "reschedule":
         openRescheduleDialog();
         return;
+      case "reschedule-history":
+        openRescheduleDialog();
+        return;
       case "reset-cards":
         void resetSelectedCards();
         return;
@@ -3709,6 +3786,9 @@ export function BrowsePanel({ instance }: PanelProps) {
         void resetSelectedCards();
         return;
       case "reschedule":
+        openRescheduleDialog();
+        return;
+      case "reschedule-history":
         openRescheduleDialog();
         return;
       case "info":
@@ -5721,6 +5801,7 @@ export function BrowsePanel({ instance }: PanelProps) {
         <RescheduleDialog
           cards={rescheduleCards}
           onApply={(changes) => void applyReschedule(changes)}
+          onApplyHistory={() => void applyHistoryReschedule()}
           onClose={() => setRescheduleCards(null)}
         />
       ) : null}

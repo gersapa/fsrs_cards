@@ -5,6 +5,8 @@
  * scopes semantic search.
  */
 
+import { profileStorage } from "../../shell/profileStorage";
+
 export interface PinnedSearch {
   /** Browser search grammar. */
   grammar: string;
@@ -46,11 +48,7 @@ export function pinnedSearchActive(pin: PinnedSearch): boolean {
 }
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 let current: PinnedSearch | null = null;
@@ -85,7 +83,7 @@ export function savePinnedSearch(next: PinnedSearch): PinnedSearch {
   const normalized = normalizePinnedSearch(next);
   current = normalized;
   try {
-    globalThis.localStorage?.setItem(
+    storageOrNull()?.setItem(
       PINNED_SEARCH_STORAGE,
       JSON.stringify(normalized),
     );

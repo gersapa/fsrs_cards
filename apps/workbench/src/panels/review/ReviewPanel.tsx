@@ -1822,6 +1822,13 @@ export function ReviewPanel({ instance }: PanelProps) {
               { skipCurrent: true },
             );
           }}
+          onApplyHistory={() => {
+            void applyAction(
+              () =>
+                client.rescheduleCardsFromHistory([rescheduleCard.cardId]),
+              { skipCurrent: true },
+            );
+          }}
           onClose={() => setRescheduleCard(null)}
         />
       ) : null}

@@ -71,6 +71,7 @@ authority.
 - [Graphics statistics](help/graphics-statistics.md) — scope, tabs, graphs, visibility.
 - [Transfer](help/transfer.md) — import/export formats, scopes, identity rules.
 - [Media](help/media.md) — image formats, upload/paste/drop, references, and the manager.
+- [Profiles](help/profiles.md) — desktop profiles, switching, password lock, deletion.
 - [Simulation](help/simulation.md) — read-only workload forecasts, engines, retention
   comparison, and warnings.
 - [Assistant](help/assistant.md) — providers, keys, library consent, current-card

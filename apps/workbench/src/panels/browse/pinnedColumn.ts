@@ -8,17 +8,14 @@
 
 import { BROWSE_COLUMNS, isFieldColumnId } from "./browseUtils";
 import type { BrowseWidthKey } from "./columnWidths";
+import { profileStorage } from "../../shell/profileStorage";
 
 export type BrowseCellKey = BrowseWidthKey;
 
 export const PINNED_COLUMN_KEY = "fsrs-cards.browse.pinned-column.v1";
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 export function normalizePinnedColumn(

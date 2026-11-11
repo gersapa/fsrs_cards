@@ -272,6 +272,20 @@
   overflow-wrap: anywhere;
 }
 
+.tierBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tierBadge {
+  padding: 1px 6px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
 .warning {
   max-width: 680px;
   margin-top: 12px;

@@ -11,6 +11,7 @@ import {
   SIDEBAR_SECTION_ORDER,
   type SidebarSectionId,
 } from "./sidebarStack";
+import { profileStorage } from "./profileStorage";
 
 export const DECK_SIDEBAR_ORDER_STORAGE = "fsrs-cards.deck-sidebar.order.v1";
 
@@ -19,11 +20,7 @@ export const DEFAULT_SIDEBAR_ORDER: readonly SidebarSectionId[] = [
 ];
 
 function storageOrNull(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
+  return profileStorage();
 }
 
 function isSectionId(value: unknown): value is SidebarSectionId {

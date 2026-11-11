@@ -7,6 +7,8 @@
  * applied by a job; every batch waits in the AI Inbox for approval.
  */
 
+import { profileStorage } from "./profileStorage";
+
 export const BULK_JOB_STORAGE = "fsrs-cards.assistant.bulk-job.v1";
 export const BULK_BATCH_MIN = 5;
 export const BULK_BATCH_MAX = 50;
@@ -216,7 +218,7 @@ export function normalizeBulkJob(value: unknown): BulkJob | null {
 
 export function loadBulkJob(): BulkJob | null {
   try {
-    const raw = window.localStorage.getItem(BULK_JOB_STORAGE);
+    const raw = profileStorage()?.getItem(BULK_JOB_STORAGE) ?? null;
     return raw === null ? null : normalizeBulkJob(JSON.parse(raw));
   } catch {
     return null;
@@ -226,9 +228,9 @@ export function loadBulkJob(): BulkJob | null {
 export function saveBulkJob(job: BulkJob | null): void {
   try {
     if (job === null) {
-      window.localStorage.removeItem(BULK_JOB_STORAGE);
+      profileStorage()?.removeItem(BULK_JOB_STORAGE);
     } else {
-      window.localStorage.setItem(BULK_JOB_STORAGE, JSON.stringify(job));
+      profileStorage()?.setItem(BULK_JOB_STORAGE, JSON.stringify(job));
     }
   } catch {
     // Browser storage can be unavailable; the job then lasts this session.

@@ -6,6 +6,120 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — Slices 24–29 (2026-11-11, desktop local profiles — ADR 0118, schema 39):**
+  the desktop now supports multiple independent local profiles on one Windows account. Each
+  profile is a complete library pair (main DB, media companion and image folder, assistant
+  index, settings, backups, optional password hash) under
+  `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\`; an app-level `profiles.json`
+  registry lists them and records the active profile. The first launch after this change
+  renames the old `library\` folder into a profile named **Default**, moves the embedding
+  model to the shared `models\` folder, takes a pre-move snapshot, and recovers an
+  interrupted move from a marker or orphan folders. The workbench adds a full-screen
+  profile picker and a Settings → Profile section (rename, optional 8-character password,
+  delete); the command palette adds Switch/Create/Manage profile. Switching stops the
+  sidecar, changes `LIBRARY_PATH`, and reloads; an active review is paused first and dirty
+  editor drafts are called out. A protected profile locks on every start/restart/switch
+  with `423 profile_locked` until `POST /v1/profiles/unlock`; the backend holds the
+  unlocked flag, and no unlock secret is stored in browser storage. Password-gated delete
+  prepares a self-contained portable archive under `profile-archives\` outside the
+  profile, writes a short-lived authorization file, then removes the folder; inactive
+  unprotected profiles can be deleted from the picker, inactive locked profiles must be
+  opened first, and the last profile cannot be deleted normally. The lock screen's typed-
+  name **Erase** escape removes a forgotten-password profile without a backup. Profile-
+  level browser preferences are prefixed with the local `user_id`; theme/layout remain
+  device-level; the migrated Default profile receives the old unscoped values once, and a
+  new profile never inherits another person's assistant keys or saved searches. Hosted
+  mode and its email/password accounts are unchanged; the profile router is mounted only
+  in local mode. No Alembic migration: schema **39** and media companion schema **2** are
+  unchanged. Traceability: ADR 0118 →
+  `apps/desktop/src-tauri/src/{profiles,backend,main}.rs`,
+  `apps/api/src/fsrs_cards_api/{composition,desktop,app_factory,shared/dependencies}.py`,
+  `infrastructure/local_profile.py`, `infrastructure/identity/users.py`,
+  `modules/profiles/*`, `modules/identity/*`, `modules/maintenance/*`,
+  `tests/integration/profiles/*`, `tests/integration/test_local_profile.py`,
+  `tests/integration/test_desktop_entry.py`,
+  `apps/workbench/src/app/{App,BootScreen}.tsx`,
+  `apps/workbench/src/shell/profile/*`, `apps/workbench/src/shell/profileStorage.ts`,
+  `apps/workbench/src/panels/settings/ProfileSettingsSection.tsx`,
+  `packages/api-client/src/client.ts`, `e2e` profile shim pending; docs
+  `decisions/0118-*`, `help/profiles.md`, `architecture/{overview,database,workbench}.md`,
+  `product/PROJECT_BRIEF.md`, `testing.md`, `README.md`, `CLAUDE.md`. Evidence
+  (2026-11-11): `pnpm ci:backend` passes 730 with 7 PostgreSQL skipped (ruff and strict
+  mypy clean); `pnpm ci:frontend` passes (client 39 tests, workbench 660 tests across 85
+  files, both typechecks, Vite build); `cargo test` passes 19/19, `cargo fmt` clean,
+  `pnpm desktop:check` clean; `pnpm desktop:backend:build` succeeds and
+  `pnpm desktop:smoke` reports schema 39; the documentation test passes.
+  `pnpm workbench:e2e` on isolated ports 8321/5321 ran 227 tests: 219 passed, 8 failed.
+  The failures are in Browse/deck-sidebar reschedule, Media Library, assistant/semantic
+  search/tag-proposal, and theme-contrast areas that the peer working tree also changed;
+  no profile screen or profile flow appears in the failure list. The pre-existing E2E
+  baseline was not captured before these slices, so those failures are reported rather
+  than attributed. Not run in this pass: the packaged installer/WebView2 manual profile
+  drill, `pnpm workbench:e2e:auth`, and the gated PostgreSQL suite. Playwright browser mode
+  hides profile controls; switching, migration, and folder deletion require the packaged
+  desktop drill until a Tauri IPC shim lands.
+- **Delivered — refinements (2026-11-11, content-addressed media and tiered automatic
+  backups — ADRs 0116–0117, schema 39):** desktop image bytes moved out of
+  `library.media.sqlite` into a content-addressed blob root with friendly
+  `YYYY/MM/YYYYMMDD-name.ext` files, a schema-2 metadata companion, per-user dedupe,
+  reference-counted cleanup, a startup sweep, and a one-time schema-1 migration that keeps
+  `*.pre-v2`. Backups now pair the main database with a small media metadata database, a
+  JSON manifest, and a per-library incremental image store; restore validates and stages
+  the manifest, swaps the image folder with rollback, and supports self-contained portable
+  folders (main DB, media metadata, manifest, index, friendly-named images). Automatic
+  snapshots run every 30 minutes while the sidecar is open; GFS retention keeps 10 recent,
+  7 daily, 4 weekly, and 6 monthly recovery points (all editable), with tier badges and disk
+  usage in Settings. Migration `0041_backup_retention_tiers` replaces the fixed daily
+  retention with the interval/count columns and bumps the schema to **39**; the companion
+  media schema is **2**. Traceability: ADRs 0116/0117 →
+  `infrastructure/media/{blobs,store,models,repositories,unit_of_work}.py`,
+  `modules/media/{service,ports,models,api}.py`,
+  `infrastructure/backup/{service,media,models,settings_repository}.py`,
+  `modules/maintenance/{service,settings,schemas,api}.py`,
+  `migrations/versions/0041_backup_retention_tiers.py`,
+  `desktop.py`, `apps/desktop/src-tauri/src/{backend,restore_media,main}.rs`,
+  `src/platform/*`, `panels/settings/BackupsSection.tsx`,
+  `packages/api-client/src/client.ts`, `e2e/backups.spec.ts`; docs
+  `architecture/{database,workbench}.md`, `testing.md`, `help/{media,transfer}.md`,
+  `README.md`, `decisions/{0116,0117}-*`. Evidence (2026-11-11): `pnpm ci:backend` passes
+  714 with 7 PostgreSQL skipped (721 collected; ruff and strict mypy clean); the migration
+  round-trip reaches schema 39; the focused media schema-1→2 migration, backup, maintenance,
+  desktop, and OpenAPI suites pass; client 38 tests; `pnpm ci:frontend` passes (workbench 644
+  tests across 82 files, both typechecks, Vite build); `e2e/backups.spec.ts` 2/2 on isolated
+  ports; `cargo test` 9/9 and `pnpm desktop:check` clean; `pnpm desktop:backend:build`
+  succeeds and `pnpm desktop:smoke` reports schema 39; the documentation test passes 5/5.
+  The packaged installer/WebView2 drill, PostgreSQL suite, and a real 10 GB migration timing
+  check were not run.
+- **Post-slice refinement (2026-11-10, backup folder, retention, and portable copies —
+  ADR 0115, schema 38):** Settings → Data & backups can choose a backup folder and the
+  number of daily snapshots to keep (1–100, default 10). Manual, pre-migration, and
+  pre-restore snapshots remain unpruned. **Save a copy…** writes a verified snapshot plus
+  its image companion to any `.sqlite` path; **Restore from file…** validates any backup
+  before the confirmed restore. Listings and pruning ignore snapshots whose
+  `library_id` differs from the open library, so a shared folder is safe. The
+  pre-migration snapshot always stays beside the library (a custom-folder copy is
+  best-effort), and an unusable custom folder falls back to the default for daily snapshots
+  and is reported in Settings. Restore is desktop-only; the Rust shell owns the folder,
+  file, and save pickers, stages the selected pair before stopping the sidecar, and keeps
+  rollback files when a rollback fails. Migration `0040_backup_settings` adds
+  `backup_settings` and bumps the schema to **38**. Traceability: ADR 0115 →
+  `migrations/versions/0040_backup_settings.py`,
+  `infrastructure/backup/{service,models,settings_repository}.py`,
+  `modules/maintenance/{api,service,settings,schemas,errors}.py`,
+  `composition.py`, `desktop.py`, `shared/errors.py`,
+  `apps/desktop/src-tauri/src/{main.rs,backend.rs}`,
+  `src/platform/{types,tauri,browser}.ts`,
+  `panels/settings/{BackupsSection.tsx,backupFileModel.ts}`,
+  `packages/api-client/src/client.ts`, `e2e/backups.spec.ts`;
+  docs `architecture/{database,workbench}.md`, `testing.md`, `README.md`,
+  `decisions/0115-*`. Evidence (2026-11-10): `pnpm ci:backend` passes 700 with 7
+  PostgreSQL skipped (ruff and strict mypy clean; 707 collected); the migration round-trip
+  `upgrade head → downgrade base → upgrade head` reaches schema 38; `pnpm ci:frontend`
+  passes (client 38 tests, workbench 644 tests across 82 files, both typechecks, Vite
+  build); `e2e/backups.spec.ts` passes 2/2 on isolated ports 8321/5321; `cargo test` passes
+  8/8 and `pnpm desktop:check` is clean; `pnpm desktop:backend:build` succeeds and
+  `pnpm desktop:smoke` reports schema 38; the documentation test passes 5/5. The packaged
+  installer bundle and the WebView2 restore drill were not re-run in this pass.
 - **Post-slice refinement (2026-11-10, Study Now pauses a running set):** the Overview and
   Deck Summary no longer refuse with "End or pause the active session to study this
   scope." Study Now pauses the running set (progress preserved, resumable) and proceeds
@@ -2522,7 +2636,7 @@ Read, in this order:
 4. This file — current slice and next steps.
 5. `docs/README.md` — complete documentation index; then the routed architecture documents
    (`overview`, `domain-model`, `database`, `scheduling`, `synchronization`, `workbench`).
-6. `docs/decisions/0001`–`0062` — accepted decisions; do not re-litigate them (0020 settles
+6. `docs/decisions/0001`–`0118` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
    identity; 0024 settles local backups/restore). Index: `docs/decisions/README.md`.
 7. `git log --oneline` — what was actually delivered.
@@ -2947,7 +3061,7 @@ The desktop packaging verification (2026-10-31):
 ## Planned slices 20–21 — Mercy capacity rebalancing (ADR 0095)
 
 - **Status:** Planned, not started. The owner approved the design on 2026-11-06. Implement
-  one bounded slice at a time; migration `0040`, schema 38, ADR 0095.
+  one bounded slice at a time; the next free migration, schema 40, ADR 0095.
 - **Requirement IDs:** proposed `REQ-SESS-020` (capacity profile and session ceiling),
   `REQ-SESS-021` (mercy preview/apply/undo), `REQ-SESS-022` (automatic mercy). Add them to
   the product brief when the first slice starts.
@@ -3095,7 +3209,8 @@ The desktop packaging verification (2026-10-31):
   shipped as a Tauri bundle resource).
 - Purge strategy for soft-deleted content and its review history.
 - CSV duplicate handling/idempotency and whether JSON import should ignore soft-deleted rows.
-- Backup retention overrides and user-chosen backup destinations (defaults are fixed).
+- Backup encryption, offsite copies, scheduled snapshots while the app runs, and hosted
+  PostgreSQL automation (backup folder and daily retention are delivered by ADR 0115).
 - Menu bar and full keyboard map once File/Edit/View actions exist.
 
 ## Guardrails

@@ -916,6 +916,103 @@ describe("createFsrsCardsClient", () => {
       }),
     );
   });
+
+  it("reads and writes backup settings and portable copies", async () => {
+    const settings = {
+      directory: "D:/Backups",
+      auto_interval_minutes: 30,
+      recent_count: 10,
+      daily_count: 7,
+      weekly_count: 4,
+      monthly_count: 6,
+      directory_available: true,
+    };
+    const update = {
+      ...settings,
+      backup_dir: "D:/Backups",
+      pruned_count: 2,
+    };
+    const exported = {
+      name: "my-library.sqlite",
+      path: "D:/Copies/my-library.sqlite",
+      size_bytes: 4096,
+      schema_version: 38,
+      media_size_bytes: 2048,
+    };
+    const validation = {
+      path: "D:/Copies/my-library.sqlite",
+      valid: true,
+      error: null,
+      schema_version: 38,
+      size_bytes: 4096,
+      media_size_bytes: 2048,
+    };
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = url.endsWith("/settings")
+          ? init?.method === "PUT"
+            ? update
+            : settings
+          : url.endsWith("/export")
+            ? exported
+            : validation;
+        return new Response(JSON.stringify(body), {
+          status: init?.method === "POST" ? 201 : 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(await client.getBackupSettings()).toEqual(settings);
+    const saved = await client.updateBackupSettings({
+      directory: "D:/Backups",
+      auto_interval_minutes: 30,
+      recent_count: 10,
+      daily_count: 7,
+      weekly_count: 4,
+      monthly_count: 6,
+    });
+    expect(saved).toEqual(update);
+    expect(
+      await client.exportBackup({
+        destination: "D:/Copies/my-library.sqlite",
+        overwrite: true,
+      }),
+    ).toEqual(exported);
+    expect(
+      await client.validateBackup({ path: "D:/Copies/my-library.sqlite" }),
+    ).toEqual(validation);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups/settings",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          directory: "D:/Backups",
+          auto_interval_minutes: 30,
+          recent_count: 10,
+          daily_count: 7,
+          weekly_count: 4,
+          monthly_count: 6,
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups/export",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          destination: "D:/Copies/my-library.sqlite",
+          overwrite: true,
+        }),
+      }),
+    );
+  });
 });
 
 describe("media methods", () => {
@@ -1180,6 +1277,38 @@ describe("card action methods", () => {
     );
   });
 
+  it("posts a full-history reschedule for selected cards", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          matched: 2,
+          postponed: 1,
+          advanced: 1,
+          unchanged: 0,
+          skipped: 0,
+          failed: 0,
+          items: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.rescheduleCardsFromHistory(["card-1", "card-2"]);
+    expect(result.postponed).toBe(1);
+    expect(result.advanced).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/cards/reschedule-history",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_ids: ["card-1", "card-2"] }),
+      }),
+    );
+  });
+
   it("reads the reschedule context", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
@@ -1415,5 +1544,76 @@ describe("bulk card action methods", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(results[0].status).toBe("rejected");
     expect(results[1].status).toBe("rejected");
+  });
+});
+
+describe("profile methods", () => {
+  it("reads status and posts unlock/password/rename requests", async () => {
+    const status = {
+      user_id: "user-1",
+      display_name: "Default",
+      locked: true,
+      has_password: true,
+      password_min_length: 8,
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(status), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getProfileStatus();
+    await client.unlockProfile({ password: "password-1" });
+    await client.setProfilePassword({
+      current_password: "password-1",
+      new_password: "password-2",
+    });
+    await client.removeProfilePassword({ current_password: "password-1" });
+    await client.renameProfile({ name: "Ana", current_password: "password-1" });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/v1/profiles/status",
+      expect.objectContaining({ headers: { Accept: "application/json" } }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/profiles/unlock",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ password: "password-1" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/v1/profiles/password",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          current_password: "password-1",
+          new_password: "password-2",
+        }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      4,
+      "/api/v1/profiles/password/remove",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ current_password: "password-1" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      5,
+      "/api/v1/profiles/rename",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "Ana", current_password: "password-1" }),
+      }),
+    );
   });
 });

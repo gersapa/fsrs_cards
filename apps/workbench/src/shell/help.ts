@@ -15,6 +15,7 @@ export type HelpTopic =
   | "transfer"
   | "assistant"
   | "media"
+  | "profiles"
   | "simulation";
 
 export function helpUrl(topic: HelpTopic): string {

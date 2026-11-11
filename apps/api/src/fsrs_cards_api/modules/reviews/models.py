@@ -80,6 +80,27 @@ class ReviewSubmission:
 
 
 @dataclass(frozen=True, slots=True)
+class HistoryRescheduleItem:
+    """One card's outcome from a full-history reschedule.
+
+    ``postponed`` / ``advanced`` / ``unchanged`` classify the due-date movement
+    (later, earlier, same), matching ADR 0093. ``skipped`` covers non-review,
+    suspended, buried, or inactive cards; ``failed`` is a per-card error that
+    did not stop the batch.
+    """
+
+    card_id: UUID
+    outcome: str
+    old_due: datetime | None
+    new_due: datetime | None
+    old_stability: float | None
+    new_stability: float | None
+    old_difficulty: float | None
+    new_difficulty: float | None
+    message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class StatsReport:
     summary: StatsSummary
     kind_breakdown: Mapping[str, int]

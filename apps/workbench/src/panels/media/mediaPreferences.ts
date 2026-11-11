@@ -10,6 +10,8 @@ import type {
   SortDirection,
 } from "@fsrs-cards/api-client";
 
+import { profileStorage } from "../../shell/profileStorage";
+
 export const MEDIA_LIBRARY_PREFERENCES_STORAGE = "fsrs-cards.media.v1";
 
 export type MediaView = "list" | "grid";
@@ -65,7 +67,7 @@ const listeners = new Set<() => void>();
 
 export function loadMediaLibraryPrefs(): MediaLibraryPrefs {
   try {
-    const raw = globalThis.localStorage?.getItem(
+    const raw = profileStorage()?.getItem(
       MEDIA_LIBRARY_PREFERENCES_STORAGE,
     );
     if (!raw) {
@@ -88,7 +90,7 @@ export function saveMediaLibraryPrefs(
   const normalized = normalizeMediaLibraryPrefs(next);
   current = normalized;
   try {
-    globalThis.localStorage?.setItem(
+    profileStorage()?.setItem(
       MEDIA_LIBRARY_PREFERENCES_STORAGE,
       JSON.stringify(normalized),
     );

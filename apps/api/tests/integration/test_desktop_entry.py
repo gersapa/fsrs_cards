@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
 
 from fsrs_cards_api import desktop
+from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.modules.maintenance.errors import BackupError
 from tests.support import alembic_config, sqlite_url
+
+NOW = "2026-11-10 00:00:00.000000"
 
 
 def test_migrations_dir_resolves_in_source_tree() -> None:
@@ -25,7 +30,7 @@ def test_migrate_creates_the_expected_schema_version(tmp_path: Path) -> None:
     desktop.migrate(url)
 
     assert desktop.read_schema_version(url) == desktop.EXPECTED_SCHEMA_VERSION
-    assert desktop.EXPECTED_SCHEMA_VERSION == 37
+    assert desktop.EXPECTED_SCHEMA_VERSION == 39
 
 
 def test_migrate_ignores_an_inherited_database_url(
@@ -117,7 +122,12 @@ def test_pre_migration_backup_failure_aborts_migration(
 ) -> None:
     url, _path = _older_library(tmp_path)
 
-    def fail(self: object, reason: str) -> object:
+    def fail(
+        self: object,
+        reason: str,
+        *,
+        backup_dir: Path | None = None,
+    ) -> object:
         raise BackupError("disk full")
 
     monkeypatch.setattr(desktop.BackupService, "create", fail)
@@ -129,20 +139,245 @@ def test_pre_migration_backup_failure_aborts_migration(
 def test_daily_backup_on_startup_is_limited(tmp_path: Path) -> None:
     url = sqlite_url(tmp_path / "library.sqlite")
     desktop.migrate(url)
-
-    first = desktop.create_startup_daily_backup(url)
-    assert first is not None
-    assert first.reason == "daily"
-    assert desktop.create_startup_daily_backup(url) is None
+    context = create_app_context(database_url=url, environment="test")
+    try:
+        first = desktop.create_startup_backup(context)
+        assert first is not None
+        assert first.reason == "auto"
+        assert desktop.create_startup_backup(context) is None
+    finally:
+        context.dispose()
 
 
 def test_missing_library_needs_no_backup(tmp_path: Path) -> None:
     url = sqlite_url(tmp_path / "missing.sqlite")
     assert desktop.backup_before_migration(url) is None
-    assert desktop.create_startup_daily_backup(url) is None
 
 
 def test_current_library_needs_no_pre_migration_backup(tmp_path: Path) -> None:
     url = sqlite_url(tmp_path / "library.sqlite")
     desktop.migrate(url)
     assert desktop.backup_before_migration(url) is None
+
+
+def _set_backup_settings(
+    path: Path,
+    *,
+    directory: str | None,
+) -> None:
+    connection = sqlite3.connect(path)
+    try:
+        user_id = uuid4().hex
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, created_at, "
+            "updated_at) values (?, 'Local', 1, ?, ?)",
+            (user_id, NOW, NOW),
+        )
+        connection.execute(
+            "insert into backup_settings (user_id, directory, "
+            "auto_interval_minutes, recent_count, daily_count, weekly_count, "
+            "monthly_count, updated_at) values (?, ?, 30, 10, 7, 4, 6, ?)",
+            (user_id, directory, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_backup_settings_defaults_on_an_older_schema(tmp_path: Path) -> None:
+    url, _path = _older_library(tmp_path)
+    assert desktop.read_backup_settings(url) is None
+
+
+def test_backup_settings_tolerate_malformed_values(tmp_path: Path) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    _set_backup_settings(path, directory="relative/backups")
+
+    assert desktop.read_backup_settings(url) is None
+
+
+def test_startup_daily_backup_uses_the_configured_folder(tmp_path: Path) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    custom = tmp_path / "portable backups"
+    custom.mkdir()
+    _set_backup_settings(path, directory=str(custom))
+
+    context = create_app_context(database_url=url, environment="test")
+    try:
+        entry = desktop.create_startup_backup(context)
+    finally:
+        context.dispose()
+
+    assert entry is not None
+    assert entry.path.parent == custom.resolve()
+    assert (custom / entry.name).is_file()
+
+
+def test_startup_daily_backup_falls_back_when_the_folder_is_unusable(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a folder", encoding="utf-8")
+    _set_backup_settings(path, directory=str(blocked))
+
+    context = create_app_context(database_url=url, environment="test")
+    try:
+        entry = desktop.create_startup_backup(context)
+    finally:
+        context.dispose()
+
+    assert entry is not None
+    assert entry.path.parent == (path.parent / "backups").resolve()
+
+
+def test_pre_migration_backup_stays_local_and_copies_to_the_configured_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    custom = tmp_path / "portable backups"
+    custom.mkdir()
+    _set_backup_settings(path, directory=str(custom))
+    # Simulate a future schema bump so the current schema-38 library is
+    # "older" without dropping the backup_settings table.
+    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", 40)
+
+    entry = desktop.backup_before_migration(url)
+
+    assert entry is not None
+    assert entry.path.parent == (path.parent / "backups").resolve()
+    assert (path.parent / "backups" / entry.name).is_file()
+    assert (custom / entry.name).is_file()
+
+
+def test_pre_migration_backup_ignores_an_unusable_configured_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a folder", encoding="utf-8")
+    _set_backup_settings(path, directory=str(blocked))
+    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", 40)
+
+    entry = desktop.backup_before_migration(url)
+
+    assert entry is not None
+    assert entry.path.parent == (path.parent / "backups").resolve()
+
+
+def _profile_admin_payload(capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.strip()]
+    assert lines
+    return json.loads(lines[-1])
+
+
+def test_profile_admin_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "library.sqlite"
+    desktop.migrate(sqlite_url(path))
+    backup_dir = tmp_path / "backups"
+
+    code = desktop.main(
+        [
+            "--profile-admin",
+            "snapshot",
+            "--library",
+            str(path),
+            "--backup-dir",
+            str(backup_dir),
+        ]
+    )
+
+    assert code == 0
+    payload = _profile_admin_payload(capsys)
+    assert payload["ok"] is True
+    assert Path(str(payload["path"])).is_file()
+    assert Path(str(payload["path"])).parent == backup_dir.resolve()
+
+
+def test_profile_admin_lock_state_and_describe(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "library.sqlite"
+    desktop.migrate(sqlite_url(path))
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "insert into users (user_id, display_name, is_local, password_hash, "
+            "created_at, updated_at) values (?, 'Default', 1, 'argon2-hash', ?, ?)",
+            (uuid4().hex, NOW, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    assert (
+        desktop.main(
+            ["--profile-admin", "lock-state", "--library", str(path)]
+        )
+        == 0
+    )
+    assert _profile_admin_payload(capsys) == {"locked": True}
+
+    assert (
+        desktop.main(
+            ["--profile-admin", "describe", "--library", str(path)]
+        )
+        == 0
+    )
+    assert _profile_admin_payload(capsys) == {
+        "displayName": "Default",
+        "locked": True,
+    }
+
+
+def test_profile_admin_export(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "library.sqlite"
+    desktop.migrate(sqlite_url(path))
+    destination = tmp_path / "portable"
+
+    code = desktop.main(
+        [
+            "--profile-admin",
+            "export",
+            "--library",
+            str(path),
+            "--destination",
+            str(destination),
+        ]
+    )
+
+    assert code == 0
+    payload = _profile_admin_payload(capsys)
+    assert payload["ok"] is True
+    assert (destination / "library.sqlite").is_file()
+
+
+def test_profile_admin_reports_a_missing_library(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = desktop.main(
+        [
+            "--profile-admin",
+            "lock-state",
+            "--library",
+            str(tmp_path / "missing.sqlite"),
+        ]
+    )
+
+    assert code == 1
+    payload = _profile_admin_payload(capsys)
+    assert "not found" in str(payload["error"])

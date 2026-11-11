@@ -23,17 +23,23 @@ import {
 interface RescheduleDialogProps {
   cards: RescheduleCard[];
   onApply: (changes: RescheduleChange[]) => void;
+  onApplyHistory: () => void;
   onClose: () => void;
 }
 
+type RescheduleMode = "history" | "target";
 type Timing = "one-day" | "spread";
 type Source = "days" | "calendar";
 
 export function RescheduleDialog({
   cards,
   onApply,
+  onApplyHistory,
   onClose,
 }: RescheduleDialogProps) {
+  // From history is the default: it recalculates each card's true due from the
+  // current preset. Target date remains the explicit, user-chosen override.
+  const [mode, setMode] = useState<RescheduleMode>("history");
   const [timing, setTiming] = useState<Timing>("one-day");
   const [source, setSource] = useState<Source>("days");
   const [durationInput, setDurationInput] = useState("");
@@ -88,6 +94,7 @@ export function RescheduleDialog({
     config === null ? [] : buildRescheduleChanges(cards, todayDay, config);
   const summary = summarizeChanges(changes);
   const newCards = cards.filter((card) => card.state === 0).length;
+  const canApplyHistory = cards.length - newCards > 0;
   const canSpread = cards.length - newCards > 1;
   const hasMove = changes.some((change) => change.predicted !== "unchanged");
   const canApply = config !== null && !spreadPending && hasMove;
@@ -134,7 +141,7 @@ export function RescheduleDialog({
           : null
       : null;
 
-  const helpHint = buildHelpHint(cards);
+  const helpHint = buildHelpHint(cards, mode);
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -172,6 +179,14 @@ export function RescheduleDialog({
   }
 
   function submit() {
+    if (mode === "history") {
+      if (!canApplyHistory) {
+        return;
+      }
+      onApplyHistory();
+      onClose();
+      return;
+    }
     if (!canApply) {
       return;
     }
@@ -219,144 +234,190 @@ export function RescheduleDialog({
         </div>
 
         <p className={styles.hint}>
-          Moves card(s) to a new due day. Each card is recorded as postponed or
-          advanced.
+          {mode === "history"
+            ? "Recalculates each card's stability, difficulty, and due from its full review history under the current preset. No review log is written."
+            : "Moves card(s) to a new due day. Each card is recorded as postponed or advanced."}
         </p>
 
         <div
           className={styles.timingToggle}
           role="group"
-          aria-label="Reschedule timing"
+          aria-label="Reschedule mode"
         >
           <button
             type="button"
             className={`${styles.timingOption} ${
-              timing === "one-day" ? styles.timingActive : ""
+              mode === "history" ? styles.timingActive : ""
             }`}
-            aria-pressed={timing === "one-day"}
-            onClick={() => setTiming("one-day")}
+            aria-pressed={mode === "history"}
+            autoFocus={mode === "history"}
+            onClick={() => setMode("history")}
           >
-            One day
+            From history
           </button>
           <button
             type="button"
             className={`${styles.timingOption} ${
-              timing === "spread" ? styles.timingActive : ""
+              mode === "target" ? styles.timingActive : ""
             }`}
-            aria-pressed={timing === "spread"}
-            disabled={!canSpread}
-            title={
-              canSpread
-                ? undefined
-                : "Select more than one card to spread."
-            }
-            onClick={() => setTiming("spread")}
+            aria-pressed={mode === "target"}
+            onClick={() => setMode("target")}
           >
-            Spread
+            Target date
           </button>
         </div>
 
-        {timing === "one-day" ? (
-          <label className={styles.inlineField} htmlFor="reschedule-days">
-            <span>How many days from today?</span>
-            <input
-              id="reschedule-days"
-              ref={daysInputRef}
-              className={styles.durationInput}
-              type="text"
-              inputMode="text"
-              value={durationInput}
-              placeholder="3d"
-              autoFocus
-              onChange={(event) => {
-                setSource("days");
-                setDurationInput(event.target.value);
-              }}
+        {mode === "target" ? (
+          <>
+            <div
+              className={styles.timingToggle}
+              role="group"
+              aria-label="Reschedule timing"
+            >
+              <button
+                type="button"
+                className={`${styles.timingOption} ${
+                  timing === "one-day" ? styles.timingActive : ""
+                }`}
+                aria-pressed={timing === "one-day"}
+                onClick={() => setTiming("one-day")}
+              >
+                One day
+              </button>
+              <button
+                type="button"
+                className={`${styles.timingOption} ${
+                  timing === "spread" ? styles.timingActive : ""
+                }`}
+                aria-pressed={timing === "spread"}
+                disabled={!canSpread}
+                title={
+                  canSpread
+                    ? undefined
+                    : "Select more than one card to spread."
+                }
+                onClick={() => setTiming("spread")}
+              >
+                Spread
+              </button>
+            </div>
+
+            {timing === "one-day" ? (
+              <label className={styles.inlineField} htmlFor="reschedule-days">
+                <span>How many days from today?</span>
+                <input
+                  id="reschedule-days"
+                  ref={daysInputRef}
+                  className={styles.durationInput}
+                  type="text"
+                  inputMode="text"
+                  value={durationInput}
+                  placeholder="3d"
+                  autoFocus
+                  onChange={(event) => {
+                    setSource("days");
+                    setDurationInput(event.target.value);
+                  }}
+                />
+              </label>
+            ) : (
+              <div className={styles.spreadFields}>
+                <label className={styles.inlineField} htmlFor="reschedule-start">
+                  <span>Start in how many days?</span>
+                  <input
+                    id="reschedule-start"
+                    className={styles.durationInput}
+                    type="text"
+                    inputMode="text"
+                    value={startInput}
+                    placeholder="0d"
+                    autoFocus
+                    onChange={(event) => {
+                      setSource("days");
+                      setStartInput(event.target.value);
+                    }}
+                  />
+                </label>
+                <label className={styles.inlineField} htmlFor="reschedule-range">
+                  <span>Spread over how many days?</span>
+                  <input
+                    id="reschedule-range"
+                    className={styles.numberInput}
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={rangeInput}
+                    onChange={(event) => {
+                      setSource("days");
+                      setRangeInput(event.target.value);
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+
+            <RescheduleCalendar
+              todayDay={todayDay}
+              mode={timing}
+              value={calendarValue}
+              range={calendarRange}
+              onChangeValue={pickOneDayDate}
+              onChangeRange={pickSpreadRange}
             />
-          </label>
+
+            <div className={styles.summary} aria-live="polite">
+              {config === null || spreadPending ? (
+                <span
+                  className={
+                    (timing === "one-day" && durationEmpty) ||
+                    (timing === "spread" && spreadEmpty)
+                      ? styles.summaryMuted
+                      : styles.summaryError
+                  }
+                >
+                  {timing === "one-day"
+                    ? durationEmpty
+                      ? "Enter a number of days — 3 or 3d."
+                      : "Use a number of days or d, w, m, y — for example 3, 3d, 2w, 1.5m."
+                    : spreadPending
+                      ? "Pick an end day for the spread range."
+                      : spreadEmpty
+                        ? "Enter a start and a range of days."
+                        : "Pick a valid start and range."}
+                </span>
+              ) : (
+                <span>
+                  {summary.postponed} postponed · {summary.advanced} advanced ·{" "}
+                  {summary.unchanged} unchanged
+                </span>
+              )}
+              {newCards > 0 ? (
+                <span className={styles.summaryMuted}>
+                  {newCards} new card{newCards === 1 ? "" : "s"} will be skipped.
+                </span>
+              ) : null}
+            </div>
+          </>
         ) : (
-          <div className={styles.spreadFields}>
-            <label className={styles.inlineField} htmlFor="reschedule-start">
-              <span>Start in how many days?</span>
-              <input
-                id="reschedule-start"
-                className={styles.durationInput}
-                type="text"
-                inputMode="text"
-                value={startInput}
-                placeholder="0d"
-                autoFocus
-                onChange={(event) => {
-                  setSource("days");
-                  setStartInput(event.target.value);
-                }}
-              />
-            </label>
-            <label className={styles.inlineField} htmlFor="reschedule-range">
-              <span>Spread over how many days?</span>
-              <input
-                id="reschedule-range"
-                className={styles.numberInput}
-                type="number"
-                min={1}
-                step={1}
-                value={rangeInput}
-                onChange={(event) => {
-                  setSource("days");
-                  setRangeInput(event.target.value);
-                }}
-              />
-            </label>
+          <div className={styles.summary} aria-live="polite">
+            <span>
+              {cards.length - newCards} card
+              {cards.length - newCards === 1 ? "" : "s"} will be recalculated
+              from their full review history.
+            </span>
+            {newCards > 0 ? (
+              <span className={styles.summaryMuted}>
+                {newCards} new card{newCards === 1 ? "" : "s"} will be skipped.
+              </span>
+            ) : null}
           </div>
         )}
-
-        <RescheduleCalendar
-          todayDay={todayDay}
-          mode={timing}
-          value={calendarValue}
-          range={calendarRange}
-          onChangeValue={pickOneDayDate}
-          onChangeRange={pickSpreadRange}
-        />
-
-        <div className={styles.summary} aria-live="polite">
-          {config === null || spreadPending ? (
-            <span
-              className={
-                (timing === "one-day" && durationEmpty) ||
-                (timing === "spread" && spreadEmpty)
-                  ? styles.summaryMuted
-                  : styles.summaryError
-              }
-            >
-              {timing === "one-day"
-                ? durationEmpty
-                  ? "Enter a number of days — 3 or 3d."
-                  : "Use a number of days or d, w, m, y — for example 3, 3d, 2w, 1.5m."
-                : spreadPending
-                  ? "Pick an end day for the spread range."
-                  : spreadEmpty
-                    ? "Enter a start and a range of days."
-                    : "Pick a valid start and range."}
-            </span>
-          ) : (
-            <span>
-              {summary.postponed} postponed · {summary.advanced} advanced ·{" "}
-              {summary.unchanged} unchanged
-            </span>
-          )}
-          {newCards > 0 ? (
-            <span className={styles.summaryMuted}>
-              {newCards} new card{newCards === 1 ? "" : "s"} will be skipped.
-            </span>
-          ) : null}
-        </div>
 
         <div className={styles.actions}>
           <button
             type="submit"
             className={styles.primary}
-            disabled={!canApply}
+            disabled={mode === "history" ? !canApplyHistory : !canApply}
           >
             Apply
           </button>
@@ -381,7 +442,17 @@ function parsePositiveInteger(value: string): number | null {
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
 }
 
-function buildHelpHint(cards: RescheduleCard[]): string {
+function buildHelpHint(
+  cards: RescheduleCard[],
+  mode: RescheduleMode,
+): string {
+  if (mode === "history") {
+    return (
+      "Replays each card's entire review history under the current preset. " +
+      "Stability, difficulty, and due are saved; no review log is written. " +
+      "New cards are skipped."
+    );
+  }
   const format =
     "Short forms: d days · w weeks · m months (30 days) · y years (365 days). " +
     "Examples: 1d, 3w, 4m, 2.5m, 1y, 2y 3m. A bare number is days (3 = 3d).";
