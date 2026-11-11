@@ -8,6 +8,7 @@ from typing import cast
 from fastapi import APIRouter, status
 
 from fsrs_cards_api.infrastructure.backup.service import BackupEntry
+from fsrs_cards_api.modules.maintenance.errors import InvalidBackupRequest
 from fsrs_cards_api.modules.maintenance.schemas import (
     BackupExportOut,
     BackupListOut,
@@ -18,11 +19,19 @@ from fsrs_cards_api.modules.maintenance.schemas import (
     BackupValidationOut,
     CreateBackupSchema,
     ExportBackupSchema,
+    ExternalReminderOut,
+    ExternalReminderSettingsOut,
+    ExternalReminderStatusOut,
     MediaFormat,
+    ReminderUnit,
     UpdateBackupSettingsSchema,
+    UpdateExternalReminderSchema,
     ValidateBackupSchema,
 )
-from fsrs_cards_api.modules.maintenance.service import MaintenanceService
+from fsrs_cards_api.modules.maintenance.service import (
+    ExternalReminderSnapshot,
+    MaintenanceService,
+)
 from fsrs_cards_api.modules.maintenance.settings import BackupSettings
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 from fsrs_cards_api.shared.errors import ApiError
@@ -70,6 +79,31 @@ def _settings_out(
         weekly_count=settings.weekly_count,
         monthly_count=settings.monthly_count,
         directory_available=service.directory_available(settings),
+    )
+
+
+def _reminder_out(
+    snapshot: ExternalReminderSnapshot,
+) -> ExternalReminderOut:
+    settings = snapshot.settings
+    state = snapshot.state
+    return ExternalReminderOut(
+        supported=True,
+        settings=ExternalReminderSettingsOut(
+            enabled=settings.enabled,
+            amount=settings.amount,
+            unit=cast(ReminderUnit, settings.unit),
+            default_directory=settings.default_directory,
+            default_directory_available=snapshot.default_directory_available,
+        ),
+        status=ExternalReminderStatusOut(
+            started_at=state.started_at,
+            last_external_export_at=state.last_export_at,
+            snoozed_until=state.snoozed_until,
+            next_due_at=state.next_due_at,
+            is_due=state.is_due,
+            snooze_days=state.snooze_days,
+        ),
     )
 
 
@@ -151,6 +185,49 @@ def update_backup_settings(
     )
 
 
+@router.get("/backups/reminder", response_model=ExternalReminderOut)
+def get_external_reminder(
+    context: ContextDep,
+    user: LocalUserDep,
+) -> ExternalReminderOut:
+    service = context.maintenance_service
+    if not service.supported:
+        return ExternalReminderOut(supported=False)
+    return _reminder_out(service.reminder_state_for(user))
+
+
+@router.patch("/backups/reminder", response_model=ExternalReminderOut)
+def update_external_reminder(
+    payload: UpdateExternalReminderSchema,
+    context: ContextDep,
+    user: LocalUserDep,
+) -> ExternalReminderOut:
+    service = _service(context)
+    if not payload.model_dump(exclude_unset=True):
+        raise InvalidBackupRequest("provide at least one reminder setting")
+    return _reminder_out(
+        service.update_reminder(
+            user,
+            enabled=payload.enabled,
+            amount=payload.amount,
+            unit=payload.unit,
+            default_directory=payload.default_directory,
+            set_default_directory=(
+                "default_directory" in payload.model_fields_set
+            ),
+        )
+    )
+
+
+@router.post("/backups/reminder/snooze", response_model=ExternalReminderOut)
+def snooze_external_reminder(
+    context: ContextDep,
+    user: LocalUserDep,
+) -> ExternalReminderOut:
+    service = _service(context)
+    return _reminder_out(service.snooze_reminder(user))
+
+
 @router.post(
     "/backups/export",
     response_model=BackupExportOut,
@@ -159,11 +236,13 @@ def update_backup_settings(
 def export_backup(
     payload: ExportBackupSchema,
     context: ContextDep,
-    _user: LocalUserDep,
+    user: LocalUserDep,
 ) -> BackupExportOut:
-    entry = _service(context).export(
+    entry = _service(context).export_for_user(
+        user,
         payload.destination,
         overwrite=payload.overwrite,
+        dated=payload.mode == "dated",
     )
     return BackupExportOut(
         name=entry.name,

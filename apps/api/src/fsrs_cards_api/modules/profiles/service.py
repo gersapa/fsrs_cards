@@ -139,6 +139,8 @@ class ProfileService:
                 "The final profile archive requires a desktop SQLite library.",
             )
         try:
+            # A deletion archive is not the user's external backup: use the
+            # no-reminder export path, not export_for_user().
             entry = service.export(str(destination), overwrite=False)
         except BackupError as exc:
             raise ApiError(500, "backup_failed", str(exc)) from exc

@@ -16,7 +16,8 @@ export type HelpTopic =
   | "assistant"
   | "media"
   | "profiles"
-  | "simulation";
+  | "simulation"
+  | "backups";
 
 export function helpUrl(topic: HelpTopic): string {
   return `${HELP_BASE_URL}/${topic}.md`;

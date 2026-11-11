@@ -1161,6 +1161,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/maintenance/backups/reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get External Reminder */
+        get: operations["get_external_reminder_v1_maintenance_backups_reminder_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update External Reminder */
+        patch: operations["update_external_reminder_v1_maintenance_backups_reminder_patch"];
+        trace?: never;
+    };
+    "/v1/maintenance/backups/reminder/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snooze External Reminder */
+        post: operations["snooze_external_reminder_v1_maintenance_backups_reminder_snooze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/maintenance/backups/settings": {
         parameters: {
             query?: never;
@@ -3822,6 +3857,12 @@ export interface components {
             /** Destination */
             destination: string;
             /**
+             * Mode
+             * @default exact
+             * @enum {string}
+             */
+            mode: "exact" | "dated";
+            /**
              * Overwrite
              * @default false
              */
@@ -3849,6 +3890,50 @@ export interface components {
         ExportJsonRequest: {
             /** Scope */
             scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["SearchScope"] | components["schemas"]["NotesScope"];
+        };
+        /** ExternalReminderOut */
+        ExternalReminderOut: {
+            settings?: components["schemas"]["ExternalReminderSettingsOut"] | null;
+            status?: components["schemas"]["ExternalReminderStatusOut"] | null;
+            /** Supported */
+            supported: boolean;
+        };
+        /** ExternalReminderSettingsOut */
+        ExternalReminderSettingsOut: {
+            /** Amount */
+            amount: number;
+            /** Default Directory */
+            default_directory: string | null;
+            /** Default Directory Available */
+            default_directory_available: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "days" | "weeks" | "months";
+        };
+        /** ExternalReminderStatusOut */
+        ExternalReminderStatusOut: {
+            /** Is Due */
+            is_due: boolean;
+            /** Last External Export At */
+            last_external_export_at: string | null;
+            /**
+             * Next Due At
+             * Format: date-time
+             */
+            next_due_at: string;
+            /** Snooze Days */
+            snooze_days: number;
+            /** Snoozed Until */
+            snoozed_until: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /** FieldRewriteSchema */
         FieldRewriteSchema: {
@@ -6936,6 +7021,17 @@ export interface components {
             /** Weekly Count */
             weekly_count: number;
         };
+        /** UpdateExternalReminderSchema */
+        UpdateExternalReminderSchema: {
+            /** Amount */
+            amount?: number | null;
+            /** Default Directory */
+            default_directory?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Unit */
+            unit?: ("days" | "weeks" | "months") | null;
+        };
         /** UserOut */
         UserOut: {
             /** Display Name */
@@ -9515,6 +9611,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_external_reminder_v1_maintenance_backups_reminder_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalReminderOut"];
+                };
+            };
+        };
+    };
+    update_external_reminder_v1_maintenance_backups_reminder_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExternalReminderSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalReminderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snooze_external_reminder_v1_maintenance_backups_reminder_snooze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalReminderOut"];
                 };
             };
         };

@@ -10,12 +10,17 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import UserId
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.backup.reminder_repository import (
+    SqlExternalBackupReminderRepository,
+)
 from fsrs_cards_api.infrastructure.backup.service import (
     BackupEntry,
     BackupInspection,
@@ -25,9 +30,16 @@ from fsrs_cards_api.infrastructure.backup.settings_repository import (
     SqlBackupSettingsRepository,
 )
 from fsrs_cards_api.modules.maintenance.errors import InvalidBackupRequest
+from fsrs_cards_api.modules.maintenance.reminder import (
+    ReminderState,
+    compute_reminder_state,
+    snooze_until,
+)
 from fsrs_cards_api.modules.maintenance.settings import (
     DEFAULT_BACKUP_SETTINGS,
     DEFAULT_DAILY_COUNT,
+    DEFAULT_EXTERNAL_REMINDER_AMOUNT,
+    DEFAULT_EXTERNAL_REMINDER_UNIT,
     DEFAULT_MONTHLY_COUNT,
     DEFAULT_RECENT_COUNT,
     DEFAULT_WEEKLY_COUNT,
@@ -38,10 +50,20 @@ from fsrs_cards_api.modules.maintenance.settings import (
     MAX_WEEKLY_COUNT,
     MIN_AUTO_INTERVAL_MINUTES,
     MIN_RECENT_COUNT,
+    REMINDER_AMOUNT_RANGES,
+    REMINDER_UNITS,
     BackupSettings,
+    ExternalReminderSettings,
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalReminderSnapshot:
+    settings: ExternalReminderSettings
+    state: ReminderState
+    default_directory_available: bool
 
 
 class MaintenanceService:
@@ -185,6 +207,175 @@ class MaintenanceService:
         )
         return normalized, len(pruned)
 
+    # -- external backup reminder -----------------------------------------
+
+    def reminder_state_for(self, user_id: UserId) -> ExternalReminderSnapshot:
+        now = self._clock.now_utc()
+        with self._session_factory() as session:
+            stored = SqlExternalBackupReminderRepository(
+                session
+            ).ensure_for_user(user_id, now)
+            session.commit()
+        settings = self._normalize_reminder(stored)
+        return ExternalReminderSnapshot(
+            settings=settings,
+            state=compute_reminder_state(settings, now),
+            default_directory_available=self._external_directory_available(
+                settings.default_directory
+            ),
+        )
+
+    def update_reminder(
+        self,
+        user_id: UserId,
+        *,
+        enabled: bool | None = None,
+        amount: int | None = None,
+        unit: str | None = None,
+        default_directory: str | None = None,
+        set_default_directory: bool = False,
+    ) -> ExternalReminderSnapshot:
+        now = self._clock.now_utc()
+        with self._session_factory() as session:
+            repository = SqlExternalBackupReminderRepository(session)
+            current = repository.ensure_for_user(user_id, now)
+            merged_unit = unit if unit is not None else current.unit
+            merged_amount = amount if amount is not None else current.amount
+            self._validate_reminder_interval(merged_amount, merged_unit)
+            normalized_directory = current.default_directory
+            if set_default_directory:
+                normalized_directory = self._normalize_external_directory(
+                    default_directory
+                )
+            enabled_changed = enabled is not None and enabled != current.enabled
+            cadence_changed = (
+                merged_amount != current.amount or merged_unit != current.unit
+            )
+            repository.update_for_user(
+                user_id,
+                enabled=enabled,
+                amount=merged_amount,
+                unit=merged_unit,
+                default_directory=normalized_directory,
+                set_default_directory=set_default_directory,
+                updated_at=now,
+            )
+            if enabled is False or enabled_changed or cadence_changed:
+                repository.clear_snooze(user_id, now)
+            session.commit()
+        return self.reminder_state_for(user_id)
+
+    def snooze_reminder(self, user_id: UserId) -> ExternalReminderSnapshot:
+        now = self._clock.now_utc()
+        with self._session_factory() as session:
+            repository = SqlExternalBackupReminderRepository(session)
+            stored = repository.ensure_for_user(user_id, now)
+            settings = self._normalize_reminder(stored)
+            if settings.enabled:
+                repository.snooze_until(
+                    user_id,
+                    snooze_until(settings, now),
+                    now,
+                )
+            session.commit()
+        return self.reminder_state_for(user_id)
+
+    def record_external_export(
+        self,
+        user_id: UserId,
+        exported_at: datetime,
+    ) -> None:
+        now = self._clock.now_utc()
+        with self._session_factory() as session:
+            SqlExternalBackupReminderRepository(session).record_external_export(
+                user_id, exported_at, now
+            )
+            session.commit()
+
+    def export_for_user(
+        self,
+        user_id: UserId,
+        destination: str,
+        *,
+        overwrite: bool,
+        dated: bool = False,
+    ) -> BackupEntry:
+        entry = self.export(destination, overwrite=overwrite, dated=dated)
+        try:
+            self.record_external_export(user_id, entry.created_at)
+        except Exception:
+            logger.warning(
+                "External backup was written but the reminder timer could not "
+                "be updated.",
+                exc_info=True,
+            )
+        return entry
+
+    @staticmethod
+    def _validate_reminder_interval(amount: int, unit: str) -> None:
+        if unit not in REMINDER_UNITS:
+            raise InvalidBackupRequest("choose a valid reminder interval unit")
+        low, high = REMINDER_AMOUNT_RANGES[unit]
+        if not low <= amount <= high:
+            raise InvalidBackupRequest(
+                f"the reminder interval must be between {low} and {high} {unit}"
+            )
+
+    @staticmethod
+    def _normalize_reminder(
+        stored: ExternalReminderSettings,
+    ) -> ExternalReminderSettings:
+        unit = (
+            stored.unit
+            if stored.unit in REMINDER_UNITS
+            else DEFAULT_EXTERNAL_REMINDER_UNIT
+        )
+        low, high = REMINDER_AMOUNT_RANGES[unit]
+        amount = (
+            stored.amount
+            if low <= stored.amount <= high
+            else DEFAULT_EXTERNAL_REMINDER_AMOUNT
+        )
+        return ExternalReminderSettings(
+            enabled=stored.enabled,
+            amount=amount,
+            unit=unit,
+            default_directory=stored.default_directory,
+            started_at=stored.started_at,
+            last_export_at=stored.last_export_at,
+            snoozed_until=stored.snoozed_until,
+        )
+
+    @staticmethod
+    def _external_directory_available(directory: str | None) -> bool:
+        if directory is None:
+            return True
+        candidate = Path(directory).expanduser()
+        if not candidate.is_absolute():
+            return False
+        try:
+            return candidate.is_dir()
+        except OSError:
+            return False
+
+    @staticmethod
+    def _normalize_external_directory(directory: str | None) -> str | None:
+        if directory is None:
+            return None
+        cleaned = directory.strip()
+        if not cleaned:
+            return None
+        candidate = Path(cleaned).expanduser()
+        if not candidate.is_absolute():
+            raise InvalidBackupRequest(
+                "choose an absolute external backup folder"
+            )
+        if candidate.exists() and not candidate.is_dir():
+            raise InvalidBackupRequest(
+                "the external backup location is not a folder"
+            )
+        return str(candidate.resolve())
+
     def list_backups(
         self, user_id: UserId
     ) -> tuple[
@@ -252,10 +443,17 @@ class MaintenanceService:
         destination: str,
         *,
         overwrite: bool,
+        dated: bool = False,
     ) -> BackupEntry:
+        """Write a portable copy without touching reminder state.
+
+        Profile deletion uses this path, so an archive created while removing
+        a profile must not count as the user's external backup.
+        """
         return self.require_backup_service().export(
             destination,
             overwrite=overwrite,
+            dated=dated,
         )
 
     def inspect(self, path: str) -> BackupInspection:

@@ -6,6 +6,44 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — Slice 30 (2026-11-11, external backup reminders — ADR 0119, schema 40):**
+  each desktop profile now has an on-by-default weekly reminder to make a manual external
+  copy. Cadence is Daily, Weekly, Monthly, or custom days 1–30, weeks 1–4, months 1–12.
+  The due time is the last successful portable export plus one interval, with
+  calendar-month clamping; if there is no export, the tracking anchor supplies the start.
+  “Later” snoozes by `min(30, max(1, round_half_up(0.2 × interval days)))` from the click.
+  Any successful `/backups/export` resets the timer. `mode: dated` treats the configured
+  default parent as a destination and writes a fresh
+  `library-YYYYMMDD-HHMMSS-manual` child folder; internal snapshots, restores, failed
+  exports, and the profile-deletion archive do not reset it. Migration
+  `0042_external_backup_reminders` adds enabled/amount/unit/default-directory/started/
+  last-export/snooze columns, backfills the anchor, creates default rows for existing
+  users, and bumps the schema to **40**. `GET`/`PATCH /v1/maintenance/backups/reminder`
+  and `POST .../snooze` keep reminder state outside the full-row backup-settings write;
+  `PATCH` forbids server-owned fields. Settings → Data & backups gains the reminder block,
+  optional default parent, last/next status, and **Back up to default location**; the
+  internal snapshot button became **Snapshot now**. A shell banner polls while visible,
+  offers Back up now / Later / Turn off, deep-links to Data & backups when no default is
+  set, and sends at most one native notification per due occurrence through
+  `platform.notify` with profile-scoped dedupe. Hosted PostgreSQL hides the feature.
+  Traceability: ADR 0119 →
+  `migrations/versions/0042_external_backup_reminders.py`,
+  `modules/maintenance/{settings,reminder,service,schemas,api}.py`,
+  `infrastructure/backup/{models,service,reminder_repository}.py`,
+  `modules/profiles/service.py`,
+  `apps/workbench/src/shell/{externalBackupReminder.ts,ExternalBackupBanner.tsx,settingsIntent.ts,events.ts,help.ts}`,
+  `panels/settings/{BackupsSection.tsx,SettingsPanel.tsx}`,
+  `packages/api-client/src/client.ts`, `e2e/backups.spec.ts`; docs
+  `decisions/0119-*`, `help/{backups,media,profiles}.md`,
+  `architecture/{database,workbench}.md`, `product/PROJECT_BRIEF.md`, `testing.md`,
+  `README.md`, `CLAUDE.md`. Evidence (2026-11-11): `pnpm ci:backend` passes 761 with 7
+  PostgreSQL skipped (ruff and strict mypy clean); the migration round-trip
+  upgrade → downgrade → upgrade reaches schema 40; `pnpm ci:frontend` passes (client 40
+  tests, workbench 676 tests across 86 files, both typechecks, Vite build);
+  `e2e/backups.spec.ts` 7/7 on isolated ports 8321/5321; the documentation and OpenAPI
+  snapshot tests pass 6/6; `pnpm desktop:check` is clean and `pnpm desktop:smoke` reports
+  schema 40. The packaged installer/WebView2 notification drill,
+  `pnpm workbench:e2e:auth`, and the gated PostgreSQL suite were not run.
 - **Delivered — Slices 24–29 (2026-11-11, desktop local profiles — ADR 0118, schema 39):**
   the desktop now supports multiple independent local profiles on one Windows account. Each
   profile is a complete library pair (main DB, media companion and image folder, assistant
@@ -2636,7 +2674,7 @@ Read, in this order:
 4. This file — current slice and next steps.
 5. `docs/README.md` — complete documentation index; then the routed architecture documents
    (`overview`, `domain-model`, `database`, `scheduling`, `synchronization`, `workbench`).
-6. `docs/decisions/0001`–`0118` — accepted decisions; do not re-litigate them (0020 settles
+6. `docs/decisions/0001`–`0119` — accepted decisions; do not re-litigate them (0020 settles
    exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
    identity; 0024 settles local backups/restore). Index: `docs/decisions/README.md`.
 7. `git log --oneline` — what was actually delivered.
@@ -3153,8 +3191,9 @@ The desktop packaging verification (2026-10-31):
 - Master/student synchronization and a record-scoped access token for external editing (design:
   `docs/architecture/synchronization.md`; scoped user-requested export is delivered in slice 19).
 - Hosted webapp static serving (nginx/compose web service) and a strict hosted CSP.
-- Hosted PostgreSQL backup automation, backup encryption/offsite copies, and scheduled
-  snapshots while the desktop app is running.
+- Hosted PostgreSQL backup automation, backup encryption, and automatic offsite copies.
+  Manual external copies now have a reminder (Slice 30, ADR 0119); the app still never
+  writes to an external location by itself.
 - CSV duplicate handling and JSON import into non-empty libraries are now delivered by
   Slice 16 (ADR 0052); the legacy `option_columns` API remains for pre-0046 custom MC types.
 - A fuzzy typed-answer policy.

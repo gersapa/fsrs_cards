@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fsrs_cards_api.modules.maintenance.settings import (
     MAX_AUTO_INTERVAL_MINUTES,
@@ -19,6 +19,7 @@ from fsrs_cards_api.modules.maintenance.settings import (
 
 BackupReason = Literal["daily", "pre-migration", "manual", "pre-restore"]
 MediaFormat = Literal["none", "legacy", "current"]
+ReminderUnit = Literal["days", "weeks", "months"]
 
 
 class CreateBackupSchema(BaseModel):
@@ -68,6 +69,38 @@ class BackupSettingsUpdateOut(BackupSettingsOut):
     pruned_count: int = Field(ge=0)
 
 
+class ExternalReminderSettingsOut(BaseModel):
+    enabled: bool
+    amount: int
+    unit: ReminderUnit
+    default_directory: str | None
+    default_directory_available: bool
+
+
+class ExternalReminderStatusOut(BaseModel):
+    started_at: datetime
+    last_external_export_at: datetime | None
+    snoozed_until: datetime | None
+    next_due_at: datetime
+    is_due: bool
+    snooze_days: int = Field(ge=1, le=30)
+
+
+class ExternalReminderOut(BaseModel):
+    supported: bool
+    settings: ExternalReminderSettingsOut | None = None
+    status: ExternalReminderStatusOut | None = None
+
+
+class UpdateExternalReminderSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    amount: int | None = None
+    unit: ReminderUnit | None = None
+    default_directory: str | None = None
+
+
 class BackupListOut(BaseModel):
     supported: bool
     library_path: str | None
@@ -80,6 +113,7 @@ class BackupListOut(BaseModel):
 class ExportBackupSchema(BaseModel):
     destination: str = Field(min_length=1)
     overwrite: bool = False
+    mode: Literal["exact", "dated"] = "exact"
 
 
 class BackupExportOut(BaseModel):

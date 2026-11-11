@@ -1344,7 +1344,9 @@ source is a folder, and the expected library id.
 `createPlatformAdapter` chooses the browser or Tauri implementation; dynamic Tauri imports
 stay inside `src/platform/tauri.ts`. Panels never import Tauri APIs. Adding a desktop
 capability requires a plugin, Rust initialization, a capability entry, and an adapter
-method.
+method. `notify` is used by the external backup reminder; it requests permission when the
+first due reminder needs it and silently does nothing when permission is denied, leaving
+the in-app banner as the fallback.
 
 `resolveBackend` returns a `BackendInfo` with `status` (`starting`, `ready`, or `error`),
 `baseUrl`, an optional per-launch `token`, and the library/log paths. The browser adapter
@@ -1388,14 +1390,36 @@ unless a Library JSON restore carried explicit scheduling state.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
 snapshots (reason, time, size, schema, image count/size, and Recent/Daily/Weekly/Monthly
-tier badges), creates a manual snapshot, reveals the backups folder, and edits the automatic
-interval (5–240 minutes) and the four GFS counts (recent 1–100; daily/weekly/monthly may be
-0). The list reports the effective recovery window, total disk use, and an unavailable custom
-folder rather than silently looking empty. Restore is only offered when
-`platform.canRestoreBackups`; selecting a snapshot validates it through the API, creates a
-pre-restore snapshot, invokes the Rust restore command with the validated media format and
-library id, and reloads the app on success (or shows a reload action after a post-stop
-failure).
+tier badges), creates a **Snapshot now** manual snapshot, reveals the backups folder, and
+edits the automatic interval (5–240 minutes) and the four GFS counts (recent 1–100;
+daily/weekly/monthly may be 0). The list reports the effective recovery window, total disk
+use, and an unavailable custom folder rather than silently looking empty. Restore is only
+offered when `platform.canRestoreBackups`; selecting a snapshot validates it through the
+API, creates a pre-restore snapshot, invokes the Rust restore command with the validated
+media format and library id, and reloads the app on success (or shows a reload action after
+a post-stop failure).
+
+The section also renders the external backup reminder from
+`/v1/maintenance/backups/reminder`: an on/off switch, a Daily/Weekly/Monthly/Custom
+cadence (custom days 1–30, weeks 1–4, months 1–12), an optional default parent folder,
+last-export and next-reminder status, and a **Back up to default location** action that
+uses a dated export. The reminder draft is saved with its own PATCH, independently of the
+full-row backup settings. A blank default folder means the user chooses an exact folder
+with **Save a backup folder…**; a missing configured parent warns but remains a valid
+saved preference. Only a successful export resets the timer; **Snapshot now** and restores
+do not.
+
+A shell-level banner polls `/v1/maintenance/backups/reminder` on launch, every 60 seconds
+while the window is visible, on visibility/focus changes, and after
+`backup.reminderChanged`. It renders only when the active profile's reminder is enabled
+and due, and offers **Back up now**, **Later (N days)**, and **Turn off**. With a
+configured available parent, **Back up now** writes a dated folder directly and emits a
+status hint; with no usable default it sets a one-shot settings target and opens
+**Data & backups** through `pane.openRequested` + `settings.categoryRequested`. The
+banner and Settings stay in sync through `backup.reminderChanged`. Desktop calls
+`platform.notify` at most once per due occurrence, deduplicated through profile-scoped
+storage; the browser workbench never emits a native notification and relies on the
+in-app banner. Hosted PostgreSQL reports the reminder unsupported, so no banner appears.
 
 When `platform.canManageBackupFiles` is true (desktop only), the section also offers
 **Save a backup folder…**, **Restore from file…**, and **Restore from folder…**. The Rust

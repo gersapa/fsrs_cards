@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
-- **Status:** 118 accepted records, numbered 0001–0118; this page indexes every ADR.
-- **Date:** 2026-11-10
+- **Status:** 119 accepted records, numbered 0001–0119; this page indexes every ADR.
+- **Date:** 2026-11-11
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -129,6 +129,7 @@ authority for its decision, status, and supersession history.
 | 0116 | [Content-addressed media and incremental media backups](0116-content-addressed-media-and-incremental-backups.md) |
 | 0117 | [Tiered automatic backups](0117-tiered-automatic-backups.md) |
 | 0118 | [Desktop local profiles as separate libraries](0118-desktop-local-profiles.md) |
+| 0119 | [External backup reminders](0119-external-backup-reminders.md) |
 
 ## Adding a decision
 

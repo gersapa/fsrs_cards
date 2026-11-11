@@ -21,6 +21,7 @@ import { CommandPalette, type WorkbenchCommand } from "./CommandPalette";
 import { FastAddDialog } from "./fastAdd/FastAddDialog";
 import { FloatingWindow } from "./FloatingWindow";
 import { ContextualSidebar } from "./ContextualSidebar";
+import { ExternalBackupBanner } from "./ExternalBackupBanner";
 import { defaultLayout, migrateLayout } from "./layout/migrate";
 import {
   clampSidebarWidth,
@@ -1747,6 +1748,7 @@ export function Workbench({
         </div>
         </div>
       </header>
+      <ExternalBackupBanner />
       <div className={styles.body}>
         <ActivityBar
           active={activity}

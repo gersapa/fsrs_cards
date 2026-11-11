@@ -64,7 +64,7 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema remains **39** and
+- **Schema:** profiles add no tables and no migration; the main schema remains **40** and
   the media companion schema remains **2**.
 
 ## Companion media store
@@ -86,7 +86,7 @@ references its hash. A startup sweep removes old unreferenced files and refuses 
 a newly created or identity-less companion meets a non-empty blob root.
 
 The content endpoint reads the blob file (or the hosted BLOB); metadata queries select only
-metadata columns. The main DB schema is unchanged by media (currently 39) and has no media
+metadata columns. The main DB schema is unchanged by media (currently 40) and has no media
 table. On PostgreSQL the same metadata table lives in the main database (or
 `MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore image
 placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is a
@@ -117,14 +117,29 @@ media metadata snapshot before and after the main snapshot, ensures both sets of
 This closes the upload/delete race between the two databases and copies only new images.
 Legacy schema-1 companions (BLOB media) are snapshotted as a pair and migrate on restore.
 
-`backup_settings` (migrations `0040_backup_settings` then
-`0041_backup_retention_tiers`, schema **39**) stores one row per user: nullable `directory`
-(NULL means `<library_dir>/backups`), `auto_interval_minutes` (30, 5–240), and
+`backup_settings` (migrations `0040_backup_settings`, `0041_backup_retention_tiers`,
+then `0042_external_backup_reminders`, schema **40**) stores one row per user: nullable
+`directory` (NULL means `<library_dir>/backups`), `auto_interval_minutes` (30, 5–240), and
 `recent_count` 10, `daily_count` 7, `weekly_count` 4, `monthly_count` 6. The tier counts
 form a GFS union: the newest recent snapshots plus the newest snapshot per selected UTC
 day, ISO year-week, and month. A file can serve several tiers. The preference is
 machine-local and is not part of Library JSON. The list also returns
 `directory_available`, tier labels, and total disk usage.
+
+The same row carries the external backup reminder: `external_reminder_enabled` (default
+true), `external_reminder_amount` 1, `external_reminder_unit` `weeks` (stored as
+`days`, `weeks`, or `months`), nullable `external_default_directory`,
+`external_reminder_started_at` (non-null tracking anchor), nullable
+`external_last_export_at`, and nullable `external_snoozed_until`. The interval is amount +
+unit (days 1–30, weeks 1–4, months 1–12); the due time is the last successful external
+export plus one interval, with calendar months clamped at month end. If no export exists,
+the tracking anchor supplies the start. Snooze is
+`min(30, max(1, round_half_up(0.2 × interval days)))` from the click and is persisted; the
+next due time is the later of the normal due time and the snooze. Any successful
+`POST /v1/maintenance/backups/export` records the export and clears the snooze; internal
+snapshots, restores, automatic snapshots, and the profile-deletion archive do not. The
+reminder is checked while the app runs; hosted PostgreSQL reports it unsupported. This
+state is machine-local and is not part of Library JSON.
 
 - Backup settings and default folders are **per profile** because each profile is its own
   library. A shared folder is safe: listings and pruning compare `library_meta.library_id`,
@@ -144,7 +159,9 @@ machine-local and is not part of Library JSON. The list also returns
 - Manual and pre-restore snapshots come from `/v1/maintenance/backups`; they are never
   auto-pruned. `POST /v1/maintenance/backups/export` writes a self-contained portable folder
   (`library.sqlite`, `library.media.sqlite`, manifest, index, and friendly-named images)
-  after confirming overwrite.
+  after confirming overwrite. With `mode: dated`, the destination is a parent folder and the
+  copy is written into a fresh `library-YYYYMMDD-HHMMSS-manual` child folder, so repeated
+  reminder backups never replace an earlier copy.
 - Listings and pruning only consider snapshots whose `library_meta.library_id` matches the
   open library, so a shared folder cannot leak another collection's backups or lose them to
   this library's retention.
@@ -619,12 +636,14 @@ the mask render spec) in existing libraries and bumps to **37** (ADR 0108); a fr
 database already seeds it from the live built-in tuple. `0040_backup_settings` adds the
 per-profile backup folder and daily-retention row and bumps to **38** (ADR 0115).
 `0041_backup_retention_tiers` replaces the fixed daily retention with the automatic
-interval and four GFS counts and bumps to **39** (ADR 0117). Each
-downgrade reverses its changes and
+interval and four GFS counts and bumps to **39** (ADR 0117).
+`0042_external_backup_reminders` adds the reminder preferences and tracking columns to
+`backup_settings`, backfills the tracking anchor, creates default rows for existing users,
+and bumps to **40** (ADR 0119). Each downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 39);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 40);
 that constant must be bumped with each schema version.
 
 The media companion is deliberately outside this chain: its schema is created,

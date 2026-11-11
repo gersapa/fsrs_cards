@@ -72,7 +72,19 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (39, "0.1.0")
+        assert row == (40, "0.1.0")
+        backup_columns = {
+            row[1] for row in connection.execute("pragma table_info(backup_settings)")
+        }
+        assert {
+            "external_reminder_enabled",
+            "external_reminder_amount",
+            "external_reminder_unit",
+            "external_default_directory",
+            "external_reminder_started_at",
+            "external_last_export_at",
+            "external_snoozed_until",
+        } <= backup_columns
         note_columns = {
             row[1] for row in connection.execute("pragma table_info(notes)")
         }

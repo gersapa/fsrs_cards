@@ -982,6 +982,7 @@ describe("createFsrsCardsClient", () => {
       await client.exportBackup({
         destination: "D:/Copies/my-library.sqlite",
         overwrite: true,
+        mode: "exact",
       }),
     ).toEqual(exported);
     expect(
@@ -1009,8 +1010,80 @@ describe("createFsrsCardsClient", () => {
         body: JSON.stringify({
           destination: "D:/Copies/my-library.sqlite",
           overwrite: true,
+          mode: "exact",
         }),
       }),
+    );
+  });
+
+  it("reads, updates, and snoozes the external reminder", async () => {
+    const base = {
+      supported: true,
+      settings: {
+        enabled: true,
+        amount: 1,
+        unit: "weeks",
+        default_directory: null,
+        default_directory_available: true,
+      },
+      status: {
+        started_at: "2026-11-11T10:00:00Z",
+        last_external_export_at: null,
+        snoozed_until: null,
+        next_due_at: "2026-11-18T10:00:00Z",
+        is_due: false,
+        snooze_days: 1,
+      },
+    };
+    const updated = {
+      ...base,
+      settings: { ...base.settings, enabled: false },
+    };
+    const snoozed = {
+      ...base,
+      status: {
+        ...base.status,
+        is_due: false,
+        snoozed_until: "2026-11-19T10:00:00Z",
+        next_due_at: "2026-11-19T10:00:00Z",
+      },
+    };
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const body = url.endsWith("/snooze")
+          ? snoozed
+          : method === "PATCH"
+            ? updated
+            : base;
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(await client.getExternalReminder()).toEqual(base);
+    expect(
+      await client.updateExternalReminder({ enabled: false }),
+    ).toEqual(updated);
+    expect(await client.snoozeExternalReminder()).toEqual(snoozed);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups/reminder",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ enabled: false }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/maintenance/backups/reminder/snooze",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 });

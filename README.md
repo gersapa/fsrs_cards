@@ -148,7 +148,7 @@ Complete snapshots live in
 `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\backups\` by default for the active
 profile. The desktop creates an automatic snapshot every 30 minutes while it is open,
 before a schema upgrade, before a restore, and whenever you click **Settings → Data &
-backups → Back up now**. The section keeps 10 recent, 7 daily, 4 weekly, and 6 monthly
+backups → Snapshot now**. The section keeps 10 recent, 7 daily, 4 weekly, and 6 monthly
 recovery points by default; every count is editable, and manual/pre-restore snapshots
 remain until you delete them. Backups and backup settings are per profile; a shared folder
 is safe because the app filters by library identity. Images are stored as individual
@@ -157,7 +157,9 @@ database. **Save a backup folder…** writes a self-contained copy, and **Restor
 file…** / **Restore from folder…** validate a backup before the confirmed restore.
 Restoring saves a pre-restore snapshot, restarts the app, and rolls back the database and
 image folder if the restored library cannot start. Deleting a profile writes a final
-portable archive under `profile-archives\` before removing its folder. Backups are
+portable archive under `profile-archives\` before removing its folder. An optional weekly
+(by default) external backup reminder can create a new dated copy under a default parent
+folder; it never copies data by itself and only counts manual portable exports. Backups are
 unencrypted; protect the backups folder. Hosted PostgreSQL deployments continue to use
 `pg_dump`/`pg_restore`.
 

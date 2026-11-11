@@ -82,3 +82,5 @@ a `media-index.csv`; **Restore from folder…** validates it before restoring.
 - Do not edit files inside `library.media`; their names and hashes are managed by the app.
 - CSV and JSON export carry the `media:` reference text but not the image bytes, and
   `.apkg` is not supported.
+- The optional [external backup reminder](backups.md) tracks manual portable copies, not
+  the automatic snapshots inside the profile.

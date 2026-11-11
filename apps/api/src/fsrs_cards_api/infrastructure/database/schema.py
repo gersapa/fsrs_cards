@@ -7,4 +7,4 @@ formats compare against the same constant so they cannot drift.
 
 from __future__ import annotations
 
-EXPECTED_SCHEMA_VERSION = 39
+EXPECTED_SCHEMA_VERSION = 40

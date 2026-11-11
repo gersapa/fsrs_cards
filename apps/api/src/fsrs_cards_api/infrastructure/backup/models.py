@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Column, ForeignKey, Integer, Table, Text, Uuid
+from sqlalchemy import (
+    Boolean,
+    Column,
+    ForeignKey,
+    Integer,
+    Table,
+    Text,
+    Uuid,
+    text,
+    true,
+)
 
 from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
 
@@ -27,5 +37,32 @@ backup_settings = Table(
     Column("daily_count", Integer, nullable=False, server_default="7"),
     Column("weekly_count", Integer, nullable=False, server_default="4"),
     Column("monthly_count", Integer, nullable=False, server_default="6"),
+    Column(
+        "external_reminder_enabled",
+        Boolean,
+        nullable=False,
+        server_default=true(),
+    ),
+    Column(
+        "external_reminder_amount",
+        Integer,
+        nullable=False,
+        server_default="1",
+    ),
+    Column(
+        "external_reminder_unit",
+        Text,
+        nullable=False,
+        server_default="weeks",
+    ),
+    Column("external_default_directory", Text, nullable=True),
+    Column(
+        "external_reminder_started_at",
+        UtcDateTime(),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    ),
+    Column("external_last_export_at", UtcDateTime(), nullable=True),
+    Column("external_snoozed_until", UtcDateTime(), nullable=True),
     Column("updated_at", UtcDateTime(), nullable=False),
 )

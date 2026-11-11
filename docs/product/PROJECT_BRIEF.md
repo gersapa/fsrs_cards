@@ -23,6 +23,10 @@
   local media library (REQ-CONTENT-004, ADR 0105). Image bytes live in a companion
   `library.media.sqlite` beside the main library; backups, restore, and copies treat the
   two files as a pair.
+- **Revision:** 2026-11-11 — the desktop app adds a per-profile external backup reminder
+  (REQ-DATA-001, ADR 0119). It nudges manual portable copies on a configurable cadence and
+  never writes to an external location by itself; automatic offsite copies and encryption
+  remain out of scope.
 
 ## 1. Product
 
@@ -681,6 +685,15 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   daily, and pre-restore) and restores them in-app with a rollback safety net. Each
   snapshot writes a paired media file with the same timestamp; retention and restore treat
   them as a pair. Hosted PostgreSQL deployments use operator `pg_dump`/`pg_restore`.
+- **REQ-DATA-001 — External backup reminder.** The desktop app reminds the active profile
+  to make a manual external copy of the library. The reminder is on by default at a weekly
+  cadence; the cadence is Daily, Weekly, Monthly, or a custom interval of 1–30 days,
+  1–4 weeks, or 1–12 months. An optional default parent folder, blank by default, lets a
+  one-click backup create a new dated copy without overwriting an earlier one. Any
+  successful portable export resets the reminder; internal snapshots, restores, and
+  profile-deletion archives do not. “Later” snoozes by 20% of the interval, rounded to a
+  whole day, minimum one day and capped at 30 days. The reminder never copies data by
+  itself, only appears while the app is running, and is hidden on hosted PostgreSQL.
 
 ## 10. Success criteria for v1
 

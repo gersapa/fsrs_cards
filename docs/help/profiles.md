@@ -57,6 +57,8 @@ Inactive profiles with a password must be opened and unlocked first.
 Backups and backup settings are per profile. The default backup folder is inside that
 profile; you can choose an external folder in **Settings → Data & backups**. A shared
 folder is safe: the app only lists and prunes snapshots belonging to the open profile.
+The optional [external backup reminder](backups.md) is also per profile, with its own
+cadence, last-export time, and snooze state.
 
 On Windows the app keeps:
 

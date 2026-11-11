@@ -272,6 +272,18 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the import-review and Settings-backup Playwright specs (including tier persistence and
   hidden desktop-only actions), and Rust absolute-path/manifest/blob/rollback helpers.
   Import is idempotent for unchanged content under Update.
+- **External backup reminder:** pure month-end/leap-year arithmetic and the integer
+  half-up snooze table with its 30-day cap; reminder defaults, partial PATCH merge,
+  explicit-null clearing, cadence ranges, relative/non-folder default destinations, and
+  the valid saved-but-offline parent; migration 0042 defaults/backfill/downgrade; export
+  reset for exact and dated modes with failed exports, internal snapshots, restores, and
+  the profile-deletion archive leaving the timer untouched; per-user isolation and the
+  unsupported-hosted response; the base backup-settings PUT preserving reminder state;
+  frontend preset/range helpers and controller notification dedupe across reloads; and
+  Playwright coverage for reminder persistence, a mocked due banner, Later/Turn off, the
+  no-default Settings hand-off, and the dated export request. The manual desktop drill
+  backdates `external_reminder_started_at` and verifies one native notification per due
+  occurrence.
 - **Scoped export:** JSON by note GUID/ID, Browser search, exact deck, and deck plus
   subdecks (including an empty subdeck); scope metadata; dependency closure (note
   types/prefs, deck ancestors, presets/settings, cards/logs, groups/profiles/sessions);

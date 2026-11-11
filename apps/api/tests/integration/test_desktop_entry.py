@@ -30,7 +30,7 @@ def test_migrate_creates_the_expected_schema_version(tmp_path: Path) -> None:
     desktop.migrate(url)
 
     assert desktop.read_schema_version(url) == desktop.EXPECTED_SCHEMA_VERSION
-    assert desktop.EXPECTED_SCHEMA_VERSION == 39
+    assert desktop.EXPECTED_SCHEMA_VERSION == 40
 
 
 def test_migrate_ignores_an_inherited_database_url(
@@ -249,7 +249,7 @@ def test_pre_migration_backup_stays_local_and_copies_to_the_configured_folder(
     _set_backup_settings(path, directory=str(custom))
     # Simulate a future schema bump so the current schema-38 library is
     # "older" without dropping the backup_settings table.
-    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", 40)
+    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", desktop.EXPECTED_SCHEMA_VERSION + 1)
 
     entry = desktop.backup_before_migration(url)
 
@@ -269,7 +269,7 @@ def test_pre_migration_backup_ignores_an_unusable_configured_folder(
     blocked = tmp_path / "blocked"
     blocked.write_text("not a folder", encoding="utf-8")
     _set_backup_settings(path, directory=str(blocked))
-    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", 40)
+    monkeypatch.setattr(desktop, "EXPECTED_SCHEMA_VERSION", desktop.EXPECTED_SCHEMA_VERSION + 1)
 
     entry = desktop.backup_before_migration(url)
 

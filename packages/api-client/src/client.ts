@@ -194,6 +194,12 @@ export type BackupExportOut = Schemas["BackupExportOut"];
 export type ExportBackup = Schemas["ExportBackupSchema"];
 export type BackupValidationOut = Schemas["BackupValidationOut"];
 export type ValidateBackup = Schemas["ValidateBackupSchema"];
+export type ExternalReminderOut = Schemas["ExternalReminderOut"];
+export type ExternalReminderSettingsOut =
+  Schemas["ExternalReminderSettingsOut"];
+export type ExternalReminderStatusOut =
+  Schemas["ExternalReminderStatusOut"];
+export type UpdateExternalReminder = Schemas["UpdateExternalReminderSchema"];
 export type MediaOut = Schemas["MediaOut"];
 export type MediaListItemOut = Schemas["MediaListItemOut"];
 export type MediaListOut = Schemas["MediaListOut"];
@@ -338,6 +344,11 @@ export interface FsrsCardsClient {
   ): Promise<BackupSettingsUpdateOut>;
   exportBackup(body: ExportBackup): Promise<BackupExportOut>;
   validateBackup(body: ValidateBackup): Promise<BackupValidationOut>;
+  getExternalReminder(): Promise<ExternalReminderOut>;
+  updateExternalReminder(
+    body: UpdateExternalReminder,
+  ): Promise<ExternalReminderOut>;
+  snoozeExternalReminder(): Promise<ExternalReminderOut>;
 
   listMedia(
     options?: MediaListOptions,
@@ -739,6 +750,18 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<BackupValidationOut>(
         "/v1/maintenance/backups/validate",
         jsonBody("POST", body),
+      ),
+    getExternalReminder: () =>
+      call<ExternalReminderOut>("/v1/maintenance/backups/reminder"),
+    updateExternalReminder: (body) =>
+      call<ExternalReminderOut>(
+        "/v1/maintenance/backups/reminder",
+        jsonBody("PATCH", body),
+      ),
+    snoozeExternalReminder: () =>
+      call<ExternalReminderOut>(
+        "/v1/maintenance/backups/reminder/snooze",
+        { method: "POST" },
       ),
 
     listMedia: (options = {}, request) => {

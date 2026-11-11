@@ -13,6 +13,10 @@ import {
 
 import { useServices } from "../../shell/PanelServicesContext";
 import {
+  takePendingSettingsTarget,
+  type SettingsTarget,
+} from "../../shell/settingsIntent";
+import {
   loadDragConfirmSettings,
   normalizeDragConfirmSettings,
   saveDragConfirmSettings,
@@ -208,6 +212,34 @@ export function SettingsPanel({ instance }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const applyTarget = (target: SettingsTarget) => {
+      const root = contentRef.current;
+      if (!root) {
+        return;
+      }
+      const category = root.querySelector<HTMLElement>(
+        `[data-settings-category="${target.category}"]`,
+      );
+      if (category) {
+        category.scrollIntoView({ behavior: "smooth", block: "start" });
+        setActiveCategory(target.category as SettingsCategoryId);
+      }
+      if (target.section) {
+        root
+          .querySelector<HTMLElement>(
+            `[data-settings-section="${target.section}"]`,
+          )
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
+    const pending = takePendingSettingsTarget();
+    if (pending) {
+      applyTarget(pending);
+    }
+    return events.on("settings.categoryRequested", applyTarget);
+  }, [events]);
 
   useEffect(() => {
     const root = contentRef.current;

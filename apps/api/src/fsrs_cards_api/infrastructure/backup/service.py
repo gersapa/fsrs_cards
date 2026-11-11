@@ -108,6 +108,16 @@ def media_backup_path(library_backup: Path) -> Path:
     )
 
 
+def _dated_export_target(parent: Path, now: datetime) -> Path:
+    base = f"library-{now:%Y%m%d-%H%M%S}-manual"
+    candidate = parent / base
+    number = 2
+    while candidate.exists():
+        candidate = parent / f"{base}-{number}"
+        number += 1
+    return candidate
+
+
 def _sidecar(path: Path, suffix: str) -> Path:
     return Path(f"{path}-{suffix}")
 
@@ -354,14 +364,26 @@ class BackupService:
         destination: str | Path,
         *,
         overwrite: bool = False,
+        dated: bool = False,
     ) -> BackupEntry:
-        """Write a self-contained backup folder."""
+        """Write a self-contained backup folder.
+
+        With ``dated=True`` the destination is a parent folder and the copy is
+        written into a fresh ``library-YYYYMMDD-HHMMSS-manual`` child folder.
+        """
         if not self.library_path.is_file():
             raise BackupError("the library file does not exist")
+        now = self._clock.now_utc().replace(microsecond=0)
         target = Path(destination).expanduser()
         if not target.is_absolute():
             raise InvalidBackupRequest("choose a full destination folder path")
         target = target.resolve()
+        if dated:
+            if target.exists() and not target.is_dir():
+                raise InvalidBackupRequest(
+                    "the external backup location is not a folder"
+                )
+            target = _dated_export_target(target, now)
         live_paths = [self.library_path]
         if self.media_library_path is not None:
             live_paths.append(self.media_library_path)
@@ -393,7 +415,6 @@ class BackupService:
                 raise BackupConflict("the destination folder is not empty")
             shutil.rmtree(target)
         target.mkdir(parents=True, exist_ok=True)
-        now = self._clock.now_utc().replace(microsecond=0)
         with self._backup_lock:
             media_meta = (
                 self._read_media_meta(self.media_library_path)

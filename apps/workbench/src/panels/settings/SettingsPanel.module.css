@@ -135,6 +135,23 @@
   text-transform: uppercase;
 }
 
+.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--text-primary);
+  text-transform: none;
+}
+
+:where(.panel) .checkbox input {
+  width: auto;
+  margin: 0;
+}
+
 :where(.panel) select,
 :where(.panel) input {
   padding: 7px 9px;
