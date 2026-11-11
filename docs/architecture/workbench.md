@@ -602,7 +602,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Review:** multiple-choice cards are served through the presentation endpoint. Correct
   options are assigned random display positions first, the distractors fill the rest, and the
   list is labeled `a)`, `b)`, `c)`, … in display order. Selecting a choice only marks it
-  (radio for a single answer, checkboxes for a clone that accepts several); **Show answer**
+  (a card with one correct answer uses a radio group, two or more use checkboxes, regardless
+  of the type's authoring permission); **Show answer**
   submits the selected IDs and reveals the template back, with correct rows green,
   selected-wrong rows red, the template's `Correct answer(s): c), d)` line, and the
   Correct/Incorrect verdict. Correctness is an exact set match (ADRs 0046, 0050). Choice

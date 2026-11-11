@@ -290,6 +290,56 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
   await expect(review.getByText(prompt)).toHaveCount(0);
 });
 
+test("a one-answer note on a multi-capable type uses radios", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const cloned = await request.post(`${API}/v1/note-types`, {
+    data: { name: `MC one-answer type ${suffix}`, clone_from: "multiple_choice" },
+  });
+  expect(cloned.ok()).toBeTruthy();
+  const clone = (await cloned.json()) as { note_type_id: string; key: string };
+  const enabled = await request.put(
+    `${API}/v1/note-types/${clone.note_type_id}/options`,
+    { data: { allows_multiple_correct: true } },
+  );
+  expect(enabled.ok()).toBeTruthy();
+
+  const deckName = `MC one-answer deck ${suffix}`;
+  const prompt = `MC one-answer prompt ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  const note = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: clone.key,
+      deck_id: deckId,
+      fields: {
+        front: prompt,
+        choice_1: "Only right",
+        choice_2: "Wrong",
+        correct: "a",
+      },
+    },
+  });
+  expect(note.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await startDeckSession(page, deckName);
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(prompt)).toBeVisible();
+  await expect(review.getByRole("radio")).toHaveCount(2);
+  await expect(review.getByRole("checkbox")).toHaveCount(0);
+
+  await review.getByRole("radio", { name: /Only right/ }).check();
+  await review.getByRole("radio", { name: /Wrong/ }).check();
+  await expect(review.getByRole("radio", { name: /Only right/ })).not.toBeChecked();
+  await review.getByRole("radio", { name: /Only right/ }).check();
+
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText("Correct", { exact: true })).toBeVisible();
+});
+
 test("the preview window lays choices inline and reveals the back", async ({
   page,
   request,

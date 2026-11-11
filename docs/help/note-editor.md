@@ -63,7 +63,9 @@ tokens. The text before the letters is template text, so the built-in back shows
 `Correct answer(s): c)` or `Correct answer(s): c), d)`; the optional `explanation` field
 renders below it. Previews show authored choice order; in Review, selecting a choice only
 marks it, and **Show answer** submits it and reveals the back with green correct rows, red
-selected-wrong rows, and the correct letters. Choice rows keep the radio/checkbox, letter,
+selected-wrong rows, and the correct letters. A card with one correct answer uses radio
+buttons; a card with several uses checkboxes, even when the note type accepts multiple
+correct answers. Choice rows keep the radio/checkbox, letter,
 and text on one line on the card background, with long text wrapping under the text; the
 Preview window's Show answer reveals the back without requiring a selection. A template
 whose front has no `{{choices}}` becomes a self-graded free-recall card: the template's

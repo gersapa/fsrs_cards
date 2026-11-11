@@ -55,6 +55,13 @@ export function fromStreamItem(item: ReviewStreamItemOut): ReviewCardView {
   };
 }
 
+/** The control follows the card's correct set, not the note type's permission. */
+export function selectionModeFor(
+  content: Pick<SessionCardContentOut, "multiple_correct_answers">,
+): "single" | "multiple" {
+  return content.multiple_correct_answers ? "multiple" : "single";
+}
+
 export function currentSessionItem(
   state: SessionStateOut | null,
 ): SessionItemOut | null {

@@ -44,6 +44,7 @@ import {
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
+  selectionModeFor,
   sessionDisplayKey,
   streamCountSegments,
   streamDisplayKey,
@@ -314,7 +315,10 @@ export function ReviewPanel({ instance }: PanelProps) {
   const mcFreeRecall =
     Boolean(isMultipleChoice) &&
     !frontSegments.some((segment) => segment.kind === "choices");
-  const multiSelect = isMultipleChoice && (item?.content.allows_multiple_correct ?? false);
+  const multiSelect =
+    isMultipleChoice &&
+    item !== null &&
+    selectionModeFor(item.content) === "multiple";
   const orderedOptions = useMemo(() => {
     if (!presentation) {
       return [];

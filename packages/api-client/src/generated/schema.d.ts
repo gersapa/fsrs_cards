@@ -6395,6 +6395,11 @@ export interface components {
              */
             kind: string;
             /**
+             * Multiple Correct Answers
+             * @default false
+             */
+            multiple_correct_answers: boolean;
+            /**
              * Note Id
              * Format: uuid
              */

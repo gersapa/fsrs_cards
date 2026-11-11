@@ -379,8 +379,10 @@ Multiple Choice rules (ADRs 0046 and 0050):
   random display positions first and the distractors fill the rest; no option carried from
   the previous presentation keeps its old position.
 - Selecting a choice is a visual reminder only; **Show answer** submits the selected option
-  IDs and reveals the back. A single-answer card uses one radio group; a multi-answer clone
-  uses checkboxes. The back marks correct rows green and selected-wrong rows red and shows
+  IDs and reveals the back. A card with one correct answer uses one radio group; a card
+  with two or more correct answers uses checkboxes, independent of the note type's
+  "accepts multiple correct answers" authoring setting. The back marks correct rows green
+  and selected-wrong rows red and shows
   the correct letters. Multi-answer correctness is an exact set match. The learner then
   self-rates AGAIN/HARD/GOOD/EASY; correctness never picks a rating.
 - A front template without `{{choices}}` is a self-graded free-recall card: the front shows

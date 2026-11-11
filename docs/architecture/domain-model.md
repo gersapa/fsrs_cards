@@ -104,7 +104,10 @@ built-in type also carries an optional `explanation` field after `correct`, rend
 the answer line. A front without `{{choices}}` renders the card in self-graded free-recall
 mode; the template's label stays, and the generated key rows (`a) text`) follow on the next
 line. Card generation reads the templates, not the
-note-type key, so cloned and custom types behave identically (ADR 0030).
+note-type key, so cloned and custom types behave identically (ADR 0030). During review,
+`SessionCardContentOut.multiple_correct_answers` tells the client whether the served card
+has one correct answer (radio group) or several (checkboxes); it is computed per card,
+while `allows_multiple_correct` remains the type-level authoring permission.
 
 **Note** — `note_type_id`, a stable `guid` (unique per user, UUID v7 for new notes; the identity
 imports match before falling back to the first field), a canonical SHA-256 `content_hash` and

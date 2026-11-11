@@ -335,6 +335,14 @@ def build_card_content(
                 TemplateSegment(CHOICES_TOKEN),
                 TemplateSegment(CORRECT_ANSWERS_TOKEN),
             )
+    # The review control is per card, not per note type: a multi-capable type
+    # may still hold notes with one correct answer, and those use a radio
+    # group. Grading keeps using the type-level permission.
+    multiple_correct_answers = (
+        kind == "multiple_choice"
+        and note_type.allows_multiple_correct
+        and sum(1 for option in options if option.is_correct) > 1
+    )
     return CardContent(
         card_id=definition.fsrs_card_id,
         card_definition_id=definition.id,
@@ -350,6 +358,7 @@ def build_card_content(
         kind=kind,
         answer_mode=str(answer_mode) if answer_mode else None,
         allows_multiple_correct=note_type.allows_multiple_correct,
+        multiple_correct_answers=multiple_correct_answers,
         css=str(template.render.get("css", "")),
         front_segments=front_segments,
         answer_segments=answer_segments,

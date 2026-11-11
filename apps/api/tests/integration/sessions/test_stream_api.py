@@ -193,6 +193,8 @@ def test_sessionless_multiple_choice_presentation_and_review(
         "text",
     ]
     assert content["answer"] == ""
+    assert content["allows_multiple_correct"] is False
+    assert content["multiple_correct_answers"] is False
     assert all(option["is_correct"] is None for option in content["options"])
 
     served = client.post(
@@ -228,3 +230,52 @@ def test_sessionless_multiple_choice_presentation_and_review(
     linked = client.get(f"/v1/presentations/{presentation['presentation_id']}")
     assert linked.status_code == 200
     assert linked.json()["review_log_id"] == reviewed.json()["review"]["log_id"]
+
+
+def test_multiple_choice_control_is_chosen_per_card(client: TestClient) -> None:
+    """A multi-capable type still shows radios for a one-answer note."""
+    note_types = client.get("/v1/note-types").json()
+    multiple_choice = next(
+        entry for entry in note_types if entry["key"] == "multiple_choice"
+    )
+    enabled = client.put(
+        f"/v1/note-types/{multiple_choice['note_type_id']}/options",
+        json={"allows_multiple_correct": True},
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    deck = _deck(client)
+
+    def create(front: str, correct: str) -> str:
+        created = client.post(
+            "/v1/notes",
+            json={
+                "note_type": "multiple_choice",
+                "deck_id": deck["deck_id"],
+                "fields": {
+                    "front": front,
+                    "choice_1": "First",
+                    "choice_2": "Second",
+                    "correct": correct,
+                },
+            },
+        )
+        assert created.status_code == 201, created.text
+        return created.json()["cards"][0]["card_id"]
+
+    single_card = create("Single answer", "a")
+    multi_card = create("Two answers", "a,b")
+
+    queue = client.get("/v1/review/queue")
+    assert queue.status_code == 200, queue.text
+    contents = {
+        entry["card_id"]: entry["content"] for entry in queue.json()["items"]
+    }
+    single_content = contents[single_card]
+    multi_content = contents[multi_card]
+    # The type permission is exposed unchanged...
+    assert single_content["allows_multiple_correct"] is True
+    assert multi_content["allows_multiple_correct"] is True
+    # ...while the control follows this card's correct set.
+    assert single_content["multiple_correct_answers"] is False
+    assert multi_content["multiple_correct_answers"] is True

@@ -11,6 +11,7 @@ import {
   describeStreamCounts,
   fromSessionItem,
   fromStreamItem,
+  selectionModeFor,
   sessionDisplayKey,
   streamCountSegments,
   streamDisplayKey,
@@ -26,6 +27,8 @@ const content = {
   template_name: "Forward",
   kind: "basic",
   answer_mode: null,
+  allows_multiple_correct: false,
+  multiple_correct_answers: false,
   question: "Q",
   answer: "A",
   options: [],
@@ -149,5 +152,12 @@ describe("review stream view models", () => {
         remaining: 0,
       }),
     ).toBe("0 remaining · 4 reviewed");
+  });
+
+  it("chooses the answer control from the card's correct set", () => {
+    expect(selectionModeFor(content)).toBe("single");
+    expect(
+      selectionModeFor({ ...content, multiple_correct_answers: true }),
+    ).toBe("multiple");
   });
 });

@@ -633,6 +633,7 @@ class CardContent:
     kind: str = "basic"
     answer_mode: str | None = None
     allows_multiple_correct: bool = False
+    multiple_correct_answers: bool = False
     css: str = ""
     front_segments: tuple[TemplateSegment, ...] = ()
     answer_segments: tuple[TemplateSegment, ...] = ()

@@ -3663,7 +3663,10 @@ export function NoteEditor({
                                 choices={previewFrontChoices}
                                 mode="select"
                                 selection={
-                                  selectedType?.allows_multiple_correct
+                                  selectedType?.allows_multiple_correct &&
+                                  preview.choices.filter(
+                                    (row) => row.isCorrect === true,
+                                  ).length > 1
                                     ? "multiple"
                                     : "single"
                                 }

@@ -10744,6 +10744,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "multiple_correct_answers": {
+            "default": false,
+            "title": "Multiple Correct Answers",
+            "type": "boolean"
+          },
           "note_id": {
             "format": "uuid",
             "title": "Note Id",

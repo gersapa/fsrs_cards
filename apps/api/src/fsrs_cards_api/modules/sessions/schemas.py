@@ -145,6 +145,7 @@ class SessionCardContentOut(BaseModel):
     kind: str = "basic"
     answer_mode: str | None = None
     allows_multiple_correct: bool = False
+    multiple_correct_answers: bool = False
     question: str
     answer: str
     options: list[SessionOptionOut]
@@ -228,6 +229,7 @@ def card_content_out(content: CardContent) -> SessionCardContentOut:
         kind=content.kind,
         answer_mode=content.answer_mode,
         allows_multiple_correct=content.allows_multiple_correct,
+        multiple_correct_answers=content.multiple_correct_answers,
         question=content.question,
         # Multiple Choice renders its back from the template segments. The
         # blank answer keeps normal-mode correctness out of the bulk payload;

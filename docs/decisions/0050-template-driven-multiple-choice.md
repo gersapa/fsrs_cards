@@ -184,3 +184,22 @@ label could not be translated. This amendment changes the token's contract:
   idempotent, and its downgrade restores the old answer and removes the built-in field
   row without deleting stored explanation values.
 - Schema version 22; `EXPECTED_SCHEMA_VERSION` 22.
+
+## Amendment — 2026-11-11: the review control is per card
+
+The review control followed the note type's `allows_multiple_correct` permission, so a
+multi-capable type showed checkboxes for every card — including a note with one correct
+answer, which then accepted several selections. The control is a property of the served
+card, not of the authoring permission:
+
+- The server computes `CardContent.multiple_correct_answers`: true only when the template
+  is Multiple Choice, the note type permits several correct answers, and the card's
+  correct option set has more than one entry.
+- `SessionCardContentOut.multiple_correct_answers` carries it, so the session and stream
+  review payloads decide the control without revealing which options are correct
+  (`SessionOptionOut.is_correct` stays null until the presentation is answered).
+- A card with one correct answer uses one radio group (choosing another replaces the
+  selection); a card with two or more uses checkboxes.
+- `allows_multiple_correct` keeps its type-level meaning: it gates authoring and the answer
+  endpoint's "exactly one choice" rule. Grading is unchanged.
+- The note editor's Preview window applies the same per-note rule.
