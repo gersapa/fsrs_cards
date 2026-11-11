@@ -146,10 +146,13 @@ The desktop installer ships the Python backend as a PyInstaller one-dir resource
 launches it at `127.0.0.1:0`, reads the port from a stdout ready event, and exposes the base
 URL plus a per-launch bearer token to the workbench through the `backend_info` command. In
 local mode a configured `FSRS_API_TOKEN` makes business endpoints require that token;
-`/health` stays open. The sidecar migrates the local app-data library before serving, refuses
-a newer schema, checkpoints WAL on clean shutdown, and exits when the Tauri shell closes its
-stdin pipe. CORS allows the Tauri origins; the production CSP permits only self assets,
-Tauri IPC, and `http://127.0.0.1:*`. See ADR 0022.
+`/health` stays open. The sidecar checks the local app-data library before serving (skipping
+Alembic when it is already at the expected schema and revision), refuses a newer schema,
+announces `ready` after the media-store safety checks and app construction, then runs the
+due automatic snapshot and the media sweep in a post-ready thread (ADR 0120). It checkpoints
+WAL on clean shutdown and exits when the Tauri shell closes its stdin pipe. CORS allows the
+Tauri origins; the production CSP permits only self assets, Tauri IPC, and
+`http://127.0.0.1:*`. See ADR 0022.
 
 The main Tauri window sets `dragDropEnabled: false`; otherwise Tauri replaces WebView2's
 drop handler and HTML5 drag/drop (deck organize, graph reorder, field reorder) does not

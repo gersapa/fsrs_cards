@@ -1091,8 +1091,9 @@ pub fn sync_profile_identity(
     let entry = registry
         .find_mut(profile_id)
         .ok_or_else(|| "That profile does not exist.".to_string())?;
-    entry.name = name;
-    entry.password_protected = password_protected;
+    if !profiles::apply_identity(entry, &name, password_protected) {
+        return Ok(());
+    }
     profiles::save(&data, &registry)
 }
 

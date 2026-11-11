@@ -40,6 +40,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Boot phases:** `profiles` (no active profile) renders the full-screen `ProfilePicker`;
   `locked` renders `ProfileLockScreen` before `/v1/auth/me`; `ready` mounts the Workbench.
   A missing active folder or a failed boot shows `BootScreen` with **Choose profile**.
+  The desktop polls `backend_info` every 75 ms, starts the profile-registry probe alongside
+  the local HTTP probes, and treats the identity registry sync as fire-and-forget; the lock
+  check still resolves before `/v1/auth/me` (ADR 0120).
 - **Entry points:** the Home sidebar has **Profiles…**, which opens a non-modal floating
   `ProfileManager`; the command palette has **Switch profile…**, **Create profile…**, and
   **Manage profiles…**; Settings has a **Profile** category. There is no new File menu.

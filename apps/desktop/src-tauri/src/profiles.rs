@@ -343,6 +343,23 @@ pub fn remove_profile_dir(profile_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Update the registry hint from the backend; returns true when it changed.
+///
+/// Called on every launch, so callers should skip `save` when this reports no
+/// change (the registry write copies the file and fsyncs).
+pub fn apply_identity(entry: &mut ProfileEntry, name: &str, password_protected: bool) -> bool {
+    let mut changed = false;
+    if entry.name != name {
+        entry.name = name.to_string();
+        changed = true;
+    }
+    if entry.password_protected != password_protected {
+        entry.password_protected = password_protected;
+        changed = true;
+    }
+    changed
+}
+
 pub fn validate_name(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -710,6 +727,31 @@ pub fn summary_for(data: &Path, active: &Option<String>, profile: &ProfileEntry)
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    fn identity_entry(name: &str, password_protected: bool) -> ProfileEntry {
+        ProfileEntry {
+            id: "profile".into(),
+            name: name.into(),
+            created_at: 0,
+            last_used_at: 0,
+            password_protected,
+            legacy_default: false,
+        }
+    }
+
+    #[test]
+    fn apply_identity_reports_a_change() {
+        let mut value = identity_entry("Old", false);
+        assert!(apply_identity(&mut value, "New", true));
+        assert_eq!(value.name, "New");
+        assert!(value.password_protected);
+    }
+
+    #[test]
+    fn apply_identity_is_a_noop_when_unchanged() {
+        let mut value = identity_entry("Same", true);
+        assert!(!apply_identity(&mut value, "Same", true));
+    }
 
     #[derive(Default)]
     struct FakeAdmin {

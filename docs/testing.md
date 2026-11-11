@@ -40,6 +40,13 @@ The full release sequence (migrations round-trip, desktop build/smoke/bundle, bo
 suites, Rust tests) is in `docs/tasks/slice-roadmap.md`. Run it before declaring a slice
 complete.
 
+Desktop startup can be profiled without changing behavior: set `FSRS_BOOT_TRACE=1` on the
+sidecar to log `boot_phase` JSON lines to its stderr (the Rust shell appends them to
+`api.log`). `python scripts/measure_real_profile_startup.py --profile <profile-dir>
+--exe <frozen backend> --model-dir <model-dir> --repeats 5 --out <result.json>` measures
+launch-to-`ready` on a copy of a real profile, per phase, and nulls the copied backup
+destinations so it can never write to a real backup folder.
+
 ## Contract changes
 
 Edit the API → `pnpm openapi:export` → `pnpm client:generate` → `pnpm client:typecheck` →

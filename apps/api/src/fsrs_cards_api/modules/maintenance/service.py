@@ -393,7 +393,7 @@ class MaintenanceService:
             entries,
             directory,
             settings,
-            service.disk_usage(backup_dir=directory),
+            service.disk_usage(backup_dir=directory, entries=entries),
             service.tier_map(entries, settings),
         )
 

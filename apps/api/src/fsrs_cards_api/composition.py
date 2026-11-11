@@ -216,6 +216,7 @@ def create_app_context(
     rate_limiter: FixedWindowRateLimiter | None = None,
     embedder: TextEmbedder | None = None,
     profile_archive_dir: str | Path | None = None,
+    defer_media_sweep: bool = False,
 ) -> AppContext:
     url = database_url or os.environ.get("DATABASE_URL") or default_database_url()
     _ensure_sqlite_parent(url)
@@ -265,6 +266,7 @@ def create_app_context(
         session_factory,
         app_clock,
         library_id=read_library_id(engine),
+        defer_sweep=defer_media_sweep,
     )
     backup_service = None
     if parsed.get_backend_name() == "sqlite" and library_file not in (

@@ -7,7 +7,7 @@ import type {
   RestoreOutcome,
 } from "./types";
 
-const POLL_INTERVAL_MS = 250;
+const POLL_INTERVAL_MS = 75;
 const STARTUP_TIMEOUT_MS = 900_000;
 
 function startupTimeout(): BackendInfo {

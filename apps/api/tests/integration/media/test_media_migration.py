@@ -238,6 +238,102 @@ def test_valid_empty_companion_sweeps_old_unreferenced_files(
         engine.dispose()
 
 
+def _empty_companion(media_path: Path, library_id: str) -> None:
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 2, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
+            "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
+            "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
+            "created_at TEXT)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_deferred_sweep_waits_for_the_caller(tmp_path: Path) -> None:
+    import os
+
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _empty_companion(media_path, library_id)
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    stored = blob_store.write("2026/11/20261110-old.png", PNG_1X1)
+    old_mtime = datetime(2026, 1, 1, tzinfo=UTC).timestamp()
+    os.utime(stored, (old_mtime, old_mtime))
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        store = build_media_store(
+            main_url,
+            engine,
+            create_session_factory(engine),
+            SystemClock(),
+            library_id=None,
+            defer_sweep=True,
+        )
+        assert store.deferred_sweep is not None
+        assert stored.exists()
+        store.deferred_sweep()
+        assert not stored.exists()
+    finally:
+        engine.dispose()
+
+
+def test_deferred_sweep_keeps_refusals_synchronous(
+    tmp_path: Path,
+) -> None:
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    library_path, _library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_files (media_id TEXT PRIMARY KEY)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    blob_store.write("2026/11/20261110-orphan.png", PNG_1X1)
+
+    engine = create_db_engine(sqlite_url(library_path))
+    try:
+        with pytest.raises(MediaStoreError, match="identity"):
+            build_media_store(
+                sqlite_url(library_path),
+                engine,
+                create_session_factory(engine),
+                SystemClock(),
+                library_id=None,
+                defer_sweep=True,
+            )
+    finally:
+        engine.dispose()
+    assert blob_store.exists("2026/11/20261110-orphan.png")
+
+
 def test_identityless_companion_with_files_refuses_to_open(
     tmp_path: Path,
 ) -> None:

@@ -885,6 +885,49 @@ class BackupService:
         entries.sort(key=lambda entry: (entry.created_at, entry.name), reverse=True)
         return entries
 
+    def automatic_due(
+        self,
+        settings: BackupSettings,
+        *,
+        backup_dir: Path | None = None,
+    ) -> bool:
+        """Report whether an automatic snapshot is due without listing all of them.
+
+        Only snapshots created inside the interval window can be the newest, so
+        older files are skipped by filename before any database is opened. The
+        in-window candidates are still opened so a snapshot from another
+        library in a shared backup folder cannot suppress this library's backup.
+        """
+        directory = self._target_directory(backup_dir, create=False)
+        if not directory.is_dir():
+            return True
+        try:
+            candidates_files = list(directory.iterdir())
+        except OSError:
+            return True
+        now = self._clock.now_utc()
+        interval = timedelta(minutes=settings.auto_interval_minutes)
+        cutoff = now - interval
+        live_id = self.library_id
+        candidates: list[tuple[datetime, str, Path]] = []
+        for path in candidates_files:
+            parsed = self._parse_name(path.name)
+            if parsed is None or parsed[1] not in AUTOMATIC_REASONS:
+                continue
+            created_at, _reason = parsed
+            if created_at < cutoff or not path.is_file():
+                continue
+            candidates.append((created_at, path.name, path))
+        for created_at, _name, path in sorted(candidates, reverse=True):
+            meta = self._read_meta(path)
+            if meta is None:
+                continue
+            _version, library_id = meta
+            if live_id is not None and library_id != live_id:
+                continue
+            return created_at > now or now - created_at >= interval
+        return True
+
     def ensure_automatic(
         self,
         settings: BackupSettings,
@@ -893,22 +936,7 @@ class BackupService:
     ) -> BackupEntry | None:
         """Create an automatic snapshot when the interval has elapsed."""
         with self._backup_lock:
-            now = self._clock.now_utc()
-            newest = next(
-                (
-                    entry
-                    for entry in self.list_backups(backup_dir=backup_dir)
-                    if entry.reason in AUTOMATIC_REASONS
-                ),
-                None,
-            )
-            due = (
-                newest is None
-                or newest.created_at > now
-                or now - newest.created_at
-                >= timedelta(minutes=settings.auto_interval_minutes)
-            )
-            if not due:
+            if not self.automatic_due(settings, backup_dir=backup_dir):
                 return None
             entry = self.create("auto", backup_dir=backup_dir)
             self.prune_automatic(settings, backup_dir=backup_dir)
@@ -1028,11 +1056,21 @@ class BackupService:
             for name, tiers in selected.items()
         }
 
-    def disk_usage(self, *, backup_dir: Path | None = None) -> int:
+    def disk_usage(
+        self,
+        *,
+        backup_dir: Path | None = None,
+        entries: list[BackupEntry] | None = None,
+    ) -> int:
         directory = self._target_directory(backup_dir, create=False)
+        listed = (
+            entries
+            if entries is not None
+            else self.list_backups(backup_dir=backup_dir)
+        )
         total = sum(
             entry.size_bytes + (entry.media_size_bytes or 0)
-            for entry in self.list_backups(backup_dir=backup_dir)
+            for entry in listed
         )
         library_id = self.library_id
         if library_id is not None:

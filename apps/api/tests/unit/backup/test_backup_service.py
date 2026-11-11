@@ -116,6 +116,59 @@ def test_ensure_automatic_respects_the_interval(tmp_path: Path) -> None:
     assert second.name != created.name
 
 
+def test_automatic_due_skips_snapshots_outside_the_interval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library = _library(tmp_path)
+    clock = MutableClock(START)
+    service = BackupService(library, clock)
+    settings = BackupSettings()
+    created = service.create("auto")
+
+    opened: list[Path] = []
+    original = BackupService._read_meta
+
+    def record(path: Path) -> tuple[int, str | None] | None:
+        opened.append(path)
+        return original(path)
+
+    monkeypatch.setattr(BackupService, "_read_meta", staticmethod(record))
+
+    clock.advance(timedelta(minutes=25))
+    # Warm the cached identity before counting opens.
+    assert service.library_id is not None
+    opened.clear()
+    assert service.automatic_due(settings) is False
+    assert opened == [created.path]
+
+    clock.advance(timedelta(minutes=10))
+    opened.clear()
+    assert service.automatic_due(settings) is True
+    assert opened == []
+
+
+def test_automatic_due_ignores_another_library_in_a_shared_folder(
+    tmp_path: Path,
+) -> None:
+    library_a = _library(tmp_path / "a")
+    library_b = _library(tmp_path / "b")
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    clock = MutableClock(START)
+    service_a = BackupService(library_a, clock)
+    service_b = BackupService(library_b, clock)
+    settings = BackupSettings()
+
+    service_b.create("auto", backup_dir=shared)
+    clock.advance(timedelta(minutes=5))
+
+    # B's recent snapshot must not suppress A's backup in the shared folder.
+    assert service_a.automatic_due(settings, backup_dir=shared) is True
+
+    service_a.create("auto", backup_dir=shared)
+    assert service_a.automatic_due(settings, backup_dir=shared) is False
+
+
 def test_daily_retention_keeps_ten_and_other_reasons(tmp_path: Path) -> None:
     library = _library(tmp_path)
     clock = MutableClock(START)

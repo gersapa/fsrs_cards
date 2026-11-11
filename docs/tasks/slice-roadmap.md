@@ -64,6 +64,34 @@
   (workbench 676 tests across 86 files, client 39 tests, both typechecks, Vite build);
   `cargo test` 19/19, `cargo fmt` and `pnpm desktop:check` clean; the documentation test
   passes. `pnpm desktop:backend:build` succeeds; `pnpm desktop:smoke` reports schema 40.
+- **Delivered — optimization (2026-11-11, desktop startup — ADR 0120):** the boot screen no
+  longer waits for work that is not needed to serve the first request. The sidecar skips
+  Alembic when `library_meta.schema_version == EXPECTED_SCHEMA_VERSION` **and**
+  `alembic_version.version_num == EXPECTED_ALEMBIC_REVISION` (new constant, bumped with
+  every revision including data-only ones), imports Alembic only inside `migrate()`, and
+  announces `ready` before the automatic backup snapshot and the media sweep. One post-ready
+  thread runs the sweep then the due snapshot, then the 60-second backup loop; media safety
+  refusals and the pre-migration snapshot stay synchronous. The 60-second due check filters
+  filenames to the interval window and opens only in-window candidates for the library
+  identity check, `disk_usage` reuses the listing, the workbench polls `backend_info` every
+  75 ms, the profile-registry probe overlaps the HTTP probes, identity sync is
+  fire-and-forget, and Rust writes `profiles.json` only when it changed. `FSRS_BOOT_TRACE=1`
+  logs phase timings to stderr. Traceability: ADR 0120 →
+  `apps/api/src/fsrs_cards_api/{boot_trace,desktop,composition}.py`,
+  `infrastructure/database/schema.py`, `infrastructure/media/store.py`,
+  `infrastructure/backup/service.py`, `modules/maintenance/service.py`,
+  `apps/workbench/src/{app/App.tsx,platform/tauri.ts}`,
+  `apps/desktop/src-tauri/src/{backend,profiles}.rs`,
+  `scripts/measure_real_profile_startup.py`; docs `decisions/0120-*`,
+  `architecture/{overview,database,workbench}.md`, `testing.md`. Evidence (2026-11-11):
+  `pnpm ci:backend` passes 773 with 7 PostgreSQL skipped (ruff and strict mypy clean);
+  `pnpm ci:frontend` passes; `cargo test` 21/21; the documentation test passes;
+  `pnpm desktop:backend:build` and `pnpm desktop:smoke` (schema 40) succeed. Frozen
+  launch-to-ready on a copy of a real profile: the app phases after imports finish in
+  ~22–42 ms and the sweep plus a due snapshot finish ~100 ms **after** `ready`; interleaved
+  old/new runs moved the total by 0.0–0.4 s, inside this machine's ±1 s spread, so the
+  reliably attributable saving is the maintenance work removed from the ready path. The
+  packaged installer/WebView2 drill and the gated PostgreSQL suite were not run.
 - **Delivered — Slices 24–29 (2026-11-11, desktop local profiles — ADR 0118, schema 39):**
   the desktop now supports multiple independent local profiles on one Windows account. Each
   profile is a complete library pair (main DB, media companion and image folder, assistant

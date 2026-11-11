@@ -130,6 +130,7 @@ authority for its decision, status, and supersession history.
 | 0117 | [Tiered automatic backups](0117-tiered-automatic-backups.md) |
 | 0118 | [Desktop local profiles as separate libraries](0118-desktop-local-profiles.md) |
 | 0119 | [External backup reminders](0119-external-backup-reminders.md) |
+| 0120 | [Desktop startup ordering and the schema fast path](0120-desktop-startup-ordering-and-schema-fast-path.md) |
 
 ## Adding a decision
 

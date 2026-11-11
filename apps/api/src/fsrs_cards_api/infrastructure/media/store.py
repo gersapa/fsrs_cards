@@ -15,7 +15,8 @@ import os
 import shutil
 import sqlite3
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -61,6 +62,9 @@ class MediaStore:
     blob_root: Path | None
     blob_store: MediaBlobStore | None
     owns_engine: bool
+    # Deferred startup maintenance: delete unreferenced images and rewrite the
+    # index. The desktop sidecar runs it after the backend reports ready.
+    deferred_sweep: Callable[[], None] | None = None
 
 
 def media_library_path_for(main_url: str) -> Path | None:
@@ -567,46 +571,37 @@ def _referenced_storage_names(
     return {row[0] for row in rows if row[0]}
 
 
-def _all_index_rows(
-    session_factory: sessionmaker[Session],
-) -> list[MediaIndexRow]:
-    with session_factory() as session:
-        rows = session.execute(
-            select(
-                media_files.c.media_id,
-                media_files.c.created_at,
-                media_files.c.original_name,
-                media_files.c.storage_name,
-                media_files.c.sha256,
-                media_files.c.byte_size,
-                media_files.c.width,
-                media_files.c.height,
-            )
-            .where(media_files.c.storage_name.is_not(None))
-            .order_by(media_files.c.created_at, media_files.c.media_id)
-        ).all()
-    return [
-        MediaIndexRow(
-            created_at=row.created_at,
-            original_name=row.original_name,
-            storage_name=row.storage_name,
-            sha256=row.sha256,
-            byte_size=row.byte_size,
-            width=row.width,
-            height=row.height,
-            media_id=row.media_id,
+def _referenced_storage_names_from_database(media_path: Path) -> set[str]:
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(
+            f"{media_path.as_uri()}?mode=ro", uri=True, timeout=5
         )
-        for row in rows
-    ]
+        rows = connection.execute(
+            "SELECT storage_name FROM media_files "
+            "WHERE storage_name IS NOT NULL"
+        ).fetchall()
+    finally:
+        if connection is not None:
+            connection.close()
+    return {str(row[0]) for row in rows if row[0]}
 
 
-def _validate_and_sweep_blobs(
+def _validate_blobs(
     blob_store: MediaBlobStore,
     session_factory: sessionmaker[Session],
     *,
     newly_created: bool,
     had_metadata: bool,
-) -> None:
+    media_path: Path,
+) -> Callable[[], None]:
+    """Refuse an inconsistent media store, then return the deferred maintenance.
+
+    The refusals and the empty-folder creation must stay on the startup path:
+    they prevent the app from opening a library whose images do not match its
+    media database. Deleting unreferenced images and rewriting the index are
+    maintenance and may run after the backend reports ready.
+    """
     referenced = _referenced_storage_names(session_factory)
     has_files = _has_image_files(blob_store)
     if not blob_store.root.exists():
@@ -627,11 +622,25 @@ def _validate_and_sweep_blobs(
             "The media image folder is empty but the media database "
             "references images. Restore the media store from a backup."
         )
-    blob_store.sweep(referenced)
-    try:
-        blob_store.write_index(_all_index_rows(session_factory))
-    except OSError:
-        logger.warning("Could not write the media index", exc_info=True)
+    return lambda: _sweep_and_index_blobs(blob_store, media_path)
+
+
+def _sweep_and_index_blobs(
+    blob_store: MediaBlobStore,
+    media_path: Path,
+) -> None:
+    """Delete unreferenced images and rewrite ``media-index.csv``.
+
+    Uses a raw read-only connection so it never takes the application engine's
+    ``BEGIN IMMEDIATE`` write lock while requests are being served.
+    """
+    with blob_store.lock:
+        referenced = _referenced_storage_names_from_database(media_path)
+        blob_store.sweep(referenced)
+        try:
+            _write_index_from_database(media_path, blob_store)
+        except (OSError, sqlite3.Error):
+            logger.warning("Could not write the media index", exc_info=True)
 
 
 def build_media_store(
@@ -641,8 +650,13 @@ def build_media_store(
     clock: Clock,
     *,
     library_id: UUID | None,
+    defer_sweep: bool = False,
 ) -> MediaStore:
-    """Open (or reuse) the media database and ensure its schema."""
+    """Open (or reuse) the media database and ensure its schema.
+
+    ``defer_sweep`` moves only the unreferenced-file sweep and index rewrite
+    into ``MediaStore.deferred_sweep``; the consistency checks still run here.
+    """
     media_url, path = resolve_media_database_url(main_url)
     blob_root: Path | None = None
     blob_store: MediaBlobStore | None = None
@@ -685,10 +699,17 @@ def build_media_store(
         blob_store=blob_store,
     )
     if blob_store is not None:
-        _validate_and_sweep_blobs(
+        if path is None:  # pragma: no cover - blob_store implies a companion path
+            raise MediaStoreError("The media image folder has no database path.")
+        maintenance = _validate_blobs(
             blob_store,
             store.session_factory,
             newly_created=state.newly_created,
             had_metadata=state.had_metadata,
+            media_path=path,
         )
+        if defer_sweep:
+            store = replace(store, deferred_sweep=maintenance)
+        else:
+            maintenance()
     return store

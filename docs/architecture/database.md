@@ -23,10 +23,13 @@ The packaged desktop app stores each **profile's** set under
 `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<profile-id>\library.sqlite`,
 `library.media.sqlite`, and `library.media\` on Windows. An app-level `profiles.json`
 beside the `profiles\` folder lists profile UUIDs, names, lock hints, and the active
-profile; it holds no card content. The sidecar runs Alembic before serving, so installing
-a newer app migrates an existing library on the next launch. It refuses to open a main
-library whose `library_meta.schema_version` is newer than the app supports and never
-deletes data on failure. Its log is written to
+profile; it holds no card content. The sidecar checks the schema before serving: a library
+already at both `EXPECTED_SCHEMA_VERSION` and `EXPECTED_ALEMBIC_REVISION` skips Alembic
+entirely (a data-only revision still forces the upgrade path); anything else takes a
+pre-migration snapshot and runs Alembic to head, so installing a newer app migrates an
+existing library on the next launch. It refuses to open a main library whose
+`library_meta.schema_version` is newer than the app supports and never deletes data
+on failure (ADR 0120). Its log is written to
 `%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log`.
 
 SQLite runs in WAL mode. A live library may have `library.sqlite-wal` and
@@ -82,8 +85,9 @@ in a content-addressed blob root, `<library stem>.media/`, not in the database:
 A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
 the blob root, the metadata is copied into a new schema-2 database, and the old file is kept
 as `*.pre-v2*`. Uploads are atomic; deleting a row removes a file only when no user still
-references its hash. A startup sweep removes old unreferenced files and refuses to run when
-a newly created or identity-less companion meets a non-empty blob root.
+references its hash. Startup validates the store synchronously and refuses to open when a
+newly created or identity-less companion meets a non-empty blob root; the unreferenced-file
+sweep and `media-index.csv` rewrite then run in the post-ready maintenance thread (ADR 0120).
 
 The content endpoint reads the blob file (or the hosted BLOB); metadata queries select only
 metadata columns. The main DB schema is unchanged by media (currently 40) and has no media
@@ -106,7 +110,10 @@ The desktop backup service writes main snapshots named
 `pre-migration`, `manual`, and `pre-restore`. Each snapshot is written through a unique
 temporary file, checked with `PRAGMA integrity_check` in read-only mode, and tagged with the
 source `library_meta.schema_version`. Automatic snapshots are attempted every 30 minutes
-while the sidecar runs (settings `auto_interval_minutes`); startup also creates one when due.
+while the sidecar runs (settings `auto_interval_minutes`); startup also creates one when
+due, in the post-ready maintenance thread rather than before the backend reports ready
+(ADR 0120). The 60-second due check filters snapshot filenames to the interval window and
+opens only in-window candidates to apply the library identity filter.
 
 For a current media store, the same snapshot writes a small
 `library-YYYYMMDD-HHMMSS-<reason>.media.sqlite` metadata database, a
@@ -644,7 +651,10 @@ restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
 startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 40);
-that constant must be bumped with each schema version.
+that constant must be bumped with each schema version. The desktop fast path additionally
+compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
+must be bumped with **every** revision, including data-only ones that do not change the
+schema version (ADR 0120).
 
 The media companion is deliberately outside this chain: its schema is created,
 migrated, and version-checked by `infrastructure/media/store.py`

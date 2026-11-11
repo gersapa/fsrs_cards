@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from uuid import uuid4
 
@@ -45,6 +46,67 @@ def test_migrate_ignores_an_inherited_database_url(
     assert desktop.read_schema_version(target) == desktop.EXPECTED_SCHEMA_VERSION
     assert not (tmp_path / "inherited.sqlite").exists()
     assert os.environ["DATABASE_URL"] == inherited
+
+
+def test_expected_alembic_revision_matches_the_migration_head(
+    tmp_path: Path,
+) -> None:
+    from alembic.script import ScriptDirectory
+
+    config = alembic_config(sqlite_url(tmp_path / "unused.sqlite"))
+    assert (
+        ScriptDirectory.from_config(config).get_current_head()
+        == desktop.EXPECTED_ALEMBIC_REVISION
+    )
+
+
+def test_current_library_skips_migrate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = sqlite_url(tmp_path / "library.sqlite")
+    desktop.migrate(url)
+    state = desktop.read_library_state(url)
+    assert state.schema_version == desktop.EXPECTED_SCHEMA_VERSION
+    assert state.alembic_revision == desktop.EXPECTED_ALEMBIC_REVISION
+    assert desktop.migration_is_current(state)
+
+    calls: list[str] = []
+    monkeypatch.setattr(desktop, "migrate", calls.append)
+    assert desktop.prepare_library(url) is True
+    assert calls == []
+
+
+def test_stale_alembic_revision_uses_alembic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "library.sqlite"
+    url = sqlite_url(path)
+    desktop.migrate(url)
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "UPDATE alembic_version "
+            "SET version_num = '0041_backup_retention_tiers'"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    calls: list[str] = []
+    monkeypatch.setattr(desktop, "migrate", calls.append)
+    assert desktop.prepare_library(url) is True
+    assert calls == [url]
+
+
+def test_fresh_library_migrates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = sqlite_url(tmp_path / "fresh.sqlite")
+    calls: list[str] = []
+    monkeypatch.setattr(desktop, "migrate", calls.append)
+
+    assert desktop.prepare_library(url) is False
+    assert calls == [url]
 
 
 def test_newer_library_schema_is_refused(tmp_path: Path) -> None:
@@ -146,6 +208,39 @@ def test_daily_backup_on_startup_is_limited(tmp_path: Path) -> None:
         assert first.reason == "auto"
         assert desktop.create_startup_backup(context) is None
     finally:
+        context.dispose()
+
+
+def test_post_ready_maintenance_waits_for_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = sqlite_url(tmp_path / "library.sqlite")
+    desktop.migrate(url)
+    context = create_app_context(database_url=url, environment="test")
+    called = threading.Event()
+
+    def record(_context: object) -> None:
+        called.set()
+
+    monkeypatch.setattr(desktop, "create_startup_backup", record)
+    stop = threading.Event()
+    ready = threading.Event()
+    thread = threading.Thread(
+        target=desktop._post_ready_maintenance,
+        args=(context, stop, ready),
+        kwargs={"create_startup": True},
+        daemon=True,
+    )
+    try:
+        thread.start()
+        assert not called.wait(0.2)
+        ready.set()
+        assert called.wait(5)
+    finally:
+        stop.set()
+        ready.set()
+        thread.join(5)
+        assert not thread.is_alive()
         context.dispose()
 
 

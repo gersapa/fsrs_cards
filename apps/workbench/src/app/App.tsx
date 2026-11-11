@@ -139,22 +139,29 @@ export function App() {
         baseUrl: info.baseUrl,
         authToken: selected.token ?? undefined,
       });
+      // The profile registry hint is independent of the HTTP probes; start it
+      // now so it is normally resolved by the time the workbench is ready.
+      const profilesPromise =
+        platform.canManageProfiles && (info.profilesManaged ?? false)
+          ? platform.listProfiles().catch(() => null)
+          : null;
       if (platform.canManageProfiles && authConfig.auth_mode === "local") {
         try {
           const profileStatus = await client.getProfileStatus();
           if (cancelled) {
             return;
           }
-          try {
-            if (info.profileId) {
-              await platform.syncProfileIdentity(
+          if (info.profileId) {
+            // A picker hint only; never gate readiness on the registry write.
+            void platform
+              .syncProfileIdentity(
                 info.profileId,
                 profileStatus.display_name,
                 profileStatus.has_password,
-              );
-            }
-          } catch {
-            // The picker hint is best effort; the backend remains authoritative.
+              )
+              .catch(() => {
+                // The backend remains authoritative for the profile name.
+              });
           }
           if (profileStatus.locked) {
             setLockedProfile({ client, status: profileStatus });
@@ -174,7 +181,8 @@ export function App() {
           let known = false;
           let legacyDefault = false;
           try {
-            const profiles = await platform.listProfiles();
+            const profiles =
+              (await profilesPromise) ?? (await platform.listProfiles());
             legacyDefault =
               profiles.profiles.find(
                 (profile) => profile.id === profiles.activeProfileId,

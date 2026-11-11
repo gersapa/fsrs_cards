@@ -34,6 +34,25 @@ def test_never_imports_the_legacy_application() -> None:
     assert not violations, f"Legacy application imports found in: {violations}"
 
 
+def test_desktop_imports_alembic_lazily() -> None:
+    """A current library skips Alembic, so it must not be imported at module scope.
+
+    The frozen sidecar pays every module-scope import on each launch. Alembic is
+    imported inside ``migrate`` so the common at-head path never loads it.
+    """
+    tree = ast.parse((SRC / "desktop.py").read_text(encoding="utf-8"))
+    modules: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+    assert not any(
+        module == "alembic" or module.startswith("alembic.")
+        for module in modules
+    ), "desktop.py must import Alembic lazily"
+
+
 def test_fsrs_native_modules_stay_inside_fsrs_full() -> None:
     """The app must use fsrs-full's ports and adapters, never its native layer.
 
