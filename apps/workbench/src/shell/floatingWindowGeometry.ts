@@ -49,11 +49,11 @@ export function initialFloatingBox(
 ): FloatingBox {
   const margin = limits.margin ?? DEFAULT_FLOATING_MARGIN;
   const width = Math.min(
-    preferred.width,
+    Math.max(limits.minWidth, preferred.width),
     Math.max(limits.minWidth, viewport.width - VIEWPORT_WIDTH_INSET),
   );
   const height = Math.min(
-    preferred.height,
+    Math.max(limits.minHeight, preferred.height),
     Math.max(limits.minHeight, viewport.height - VIEWPORT_HEIGHT_INSET),
   );
   return {
@@ -62,6 +62,51 @@ export function initialFloatingBox(
     width,
     height,
   };
+}
+
+/** Remembered window size, device-level and best effort. */
+export function readRememberedSize(
+  win: Pick<Window, "localStorage">,
+  key: string,
+): FloatingSize | null {
+  try {
+    const raw = win.localStorage.getItem(key);
+    if (!raw) {
+      return null;
+    }
+    const value = JSON.parse(raw) as Partial<FloatingSize>;
+    if (
+      typeof value.width !== "number" ||
+      typeof value.height !== "number" ||
+      !Number.isFinite(value.width) ||
+      !Number.isFinite(value.height) ||
+      value.width <= 0 ||
+      value.height <= 0
+    ) {
+      return null;
+    }
+    return { width: value.width, height: value.height };
+  } catch {
+    return null;
+  }
+}
+
+export function saveRememberedSize(
+  win: Pick<Window, "localStorage">,
+  key: string,
+  size: FloatingSize,
+): void {
+  try {
+    win.localStorage.setItem(
+      key,
+      JSON.stringify({
+        width: Math.round(size.width),
+        height: Math.round(size.height),
+      }),
+    );
+  } catch {
+    // Blocked storage simply means the next window uses its preferred size.
+  }
 }
 
 export function clampFloatingBox(

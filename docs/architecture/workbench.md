@@ -40,9 +40,21 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Boot phases:** `profiles` (no active profile) renders the full-screen `ProfilePicker`;
   `locked` renders `ProfileLockScreen` before `/v1/auth/me`; `ready` mounts the Workbench.
   A missing active folder or a failed boot shows `BootScreen` with **Choose profile**.
-- **Entry points:** the command palette has **Switch profile…**, **Create profile…**, and
-  **Manage profiles…**; Settings has a **Profile** category with rename, set/change/remove
-  password, and delete. There is no new File menu.
+- **Entry points:** the Home sidebar has **Profiles…**, which opens a non-modal floating
+  `ProfileManager`; the command palette has **Switch profile…**, **Create profile…**, and
+  **Manage profiles…**; Settings has a **Profile** category. There is no new File menu.
+  These surfaces are gated by the runtime `profilesManaged` flag, which the shell reports
+  true only when it owns and has initialized the profile registry. The external dev API
+  mode reports false, so the Home action, command entries, and Settings category are
+  hidden there.
+  The floating manager lists active, password, default, and missing-folder badges; supports
+  switch, inline rename, password set/change/remove for the active profile, typed-name
+  delete with the final archive path, removing a missing folder from the list, and
+  create-only. Active rename uses the profile API; an unprotected inactive profile is
+  renamed through the desktop admin CLI, while a protected inactive profile must be opened
+  first. The window remembers its size under the device-level key
+  `fsrs-cards.profile-manager.size.v1`. The workbench header and status bar show the active
+  profile name (`Local library · <name>`).
 - **Switching:** the picker warns, checks for dirty editors and an active review, pauses
   the review, calls `profile_switch`, and reloads. The reload resets module-level
   preference caches; the next boot re-establishes the storage scope.

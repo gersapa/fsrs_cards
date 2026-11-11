@@ -93,13 +93,30 @@ export const tauriPlatform: PlatformAdapter = {
       passwordProtected,
     });
   },
-  async deleteProfile(profileId: string, token: string | null): Promise<void> {
+  async deleteProfile(
+    profileId: string,
+    token: string | null,
+  ): Promise<string | null> {
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("profile_delete", { profileId, token });
+    return invoke<string | null>("profile_delete", { profileId, token });
   },
   async eraseProfile(profileId: string, confirmName: string): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("profile_erase", { profileId, confirmName });
+  },
+  async renameInactiveProfile(
+    profileId: string,
+    name: string,
+  ): Promise<ProfileSummary> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<ProfileSummary>("profile_rename_inactive", {
+      profileId,
+      name,
+    });
+  },
+  async forgetProfile(profileId: string): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("profile_forget", { profileId });
   },
   getSessionToken(): string | null {
     return null;

@@ -15,16 +15,38 @@ export function validateProfileName(name: string): string | null {
   return null;
 }
 
-/** Active profile first, then name; stable for the picker. */
+/** Active profile first, then most recently used, then name. */
 export function sortProfiles(list: ProfilesList): ProfileSummary[] {
   return [...list.profiles].sort((left, right) => {
     if (left.active !== right.active) {
       return left.active ? -1 : 1;
     }
+    if (left.lastUsedAt !== right.lastUsedAt) {
+      return right.lastUsedAt - left.lastUsedAt;
+    }
     return left.name.localeCompare(right.name, undefined, {
       sensitivity: "base",
     });
   });
+}
+
+export function profileInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "?";
+  }
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return `${first}${last}`.toUpperCase();
+}
+
+/** A stable, readable avatar colour for a profile id. */
+export function profileAvatarColor(id: string): string {
+  let hash = 0;
+  for (const character of id) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+  return `hsl(${hash % 360} 42% 42%)`;
 }
 
 export function formatLastUsed(lastUsedAt: number): string {

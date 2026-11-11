@@ -355,3 +355,20 @@ def test_backup_api_requires_the_local_launch_token(database_url: str) -> None:
         )
     finally:
         context.dispose()
+
+
+def test_automatic_snapshot_is_listed(
+    context: AppContext,
+    client: TestClient,
+) -> None:
+    service = context.maintenance_service
+    user = context.local_profile_id()
+    entry = service.create(user, "auto")
+
+    listing = client.get("/v1/maintenance/backups")
+
+    assert listing.status_code == 200, listing.text
+    assert any(
+        item["name"] == entry.name and item["reason"] == "auto"
+        for item in listing.json()["backups"]
+    )

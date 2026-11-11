@@ -41,6 +41,7 @@ export function ProfilePicker({
   const [createOpen, setCreateOpen] = useState(initialCreate);
   const [pending, setPending] = useState<ProfileSummary | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProfileSummary | null>(null);
+  const [pendingForget, setPendingForget] = useState<ProfileSummary | null>(null);
 
   async function refresh(): Promise<void> {
     try {
@@ -106,6 +107,23 @@ export function ProfilePicker({
     try {
       await platform.deleteProfile(pendingDelete.id, null);
       setPendingDelete(null);
+      await refresh();
+    } catch (caught) {
+      setError(String(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmForget(): Promise<void> {
+    if (!pendingForget) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await platform.forgetProfile(pendingForget.id);
+      setPendingForget(null);
       await refresh();
     } catch (caught) {
       setError(String(caught));
@@ -214,6 +232,37 @@ export function ProfilePicker({
           </section>
         ) : null}
 
+        {pendingForget ? (
+          <section
+            className={styles.warning}
+            role="alertdialog"
+            aria-label="Remove missing profile"
+          >
+            <p>
+              Remove “{pendingForget.name}” from the list? Its folder is
+              missing, so no data is deleted.
+            </p>
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => setPendingForget(null)}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.danger}
+                onClick={() => void confirmForget()}
+                disabled={busy}
+              >
+                Remove from list
+              </button>
+            </div>
+          </section>
+        ) : null}
+
         <div className={styles.list}>
           {list === null ? (
             <p className={styles.empty}>
@@ -262,7 +311,16 @@ export function ProfilePicker({
                   >
                     {profile.active ? "In use" : "Switch"}
                   </button>
-                  {!profile.active && !profile.locked && !profile.missing ? (
+                  {profile.missing ? (
+                    <button
+                      type="button"
+                      className={styles.danger}
+                      onClick={() => setPendingForget(profile)}
+                      disabled={busy}
+                    >
+                      Remove
+                    </button>
+                  ) : !profile.active && !profile.locked ? (
                     <button
                       type="button"
                       className={styles.danger}

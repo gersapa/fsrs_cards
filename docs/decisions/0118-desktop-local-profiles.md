@@ -37,9 +37,12 @@ one independent local learner.
   snapshot, a migration marker, and orphan-folder recovery make a crash recoverable.
   The move is one-way; rolling back to an older build requires restoring a backup to
   the old path.
-- **Profile actions live in the command palette and Settings → Profile**, not a new File
-  menu. Switching warns and requires confirmation; an active review is paused first and
-  unsaved editor drafts are called out.
+- **Profile actions live in the Home sidebar's Profiles… window, the command palette, and
+  Settings → Profile**, not a new File menu. The floating manager supports switch, create,
+  rename, password management, delete, and removing a missing folder from the list;
+  switching warns and requires confirmation, an active review is paused first, and unsaved
+  editor drafts are called out. Unprotected inactive profiles are renamed through the
+  desktop admin CLI; a protected inactive profile must be opened and unlocked first.
 - **The optional password is a local lock, not a hosted account.** It reuses the Argon2
   helpers and `users.password_hash`. Local passwords require at least 8 characters
   (hosted registration keeps 12). The backend holds a process-level unlocked flag;

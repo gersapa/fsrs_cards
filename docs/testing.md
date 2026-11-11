@@ -60,14 +60,18 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   route absence. `profiles.rs` covers the registry round-trip, duplicate/unknown-version
   rejection, `.bak` recovery, orphan-folder rebuild, legacy migration and snapshot
   failure, interrupted-migration recovery, and delete-authorization token/expiry/path
-  checks. Workbench Vitest covers profile name validation, sorting, switch/delete warning
-  text, profile-scoped storage prefix/isolation/clear, the one-time legacy migration, Fast
-  Add key folding, and a source-usage guard that allows raw `localStorage` only in
-  device-level modules and the storage seam. Profile switching, sidecar restart,
-  migration, and folder deletion are Tauri-only; the browser E2E suite hides profile
-  controls, so those paths require the packaged manual drill (upgrade with legacy data,
-  create/switch, set password, restart/lock, wrong password, unlock, rename, delete with
-  archive, erase, last-profile rule). A Playwright Tauri IPC shim remains future work.
+  checks. Workbench Vitest covers profile name validation, active/last-used sorting,
+  avatar initials/colour, switch/delete warning text, profile-scoped storage
+  prefix/isolation/clear, the one-time legacy migration, Fast Add key folding, floating-
+  window remembered-size parsing, and a source-usage guard that allows raw `localStorage`
+  only in device-level modules and the storage seam. Admin `rename` is covered for an
+  unprotected inactive library and for refusing a protected one. The floating Profiles
+  window itself is typechecked/built but has no jsdom component test. Profile switching,
+  sidecar restart, migration, and folder deletion are Tauri-only; the browser E2E suite
+  hides profile controls, so those paths require the packaged manual drill (Home →
+  Profiles, upgrade with legacy data, create/switch, set password, restart/lock, wrong
+  password, unlock, rename active and inactive, delete with archive, remove a missing
+  folder, erase, last-profile rule). A Playwright Tauri IPC shim remains future work.
 - **Activity bar and sidebar:** every icon selects/switches or collapses/expands only the
   contextual sidebar; the middle pane and scopes are unchanged by icon clicks; the active
   icon stays current while collapsed; a collapsed state and activity survive reload; the

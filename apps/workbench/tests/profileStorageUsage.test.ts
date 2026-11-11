@@ -15,6 +15,7 @@ const STORAGE_ACCESS =
   /\b(?:window|globalThis)\.localStorage\b|\blocalStorage\s*\??\.\s*(?:getItem|setItem|removeItem|clear|key|length)\b/;
 const DEVICE_LEVEL = new Set([
   "shell/profileStorage.ts",
+  "shell/floatingWindowGeometry.ts",
   "platform/session.ts",
   "theme/theme.ts",
   "shell/layout/storage.ts",

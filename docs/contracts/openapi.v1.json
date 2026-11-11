@@ -607,6 +607,7 @@
           },
           "reason": {
             "enum": [
+              "auto",
               "daily",
               "pre-migration",
               "manual",

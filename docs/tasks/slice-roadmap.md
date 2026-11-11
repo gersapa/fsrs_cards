@@ -44,6 +44,26 @@
   snapshot tests pass 6/6; `pnpm desktop:check` is clean and `pnpm desktop:smoke` reports
   schema 40. The packaged installer/WebView2 notification drill,
   `pnpm workbench:e2e:auth`, and the gated PostgreSQL suite were not run.
+- **Post-slice refinement (2026-11-11, Profiles window):** the Home sidebar now has a
+  **Profiles…** action that opens a non-modal floating manager. It lists profiles with
+  initial avatars, last-used time, and Current/Password/Default/Missing badges; supports
+  switch with the existing review-pause and dirty-draft warning, create-only new profiles,
+  inline rename (active through the profile API, unprotected inactive through a new admin
+  CLI `rename`, protected inactive only after opening), password set/change/remove for the
+  active profile, typed-name delete with the final archive path and last-profile rule, and
+  removing a missing folder from the list without deleting data. It remembers its size
+  under a device-level key, and the workbench header/status bar show
+  `Local library · <profile>`. Traceability:
+  `apps/workbench/src/shell/profile/{ProfileManager,profileModel}.*`,
+  `apps/workbench/src/shell/{FloatingWindow,floatingWindowGeometry,ContextualSidebar,StatusBar,Workbench}.*`,
+  `apps/api/src/fsrs_cards_api/desktop.py` (`--profile-admin rename`),
+  `apps/desktop/src-tauri/src/{profiles,backend,main}.rs`,
+  `apps/workbench/src/platform/*`; docs `help/profiles.md`,
+  `architecture/workbench.md`, `decisions/0118-*`, `testing.md`. Evidence (2026-11-11):
+  `pnpm ci:backend` passes 761 with 7 PostgreSQL skipped; `pnpm ci:frontend` passes
+  (workbench 676 tests across 86 files, client 39 tests, both typechecks, Vite build);
+  `cargo test` 19/19, `cargo fmt` and `pnpm desktop:check` clean; the documentation test
+  passes. `pnpm desktop:backend:build` succeeds; `pnpm desktop:smoke` reports schema 40.
 - **Delivered — Slices 24–29 (2026-11-11, desktop local profiles — ADR 0118, schema 39):**
   the desktop now supports multiple independent local profiles on one Windows account. Each
   profile is a complete library pair (main DB, media companion and image folder, assistant
