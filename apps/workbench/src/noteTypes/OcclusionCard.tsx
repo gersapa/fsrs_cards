@@ -41,13 +41,26 @@ export function shapeCenter(shape: OcclusionShapeData): [number, number] {
 
 export function rotationTransform(
   shape: OcclusionShapeData,
+  imageAspect = 1,
 ): string | undefined {
   const angle = shape.angle ?? 0;
   if (!angle) {
     return undefined;
   }
+  const radians = (angle * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const aspect = Number.isFinite(imageAspect) && imageAspect > 0 ? imageAspect : 1;
   const [cx, cy] = shapeCenter(shape);
-  return `rotate(${angle} ${cx} ${cy})`;
+  // The SVG viewBox is 0..1 on both axes but is stretched non-uniformly to the
+  // image box. Compensate with S^-1 R S so the rotation is rigid on screen.
+  const a = cos;
+  const b = sin * aspect;
+  const c = -sin / aspect;
+  const d = cos;
+  const e = cx - a * cx - c * cy;
+  const f = cy - b * cx - d * cy;
+  return `matrix(${a} ${b} ${c} ${d} ${e} ${f})`;
 }
 
 export function OcclusionShapeGeometry({
@@ -138,6 +151,7 @@ export function OcclusionCard({
   const [showAll, setShowAll] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [imageAspect, setImageAspect] = useState(1);
   useEffect(() => {
     setShowAll(false);
   }, [content.targetGroup, content.mode, revealed]);
@@ -220,6 +234,11 @@ export function OcclusionCard({
           alt={content.imageAlt}
           className={styles.image}
           fallbackClassName={styles.imageFallback}
+          onLoad={(image) => {
+            if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+              setImageAspect(image.naturalWidth / image.naturalHeight);
+            }
+          }}
         />
         <svg
           className={styles.overlay}
@@ -238,7 +257,7 @@ export function OcclusionCard({
                 }}
                 data-shape-id={shape.id}
                 data-hidden="true"
-                transform={rotationTransform(shape)}
+                transform={rotationTransform(shape, imageAspect)}
               >
                 <OcclusionShapeGeometry shape={shape} />
               </g>
@@ -246,7 +265,7 @@ export function OcclusionCard({
           )}
           {annotations.map((shape) =>
             shape.kind === "arrow" ? (
-              <g key={shape.id} transform={rotationTransform(shape)}>
+              <g key={shape.id} transform={rotationTransform(shape, imageAspect)}>
                 <ArrowAnnotation shape={shape} />
               </g>
             ) : null,

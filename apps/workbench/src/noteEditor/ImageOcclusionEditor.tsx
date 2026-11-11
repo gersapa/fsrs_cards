@@ -291,15 +291,22 @@ function clampedDelta(
   ];
 }
 
-function rotatePoint(point: Point, center: Point, degrees: number): Point {
+function rotatePoint(
+  point: Point,
+  center: Point,
+  degrees: number,
+  aspect: number,
+): Point {
   const radians = (degrees * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
+  const ratio = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
   const dx = point[0] - center[0];
   const dy = point[1] - center[1];
+  // Rotate in screen space; the SVG viewBox is stretched non-uniformly.
   return [
-    center[0] + dx * cos - dy * sin,
-    center[1] + dx * sin + dy * cos,
+    center[0] + dx * cos - (dy * sin) / ratio,
+    center[1] + dx * sin * ratio + dy * cos,
   ];
 }
 
@@ -502,6 +509,7 @@ export function ImageOcclusionEditor({
     ? Math.max(1, Math.round(imageSize.height * fit * zoom))
     : 0;
   const imageAspect = imageSize ? imageSize.height / imageSize.width : 1;
+  const rotationAspect = imageSize ? imageSize.width / imageSize.height : 1;
   const shapes = document.shapes;
   const masks = shapes.filter((shape) => !isAnnotationShape(shape));
   const annotations = shapes.filter(isAnnotationShape);
@@ -791,7 +799,7 @@ export function ImageOcclusionEditor({
       center,
       startPointerAngle: Math.atan2(
         point[1] - center[1],
-        point[0] - center[0],
+        (point[0] - center[0]) * rotationAspect,
       ),
       originals: selectedShapes.map((shape) => ({
         id: shape.id,
@@ -873,7 +881,7 @@ export function ImageOcclusionEditor({
         recordedRef.current = true;
       }
       const localPointForResize = gesture.angle
-        ? rotatePoint(point, gesture.center, -gesture.angle)
+        ? rotatePoint(point, gesture.center, -gesture.angle, rotationAspect)
         : point;
       const nextBounds = resizeBounds(
         gesture.bounds,
@@ -897,7 +905,7 @@ export function ImageOcclusionEditor({
     if (gesture.kind === "rotate") {
       const currentAngle = Math.atan2(
         point[1] - gesture.center[1],
-        point[0] - gesture.center[0],
+        (point[0] - gesture.center[0]) * rotationAspect,
       );
       let delta =
         ((currentAngle - gesture.startPointerAngle) * 180) / Math.PI;
@@ -1728,7 +1736,7 @@ export function ImageOcclusionEditor({
                       data-selected={
                         selected.includes(shape.id) ? "true" : undefined
                       }
-                      transform={rotationTransform(shape)}
+                      transform={rotationTransform(shape, rotationAspect)}
                       style={{
                         fill: shape.fill ?? document.maskColor,
                         fillOpacity: document.maskOpacity,
@@ -1763,7 +1771,7 @@ export function ImageOcclusionEditor({
                           .filter(Boolean)
                           .join(" ")}
                         data-shape-id={shape.id}
-                        transform={rotationTransform(shape)}
+                        transform={rotationTransform(shape, rotationAspect)}
                         style={{
                           pointerEvents:
                             tool === "select" ? "auto" : "none",
@@ -1787,7 +1795,7 @@ export function ImageOcclusionEditor({
                       <g
                         key={`outline-${shape.id}`}
                         className={styles.selectionOutline}
-                        transform={rotationTransform(shape)}
+                        transform={rotationTransform(shape, rotationAspect)}
                         pointerEvents="none"
                       >
                         <OcclusionShapeGeometry shape={shape} />

@@ -118,7 +118,9 @@ mask editor is visible. It mirrors native Anki's editor:
   **Polygon** (P), **Text** (T), and **Fill** (C). A new shape is selected immediately
   with eight blue resize handles; drag to move, drag a handle to resize. A round rotate
   handle above the selection rotates it (Shift snaps to 15°); rotation is stored per shape
-  as clockwise degrees and applies to masks and annotations.
+  as clockwise degrees and applies to masks and annotations. Rotation is applied in screen
+  space with an aspect-compensated SVG matrix, so a rotated mask stays rigid (a rotated
+  rectangle keeps its right angles) on non-square images.
 - Mask toolbar, in Anki's order: mode dropdown, undo/redo, zoom out/in/reset, eye
   (translucency), delete, duplicate, group, ungroup, select all, and an alignment dropdown
   with the six Anki alignments. Grouped masks select, move, resize, rotate, duplicate, and

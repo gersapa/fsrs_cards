@@ -62,6 +62,56 @@ async function chooseNoteType(notes: Locator, name: string) {
   await expect(picker).toHaveCount(0);
 }
 
+async function rectCorners(
+  locator: Locator,
+): Promise<[number, number][] | null> {
+  return locator.evaluate((element) => {
+    const rect = element as SVGRectElement;
+    const matrix = rect.getScreenCTM();
+    if (!matrix) {
+      return null;
+    }
+    const x = rect.x.baseVal.value;
+    const y = rect.y.baseVal.value;
+    const width = rect.width.baseVal.value;
+    const height = rect.height.baseVal.value;
+    return (
+      [
+        [x, y],
+        [x + width, y],
+        [x + width, y + height],
+        [x, y + height],
+      ] as [number, number][]
+    ).map(([px, py]) => {
+      const point = new DOMPoint(px, py).matrixTransform(matrix);
+      return [point.x, point.y] as [number, number];
+    });
+  });
+}
+
+/** A rotated rectangle stays a rectangle: equal opposite sides and right angles. */
+function expectRigidRectangle(corners: [number, number][] | null): void {
+  expect(corners).not.toBeNull();
+  if (!corners) {
+    throw new Error("No rectangle corners");
+  }
+  const [p0, p1, p2, p3] = corners;
+  if (!p0 || !p1 || !p2 || !p3) {
+    throw new Error("Incomplete rectangle corners");
+  }
+  const side = (a: [number, number], b: [number, number]) => [
+    b[0] - a[0],
+    b[1] - a[1],
+  ];
+  const length = (v: number[]) => Math.hypot(v[0] ?? 0, v[1] ?? 0);
+  const dot = (a: number[], b: number[]) =>
+    (a[0] ?? 0) * (b[0] ?? 0) + (a[1] ?? 0) * (b[1] ?? 0);
+  const sides = [side(p0, p1), side(p1, p2), side(p2, p3), side(p3, p0)];
+  expect(Math.abs(length(sides[0]!) - length(sides[2]!))).toBeLessThan(1);
+  expect(Math.abs(length(sides[1]!) - length(sides[3]!))).toBeLessThan(1);
+  expect(Math.abs(dot(sides[0]!, sides[1]!))).toBeLessThan(1);
+}
+
 test.use({ viewport: { width: 1280, height: 900 } });
 
 test("pasting or dropping an image fills the occlusion canvas", async ({
@@ -343,7 +393,10 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
   }
   await expect(
     editor.locator("g[data-shape-id]").first(),
-  ).toHaveAttribute("transform", /rotate\(/);
+  ).toHaveAttribute("transform", /matrix\(/);
+  expectRigidRectangle(
+    await rectCorners(editor.locator("g[data-shape-id] rect").first()),
+  );
 
   await editor.getByRole("button", { name: "Delete selected" }).click();
   await expect(editor.locator("g[data-shape-id]")).toHaveCount(0);
@@ -396,6 +449,9 @@ test("an Image Occlusion note uploads an image, draws a mask, and saves", async 
     expect(previewMask.w).toBeGreaterThan(0);
     expect(previewMask.h).toBeGreaterThan(0);
   }
+  expectRigidRectangle(
+    await rectCorners(preview.locator("[data-shape-id] rect").first()),
+  );
 
   // The Back tab renders the real revealed state: the target mask is unmasked.
   await preview.getByRole("tab", { name: "Back" }).click();
