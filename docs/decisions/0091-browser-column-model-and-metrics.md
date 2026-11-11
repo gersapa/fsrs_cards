@@ -65,6 +65,19 @@ use, so this FSRS-only library has no equivalent value to show.
   for a new card and never `New`; otherwise it shows the due day/relative time and is
   colored by state: learning yellow, relearning orange, due today light red/pink,
   overdue red. Future review cards keep the normal text color.
+- **Due display.** The Due cell shows one representation at a time, chosen from the
+  column chooser's **Due display** section: **Due.date** (the default — calendar day;
+  learning/relearning keep their clock time) or **Due.days** (the relative offset only).
+  The choice persists per profile under `fsrs-cards.browse.due-display.v1`. The
+  content measurement uses the wider of the two representations for the Due column, so
+  switching modes never changes the measured minimum or the column width.
+- **Priority display.** The priority column shows the configured label by default,
+  including the nearest label for a fractional note average. The column chooser's
+  **Priority display** section switches between **Priority.labels** (the default) and
+  **Priority.numbers**; the choice persists per profile under
+  `fsrs-cards.browse.priority-display.v1`. Sorting remains numeric (the note average), and
+  the content measurement uses the label form, so switching to numbers does not shrink
+  the column. Labels are the per-user priority labels edited in Settings.
 - **Ease.** No Ease column is added. The experimental **ED** column is
   `(interval ÷ stability) × 10`, rounded to one decimal with no sign (raw `350%` → `35`,
   `150%` → `15`), so it sits on a scale comparable to difficulty's native 1–10. New cards

@@ -1,6 +1,8 @@
 import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
 
 import { displayDeckPath } from "../../shell/deckPath";
+import type { DueDisplay } from "./dueDisplay";
+import type { PriorityDisplay } from "./priorityDisplay";
 import { FLAG_LABELS, flagColor, flagLabel } from "../../shell/flags";
 
 export {
@@ -150,7 +152,7 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     heading: "p",
     label: "Priority",
     description:
-      "The card's priority, or the note average for notes with several cards.",
+      "The card's priority label, or the nearest label for a note average. Numbers are available from the column menu.",
     defaultVisible: true,
     numeric: true,
     sort: "priority",
@@ -532,6 +534,30 @@ export function formatDueFact(row: BrowserRowOut): string {
     : `${formatDueCell(row)} · ${formatTimestamp(row.due)}`;
 }
 
+/**
+ * The Due cell in the chosen display mode. `date` keeps the calendar value
+ * (learning/relearning keep their clock time); `days` shows only the relative
+ * offset. New cards read "—" in both modes.
+ */
+export function formatDueDisplay(
+  row: BrowserRowOut,
+  display: DueDisplay,
+): string {
+  if (row.state === 0) {
+    return "—";
+  }
+  if (display === "days") {
+    return formatRelativeDays(row.days_until_due);
+  }
+  if (row.state === 1 || row.state === 3) {
+    const time = formatDueTime(row.due);
+    return row.days_until_due === 0
+      ? time
+      : `${formatShortDay(row.due_day)} ${time}`;
+  }
+  return formatShortDay(row.due_day);
+}
+
 export type DueCellTone =
   | "learning"
   | "relearning"
@@ -601,22 +627,76 @@ export function formatTimeAverage(seconds: number | null): string {
   return seconds === null ? "—" : `${seconds.toFixed(1)} s`;
 }
 
-export function priorityCell(row: BrowserRowOut): string {
+export interface PriorityLabelLike {
+  priority: number;
+  label: string;
+}
+
+/** The configured label closest to a priority value; ties prefer the higher priority. */
+export function nearestPriorityLabel(
+  value: number,
+  labels: readonly PriorityLabelLike[],
+): string | null {
+  let best: PriorityLabelLike | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const label of labels) {
+    const distance = Math.abs(label.priority - value);
+    if (
+      distance < bestDistance ||
+      (distance === bestDistance &&
+        best !== null &&
+        label.priority > best.priority)
+    ) {
+      best = label;
+      bestDistance = distance;
+    }
+  }
+  return best?.label ?? null;
+}
+
+/** The numeric cell: the card's own priority, or the note average. */
+function priorityNumber(row: BrowserRowOut): string {
   return row.priority_breakdown.length <= 1
     ? String(row.priority)
     : oneDecimal(row.priority_average);
 }
 
-export function priorityTitle(row: BrowserRowOut): string {
+export function priorityCell(
+  row: BrowserRowOut,
+  display: PriorityDisplay = "numbers",
+  labels: readonly PriorityLabelLike[] = [],
+): string {
+  if (display !== "labels") {
+    return priorityNumber(row);
+  }
+  const value =
+    row.priority_breakdown.length <= 1
+      ? row.priority
+      : row.priority_average;
+  return nearestPriorityLabel(value, labels) ?? priorityNumber(row);
+}
+
+export function priorityTitle(
+  row: BrowserRowOut,
+  labels: readonly PriorityLabelLike[] = [],
+): string {
   if (row.priority_breakdown.length <= 1) {
-    return `Priority ${row.priority}`;
+    const label = nearestPriorityLabel(row.priority, labels);
+    return label === null
+      ? `Priority ${row.priority}`
+      : `Priority ${label} (${row.priority})`;
   }
   const lines = row.priority_breakdown.map((item) => {
     const ordinal = item.ordinal > 0 ? ` ${item.ordinal + 1}` : "";
-    return `${item.template_name}${ordinal}: ${item.priority}`;
+    const label = nearestPriorityLabel(item.priority, labels);
+    return `${item.template_name}${ordinal}: ${
+      label === null ? item.priority : `${label} (${item.priority})`
+    }`;
   });
+  const averageLabel = nearestPriorityLabel(row.priority_average, labels);
+  const average = oneDecimal(row.priority_average);
   return [
-    `Priority ${oneDecimal(row.priority_average)} (note average)`,
+    `Priority ${averageLabel === null ? average : `${averageLabel} ${average}`} (note average)`,
     ...lines,
   ].join("\n");
 }

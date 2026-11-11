@@ -8,6 +8,8 @@ import {
   isFieldColumnId,
   type BrowseColumnKey,
 } from "./browseUtils";
+import type { DueDisplay } from "./dueDisplay";
+import type { PriorityDisplay } from "./priorityDisplay";
 import type { BrowseCellKey } from "./pinnedColumn";
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
 import styles from "./BrowsePanel.module.css";
@@ -28,8 +30,12 @@ export function BrowseColumnMenu({
   availableFields,
   activeColumn,
   pinnedColumn,
+  dueDisplay,
+  priorityDisplay,
   onPin,
   onUnpin,
+  onDueDisplay,
+  onPriorityDisplay,
   onToggle,
   onToggleField,
   onReset,
@@ -41,8 +47,12 @@ export function BrowseColumnMenu({
   availableFields: readonly AvailableField[];
   activeColumn: BrowseCellKey;
   pinnedColumn: BrowseCellKey | null;
+  dueDisplay: DueDisplay;
+  priorityDisplay: PriorityDisplay;
   onPin: (column: BrowseCellKey) => void;
   onUnpin: () => void;
+  onDueDisplay: (value: DueDisplay) => void;
+  onPriorityDisplay: (value: PriorityDisplay) => void;
   onToggle: (id: BrowseColumnKey) => void;
   onToggleField: (name: string) => void;
   onReset: () => void;
@@ -197,6 +207,46 @@ export function BrowseColumnMenu({
             <span className={styles.columnMenuCheck} aria-hidden="true" />
             <span>Unpin columns</span>
           </button>
+          <div className={styles.columnMenuSeparator} role="separator" />
+          <p className={styles.columnMenuTitle}>Due display</p>
+          {(["date", "days"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={styles.columnMenuItem}
+              role="menuitemradio"
+              aria-checked={dueDisplay === value}
+              aria-label={value === "date" ? "Due.date" : "Due.days"}
+              onClick={() => onDueDisplay(value)}
+            >
+              <span className={styles.columnMenuCheck} aria-hidden="true">
+                {dueDisplay === value ? "✓" : ""}
+              </span>
+              <span>{value === "date" ? "Due.date" : "Due.days"}</span>
+            </button>
+          ))}
+          <div className={styles.columnMenuSeparator} role="separator" />
+          <p className={styles.columnMenuTitle}>Priority display</p>
+          {(["labels", "numbers"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={styles.columnMenuItem}
+              role="menuitemradio"
+              aria-checked={priorityDisplay === value}
+              aria-label={
+                value === "labels" ? "Priority.labels" : "Priority.numbers"
+              }
+              onClick={() => onPriorityDisplay(value)}
+            >
+              <span className={styles.columnMenuCheck} aria-hidden="true">
+                {priorityDisplay === value ? "✓" : ""}
+              </span>
+              <span>
+                {value === "labels" ? "Priority.labels" : "Priority.numbers"}
+              </span>
+            </button>
+          ))}
           <div className={styles.columnMenuSeparator} role="separator" />
           <p className={styles.columnMenuTitle}>Columns</p>
           {BROWSE_COLUMNS.map((column) => {

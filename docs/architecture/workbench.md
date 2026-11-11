@@ -284,9 +284,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   pane unmount all dismiss it. A module-level owner registry (`shell/hoverPreviewOwner.ts`)
   guarantees at most one Browse or Quick Search thumbnail is visible across split panes
   and detached windows; the portal deliberately carries no paint containment so a
-  replaced or unmounted fixed layer cannot leave stale composited tiles. Priority shows the card's own value for a
-  one-card note and the note average for several cards, with each card type and value
-  in the tooltip; sorting uses the average. Desired Retention resolves card → deck →
+  replaced or unmounted fixed layer cannot leave stale composited tiles. Priority shows
+  the configured label by default (the card's own priority, or the nearest label for a
+  note average), with each card type's label and value in the tooltip; the column
+  chooser's **Priority display** section switches between **Priority.labels** (default)
+  and **Priority.numbers**, persisted per profile under
+  `fsrs-cards.browse.priority-display.v1`. Sorting still uses the numeric average, and the
+  content measurement considers both forms, so switching modes never changes the width.
+  Desired Retention resolves card → deck →
   preset, Interval is current `due − last_review`, First/Last Repetition use review-log
   study days, Reviews counts Review and Relearning (not learning), Postponed is the
   append-only count of reschedules that moved the card later (advances are logged but not
@@ -298,7 +303,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   shows the due study day and the relative days, with learning/relearning also showing
   their scheduled time and a non-zero offset including the day. The value is colored by
   state — learning yellow, relearning orange, due today light red/pink, overdue red — and
-  suspended/buried cards stay uncolored. `sort=due` uses the internal due timestamp, but
+  suspended/buried cards stay uncolored. The cell shows one representation at a time,
+  chosen in the column chooser's **Due display** section: **Due.date** (the default;
+  calendar day, learning/relearning keep their clock time) or **Due.days** (relative
+  offset only). The choice persists per profile under
+  `fsrs-cards.browse.due-display.v1`. The content measurement considers both formats for
+  the Due column, so switching modes never changes its measured minimum or width.
+  `sort=due` uses the internal due timestamp, but
   `MISSING_RULES` in `browser_sort.py` treats state 0 as missing, so new cards sort last
   in both directions. Card info uses the same rule.
   Back renders the raw answer source; every card face renders it. Reschedule… appears in

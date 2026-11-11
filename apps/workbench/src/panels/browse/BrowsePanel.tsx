@@ -90,8 +90,10 @@ import {
   fieldColumnId,
   fieldNameOf,
   flagColor,
+  formatDueDisplay,
   isFieldColumnId,
   noteTypeSearch,
+  priorityCell,
   priorityTitle,
   rowAccent,
   stateLabel,
@@ -110,6 +112,16 @@ import { BrowseMenuBar } from "./BrowseMenuBar";
 import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
 import { BrowseRowPreview } from "./BrowseRowPreview";
 import type { PreviewPoint } from "../../shell/previewPosition";
+import {
+  loadDueDisplay,
+  saveDueDisplay,
+  type DueDisplay,
+} from "./dueDisplay";
+import {
+  loadPriorityDisplay,
+  savePriorityDisplay,
+  type PriorityDisplay,
+} from "./priorityDisplay";
 import { BrowseShortcutsDialog } from "./BrowseShortcutsDialog";
 import {
   CELL_PADDING_X,
@@ -527,6 +539,11 @@ export function BrowsePanel({ instance }: PanelProps) {
   const [columns, setColumns] = useState<BrowseColumnKey[]>(() =>
     loadVisibleColumns(),
   );
+  const [dueDisplay, setDueDisplayState] = useState<DueDisplay>(() =>
+    loadDueDisplay(),
+  );
+  const [priorityDisplay, setPriorityDisplayState] =
+    useState<PriorityDisplay>(() => loadPriorityDisplay());
   const [columnWidths, setColumnWidths] = useState(() => loadColumnWidths());
   const columnWidthsRef = useRef(columnWidths);
   columnWidthsRef.current = columnWidths;
@@ -888,8 +905,9 @@ export function BrowsePanel({ instance }: PanelProps) {
       client.listNoteTypes(),
       client.listTags(),
       client.getBrowserCounts(),
+      client.listPriorityLabels(),
     ])
-      .then(([deckList, typeList, tagList, countResult]) => {
+      .then(([deckList, typeList, tagList, countResult, labels]) => {
         if (!mounted) {
           return;
         }
@@ -897,6 +915,9 @@ export function BrowsePanel({ instance }: PanelProps) {
         setNoteTypes(typeList);
         setTags(tagList);
         setCounts(countResult);
+        if (labels.length > 0) {
+          setPriorityLabels(labels);
+        }
       })
       .catch((caught: unknown) => {
         if (mounted) {
@@ -1071,6 +1092,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       }),
       events.on("library.changed", reload),
       events.on("decks.changed", reload),
+      events.on("settings.changed", reload),
     ];
     return () => {
       for (const unsubscribe of unsubscribes) {
@@ -1201,10 +1223,13 @@ export function BrowsePanel({ instance }: PanelProps) {
     }
     const win = ownerWindowOf(panelRef.current);
     const doc = win.document;
+    const items = page?.items ?? [];
     const probes: Array<{ key: BrowseCellKey; probe: HTMLElement }> = [];
     const columnStyles = new Map<BrowseCellKey, CSSStyleDeclaration>();
     layer.replaceChildren();
-    for (const row of rows) {
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      const row = rows[rowIndex]!;
+      const item = items[rowIndex];
       const cells = row.cells;
       for (let index = 0; index < cells.length; index += 1) {
         const key = keys[index];
@@ -1212,10 +1237,6 @@ export function BrowsePanel({ instance }: PanelProps) {
         if (!key || key === "sort_field" || !cell) {
           continue;
         }
-        const probe = doc.createElement("span");
-        probe.style.display = "inline-block";
-        probe.style.padding = "0";
-        probe.style.whiteSpace = "nowrap";
         // Every cell in a column shares the same computed font (classes are
         // per column, and only the content spans change colour), so resolve it
         // once per column instead of once per cell.
@@ -1224,18 +1245,42 @@ export function BrowsePanel({ instance }: PanelProps) {
           style = win.getComputedStyle(cell);
           columnStyles.set(key, style);
         }
-        probe.style.fontFamily = style.fontFamily;
-        probe.style.fontSize = style.fontSize;
-        probe.style.fontWeight = style.fontWeight;
-        probe.style.fontStyle = style.fontStyle;
-        probe.style.letterSpacing = style.letterSpacing;
-        probe.style.fontVariantNumeric = style.fontVariantNumeric;
-        probe.style.textTransform = style.textTransform;
-        for (const node of Array.from(cell.childNodes)) {
-          probe.appendChild(node.cloneNode(true));
+        const font = style;
+        const makeProbe = (text?: string) => {
+          const probe = doc.createElement("span");
+          probe.style.display = "inline-block";
+          probe.style.padding = "0";
+          probe.style.whiteSpace = "nowrap";
+          probe.style.fontFamily = font.fontFamily;
+          probe.style.fontSize = font.fontSize;
+          probe.style.fontWeight = font.fontWeight;
+          probe.style.fontStyle = font.fontStyle;
+          probe.style.letterSpacing = font.letterSpacing;
+          probe.style.fontVariantNumeric = font.fontVariantNumeric;
+          probe.style.textTransform = font.textTransform;
+          if (text === undefined) {
+            for (const node of Array.from(cell.childNodes)) {
+              probe.appendChild(node.cloneNode(true));
+            }
+          } else {
+            probe.textContent = text;
+          }
+          layer.appendChild(probe);
+          probes.push({ key, probe });
+        };
+        if (key === "due" && item) {
+          // Measure both representations so switching the display mode never
+          // changes the column's measured minimum (and therefore its width).
+          makeProbe(formatDueDisplay(item, "date"));
+          makeProbe(formatDueDisplay(item, "days"));
+        } else if (key === "priority" && item) {
+          // Labels are the default and the wider form; keep their width even
+          // while the numeric mode is active.
+          makeProbe(priorityCell(item, "labels", priorityLabels));
+          makeProbe(priorityCell(item, "numbers"));
+        } else {
+          makeProbe();
         }
-        layer.appendChild(probe);
-        probes.push({ key, probe });
       }
     }
     const widest = new Map<BrowseCellKey, number>();
@@ -1251,7 +1296,7 @@ export function BrowsePanel({ instance }: PanelProps) {
       next[key] = width + 2 * CELL_PADDING_X + 2;
     }
     setContentMinWidths(next);
-  }, [page, shownCellKeys]);
+  }, [page, priorityLabels, shownCellKeys]);
 
   const clearRowPreview = useCallback(() => {
     if (previewTimerRef.current !== null) {
@@ -2507,6 +2552,16 @@ export function BrowsePanel({ instance }: PanelProps) {
       : [...columns, id];
     setColumns(next);
     saveVisibleColumns(next);
+  }
+
+  function setDueDisplay(next: DueDisplay) {
+    setDueDisplayState(next);
+    saveDueDisplay(next);
+  }
+
+  function setPriorityDisplay(next: PriorityDisplay) {
+    setPriorityDisplayState(next);
+    savePriorityDisplay(next);
   }
 
   function toggleField(name: string) {
@@ -5524,7 +5579,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                         style={pinnedStyle(column.id)}
                         title={
                           column.id === "priority"
-                            ? priorityTitle(row)
+                            ? priorityTitle(row, priorityLabels)
                             : undefined
                         }
                       >
@@ -5546,7 +5601,15 @@ export function BrowsePanel({ instance }: PanelProps) {
                           <DeckPathBreadcrumb path={row.deck_path} />
                         ) : column.id === "due" ? (
                           <span className={dueCellClass(row)}>
-                            {cellText(row, column.id)}
+                            {formatDueDisplay(row, dueDisplay)}
+                          </span>
+                        ) : column.id === "priority" ? (
+                          <span>
+                            {priorityCell(
+                              row,
+                              priorityDisplay,
+                              priorityLabels,
+                            )}
                           </span>
                         ) : (
                           cellText(row, column.id)
@@ -5728,8 +5791,12 @@ export function BrowsePanel({ instance }: PanelProps) {
           availableFields={availableFields}
           activeColumn={columnMenuTarget.column}
           pinnedColumn={pinnedColumn}
+          dueDisplay={dueDisplay}
+          priorityDisplay={priorityDisplay}
           onPin={pinColumns}
           onUnpin={unpinColumns}
+          onDueDisplay={setDueDisplay}
+          onPriorityDisplay={setPriorityDisplay}
           onToggle={toggleColumn}
           onToggleField={toggleField}
           onReset={resetColumns}

@@ -138,7 +138,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 - **Browse columns, thumbnail, and reschedule:** pure tests for the ordered column model,
   short/long labels, formatting of retention/interval/first-last/reviews/postponed/
   retrievability/difficulty/ED/time, the Due cell's `—` for new cards and its state tones
-  (learning, relearning, due today, overdue), note-average priority and its tooltip, width
+  (learning, relearning, due today, overdue), the Due.date/Due.days display mode and its
+  storage default, the Priority.labels/Priority.numbers display mode and nearest-label
+  mapping, note-average priority and its tooltip, width
   clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
   columns at 20ch, old-default migration), every column being removable (including zero),
   field-column insertion and lookup, and pinned-column fallback/storage. Reschedule math
@@ -149,7 +151,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   the `due` sort's new-cards-last partition,
   and the reschedule endpoint (absolute target, per-card classification, new-card refusal,
   past-target refusal, counter growth for postponed only, unchanged FSRS state). Playwright
-  covers the default column order, right-click header
+  covers the default column order, the Due.date/Due.days switch and its width-preserving
+  reload persistence, the Priority.labels/Priority.numbers switch with the same width
+  guarantee, right-click header
   chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width
   changes and reset, the measured full-content minimums (deck breadcrumb, Tags and field
   columns at 20ch) and the empty table and restore, pin/scroll/unpin, the 3ch/4ch

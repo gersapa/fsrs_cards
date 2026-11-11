@@ -243,7 +243,12 @@ Rep/Rev/Lap/Pos, Flag 0, or no Easyness ratio. Real zeros keep their place: Prio
 Interval below 0.1 d, and 0% retrievability are values. A new card has no scheduled due,
 so its Due cell reads — and the Due sort always puts new cards last in both directions.
 The Due value is colored by state: learning yellow, relearning orange, due today light
-red/pink, and overdue red; future review cards keep the normal color. Because ascending no
+red/pink, and overdue red; future review cards keep the normal color. It shows one
+representation at a time: right-click any header and choose **Due.date** (the default) or
+**Due.days** under Due display. Date shows the calendar day, with learning/relearning
+keeping their clock time; Days shows only the relative offset. The choice is remembered
+in this browser profile, and switching modes never changes the column width. Because
+ascending no
 longer puts never-reviewed cards first, use `is:new`, `flag:0`, or the sidebar filters to
 find them. **Ret** is display-only because it changes with
 the clock. Drag the thin edge at the right of a header to resize the column;
@@ -271,8 +276,12 @@ hidden, the visible columns before it stay frozen.
 **Due** shows `New` for a card you have not studied yet; otherwise it shows the due study
 day and the relative days until it. Learning and relearning cards also show their scheduled
 time, and a non-zero offset includes the date. Card info's Due fact uses the same rule.
-**p** shows a card's own priority, or the note average when a note has several cards;
-hover the cell to see each card type and value. **RI** shows the effective desired
+**p** shows the configured priority label by default — the card's own priority, or the
+nearest label for a note average — with each card type's label and value in the hover
+title. Right-click any header and choose **Priority.labels** (the default) or
+**Priority.numbers** under Priority display. The choice is remembered in this browser
+profile, and the column keeps the label-mode width in both modes. **RI** shows the
+effective desired
 retention (card, then deck, then preset). **Int** is the days from the last repetition to
 the current due date, so a reschedule changes it. **NR** and **1R** are study days. **Rev**
 counts review-phase and relearning repetitions (not learning), an estimate from the

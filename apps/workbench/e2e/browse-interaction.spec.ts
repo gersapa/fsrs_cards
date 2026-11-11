@@ -383,6 +383,154 @@ test("the browser starts with the metric columns and a header chooser", async ({
   await expect(chooser).toHaveCount(0);
 });
 
+test("the Due column switches between date and days without changing width", async ({
+  page,
+  request,
+}) => {
+  const { deckName, notes } = await seed(request);
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+    name: string;
+  }>;
+  const deckId = decks.find((deck) => deck.name === deckName)!.deck_id;
+  const sessionId = await startSession(request, deckId);
+  await reviewCard(request, sessionId, notes[0]!.cardId, 3);
+  const daysPattern = /^-?\d+(\.\d+)? (d|mo|y)$/;
+  try {
+    const browse = await openBrowse(page, deckName);
+    const dueHeader = browse.getByRole("columnheader", {
+      name: "Next Repetition (Due)",
+      exact: true,
+    });
+    const widthBefore = (await dueHeader.boundingBox())!.width;
+    const dueIndex = await browse
+      .getByRole("columnheader")
+      .evaluateAll((nodes) =>
+        nodes.findIndex(
+          (node) =>
+            node.getAttribute("aria-label") === "Next Repetition (Due)",
+        ),
+      );
+    expect(dueIndex).toBeGreaterThanOrEqual(0);
+    const dueCell = browse
+      .locator("tbody tr", { hasText: `${deckName} A` })
+      .locator("td")
+      .nth(dueIndex);
+    const dateText = (await dueCell.textContent())!.trim();
+    expect(dateText).not.toBe("—");
+    expect(dateText).not.toMatch(daysPattern);
+
+    await dueHeader.click({ button: "right" });
+    const chooser = page.getByTestId("browse-column-menu");
+    await expect(
+      chooser.getByRole("menuitemradio", { name: "Due.date" }),
+    ).toHaveAttribute("aria-checked", "true");
+    await chooser.getByRole("menuitemradio", { name: "Due.days" }).click();
+    await page.keyboard.press("Escape");
+
+    const daysText = (await dueCell.textContent())!.trim();
+    expect(daysText).toMatch(daysPattern);
+    // Day mode reuses the date-mode measurement, so the width does not move.
+    expect(
+      Math.abs((await dueHeader.boundingBox())!.width - widthBefore),
+    ).toBeLessThanOrEqual(1);
+
+    // The choice survives a reload.
+    const reloaded = await openBrowse(page, deckName);
+    const reloadedCell = reloaded
+      .locator("tbody tr", { hasText: `${deckName} A` })
+      .locator("td")
+      .nth(dueIndex);
+    await expect(reloadedCell).toHaveText(daysText);
+    await reloaded
+      .getByRole("columnheader", {
+        name: "Next Repetition (Due)",
+        exact: true,
+      })
+      .click({ button: "right" });
+    const reloadedChooser = page.getByTestId("browse-column-menu");
+    await expect(
+      reloadedChooser.getByRole("menuitemradio", { name: "Due.days" }),
+    ).toHaveAttribute("aria-checked", "true");
+
+    // Back to the default date mode.
+    await reloadedChooser
+      .getByRole("menuitemradio", { name: "Due.date" })
+      .click();
+    await page.keyboard.press("Escape");
+    const restored = (await reloadedCell.textContent())!.trim();
+    expect(restored).not.toMatch(daysPattern);
+  } finally {
+    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+      data: { reason: "manual" },
+    });
+  }
+});
+
+test("the Priority column switches between labels and numbers without changing width", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const priorityHeader = browse.getByRole("columnheader", {
+    name: "Priority",
+    exact: true,
+  });
+  const widthBefore = (await priorityHeader.boundingBox())!.width;
+  const priorityIndex = await browse
+    .getByRole("columnheader")
+    .evaluateAll((nodes) =>
+      nodes.findIndex(
+        (node) => node.getAttribute("aria-label") === "Priority",
+      ),
+    );
+  expect(priorityIndex).toBeGreaterThanOrEqual(0);
+  const firstCell = browse
+    .locator("tbody tr")
+    .first()
+    .locator("td")
+    .nth(priorityIndex);
+  await expect(firstCell).toHaveText("Normal");
+
+  await priorityHeader.click({ button: "right" });
+  const chooser = page.getByTestId("browse-column-menu");
+  await expect(
+    chooser.getByRole("menuitemradio", { name: "Priority.labels" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await chooser
+    .getByRole("menuitemradio", { name: "Priority.numbers" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(firstCell).toHaveText("3");
+  // Numbers reuse the label-mode measurement, so the width does not move.
+  expect(
+    Math.abs((await priorityHeader.boundingBox())!.width - widthBefore),
+  ).toBeLessThanOrEqual(1);
+
+  // The choice survives a reload.
+  const reloaded = await openBrowse(page, deckName);
+  const reloadedCell = reloaded
+    .locator("tbody tr")
+    .first()
+    .locator("td")
+    .nth(priorityIndex);
+  await expect(reloadedCell).toHaveText("3");
+  await reloaded
+    .getByRole("columnheader", { name: "Priority", exact: true })
+    .click({ button: "right" });
+  const reloadedChooser = page.getByTestId("browse-column-menu");
+  await expect(
+    reloadedChooser.getByRole("menuitemradio", { name: "Priority.numbers" }),
+  ).toHaveAttribute("aria-checked", "true");
+
+  await reloadedChooser
+    .getByRole("menuitemradio", { name: "Priority.labels" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(reloadedCell).toHaveText("Normal");
+});
+
 test("column widths drag, persist, and reset", async ({ page, request }) => {
   const { deckName } = await seed(request);
   const browse = await openBrowse(page, deckName);

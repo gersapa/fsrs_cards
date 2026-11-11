@@ -12,11 +12,14 @@ import {
   dueCellTone,
   flagColor,
   formatDueCell,
+  formatDueDisplay,
   formatDueFact,
   formatRelativeDays,
   formatShortDay,
   formatStability,
   noteTypeSearch,
+  nearestPriorityLabel,
+  priorityCell,
   quoteValue,
   priorityTitle,
   rowAccent,
@@ -297,6 +300,87 @@ describe("browse search helpers", () => {
       formatDueCell(overdueReview),
     );
     expect(formatDueFact(overdueReview)).toContain("·");
+  });
+
+  it("renders the due value in the selected display mode", () => {
+    const review = row({
+      state: 2,
+      due: "2026-11-05T00:00:00Z",
+      due_day: "2026-11-05",
+      days_until_due: 0,
+    });
+    expect(formatDueDisplay(review, "date")).toBe(
+      formatShortDay("2026-11-05"),
+    );
+    expect(formatDueDisplay(review, "days")).toBe("0 d");
+
+    const learningToday = row({
+      state: 1,
+      due: "2026-11-06T14:30:00Z",
+      due_day: "2026-11-06",
+      days_until_due: 0,
+    });
+    expect(formatDueDisplay(learningToday, "date")).toMatch(
+      /\d{1,2}:\d{2}/,
+    );
+    expect(formatDueDisplay(learningToday, "date")).not.toContain(
+      formatShortDay("2026-11-06"),
+    );
+    expect(formatDueDisplay(learningToday, "days")).toBe("0 d");
+
+    const learningTomorrow = row({
+      state: 1,
+      due: "2026-11-07T09:30:00Z",
+      due_day: "2026-11-07",
+      days_until_due: 1,
+    });
+    expect(formatDueDisplay(learningTomorrow, "date")).toContain(
+      formatShortDay("2026-11-07"),
+    );
+    expect(formatDueDisplay(learningTomorrow, "date")).toMatch(
+      /\d{1,2}:\d{2}/,
+    );
+    expect(formatDueDisplay(learningTomorrow, "days")).toBe("1 d");
+
+    expect(
+      formatDueDisplay(row({ state: 2, days_until_due: -5 }), "days"),
+    ).toBe("-5 d");
+    expect(formatDueDisplay(row({ state: 0 }), "date")).toBe("—");
+    expect(formatDueDisplay(row({ state: 0 }), "days")).toBe("—");
+  });
+
+  it("shows priority labels by default and numbers on request", () => {
+    const labels = [
+      { priority: 1, label: "Very low" },
+      { priority: 2, label: "Low" },
+      { priority: 3, label: "Normal" },
+      { priority: 4, label: "High" },
+      { priority: 5, label: "Very high" },
+    ];
+    const single = row({ priority: 3, priority_average: 3 });
+    expect(priorityCell(single, "labels", labels)).toBe("Normal");
+    expect(priorityCell(single, "numbers", labels)).toBe("3");
+    expect(priorityCell(single)).toBe("3");
+
+    // A fractional note average uses the nearest label; 3.5 ties toward 4.
+    const mixed = row({
+      priority: 3,
+      priority_average: 3.5,
+      priority_breakdown: [
+        { template_name: "Forward", ordinal: 0, priority: 3 },
+        { template_name: "Reverse", ordinal: 1, priority: 4 },
+      ],
+    });
+    expect(nearestPriorityLabel(3.5, labels)).toBe("High");
+    expect(priorityCell(mixed, "labels", labels)).toBe("High");
+    expect(priorityCell(mixed, "numbers", labels)).toBe("3.5");
+    expect(nearestPriorityLabel(2.4, labels)).toBe("Low");
+    expect(priorityCell(mixed, "labels", [])).toBe("3.5");
+
+    const title = priorityTitle(mixed, labels);
+    expect(title).toContain("High 3.5 (note average)");
+    expect(title).toContain("Forward: Normal (3)");
+    expect(title).toContain("Reverse 2: High (4)");
   });
 
   it("tones the due cell by state and due day", () => {
