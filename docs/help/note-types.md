@@ -28,10 +28,10 @@ The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, and **
 - **Clone…** copies the selected type and opens a name window prefilled with
   `<Name> (copy)`. Fields and card templates are copied; notes are not.
 - **Rename…** changes the display name. Saved notes keep their content.
-- **Delete…** warns first. It is refused while any note still uses the type (including a
-  soft-deleted note), because deleted notes are kept for review history; in that case the
-  dialog shows the count and disables Delete. Deleting a built-in hides it for your profile
-  only.
+- **Delete…** warns first. It is refused while any saved note still uses the type; in that
+  case the dialog shows the count and disables Delete. Notes you deleted keep their review
+  history, so a type that only those notes reference is hidden for your profile instead of
+  erased. Deleting a built-in also only hides it for your profile.
 - **Restore…** lists the default types, including hidden ones, with a Hidden, Modified, or
   Default status. Restoring a default makes it visible again and resets your name, LaTeX,
   multi-answer, and Fast Add overrides. Customized copies and their notes are not changed;
@@ -44,8 +44,9 @@ The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, and **
 - **Add…** creates a new note type by copying one that already exists. Fields and card
   templates are copied; they are not editable yet.
 - **Rename…** changes the display name. Saved notes keep their content.
-- **Delete** removes the type. It is refused while any note still uses it, because
-  deleted notes are kept for review history.
+- **Delete** removes the type. It is refused while any saved note still uses it; a type
+  that only deleted notes reference is hidden instead, because their review history is
+  kept.
 - **Options…** stores this note type's LaTeX header and footer, the dvisvgm switch,
   (for Multiple Choice) **Accepts multiple correct answers**, and **Include in quick note
   type selector**. The quick-selector option controls which types appear in Fast Add; the

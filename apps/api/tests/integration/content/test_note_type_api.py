@@ -51,6 +51,8 @@ def test_default_note_types_carry_fields_options_and_counts(client: TestClient) 
 
 def test_custom_note_type_clones_a_builtin_and_authors_notes(
     client: TestClient,
+    content: ContentService,
+    user: UserId,
 ) -> None:
     deck = client.get("/v1/decks").json()[0]
     created = client.post(
@@ -104,10 +106,18 @@ def test_custom_note_type_clones_a_builtin_and_authors_notes(
     in_use = client.delete(f"/v1/note-types/{clone['note_type_id']}")
     assert in_use.status_code == 409
 
-    # A note is soft-deleted, not purged, so the note type stays referenced.
+    # A soft-deleted note no longer blocks removal, but its history still
+    # references the row, so the type is hidden instead of hard-deleted.
     client.delete(f"/v1/notes/{note.json()['note_id']}")
-    still_referenced = client.delete(f"/v1/note-types/{clone['note_type_id']}")
-    assert still_referenced.status_code == 409
+    assert _by_key(client)[clone["key"]]["note_count"] == 0
+    removed_with_history = client.delete(f"/v1/note-types/{clone['note_type_id']}")
+    assert removed_with_history.status_code == 204
+    assert clone["key"] not in _by_key(client)
+    # The row remains for the soft-deleted note and its review history.
+    assert UUID(clone["note_type_id"]) in {
+        note_type.id
+        for note_type in content.list_note_types(user, include_hidden=True)
+    }
 
     spare = client.post(
         "/v1/note-types",

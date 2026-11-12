@@ -805,14 +805,19 @@ class ContentService:
             note_type = uow.note_types.get(user_id, note_type_id)
             if note_type is None:
                 raise NoteTypeNotFound(str(note_type_id))
-            # Soft-deleted notes still reference the row, so deletion waits
-            # until every note of this type is gone (purge is deferred).
-            note_count = uow.note_types.count_notes(
-                user_id, note_type_id, include_deleted=True
-            )
+            # Only active notes block deletion; the note list reports the same
+            # count. Soft-deleted notes still reference the row and their
+            # review history is never purged, so a type that has history is
+            # hidden rather than hard-deleted.
+            note_count = uow.note_types.count_notes(user_id, note_type_id)
             if note_count:
                 raise NoteTypeInUse(note_type_id, note_count)
-            if note_type.is_builtin:
+            has_history = bool(
+                uow.note_types.count_notes(
+                    user_id, note_type_id, include_deleted=True
+                )
+            )
+            if note_type.is_builtin or has_history:
                 # Built-ins are shared rows; hiding removes them for this user
                 # so another profile cannot lose a default note type.
                 uow.note_types.hide(user_id, note_type_id, now=now)

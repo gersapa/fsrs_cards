@@ -116,8 +116,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   Fields/Templates/Options tabs (the selected type's kind/note-count summary sits at the
   tab bar's right in the theme's blue), sharing `src/noteTypes/` editors with the Notes
   panel dialogs. Clone copies the selected type and prefills `<Name> (copy)`; the panel
-  has no New action. Delete warns first and is refused while any note, including
-  soft-deleted notes, references it; deleting a built-in hides it for that profile.
+  has no New action. Delete warns first and is refused while any saved note still uses
+  the type; a type that only soft-deleted notes reference is hidden for that profile
+  instead, because the notes' review history keeps the row. Deleting a built-in also
+  only hides it.
   Restore lists the shared defaults (including hidden ones) with Hidden/Modified/Default
   status, clears that profile's pref overrides and hidden flag, and uses
   `<Name> (restored)` when a customized copy holds the factory name; copies and their
