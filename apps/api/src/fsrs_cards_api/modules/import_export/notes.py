@@ -21,6 +21,7 @@ from fsrs_cards_api.modules.content.models import (
     UpdateNoteCommand,
 )
 from fsrs_cards_api.modules.content.multiple_choice import (
+    choice_number,
     choice_spec,
     derive_options,
     normalize_fields,
@@ -198,10 +199,11 @@ def _normalize_incoming_choices(
     if spec is None:
         return fields
     normalized = dict(fields)
-    for slot, name in enumerate(spec.fields):
-        if name in normalized:
+    for name in spec.fields:
+        number = choice_number(name)
+        if number is not None and name in normalized:
             normalized[name] = strip_letter_prefix(
-                normalized[name], slot, strict=True
+                normalized[name], number, strict=True
             )
     if spec.correct_field in normalized:
         letters = parse_correct(

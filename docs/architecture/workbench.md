@@ -433,10 +433,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Notes / Card Editor:** a create/edit window, not a library list. The top bar has
   Type, Deck, Retention, and Priority on uniformly sized controls; the left pane previews
   the generated card with a Front/Back toggle (card tabs only when several cards are
-  generated); the right pane holds the fields — Multiple Choice choice slots included, each
+  generated); the right pane holds the fields — Multiple Choice `choice_1`…`choice_12`
+  fields included, each
   rendered like any other field with the correct-answer radio at the start of its header
   action strip (one group for a single-answer type, independent toggles for a multi-answer
-  clone, disabled on non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
+  clone; the radio stores the letter for the field number, so `choice_5` = e; disabled on
+  non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
   Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; bold,
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
   indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math and
@@ -677,9 +679,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Review:** after the queue empties on an ahead-enabled session, show a warning and a
   horizon/target form that appends ahead cards. Ahead/filtered review results show up in
   statistics and session history by kind.
-- **Review:** multiple-choice cards are served through the presentation endpoint. Correct
+- **Review:** multiple-choice cards are served through the presentation endpoint. Choices
+  are the note type's `choice_1`…`choice_12` fields, discovered by name and sorted
+  numerically (ADR 0128); the correct field uses the letter for the choice number. Correct
   options are assigned random display positions first, the distractors fill the rest, and the
-  list is labeled `a)`, `b)`, `c)`, … in display order. Selecting a choice only marks it
+  list is labeled `a)`, `b)`, `c)`, … in display order up to `l)`. Selecting a choice only
+  marks it
   (a card with one correct answer uses a radio group, two or more use checkboxes, regardless
   of the type's authoring permission); **Show answer**
   submits the selected IDs and reveals the template back, with correct rows green,

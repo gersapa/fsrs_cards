@@ -37,6 +37,10 @@ from fsrs_cards_api.infrastructure.content.models import (
 from fsrs_cards_api.infrastructure.fsrs_adapter.mappers import card_from_row
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards
 from fsrs_cards_api.modules.content.models import CardDefinition
+from fsrs_cards_api.modules.content.multiple_choice import (
+    choice_letter,
+    choice_number,
+)
 
 BASE_COLUMNS = (
     "note_guid",
@@ -219,6 +223,20 @@ def export_csv(
         ).all()
     }
 
+    choice_names: dict[UUID, list[str]] = {}
+    if note_type_ids:
+        for name_row in session.execute(
+            select(note_type_fields.c.note_type_id, note_type_fields.c.name).where(
+                note_type_fields.c.note_type_id.in_(note_type_ids)
+            )
+        ).mappings():
+            name = str(name_row["name"])
+            if choice_number(name) is None:
+                continue
+            choice_names.setdefault(name_row["note_type_id"], []).append(name)
+        for names in choice_names.values():
+            names.sort(key=lambda name: choice_number(name) or 0)
+
     choice_specs: dict[UUID, tuple[list[str], str]] = {}
     if note_type_ids:
         for template_row in session.execute(
@@ -228,15 +246,16 @@ def export_csv(
             )
         ).mappings():
             render = template_row["render"] or {}
-            raw_choices = render.get("choice_fields")
             correct_field = render.get("correct_field")
+            names = choice_names.get(template_row["note_type_id"], [])
             if (
                 render.get("kind") == "multiple_choice"
-                and isinstance(raw_choices, list)
                 and isinstance(correct_field, str)
+                and correct_field
+                and names
             ):
                 choice_specs[template_row["note_type_id"]] = (
-                    [str(name) for name in raw_choices],
+                    names,
                     correct_field,
                 )
 
@@ -247,7 +266,10 @@ def export_csv(
             return value
         choices, correct_field = spec
         if name in choices:
-            return f"{chr(ord('a') + choices.index(name))}) {value}"
+            number = choice_number(name)
+            if number is None:
+                return value
+            return f"{choice_letter(number)}) {value}"
         if name == correct_field:
             letters = [part.strip() for part in value.split(",") if part.strip()]
             return "".join(f"({letter})" for letter in letters)

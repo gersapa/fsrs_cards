@@ -15,7 +15,7 @@ backend is a FastAPI modular monolith over a portable SQLite library pair (Postg
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, refinements, browser search, the browser column/metric/
-thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin), and the specialized `.fszc` UWorld container import are complete; main schema 40, media companion schema 4; ADRs 0001–0125; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin), and the specialized `.fszc` UWorld container import are complete; main schema 41, media companion schema 4; ADRs 0001–0128; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 
@@ -28,7 +28,7 @@ and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by ta
 | Process, gates, releases | [SDLC governance](docs/SDLC-GOVERNANCE.md) | — |
 | Current slice and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md) | — |
 | System context, modules, runtime, auth, desktop profiles | [Overview](docs/architecture/overview.md), [Profiles help](docs/help/profiles.md) | 0001, 0005, 0006, 0021–0024, 0118 |
-| Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058, 0106, 0108 |
+| Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058, 0106, 0108, 0128 |
 | Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [Simulation](docs/architecture/simulation.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
 | Storage, schema, migrations, backups, media store | [Database](docs/architecture/database.md) | 0003, 0021, 0023, 0024, 0105, 0115, 0116, 0117, 0118 |
 | UI, panels, layout, events, assistant | [Workbench](docs/architecture/workbench.md), [Assistant](docs/architecture/assistant.md) | 0009, 0029, 0035–0044, 0051, 0059–0062 |
@@ -145,7 +145,7 @@ apps/api/          FastAPI backend
                        planning/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
                        statistics, planning, simulation, import_export, assistant, retrieval, bridge
-  migrations/          Alembic (0001–0033)
+  migrations/          Alembic (0001–0043)
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench

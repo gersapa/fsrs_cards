@@ -66,8 +66,12 @@ built-in's fields copies it into the profile and moves that profile's notes to t
 (ADR 0032). Restoring a built-in clears that profile's `note_type_user_prefs` row (name,
 LaTeX, multi-answer, quick-add, and hidden), bringing the shared default back visible; a
 materialized copy and its notes stay in place, and a name conflict is avoided with
-`<Name> (restored)`. Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
-optional), and `correct` (ADR 0046). The four basic types require `front` but treat
+`<Name> (restored)`. Multiple Choice uses `front`, `choice_1`…`choice_12`
+(named choices; at least two non-empty, the built-in defaults to six), and `correct`
+(ADR 0046, ADR 0128). The built-in ships `choice_1`…`choice_6`, `correct`, and `explanation`;
+a clone may add `choice_7`…`choice_12`. Choices are discovered from the field names and
+`correct` letters map by number (`choice_5` = e). The four basic types require `front` but
+treat
 `back` as optional, so a question can be captured before its answer exists (ADR 0074);
 validation follows the field flags on every create, edit, import, conversion, and
 proposal path.
@@ -95,9 +99,10 @@ template's `extra_field` names the field appended below the revealed cloze on th
 document (`field`), image (`image_field`), header (`header_field`), and answer extra
 (`extra_field`) and emits one card per mask group; text and arrow shapes are annotations
 that never generate cards (ADR 0108). A field-based
-Multiple Choice template names its choice slots and correct field in
-`render.choice_fields`/`render.correct_field` (ADR 0046); a template without the marker
-keeps the legacy `note_options` authoring path. Field-based Multiple Choice templates may
+Multiple Choice template names its correct field in `render.correct_field`; its choices are
+the `choice_1`…`choice_12` fields, sorted numerically (ADR 0046, ADR 0128). The legacy
+`render.choice_fields` list is informational. A template without a `correct_field` keeps the
+legacy `note_options` authoring path. Field-based Multiple Choice templates may
 also use two virtual tokens (ADR 0050): `{{choices}}` renders the choice list and
 `{{correct_answers}}` renders the correct display letters (`a)`, `b), d)`). They are
 computed at render time from the note's fields, never stored, and rejected on other types.
@@ -326,9 +331,11 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     `{{correct_answers}}` are virtual render-time tokens, never stored fields; the answer
     label is template text, and the optional `explanation` field is ordinary note content.
     A front without `{{choices}}` is a self-graded free-recall card (ADR 0050).
-12. Multiple Choice requires `choice_1` and `choice_2`; choices 3–8 are optional, with an
-    absolute cap of 8. The default type accepts one correct answer; a clone may accept
-    several and then requires an exact set match in review.
+12. Multiple Choice choices are the `choice_1`…`choice_12` fields, sorted numerically; at
+    least two must be non-empty and the absolute cap is 12. `correct` uses numeric-slot
+    letters (`a`–`l`); the built-in ships six choice fields. The default type accepts one
+    correct answer; a clone may accept several and then requires an exact set match in
+    review.
 13. Card priority never changes FSRS state, due dates, or retention.
 14. Desired retention is the only retention field; no forgetting-index column exists.
 15. Card-level desired retention always wins; the app resolves the full chain to one

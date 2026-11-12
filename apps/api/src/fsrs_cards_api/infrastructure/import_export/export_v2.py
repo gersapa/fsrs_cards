@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from fsrs_cards_api.infrastructure.content.models import note_type_prefs
 from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
 from fsrs_cards_api.infrastructure.import_export.library import export_library
+from fsrs_cards_api.modules.content.multiple_choice import choice_number
 
 FORMAT = "fsrs-cards"
 FORMAT_VERSION = 2
@@ -71,14 +72,20 @@ def _note_type_prefs(
 
 
 def _is_field_based_mc(note_type: Mapping[str, Any]) -> bool:
+    field_names = {
+        str(field.get("name"))
+        for field in note_type.get("fields", [])
+        if isinstance(field, Mapping)
+    }
+    if not any(choice_number(name) is not None for name in field_names):
+        return False
     for template in note_type.get("templates", []):
         render = template.get("render") or {}
+        correct_field = render.get("correct_field")
         if (
             render.get("kind") == "multiple_choice"
-            and isinstance(render.get("choice_fields"), list)
-            and render.get("choice_fields")
-            and isinstance(render.get("correct_field"), str)
-            and render.get("correct_field")
+            and isinstance(correct_field, str)
+            and correct_field in field_names
         ):
             return True
     return False

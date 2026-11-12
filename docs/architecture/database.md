@@ -287,7 +287,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
-| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1..8`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per choice slot with an immutable position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
@@ -320,15 +320,18 @@ Rules enforced by the module:
   definitions in the session slice.
 - Retention resolution is card > nearest deck/subdeck override > preset
   (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
-- Field-based Multiple Choice authors `front`, `choice_1…choice_8`, `correct`, and an
-  optional `explanation`; choices 1 and 2 are required, 3–8 optional. `note_options` is a
-  mirror with one row per slot
-  (`position = slot - 1`); refilled slots revive their row rather than taking a new free
+- Field-based Multiple Choice authors `front`, `choice_1…choice_12`, `correct`, and an
+  optional `explanation`. The built-in ships `choice_1…choice_6`; a clone may add up to
+  twelve. Choices are discovered from the field names and `correct` uses numeric-slot
+  letters (`choice_5` = e, up to `l`). `note_options` is a
+  mirror with one row per non-empty choice
+  (`position = choice number - 1`); sparse positions are allowed, and refilled slots revive
+  their row rather than taking a new free
   position, so presentation IDs and history stay stable. The template may use the virtual
   `{{choices}}`/`{{correct_answers}}` tokens, which are computed on every render and never
-  stored (ADR 0050); the label before the letters is template text, and `explanation` is an
-  ordinary field. Legacy custom MC types still allow 2–8 options with the old
-  free-position allocator.
+  stored (ADR 0050, ADR 0128); the label before the letters is template text, and
+  `explanation` is an ordinary field. Legacy custom MC types still allow 2–8 options with
+  the old free-position allocator.
 - The default preset, deck, settings row, and priority labels are created lazily by
   `ContentService.ensure_defaults` on the first content request.
 
@@ -381,7 +384,7 @@ Migration `0005_presentations` adds:
 | Table | Notes |
 |---|---|
 | `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
-| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`, `selected`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–7. `selected` records the learner's set for multi-answer Multiple Choice. |
+| `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`, `selected`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–11. `selected` records the learner's set for multi-answer Multiple Choice. |
 
 Rules:
 
@@ -674,7 +677,10 @@ per-profile backup folder and daily-retention row and bumps to **38** (ADR 0115)
 interval and four GFS counts and bumps to **39** (ADR 0117).
 `0042_external_backup_reminders` adds the reminder preferences and tracking columns to
 `backup_settings`, backfills the tracking anchor, creates default rows for existing users,
-and bumps to **40** (ADR 0119). Each downgrade reverses its changes and
+and bumps to **40** (ADR 0119). `0043_mc_twelve_choices` trims the built-in Multiple
+Choice type to six choice fields, cleans its notes and option mirror, raises the
+`note_options`/`card_presentation_options` position checks to 0–11, and bumps to **41**
+(ADR 0128). Each downgrade reverses its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on

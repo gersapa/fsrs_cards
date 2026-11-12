@@ -12,6 +12,7 @@ import { useServices } from "../shell/PanelServicesContext";
 import { OcclusionCard } from "./OcclusionCard";
 import { TemplateSegments } from "./TemplateSegments";
 import {
+  choiceSpecOf,
   clozeFieldNameOf,
   renderPreview,
   templateDraftRender,
@@ -183,12 +184,8 @@ export function TemplatesEditor({
       [],
     );
   }, [draftNoteType, index, previewFields]);
-  const noteTypeChoiceFields =
-    noteType.fields.some((field) => field.name === "choice_1") &&
-    noteType.fields.some((field) => field.name === "correct");
   const fieldBasedMc =
-    noteType.kind === "multiple_choice" &&
-    (Boolean(selected?.choiceFields?.length) || noteTypeChoiceFields);
+    noteType.kind === "multiple_choice" && choiceSpecOf(noteType) !== null;
   const frontChoiceRows = preview.choices.map((row) => ({
     ...row,
     isCorrect: undefined,
@@ -428,7 +425,7 @@ export function TemplatesEditor({
       return;
     }
     for (const draft of drafts) {
-      if (draft.kind !== "multiple_choice" || !draft.choiceFields?.length) {
+      if (draft.kind !== "multiple_choice" || !fieldBasedMc) {
         continue;
       }
       const frontTokens = templateTokens(draft.question);

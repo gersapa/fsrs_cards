@@ -340,7 +340,7 @@ be audited. Ordinary review does not create one.
 | Basic (optional reversed card) | front, back, add_reverse | 1, plus the reverse card while `add_reverse` holds text |
 | Basic (type in the answer) | front, back | 1; Review shows a typed-answer input (ADR 0049) |
 | Cloze | text with `{{c1::…}}` deletions and optional `{{c1::…::hint}}` hints, plus an optional `back_extra` shown below the revealed cloze | 1 per cloze ordinal |
-| Multiple Choice | front, choice_1…choice_8, correct | 1; choices 1 and 2 are required, 3–8 optional |
+| Multiple Choice | front, choice_1…choice_12 (built-in six), correct | 1; choice_1 and choice_2 are required, up to 12 choices |
 | Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
 
 Note types are managed in-app (ADR 0030): the Note Types panel's menu offers Clone,
@@ -390,17 +390,20 @@ card to exist, and mark a basic card type as typed-answer. Each template stores 
 CSS (ADR 0040), so one card type can be styled without changing the others; the workbench
 theme tokens remain the default.
 
-Multiple Choice rules (ADRs 0046 and 0050):
+Multiple Choice rules (ADRs 0046, 0050, and 0128):
 
-- Choices are note fields: `front`, `choice_1` … `choice_8`, and `correct`.
-  `choice_1` and `choice_2` are required; 3–8 are optional and empty slots are ignored.
-  Choice text is unique case-insensitively; an `a.`/`a)`/`b)` prefix is stripped and must match
-  the slot.
+- Choices are the fields named `choice_1` … `choice_12`, sorted numerically; the built-in
+  ships `choice_1` … `choice_6`, and a clone may add the rest. At least two choices must be
+  non-empty. `choice_1` and `choice_2` are required on the built-in. Empty choices are
+  ignored. Choice text is unique case-insensitively; an `a.`/`a)`/`c)` prefix is stripped
+  and must match the field number (`choice_5` expects `e)`).
+- The stored `correct` field uses the letter for the field number (`choice_5` = `e`, up to
+  `choice_12` = `l`).
 - The built-in type accepts exactly one correct answer. A clone whose **Accepts multiple
   correct answers (Multiple Choice only)** setting is enabled accepts several; the setting is
   saved through the note-type options endpoint.
-- `note_options` is a synchronized mirror with one row per choice slot, so the presentation
-  foreign keys and historical audit remain intact.
+- `note_options` is a synchronized mirror with one row per non-empty choice field, so the
+  presentation foreign keys and historical audit remain intact; sparse numbers are allowed.
 - Field-based templates are template-driven: `{{choices}}` renders the choice list and
   `{{correct_answers}}` the correct display letters (`a)`, `b), d)`). They are virtual,
   computed at render time, and never stored. The label before the letters is ordinary
@@ -408,8 +411,7 @@ Multiple Choice rules (ADRs 0046 and 0050):
   `Correct answer(s): {{correct_answers}}` and then renders the optional `explanation`
   field below. The built-in template shows `{{front}}` and `{{choices}}` on the front and
   `{{front}}`, `{{choices}}`, the labelled answer, and `{{explanation}}` on the back. The
-  built-in type has one optional `text` field named `explanation` after the eight choice
-  slots.
+  built-in type has one optional `text` field named `explanation` after the choice fields.
 - Review labels positions `a)`, `b)`, `c)`, … in display order. Correct options are assigned
   random display positions first and the distractors fill the rest; no option carried from
   the previous presentation keeps its old position.

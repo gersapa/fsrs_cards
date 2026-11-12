@@ -72,7 +72,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (40, "0.1.0")
+        assert row == (41, "0.1.0")
         backup_columns = {
             row[1] for row in connection.execute("pragma table_info(backup_settings)")
         }
@@ -135,10 +135,12 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "front",
             "choice_1",
             "choice_2",
-            "choice_8",
+            "choice_6",
             "correct",
             "explanation",
         } <= mc_fields
+        assert "choice_7" not in mc_fields
+        assert "choice_8" not in mc_fields
         cloze_fields = {
             row[0]
             for row in connection.execute(

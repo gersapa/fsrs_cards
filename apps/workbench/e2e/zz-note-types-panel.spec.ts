@@ -141,8 +141,20 @@ test("a type with notes cannot be deleted", async ({ page, request }) => {
   const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
+  // Earlier specs may have materialized/hidden the shared "basic"; use any
+  // visible type that still has front/back fields.
+  const types = (await (await request.get(`${API}/v1/note-types`)).json()) as Array<{
+    key: string;
+    fields: Array<{ name: string }>;
+  }>;
+  const source = types.find(
+    (type) =>
+      type.fields.some((field) => field.name === "front") &&
+      type.fields.some((field) => field.name === "back"),
+  );
+  expect(source).toBeTruthy();
   const cloned = await request.post(`${API}/v1/note-types`, {
-    data: { name, clone_from: "basic" },
+    data: { name, clone_from: source!.key },
   });
   expect(cloned.ok()).toBeTruthy();
   const clone = (await cloned.json()) as { key: string };

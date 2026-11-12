@@ -131,6 +131,7 @@ from .models import (
 )
 from .multiple_choice import (
     DerivedOption,
+    choice_number,
     choice_spec,
     derive_options,
     normalize_fields,
@@ -993,6 +994,10 @@ class ContentService:
             raise InvalidNoteType("a note type needs at least one field")
         if len(fields) > 100:
             raise InvalidNoteType("a note type can have at most 100 fields")
+        field_based_mc = (
+            note_type.kind == "multiple_choice"
+            and choice_spec(note_type) is not None
+        )
         existing = {field.name for field in note_type.fields}
         seen_originals: set[str] = set()
         seen_names: set[str] = set()
@@ -1008,6 +1013,14 @@ class ContentService:
                 raise InvalidNoteType("field name must not be empty")
             if len(name) > 50:
                 raise InvalidNoteType("field name must be at most 50 characters")
+            if (
+                field_based_mc
+                and re.fullmatch(r"choice_\d+", name)
+                and choice_number(name) is None
+            ):
+                raise InvalidNoteType(
+                    "Multiple Choice supports choice_1 through choice_12"
+                )
             key = name.casefold()
             if key in seen_names:
                 raise InvalidNoteType(f"duplicate field name {name!r}")
@@ -1090,12 +1103,12 @@ class ContentService:
             for name in added:
                 if name in choices:
                     continue
-                if re.fullmatch(r"choice_[1-8]", name):
+                if re.fullmatch(r"choice_(?:1[0-2]|[1-9])", name):
                     choices.append(name)
             choices.sort(
                 key=lambda name: (
                     int(name.rsplit("_", 1)[1])
-                    if re.fullmatch(r"choice_[1-8]", name)
+                    if re.fullmatch(r"choice_(?:1[0-2]|[1-9])", name)
                     else 99
                 )
             )
@@ -1354,15 +1367,10 @@ class ContentService:
                     else inherited_base
                 )
                 base_kind = str(base_render.get("kind", note_type.kind))
-                choice_fields = base_render.get("choice_fields")
-                correct_field = base_render.get("correct_field")
                 field_based_mc = (
                     note_type.kind == "multiple_choice"
                     and base_kind == "multiple_choice"
-                    and isinstance(choice_fields, list)
-                    and len(choice_fields) > 0
-                    and isinstance(correct_field, str)
-                    and bool(correct_field)
+                    and choice_spec(note_type) is not None
                 )
                 for source, is_front in (
                     (edit.question, True),
@@ -1424,22 +1432,13 @@ class ContentService:
         option-row path.
         """
         if note_type.kind == "multiple_choice":
-            for template in note_type.templates:
-                render = template.render
-                choice_fields = render.get("choice_fields")
-                correct_field = render.get("correct_field")
-                if (
-                    render.get("kind") == "multiple_choice"
-                    and isinstance(choice_fields, list)
-                    and len(choice_fields) > 0
-                    and isinstance(correct_field, str)
-                    and bool(correct_field)
-                ):
-                    return {
-                        "kind": "multiple_choice",
-                        "choice_fields": list(choice_fields),
-                        "correct_field": correct_field,
-                    }
+            spec = choice_spec(note_type)
+            if spec is not None:
+                return {
+                    "kind": "multiple_choice",
+                    "choice_fields": list(spec.fields),
+                    "correct_field": spec.correct_field,
+                }
         return {"kind": note_type.kind}
 
     @classmethod

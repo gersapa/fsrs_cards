@@ -414,7 +414,7 @@ note_options = Table(
         ondelete="RESTRICT",
     ),
     UniqueConstraint("note_id", "position", name="uq_note_options_note_id_position"),
-    CheckConstraint("position >= 0 AND position <= 7", name="ck_note_options_position"),
+    CheckConstraint("position >= 0 AND position <= 11", name="ck_note_options_position"),
     CheckConstraint("length(trim(text)) > 0", name="ck_note_options_text"),
 )
 

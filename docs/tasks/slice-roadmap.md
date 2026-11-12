@@ -6,6 +6,31 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-12, Multiple Choice choices by field name — ADR 0128,
+  schema 41):** Multiple Choice choices are now the note-type fields named
+  `choice_1`…`choice_12`, sorted numerically; the template's `choice_fields` marker is
+  legacy/informational and `correct_field` stays authoritative. `choice_n` stores the nth
+  letter (`choice_5` = e, up to `choice_12` = l); review keeps its shuffle and labels
+  display positions `a)`–`l)`. The built-in type now ships six choice fields; a clone may
+  use twelve, and `choice_13+` names are refused on field edits. Migration
+  `0043_mc_twelve_choices` trims the built-in, cleans its notes/option mirror and derived
+  indexes, raises the `note_options`/`card_presentation_options` checks to 0–11, and bumps
+  the schema to **41** (downgrade restores structure; deleted values are not restored).
+  Traceability: `modules/content/{multiple_choice,rendering,service,note_types}.py`,
+  `infrastructure/import_export/{csv_export,export_v2}`, `infrastructure/review` models,
+  `migrations/versions/0043_mc_twelve_choices.py`,
+  `apps/workbench/src/noteTypes/preview.ts`, `noteEditor/NoteEditor.tsx`,
+  `e2e/aa-multiple-choice-template.spec.ts`; docs `decisions/0128-*`,
+  `architecture/{domain-model,database,workbench}.md`,
+  `help/{card-types,note-editor,note-types,transfer}.md`, `product/PROJECT_BRIEF.md`.
+  Evidence (2026-11-12): `pnpm ci:backend` passes **826** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); `pnpm ci:frontend` passes (client 45 tests, workbench 765
+  tests, both typechecks, Vite build); `e2e/aa-multiple-choice-template.spec.ts` passes 7/7,
+  including a 12-choice clone and review, and `e2e/zz-note-types-panel.spec.ts` passes 5/5;
+  the migration 0043 upgrade → downgrade round-trip and the documentation test pass. The
+  full E2E run reported 254 passed / 8 failed: the Note Types test-order failure is fixed
+  here, and the remaining failures are unrelated pre-existing areas (decks-sidebar count
+  layout, assistant/browse flows, theme contrast, and `.fszc` media reuse).
 - **Delivered — refinement (2026-11-12, specialized `.fszc` UWorld container import —
   ADR 0125, schema 40 / media companion 4):** the Transfer panel now separates **Standard**
   (CSV/TSV, Notes JSON, Library JSON) from **Specialized** (one-way UWorld container

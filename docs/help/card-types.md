@@ -48,16 +48,17 @@ ignores case and repeated whitespace, then you still rate the card yourself. A C
 template renders the template's cloze field and appends the note type's Back Extra field
 below the revealed text when it is filled (ADR 0106).
 
-A field-based Multiple Choice template carries a hidden `choice_fields`/`correct_field`
-marker. Editing its front/back text preserves the marker; the Fields window updates it when
-a choice or the correct field is renamed, and refuses to delete the correct field or reduce
-the list below two choices. Such templates can also use two generated tokens: `{{choices}}`
+A field-based Multiple Choice type discovers its choices from the fields named
+`choice_1` … `choice_12` (sorted by number). The template names the correct-answer field;
+the hidden `choice_fields` list is informational. Adding or renaming a field to `choice_13`
+or higher is refused. The template can also use two generated tokens: `{{choices}}`
 renders the choice list and `{{correct_answers}}` the correct letters (`c)`, `c), d)`).
 The insert (+) menu offers both, and a **Generated** chip row beneath the editor inserts or
 removes them and marks the ones in use; `{{correct_answers}}` is back-only. The word that
 introduces the letters is ordinary template text — the built-in back reads
 `Correct answer(s): {{correct_answers}}` — so you can translate or delete it. The built-in
-type also has an optional `explanation` field rendered below that line. A front without
+type ships six choice fields and an optional `explanation` field rendered below that line.
+A clone may add `choice_7` … `choice_12`. A front without
 `{{choices}}` makes a self-graded free-recall card; the label stays and the generated
 `a) text` key rows follow on the next line. **Restore Factory Template** in the ⋯ menu
 restores the built-in Multiple Choice front/back text without touching your CSS.

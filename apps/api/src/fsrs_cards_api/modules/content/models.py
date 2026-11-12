@@ -212,8 +212,8 @@ class NoteOption:
     deleted_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        if not 0 <= self.position <= 7:
-            raise InvalidNote("option position must be between 0 and 7")
+        if not 0 <= self.position <= 11:
+            raise InvalidNote("option position must be between 0 and 11")
         if not self.text.strip():
             raise InvalidNote("option text must not be empty")
 

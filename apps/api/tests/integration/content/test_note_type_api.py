@@ -884,7 +884,7 @@ def test_multiple_choice_templates_accept_virtual_tokens(
     assert saved.status_code == 200, saved.text
     note_type = saved.json()
     render = note_type["templates"][0]["render"]
-    assert render["choice_fields"] == [f"choice_{index}" for index in range(1, 9)]
+    assert render["choice_fields"] == [f"choice_{index}" for index in range(1, 7)]
     assert render["correct_field"] == "correct"
     assert "choices" not in {field["name"] for field in note_type["fields"]}
     materialized_url = f"/v1/note-types/{note_type['note_type_id']}/templates"
@@ -1146,3 +1146,124 @@ def test_restore_rejects_a_custom_note_type(client: TestClient) -> None:
         f"/v1/note-types/{clone.json()['note_type_id']}/restore"
     )
     assert refused.status_code == 404
+
+
+def test_multiple_choice_uses_choice_1_through_choice_12(
+    client: TestClient,
+) -> None:
+    deck = client.get("/v1/decks").json()[0]
+    cloned = client.post(
+        "/v1/note-types",
+        json={"name": "Twelve choices", "clone_from": "multiple_choice"},
+    )
+    assert cloned.status_code == 201, cloned.text
+    clone = cloned.json()
+    existing = {field["name"]: field for field in clone["fields"]}
+    sort_index = next(
+        (
+            index
+            for index, field in enumerate(clone["fields"])
+            if field["sort_field"]
+        ),
+        0,
+    )
+    order = [
+        "front",
+        *[f"choice_{index}" for index in range(1, 13)],
+        "correct",
+        "explanation",
+    ]
+    fields = [
+        _field(
+            name,
+            name if name in existing else None,
+            description=existing[name]["description"],
+            font_name=existing[name]["font_name"],
+            font_size=existing[name]["font_size"],
+            html_editor=existing[name]["html_editor"],
+            rtl=existing[name]["rtl"],
+            collapsed=existing[name]["collapsed"],
+            exclude_from_search=existing[name]["exclude_from_search"],
+        )
+        if name in existing
+        else _field(name)
+        for name in order
+    ]
+    updated = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/fields",
+        json={"fields": fields, "sort_field_index": sort_index},
+    )
+    assert updated.status_code == 200, updated.text
+    names = [field["name"] for field in updated.json()["fields"]]
+    assert names == order
+    assert updated.json()["templates"][0]["render"]["choice_fields"] == [
+        f"choice_{index}" for index in range(1, 13)
+    ]
+
+    enabled = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/options",
+        json={"allows_multiple_correct": True},
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": clone["key"],
+            "deck_id": deck["deck_id"],
+            "fields": {
+                "front": "Pick the last two",
+                **{
+                    f"choice_{index}": f"Choice {index}"
+                    for index in range(1, 13)
+                },
+                "correct": "k,l",
+            },
+        },
+    )
+    assert note.status_code == 201, note.text
+    card_id = note.json()["cards"][0]["card_id"]
+
+    stream = client.get("/v1/review/queue")
+    assert stream.status_code == 200, stream.text
+    content = next(
+        entry["content"]
+        for entry in stream.json()["items"]
+        if entry["card_id"] == card_id
+    )
+    assert len(content["options"]) == 12
+    assert content["multiple_correct_answers"] is True
+    assert all(option["is_correct"] is None for option in content["options"])
+
+    served = client.post(
+        "/v1/presentations",
+        json={"card_id": card_id, "session_id": None},
+    )
+    assert served.status_code == 201, served.text
+    presentation = served.json()
+    assert len(presentation["options"]) == 12
+    assert [option["display_position"] for option in presentation["options"]] == list(
+        range(12)
+    )
+    correct = [
+        option["option_id"]
+        for option in presentation["options"]
+        if option["text"] in {"Choice 11", "Choice 12"}
+    ]
+    assert len(correct) == 2
+    answered = client.post(
+        f"/v1/presentations/{presentation['presentation_id']}/answer",
+        json={"selected_option_ids": correct},
+    )
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["is_correct"] is True
+
+    refused = client.put(
+        f"/v1/note-types/{clone['note_type_id']}/fields",
+        json={
+            "fields": [*fields, _field("choice_13")],
+            "sort_field_index": sort_index,
+        },
+    )
+    assert refused.status_code == 422
+    assert "choice_1 through choice_12" in refused.text

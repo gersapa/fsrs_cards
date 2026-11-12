@@ -29,8 +29,6 @@ function mcNoteType(): NoteTypeOut {
       "choice_4",
       "choice_5",
       "choice_6",
-      "choice_7",
-      "choice_8",
       "correct",
       "explanation",
     ].map((name, ordinal) => ({
@@ -59,16 +57,6 @@ function mcNoteType(): NoteTypeOut {
           answer:
             "{{front}}\n{{choices}}\n" +
             "Correct answer(s): {{correct_answers}}\n{{explanation}}",
-          choice_fields: [
-            "choice_1",
-            "choice_2",
-            "choice_3",
-            "choice_4",
-            "choice_5",
-            "choice_6",
-            "choice_7",
-            "choice_8",
-          ],
           correct_field: "correct",
         },
       },
@@ -77,15 +65,25 @@ function mcNoteType(): NoteTypeOut {
 }
 
 describe("field-based multiple choice preview", () => {
-  it("detects the template marker", () => {
-    expect(choiceSpecOf(mcNoteType())?.correctField).toBe("correct");
+  it("derives choices from field names without the legacy marker", () => {
+    const spec = choiceSpecOf(mcNoteType());
+    expect(spec?.correctField).toBe("correct");
+    expect(spec?.fields).toEqual([
+      "choice_1",
+      "choice_2",
+      "choice_3",
+      "choice_4",
+      "choice_5",
+      "choice_6",
+    ]);
   });
 
-  it("strips only the prefix that matches the slot", () => {
-    expect(stripChoicePrefix("a. Paris", 0)).toBe("Paris");
-    expect(stripChoicePrefix("b) London", 1)).toBe("London");
-    expect(stripChoicePrefix("c. Berlin", 1)).toBe("c. Berlin");
-    expect(stripChoicePrefix("Paris", 0)).toBe("Paris");
+  it("strips only the prefix that matches the choice number", () => {
+    expect(stripChoicePrefix("a. Paris", 1)).toBe("Paris");
+    expect(stripChoicePrefix("b) London", 2)).toBe("London");
+    expect(stripChoicePrefix("c. Berlin", 2)).toBe("c. Berlin");
+    expect(stripChoicePrefix("j. Ten", 10)).toBe("Ten");
+    expect(stripChoicePrefix("Paris", 1)).toBe("Paris");
   });
 
   it("derives options and correctness from fields", () => {
@@ -163,6 +161,83 @@ describe("field-based multiple choice preview", () => {
       ["b)", "three", true],
     ]);
     expect(content.correctAnswersText).toBe("b)");
+  });
+
+  it("uses the numeric choice slot when slots have gaps", () => {
+    const noteType = mcNoteType();
+    noteType.fields = [
+      "front",
+      "choice_1",
+      "choice_2",
+      "choice_5",
+      "choice_10",
+      "correct",
+    ].map((name, ordinal) => ({
+      name,
+      field_type: "text",
+      required: name === "front",
+      description: null,
+      font_name: null,
+      font_size: null,
+      html_editor: false,
+      rtl: false,
+      collapsed: false,
+      exclude_from_search: false,
+      sort_field: ordinal === 0,
+      ordinal,
+    }));
+    const content = renderPreview(
+      noteType,
+      {
+        key: "mc_single-0",
+        label: "Multiple Choice",
+        templateKey: "mc_single",
+        ordinal: 0,
+      },
+      {
+        front: "Gaps",
+        choice_1: "one",
+        choice_2: "two",
+        choice_5: "five",
+        choice_10: "ten",
+        correct: "e,j",
+      },
+      [],
+    );
+    expect(
+      content.choices.map((row) => [row.letter, row.text, row.isCorrect]),
+    ).toEqual([
+      ["a)", "one", false],
+      ["b)", "two", false],
+      ["c)", "five", true],
+      ["d)", "ten", true],
+    ]);
+    expect(content.correctAnswersText).toBe("c), d)");
+  });
+
+  it("recognizes choice_1 through choice_12", () => {
+    const noteType = mcNoteType();
+    noteType.fields = [
+      "front",
+      ...Array.from({ length: 12 }, (_, index) => `choice_${index + 1}`),
+      "correct",
+    ].map((name, ordinal) => ({
+      name,
+      field_type: "text",
+      required: name === "front",
+      description: null,
+      font_name: null,
+      font_size: null,
+      html_editor: false,
+      rtl: false,
+      collapsed: false,
+      exclude_from_search: false,
+      sort_field: ordinal === 0,
+      ordinal,
+    }));
+    const spec = choiceSpecOf(noteType);
+    expect(spec?.fields).toHaveLength(12);
+    expect(stripChoicePrefix("l. twelve", 12)).toBe("twelve");
   });
 
   it("builds an answer key when the front has no choices token", () => {

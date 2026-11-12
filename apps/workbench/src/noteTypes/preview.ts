@@ -95,7 +95,24 @@ export interface ChoiceFieldSpec {
   correctField: string;
 }
 
-/** The field-based Multiple Choice marker declared by a template render. */
+export const MAX_CHOICES = 12;
+export const CHOICE_NAME_PATTERN = /^choice_(1[0-2]|[1-9])$/;
+
+/** The choice number in a `choice_n` field name, or null. */
+export function choiceNumber(name: string): number | null {
+  const match = CHOICE_NAME_PATTERN.exec(name);
+  return match ? Number(match[1]) : null;
+}
+
+/** The authoring letter for a choice number (choice_1 = a … choice_12 = l). */
+export function choiceLetterForNumber(number: number): string {
+  return String.fromCharCode(96 + number);
+}
+
+/**
+ * The field-based Multiple Choice spec: choices come from `choice_1`…`choice_12`
+ * field names; the template supplies the correct-answer field.
+ */
 export function choiceSpecOf(
   noteType: NoteTypeOut | undefined,
 ): ChoiceFieldSpec | null {
@@ -103,42 +120,41 @@ export function choiceSpecOf(
     return null;
   }
   const defined = new Set(noteType.fields.map((field) => field.name));
+  const fields = noteType.fields
+    .map((field) => field.name)
+    .filter((name) => choiceNumber(name) !== null)
+    .sort((left, right) => (choiceNumber(left) ?? 0) - (choiceNumber(right) ?? 0));
+  if (fields.length === 0) {
+    return null;
+  }
   for (const template of noteType.templates) {
     const render = template.render;
     if (render.kind !== "multiple_choice") {
       continue;
     }
-    const fields = render.choice_fields;
     const correct = render.correct_field;
-    if (
-      Array.isArray(fields) &&
-      fields.length > 0 &&
-      typeof correct === "string" &&
-      correct
-    ) {
-      const names = fields.map((name) => String(name));
-      if (names.every((name) => defined.has(name)) && defined.has(correct)) {
-        return { fields: names, correctField: correct };
-      }
+    if (typeof correct === "string" && correct && defined.has(correct)) {
+      return { fields, correctField: correct };
     }
   }
   return null;
 }
 
 export function choiceLetters(value: string): string[] {
-  const letters = value.toLowerCase().match(/[a-h]/g) ?? [];
+  const letters = value.toLowerCase().match(/[a-l]/g) ?? [];
   return [...new Set(letters)].sort();
 }
 
+/** Display-position letter for a shuffled row (0 = a). */
 export function choiceLetterAt(slot: number): string {
   return String.fromCharCode(97 + slot);
 }
 
 /** Strip an optional `a.`/`b)` authoring prefix from a choice value. */
-export function stripChoicePrefix(value: string, slot: number): string {
-  const match = /^\s*([a-hA-H])\s*[.)]\s*([\s\S]*)$/.exec(value);
+export function stripChoicePrefix(value: string, number: number): string {
+  const match = /^\s*([a-lA-L])\s*[.)]\s*([\s\S]*)$/.exec(value);
   const letter = match?.[1];
-  if (!letter || letter.toLowerCase() !== choiceLetterAt(slot)) {
+  if (!letter || letter.toLowerCase() !== choiceLetterForNumber(number)) {
     return value.trim();
   }
   return (match?.[2] ?? "").trim();
@@ -153,12 +169,21 @@ export function choiceOptionsFromFields(
     return [];
   }
   const letters = choiceLetters(fields[spec.correctField] ?? "");
-  return spec.fields.flatMap((name, slot) => {
-    const text = stripChoicePrefix(fields[name] ?? "", slot);
+  return spec.fields.flatMap((name) => {
+    const number = choiceNumber(name);
+    if (number === null) {
+      return [];
+    }
+    const text = stripChoicePrefix(fields[name] ?? "", number);
     if (!text) {
       return [];
     }
-    return [{ text, is_correct: letters.includes(choiceLetterAt(slot)) }];
+    return [
+      {
+        text,
+        is_correct: letters.includes(choiceLetterForNumber(number)),
+      },
+    ];
   });
 }
 
@@ -285,8 +310,12 @@ export function authoredChoiceRows(
   }
   const correct = new Set(choiceLetters(fields[spec.correctField] ?? ""));
   const rows: ChoiceRow[] = [];
-  spec.fields.forEach((name, slot) => {
-    const text = stripChoicePrefix(fields[name] ?? "", slot);
+  spec.fields.forEach((name) => {
+    const number = choiceNumber(name);
+    if (number === null) {
+      return;
+    }
+    const text = stripChoicePrefix(fields[name] ?? "", number);
     if (!text) {
       return;
     }
@@ -294,7 +323,7 @@ export function authoredChoiceRows(
       key: name,
       text,
       letter: `${String.fromCharCode(97 + rows.length)})`,
-      isCorrect: correct.has(choiceLetterAt(slot)),
+      isCorrect: correct.has(choiceLetterForNumber(number)),
     });
   });
   return rows;

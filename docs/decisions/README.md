@@ -138,6 +138,7 @@ authority for its decision, status, and supersession history.
 | 0125 | [FSZC container import for the UWorld note type](0125-fszc-container-import.md) |
 | 0126 | [Markdown field editor with live-preview links](0126-markdown-field-link-live-preview.md) |
 | 0127 | [Preview windows close on a single Escape](0127-preview-windows-close-on-escape.md) |
+| 0128 | [Multiple Choice choices by field name (1–12)](0128-multiple-choice-choice-fields.md) |
 
 ## Adding a decision
 

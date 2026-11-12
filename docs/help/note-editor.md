@@ -48,10 +48,12 @@ The Notes panel is a create/edit window, not a library list.
   at the end of the tags row and opens the review-style card window.
 - **Editor (right):** the note-type fields (each starts one line tall and grows with its
   text; hover a field to reveal its small × clear button), including the Multiple Choice
-  choice slots (fields `choice_1`…`choice_8`; choices 1 and 2 required, 3–8 optional). Each
+  choice fields `choice_1`…`choice_12` (the built-in ships six; `choice_1` and `choice_2`
+  are required, the rest optional). Each
   field header starts with a correct-answer radio before the count, ×, and source buttons:
-  it is active on Multiple Choice choice slots (one group for the single-answer type and
-  independent toggles for a multi-answer clone) and disabled on every other field. A fixed
+  it is active on `choice_1`…`choice_12` (one group for the single-answer type and
+  independent toggles for a multi-answer clone) and disabled on every other field. The
+  radio stores the letter for the field number (`choice_5` = e). A fixed
   Tags bar sits above the bottom actions. When suggested tags are available, a second row
   of `+` chips appears below the Tags input; clicking one appends it, and tags already in
   the input (including saved tags) are hidden. The row is capped at about two lines and

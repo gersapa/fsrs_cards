@@ -103,7 +103,7 @@ card_presentation_options = Table(
         name="uq_card_presentation_options_presentation_id_display_position",
     ),
     CheckConstraint(
-        "display_position >= 0 AND display_position <= 7",
+        "display_position >= 0 AND display_position <= 11",
         name="ck_card_presentation_options_display_position",
     ),
 )

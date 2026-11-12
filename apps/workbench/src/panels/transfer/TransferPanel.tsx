@@ -89,9 +89,9 @@ function fieldLabel(name: string): string {
     return "Front (question)";
   }
   if (name === "correct") {
-    return "Correct answer — e.g. (c) or (b)(c)";
+    return "Correct answer — e.g. (c) or (b)(c), up to (l)";
   }
-  const choice = /^choice_([1-8])$/.exec(name);
+  const choice = /^choice_(1[0-2]|[1-9])$/.exec(name);
   if (choice) {
     return `Choice ${String.fromCharCode(64 + Number(choice[1]))} (${name})`;
   }

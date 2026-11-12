@@ -121,8 +121,10 @@ Each record names fields that must already exist on the target Multiple Choice n
 - An explicit `guid` wins. Otherwise `source_id` becomes `uworld:<source_id>`, so importing
   the same record again updates it instead of creating a duplicate. Without either, the
   normal first-field matching applies.
-- Multiple Choice values use the canonical form: letter-prefixed `choice_1`…`choice_8`,
-  `correct` as `(b)` or `(b)(c)`, and an optional `explanation`.
+- Multiple Choice values use the canonical form: letter-prefixed `choice_1`…`choice_12`
+  (`choice_10` uses `j)`), `correct` as `(b)` or `(b)(c)` up to `(l)`, and an optional
+  `explanation`. The built-in type ships six choice fields; use a 12-choice clone as the
+  target for files that carry `choice_7`/`choice_8`.
 - Images are deduplicated by SHA-256 in the Media Library. Re-importing the same bytes
   reuses the existing image (or restores it from the Recycle Bin). The ZIP itself is not
   stored.
@@ -250,11 +252,15 @@ front,choice_1,choice_2,choice_3,correct
 "Which city is the capital of France?","a) Paris","b) London","c) Berlin","(a)"
 ```
 
-`choice_1` and `choice_2` are required; choices 3–8 may be empty. The stored text is only the
+`choice_1` and `choice_2` are required; `choice_3`–`choice_12` may be empty. The prefix is
+the letter for the field number (`choice_10` uses `j)`, `choice_12` uses `l)`). The stored
+text is only the
 part after the prefix. The `correct` column accepts `(a)` for the single-answer type or
-`(b)(c)` for a clone whose **Accepts multiple correct answers** setting is enabled. A mismatched
-prefix, an invalid correct cell, a correct letter pointing at an empty choice, duplicate choice
-text, or more than one correct letter on a single-answer type reports the row and skips it.
+`(b)(c)` for a clone whose **Accepts multiple correct answers** setting is enabled, using
+letters up to `(l)`. A mismatched
+prefix, an invalid correct cell, a correct letter pointing at an empty choice, duplicate
+choice text, or more than one correct letter on a single-answer type reports the row and
+skips it.
 
 The optional `explanation` field is an ordinary text column. It follows `correct` in the
 default mapping and in CSV export; leave it empty when a note has no explanation.

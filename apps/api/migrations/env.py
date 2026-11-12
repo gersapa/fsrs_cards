@@ -99,7 +99,11 @@ def run_migrations_online() -> None:
     )
     with connectable.connect() as connection:
         if connection.dialect.name == "sqlite":
-            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            # Batch-mode table rebuilds (Alembic's SQLite path) drop and
+            # recreate referenced tables; FK enforcement must be off for the
+            # migration connection. Runtime connections turn it back on in
+            # infrastructure/database/engine.py.
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
             connection.exec_driver_sql("PRAGMA journal_mode=WAL")
         ensure_version_table_width(connection)
         if connection.in_transaction():

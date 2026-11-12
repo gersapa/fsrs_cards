@@ -91,7 +91,7 @@ test("a multiple-choice card reveals the template back with letters", async ({
   const correctRow = review.locator('[data-correct="true"]').first();
   await expect(correctRow).toBeVisible();
   const letter = await correctRow.getAttribute("data-choice-letter");
-  expect(letter).toMatch(/^[a-h]\)$/);
+  expect(letter).toMatch(/^[a-l]\)$/);
   await expect(review.getByTestId("correct-answers")).toHaveText(letter!);
 
   await review.getByRole("button", { name: /Good/ }).click();
@@ -403,4 +403,109 @@ test("the preview window lays choices inline and reveals the back", async ({
   const correctRow = dialog.locator('[data-correct="true"]').first();
   await expect(correctRow).toBeVisible();
   await expect(correctRow).toHaveAttribute("data-choice-letter", "c)");
+});
+
+test("a clone can use choice_1 through choice_12", async ({
+  page,
+  request,
+}) => {
+  await endActiveSession(request);
+  const suffix = Date.now();
+  const cloned = await request.post(`${API}/v1/note-types`, {
+    data: { name: `MC twelve type ${suffix}`, clone_from: "multiple_choice" },
+  });
+  expect(cloned.ok()).toBeTruthy();
+  const clone = (await cloned.json()) as {
+    note_type_id: string;
+    key: string;
+    fields: Array<{
+      name: string;
+      description: string | null;
+      font_name: string | null;
+      font_size: number | null;
+      html_editor: boolean;
+      rtl: boolean;
+      collapsed: boolean;
+      exclude_from_search: boolean;
+      sort_field: boolean;
+    }>;
+    templates: Array<{ key: string }>;
+  };
+  const existing = new Map(clone.fields.map((field) => [field.name, field]));
+  const order = [
+    "front",
+    ...Array.from({ length: 12 }, (_, index) => `choice_${index + 1}`),
+    "correct",
+    "explanation",
+  ];
+  const fields = order.map((name) => {
+    const source = existing.get(name);
+    return {
+      name,
+      original_name: source ? name : null,
+      description: source?.description ?? null,
+      font_name: source?.font_name ?? null,
+      font_size: source?.font_size ?? null,
+      html_editor: source?.html_editor ?? false,
+      rtl: source?.rtl ?? false,
+      collapsed: source?.collapsed ?? false,
+      exclude_from_search: source?.exclude_from_search ?? false,
+    };
+  });
+  const sortIndex = Math.max(
+    0,
+    clone.fields.findIndex((field) => field.sort_field),
+  );
+  const updated = await request.put(
+    `${API}/v1/note-types/${clone.note_type_id}/fields`,
+    { data: { fields, sort_field_index: sortIndex } },
+  );
+  expect(updated.ok()).toBeTruthy();
+  const enabled = await request.put(
+    `${API}/v1/note-types/${clone.note_type_id}/options`,
+    { data: { allows_multiple_correct: true } },
+  );
+  expect(enabled.ok()).toBeTruthy();
+
+  const deckName = `MC twelve deck ${suffix}`;
+  const prompt = `MC twelve prompt ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  const note = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: clone.key,
+      deck_id: deckId,
+      fields: {
+        front: prompt,
+        ...Object.fromEntries(
+          Array.from({ length: 12 }, (_, index) => [
+            `choice_${index + 1}`,
+            `Choice ${index + 1}`,
+          ]),
+        ),
+        correct: "k,l",
+      },
+    },
+  });
+  expect(note.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await startDeckSession(page, deckName);
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(prompt)).toBeVisible();
+  await expect(review.getByRole("checkbox")).toHaveCount(12);
+  await review.getByRole("checkbox", { name: /Choice 11/ }).check();
+  await review.getByRole("checkbox", { name: /Choice 12/ }).check();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await expect(review.getByText("Correct", { exact: true })).toBeVisible();
+  const correctRows = review.locator('[data-correct="true"]');
+  await expect(correctRows).toHaveCount(2);
+  const letters = await correctRows.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("data-choice-letter")),
+  );
+  expect(letters.every((letter) => letter && /^[a-l]\)$/.test(letter))).toBe(
+    true,
+  );
+  await expect(review.getByTestId("correct-answers")).toHaveText(
+    `${letters[0]}, ${letters[1]}`,
+  );
 });

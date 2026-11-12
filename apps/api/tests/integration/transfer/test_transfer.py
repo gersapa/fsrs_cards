@@ -315,7 +315,7 @@ def test_csv_multiple_choice_strict_prefixes(
             "front,choice_1,choice_2,correct\nCapital?,a. Paris,b. Rome,(a)\n",
             deck.id,
             note_type="multiple_choice",
-            field_columns=(0, 1, 2, None, None, None, None, None, None, 3, None),
+            field_columns=(0, 1, 2, None, None, None, None, 3, None),
         ),
     )
     assert (ok.added, ok.errors) == (1, ())
@@ -325,7 +325,7 @@ def test_csv_multiple_choice_strict_prefixes(
             "front,choice_1,choice_2,correct\nCapital?,c. Paris,b. Rome,(a)\n",
             deck.id,
             note_type="multiple_choice",
-            field_columns=(0, 1, 2, None, None, None, None, None, None, 3, None),
+            field_columns=(0, 1, 2, None, None, None, None, 3, None),
         ),
     )
     assert bad.added == 0
@@ -833,7 +833,7 @@ def test_library_json_export_round_trip(
     payload = transfer.export_json(user)  # type: ignore[arg-type]
     assert payload["format"] == "fsrs-cards"
     assert payload["format_version"] == 2
-    assert payload["schema_version"] == 40
+    assert payload["schema_version"] == 41
     exported_session = payload["sessions"][0]
     assert exported_session["deleted_at"] is not None
     exported = payload["notes"][0]

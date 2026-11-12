@@ -38,8 +38,9 @@ import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
 import { fitPreviewScale } from "./previewScale";
 import { MdiIcon } from "./MdiIcon";
 import {
-  choiceLetterAt,
+  choiceLetterForNumber,
   choiceLetters,
+  choiceNumber,
   choiceSpecOf,
   stripChoicePrefix,
   clozeAnswer,
@@ -726,9 +727,12 @@ export function NoteEditor({
       return "This note type accepts one correct answer.";
     }
     const texts = choiceSpec.fields
-      .map((name, slot) =>
-        stripChoicePrefix(fields[name] ?? "", slot).trim().toLowerCase(),
-      )
+      .map((name) => {
+        const number = choiceNumber(name);
+        return number === null
+          ? ""
+          : stripChoicePrefix(fields[name] ?? "", number).trim().toLowerCase();
+      })
       .filter(Boolean);
     if (new Set(texts).size !== texts.length) {
       return "Choice text must be unique.";
@@ -2009,8 +2013,9 @@ export function NoteEditor({
   }
 
   function clearField(name: string) {
-    const slot = choiceSpec ? choiceSpec.fields.indexOf(name) : -1;
-    const letter = slot >= 0 ? choiceLetterAt(slot) : null;
+    const number = choiceNumber(name);
+    const letter =
+      choiceSpec && number !== null ? choiceLetterForNumber(number) : null;
     commitFields(
       (current) => {
         const next = { ...current, [name]: "" };
@@ -3340,11 +3345,12 @@ export function NoteEditor({
               .map((field) => {
                 // Choice slots render exactly like any other field; the only
                 // extra control is the correct-answer radio in the header.
-                const slot = choiceSpec
-                  ? choiceSpec.fields.indexOf(field.name)
-                  : -1;
-                const isChoice = slot >= 0;
-                const letter = isChoice ? choiceLetterAt(slot) : null;
+                const number = choiceNumber(field.name);
+                const isChoice = choiceSpec !== null && number !== null;
+                const letter =
+                  isChoice && number !== null
+                    ? choiceLetterForNumber(number)
+                    : null;
                 const multi = Boolean(selectedType?.allows_multiple_correct);
                 const marked =
                   letter !== null && correctLettersOfCurrent().includes(letter);
@@ -3376,7 +3382,7 @@ export function NoteEditor({
                       type="radio"
                       aria-label={
                         isChoice
-                          ? `Mark choice ${String.fromCharCode(65 + slot)} correct`
+                          ? `Mark choice ${String.fromCharCode(64 + (number ?? 0))} correct`
                           : `Mark ${field.name} correct`
                       }
                       title={
@@ -3387,7 +3393,7 @@ export function NoteEditor({
                       name={
                         isChoice
                           ? multi
-                            ? `mc-correct-${formId}-${slot}`
+                            ? `mc-correct-${formId}-${number ?? 0}`
                             : `mc-correct-${formId}`
                           : undefined
                       }
@@ -3500,8 +3506,9 @@ export function NoteEditor({
             ) : null}
             {choiceSpec ? (
               <p className={styles.hint}>
-                Choices 1 and 2 are required; 3–8 are optional. Mark the
-                correct answer with the radio button beside the field name.
+                choice_1 and choice_2 are required; choice_3–choice_12 are
+                optional. Mark the correct answer with the radio button beside
+                the field name.
               </p>
             ) : null}
             {supportsOptions ? (

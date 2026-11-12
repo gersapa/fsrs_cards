@@ -25,6 +25,7 @@ from .models import (
     OcclusionShapeContent,
     TemplateSegment,
 )
+from .multiple_choice import choice_spec
 from .note_types import CLOZE_PATTERN
 from .occlusion import (
     MODE_HIDE_ALL_REVEAL_ALL,
@@ -143,16 +144,9 @@ def _answer_key_separator(template: str, token: str) -> str:
     return ""
 
 
-def _field_based_multiple_choice(template: CardTemplate) -> bool:
-    choice_fields = template.render.get("choice_fields")
-    correct_field = template.render.get("correct_field")
-    return (
-        template.render.get("kind") == "multiple_choice"
-        and isinstance(choice_fields, list)
-        and len(choice_fields) > 0
-        and isinstance(correct_field, str)
-        and bool(correct_field)
-    )
+def _field_based_multiple_choice(note_type: NoteType) -> bool:
+    """A Multiple Choice type is field-based when choice_n fields + correct_field exist."""
+    return choice_spec(note_type) is not None
 
 
 def cloze_question(text: str, ordinal: int) -> str:
@@ -281,7 +275,7 @@ def build_card_content(
             )
             for option in options
         )
-    field_based = _field_based_multiple_choice(template)
+    field_based = _field_based_multiple_choice(note_type)
     if field_based:
         front_segments = render_template_segments(
             question_template,
