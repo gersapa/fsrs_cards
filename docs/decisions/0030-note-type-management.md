@@ -105,3 +105,24 @@ note-type name.
   the next card-type task.
 - Reviewing a note type whose template requires a blank field simply produces no card
   for that template, matching Anki's behaviour.
+
+## Amendment - 2026-11-11: panel actions, restore, and list width
+
+The Note Types panel keeps its hamburger menu and now orders it: Clone, Rename, Delete, a
+horizontal divider, Restore. Separating the recovery action from the actions on the
+selected type follows the usual menu grouping and keeps Restore from being hit by accident.
+
+- Clone copies the selected type (the panel no longer offers New with a free source
+  choice) and opens a name window prefilled with "<Name> (copy)" (then "(copy 2)").
+- Rename keeps the name window.
+- Delete always opens a warning dialog. Deletion is still refused while any note,
+  including a soft-deleted note, references the type; the dialog disables Delete when the
+  active note count is non-zero and shows a server refusal otherwise.
+- Restore lists the shared built-ins, including hidden ones, with a Hidden/Modified/Default
+  status. Restoring deletes that profile's `note_type_user_prefs` row, so the built-in
+  becomes visible again and its factory name, LaTeX options, multi-answer flag, and
+  quick-add value return. Customized copies and their notes are not touched. If a copy
+  already holds the factory name, the restored type becomes "<Name> (restored)"
+  ("(restored 2)", ...).
+- The list pane is draggable between 200 and 520 px and remembers its width in this
+  browser under `fsrs-cards.note-types.list-width.v1`.

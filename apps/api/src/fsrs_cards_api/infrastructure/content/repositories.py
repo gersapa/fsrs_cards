@@ -32,6 +32,7 @@ from fsrs_cards_api.modules.content.models import (
     BrowserRecord,
     BrowserSearchContext,
     BrowserSearchPage,
+    BuiltinNoteTypeState,
     CardDefinition,
     CardTemplate,
     Deck,
@@ -293,6 +294,80 @@ class SqlNoteTypeRepository:
             query = query.where(notes.c.deleted_at.is_(None))
         return int(self._session.execute(query).scalar_one())
 
+    def list_builtin_states(
+        self,
+        user_id: UserId,
+    ) -> Sequence[BuiltinNoteTypeState]:
+        """Every shared default with this user's overrides, visible or not."""
+        pref = note_type_prefs.alias("pref")
+        rows = (
+            self._session.execute(
+                select(
+                    note_types.c.note_type_id,
+                    note_types.c.key,
+                    note_types.c.name,
+                    note_types.c.latex_header,
+                    note_types.c.latex_footer,
+                    note_types.c.latex_svg,
+                    note_types.c.allows_multiple_correct,
+                    note_types.c.quick_add,
+                    pref.c.name.label("pref_name"),
+                    pref.c.latex_header.label("pref_latex_header"),
+                    pref.c.latex_footer.label("pref_latex_footer"),
+                    pref.c.latex_svg.label("pref_latex_svg"),
+                    pref.c.allows_multiple_correct.label(
+                        "pref_allows_multiple_correct"
+                    ),
+                    pref.c.quick_add.label("pref_quick_add"),
+                    func.coalesce(pref.c.hidden, false()).label("hidden"),
+                )
+                .select_from(
+                    note_types.outerjoin(
+                        pref,
+                        and_(
+                            pref.c.note_type_id == note_types.c.note_type_id,
+                            pref.c.user_id == user_id,
+                        ),
+                    )
+                )
+                .where(note_types.c.user_id.is_(None))
+                .order_by(note_types.c.name)
+            )
+            .mappings()
+            .all()
+        )
+        states: list[BuiltinNoteTypeState] = []
+        for row in rows:
+            modified = any(
+                value is not None and value != default
+                for default, value in (
+                    (row["name"], row["pref_name"]),
+                    (row["latex_header"], row["pref_latex_header"]),
+                    (row["latex_footer"], row["pref_latex_footer"]),
+                    (row["latex_svg"], row["pref_latex_svg"]),
+                    (
+                        row["allows_multiple_correct"],
+                        row["pref_allows_multiple_correct"],
+                    ),
+                    (row["quick_add"], row["pref_quick_add"]),
+                )
+            )
+            states.append(
+                BuiltinNoteTypeState(
+                    id=row["note_type_id"],
+                    key=row["key"],
+                    name=row["name"],
+                    current_name=(
+                        row["pref_name"]
+                        if row["pref_name"] is not None
+                        else row["name"]
+                    ),
+                    hidden=bool(row["hidden"]),
+                    modified=modified,
+                )
+            )
+        return tuple(states)
+
     def add(self, note_type: NoteType, *, now: datetime) -> None:
         self._invalidate()
         self._session.execute(
@@ -533,6 +608,25 @@ class SqlNoteTypeRepository:
 
     def hide(self, user_id: UserId, note_type_id: UUID, *, now: datetime) -> None:
         self._save_prefs(user_id, note_type_id, now=now, hidden=True)
+
+    def restore_prefs(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        name: str | None,
+        now: datetime,
+    ) -> None:
+        """Clear this user's overrides and hidden flag on a shared default."""
+        self._invalidate()
+        self._session.execute(
+            delete(note_type_prefs).where(
+                note_type_prefs.c.user_id == user_id,
+                note_type_prefs.c.note_type_id == note_type_id,
+            )
+        )
+        if name is not None:
+            self._save_prefs(user_id, note_type_id, now=now, name=name)
 
     def delete(self, note_type_id: UUID) -> None:
         self._invalidate()

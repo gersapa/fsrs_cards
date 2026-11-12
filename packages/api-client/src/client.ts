@@ -108,6 +108,7 @@ export type NoteTagsBulkUpdate = Schemas["NoteTagsBulkUpdateSchema"];
 export type NoteTagsOut = Schemas["NoteTagsOut"];
 export type NoteTagsRemove = Schemas["NoteTagsRemoveSchema"];
 export type NoteTypeOut = Schemas["NoteTypeOut"];
+export type NoteTypeDefaultOut = Schemas["NoteTypeDefaultOut"];
 export type NoteTypeCreate = Schemas["NoteTypeCreateSchema"];
 export type NoteTypeUpdate = Schemas["NoteTypeUpdateSchema"];
 export type NoteTypeOptionsUpdate = Schemas["NoteTypeOptionsUpdateSchema"];
@@ -370,6 +371,7 @@ export interface FsrsCardsClient {
   ): Promise<MediaBulkDeleteOut>;
 
   listNoteTypes(): Promise<NoteTypeOut[]>;
+  listDefaultNoteTypes(): Promise<NoteTypeDefaultOut[]>;
   createNoteType(body: NoteTypeCreate): Promise<NoteTypeOut>;
   renameNoteType(noteTypeId: string, body: NoteTypeUpdate): Promise<NoteTypeOut>;
   updateNoteTypeOptions(
@@ -385,6 +387,7 @@ export interface FsrsCardsClient {
     body: NoteTypeTemplatesUpdate,
   ): Promise<NoteTypeOut>;
   deleteNoteType(noteTypeId: string): Promise<void>;
+  restoreNoteType(noteTypeId: string): Promise<NoteTypeOut>;
 
   listDecks(): Promise<DeckOut[]>;
   getDeckCounts(): Promise<DeckCounts[]>;
@@ -822,6 +825,8 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
 
     listNoteTypes: () => call<NoteTypeOut[]>("/v1/note-types"),
+    listDefaultNoteTypes: () =>
+      call<NoteTypeDefaultOut[]>("/v1/note-types/defaults"),
     createNoteType: (body) =>
       call<NoteTypeOut>("/v1/note-types", jsonBody("POST", body)),
     renameNoteType: (noteTypeId, body) =>
@@ -843,6 +848,10 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     deleteNoteType: (noteTypeId) =>
       call<void>(`/v1/note-types/${noteTypeId}`, { method: "DELETE" }),
+    restoreNoteType: (noteTypeId) =>
+      call<NoteTypeOut>(`/v1/note-types/${noteTypeId}/restore`, {
+        method: "POST",
+      }),
 
     getBrowserCounts: () => call<BrowserCounts>("/v1/browser/counts"),
     listDecks: () => call<DeckOut[]>("/v1/decks"),

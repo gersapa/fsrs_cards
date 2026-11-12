@@ -90,6 +90,7 @@ from .models import (
     BrowserRecord,
     BrowserRow,
     BrowserSearchContext,
+    BuiltinNoteTypeState,
     CardContent,
     CardContext,
     CardDefinition,
@@ -817,6 +818,69 @@ class ContentService:
             else:
                 uow.note_types.delete(note_type_id)
             uow.commit()
+
+    def list_default_note_types(
+        self,
+        user_id: UserId,
+    ) -> Sequence[BuiltinNoteTypeState]:
+        with self._uow() as uow:
+            return tuple(uow.note_types.list_builtin_states(user_id))
+
+    def restore_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> NoteType:
+        """Unhide a shared default and clear this user's overrides.
+
+        Editing fields or templates materializes a user-owned copy and hides the
+        built-in; restoring brings back the pristine default without touching
+        that copy or its notes. A name already taken by a copy is avoided with
+        a ``(restored)`` suffix.
+        """
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            state = next(
+                (
+                    entry
+                    for entry in uow.note_types.list_builtin_states(user_id)
+                    if entry.id == note_type_id
+                ),
+                None,
+            )
+            if state is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            taken = {
+                other.name.casefold()
+                for other in uow.note_types.list_for_user(
+                    user_id, include_hidden=True
+                )
+                if other.id != note_type_id
+            }
+            name: str | None = None
+            if state.name.casefold() in taken:
+                name = self._restored_note_type_name(state.name, taken)
+            uow.note_types.restore_prefs(
+                user_id, note_type_id, name=name, now=now
+            )
+            uow.commit()
+            restored = uow.note_types.get(
+                user_id, note_type_id, include_hidden=True
+            )
+            if restored is None:
+                raise NoteTypeNotFound(str(note_type_id))
+            return restored
+
+    @staticmethod
+    def _restored_note_type_name(base: str, taken: set[str]) -> str:
+        index = 1
+        while True:
+            suffix = " (restored)" if index == 1 else f" (restored {index})"
+            trimmed = base[: 100 - len(suffix)].rstrip()
+            candidate = f"{trimmed}{suffix}"
+            if candidate.casefold() not in taken:
+                return candidate
+            index += 1
 
     def update_note_type_fields(
         self,

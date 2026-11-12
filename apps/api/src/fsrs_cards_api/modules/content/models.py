@@ -100,6 +100,18 @@ class CardTemplate:
 
 
 @dataclass(frozen=True, slots=True)
+class BuiltinNoteTypeState:
+    """A shared default type plus this user's overrides, for the Restore list."""
+
+    id: UUID
+    key: str
+    name: str
+    current_name: str
+    hidden: bool
+    modified: bool
+
+
+@dataclass(frozen=True, slots=True)
 class NoteType:
     id: UUID
     user_id: UserId | None

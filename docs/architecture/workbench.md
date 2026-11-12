@@ -109,11 +109,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
   note-type list with a
-  ☰ menu holding New…/Rename…/Delete beside Fields/Templates/Options tabs (the selected
-  type's kind/note-count summary sits at the tab bar's right in the theme's blue), sharing
-  `src/noteTypes/` editors with the Notes panel dialogs. Deleting a type is refused while
-  any note, including soft-deleted notes, references it; deleting a built-in hides it for
-  that profile. The Browse activity's action opens the `browse` panel.
+  ☰ menu holding Clone…/Rename…/Delete…, a divider, and Restore… beside
+  Fields/Templates/Options tabs (the selected type's kind/note-count summary sits at the
+  tab bar's right in the theme's blue), sharing `src/noteTypes/` editors with the Notes
+  panel dialogs. Clone copies the selected type and prefills `<Name> (copy)`; the panel
+  has no New action. Delete warns first and is refused while any note, including
+  soft-deleted notes, references it; deleting a built-in hides it for that profile.
+  Restore lists the shared defaults (including hidden ones) with Hidden/Modified/Default
+  status, clears that profile's pref overrides and hidden flag, and uses
+  `<Name> (restored)` when a customized copy holds the factory name; copies and their
+  notes are untouched. The list divider is draggable between 200 and 520 px and the width
+  persists per browser under `fsrs-cards.note-types.list-width.v1`. The Browse activity's
+  action opens the `browse` panel.
 - **Browse:** a card-level table over `GET /v1/browser/cards` (ADR 0036). The search box
   accepts the Anki-style subset parsed by `modules/content/search.py`: bare terms,
   `deck:`, `note:`, `tag:`, `field:`, `is:`, `flag:`, `added:`, `edited:`, `rated:`,
@@ -797,8 +804,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   widget, heatmap, and Study Now all follow that deck's subtree. Clicking a tag sets a
   query scope instead: `GET /v1/stats/overview?query=tag:…` filters the same report to the
   matching cards (including descendant tags), the summary title uses the tag path, and
-  Add is hidden because no deck is selected. **Add**, beside Study Now, opens the Notes
-  editor in the central workspace on a new note, preselecting the scoped deck. **← All
+  Add opens the editor with no deck preselected. **Add**, beside Study Now, is shown in
+  every scope; it opens the Notes editor in the central workspace on a new note,
+  preselecting the scoped deck when one is set, and raises the editor's window when the
+  Notes pane is detached. If that detached window is gone, a fresh editor opens in the
+  grid. **← All
   Decks** returns to the collection and also clears the deck and tag highlights.
   Deck/all Study Now scopes the sessionless review stream; a query-scoped Study Now starts
   a filtered session over the query with New cards included (filtered sets bypass normal
@@ -939,7 +949,9 @@ land. Event payloads carry IDs; panels fetch through their services.
   is up), and any other pane uses the last deck selected in the Decks sidebar. The
   context rules live in the shell; Review publishes its current card's deck through
   `shell/reviewCardScope.ts`. A divider-separated Note Editor shortcut below the
-  activities always focuses or opens the Notes pane without changing the activity; it
+  activities always focuses or opens the Notes pane without changing the activity, and
+  raises its window when the pane is detached into a popout (a pane whose popout window is
+  gone is replaced by a fresh editor in the grid); it
   carries the accent left border and `aria-pressed="true"` while the Notes pane is the
   active one. A Media Library shortcut beside it does the same for the `media` pane
   (open when absent, focus when present, no duplicate), with the same active styling.

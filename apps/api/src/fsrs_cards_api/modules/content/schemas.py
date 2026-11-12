@@ -246,10 +246,19 @@ class NoteTypeOut(BaseModel):
     templates: list[CardTemplateOut]
 
 
+class NoteTypeDefaultOut(BaseModel):
+    note_type_id: UUID
+    key: str
+    name: str
+    current_name: str
+    hidden: bool
+    modified: bool
+    note_count: int
+
+
 class NoteTypeCreateSchema(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     clone_from: str = Field(min_length=1, max_length=40)
-
 
 class NoteTypeUpdateSchema(BaseModel):
     name: str = Field(min_length=1, max_length=100)

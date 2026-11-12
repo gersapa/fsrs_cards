@@ -81,6 +81,7 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteTagsOut,
     NoteTagsRemoveSchema,
     NoteTypeCreateSchema,
+    NoteTypeDefaultOut,
     NoteTypeFieldOut,
     NoteTypeFieldsUpdateSchema,
     NoteTypeOptionsUpdateSchema,
@@ -423,6 +424,26 @@ def list_note_types(user: UserDep, service: ServiceDep) -> list[NoteTypeOut]:
     ]
 
 
+@router.get("/note-types/defaults", response_model=list[NoteTypeDefaultOut])
+def list_default_note_types(
+    user: UserDep,
+    service: ServiceDep,
+) -> list[NoteTypeDefaultOut]:
+    counts = service.note_type_note_counts(user)
+    return [
+        NoteTypeDefaultOut(
+            note_type_id=state.id,
+            key=state.key,
+            name=state.name,
+            current_name=state.current_name,
+            hidden=state.hidden,
+            modified=state.modified,
+            note_count=counts.get(state.id, 0),
+        )
+        for state in service.list_default_note_types(user)
+    ]
+
+
 @router.post(
     "/note-types",
     response_model=NoteTypeOut,
@@ -522,6 +543,17 @@ def update_note_type_templates(
             for template in payload.templates
         ),
     )
+    counts = service.note_type_note_counts(user)
+    return _note_type_out(note_type, counts.get(note_type.id, 0))
+
+
+@router.post("/note-types/{note_type_id}/restore", response_model=NoteTypeOut)
+def restore_note_type(
+    note_type_id: UUID,
+    user: UserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.restore_note_type(user, note_type_id)
     counts = service.note_type_note_counts(user)
     return _note_type_out(note_type, counts.get(note_type.id, 0))
 

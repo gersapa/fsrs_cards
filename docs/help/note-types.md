@@ -18,9 +18,24 @@ type selected, so you can try another type or cancel.
 ## The Note types activity
 
 The activity bar's **Note types** item opens its sidebar; choose **Open Note Types panel**
-for a filterable list of note types with New…, Rename…, and Delete, and Fields / Templates
-/ Options tabs for the selected type. It is the same editing surface as the dialogs in the
-Notes panel.
+for a filterable list of note types and Fields / Templates / Options tabs for the selected
+type. It is the same editing surface as the dialogs in the Notes panel. The list scrolls
+when it is long, and the divider beside it can be dragged to make the list wider; the width
+is remembered in this browser.
+
+The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, and **Restore…**.
+
+- **Clone…** copies the selected type and opens a name window prefilled with
+  `<Name> (copy)`. Fields and card templates are copied; notes are not.
+- **Rename…** changes the display name. Saved notes keep their content.
+- **Delete…** warns first. It is refused while any note still uses the type (including a
+  soft-deleted note), because deleted notes are kept for review history; in that case the
+  dialog shows the count and disables Delete. Deleting a built-in hides it for your profile
+  only.
+- **Restore…** lists the default types, including hidden ones, with a Hidden, Modified, or
+  Default status. Restoring a default makes it visible again and resets your name, LaTeX,
+  multi-answer, and Fast Add overrides. Customized copies and their notes are not changed;
+  if a copy already uses the name, the restored type is named `<Name> (restored)`.
 
 ## Manage note types
 

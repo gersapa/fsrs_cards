@@ -1,5 +1,14 @@
-import type { NoteTypeOut } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import type { NoteTypeDefaultOut, NoteTypeOut } from "@fsrs-cards/api-client";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { FieldsEditor } from "../../noteTypes/FieldsEditor";
 import { OptionsForm } from "../../noteTypes/OptionsForm";
@@ -7,13 +16,56 @@ import { TemplatesEditor } from "../../noteTypes/TemplatesEditor";
 import { HelpButton } from "../../shell/HelpButton";
 import { useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import {
+  MAX_NOTE_TYPE_LIST_WIDTH,
+  MIN_NOTE_TYPE_LIST_WIDTH,
+  clampNoteTypeListWidth,
+  readNoteTypeListWidth,
+  saveNoteTypeListWidth,
+} from "./noteTypeListWidth";
 import styles from "./NoteTypesPanel.module.css";
 
 type Tab = "fields" | "templates" | "options";
-type PromptKind = "new" | "rename";
+
+type Dialog =
+  | {
+      kind: "clone";
+      name: string;
+      sourceKey: string;
+      sourceName: string;
+    }
+  | { kind: "rename"; name: string }
+  | { kind: "delete" }
+  | { kind: "restore" };
+
+/** Keep the right editor usable while the separator is dragged. */
+const MIN_EDITOR_WIDTH = 260;
 
 function message(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message ? caught.message : fallback;
+}
+
+function copyName(name: string, noteTypes: NoteTypeOut[]): string {
+  const taken = new Set(
+    noteTypes.map((type) => type.name.trim().toLowerCase()),
+  );
+  const base = `${name} (copy)`;
+  if (!taken.has(base.toLowerCase())) {
+    return base;
+  }
+  for (let index = 2; ; index += 1) {
+    const candidate = `${name} (copy ${index})`;
+    if (!taken.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+  }
+}
+
+function defaultStatus(type: NoteTypeDefaultOut): string {
+  if (type.hidden) {
+    return "Hidden";
+  }
+  return type.modified ? "Modified" : "Default";
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -28,17 +80,20 @@ export function NoteTypesPanel({ instance }: PanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("fields");
-  const [prompt, setPrompt] = useState<{
-    kind: PromptKind;
-    value: string;
-    cloneFrom: string;
-  } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [defaults, setDefaults] = useState<NoteTypeDefaultOut[] | null>(null);
+  const [defaultId, setDefaultId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [listWidth, setListWidth] = useState(() => readNoteTypeListWidth());
+  const listWidthRef = useRef(listWidth);
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ pointerId: number; left: number } | null>(null);
 
   const refresh = useCallback(async () => {
     const types = await client.listNoteTypes();
@@ -77,6 +132,35 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     });
   }, [events, refresh]);
 
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const owner = menuRef.current?.ownerDocument ?? document;
+    const closeOnOutside = (event: PointerEvent) => {
+      const wrapper = menuRef.current;
+      if (
+        wrapper &&
+        event.target instanceof Node &&
+        wrapper.contains(event.target)
+      ) {
+        return;
+      }
+      setMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    owner.addEventListener("pointerdown", closeOnOutside);
+    owner.addEventListener("keydown", closeOnEscape);
+    return () => {
+      owner.removeEventListener("pointerdown", closeOnOutside);
+      owner.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
+
   const selected =
     noteTypes.find((type) => type.note_type_id === selectedId) ?? noteTypes[0];
 
@@ -94,29 +178,155 @@ export function NoteTypesPanel({ instance }: PanelProps) {
 
   function resetTransient() {
     setError(null);
+    setDialogError(null);
     setNotice(null);
-    setConfirmDelete(false);
   }
 
-  async function submitPrompt() {
-    if (!prompt) {
+  function applyListWidth(width: number) {
+    listWidthRef.current = width;
+    setListWidth(width);
+  }
+
+  function maxListWidth(): number {
+    const width = layoutRef.current?.clientWidth ?? 0;
+    if (width <= 0) {
+      return MAX_NOTE_TYPE_LIST_WIDTH;
+    }
+    return Math.max(
+      MIN_NOTE_TYPE_LIST_WIDTH,
+      width - MIN_EDITOR_WIDTH - 6,
+    );
+  }
+
+  function beginResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const rect = layoutRef.current?.getBoundingClientRect();
+    if (!rect) {
       return;
     }
-    const value = prompt.value.trim();
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { pointerId: event.pointerId, left: rect.left };
+  }
+
+  function moveResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+    applyListWidth(
+      clampNoteTypeListWidth(event.clientX - drag.left, maxListWidth()),
+    );
+  }
+
+  function endResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+    dragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(drag.pointerId)) {
+      event.currentTarget.releasePointerCapture(drag.pointerId);
+    }
+    saveNoteTypeListWidth(listWidthRef.current);
+  }
+
+  function keyResize(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+      return;
+    }
+    event.preventDefault();
+    const available = maxListWidth();
+    let next = listWidthRef.current;
+    if (event.key === "ArrowLeft") {
+      next -= 16;
+    } else if (event.key === "ArrowRight") {
+      next += 16;
+    } else if (event.key === "Home") {
+      next = MIN_NOTE_TYPE_LIST_WIDTH;
+    } else {
+      next = available;
+    }
+    const clamped = clampNoteTypeListWidth(next, available);
+    applyListWidth(clamped);
+    saveNoteTypeListWidth(clamped);
+  }
+
+  function openClone() {
+    if (!selected) {
+      return;
+    }
+    setMenuOpen(false);
+    resetTransient();
+    setDialog({
+      kind: "clone",
+      name: copyName(selected.name, noteTypes),
+      sourceKey: selected.key,
+      sourceName: selected.name,
+    });
+  }
+
+  function openRename() {
+    if (!selected) {
+      return;
+    }
+    setMenuOpen(false);
+    resetTransient();
+    setDialog({ kind: "rename", name: selected.name });
+  }
+
+  function openDelete() {
+    if (!selected) {
+      return;
+    }
+    setMenuOpen(false);
+    resetTransient();
+    setDialog({ kind: "delete" });
+  }
+
+  async function loadDefaults() {
+    try {
+      const list = await client.listDefaultNoteTypes();
+      setDefaults(list);
+      setDefaultId(
+        (list.find((type) => type.hidden) ??
+          list.find((type) => type.modified) ??
+          list[0])?.note_type_id ?? null,
+      );
+    } catch (caught) {
+      setDialogError(
+        message(caught, "Could not load the default note types."),
+      );
+    }
+  }
+
+  function openRestore() {
+    setMenuOpen(false);
+    resetTransient();
+    setDefaults(null);
+    setDefaultId(null);
+    setDialog({ kind: "restore" });
+    void loadDefaults();
+  }
+
+  async function submitNameDialog() {
+    if (!dialog || (dialog.kind !== "clone" && dialog.kind !== "rename")) {
+      return;
+    }
+    const value = dialog.name.trim();
     if (!value) {
       return;
     }
     setBusy(true);
-    setError(null);
+    setDialogError(null);
     try {
-      if (prompt.kind === "new") {
+      if (dialog.kind === "clone") {
         const created = await client.createNoteType({
           name: value,
-          clone_from: prompt.cloneFrom,
+          clone_from: dialog.sourceKey,
         });
         await refresh();
         setSelectedId(created.note_type_id);
-        setNotice(`Added “${created.name}”.`);
+        setNotice(`Cloned “${created.name}”.`);
       } else if (selected) {
         const renamed = await client.renameNoteType(selected.note_type_id, {
           name: value,
@@ -124,9 +334,9 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         await refresh();
         setNotice(`Renamed to “${renamed.name}”.`);
       }
-      setPrompt(null);
+      setDialog(null);
     } catch (caught) {
-      setError(message(caught, "Could not save the note type."));
+      setDialogError(message(caught, "Could not save the note type."));
     } finally {
       setBusy(false);
     }
@@ -136,21 +346,36 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     if (!selected) {
       return;
     }
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
     setBusy(true);
-    setError(null);
+    setDialogError(null);
     try {
       await client.deleteNoteType(selected.note_type_id);
       await refresh();
       setSelectedId(null);
       setNotice(`Deleted “${selected.name}”.`);
+      setDialog(null);
     } catch (caught) {
-      setError(message(caught, "Could not delete the note type."));
+      setDialogError(message(caught, "Could not delete the note type."));
     } finally {
-      setConfirmDelete(false);
+      setBusy(false);
+    }
+  }
+
+  async function restoreDefault() {
+    if (!defaultId) {
+      return;
+    }
+    setBusy(true);
+    setDialogError(null);
+    try {
+      const restored = await client.restoreNoteType(defaultId);
+      await refresh();
+      setSelectedId(restored.note_type_id);
+      setNotice(`Restored “${restored.name}”.`);
+      setDialog(null);
+    } catch (caught) {
+      setDialogError(message(caught, "Could not restore the note type."));
+    } finally {
       setBusy(false);
     }
   }
@@ -161,16 +386,31 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     setNotice(`Saved “${updated.name}”.`);
   }
 
+  const nameDialog =
+    dialog?.kind === "clone" || dialog?.kind === "rename" ? dialog : null;
+
   return (
     <section className={styles.panel} data-testid="note-types-panel" aria-label={instance.title}>
       {!ready ? (
         <p className={styles.loading}>Loading note types…</p>
       ) : (
-        <div className={styles.layout}>
-          <aside className={styles.listPane} aria-label="Note types">
+        <div
+          className={styles.layout}
+          ref={layoutRef}
+          style={
+            {
+              "--note-type-list-width": `${listWidth}px`,
+            } as CSSProperties
+          }
+        >
+          <aside
+            className={styles.listPane}
+            data-testid="note-type-list-pane"
+            aria-label="Note types"
+          >
             <div className={styles.listHeader}>
               <div className={styles.listHeaderTitle}>
-                <div className={styles.menuWrap}>
+                <div className={styles.menuWrap} ref={menuRef}>
                   <button
                     className={styles.menuButton}
                     type="button"
@@ -179,7 +419,6 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     onClick={() => {
-                      setConfirmDelete(false);
                       setMenuOpen((current) => !current);
                     }}
                   >
@@ -195,34 +434,17 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                         className={styles.menuItem}
                         type="button"
                         role="menuitem"
-                        disabled={busy || noteTypes.length === 0}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          resetTransient();
-                          setPrompt({
-                            kind: "new",
-                            value: "",
-                            cloneFrom:
-                              selected?.key ?? noteTypes[0]?.key ?? "basic",
-                          });
-                        }}
+                        disabled={busy || !selected}
+                        onClick={openClone}
                       >
-                        New…
+                        Clone…
                       </button>
                       <button
                         className={styles.menuItem}
                         type="button"
                         role="menuitem"
                         disabled={busy || !selected}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          resetTransient();
-                          setPrompt({
-                            kind: "rename",
-                            value: selected?.name ?? "",
-                            cloneFrom: selected?.key ?? "",
-                          });
-                        }}
+                        onClick={openRename}
                       >
                         Rename…
                       </button>
@@ -231,16 +453,23 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                         type="button"
                         role="menuitem"
                         disabled={busy || !selected}
-                        onClick={() => {
-                          if (!confirmDelete) {
-                            setConfirmDelete(true);
-                            return;
-                          }
-                          setMenuOpen(false);
-                          void deleteSelected();
-                        }}
+                        onClick={openDelete}
                       >
-                        {confirmDelete ? "Confirm delete" : "Delete"}
+                        Delete…
+                      </button>
+                      <div
+                        className={styles.menuSeparator}
+                        role="separator"
+                        aria-orientation="horizontal"
+                      />
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        onClick={openRestore}
+                      >
+                        Restore…
                       </button>
                     </div>
                   ) : null}
@@ -284,6 +513,23 @@ export function NoteTypesPanel({ instance }: PanelProps) {
               ) : null}
             </ul>
           </aside>
+
+          <div
+            className={styles.listSplitter}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize note type list"
+            aria-valuemin={MIN_NOTE_TYPE_LIST_WIDTH}
+            aria-valuemax={MAX_NOTE_TYPE_LIST_WIDTH}
+            aria-valuenow={Math.round(listWidth)}
+            tabIndex={0}
+            data-testid="note-type-list-separator"
+            onPointerDown={beginResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onKeyDown={keyResize}
+          />
 
           <div className={styles.workspace}>
             {selected ? (
@@ -360,72 +606,216 @@ export function NoteTypesPanel({ instance }: PanelProps) {
         </div>
       )}
 
-      {prompt ? (
+      {dialog ? (
         <div
           className={styles.backdrop}
           onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setPrompt(null);
+            if (event.target === event.currentTarget && !busy) {
+              setDialog(null);
             }
           }}
         >
-          <form
-            className={styles.promptDialog}
-            role="dialog"
-            aria-modal="true"
-            aria-label={prompt.kind === "new" ? "New note type" : "Rename note type"}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitPrompt();
-            }}
-          >
-            <label className={styles.field}>
-              <span>{prompt.kind === "new" ? "Name" : "New name"}</span>
-              <input
-                autoFocus
-                aria-label="Note type name"
-                value={prompt.value}
-                onChange={(event) =>
-                  setPrompt({ ...prompt, value: event.target.value })
-                }
-              />
-            </label>
-            {prompt.kind === "new" ? (
+          {nameDialog ? (
+            <form
+              className={styles.promptDialog}
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                nameDialog.kind === "clone"
+                  ? "Clone note type"
+                  : "Rename note type"
+              }
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submitNameDialog();
+              }}
+            >
+              <h3>
+                {nameDialog.kind === "clone"
+                  ? "Clone note type"
+                  : "Rename note type"}
+              </h3>
+              {nameDialog.kind === "clone" ? (
+                <p className={styles.dialogHint}>
+                  Copy fields and cards from “{nameDialog.sourceName}”.
+                </p>
+              ) : null}
               <label className={styles.field}>
-                <span>Copy fields and cards from</span>
-                <select
-                  aria-label="Copy fields and cards from"
-                  value={prompt.cloneFrom}
-                  onChange={(event) =>
-                    setPrompt({ ...prompt, cloneFrom: event.target.value })
-                  }
-                >
-                  {noteTypes.map((type) => (
-                    <option key={type.note_type_id} value={type.key}>
-                      {type.name}
-                    </option>
-                  ))}
-                </select>
+                <span>{nameDialog.kind === "clone" ? "Name" : "New name"}</span>
+                <input
+                  autoFocus
+                  aria-label="Note type name"
+                  value={nameDialog.name}
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    setDialog((current) =>
+                      current &&
+                      (current.kind === "clone" || current.kind === "rename")
+                        ? { ...current, name }
+                        : current,
+                    );
+                  }}
+                />
               </label>
-            ) : null}
-            <div className={styles.promptActions}>
-              <span className={styles.spacer} />
-              <button
-                className={styles.primary}
-                type="submit"
-                disabled={busy || !prompt.value.trim()}
-              >
-                {busy ? "Saving…" : prompt.kind === "new" ? "Add" : "Rename"}
-              </button>
-              <button
-                className={styles.secondary}
-                type="button"
-                onClick={() => setPrompt(null)}
-              >
-                Cancel
-              </button>
+              {dialogError ? (
+                <p className={styles.dialogError} role="alert">
+                  {dialogError}
+                </p>
+              ) : null}
+              <div className={styles.promptActions}>
+                <span className={styles.spacer} />
+                <button
+                  className={styles.primary}
+                  type="submit"
+                  disabled={busy || !nameDialog.name.trim()}
+                >
+                  {busy
+                    ? "Saving…"
+                    : nameDialog.kind === "clone"
+                      ? "Clone"
+                      : "Rename"}
+                </button>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : dialog.kind === "delete" && selected ? (
+            <div
+              className={styles.promptDialog}
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="Delete note type"
+            >
+              <h3>Delete note type</h3>
+              <p className={styles.dialogText}>
+                Delete “{selected.name}”? This cannot be undone.
+              </p>
+              <p className={styles.dialogHint}>
+                {selected.is_builtin
+                  ? "This built-in is hidden for your profile only."
+                  : "This custom note type will be removed."}
+              </p>
+              {selected.note_count > 0 ? (
+                <p className={styles.dialogWarning}>
+                  {selected.note_count === 1
+                    ? "1 note uses this type."
+                    : `${selected.note_count} notes use this type.`}{" "}
+                  Move or delete them first.
+                </p>
+              ) : (
+                <p className={styles.dialogHint}>No notes use it.</p>
+              )}
+              {dialogError ? (
+                <p className={styles.dialogError} role="alert">
+                  {dialogError}
+                </p>
+              ) : null}
+              <div className={styles.promptActions}>
+                <span className={styles.spacer} />
+                <button
+                  className={styles.danger}
+                  type="button"
+                  disabled={busy || selected.note_count > 0}
+                  onClick={() => void deleteSelected()}
+                >
+                  {busy ? "Deleting…" : "Delete"}
+                </button>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
-          </form>
+          ) : dialog.kind === "restore" ? (
+            <div
+              className={styles.promptDialog}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Restore note type"
+            >
+              <h3>Restore note type</h3>
+              <p className={styles.dialogHint}>
+                Restoring unhides a default and resets its name and options.
+                Customized copies and their notes are not changed.
+              </p>
+              {defaults === null ? (
+                <p className={styles.dialogHint}>Loading default types…</p>
+              ) : (
+                <ul
+                  className={styles.defaultsList}
+                  role="listbox"
+                  aria-label="Default note types"
+                >
+                  {defaults.map((type) => {
+                    const active = type.note_type_id === defaultId;
+                    return (
+                      <li key={type.note_type_id}>
+                        <button
+                          className={
+                            active ? styles.defaultRowActive : styles.defaultRow
+                          }
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => setDefaultId(type.note_type_id)}
+                        >
+                          <span className={styles.defaultName}>
+                            {type.name}
+                          </span>
+                          <span className={styles.defaultMeta}>
+                            {defaultStatus(type)}
+                            {type.current_name !== type.name
+                              ? ` · ${type.current_name}`
+                              : ""}
+                            {" · "}
+                            {type.note_count} note
+                            {type.note_count === 1 ? "" : "s"}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {defaults.length === 0 ? (
+                    <li className={styles.empty}>No default note types.</li>
+                  ) : null}
+                </ul>
+              )}
+              {dialogError ? (
+                <p className={styles.dialogError} role="alert">
+                  {dialogError}
+                </p>
+              ) : null}
+              <div className={styles.promptActions}>
+                <span className={styles.spacer} />
+                <button
+                  className={styles.primary}
+                  type="button"
+                  disabled={busy || !defaultId || defaults === null}
+                  onClick={() => void restoreDefault()}
+                >
+                  {busy ? "Restoring…" : "OK"}
+                </button>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

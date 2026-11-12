@@ -158,3 +158,44 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
     data: { reason: "manual" },
   });
 });
+
+test("a filtered overview's Add opens the full editor", async ({
+  page,
+  request,
+}) => {
+  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    deck_id: string;
+  }>;
+  const deck = decks[0];
+  expect(deck).toBeTruthy();
+  const tag = `filteradd${Date.now()}`;
+  const created = await request.post(`${API}/v1/notes`, {
+    data: {
+      note_type: "basic",
+      deck_id: deck!.deck_id,
+      fields: { front: `Filtered add ${tag}`, back: "Answer" },
+      tags: [tag],
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await page.goto("/");
+  await openOverviewFromDecksMenu(page);
+  const sidebar = page.getByTestId("contextual-sidebar");
+  const tagsHeader = sidebar.getByTestId("deck-section-tags");
+  if ((await tagsHeader.getAttribute("aria-expanded")) !== "true") {
+    await tagsHeader.click();
+  }
+  await sidebar.locator(`[data-tag-path="${tag}"]`).click();
+
+  const overview = page.getByTestId("overview-panel");
+  await expect(
+    overview.getByTestId("overview-summary").getByRole("heading", { name: tag }),
+  ).toBeVisible();
+  await expect(overview.getByTestId("overview-add")).toBeVisible();
+  await overview.getByTestId("overview-add").click();
+
+  const notes = page.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+  await expect(notes.getByLabel("Note deck")).toBeVisible();
+});

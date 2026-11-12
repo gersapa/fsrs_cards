@@ -279,21 +279,19 @@ export function OverviewPanel({ instance }: PanelProps) {
           ) : null}
         </div>
         <div className={styles.headerActions}>
-          {scope.query ? null : (
-            <button
-              type="button"
-              className={styles.addButton}
-              title="Add note"
-              data-testid="overview-add"
-              onClick={() =>
-                events.emit("note.addRequested", {
-                  deckId: report.deck_id ?? null,
-                })
-              }
-            >
-              Add
-            </button>
-          )}
+          <button
+            type="button"
+            className={styles.addButton}
+            title="Add note"
+            data-testid="overview-add"
+            onClick={() =>
+              events.emit("note.addRequested", {
+                deckId: scope.deckId ?? report.deck_id ?? null,
+              })
+            }
+          >
+            Add
+          </button>
           <button
             type="button"
             className={styles.studyButton}

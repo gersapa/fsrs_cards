@@ -16,7 +16,10 @@
 .layout {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns:
+    var(--note-type-list-width, 300px)
+    6px
+    1fr;
   min-height: 0;
 }
 
@@ -141,10 +144,48 @@
   margin: 0;
   padding: 4px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   list-style: none;
   background: var(--surface-0);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+
+.listSplitter {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 6px;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.listSplitter::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  content: "";
+  background: transparent;
+}
+
+.listSplitter:hover::after,
+.listSplitter:focus-visible::after {
+  background: var(--accent);
+}
+
+.listSplitter:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.menuSeparator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
 }
 
 .row {
@@ -306,11 +347,114 @@
   flex-direction: column;
   gap: 10px;
   width: min(360px, 100%);
+  max-height: min(560px, 100%);
   padding: 14px;
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-overlay);
+}
+
+.promptDialog h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dialogText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.dialogHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.dialogWarning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warning);
+}
+
+.dialogError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.defaultsList {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 260px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  list-style: none;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.defaultRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.defaultRow:hover {
+  background: var(--surface-3);
+}
+
+.defaultRowActive {
+  composes: defaultRow;
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+
+.defaultName {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.defaultMeta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.danger {
+  height: 30px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--status-text);
+  cursor: pointer;
+  background: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+}
+
+.danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.danger:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .field {
@@ -369,6 +513,10 @@
   .layout {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(140px, 220px) 1fr;
+  }
+
+  .listSplitter {
+    display: none;
   }
 
   .listPane {

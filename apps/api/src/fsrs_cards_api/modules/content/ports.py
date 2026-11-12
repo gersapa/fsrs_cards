@@ -28,6 +28,7 @@ from .models import (
     BrowserRecord,
     BrowserSearchContext,
     BrowserSearchPage,
+    BuiltinNoteTypeState,
     CardDefinition,
     CardTemplate,
     Deck,
@@ -126,6 +127,20 @@ class NoteTypeRepository(Protocol):
     ) -> None: ...
 
     def hide(self, user_id: UserId, note_type_id: UUID, *, now: datetime) -> None: ...
+
+    def list_builtin_states(
+        self,
+        user_id: UserId,
+    ) -> Sequence[BuiltinNoteTypeState]: ...
+
+    def restore_prefs(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+        *,
+        name: str | None,
+        now: datetime,
+    ) -> None: ...
 
     def delete(self, note_type_id: UUID) -> None: ...
 

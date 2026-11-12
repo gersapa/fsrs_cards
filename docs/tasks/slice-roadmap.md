@@ -64,6 +64,30 @@
   (workbench 676 tests across 86 files, client 39 tests, both typechecks, Vite build);
   `cargo test` 19/19, `cargo fmt` and `pnpm desktop:check` clean; the documentation test
   passes. `pnpm desktop:backend:build` succeeds; `pnpm desktop:smoke` reports schema 40.
+- **Post-slice refinement (2026-11-11, Note Types panel actions):** the panel's ☰ menu is
+  now Clone…, Rename…, Delete…, a divider, and Restore… Clone copies the selected type
+  with `<Name> (copy)` prefilled; the panel no longer offers New. Delete always opens a
+  warning dialog and stays disabled while notes (including soft-deleted ones) reference
+  the type. Restore lists the shared built-ins with Hidden/Modified/Default status, clears
+  the profile's `note_type_user_prefs` overrides and hidden flag, and uses
+  `<Name> (restored)` when a materialized copy holds the factory name; copies and their
+  notes are untouched. The list pane is draggable (200–520 px) and remembers its width
+  under `fsrs-cards.note-types.list-width.v1`. New `GET /v1/note-types/defaults` and
+  `POST /v1/note-types/{id}/restore`. Traceability:
+  `modules/content/{models,ports,service,schemas,api}.py`,
+  `infrastructure/content/repositories.py`,
+  `apps/workbench/src/panels/noteTypes/{NoteTypesPanel.tsx,NoteTypesPanel.module.css,noteTypeListWidth.ts}`,
+  `packages/api-client/src/client.ts`, `e2e/zz-note-types-panel.spec.ts`; docs
+  `decisions/0030-*` (amendment), `help/note-types.md`,
+  `architecture/{workbench,domain-model}.md`, `product/PROJECT_BRIEF.md`.
+- **Post-slice refinement (2026-11-11, summary Add and the Notes shortcut):** the
+  Overview's Add is shown for all, deck, subdeck, and filtered scopes. It opens the Notes
+  editor on a new note (preselecting the scoped deck when there is one) and raises the
+  editor's window when the Notes pane is detached. The fixed-sidebar Note Editor shortcut
+  raises a detached editor instead of focusing a popout behind the workbench; a stale
+  catalogue entry or a popout whose window is gone falls back to a fresh editor. Evidence:
+  `e2e/overview.spec.ts` and `e2e/shell.spec.ts` cover the normal, filtered, and detached
+  paths; workbench Vitest, typecheck, and build pass.
 - **Delivered — optimization (2026-11-11, desktop startup — ADR 0120):** the boot screen no
   longer waits for work that is not needed to serve the first request. The sidecar skips
   Alembic when `library_meta.schema_version == EXPECTED_SCHEMA_VERSION` **and**

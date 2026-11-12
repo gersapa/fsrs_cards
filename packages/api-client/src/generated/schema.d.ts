@@ -1336,6 +1336,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/note-types/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Default Note Types */
+        get: operations["list_default_note_types_v1_note_types_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/note-types/{note_type_id}": {
         parameters: {
             query?: never;
@@ -1382,6 +1399,23 @@ export interface paths {
         /** Update Note Type Options */
         put: operations["update_note_type_options_v1_note_types__note_type_id__options_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/note-types/{note_type_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Note Type */
+        post: operations["restore_note_type_v1_note_types__note_type_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4825,6 +4859,26 @@ export interface components {
             clone_from: string;
             /** Name */
             name: string;
+        };
+        /** NoteTypeDefaultOut */
+        NoteTypeDefaultOut: {
+            /** Current Name */
+            current_name: string;
+            /** Hidden */
+            hidden: boolean;
+            /** Key */
+            key: string;
+            /** Modified */
+            modified: boolean;
+            /** Name */
+            name: string;
+            /** Note Count */
+            note_count: number;
+            /**
+             * Note Type Id
+             * Format: uuid
+             */
+            note_type_id: string;
         };
         /** NoteTypeFieldEditSchema */
         NoteTypeFieldEditSchema: {
@@ -10091,6 +10145,26 @@ export interface operations {
             };
         };
     };
+    list_default_note_types_v1_note_types_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeDefaultOut"][];
+                };
+            };
+        };
+    };
     delete_note_type_v1_note_types__note_type_id__delete: {
         parameters: {
             query?: never;
@@ -10204,6 +10278,37 @@ export interface operations {
                 "application/json": components["schemas"]["NoteTypeOptionsUpdateSchema"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_note_type_v1_note_types__note_type_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

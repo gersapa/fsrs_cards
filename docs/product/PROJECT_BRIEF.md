@@ -312,9 +312,12 @@ be audited. Ordinary review does not create one.
 | Multiple Choice | front, choice_1…choice_8, correct | 1; choices 1 and 2 are required, 3–8 optional |
 | Image Occlusion | occlusion (mask JSON), image, header, back_extra, comments | 1 per mask shape or grouped set; Hide All/Reveal All is 1 card (ADR 0108) |
 
-Note types are managed in-app (ADR 0030): a user can add one by cloning an existing
-type, rename it, delete it when no note uses it, and set its LaTeX header/footer and
-dvisvgm flag.
+Note types are managed in-app (ADR 0030): the Note Types panel's menu offers Clone,
+Rename, Delete, and Restore, and a user can add a type by cloning an existing one, rename
+it, delete it when no note uses it, restore a hidden or modified default, and set its LaTeX
+header/footer and dvisvgm flag. Restoring a default clears the profile's name/option
+overrides and hidden flag without touching customized copies; a name conflict uses
+`<Name> (restored)`.
 
 Fields are editable (ADR 0032): add, delete, rename, and reorder them, and set each
 field's description, editing font and size, sort field, RTL, legacy HTML-editor, collapse,
@@ -629,7 +632,8 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
 - **REQ-SHELL-008 — Tags and Today rows.** The Tags section mirrors the Browser tag tree
   with rolled-up note counts. Clicking a tag opens a filtered Overview summary for the
   same Browser query (including descendant tags) with the normal summary, study, and
-  heatmap widgets and its Add action hidden; its Study Now starts a filtered session over
+  heatmap widgets; its Add action opens the full editor with no deck preselected, and its
+  Study Now starts a filtered session over
   that query with New cards included. The Today section mirrors the Browser's Today
   buckets and counts; clicking a row opens the same filtered Overview summary with a
   `Today: <bucket>` title and highlights the row, and its Study Now starts a filtered

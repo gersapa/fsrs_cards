@@ -465,7 +465,10 @@ export function Workbench({
         return;
       }
       const active = api.activePanel;
-      const activeGroup = active?.group;
+      const activeGroup =
+        active && active.api.location.type !== "popout"
+          ? active.group
+          : undefined;
       if (active && activeGroup) {
         api.addPanel({
           id: instance.id,
@@ -480,11 +483,24 @@ export function Workbench({
           instance,
         ]);
       } else {
+        // A detached active pane is not a target; put the new pane in any
+        // remaining grid group so it cannot open inside the popout window.
+        const gridGroup = api.groups.find(
+          (candidate) => candidate.api.location.type === "grid",
+        );
         api.addPanel({
           id: instance.id,
           component: instance.type,
           title: instance.title,
           params: { instance },
+          ...(gridGroup
+            ? {
+                position: {
+                  referenceGroup: gridGroup,
+                  direction: "within" as const,
+                },
+              }
+            : {}),
         });
         setPanels([...panelsRef.current, instance]);
       }
@@ -595,15 +611,52 @@ export function Workbench({
   }, [services.events]);
 
   const focusPanel = useCallback(
-    (panelId: string) => {
+    (panelId: string): boolean => {
       const panel = apiRef.current?.getPanel(panelId);
       if (!panel) {
-        return;
+        return false;
+      }
+      if (panel.api.location.type === "popout") {
+        try {
+          const win = panel.api.location.getWindow();
+          // A layout can restore a popout whose window never opened, or the
+          // user closed it; such a pane cannot be focused, so callers replace
+          // it with a fresh pane in the grid.
+          if (win.closed) {
+            return false;
+          }
+          win.focus();
+        } catch {
+          return false;
+        }
       }
       panel.api.setActive();
       setActivePanel(panelId);
+      return true;
     },
     [setActivePanel],
+  );
+
+  /** Drop a panel that cannot be focused (a closed popout or a stale entry). */
+  const discardPanel = useCallback(
+    (panel: PanelInstance) => {
+      const api = apiRef.current;
+      const view = api?.getPanel(panel.id);
+      if (api && view) {
+        try {
+          api.removePanel(view, { removeEmptyGroup: true });
+        } catch {
+          // The popout is already gone; the catalogue entry still needs pruning.
+        }
+      }
+      setPanels(
+        panelsRef.current.filter((candidate) => candidate.id !== panel.id),
+      );
+      if (activePanelRef.current === panel.id) {
+        setActivePanel(null);
+      }
+    },
+    [setActivePanel, setPanels],
   );
 
   /**
@@ -998,15 +1051,21 @@ export function Workbench({
   }, [activePanelId]);
 
   const openNotes = useCallback(() => {
+    // A detached Notes pane is still the full editor; focusPanel raises its
+    // popout window when it lives there. A stale catalogue entry (the pane is
+    // no longer in Dockview) falls back to a fresh pane so the click always
+    // opens an editor.
     const existing = panelsRef.current.find(
       (panel) => panel.type === "notes",
     );
-    if (existing) {
-      focusPanel(existing.id);
-    } else {
-      addPanel("notes");
+    if (existing && focusPanel(existing.id)) {
+      return;
     }
-  }, [addPanel, focusPanel]);
+    if (existing) {
+      discardPanel(existing);
+    }
+    addPanel("notes");
+  }, [addPanel, discardPanel, focusPanel]);
 
   const openMedia = useCallback(() => {
     openPanelOfType("media");
@@ -1017,14 +1076,16 @@ export function Workbench({
       const existing = panelsRef.current.find(
         (panel) => panel.type === "notes",
       );
-      if (existing) {
-        focusPanel(existing.id);
+      if (existing && focusPanel(existing.id)) {
         services.events.emit("note.edit", payload);
-      } else {
-        addPanel("notes", { kind: "notes", noteId: payload.noteId });
+        return;
       }
+      if (existing) {
+        discardPanel(existing);
+      }
+      addPanel("notes", { kind: "notes", noteId: payload.noteId });
     },
-    [addPanel, focusPanel, services.events],
+    [addPanel, discardPanel, focusPanel, services.events],
   );
 
   useEffect(() => {
@@ -1036,14 +1097,16 @@ export function Workbench({
       const existing = panelsRef.current.find(
         (panel) => panel.type === "notes",
       );
-      if (existing) {
-        focusPanel(existing.id);
+      if (existing && focusPanel(existing.id)) {
         services.events.emit("note.add", payload);
-      } else {
-        addPanel("notes", { kind: "notes", deckId: payload.deckId });
+        return;
       }
+      if (existing) {
+        discardPanel(existing);
+      }
+      addPanel("notes", { kind: "notes", deckId: payload.deckId });
     },
-    [addPanel, focusPanel, services.events],
+    [addPanel, discardPanel, focusPanel, services.events],
   );
 
   useEffect(() => {

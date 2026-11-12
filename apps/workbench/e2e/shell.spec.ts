@@ -258,6 +258,59 @@ test("the fixed sidebar Notes shortcut opens the notes pane", async ({ page }) =
   await expect(page.getByTestId("notes-panel")).toBeVisible();
 });
 
+test("the Notes shortcut raises a detached editor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  await expect(popup.getByTestId("notes-panel")).toBeVisible();
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+
+  await page.getByTestId("notes-shortcut").click();
+  await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true);
+});
+
+test("the Notes shortcut reopens an editor after its detached window closes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  await expect(popup.getByTestId("notes-panel")).toBeVisible();
+
+  await popup.close();
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel").first()).toBeVisible();
+});
+
+test("the Overview Add targets a detached editor", async ({ page }) => {
+  await page.goto("/");
+  await openOverviewFromDecksMenu(page);
+  await expect(page.getByTestId("overview-panel")).toBeVisible();
+
+  // Split so the Overview stays in the grid while Notes lives in the new pane.
+  await page.getByRole("button", { name: "Split vertically" }).click();
+  await page.getByTestId("notes-shortcut").click();
+  await expect(page.getByTestId("notes-panel")).toBeVisible();
+
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  await expect(page.getByTestId("notes-panel")).toHaveCount(0);
+  await expect(popup.getByTestId("notes-panel")).toBeVisible();
+
+  await page.getByTestId("overview-add").click();
+  await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true);
+  await expect(
+    popup.getByTestId("notes-panel").getByLabel("Note deck"),
+  ).toBeVisible();
+});
+
 test("the assistant stores masked keys per provider", async ({ page }) => {
   const anthropicKey = "sk-ant-test-1234567890";
   const openaiKey = "sk-openai-test-abcdef4321";

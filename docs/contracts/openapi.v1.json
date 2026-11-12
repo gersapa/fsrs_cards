@@ -6415,6 +6415,50 @@
         "title": "NoteTypeCreateSchema",
         "type": "object"
       },
+      "NoteTypeDefaultOut": {
+        "properties": {
+          "current_name": {
+            "title": "Current Name",
+            "type": "string"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "modified": {
+            "title": "Modified",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note_count": {
+            "title": "Note Count",
+            "type": "integer"
+          },
+          "note_type_id": {
+            "format": "uuid",
+            "title": "Note Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_type_id",
+          "key",
+          "name",
+          "current_name",
+          "hidden",
+          "modified",
+          "note_count"
+        ],
+        "title": "NoteTypeDefaultOut",
+        "type": "object"
+      },
       "NoteTypeFieldEditSchema": {
         "properties": {
           "collapsed": {
@@ -17255,6 +17299,36 @@
         ]
       }
     },
+    "/v1/note-types/defaults": {
+      "get": {
+        "operationId": "list_default_note_types_v1_note_types_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoteTypeDefaultOut"
+                  },
+                  "title": "Response List Default Note Types V1 Note Types Defaults Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Default Note Types",
+        "tags": [
+          "content"
+        ]
+      }
+    },
     "/v1/note-types/{note_type_id}": {
       "delete": {
         "operationId": "delete_note_type_v1_note_types__note_type_id__delete",
@@ -17463,6 +17537,54 @@
           }
         ],
         "summary": "Update Note Type Options",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/note-types/{note_type_id}/restore": {
+      "post": {
+        "operationId": "restore_note_type_v1_note_types__note_type_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Note Type",
         "tags": [
           "content"
         ]

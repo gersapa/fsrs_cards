@@ -1010,3 +1010,139 @@ def test_free_recall_multiple_choice_renders_an_answer_key(
     assert all(
         option["is_correct"] is None for option in content["options"]
     )
+
+
+def _defaults(client: TestClient) -> dict[str, dict]:
+    response = client.get("/v1/note-types/defaults")
+    assert response.status_code == 200, response.text
+    return {item["key"]: item for item in response.json()}
+
+
+def test_default_note_types_report_hidden_and_modified(client: TestClient) -> None:
+    defaults = _defaults(client)
+    assert set(defaults) == DEFAULT_KEYS
+    for item in defaults.values():
+        assert item["hidden"] is False
+        assert item["modified"] is False
+        assert item["current_name"] == item["name"]
+        assert item["note_count"] == 0
+
+    basic = defaults["basic"]
+    renamed = client.patch(
+        f"/v1/note-types/{basic['note_type_id']}",
+        json={"name": "Everyday"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    modified = _defaults(client)["basic"]
+    assert modified["modified"] is True
+    assert modified["current_name"] == "Everyday"
+
+    hidden = client.delete(f"/v1/note-types/{basic['note_type_id']}")
+    assert hidden.status_code == 204
+    removed = _defaults(client)["basic"]
+    assert removed["hidden"] is True
+    assert removed["modified"] is True
+
+
+def test_restore_resets_a_hidden_or_modified_default(client: TestClient) -> None:
+    basic = _by_key(client)["basic"]
+    renamed = client.patch(
+        f"/v1/note-types/{basic['note_type_id']}",
+        json={"name": "Everyday"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    options = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/options",
+        json={
+            "latex_header": "\\documentclass{custom}",
+            "latex_footer": "\\end{document}",
+            "latex_svg": True,
+            "quick_add": False,
+        },
+    )
+    assert options.status_code == 200, options.text
+    assert options.json()["quick_add"] is False
+    hidden = client.delete(f"/v1/note-types/{basic['note_type_id']}")
+    assert hidden.status_code == 204
+
+    restored = client.post(f"/v1/note-types/{basic['note_type_id']}/restore")
+    assert restored.status_code == 200, restored.text
+    body = restored.json()
+    assert body["name"] == "Basic"
+    assert body["key"] == "basic"
+    assert body["is_builtin"] is True
+    assert body["quick_add"] is True
+    assert body["latex_header"].startswith("\\documentclass")
+    assert body["latex_svg"] is False
+    assert "basic" in _by_key(client)
+
+    current = _defaults(client)["basic"]
+    assert current["hidden"] is False
+    assert current["modified"] is False
+    assert current["current_name"] == "Basic"
+
+    again = client.post(f"/v1/note-types/{basic['note_type_id']}/restore")
+    assert again.status_code == 200, again.text
+    assert again.json()["name"] == "Basic"
+
+
+def test_restore_avoids_a_name_held_by_a_custom_copy(client: TestClient) -> None:
+    basic = _by_key(client)["basic"]
+    renamed = client.patch(
+        f"/v1/note-types/{basic['note_type_id']}",
+        json={"name": "Everyday"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    cloned = client.post(
+        "/v1/note-types",
+        json={"name": "Basic", "clone_from": "cloze"},
+    )
+    assert cloned.status_code == 201, cloned.text
+    copy = cloned.json()
+
+    restored = client.post(f"/v1/note-types/{basic['note_type_id']}/restore")
+    assert restored.status_code == 200, restored.text
+    body = restored.json()
+    assert body["key"] == "basic"
+    assert body["name"] == "Basic (restored)"
+    listed = _by_key(client)
+    assert listed["basic"]["name"] == "Basic (restored)"
+    assert listed[copy["key"]]["name"] == "Basic"
+
+
+def test_restore_defers_to_a_materialized_copy(client: TestClient) -> None:
+    basic = _by_key(client)["basic"]
+    materialized = client.put(
+        f"/v1/note-types/{basic['note_type_id']}/fields",
+        json={
+            "fields": [
+                _field("front", "front"),
+                _field("back", "back"),
+            ],
+            "sort_field_index": 0,
+        },
+    )
+    assert materialized.status_code == 200, materialized.text
+    copy = materialized.json()
+    assert copy["is_builtin"] is False
+    assert copy["name"] == "Basic"
+    assert "basic" not in _by_key(client)
+
+    restored = client.post(f"/v1/note-types/{basic['note_type_id']}/restore")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["name"] == "Basic (restored)"
+    listed = _by_key(client)
+    assert listed["basic"]["is_builtin"] is True
+    assert listed[copy["key"]]["is_builtin"] is False
+
+
+def test_restore_rejects_a_custom_note_type(client: TestClient) -> None:
+    clone = client.post(
+        "/v1/note-types",
+        json={"name": "Restore target", "clone_from": "basic"},
+    )
+    assert clone.status_code == 201, clone.text
+    refused = client.post(
+        f"/v1/note-types/{clone.json()['note_type_id']}/restore"
+    )
+    assert refused.status_code == 404

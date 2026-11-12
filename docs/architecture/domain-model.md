@@ -63,7 +63,10 @@ and quick-add overrides live in `note_type_user_prefs`, and custom types are own
 one profile (ADR 0030, ADR 0082). The shared Basic and Cloze types are marked for Fast
 Add by default. Editing a
 built-in's fields copies it into the profile and moves that profile's notes to the copy
-(ADR 0032). Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
+(ADR 0032). Restoring a built-in clears that profile's `note_type_user_prefs` row (name,
+LaTeX, multi-answer, quick-add, and hidden), bringing the shared default back visible; a
+materialized copy and its notes stay in place, and a name conflict is avoided with
+`<Name> (restored)`. Multiple Choice uses `front`, `choice_1`…`choice_8` (1 and 2 required, 3–8
 optional), and `correct` (ADR 0046). The four basic types require `front` but treat
 `back` as optional, so a question can be captured before its answer exists (ADR 0074);
 validation follows the field flags on every create, edit, import, conversion, and
