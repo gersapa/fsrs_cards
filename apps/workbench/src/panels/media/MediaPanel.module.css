@@ -436,7 +436,8 @@
 }
 
 .tileUsageUsed,
-.tileUsageUnused {
+.tileUsageUnused,
+.tileUsageRecycled {
   position: absolute;
   top: 4px;
   left: 4px;
@@ -452,6 +453,34 @@
 
 .tileUsageUnused {
   color: var(--text-secondary);
+}
+
+.tileUsageRecycled {
+  color: var(--warning);
+}
+
+.tileRestore {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--accent);
+  font-size: 14px;
+  line-height: 1;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile:hover .tileRestore,
+.tileSelected .tileRestore,
+.tile:focus-within .tileRestore,
+.tileSelected:focus-within .tileRestore {
+  opacity: 1;
 }
 
 .tileDelete {
@@ -1145,4 +1174,19 @@ button.tagChip:hover {
 
 .thumbnailSize input {
   width: 110px;
+}
+
+.dangerButton {
+  padding: 6px 14px;
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  background: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.dangerButton:disabled {
+  opacity: 0.55;
+  cursor: default;
 }

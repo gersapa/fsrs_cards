@@ -227,9 +227,9 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
     shutil.copy2(sources[0], target)
     columns = (
         "media_id, user_id, sha256, mime_type, original_name, byte_size, "
-        "width, height, storage_name, created_at"
+        "width, height, storage_name, created_at, deleted_at"
     )
-    placeholders = ", ".join("?" for _ in range(10))
+    placeholders = ", ".join("?" for _ in range(11))
     connection: sqlite3.Connection | None = None
     try:
         connection = sqlite3.connect(target)
@@ -256,9 +256,9 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
                 ).fetchall()
                 for row in rows:
                     updated = connection.execute(
-                        "UPDATE media_files SET original_name=?, storage_name=? "
-                        "WHERE media_id=?",
-                        (row[4], row[8], row[0]),
+                        "UPDATE media_files SET original_name=?, storage_name=?, "
+                        "deleted_at=? WHERE media_id=?",
+                        (row[4], row[8], row[10], row[0]),
                     )
                     if updated.rowcount == 0:
                         connection.execute(

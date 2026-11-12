@@ -15,6 +15,7 @@ import {
 
 import { MediaKindIcon } from "../../media/MediaKindIcon";
 import { MediaThumbnail } from "../../media/MediaThumbnail";
+import type { MediaStatus } from "./mediaBinModel";
 import {
   FIXED_ACTION_WIDTH,
   FIXED_CHECK_WIDTH,
@@ -46,6 +47,7 @@ export interface MediaLibraryListProps {
   focusedId: string | null;
   sort: MediaSort;
   direction: SortDirection;
+  status: MediaStatus;
   busy: boolean;
   onSort(sort: MediaSort): void;
   onToggle(id: string): void;
@@ -56,6 +58,7 @@ export interface MediaLibraryListProps {
   onHover(item: MediaListItemOut, event: MouseEvent): void;
   onLeave(): void;
   onDelete(item: MediaListItemOut): void;
+  onRestore(item: MediaListItemOut): void;
   onDragStart(item: MediaListItemOut, event: DragEvent): void;
   onKeyDown(event: KeyboardEvent): void;
 }
@@ -106,6 +109,7 @@ export function MediaLibraryList({
   focusedId,
   sort,
   direction,
+  status,
   busy,
   onSort,
   onToggle,
@@ -116,6 +120,7 @@ export function MediaLibraryList({
   onHover,
   onLeave,
   onDelete,
+  onRestore,
   onDragStart,
   onKeyDown,
 }: MediaLibraryListProps) {
@@ -396,7 +401,7 @@ export function MediaLibraryList({
             <th
               scope="col"
               aria-sort={
-                sort === "created"
+                sort === (status === "recycled" ? "deleted" : "created")
                   ? direction === "asc"
                     ? "ascending"
                     : "descending"
@@ -404,13 +409,13 @@ export function MediaLibraryList({
               }
             >
               <SortHeader
-                column="created"
-                label="Created"
+                column={status === "recycled" ? "deleted" : "created"}
+                label={status === "recycled" ? "Deleted" : "Created"}
                 sort={sort}
                 direction={direction}
                 onSort={onSort}
               />
-              {resizer("created", "Created")}
+              {resizer("created", status === "recycled" ? "Deleted" : "Created")}
             </th>
             <th
               scope="col"
@@ -446,8 +451,12 @@ export function MediaLibraryList({
                 aria-selected={selectedRow}
                 tabIndex={focused ? 0 : -1}
                 className={selectedRow ? styles.rowSelected : undefined}
-                draggable
-                onDragStart={(event) => onDragStart(item, event)}
+                draggable={status === "active"}
+                onDragStart={(event) => {
+                  if (status === "active") {
+                    onDragStart(item, event);
+                  }
+                }}
                 onClick={(event) => onRowClick(item.media_id, event)}
                 onDoubleClick={() => onRowDoubleClick(item.media_id)}
                 onContextMenu={(event) => onContextMenu(item, event)}
@@ -504,9 +513,17 @@ export function MediaLibraryList({
                 </td>
                 <td
                   className={styles.createdCell}
-                  title={formatMediaDateTime(item.created_at)}
+                  title={formatMediaDateTime(
+                    status === "recycled"
+                      ? (item.deleted_at ?? item.created_at)
+                      : item.created_at,
+                  )}
                 >
-                  {formatMediaDate(item.created_at)}
+                  {formatMediaDate(
+                    status === "recycled"
+                      ? (item.deleted_at ?? item.created_at)
+                      : item.created_at,
+                  )}
                 </td>
                 <td
                   className={
@@ -518,23 +535,39 @@ export function MediaLibraryList({
                   {mediaUsageLabel(item.usage_count)}
                 </td>
                 <td className={styles.deleteCell}>
-                  <button
-                    type="button"
-                    className={styles.deleteButton}
-                    data-testid={`media-delete-${item.media_id}`}
-                    disabled={item.usage_count > 0 || busy}
-                    title={
-                      item.usage_count > 0
-                        ? "Used by saved notes; remove those references first."
-                        : "Delete this media"
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDelete(item);
-                    }}
-                  >
-                    Delete
-                  </button>
+                  {status === "recycled" ? (
+                    <button
+                      type="button"
+                      className={styles.button}
+                      data-testid={`media-restore-${item.media_id}`}
+                      disabled={busy}
+                      title="Restore this image to the library."
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRestore(item);
+                      }}
+                    >
+                      Restore
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.deleteButton}
+                      data-testid={`media-delete-${item.media_id}`}
+                      disabled={item.usage_count > 0 || busy}
+                      title={
+                        item.usage_count > 0
+                          ? "Used by saved notes; remove those references first."
+                          : "Move this image to the Recycle Bin"
+                      }
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onDelete(item);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </td>
               </tr>
             );

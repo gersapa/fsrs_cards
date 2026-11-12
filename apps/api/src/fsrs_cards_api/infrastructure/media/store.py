@@ -37,7 +37,7 @@ from .models import media_files, media_meta, media_metadata
 
 logger = logging.getLogger(__name__)
 
-MEDIA_SCHEMA_VERSION = 3
+MEDIA_SCHEMA_VERSION = 4
 # Version 2 introduced the file-backed blob store; backup format detection must
 # treat it (and later versions) as blob-backed rather than as the legacy v1 BLOB.
 MEDIA_BLOB_SCHEMA_VERSION = 2
@@ -133,6 +133,28 @@ def _ensure_storage_name_column(engine: Engine) -> None:
         )
 
 
+def _ensure_deleted_at_column(engine: Engine) -> None:
+    """Add the recycle-bin timestamp to a pre-existing media table."""
+    columns = {column["name"] for column in inspect(engine).get_columns("media_files")}
+    if "deleted_at" in columns:
+        return
+    timestamp = (
+        "TIMESTAMP WITH TIME ZONE"
+        if engine.dialect.name == "postgresql"
+        else "DATETIME"
+    )
+    with engine.begin() as connection:
+        connection.execute(
+            text(f"ALTER TABLE media_files ADD COLUMN deleted_at {timestamp}")
+        )
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_media_files_user_id_deleted_at "
+                "ON media_files (user_id, deleted_at)"
+            )
+        )
+
+
 def ensure_media_schema(
     engine: Engine,
     session_factory: sessionmaker[Session],
@@ -147,6 +169,7 @@ def ensure_media_schema(
     media_metadata.create_all(engine)
     if blob_store is None:
         _ensure_storage_name_column(engine)
+    _ensure_deleted_at_column(engine)
 
     with session_factory() as session:
         row = session.execute(select(media_meta)).mappings().first()
@@ -464,7 +487,7 @@ def _write_index_from_database(path: Path, blob_store: MediaBlobStore) -> None:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             "SELECT media_id, created_at, original_name, storage_name, "
-            "sha256, byte_size, width, height FROM media_files "
+            "sha256, byte_size, width, height, deleted_at FROM media_files "
             "WHERE storage_name IS NOT NULL ORDER BY created_at, media_id"
         ).fetchall()
     finally:
@@ -481,6 +504,11 @@ def _write_index_from_database(path: Path, blob_store: MediaBlobStore) -> None:
                 width=row["width"],
                 height=row["height"],
                 media_id=UUID(str(row["media_id"])),
+                deleted_at=(
+                    _parse_moment(row["deleted_at"], datetime.now(UTC))
+                    if row["deleted_at"] is not None
+                    else None
+                ),
             )
             for row in rows
         ]

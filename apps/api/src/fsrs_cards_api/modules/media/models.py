@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
@@ -14,7 +14,15 @@ from fsrs_cards_api.shared.media_references import MediaUsageReference
 MediaKind = Literal["image", "audio", "video", "other"]
 MediaKindFilter = Literal["all", "image", "audio", "video"]
 MediaUsageFilter = Literal["all", "used", "unused"]
-MediaSort = Literal["created", "name", "kind", "size", "usage", "dimensions"]
+MediaSort = Literal[
+    "created",
+    "deleted",
+    "name",
+    "kind",
+    "size",
+    "usage",
+    "dimensions",
+]
 SortDirection = Literal["asc", "desc"]
 
 
@@ -36,6 +44,7 @@ class MediaMetadata:
     width: int
     height: int
     created_at: datetime
+    deleted_at: datetime | None = field(default=None, kw_only=True)
 
     @property
     def kind(self) -> MediaKind:
@@ -77,6 +86,7 @@ class MediaListResult:
     unused_count: int
     kind_counts: MediaKindCounts
     tag_counts: tuple[MediaTagCount, ...] = ()
+    recycled_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +110,19 @@ class MediaTagBulkResult:
 
 
 @dataclass(frozen=True, slots=True)
+class MediaRestoreResult:
+    restored: tuple[UUID, ...]
+    missing: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPurgeResult:
+    purged: tuple[UUID, ...]
+    in_use: tuple[UUID, ...]
+    missing: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class MediaBlobRef:
     sha256: str
     storage_name: str | None
@@ -115,3 +138,4 @@ class MediaIndexRow:
     width: int
     height: int
     media_id: UUID
+    deleted_at: datetime | None = None

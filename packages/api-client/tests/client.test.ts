@@ -1292,6 +1292,118 @@ describe("media methods", () => {
       }),
     );
   });
+
+  it("lists recycled media and runs recycle-bin actions", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/restore")) {
+        return new Response(JSON.stringify({ restored: [media.media_id], missing: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (String(input).endsWith("/purge")) {
+        return new Response(
+          JSON.stringify({
+            purged: [media.media_id],
+            in_use: [],
+            missing: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (String(input).endsWith("/recycle/empty")) {
+        return new Response(JSON.stringify({ purged: [], in_use: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          items: [{ ...media, deleted_at: "2026-11-10T10:00:00Z" }],
+          total: 1,
+          offset: 0,
+          limit: 50,
+          total_bytes: 3,
+          unused_count: 1,
+          kind_counts: { all: 1, image: 1, audio: 0, video: 0 },
+          tag_counts: [],
+          recycled_count: 1,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.listMedia({
+      deleted: true,
+      sort: "deleted",
+      direction: "desc",
+    });
+    expect(result.recycled_count).toBe(1);
+    expect(result.items[0]?.deleted_at).toBe("2026-11-10T10:00:00Z");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media?deleted=true&sort=deleted&direction=desc",
+      expect.anything(),
+    );
+
+    await expect(client.restoreMedia([media.media_id])).resolves.toMatchObject({
+      restored: [media.media_id],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/restore",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ media_ids: [media.media_id] }),
+      }),
+    );
+
+    await expect(client.purgeMedia([media.media_id])).resolves.toMatchObject({
+      purged: [media.media_id],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/purge",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ media_ids: [media.media_id] }),
+      }),
+    );
+
+    await expect(client.emptyMediaRecycle()).resolves.toMatchObject({
+      purged: [],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/recycle/empty",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("requests recycled details explicitly", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          ...media,
+          deleted_at: "2026-11-10T10:00:00Z",
+          usage_count: 0,
+          used_by: [],
+          used_by_truncated: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getMedia(media.media_id, { includeDeleted: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://127.0.0.1:8000/v1/media/${media.media_id}?include_deleted=true`,
+      expect.anything(),
+    );
+  });
 });
 
 describe("card action methods", () => {

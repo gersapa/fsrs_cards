@@ -77,21 +77,32 @@ pane-layout button to detach it into its own window.
 - **Page size** is 25, 50, or 100. The footer shows the current range, matching size,
   selection, and unused count; **Previous** and **Next** move between pages.
 - **Used** items show `1 note` or `N notes` and cannot be deleted until the references are
-  removed. **Unused** items can be deleted individually, in a multi-selection, or with
-  **Delete unused** (which applies to the current type, search, and tag filters across all
-  pages). Deleting is permanent; removing a reference from a note never deletes the image
-  by itself.
+  removed. **Unused** items can be moved to the Recycle Bin individually, in a
+  multi-selection, or with **Move unused to Recycle Bin** (which applies to the current
+  type, search, and tag filters across all pages). Removing a reference from a note never
+  deletes the image by itself. Every delete action opens a confirmation dialog and does
+  nothing until you choose **Move to Recycle Bin**.
+- **Recycle Bin:** the **Library | Recycle Bin (N)** toggle in the toolbar opens deleted
+  images. They keep their tags and can be restored until you delete them permanently.
+  Choose a row or tile and use **Restore** to return it to the library, **Delete
+  permanently…** for the selected unused images, or **Empty Recycle Bin…** for everything
+  in it. Images still referenced by a note stay in the bin when you purge or empty it.
+  Recycle Bin thumbnails and previews still load; only permanent deletion removes the
+  files.
 - **Selection:** click, Ctrl/Cmd-click, Shift-click, or the checkboxes. Keyboard: arrows,
   Home/End, Page Up/Down, Space to toggle, Ctrl/Cmd+A for the page, F2 to rename, Enter for
-  details, Delete to delete the unused selection, Escape to close, Shift+F10 for the row
-  menu.
+  details, Delete to move the unused selection (or the focused unused image) to the
+  Recycle Bin, Escape to close, Shift+F10 for the row menu. In the Recycle Bin, Delete
+  opens permanent delete for the selected or focused item.
 - **Hover preview:** pause over a row or tile to see a larger image with its metadata. Its
   frame grows to 420 px but is capped by the window and never upscales past the image's
   real pixels.
 - **Details** (double-click, Enter, or the toolbar/menu action) has **Info**, **Tags**, and
   **Used by** tabs. Info shows the image and metadata with **Rename**, **Edit tags**,
-  **Copy reference**, and delete; Used by lists the notes with **Open note**. A
-  multi-selection shows the selected count and size instead.
+  **Copy reference**, and **Move to Recycle Bin…**; Used by lists the notes with **Open
+  note**. A multi-selection shows the selected count and size instead. In the Recycle Bin
+  the pane is read-only, shows the deleted date, and offers **Restore** and **Delete
+  permanently…**.
 
 Audio and video uploads, playback, and server-generated thumbnails are not available yet.
 
@@ -139,7 +150,8 @@ a `media-index.csv`; **Restore from folder…** validates it before restoring.
   complete library.
 - Do not edit files inside `library.media`; their names and hashes are managed by the app.
   A renamed image keeps its upload-time file name; the library, tags, and backups use the
-  display name from the metadata database.
+  display name from the metadata database. Images in the Recycle Bin are included in
+  backups and portable copies, so a restore brings back the bin state too.
 - CSV and JSON export carry the `media:` reference text but not the image bytes, and
   `.apkg` is not supported.
 - The optional [external backup reminder](backups.md) tracks manual portable copies, not

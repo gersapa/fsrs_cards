@@ -7,6 +7,7 @@ import type {
 } from "@fsrs-cards/api-client";
 
 import { HelpButton } from "../../shell/HelpButton";
+import type { MediaStatus } from "./mediaBinModel";
 import type { MediaView } from "./mediaPreferences";
 import {
   MIN_THUMBNAIL_SIZE,
@@ -23,6 +24,7 @@ const KIND_TABS: { id: MediaKindFilter; label: string }[] = [
 
 const SORTS: { id: MediaSort; label: string }[] = [
   { id: "created", label: "Created" },
+  { id: "deleted", label: "Deleted" },
   { id: "name", label: "Name" },
   { id: "kind", label: "Kind" },
   { id: "size", label: "Size" },
@@ -41,11 +43,16 @@ export interface MediaLibraryToolbarProps {
   counts: MediaKindCountsOut | null;
   loading: boolean;
   busy: boolean;
+  status: MediaStatus;
+  recycledCount: number;
+  canRestore: boolean;
+  canPurge: boolean;
   unusedCount: number;
   thumbnailSize: number;
   thumbnailMax: number;
   tagPaneCollapsed: boolean;
   selectedTags: readonly string[];
+  onStatus(status: MediaStatus): void;
   onKind(kind: MediaKindFilter): void;
   onUsage(usage: MediaUsageFilter): void;
   onSearch(value: string): void;
@@ -59,6 +66,9 @@ export interface MediaLibraryToolbarProps {
   onClearTags(): void;
   onRefresh(): void;
   onDeleteUnused(): void;
+  onRestore(): void;
+  onPurge(): void;
+  onEmpty(): void;
 }
 
 export function MediaLibraryToolbar({
@@ -72,11 +82,16 @@ export function MediaLibraryToolbar({
   counts,
   loading,
   busy,
+  status,
+  recycledCount,
+  canRestore,
+  canPurge,
   unusedCount,
   thumbnailSize,
   thumbnailMax,
   tagPaneCollapsed,
   selectedTags,
+  onStatus,
   onKind,
   onUsage,
   onSearch,
@@ -90,9 +105,74 @@ export function MediaLibraryToolbar({
   onClearTags,
   onRefresh,
   onDeleteUnused,
+  onRestore,
+  onPurge,
+  onEmpty,
 }: MediaLibraryToolbarProps) {
+  const recycled = status === "recycled";
+  const sorts = SORTS.filter((option) =>
+    recycled ? option.id !== "created" : option.id !== "deleted",
+  );
+
   return (
     <div className={styles.toolbar}>
+      <div className={styles.toolbarRow}>
+        <div className={styles.segmented} role="group" aria-label="Media location">
+          <button
+            type="button"
+            className={styles.segment}
+            aria-pressed={!recycled}
+            data-testid="media-view-library"
+            onClick={() => onStatus("active")}
+          >
+            Library
+          </button>
+          <button
+            type="button"
+            className={styles.segment}
+            aria-pressed={recycled}
+            data-testid="media-view-recycle-bin"
+            onClick={() => onStatus("recycled")}
+          >
+            Recycle Bin ({recycledCount})
+          </button>
+        </div>
+        {recycled ? (
+          <>
+            <button
+              type="button"
+              className={styles.button}
+              data-testid="media-bin-restore"
+              onClick={onRestore}
+              disabled={!canRestore || busy}
+              title="Restore the selected images to the library."
+            >
+              Restore
+            </button>
+            <button
+              type="button"
+              className={styles.deleteButton}
+              data-testid="media-bin-purge"
+              onClick={onPurge}
+              disabled={!canPurge || busy}
+              title="Permanently delete the selected unused images."
+            >
+              Delete permanently…
+            </button>
+            <button
+              type="button"
+              className={styles.button}
+              data-testid="media-bin-empty"
+              onClick={onEmpty}
+              disabled={recycledCount === 0 || busy}
+            >
+              Empty Recycle Bin…
+            </button>
+          </>
+        ) : null}
+        <span className={styles.toolbarSpacer} />
+      </div>
+
       <div className={styles.kindTabs} role="tablist" aria-label="Media type">
         {KIND_TABS.map((tab) => (
           <button
@@ -142,18 +222,20 @@ export function MediaLibraryToolbar({
           </button>
         ) : null}
 
-        <select
-          className={styles.select}
-          aria-label="Usage filter"
-          value={usage}
-          onChange={(event) =>
-            onUsage(event.target.value as MediaUsageFilter)
-          }
-        >
-          <option value="all">All usage</option>
-          <option value="used">Used</option>
-          <option value="unused">Unused</option>
-        </select>
+        {!recycled ? (
+          <select
+            className={styles.select}
+            aria-label="Usage filter"
+            value={usage}
+            onChange={(event) =>
+              onUsage(event.target.value as MediaUsageFilter)
+            }
+          >
+            <option value="all">All usage</option>
+            <option value="used">Used</option>
+            <option value="unused">Unused</option>
+          </select>
+        ) : null}
 
         <div className={styles.segmented} role="group" aria-label="View mode">
           <button
@@ -174,14 +256,16 @@ export function MediaLibraryToolbar({
           </button>
         </div>
 
-        <button
-          type="button"
-          className={styles.button}
-          aria-pressed={!tagPaneCollapsed}
-          onClick={onToggleTagPane}
-        >
-          Tags
-        </button>
+        {!recycled ? (
+          <button
+            type="button"
+            className={styles.button}
+            aria-pressed={!tagPaneCollapsed}
+            onClick={onToggleTagPane}
+          >
+            Tags
+          </button>
+        ) : null}
 
         {view === "grid" ? (
           <label className={styles.thumbnailSize}>
@@ -200,7 +284,7 @@ export function MediaLibraryToolbar({
         ) : null}
       </div>
 
-      {selectedTags.length > 0 ? (
+      {!recycled && selectedTags.length > 0 ? (
         <div className={styles.toolbarRow} aria-label="Selected tag filters">
           {selectedTags.map((tag) => (
             <span key={tag} className={styles.tagChip}>
@@ -224,7 +308,7 @@ export function MediaLibraryToolbar({
           value={sort}
           onChange={(event) => onSort(event.target.value as MediaSort)}
         >
-          {SORTS.map((option) => (
+          {sorts.map((option) => (
             <option key={option.id} value={option.id}>
               {option.label}
             </option>
@@ -265,20 +349,22 @@ export function MediaLibraryToolbar({
         >
           Refresh
         </button>
-        <button
-          type="button"
-          className={styles.button}
-          data-testid="media-delete-unused"
-          onClick={onDeleteUnused}
-          disabled={unusedCount === 0 || busy}
-          title={
-            unusedCount === 0
-              ? "Every media item is used by a note."
-              : `Delete ${unusedCount} unused item(s) matching this type and search.`
-          }
-        >
-          Delete unused ({unusedCount})
-        </button>
+        {!recycled ? (
+          <button
+            type="button"
+            className={styles.button}
+            data-testid="media-delete-unused"
+            onClick={onDeleteUnused}
+            disabled={unusedCount === 0 || busy}
+            title={
+              unusedCount === 0
+                ? "Every media item is used by a note."
+                : `Move ${unusedCount} unused item(s) matching this type and search to the Recycle Bin.`
+            }
+          >
+            Move unused to Recycle Bin ({unusedCount})
+          </button>
+        ) : null}
         <span className={styles.toolbarSpacer} />
         <HelpButton
           topic="media"

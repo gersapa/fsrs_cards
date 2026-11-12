@@ -28,17 +28,48 @@ class MediaRepository(Protocol):
 
     def ensure_blob(self, user_id: UserId, media_id: UUID, data: bytes) -> None: ...
 
-    def list_metadata(self, user_id: UserId) -> Sequence[MediaMetadata]: ...
-
     def index_rows(self, user_id: UserId) -> Sequence[MediaIndexRow]: ...
 
-    def get_metadata(self, user_id: UserId, media_id: UUID) -> MediaMetadata | None: ...
+    def get_metadata(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> MediaMetadata | None: ...
+
+    def list_metadata(
+        self,
+        user_id: UserId,
+        *,
+        deleted: bool = False,
+    ) -> Sequence[MediaMetadata]: ...
+
+    def count_deleted(self, user_id: UserId) -> int: ...
+
+    def set_deleted(
+        self,
+        user_id: UserId,
+        media_ids: Sequence[UUID],
+        deleted_at: datetime | None,
+    ) -> list[UUID]: ...
 
     def rename(self, user_id: UserId, media_id: UUID, name: str) -> bool: ...
 
-    def list_tags(self, user_id: UserId) -> Mapping[UUID, tuple[str, ...]]: ...
+    def list_tags(
+        self,
+        user_id: UserId,
+        *,
+        deleted: bool = False,
+    ) -> Mapping[UUID, tuple[str, ...]]: ...
 
-    def get_tags(self, user_id: UserId, media_id: UUID) -> tuple[str, ...]: ...
+    def get_tags(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> tuple[str, ...]: ...
 
     def set_tags(
         self,
@@ -60,9 +91,9 @@ class MediaRepository(Protocol):
 
     def get_content(self, user_id: UserId, media_id: UUID) -> MediaFile | None: ...
 
-    def delete(self, user_id: UserId, media_id: UUID) -> list[MediaBlobRef]: ...
+    def purge(self, user_id: UserId, media_id: UUID) -> list[MediaBlobRef]: ...
 
-    def delete_many(
+    def purge_many(
         self, user_id: UserId, media_ids: Sequence[UUID]
     ) -> list[MediaBlobRef]: ...
 

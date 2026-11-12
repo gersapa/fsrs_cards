@@ -32,12 +32,12 @@ def _database(
             "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
             "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
             "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
-            "created_at TEXT)"
+            "created_at TEXT, deleted_at TEXT)"
         )
         for media_id, name in rows:
             connection.execute(
                 "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', ?, 10, 1, 1, "
-                "NULL, ?, '2026-11-10 09:00:00')",
+                "NULL, ?, '2026-11-10 09:00:00', NULL)",
                 (
                     media_id,
                     "00000000-0000-0000-0000-000000000002",
@@ -150,3 +150,53 @@ def test_legacy_snapshot_without_a_tag_table_is_tolerated(tmp_path: Path) -> Non
     assert names[shared] == "new.png"
     assert tags[shared] == ["keep"]
     assert version == 2
+
+
+def test_later_snapshot_wins_for_deleted_at(tmp_path: Path) -> None:
+    deleted_later = str(uuid4())
+    restored_later = str(uuid4())
+    before = tmp_path / "before.sqlite"
+    after = tmp_path / "after.sqlite"
+    target = tmp_path / "merged.sqlite"
+    _database(
+        before,
+        version=4,
+        rows=[(deleted_later, "shared.png"), (restored_later, "restored.png")],
+    )
+    _database(
+        after,
+        version=4,
+        rows=[(deleted_later, "shared.png"), (restored_later, "restored.png")],
+    )
+    connection = sqlite3.connect(before)
+    try:
+        connection.execute(
+            "UPDATE media_files SET deleted_at = '2026-11-10 09:00:00' "
+            "WHERE media_id = ?",
+            (restored_later,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    connection = sqlite3.connect(after)
+    try:
+        connection.execute(
+            "UPDATE media_files SET deleted_at = '2026-11-11 10:00:00' "
+            "WHERE media_id = ?",
+            (deleted_later,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    merge_media_databases(target, [before, after])
+
+    connection = sqlite3.connect(target)
+    try:
+        states = dict(
+            connection.execute("SELECT media_id, deleted_at FROM media_files")
+        )
+    finally:
+        connection.close()
+    assert states[deleted_later] == "2026-11-11 10:00:00"
+    assert states[restored_later] is None

@@ -81,12 +81,16 @@ export function MediaProvider({
           if (removed) {
             deleted.current.add(mediaId);
             cache.remove(mediaId);
-            thumbnails.remove(mediaId);
             missing.current.delete(mediaId);
           } else {
             deleted.current.delete(mediaId);
             missing.current.delete(mediaId);
           }
+        }
+        if (removed) {
+          // Thumbnails use media_id:maxEdge keys; clear them on a permanent
+          // delete rather than trying to remove every cached edge.
+          thumbnails.clear();
         }
       }),
     [cache, services.events, thumbnails],
@@ -165,11 +169,8 @@ export function MediaProvider({
       for (const mediaId of mediaIds) {
         cache.remove(mediaId);
       }
-      // Thumbnails use a per-edge key; clearing is cheap and avoids tracking
-      // every cached edge for a deleted media id.
-      thumbnails.clear();
     },
-    [cache, thumbnails],
+    [cache],
   );
 
   const peekThumbnail = useCallback(

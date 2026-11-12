@@ -2,7 +2,8 @@ import type { FsrsCardsClient, MediaTagCountOut } from "@fsrs-cards/api-client";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 
-import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
+import { portalTargetOf } from "../../shell/portalTarget";
+import { MediaConfirmDialog } from "./MediaConfirmDialog";
 import { tagMatches } from "./mediaTags";
 import styles from "./MediaPanel.module.css";
 
@@ -30,6 +31,9 @@ export function MediaTagManageDialog({
   const [newName, setNewName] = useState(initialTag ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    "rename" | "delete" | null
+  >(null);
   const visible = tags.filter((item) => tagMatches(item.tag, filter));
 
   function choose(tag: string) {
@@ -38,7 +42,7 @@ export function MediaTagManageDialog({
     setError(null);
   }
 
-  async function rename() {
+  function requestRename() {
     if (selected === null) {
       return;
     }
@@ -50,20 +54,22 @@ export function MediaTagManageDialog({
     if (target === selected) {
       return;
     }
-    const merges = tags.some((item) => item.tag === target);
-    const window = ownerWindowOf(container);
-    if (
-      merges &&
-      !window.confirm(
-        `“${target}” already exists. Rename “${selected}” into it and merge both tag sets?`,
-      )
-    ) {
+    if (tags.some((item) => item.tag === target)) {
+      setPendingConfirm("rename");
+      return;
+    }
+    void performRename(target);
+  }
+
+  async function performRename(target: string) {
+    if (selected === null) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
       await client.renameMediaTag({ from: selected, to: target });
+      setPendingConfirm(null);
       setSelected(null);
       setNewName("");
       onChanged();
@@ -76,22 +82,21 @@ export function MediaTagManageDialog({
     }
   }
 
-  async function remove() {
-    if (selected === null) {
-      return;
+  function requestRemove() {
+    if (selected !== null) {
+      setPendingConfirm("delete");
     }
-    const window = ownerWindowOf(container);
-    if (
-      !window.confirm(
-        `Delete the tag “${selected}” from every image that uses it? The images stay.`,
-      )
-    ) {
+  }
+
+  async function performRemove() {
+    if (selected === null) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
       await client.deleteMediaTag({ tag: selected });
+      setPendingConfirm(null);
       setSelected(null);
       setNewName("");
       onChanged();
@@ -185,7 +190,7 @@ export function MediaTagManageDialog({
                 <button
                   type="button"
                   className={styles.deleteButton}
-                  onClick={() => void remove()}
+                  onClick={requestRemove}
                   disabled={busy}
                 >
                   Delete tag
@@ -193,7 +198,7 @@ export function MediaTagManageDialog({
                 <button
                   type="button"
                   className={styles.primary}
-                  onClick={() => void rename()}
+                  onClick={requestRename}
                   disabled={busy || newName.trim() === ""}
                 >
                   {busy ? "Saving…" : "Rename / merge"}
@@ -213,6 +218,36 @@ export function MediaTagManageDialog({
           </footer>
         </div>
       </div>
+      {pendingConfirm !== null ? (
+        <MediaConfirmDialog
+          confirmation={
+            pendingConfirm === "delete"
+              ? {
+                  title: `Delete the tag “${selected}”?`,
+                  message:
+                    "The tag is removed from every image that uses it. The images stay in the library or Recycle Bin.",
+                  confirmLabel: "Delete tag",
+                }
+              : {
+                  title: "Merge the tags?",
+                  message: `“${newName
+                    .trim()
+                    .toLocaleLowerCase()}” already exists. Renaming “${selected}” into it merges both tag sets.`,
+                  confirmLabel: "Rename and merge",
+                }
+          }
+          busy={busy}
+          danger={pendingConfirm === "delete"}
+          testIdPrefix={`media-tag-${pendingConfirm}`}
+          container={container}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() =>
+            pendingConfirm === "delete"
+              ? void performRemove()
+              : void performRename(newName.trim().toLocaleLowerCase())
+          }
+        />
+      ) : null}
     </div>,
     portalTargetOf(container),
   );

@@ -37,6 +37,7 @@ import {
   rangeIds,
   toggleId,
 } from "../../shell/rowSelection";
+import { MediaConfirmDialog } from "./MediaConfirmDialog";
 import { MediaDetailsPane } from "./MediaDetailsPane";
 import { MediaHoverPreview } from "./MediaHoverPreview";
 import { MediaLibraryGrid } from "./MediaLibraryGrid";
@@ -67,6 +68,14 @@ import {
   subscribeMediaLibraryPrefs,
   type MediaView,
 } from "./mediaPreferences";
+import {
+  deleteConfirmation,
+  emptyConfirmation,
+  mediaActionTargets,
+  mediaBinActions,
+  purgeConfirmation,
+  type MediaStatus,
+} from "./mediaBinModel";
 import { writeMediaTagDrag } from "./mediaTagDrag";
 import {
   clampThumbnailSize,
@@ -86,6 +95,13 @@ interface MenuState {
   x: number;
   y: number;
 }
+
+type ConfirmState =
+  | { kind: "delete"; ids: string[]; kept: number }
+  | { kind: "purge"; ids: string[]; kept: number }
+  | { kind: "delete-unused"; count: number }
+  | { kind: "empty"; count: number }
+  | { kind: "delete-tag"; tag: string };
 
 export function MediaPanel() {
   const { client, events } = useServices();
@@ -146,6 +162,9 @@ export function MediaPanel() {
   const [busy, setBusy] = useState(false);
   const [hover, setHover] = useState<HoverState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [status, setStatus] = useState<MediaStatus>("active");
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const confirmWasOpen = useRef(false);
 
   const listGeneration = useRef(0);
   const listAbort = useRef<AbortController | null>(null);
@@ -165,6 +184,10 @@ export function MediaPanel() {
     () => selectionSummary(pageItems, selected),
     [pageItems, selected],
   );
+  const binActions = useMemo(
+    () => mediaBinActions(pageItems, selected, status),
+    [pageItems, selected, status],
+  );
 
   const load = useCallback(async () => {
     const generation = ++listGeneration.current;
@@ -179,7 +202,8 @@ export function MediaPanel() {
           kind,
           usage,
           q: committedQ,
-          tags: selectedTags,
+          tags: status === "active" ? selectedTags : [],
+          deleted: status === "recycled",
           sort,
           direction,
           limit: pageSize,
@@ -231,6 +255,7 @@ export function MediaPanel() {
     pageSize,
     selectedTags,
     sort,
+    status,
     usage,
   ]);
 
@@ -392,7 +417,10 @@ export function MediaPanel() {
       setDetailLoading(true);
       setDetailError(null);
       client
-        .getMedia(activeDetailId, { signal: controller.signal })
+        .getMedia(activeDetailId, {
+          signal: controller.signal,
+          includeDeleted: status === "recycled",
+        })
         .then((result) => {
           if (generation === detailGeneration.current) {
             setDetail(result);
@@ -420,7 +448,7 @@ export function MediaPanel() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeDetailId, client, detailsOpen, selected.length]);
+  }, [activeDetailId, client, detailsOpen, selected.length, status]);
 
   useEffect(
     () =>
@@ -468,6 +496,17 @@ export function MediaPanel() {
     [previewOwner],
   );
 
+  useEffect(() => {
+    const wasOpen = confirmWasOpen.current;
+    confirmWasOpen.current = confirmState !== null;
+    if (wasOpen && confirmState === null) {
+      const id = focusedId ?? selected[0];
+      if (id !== undefined) {
+        focusElement(id);
+      }
+    }
+  }, [confirmState, focusedId, selected]);
+
   function clearHover() {
     if (hoverTimer.current !== null) {
       window.clearTimeout(hoverTimer.current);
@@ -482,6 +521,36 @@ export function MediaPanel() {
     setAnchorId(null);
     setFocusedId(null);
     setOffset(0);
+  }
+
+  function changeStatus(next: MediaStatus) {
+    if (next === status || busy) {
+      return;
+    }
+    setStatus(next);
+    setSort(next === "recycled" ? "deleted" : "created");
+    setDirection("desc");
+    setKind("all");
+    setUsage("all");
+    setSearch("");
+    setCommittedQ("");
+    setSelectedTags([]);
+    setTagFilter("");
+    setShowAllTags(false);
+    setOffset(0);
+    setSelected([]);
+    setAnchorId(null);
+    setFocusedId(null);
+    setDetail(null);
+    setDetailError(null);
+    setDetailsOpen(false);
+    clearHover();
+    setMenu(null);
+    setConfirmState(null);
+    setRenameTarget(null);
+    setTagsTarget(null);
+    setManageTagsOpen(false);
+    setTagMenu(null);
   }
 
   function changeKind(next: MediaKindFilter) {
@@ -595,31 +664,6 @@ export function MediaPanel() {
     setManageInitialTag(tag);
     setManageTagsOpen(true);
     setTagMenu(null);
-  }
-
-  async function deleteTag(tag: string) {
-    const window = ownerWindowOf(panelRef.current);
-    if (
-      !window.confirm(
-        `Delete the tag “${tag}” from every image that uses it? The images stay.`,
-      )
-    ) {
-      setTagMenu(null);
-      return;
-    }
-    try {
-      await client.deleteMediaTag({ tag });
-      setSelectedTags((current) => current.filter((value) => value !== tag));
-      void refreshAllTags();
-      events.emit("media.changed", { mediaIds: [], deleted: false });
-      hint(`Deleted the tag “${tag}”.`);
-    } catch (caught) {
-      hint(
-        caught instanceof Error ? caught.message : "Could not delete the tag.",
-      );
-    } finally {
-      setTagMenu(null);
-    }
   }
 
   async function dropTag(
@@ -745,7 +789,13 @@ export function MediaPanel() {
     const command = event.ctrlKey || event.metaKey;
     if (event.key === "F2") {
       const item = pageItems.find((entry) => entry.media_id === focusedId);
-      if (item) {
+      if (
+        item &&
+        status === "active" &&
+        menu === null &&
+        confirmState === null &&
+        tagMenu === null
+      ) {
         event.preventDefault();
         setRenameTarget(item);
       }
@@ -788,7 +838,10 @@ export function MediaPanel() {
     }
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      void deleteSelectionOrFocused();
+      if (menu !== null || confirmState !== null || tagMenu !== null) {
+        return;
+      }
+      requestDeleteTargets();
       return;
     }
     if (event.key === "F10" && event.shiftKey) {
@@ -873,10 +926,6 @@ export function MediaPanel() {
     }, 400);
   }
 
-  function confirm(message: string): boolean {
-    return ownerWindowOf(panelRef.current).confirm(message);
-  }
-
   function hint(text: string) {
     events.emit("status.hint", { text });
   }
@@ -890,53 +939,88 @@ export function MediaPanel() {
     }
   }
 
-  async function deleteOne(item: MediaListItemOut) {
-    if (item.usage_count > 0 || busy) {
+  function requestDelete(items: readonly MediaListItemOut[]) {
+    if (busy) {
       return;
     }
-    if (!confirm(`Delete "${item.original_name}"? This cannot be undone.`)) {
+    const deletable = items.filter((item) => item.usage_count === 0);
+    const kept = items.length - deletable.length;
+    if (deletable.length === 0) {
+      hint(
+        items.length === 1
+          ? "This image is used by a note. Remove the reference first."
+          : "Every selected image is used by a note. Remove those references first.",
+      );
       return;
     }
-    setBusy(true);
-    try {
-      await client.deleteMedia(item.media_id);
-      events.emit("media.changed", {
-        mediaIds: [item.media_id],
-        deleted: true,
-      });
-    } catch (caught) {
-      hint(caught instanceof Error ? caught.message : "Could not delete media.");
-    } finally {
-      setBusy(false);
+    setConfirmState({
+      kind: "delete",
+      ids: deletable.map((item) => item.media_id),
+      kept,
+    });
+  }
+
+  function requestPurge(items: readonly MediaListItemOut[]) {
+    if (busy || items.length === 0) {
+      return;
+    }
+    setConfirmState({
+      kind: "purge",
+      ids: items.map((item) => item.media_id),
+      kept: items.filter((item) => item.usage_count > 0).length,
+    });
+  }
+
+  function requestDeleteUnused() {
+    const count = page?.unused_count ?? 0;
+    if (busy || count === 0) {
+      return;
+    }
+    setConfirmState({ kind: "delete-unused", count });
+  }
+
+  function requestEmpty() {
+    const count = page?.recycled_count ?? 0;
+    if (busy || count === 0) {
+      return;
+    }
+    setConfirmState({ kind: "empty", count });
+  }
+
+  function requestDeleteTargets() {
+    const targets = mediaActionTargets(pageItems, selected, focusedId);
+    if (targets.length === 0) {
+      return;
+    }
+    if (status === "recycled") {
+      requestPurge(targets);
+    } else {
+      requestDelete(targets);
     }
   }
 
-  async function deleteSelection() {
-    if (summary.deletable.length === 0) {
-      hint("No unused media is selected.");
-      return;
-    }
-    const count = summary.deletable.length;
-    const blocked = summary.blocked.length;
-    const suffix =
-      blocked > 0 ? ` ${blocked} in-use item(s) will be kept.` : "";
-    if (
-      !confirm(
-        `Delete ${count} unused item(s)?${suffix} This cannot be undone.`,
-      )
-    ) {
+  function requestDeleteTag(tag: string) {
+    setTagMenu(null);
+    setConfirmState({ kind: "delete-tag", tag });
+  }
+
+  async function performDelete(ids: readonly string[]) {
+    if (ids.length === 0 || busy) {
       return;
     }
     setBusy(true);
     try {
-      const result = await client.bulkDeleteMedia(
-        summary.deletable.map((item) => item.media_id),
-      );
+      const result = await client.bulkDeleteMedia([...ids]);
       if (result.deleted.length > 0) {
         events.emit("media.changed", {
           mediaIds: result.deleted,
-          deleted: true,
+          deleted: false,
         });
+        hint(
+          `Moved ${result.deleted.length} image${
+            result.deleted.length === 1 ? "" : "s"
+          } to the Recycle Bin.`,
+        );
       }
       if (result.in_use.length > 0) {
         hint(`${result.in_use.length} item(s) are in use and were kept.`);
@@ -944,6 +1028,45 @@ export function MediaPanel() {
       if (result.missing.length > 0) {
         hint(`${result.missing.length} item(s) were already gone.`);
       }
+      setSelected([]);
+      setConfirmState(null);
+    } catch (caught) {
+      hint(
+        caught instanceof Error
+          ? caught.message
+          : "Could not move media to the Recycle Bin.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function performPurge(ids: readonly string[]) {
+    if (ids.length === 0 || busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await client.purgeMedia([...ids]);
+      if (result.purged.length > 0) {
+        events.emit("media.changed", {
+          mediaIds: result.purged,
+          deleted: true,
+        });
+        hint(
+          `Permanently deleted ${result.purged.length} image${
+            result.purged.length === 1 ? "" : "s"
+          }.`,
+        );
+      }
+      if (result.in_use.length > 0) {
+        hint(`${result.in_use.length} item(s) are in use and were kept.`);
+      }
+      if (result.missing.length > 0) {
+        hint(`${result.missing.length} item(s) were no longer in the bin.`);
+      }
+      setSelected([]);
+      setConfirmState(null);
     } catch (caught) {
       hint(caught instanceof Error ? caught.message : "Could not delete media.");
     } finally {
@@ -951,27 +1074,73 @@ export function MediaPanel() {
     }
   }
 
-  async function deleteSelectionOrFocused() {
-    if (selected.length > 0) {
-      await deleteSelection();
+  async function performRestore(ids: readonly string[]) {
+    if (ids.length === 0 || busy) {
       return;
     }
-    const item = pageItems.find((entry) => entry.media_id === focusedId);
-    if (item) {
-      await deleteOne(item);
+    setBusy(true);
+    try {
+      const result = await client.restoreMedia([...ids]);
+      if (result.restored.length > 0) {
+        events.emit("media.changed", {
+          mediaIds: result.restored,
+          deleted: false,
+        });
+        hint(
+          `Restored ${result.restored.length} image${
+            result.restored.length === 1 ? "" : "s"
+          } to the library.`,
+        );
+      }
+      if (result.missing.length > 0) {
+        hint(`${result.missing.length} item(s) were no longer in the bin.`);
+      }
+      setSelected([]);
+    } catch (caught) {
+      hint(caught instanceof Error ? caught.message : "Could not restore media.");
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function deleteUnused() {
-    const count = page?.unused_count ?? 0;
-    if (count === 0 || busy) {
+  async function performEmpty() {
+    if (busy) {
       return;
     }
-    if (
-      !confirm(
-        `Delete ${count} unused item(s) matching this type and search? This cannot be undone.`,
-      )
-    ) {
+    setBusy(true);
+    try {
+      const result = await client.emptyMediaRecycle();
+      if (result.purged.length > 0) {
+        events.emit("media.changed", {
+          mediaIds: result.purged,
+          deleted: true,
+        });
+        hint(
+          `Emptied the Recycle Bin: ${result.purged.length} image${
+            result.purged.length === 1 ? "" : "s"
+          } deleted permanently.`,
+        );
+      } else {
+        hint("The Recycle Bin had nothing to delete.");
+      }
+      if (result.in_use.length > 0) {
+        hint(`${result.in_use.length} item(s) are in use and were kept.`);
+      }
+      setSelected([]);
+      setConfirmState(null);
+    } catch (caught) {
+      hint(
+        caught instanceof Error
+          ? caught.message
+          : "Could not empty the Recycle Bin.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function performDeleteUnused() {
+    if (busy) {
       return;
     }
     setBusy(true);
@@ -984,16 +1153,67 @@ export function MediaPanel() {
       if (result.deleted.length > 0) {
         events.emit("media.changed", {
           mediaIds: result.deleted,
-          deleted: true,
+          deleted: false,
         });
+        hint(
+          `Moved ${result.deleted.length} unused image${
+            result.deleted.length === 1 ? "" : "s"
+          } to the Recycle Bin.`,
+        );
       }
       if (result.in_use.length > 0) {
         hint(`${result.in_use.length} item(s) are in use and were kept.`);
       }
+      setSelected([]);
+      setConfirmState(null);
     } catch (caught) {
       hint(caught instanceof Error ? caught.message : "Could not delete media.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function performDeleteTag(tag: string) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await client.deleteMediaTag({ tag });
+      setSelectedTags((current) => current.filter((value) => value !== tag));
+      void refreshAllTags();
+      events.emit("media.changed", { mediaIds: [], deleted: false });
+      hint(`Deleted the tag “${tag}”.`);
+      setConfirmState(null);
+    } catch (caught) {
+      hint(
+        caught instanceof Error ? caught.message : "Could not delete the tag.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function runConfirmed() {
+    if (confirmState === null || busy) {
+      return;
+    }
+    switch (confirmState.kind) {
+      case "delete":
+        void performDelete(confirmState.ids);
+        return;
+      case "purge":
+        void performPurge(confirmState.ids);
+        return;
+      case "delete-unused":
+        void performDeleteUnused();
+        return;
+      case "empty":
+        void performEmpty();
+        return;
+      case "delete-tag":
+        void performDeleteTag(confirmState.tag);
+        return;
     }
   }
 
@@ -1006,12 +1226,25 @@ export function MediaPanel() {
       ? "Audio isn’t supported yet; there is nothing to show here."
       : kind === "video"
         ? "Video isn’t supported yet; there is nothing to show here."
-        : committedQ !== "" ||
-            usage !== "all" ||
-            kind !== "all" ||
-            selectedTags.length > 0
-          ? "No media matches these filters."
-          : "No media yet. Insert an image from the note editor.";
+        : status === "recycled"
+          ? committedQ !== "" || kind !== "all"
+            ? "No Recycle Bin items match these filters."
+            : "The Recycle Bin is empty. Deleted images can be restored from here."
+          : committedQ !== "" ||
+              usage !== "all" ||
+              kind !== "all" ||
+              selectedTags.length > 0
+            ? "No media matches these filters."
+            : "No media yet. Insert an image from the note editor.";
+
+  function targetsFor(item: MediaListItemOut): MediaListItemOut[] {
+    const chosen = pageItems.filter((entry) =>
+      selected.includes(entry.media_id),
+    );
+    return chosen.some((entry) => entry.media_id === item.media_id)
+      ? chosen
+      : [item];
+  }
 
   const menuItems: ContextMenuItem[] = menu
     ? [
@@ -1019,21 +1252,35 @@ export function MediaPanel() {
           label: "Show details",
           onSelect: () => setDetailsOpen(true),
         },
-        {
-          label: "Rename…",
-          title: "F2",
-          disabled: selected.length > 1,
-          onSelect: () => setRenameTarget(menu.item),
-        },
-        {
-          label: "Edit tags…",
-          onSelect: () =>
-            setTagsTarget(
-              selected.length > 1
-                ? pageItems.filter((item) => selected.includes(item.media_id))
-                : [menu.item],
-            ),
-        },
+        ...(status === "active"
+          ? [
+              {
+                label: "Rename…",
+                title: "F2",
+                disabled: selected.length > 1,
+                onSelect: () => setRenameTarget(menu.item),
+              },
+              {
+                label: "Edit tags…",
+                onSelect: () =>
+                  setTagsTarget(
+                    selected.length > 1
+                      ? pageItems.filter((item) =>
+                          selected.includes(item.media_id),
+                        )
+                      : [menu.item],
+                  ),
+              },
+            ]
+          : [
+              {
+                label: "Restore",
+                onSelect: () =>
+                  void performRestore(
+                    targetsFor(menu.item).map((item) => item.media_id),
+                  ),
+              },
+            ]),
         {
           label: "Open used-by note",
           disabled:
@@ -1057,14 +1304,49 @@ export function MediaPanel() {
           onSelect: () =>
             void copyText(menu.item.original_name, "Original name"),
         },
-        {
-          label: "Delete",
-          danger: true,
-          disabled: menu.item.usage_count > 0,
-          onSelect: () => void deleteOne(menu.item),
-        },
+        status === "active"
+          ? {
+              label: "Move to Recycle Bin…",
+              danger: true,
+              disabled: menu.item.usage_count > 0,
+              onSelect: () => requestDelete(targetsFor(menu.item)),
+            }
+          : {
+              label: "Delete permanently…",
+              danger: true,
+              disabled: menu.item.usage_count > 0,
+              onSelect: () => requestPurge(targetsFor(menu.item)),
+            },
       ]
     : [];
+
+  const confirmation =
+    confirmState === null
+      ? null
+      : confirmState.kind === "delete"
+        ? deleteConfirmation(confirmState.ids.length, confirmState.kept)
+        : confirmState.kind === "purge"
+          ? purgeConfirmation(confirmState.ids.length, confirmState.kept)
+          : confirmState.kind === "empty"
+            ? emptyConfirmation(confirmState.count)
+            : confirmState.kind === "delete-unused"
+              ? {
+                  title: `Move ${confirmState.count} unused image${
+                    confirmState.count === 1 ? "" : "s"
+                  } to the Recycle Bin?`,
+                  message:
+                    "They match the current type, search, and tag filters and are unused. You can restore them until they are permanently deleted.",
+                  confirmLabel:
+                    confirmState.count === 1
+                      ? "Move to Recycle Bin"
+                      : `Move ${confirmState.count}`,
+                }
+              : {
+                  title: `Delete the tag “${confirmState.tag}”?`,
+                  message:
+                    "The tag is removed from every image that uses it. The images stay in the library or Recycle Bin.",
+                  confirmLabel: "Delete tag",
+                };
 
   return (
     <section
@@ -1085,11 +1367,16 @@ export function MediaPanel() {
         counts={page?.kind_counts ?? null}
         loading={loading}
         busy={busy}
+        status={status}
+        recycledCount={page?.recycled_count ?? 0}
+        canRestore={binActions.restorableIds.length > 0}
+        canPurge={binActions.purgeableIds.length > 0}
         unusedCount={page?.unused_count ?? 0}
         thumbnailSize={thumbnailSize}
         thumbnailMax={thumbnailMax}
         tagPaneCollapsed={tagPaneCollapsed}
         selectedTags={selectedTags}
+        onStatus={changeStatus}
         onKind={changeKind}
         onUsage={changeUsage}
         onSearch={(value) => {
@@ -1110,7 +1397,15 @@ export function MediaPanel() {
         onToggleTagPane={() => setTagPaneCollapsed((value) => !value)}
         onClearTags={() => changeTags([])}
         onRefresh={() => void load()}
-        onDeleteUnused={() => void deleteUnused()}
+        onDeleteUnused={requestDeleteUnused}
+        onRestore={() => void performRestore(binActions.restorableIds)}
+        onPurge={() => {
+          const targets = pageItems.filter((item) =>
+            binActions.purgeableIds.includes(item.media_id),
+          );
+          requestPurge(targets);
+        }}
+        onEmpty={requestEmpty}
       />
 
       {error !== null ? (
@@ -1127,7 +1422,7 @@ export function MediaPanel() {
       ) : null}
 
       <div className={styles.body}>
-        {!tagPaneCollapsed ? (
+        {!tagPaneCollapsed && status === "active" ? (
           <>
             <MediaTagSelector
               tags={page?.tag_counts ?? []}
@@ -1200,6 +1495,7 @@ export function MediaPanel() {
               focusedId={focusedId}
               sort={sort}
               direction={direction}
+              status={status}
               busy={busy}
               onSort={changeSort}
               onToggle={handleToggle}
@@ -1209,7 +1505,8 @@ export function MediaPanel() {
               onContextMenu={openMenu}
               onHover={showHover}
               onLeave={clearHover}
-              onDelete={(item) => void deleteOne(item)}
+              onDelete={(item) => requestDelete([item])}
+              onRestore={(item) => void performRestore([item.media_id])}
               onDragStart={startMediaDrag}
               onKeyDown={handleKeyDown}
             />
@@ -1218,6 +1515,7 @@ export function MediaPanel() {
               items={pageItems}
               selected={selected}
               focusedId={focusedId}
+              status={status}
               busy={busy}
               thumbnailSize={thumbnailSize}
               onToggle={handleToggle}
@@ -1226,7 +1524,8 @@ export function MediaPanel() {
               onContextMenu={openMenu}
               onHover={showHover}
               onLeave={clearHover}
-              onDelete={(item) => void deleteOne(item)}
+              onDelete={(item) => requestDelete([item])}
+              onRestore={(item) => void performRestore([item.media_id])}
               onDragStart={startMediaDrag}
               onThumbnailZoom={zoomThumbnails}
               onKeyDown={handleKeyDown}
@@ -1243,7 +1542,9 @@ export function MediaPanel() {
             <span>
               {selected.length > 0
                 ? `${selected.length} selected · ${formatMediaBytes(summary.bytes)}`
-                : `${page?.unused_count ?? 0} unused`}
+                : status === "active"
+                  ? `${page?.unused_count ?? 0} unused`
+                  : `${page?.recycled_count ?? 0} in Recycle Bin`}
             </span>
             <span className={styles.pager}>
               <button
@@ -1270,6 +1571,7 @@ export function MediaPanel() {
           <MediaDetailsPane
             detail={selected.length > 1 ? null : detail}
             selection={selected.length > 1 ? summary : null}
+            status={status}
             loading={detailLoading}
             error={detailError}
             onRetry={() => {
@@ -1277,7 +1579,9 @@ export function MediaPanel() {
                 setDetailError(null);
                 setDetailLoading(true);
                 client
-                  .getMedia(activeDetailId)
+                  .getMedia(activeDetailId, {
+                    includeDeleted: status === "recycled",
+                  })
                   .then(setDetail)
                   .catch((caught: unknown) =>
                     setDetailError(
@@ -1307,10 +1611,34 @@ export function MediaPanel() {
             }
             onDelete={() => {
               if (selected.length > 1) {
-                void deleteSelection();
+                requestDelete(
+                  pageItems.filter((item) =>
+                    selected.includes(item.media_id),
+                  ),
+                );
               } else if (detail !== null) {
-                void deleteOne(detail);
+                requestDelete([detail]);
               }
+            }}
+            onRestore={() => {
+              const ids =
+                selected.length > 1
+                  ? selected
+                  : detail === null
+                    ? []
+                    : [detail.media_id];
+              void performRestore(ids);
+            }}
+            onPurge={() => {
+              const targets =
+                selected.length > 1
+                  ? pageItems.filter((item) =>
+                      selected.includes(item.media_id),
+                    )
+                  : detail === null
+                    ? []
+                    : [detail];
+              requestPurge(targets);
             }}
           />
         ) : null}
@@ -1375,7 +1703,9 @@ export function MediaPanel() {
             });
             if (detailsOpen && activeDetailId !== null) {
               client
-                .getMedia(activeDetailId)
+                .getMedia(activeDetailId, {
+                  includeDeleted: status === "recycled",
+                })
                 .then(setDetail)
                 .catch(() => undefined);
             }
@@ -1432,9 +1762,25 @@ export function MediaPanel() {
             {
               label: "Delete tag…",
               danger: true,
-              onSelect: () => void deleteTag(tagMenu.tag),
+              onSelect: () => requestDeleteTag(tagMenu.tag),
             },
           ]}
+        />
+      ) : null}
+
+      {confirmation !== null && confirmState !== null ? (
+        <MediaConfirmDialog
+          confirmation={confirmation}
+          busy={busy}
+          danger={
+            confirmState.kind === "purge" ||
+            confirmState.kind === "empty" ||
+            confirmState.kind === "delete-tag"
+          }
+          testIdPrefix={`media-${confirmState.kind}`}
+          container={panelRef.current}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={runConfirmed}
         />
       ) : null}
 

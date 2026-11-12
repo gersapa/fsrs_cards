@@ -52,6 +52,7 @@ media_files = Table(
     Column("content", LargeBinary(), nullable=True),
     Column("storage_name", String(255), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
+    Column("deleted_at", UtcDateTime(), nullable=True),
     UniqueConstraint("user_id", "sha256", name="uq_media_files_user_id_sha256"),
     CheckConstraint("byte_size > 0", name="ck_media_files_byte_size"),
     CheckConstraint("width > 0 AND height > 0", name="ck_media_files_dimensions"),
@@ -69,6 +70,11 @@ Index(
 Index(
     "ix_media_files_storage_name",
     media_files.c.storage_name,
+)
+Index(
+    "ix_media_files_user_id_deleted_at",
+    media_files.c.user_id,
+    media_files.c.deleted_at,
 )
 
 # Tags are plain canonical strings per user and media. The companion database

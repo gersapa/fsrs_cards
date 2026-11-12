@@ -26,6 +26,7 @@ const ITEM = {
   width: 1,
   height: 1,
   tags: [] as string[],
+  deleted_at: null as string | null,
   created_at: "2026-11-09T10:00:00Z",
 };
 

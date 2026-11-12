@@ -137,8 +137,10 @@ def test_in_use_media_is_protected_until_the_note_is_deleted(
 
     assert client.delete(f"/v1/notes/{note_id}").status_code == 204
     assert client.delete(f"/v1/media/{media_id}").status_code == 204
-    assert client.get(f"/v1/media/{media_id}/content").status_code == 404
+    assert client.get(f"/v1/media/{media_id}/content").status_code == 200
     assert client.get("/v1/media").json()["items"] == []
+    bin_rows = client.get("/v1/media?deleted=true").json()["items"]
+    assert [row["media_id"] for row in bin_rows] == [media_id]
 
 
 def test_unknown_media_is_not_found(client: TestClient) -> None:
@@ -493,3 +495,98 @@ def test_media_metadata_validation_and_tag_cleanup(client: TestClient) -> None:
     client.patch(f"/v1/media/{media_id}", json={"tags": ["temporary"]})
     assert client.delete(f"/v1/media/{media_id}").status_code == 204
     assert client.get("/v1/media/tags").json() == []
+
+
+def test_soft_delete_restore_purge_and_empty_recycle_bin(client: TestClient) -> None:
+    first, second = _uploads(client, ("recycle-a.png", "recycle-b.png"))
+
+    assert client.delete(f"/v1/media/{first}").status_code == 204
+    active = client.get("/v1/media").json()
+    assert [row["media_id"] for row in active["items"]] == [str(second)]
+    bin_rows = client.get("/v1/media?deleted=true").json()
+    assert bin_rows["total"] == 1
+    assert bin_rows["recycled_count"] == 1
+    assert bin_rows["items"][0]["media_id"] == str(first)
+    assert bin_rows["items"][0]["deleted_at"] is not None
+    assert client.get(f"/v1/media/{first}/content").status_code == 200
+    assert client.get(f"/v1/media/{first}").status_code == 404
+    detail = client.get(f"/v1/media/{first}?include_deleted=true")
+    assert detail.status_code == 200
+    assert detail.json()["deleted_at"] is not None
+
+    restored = client.post("/v1/media/restore", json={"media_ids": [str(first)]})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["restored"] == [str(first)]
+    assert client.get("/v1/media?deleted=true").json()["total"] == 0
+    assert any(
+        row["media_id"] == str(first)
+        for row in client.get("/v1/media").json()["items"]
+    )
+
+    assert client.delete(f"/v1/media/{first}").status_code == 204
+    assert client.delete(f"/v1/media/{second}").status_code == 204
+    emptied = client.post("/v1/media/recycle/empty")
+    assert emptied.status_code == 200, emptied.text
+    assert set(emptied.json()["purged"]) == {str(first), str(second)}
+    assert client.get("/v1/media?deleted=true").json()["total"] == 0
+    assert client.get(f"/v1/media/{first}/content").status_code == 404
+
+
+def test_purge_reports_active_and_missing_ids_without_deleting_them(
+    client: TestClient,
+) -> None:
+    media_id = _upload(client).json()["media_id"]
+    missing = str(uuid4())
+
+    purged = client.post(
+        "/v1/media/purge",
+        json={"media_ids": [media_id, missing]},
+    )
+    assert purged.status_code == 200, purged.text
+    assert purged.json()["purged"] == []
+    assert set(purged.json()["missing"]) == {media_id, missing}
+    assert client.get(f"/v1/media/{media_id}/content").status_code == 200
+
+    restored = client.post(
+        "/v1/media/restore",
+        json={"media_ids": [media_id]},
+    )
+    assert restored.json()["restored"] == []
+
+
+def test_bin_preserves_tags_and_upload_dedupe_restores(
+    client: TestClient,
+) -> None:
+    media_id = _upload(client, name="tagged.png").json()["media_id"]
+    client.patch(f"/v1/media/{media_id}", json={"tags": ["anatomy"]})
+    client.delete(f"/v1/media/{media_id}")
+
+    # Active tag counts exclude frozen bin tags.
+    assert client.get("/v1/media/tags").json() == []
+    bin_row = client.get("/v1/media?deleted=true").json()["items"][0]
+    assert bin_row["tags"] == ["anatomy"]
+
+    reuploaded = _upload(client, name="same-bytes.png")
+    assert reuploaded.status_code == 201
+    assert reuploaded.json()["media_id"] == media_id
+    assert client.get("/v1/media?deleted=true").json()["total"] == 0
+    detail = client.get(f"/v1/media/{media_id}").json()
+    assert detail["tags"] == ["anatomy"]
+
+
+def test_bulk_delete_and_delete_unused_move_to_the_bin(client: TestClient) -> None:
+    first, second = _uploads(client, ("move-a.png", "move-b.png"))
+    result = client.post(
+        "/v1/media/bulk-delete",
+        json={"media_ids": [str(first), str(second)]},
+    )
+    assert result.status_code == 200, result.text
+    assert set(result.json()["deleted"]) == {str(first), str(second)}
+    assert client.get("/v1/media?deleted=true").json()["total"] == 2
+
+    client.post("/v1/media/recycle/empty")
+    unused = _uploads(client, ("unused-move.png",))[0]
+    moved = client.post("/v1/media/delete-unused", json={"q": "unused-move"})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["deleted"] == [str(unused)]
+    assert client.get("/v1/media?deleted=true").json()["total"] == 1

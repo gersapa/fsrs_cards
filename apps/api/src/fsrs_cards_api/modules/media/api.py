@@ -38,11 +38,14 @@ from fsrs_cards_api.modules.media.schemas import (
     MediaBulkTagsSchema,
     MediaDeleteUnusedSchema,
     MediaDetailOut,
+    MediaEmptyRecycleOut,
     MediaKindCountsOut,
     MediaListItemOut,
     MediaListOut,
     MediaMimeType,
     MediaOut,
+    MediaPurgeOut,
+    MediaRestoreOut,
     MediaTagCountOut,
     MediaTagDeleteOut,
     MediaTagDeleteSchema,
@@ -83,6 +86,7 @@ def _media_out(
         height=record.height,
         tags=list(tags),
         created_at=record.created_at,
+        deleted_at=record.deleted_at,
     )
 
 
@@ -111,6 +115,7 @@ def _list_out(result: MediaListResult) -> MediaListOut:
             MediaTagCountOut(tag=item.tag, count=item.count)
             for item in result.tag_counts
         ],
+        recycled_count=result.recycled_count,
     )
 
 
@@ -163,6 +168,7 @@ def list_media(
     usage: MediaUsageFilter = "all",
     q: Annotated[str, Query(max_length=200)] = "",
     tags: Annotated[list[str] | None, Query()] = None,
+    deleted: Annotated[bool, Query()] = False,
     sort: MediaSort = "created",
     direction: SortDirection = "desc",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -176,6 +182,7 @@ def list_media(
                 usage=usage,
                 q=q,
                 tags=normalize_tags(tags or ()),
+                deleted=deleted,
                 sort=sort,
                 direction=direction,
                 limit=limit,
@@ -251,13 +258,59 @@ def bulk_tag_media(
     )
 
 
+@router.post("/media/restore", response_model=MediaRestoreOut)
+def restore_media(
+    payload: MediaBulkDeleteSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaRestoreOut:
+    result = service.restore_media(user_id, payload.media_ids)
+    return MediaRestoreOut(
+        restored=list(result.restored),
+        missing=list(result.missing),
+    )
+
+
+@router.post("/media/purge", response_model=MediaPurgeOut)
+def purge_media(
+    payload: MediaBulkDeleteSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaPurgeOut:
+    result = service.purge_media(user_id, payload.media_ids)
+    return MediaPurgeOut(
+        purged=list(result.purged),
+        in_use=list(result.in_use),
+        missing=list(result.missing),
+    )
+
+
+@router.post("/media/recycle/empty", response_model=MediaEmptyRecycleOut)
+def empty_media_recycle(
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaEmptyRecycleOut:
+    result = service.empty_recycle(user_id)
+    return MediaEmptyRecycleOut(
+        purged=list(result.purged),
+        in_use=list(result.in_use),
+    )
+
+
 @router.get("/media/{media_id}", response_model=MediaDetailOut)
 def get_media(
     media_id: UUID,
     user_id: UserDep,
     service: ServiceDep,
+    include_deleted: Annotated[bool, Query()] = False,
 ) -> MediaDetailOut:
-    return _detail_out(service.get_detail(user_id, media_id))
+    return _detail_out(
+        service.get_detail(
+            user_id,
+            media_id,
+            include_deleted=include_deleted,
+        )
+    )
 
 
 @router.post("/media/bulk-delete", response_model=MediaBulkDeleteOut)

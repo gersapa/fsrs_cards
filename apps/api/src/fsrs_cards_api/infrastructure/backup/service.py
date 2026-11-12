@@ -125,6 +125,19 @@ def _sidecar(path: Path, suffix: str) -> Path:
     return Path(f"{path}-{suffix}")
 
 
+def _parse_optional_moment(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    else:
+        return None
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
 def _normalized(path: Path) -> str:
     return os.path.normcase(str(path.expanduser().resolve()))
 
@@ -1178,7 +1191,7 @@ class BackupService:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
                 "SELECT media_id, created_at, original_name, storage_name, "
-                "sha256, byte_size, width, height FROM media_files "
+                "sha256, byte_size, width, height, deleted_at FROM media_files "
                 "WHERE storage_name IS NOT NULL ORDER BY created_at, media_id"
             ).fetchall()
         finally:
@@ -1206,6 +1219,7 @@ class BackupService:
                     width=row["width"],
                     height=row["height"],
                     media_id=row["media_id"],
+                    deleted_at=_parse_optional_moment(row["deleted_at"]),
                 )
             )
         return result

@@ -181,8 +181,16 @@ test("the media library protects in-use images and deletes unused ones", async (
   const unusedRow = panel.getByTestId(`media-row-${unusedId}`);
   await expect(unusedRow).toBeVisible();
   await expect(unusedRow).toContainText("Unused");
-  page.once("dialog", (dialog) => void dialog.accept());
   await panel.getByTestId(`media-delete-${unusedId}`).click();
+  const dialog = page.getByTestId("media-delete-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Move this image to the Recycle Bin?");
+  await page.getByTestId("media-delete-cancel").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(unusedRow).toBeVisible();
+
+  await panel.getByTestId(`media-delete-${unusedId}`).click();
+  await page.getByTestId("media-delete-confirm").click();
   await expect(unusedRow).toHaveCount(0);
 
   const listing = await (await request.get("/api/v1/media")).json();
@@ -191,6 +199,10 @@ test("the media library protects in-use images and deletes unused ones", async (
       (item: { media_id: string }) => item.media_id === unusedId,
     ),
   ).toBe(false);
+  const bin = await (await request.get("/api/v1/media?deleted=true")).json();
+  expect(
+    bin.items.some((item: { media_id: string }) => item.media_id === unusedId),
+  ).toBe(true);
 
   const refused = await request.delete(`/api/v1/media/${usedId}`);
   expect(refused.status()).toBe(409);
@@ -344,8 +356,15 @@ test("the media library pages and deletes only the unused selection", async ({
   const free = ids[24]!;
   await panel.getByLabel(`Select ${token}-25.png`).check();
   await panel.getByLabel(`Select ${token}-24.png`).check();
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.keyboard.press("Delete");
+  const dialog = page.getByTestId("media-delete-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("1 in-use item(s) will be kept");
+  await page.getByTestId("media-delete-cancel").click();
+  await expect(panel.getByTestId(`media-row-${free}`)).toBeVisible();
+
+  await page.keyboard.press("Delete");
+  await page.getByTestId("media-delete-confirm").click();
 
   await expect(panel.getByTestId(`media-row-${free}`)).toHaveCount(0);
   await expect(panel.getByTestId(`media-row-${used}`)).toBeVisible();

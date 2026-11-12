@@ -336,12 +336,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   sizing/concurrency and per-edge cache keys; resizable-column normalization; canonical
   media tags and global rename/merge/delete; later-snapshot-wins media metadata merging;
   selection, grid navigation, and mixed-selection deletion; the media link grammar and
-  policy, the picker's selection insertion, and the floating link viewer; and the
+  policy, the picker's selection insertion, and the floating link viewer; soft delete
+  hiding active rows while keeping content readable; restore, purge, Empty Recycle Bin,
+  in-use purge refusal, frozen tags, upload-dedupe restore, `deleted_at` in the backup
+  index/merge, and the companion v3→v4 upgrade; and the
   Playwright filter/search/sort/pager/grid/hover/details/keyboard/delete flows plus
   column/thumbnail resizing, F2 rename with the used-by impact list, tag selector/drag/
-  global rename, and editor linking and review-link opening in `e2e/media.spec.ts` and
-  `e2e/media-maintenance.spec.ts`. The companion schema-1→2 and v2→3 upgrades are covered
-  with hash, identity, and interrupted-recovery cases.
+  global rename, confirmed delete cancel/confirm, the Delete key, bin restore/purge/empty,
+  and editor linking and review-link opening in `e2e/media.spec.ts`,
+  `e2e/media-maintenance.spec.ts`, and `e2e/media-recycle-bin.spec.ts`. The companion
+  schema-1→2 and v2→4 upgrades are covered with hash, identity, and interrupted-recovery
+  cases.
 - **Note editor history and inline whitespace:** `FieldHistory` typing coalescing, pause
   and toolbar boundaries, `breakRun`, the 100-step cap, undo/redo at both ends, redo
   clearing, `commonPrefixLength`/`restorePointFor` caret placement, and

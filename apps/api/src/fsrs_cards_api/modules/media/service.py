@@ -34,6 +34,8 @@ from .models import (
     MediaListItem,
     MediaListResult,
     MediaMetadata,
+    MediaPurgeResult,
+    MediaRestoreResult,
     MediaTagBulkResult,
     MediaTagCount,
 )
@@ -81,6 +83,7 @@ def _list_item(
         width=metadata.width,
         height=metadata.height,
         created_at=metadata.created_at,
+        deleted_at=metadata.deleted_at,
         usage_count=usage_count,
         tags=tags,
     )
@@ -120,8 +123,17 @@ class MediaService:
             with self._uow() as uow:
                 existing = uow.media.find_by_hash(user_id, sha256)
                 if existing is not None:
+                    if existing.deleted_at is not None:
+                        uow.media.set_deleted(user_id, [existing.media_id], None)
+                        uow.commit()
                     uow.media.ensure_blob(user_id, existing.media_id, data)
-                    return existing
+                    restored = (
+                        uow.media.get_metadata(user_id, existing.media_id)
+                        or existing
+                    )
+                    if existing.deleted_at is not None:
+                        self._refresh_index(user_id)
+                    return restored
 
             info = parse_image(data)
             record = MediaFile(
@@ -146,8 +158,17 @@ class MediaService:
                     existing = uow.media.find_by_hash(user_id, sha256)
                     if existing is None:
                         raise
+                    if existing.deleted_at is not None:
+                        uow.media.set_deleted(user_id, [existing.media_id], None)
+                        uow.commit()
                     uow.media.ensure_blob(user_id, existing.media_id, data)
-                    return existing
+                    restored = (
+                        uow.media.get_metadata(user_id, existing.media_id)
+                        or existing
+                    )
+                    if existing.deleted_at is not None:
+                        self._refresh_index(user_id)
+                    return restored
             self._refresh_index(user_id)
             return record
 
@@ -173,12 +194,20 @@ class MediaService:
         user_id: UserId,
         query: MediaQuery | None = None,
     ) -> MediaListResult:
+        effective = query or MediaQuery()
         with self._uow() as uow:
-            rows = uow.media.list_metadata(user_id)
-            tags = uow.media.list_tags(user_id)
+            rows = uow.media.list_metadata(user_id, deleted=effective.deleted)
+            tags = uow.media.list_tags(user_id, deleted=effective.deleted)
+            recycled_count = uow.media.count_deleted(user_id)
         counts = self._usage.counts(user_id)
         self._refresh_index(user_id)
-        return select_media_page(rows, counts, query or MediaQuery(), tags)
+        return select_media_page(
+            rows,
+            counts,
+            effective,
+            tags,
+            recycled_count=recycled_count,
+        )
 
     def get_detail(
         self,
@@ -186,10 +215,19 @@ class MediaService:
         media_id: UUID,
         *,
         used_by_limit: int = 100,
+        include_deleted: bool = False,
     ) -> MediaDetail:
         with self._uow() as uow:
-            metadata = uow.media.get_metadata(user_id, media_id)
-            tags = uow.media.get_tags(user_id, media_id)
+            metadata = uow.media.get_metadata(
+                user_id,
+                media_id,
+                include_deleted=include_deleted,
+            )
+            tags = uow.media.get_tags(
+                user_id,
+                media_id,
+                include_deleted=include_deleted,
+            )
         if metadata is None:
             raise MediaNotFound(media_id)
         references = self._usage.references(
@@ -324,9 +362,8 @@ class MediaService:
                 usage_count = self._usage.count(user_id, media_id)
                 if usage_count > 0:
                     raise MediaInUse(usage_count)
-                refs = uow.media.delete(user_id, media_id)
+                uow.media.set_deleted(user_id, [media_id], self._clock.now_utc())
                 uow.commit()
-            self._release_blobs(refs)
             self._refresh_index(user_id)
 
     def bulk_delete(
@@ -356,11 +393,13 @@ class MediaService:
                     for media_id in found
                     if counts.get(media_id, 0) == 0
                 ]
-                refs: list[MediaBlobRef] = []
                 if deleted:
-                    refs = uow.media.delete_many(user_id, deleted)
+                    uow.media.set_deleted(
+                        user_id,
+                        deleted,
+                        self._clock.now_utc(),
+                    )
                     uow.commit()
-            self._release_blobs(refs)
             self._refresh_index(user_id)
         return MediaDeleteResult(
             deleted=tuple(deleted),
@@ -396,14 +435,123 @@ class MediaService:
                 in_use = [
                     item.media_id for item in matching if item.usage_count > 0
                 ]
-                refs: list[MediaBlobRef] = []
                 if unused:
-                    refs = uow.media.delete_many(user_id, unused)
+                    uow.media.set_deleted(
+                        user_id,
+                        unused,
+                        self._clock.now_utc(),
+                    )
                     uow.commit()
-            self._release_blobs(refs)
             self._refresh_index(user_id)
         return MediaDeleteResult(
             deleted=tuple(unused),
+            in_use=tuple(in_use),
+            missing=(),
+        )
+
+    def restore_media(
+        self,
+        user_id: UserId,
+        media_ids: Sequence[UUID],
+    ) -> MediaRestoreResult:
+        requested = list(dict.fromkeys(media_ids))
+        with self._lock():
+            with self._uow() as uow:
+                deleted_rows = {
+                    row.media_id: row
+                    for row in uow.media.list_metadata(user_id, deleted=True)
+                }
+                restored = [
+                    media_id
+                    for media_id in requested
+                    if media_id in deleted_rows
+                ]
+                missing = [
+                    media_id
+                    for media_id in requested
+                    if media_id not in deleted_rows
+                ]
+                if restored:
+                    uow.media.set_deleted(user_id, restored, None)
+                    uow.commit()
+            if restored:
+                self._refresh_index(user_id)
+        return MediaRestoreResult(
+            restored=tuple(restored),
+            missing=tuple(missing),
+        )
+
+    def purge_media(
+        self,
+        user_id: UserId,
+        media_ids: Sequence[UUID],
+    ) -> MediaPurgeResult:
+        requested = list(dict.fromkeys(media_ids))
+        with self._lock():
+            with self._uow() as uow:
+                deleted_rows = {
+                    row.media_id: row
+                    for row in uow.media.list_metadata(user_id, deleted=True)
+                }
+                counts = self._usage.counts(user_id)
+                missing = [
+                    media_id
+                    for media_id in requested
+                    if media_id not in deleted_rows
+                ]
+                found = [
+                    media_id
+                    for media_id in requested
+                    if media_id in deleted_rows
+                ]
+                in_use = [
+                    media_id for media_id in found if counts.get(media_id, 0) > 0
+                ]
+                purged = [
+                    media_id
+                    for media_id in found
+                    if counts.get(media_id, 0) == 0
+                ]
+                refs: list[MediaBlobRef] = []
+                if purged:
+                    refs = uow.media.purge_many(user_id, purged)
+                    uow.commit()
+            self._release_blobs(refs)
+            if purged:
+                self._refresh_index(user_id)
+        return MediaPurgeResult(
+            purged=tuple(purged),
+            in_use=tuple(in_use),
+            missing=tuple(missing),
+        )
+
+    def empty_recycle(self, user_id: UserId) -> MediaPurgeResult:
+        with self._lock():
+            with self._uow() as uow:
+                deleted_rows = {
+                    row.media_id: row
+                    for row in uow.media.list_metadata(user_id, deleted=True)
+                }
+                counts = self._usage.counts(user_id)
+                in_use = [
+                    media_id
+                    for media_id in deleted_rows
+                    if counts.get(media_id, 0) > 0
+                ]
+                purged = [
+                    media_id
+                    for media_id in deleted_rows
+                    if counts.get(media_id, 0) == 0
+                ]
+                refs: list[MediaBlobRef] = []
+                if purged:
+                    refs = uow.media.purge_many(user_id, purged)
+                    uow.commit()
+            self._release_blobs(refs)
+            if purged:
+                self._refresh_index(user_id)
+        return MediaPurgeResult(
+            purged=tuple(purged),
             in_use=tuple(in_use),
             missing=(),
         )

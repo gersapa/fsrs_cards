@@ -170,6 +170,44 @@
   `pnpm desktop:backend:build` succeeds and `pnpm desktop:smoke` reports schema 40. The
   packaged installer/WebView2 drill, the gated PostgreSQL suite, and the non-media E2E
   specs were not rerun.
+- **Delivered — fix (2026-11-12, Media delete confirmation and Recycle Bin — ADR 0124,
+  media companion schema 4):** deleting media no longer runs from a native
+  `window.confirm`, which did not gate the action in the desktop WebView. Every media and
+  tag destructive action now opens the shared in-panel `MediaConfirmDialog`; Cancel, Escape,
+  or a backdrop click leaves data untouched. Delete/Backspace on a focused row or tile
+  moves the selected unused images (or the focused unused image) to the Recycle Bin after
+  confirmation. Delete is now soft: `media_files.deleted_at` and a
+  `(user_id, deleted_at)` index bring the companion store to v4 (additive ALTER; main
+  schema 40 unchanged). The toolbar toggles between **Library** and **Recycle Bin (N)**;
+  the bin keeps search, type tabs, list/grid, sort, and paging, shows Deleted instead of
+  Created, and offers Restore, Delete permanently…, and Empty Recycle Bin… with in-use
+  protection. Tags and blobs survive in the bin; content stays readable so bin thumbnails
+  work; only purge releases blobs. `GET /v1/media?deleted=true`,
+  `GET /v1/media/{id}?include_deleted=true`, `POST /v1/media/restore`,
+  `POST /v1/media/purge`, and `POST /v1/media/recycle/empty` extend the contract, and
+  `MediaListOut` carries `recycled_count`. Soft delete/restore emit
+  `media.changed {deleted:false}`; purge/empty emit `{deleted:true}`. `media-index.csv`,
+  backup merge, and portable copies carry `deleted_at`; re-uploading identical bytes
+  restores a recycled row. Traceability: ADR 0124 →
+  `infrastructure/media/{models,store,repositories,blobs}.py`,
+  `infrastructure/backup/{media,service}.py`,
+  `modules/media/{models,schemas,service,api,ports,query}.py`,
+  `apps/workbench/src/panels/media/{MediaPanel,MediaLibraryList,MediaLibraryGrid,MediaLibraryToolbar,MediaDetailsPane,MediaTagManageDialog,MediaPanel.module.css}`,
+  `apps/workbench/src/panels/media/{mediaBinModel.ts,MediaConfirmDialog.tsx}`,
+  `media/MediaContext.tsx`,
+  `packages/api-client/src/{client,generated/schema}.ts`, `docs/contracts/openapi.v1.json`,
+  `e2e/{media,media-recycle-bin}.spec.ts`, `apps/workbench/tests/mediaBinModel.test.ts`;
+  docs `docs/decisions/{README.md,0124-*}`, `docs/help/media.md`,
+  `docs/architecture/{workbench,database}.md`, `docs/testing.md`,
+  `docs/product/PROJECT_BRIEF.md`, `CLAUDE.md`. Evidence (2026-11-12):
+  `pnpm ci:backend` passes 804 with 7 PostgreSQL skipped (ruff and strict mypy clean);
+  `pnpm client:test` passes 44; `pnpm workbench:test` passes 738 across 96 files; both
+  typechecks and the Vite build pass. `e2e/media.spec.ts` 11/11,
+  `e2e/media-maintenance.spec.ts` 3/3, and `e2e/media-recycle-bin.spec.ts` 3/3 pass on
+  isolated ports 8321–8326/5321–5326; the documentation test
+  passes. `pnpm desktop:backend:build` succeeds and `pnpm desktop:smoke` reports main
+  schema 40; the companion schema constant is 4. The packaged installer/WebView2 drill and
+  the gated PostgreSQL suite were not rerun.
 - **Post-slice fix (2026-11-12, blank window after a stale backend):** a desktop dev
   session was still launching the previously built sidecar copied into
   `apps/desktop/src-tauri/target/debug/backend-dist`, which predates the media tag fields

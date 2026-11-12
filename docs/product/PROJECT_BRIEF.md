@@ -25,6 +25,10 @@
   filtering, drag-to-tag, global rename/merge/delete) in companion schema 3, and live
   name+tag search. Semantic media search, colored/automatic tags, and media bytes in
   JSON/CSV export remain out of scope (ADR 0123).
+- **Revision:** 2026-11-12 — deleting media moves it to a Recycle Bin instead of removing
+  it permanently. Every delete action is gated by an in-panel confirmation, Delete/
+  Backspace works on the selected or focused unused image, and the bin supports restore,
+  permanent delete, and Empty with in-use protection (companion schema 4, ADR 0124).
 - **Revision:** 2026-11-09 — PNG, JPEG, and WebP images are admitted to card fields as a
   local media library (REQ-CONTENT-004, ADR 0105). Image bytes live in a companion
   `library.media.sqlite` beside the main library; backups, restore, and copies treat the
@@ -275,13 +279,15 @@ item with **Open note**. Images can be renamed from F2 or the row/tile menu afte
 the notes that use them; the display name changes without touching the UUID reference,
 stored blob path, or backup manifest. Media tags are canonical labels shared per user,
 filterable with AND semantics, editable in bulk, draggable from a selection, and renamable,
-mergeable, and deletable across the library. Used items cannot be deleted; unused items can
-be deleted individually, as a multi-selection, or in bulk for the current type/search/tag
-scope. Acceptance: an uploaded image previews immediately, survives a reload and a paired
+mergeable, and deletable across the library. Used items cannot be deleted; unused items
+move to a Recycle Bin individually, as a multi-selection, or in bulk for the current
+type/search/tag scope, after an in-panel confirmation. The bin can restore an image, delete
+one permanently when no note uses it, or be emptied; in-use images are kept. Acceptance: an
+uploaded image previews immediately, survives a reload and a paired
 backup and restore, is invisible to another user, appears under the correct type/usage/
 name/tag filters, shows the notes that use it, can be renamed without changing those
-references, keeps its tags through backup/restore, and cannot be deleted while a live note
-references it. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
+references, keeps its tags through backup/restore, cannot be deleted while a live note
+references it, and survives a Cancel in the delete confirmation. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
 semantic media search, colored/automatic tags, and media bytes in JSON/CSV export are out
 of scope; the Audio/Video tabs show empty states until those uploads exist.
 

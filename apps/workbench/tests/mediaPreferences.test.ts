@@ -78,6 +78,9 @@ describe("media library preferences", () => {
     ).toEqual(DEFAULT_MEDIA_LIBRARY_PREFS);
     expect(normalizeMediaLibraryPrefs({ pageSize: 25 }).pageSize).toBe(25);
     expect(
+      normalizeMediaLibraryPrefs({ sort: "deleted" }).sort,
+    ).toBe("created");
+    expect(
       normalizeMediaLibraryPrefs({ pageSize: 100, detailsOpen: true }),
     ).toMatchObject({ pageSize: 100, detailsOpen: true });
     expect(loadMediaLibraryPrefs()).toEqual(DEFAULT_MEDIA_LIBRARY_PREFS);

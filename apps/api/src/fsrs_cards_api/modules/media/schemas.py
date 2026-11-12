@@ -12,7 +12,15 @@ MediaMimeType = Literal["image/png", "image/jpeg", "image/webp"]
 MediaKind = Literal["image", "audio", "video", "other"]
 MediaKindFilter = Literal["all", "image", "audio", "video"]
 MediaUsageFilter = Literal["all", "used", "unused"]
-MediaSort = Literal["created", "name", "kind", "size", "usage", "dimensions"]
+MediaSort = Literal[
+    "created",
+    "deleted",
+    "name",
+    "kind",
+    "size",
+    "usage",
+    "dimensions",
+]
 SortDirection = Literal["asc", "desc"]
 
 
@@ -26,6 +34,7 @@ class MediaOut(BaseModel):
     height: int
     tags: list[str]
     created_at: datetime
+    deleted_at: datetime | None
 
 
 class MediaListItemOut(MediaOut):
@@ -66,6 +75,7 @@ class MediaListOut(BaseModel):
     unused_count: int
     kind_counts: MediaKindCountsOut
     tag_counts: list[MediaTagCountOut]
+    recycled_count: int
 
 
 class MediaBulkDeleteSchema(BaseModel):
@@ -117,6 +127,22 @@ class MediaBulkTagsSchema(BaseModel):
 class MediaBulkTagsOut(BaseModel):
     updated: list[UUID]
     missing: list[UUID]
+
+
+class MediaRestoreOut(BaseModel):
+    restored: list[UUID]
+    missing: list[UUID]
+
+
+class MediaPurgeOut(BaseModel):
+    purged: list[UUID]
+    in_use: list[UUID]
+    missing: list[UUID]
+
+
+class MediaEmptyRecycleOut(BaseModel):
+    purged: list[UUID]
+    in_use: list[UUID]
 
 
 class MediaTagRenameSchema(BaseModel):

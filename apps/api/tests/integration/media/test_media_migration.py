@@ -109,7 +109,11 @@ def test_v1_companion_migrates_to_friendly_blob_files(tmp_path: Path) -> None:
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (3,)
+        ).fetchone() == (4,)
+        assert "deleted_at" in {
+            column[1]
+            for column in connection.execute("PRAGMA table_info(media_files)")
+        }
         row = connection.execute(
             "SELECT storage_name, content FROM media_files"
         ).fetchone()
@@ -465,7 +469,7 @@ def test_new_companion_with_files_refuses_to_open(tmp_path: Path) -> None:
     assert blob_store.exists("2026/11/20261110-orphan.png")
 
 
-def test_v2_companion_upgrades_to_schema_three_additively(
+def test_v2_companion_upgrades_to_schema_four_additively(
     tmp_path: Path,
 ) -> None:
     from fsrs_cards_api.infrastructure.database.engine import create_db_engine
@@ -517,7 +521,7 @@ def test_v2_companion_upgrades_to_schema_three_additively(
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (3,)
+        ).fetchone() == (4,)
         tables = {
             row[0]
             for row in connection.execute(
@@ -525,5 +529,54 @@ def test_v2_companion_upgrades_to_schema_three_additively(
             )
         }
         assert "media_tags" in tables
+        assert "deleted_at" in {
+            column[1]
+            for column in connection.execute("PRAGMA table_info(media_files)")
+        }
+    finally:
+        connection.close()
+
+
+def test_v3_companion_gains_the_deleted_at_column_additively(
+    tmp_path: Path,
+) -> None:
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _empty_companion(media_path, library_id)
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute("UPDATE media_meta SET schema_version = 3")
+        connection.commit()
+    finally:
+        connection.close()
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        build_media_store(
+            main_url,
+            engine,
+            create_session_factory(engine),
+            SystemClock(),
+            library_id=None,
+        )
+    finally:
+        engine.dispose()
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (4,)
+        assert "deleted_at" in {
+            column[1]
+            for column in connection.execute("PRAGMA table_info(media_files)")
+        }
     finally:
         connection.close()

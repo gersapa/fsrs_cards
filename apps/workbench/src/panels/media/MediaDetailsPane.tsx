@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { MediaImage } from "../../media/MediaImage";
 import { MediaKindIcon } from "../../media/MediaKindIcon";
+import type { MediaStatus } from "./mediaBinModel";
 import {
   formatMediaBytes,
   formatMediaDate,
@@ -18,6 +19,7 @@ import styles from "./MediaPanel.module.css";
 export interface MediaDetailsPaneProps {
   detail: MediaDetailOut | null;
   selection: MediaSelectionSummary | null;
+  status: MediaStatus;
   loading: boolean;
   error: string | null;
   onRetry(): void;
@@ -27,6 +29,8 @@ export interface MediaDetailsPaneProps {
   onOpenNote(noteId: string): void;
   onCopyReference(mediaId: string): void;
   onDelete(): void;
+  onRestore(): void;
+  onPurge(): void;
 }
 
 type DetailsTab = "info" | "tags" | "usedBy";
@@ -34,6 +38,7 @@ type DetailsTab = "info" | "tags" | "usedBy";
 export function MediaDetailsPane({
   detail,
   selection,
+  status,
   loading,
   error,
   onRetry,
@@ -43,8 +48,11 @@ export function MediaDetailsPane({
   onOpenNote,
   onCopyReference,
   onDelete,
+  onRestore,
+  onPurge,
 }: MediaDetailsPaneProps) {
   const multi = selection !== null && selection.selected > 1;
+  const recycled = status === "recycled";
   const [tab, setTab] = useState<DetailsTab>("info");
 
   return (
@@ -94,21 +102,53 @@ export function MediaDetailsPane({
             {selection.selected} selected · {formatMediaBytes(selection.bytes)}
           </p>
           <p className={styles.detailsMeta}>
-            {selection.deletable.length} unused · {selection.blocked.length} in
-            use
+            {recycled
+              ? `${selection.blocked.length} still used by a note`
+              : `${selection.deletable.length} unused · ${selection.blocked.length} in use`}
           </p>
           <div className={styles.detailsActions}>
-            <button type="button" className={styles.button} onClick={onEditTags}>
-              Edit tags…
-            </button>
-            <button
-              type="button"
-              className={styles.button}
-              onClick={onDelete}
-              disabled={selection.deletable.length === 0}
-            >
-              Delete selected unused
-            </button>
+            {recycled ? (
+              <>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={onRestore}
+                >
+                  Restore selected
+                </button>
+                <button
+                  type="button"
+                  className={styles.deleteButton}
+                  onClick={onPurge}
+                  disabled={selection.deletable.length === 0}
+                  title={
+                    selection.deletable.length === 0
+                      ? "Every selected image is still used by a note."
+                      : "Permanently delete the selected unused images."
+                  }
+                >
+                  Delete permanently…
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={onEditTags}
+                >
+                  Edit tags…
+                </button>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={onDelete}
+                  disabled={selection.deletable.length === 0}
+                >
+                  Move unused to Recycle Bin
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : loading ? (
@@ -161,22 +201,46 @@ export function MediaDetailsPane({
                 <dd title={formatMediaDateTime(detail.created_at)}>
                   {formatMediaDate(detail.created_at)}
                 </dd>
+                {recycled ? (
+                  <>
+                    <dt>Deleted</dt>
+                    <dd
+                      title={
+                        detail.deleted_at === null
+                          ? ""
+                          : formatMediaDateTime(detail.deleted_at)
+                      }
+                    >
+                      {detail.deleted_at === null
+                        ? "—"
+                        : formatMediaDate(detail.deleted_at)}
+                    </dd>
+                  </>
+                ) : null}
                 <dt>Usage</dt>
                 <dd>{mediaUsageLabel(detail.usage_count)}</dd>
                 <dt>Tags</dt>
                 <dd>{(detail.tags ?? []).length === 0 ? "—" : (detail.tags ?? []).join(", ")}</dd>
               </dl>
               <div className={styles.detailsActions}>
-                <button type="button" className={styles.button} onClick={onRename}>
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  className={styles.button}
-                  onClick={onEditTags}
-                >
-                  Edit tags
-                </button>
+                {!recycled ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      onClick={onRename}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      onClick={onEditTags}
+                    >
+                      Edit tags
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   className={styles.button}
@@ -185,19 +249,44 @@ export function MediaDetailsPane({
                   Copy reference
                 </button>
               </div>
-              <button
-                type="button"
-                className={styles.deleteButton}
-                onClick={onDelete}
-                disabled={detail.usage_count > 0}
-                title={
-                  detail.usage_count > 0
-                    ? "Remove the references from the notes below first."
-                    : "Delete this media"
-                }
-              >
-                Delete
-              </button>
+              {recycled ? (
+                <div className={styles.detailsActions}>
+                  <button
+                    type="button"
+                    className={styles.button}
+                    onClick={onRestore}
+                  >
+                    Restore
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.deleteButton}
+                    onClick={onPurge}
+                    disabled={detail.usage_count > 0}
+                    title={
+                      detail.usage_count > 0
+                        ? "A note still uses this image. Restore it or remove the reference first."
+                        : "Delete this image permanently"
+                    }
+                  >
+                    Delete permanently…
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.deleteButton}
+                  onClick={onDelete}
+                  disabled={detail.usage_count > 0}
+                  title={
+                    detail.usage_count > 0
+                      ? "Remove the references from the notes below first."
+                      : "Move this image to the Recycle Bin"
+                  }
+                >
+                  Move to Recycle Bin…
+                </button>
+              )}
             </>
           ) : tab === "tags" ? (
             <>
@@ -214,12 +303,19 @@ export function MediaDetailsPane({
                 </div>
               )}
               <p className={styles.detailsMeta}>
-                Tags are shared labels across the library. Rename or delete a
-                tag from the tag selector's right-click menu or Manage tags.
+                {recycled
+                  ? "Tags are kept with the image and become editable again after you restore it."
+                  : "Tags are shared labels across the library. Rename or delete a tag from the tag selector's right-click menu or Manage tags."}
               </p>
-              <button type="button" className={styles.button} onClick={onEditTags}>
-                Edit tags…
-              </button>
+              {!recycled ? (
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={onEditTags}
+                >
+                  Edit tags…
+                </button>
+              ) : null}
             </>
           ) : (
             <>

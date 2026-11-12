@@ -8,7 +8,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import delete, insert, literal, select
+from sqlalchemy import and_, delete, func, insert, literal, select
 from sqlalchemy.engine import CursorResult, RowMapping
 from sqlalchemy.orm import Session
 
@@ -33,6 +33,7 @@ _METADATA_COLUMNS = (
     media_files.c.width,
     media_files.c.height,
     media_files.c.created_at,
+    media_files.c.deleted_at,
 )
 
 
@@ -47,6 +48,7 @@ def _metadata(mapping: RowMapping) -> MediaMetadata:
         width=mapping["width"],
         height=mapping["height"],
         created_at=mapping["created_at"],
+        deleted_at=mapping["deleted_at"],
     )
 
 
@@ -78,6 +80,7 @@ class SqlMediaRepository:
                     content=record.content,
                     storage_name=None,
                     created_at=record.created_at,
+                    deleted_at=record.deleted_at,
                 )
             )
             return
@@ -106,6 +109,7 @@ class SqlMediaRepository:
                     content=None,
                     storage_name=storage_name,
                     created_at=record.created_at,
+                    deleted_at=record.deleted_at,
                 )
             )
             self._blob_store.write(storage_name, record.content)
@@ -140,13 +144,40 @@ class SqlMediaRepository:
         if not self._blob_store.exists(storage_name):
             self._blob_store.write(storage_name, data)
 
-    def list_metadata(self, user_id: UserId) -> Sequence[MediaMetadata]:
+    def list_metadata(
+        self,
+        user_id: UserId,
+        *,
+        deleted: bool = False,
+    ) -> Sequence[MediaMetadata]:
+        condition = (
+            media_files.c.deleted_at.is_not(None)
+            if deleted
+            else media_files.c.deleted_at.is_(None)
+        )
         rows = self._session.execute(
             select(*_METADATA_COLUMNS)
-            .where(media_files.c.user_id == user_id)
-            .order_by(media_files.c.created_at.desc(), media_files.c.media_id)
+            .where(media_files.c.user_id == user_id, condition)
+            .order_by(
+                media_files.c.deleted_at.desc()
+                if deleted
+                else media_files.c.created_at.desc(),
+                media_files.c.media_id,
+            )
         ).all()
         return [_metadata(row._mapping) for row in rows]
+
+    def count_deleted(self, user_id: UserId) -> int:
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(media_files)
+                .where(
+                    media_files.c.user_id == user_id,
+                    media_files.c.deleted_at.is_not(None),
+                )
+            ).scalar_one()
+        )
 
     def index_rows(self, user_id: UserId) -> Sequence[MediaIndexRow]:
         if self._blob_store is None:
@@ -161,6 +192,7 @@ class SqlMediaRepository:
                 media_files.c.byte_size,
                 media_files.c.width,
                 media_files.c.height,
+                media_files.c.deleted_at,
             )
             .where(
                 media_files.c.user_id == user_id,
@@ -178,18 +210,47 @@ class SqlMediaRepository:
                 width=row.width,
                 height=row.height,
                 media_id=row.media_id,
+                deleted_at=row.deleted_at,
             )
             for row in rows
         ]
 
-    def get_metadata(self, user_id: UserId, media_id: UUID) -> MediaMetadata | None:
+    def get_metadata(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> MediaMetadata | None:
+        conditions = [
+            media_files.c.user_id == user_id,
+            media_files.c.media_id == media_id,
+        ]
+        if not include_deleted:
+            conditions.append(media_files.c.deleted_at.is_(None))
         row = self._session.execute(
-            select(*_METADATA_COLUMNS).where(
-                media_files.c.user_id == user_id,
-                media_files.c.media_id == media_id,
-            )
+            select(*_METADATA_COLUMNS).where(*conditions)
         ).first()
         return None if row is None else _metadata(row._mapping)
+
+    def set_deleted(
+        self,
+        user_id: UserId,
+        media_ids: Sequence[UUID],
+        deleted_at: datetime | None,
+    ) -> list[UUID]:
+        ids = list(dict.fromkeys(media_ids))
+        if not ids:
+            return []
+        self._session.execute(
+            media_files.update()
+            .where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id.in_(ids),
+            )
+            .values(deleted_at=deleted_at)
+        )
+        return ids
 
     def rename(self, user_id: UserId, media_id: UUID, name: str) -> bool:
         result = self._session.execute(
@@ -202,10 +263,29 @@ class SqlMediaRepository:
         )
         return bool(cast(CursorResult[Any], result).rowcount)
 
-    def list_tags(self, user_id: UserId) -> Mapping[UUID, tuple[str, ...]]:
+    def list_tags(
+        self,
+        user_id: UserId,
+        *,
+        deleted: bool = False,
+    ) -> Mapping[UUID, tuple[str, ...]]:
+        condition = (
+            media_files.c.deleted_at.is_not(None)
+            if deleted
+            else media_files.c.deleted_at.is_(None)
+        )
         rows = self._session.execute(
             select(media_tags.c.media_id, media_tags.c.tag)
-            .where(media_tags.c.user_id == user_id)
+            .select_from(
+                media_tags.join(
+                    media_files,
+                    and_(
+                        media_files.c.user_id == media_tags.c.user_id,
+                        media_files.c.media_id == media_tags.c.media_id,
+                    ),
+                )
+            )
+            .where(media_tags.c.user_id == user_id, condition)
             .order_by(media_tags.c.media_id, media_tags.c.tag)
         ).all()
         grouped: dict[UUID, list[str]] = {}
@@ -213,13 +293,29 @@ class SqlMediaRepository:
             grouped.setdefault(media_id, []).append(tag)
         return {media_id: tuple(tags) for media_id, tags in grouped.items()}
 
-    def get_tags(self, user_id: UserId, media_id: UUID) -> tuple[str, ...]:
+    def get_tags(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        include_deleted: bool = False,
+    ) -> tuple[str, ...]:
+        conditions = [
+            media_tags.c.user_id == user_id,
+            media_tags.c.media_id == media_id,
+        ]
+        if not include_deleted:
+            conditions.append(
+                media_tags.c.media_id.in_(
+                    select(media_files.c.media_id).where(
+                        media_files.c.user_id == user_id,
+                        media_files.c.deleted_at.is_(None),
+                    )
+                )
+            )
         rows = self._session.execute(
             select(media_tags.c.tag)
-            .where(
-                media_tags.c.user_id == user_id,
-                media_tags.c.media_id == media_id,
-            )
+            .where(*conditions)
             .order_by(media_tags.c.tag)
         ).all()
         return tuple(row[0] for row in rows)
@@ -264,6 +360,12 @@ class SqlMediaRepository:
                 select(media_tags.c.media_id).where(
                     media_tags.c.user_id == user_id,
                     media_tags.c.tag == old,
+                    media_tags.c.media_id.in_(
+                        select(media_files.c.media_id).where(
+                            media_files.c.user_id == user_id,
+                            media_files.c.deleted_at.is_(None),
+                        )
+                    ),
                 )
             ).all()
         ]
@@ -275,6 +377,12 @@ class SqlMediaRepository:
                 select(media_tags.c.media_id).where(
                     media_tags.c.user_id == user_id,
                     media_tags.c.tag == new,
+                    media_tags.c.media_id.in_(
+                        select(media_files.c.media_id).where(
+                            media_files.c.user_id == user_id,
+                            media_files.c.deleted_at.is_(None),
+                        )
+                    ),
                 )
             ).all()
         }
@@ -296,6 +404,12 @@ class SqlMediaRepository:
             delete(media_tags).where(
                 media_tags.c.user_id == user_id,
                 media_tags.c.tag == old,
+                media_tags.c.media_id.in_(
+                    select(media_files.c.media_id).where(
+                        media_files.c.user_id == user_id,
+                        media_files.c.deleted_at.is_(None),
+                    )
+                ),
             )
         )
         return len(media_ids)
@@ -307,6 +421,12 @@ class SqlMediaRepository:
                 select(media_tags.c.media_id).where(
                     media_tags.c.user_id == user_id,
                     media_tags.c.tag == tag,
+                    media_tags.c.media_id.in_(
+                        select(media_files.c.media_id).where(
+                            media_files.c.user_id == user_id,
+                            media_files.c.deleted_at.is_(None),
+                        )
+                    ),
                 )
             ).all()
         ]
@@ -315,6 +435,12 @@ class SqlMediaRepository:
                 delete(media_tags).where(
                     media_tags.c.user_id == user_id,
                     media_tags.c.tag == tag,
+                    media_tags.c.media_id.in_(
+                        select(media_files.c.media_id).where(
+                            media_files.c.user_id == user_id,
+                            media_files.c.deleted_at.is_(None),
+                        )
+                    ),
                 )
             )
         return len(media_ids)
@@ -348,10 +474,11 @@ class SqlMediaRepository:
             width=metadata.width,
             height=metadata.height,
             created_at=metadata.created_at,
+            deleted_at=metadata.deleted_at,
             content=content,
         )
 
-    def delete(self, user_id: UserId, media_id: UUID) -> list[MediaBlobRef]:
+    def purge(self, user_id: UserId, media_id: UUID) -> list[MediaBlobRef]:
         row = self._session.execute(
             select(media_files.c.sha256, media_files.c.storage_name).where(
                 media_files.c.user_id == user_id,
@@ -374,7 +501,7 @@ class SqlMediaRepository:
         )
         return [MediaBlobRef(sha256=row.sha256, storage_name=row.storage_name)]
 
-    def delete_many(
+    def purge_many(
         self, user_id: UserId, media_ids: Sequence[UUID]
     ) -> list[MediaBlobRef]:
         ids = list(media_ids)

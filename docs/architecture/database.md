@@ -68,32 +68,35 @@ optional password hash. Nothing is shared between profiles at the data level.
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
 - **Schema:** profiles add no tables and no migration; the main schema remains **40** and
-  the media companion schema remains **3**.
+  the media companion schema is **4**.
 
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 3`), created idempotently at startup. Desktop image bytes live
+(`media_meta.schema_version = 4`), created idempotently at startup. Desktop image bytes live
 in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
 | Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. |
-| `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; media deletion removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. |
-| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions, and media id. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
+| `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; purging media removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. Tags on a recycled row are frozen until restore. |
+| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions, media id, and deleted state. |
 
 A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
 the blob root, the metadata is copied into a current-schema database, and the old file is
-kept as `*.pre-v2*`. A schema-2 companion upgrades additively to schema 3: `create_all`
-adds `media_tags`, then the version row is stamped; the blob files are not rewritten. Uploads are atomic; deleting a row removes a file only when no user still
-references its hash. Startup validates the store synchronously and refuses to open when a
-newly created or identity-less companion meets a non-empty blob root; the unreferenced-file
-sweep and `media-index.csv` rewrite then run in the post-ready maintenance thread (ADR 0120).
+kept as `*.pre-v2*`. A schema-2 companion upgrades additively to schema 3 by creating
+`media_tags`; v2 and v3 upgrade to schema 4 by adding `media_files.deleted_at` and its
+index. Later versions are stamped during startup; blob files are not rewritten. Uploads are atomic; purging a row removes a
+file only when no user still references its hash. Startup validates the store
+synchronously and refuses to open when a newly created or identity-less companion meets a
+non-empty blob root; the unreferenced-file sweep and `media-index.csv` rewrite then run in
+the post-ready maintenance thread (ADR 0120).
 
 The content endpoint reads the blob file (or the hosted BLOB); metadata queries select only
-metadata columns. The main DB schema is unchanged by media (currently 40) and has no media
-table. On PostgreSQL the same metadata table lives in the main database (or
+metadata columns. It deliberately serves recycled rows until they are purged so the
+Recycle Bin can render them. The main DB schema is unchanged by media (currently 40) and has
+no media table. On PostgreSQL the same metadata table lives in the main database (or
 `MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore image
 placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is a
 development override.
@@ -102,8 +105,9 @@ The Media Library API derives a media `kind` (`image` / `audio` / `video` / `oth
 the MIME prefix; there is no `kind` column and no companion schema bump. `GET /v1/media`
 filters, sorts, and pages in the service after reading companion metadata and the content
 usage map; `GET /v1/media/{id}` returns the first 100 note references through the content
-module; bulk and delete-unused requests remove only unused rows. Thumbnails are generated in
-the browser, not stored.
+module; bulk and delete-unused requests soft-delete only active, unused rows. `deleted=true`
+lists the Recycle Bin, and restore/purge/empty operate on recycled rows (ADR 0124).
+Thumbnails are generated in the browser, not stored.
 
 ## Backups and restore
 
@@ -246,8 +250,9 @@ library, so a fresh checkout can start the server before running migrations.
 - Flexible payloads use SQLAlchemy `JSON` (not `JSONB`) and carry `schema_version` when
   they can evolve.
 - Enums are short `text` with `CHECK` constraints.
-- Content tables add `deleted_at` for soft deletion. `media_files` in the companion is the
-  sole hard-delete exception: a row is removed only when no live note references it.
+- Content tables add `deleted_at` for soft deletion. `media_files` in the companion uses
+  the same shape: a row is soft-deleted to the Recycle Bin and hard-deleted only by an
+  explicit purge or empty, after re-checking that no live note references it (ADR 0124).
 - `review_logs` are append-only and immutable.
 - Composite `(user_id, target_id)` foreign keys prevent cross-user references. The
   companion cannot use a cross-database FK, so media ownership is enforced by every query

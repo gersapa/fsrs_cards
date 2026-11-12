@@ -173,6 +173,7 @@ class MediaBlobStore:
                         "width",
                         "height",
                         "media_id",
+                        "deleted_at",
                     ]
                 )
                 for row in rows:
@@ -186,6 +187,11 @@ class MediaBlobStore:
                             row.width,
                             row.height,
                             str(row.media_id),
+                            (
+                                row.deleted_at.astimezone(UTC).isoformat()
+                                if row.deleted_at is not None
+                                else ""
+                            ),
                         ]
                     )
             os.replace(temporary, target)

@@ -132,8 +132,9 @@ def test_usage_counts_once_per_note_and_protects_deletion(
 
     service.delete_media(user, media.media_id)
     assert service.list_media(user).items == ()
-    with pytest.raises(MediaNotFound):
-        service.get_content(user, media.media_id)
+    # Content survives soft deletion so the recycle bin can render it.
+    assert service.get_content(user, media.media_id).content == PNG_1X1
+    assert service.list_media(user, MediaQuery(deleted=True)).items[0].deleted_at is not None
 
 
 def test_content_round_trip(context: AppContext, user: UserId) -> None:
@@ -343,3 +344,55 @@ def test_bulk_tags_are_atomic_when_a_cap_is_exceeded(
 
     detail = service.get_detail(user, uploaded.media_id)
     assert len(detail.item.tags) == 32
+
+
+def test_recycle_bin_service_restore_purge_and_empty(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    first = service.upload(user, PNG_1X1, "first.png")
+    second = service.upload(user, png_with_dimensions(3, 4), "second.png")
+    service.delete_media(user, first.media_id)
+    service.delete_media(user, second.media_id)
+
+    bin_items = service.list_media(user, MediaQuery(deleted=True)).items
+    assert {item.media_id for item in bin_items} == {
+        first.media_id,
+        second.media_id,
+    }
+    assert all(item.deleted_at is not None for item in bin_items)
+
+    restored = service.restore_media(user, [first.media_id])
+    assert restored.restored == (first.media_id,)
+    assert service.list_media(user).items[0].media_id == first.media_id
+
+    purged = service.purge_media(user, [second.media_id])
+    assert purged.purged == (second.media_id,)
+    with pytest.raises(MediaNotFound):
+        service.get_content(user, second.media_id)
+
+    service.delete_media(user, first.media_id)
+    emptied = service.empty_recycle(user)
+    assert emptied.purged == (first.media_id,)
+    assert service.list_media(user, MediaQuery(deleted=True)).items == ()
+
+
+def test_recycle_bin_keeps_tags_and_index_deleted_at(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    media = service.upload(user, PNG_1X1, "tagged-bin.png")
+    service.update_media(user, media.media_id, tags=["anatomy"])
+    service.delete_media(user, media.media_id)
+
+    assert service.list_tags(user) == ()
+    bin_item = service.list_media(user, MediaQuery(deleted=True)).items[0]
+    assert bin_item.tags == ("anatomy",)
+    assert context.media_store.blob_root is not None
+    index = (context.media_store.blob_root / "media-index.csv").read_text(
+        encoding="utf-8"
+    )
+    assert "tagged-bin.png" in index
+    assert "deleted_at" in index.splitlines()[0]

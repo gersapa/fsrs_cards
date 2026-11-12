@@ -5612,6 +5612,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
           "height": {
             "title": "Height",
             "type": "integer"
@@ -5681,11 +5693,38 @@
           "height",
           "tags",
           "created_at",
+          "deleted_at",
           "usage_count",
           "used_by",
           "used_by_truncated"
         ],
         "title": "MediaDetailOut",
+        "type": "object"
+      },
+      "MediaEmptyRecycleOut": {
+        "properties": {
+          "in_use": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "In Use",
+            "type": "array"
+          },
+          "purged": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Purged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "purged",
+          "in_use"
+        ],
+        "title": "MediaEmptyRecycleOut",
         "type": "object"
       },
       "MediaKindCountsOut": {
@@ -5726,6 +5765,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
           },
           "height": {
             "title": "Height",
@@ -5785,6 +5836,7 @@
           "height",
           "tags",
           "created_at",
+          "deleted_at",
           "usage_count"
         ],
         "title": "MediaListItemOut",
@@ -5808,6 +5860,10 @@
           },
           "offset": {
             "title": "Offset",
+            "type": "integer"
+          },
+          "recycled_count": {
+            "title": "Recycled Count",
             "type": "integer"
           },
           "tag_counts": {
@@ -5838,7 +5894,8 @@
           "total_bytes",
           "unused_count",
           "kind_counts",
-          "tag_counts"
+          "tag_counts",
+          "recycled_count"
         ],
         "title": "MediaListOut",
         "type": "object"
@@ -5853,6 +5910,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
           },
           "height": {
             "title": "Height",
@@ -5907,9 +5976,71 @@
           "width",
           "height",
           "tags",
-          "created_at"
+          "created_at",
+          "deleted_at"
         ],
         "title": "MediaOut",
+        "type": "object"
+      },
+      "MediaPurgeOut": {
+        "properties": {
+          "in_use": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "In Use",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "purged": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Purged",
+            "type": "array"
+          }
+        },
+        "required": [
+          "purged",
+          "in_use",
+          "missing"
+        ],
+        "title": "MediaPurgeOut",
+        "type": "object"
+      },
+      "MediaRestoreOut": {
+        "properties": {
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Restored",
+            "type": "array"
+          }
+        },
+        "required": [
+          "restored",
+          "missing"
+        ],
+        "title": "MediaRestoreOut",
         "type": "object"
       },
       "MediaTagCountOut": {
@@ -17072,12 +17203,23 @@
           },
           {
             "in": "query",
+            "name": "deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Deleted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
               "default": "created",
               "enum": [
                 "created",
+                "deleted",
                 "name",
                 "kind",
                 "size",
@@ -17341,6 +17483,124 @@
         ]
       }
     },
+    "/v1/media/purge": {
+      "post": {
+        "operationId": "purge_media_v1_media_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaBulkDeleteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPurgeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Purge Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/recycle/empty": {
+      "post": {
+        "operationId": "empty_media_recycle_v1_media_recycle_empty_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaEmptyRecycleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Empty Media Recycle",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/restore": {
+      "post": {
+        "operationId": "restore_media_v1_media_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaBulkDeleteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
     "/v1/media/tags": {
       "get": {
         "operationId": "list_media_tags_v1_media_tags_get",
@@ -17520,6 +17780,16 @@
               "format": "uuid",
               "title": "Media Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Deleted",
+              "type": "boolean"
             }
           }
         ],

@@ -11,6 +11,7 @@ import {
 
 import { MediaKindIcon } from "../../media/MediaKindIcon";
 import { MediaThumbnail } from "../../media/MediaThumbnail";
+import type { MediaStatus } from "./mediaBinModel";
 import {
   formatMediaBytes,
   formatMediaDimensions,
@@ -23,6 +24,7 @@ export interface MediaLibraryGridProps {
   items: readonly MediaListItemOut[];
   selected: readonly string[];
   focusedId: string | null;
+  status: MediaStatus;
   busy: boolean;
   thumbnailSize: number;
   onToggle(id: string): void;
@@ -32,6 +34,7 @@ export interface MediaLibraryGridProps {
   onHover(item: MediaListItemOut, event: MouseEvent): void;
   onLeave(): void;
   onDelete(item: MediaListItemOut): void;
+  onRestore(item: MediaListItemOut): void;
   onDragStart(item: MediaListItemOut, event: DragEvent): void;
   onThumbnailZoom(delta: 1 | -1): void;
   onKeyDown(event: KeyboardEvent, columns: number): void;
@@ -41,6 +44,7 @@ export function MediaLibraryGrid({
   items,
   selected,
   focusedId,
+  status,
   busy,
   thumbnailSize,
   onToggle,
@@ -50,6 +54,7 @@ export function MediaLibraryGrid({
   onHover,
   onLeave,
   onDelete,
+  onRestore,
   onDragStart,
   onThumbnailZoom,
   onKeyDown,
@@ -115,8 +120,12 @@ export function MediaLibraryGrid({
             tabIndex={focused ? 0 : -1}
             className={selectedItem ? styles.tileSelected : styles.tile}
             data-testid={`media-tile-${item.media_id}`}
-            draggable
-            onDragStart={(event) => onDragStart(item, event)}
+            draggable={status === "active"}
+            onDragStart={(event) => {
+              if (status === "active") {
+                onDragStart(item, event);
+              }
+            }}
             onClick={(event) => onItemClick(item.media_id, event)}
             onDoubleClick={() => onItemDoubleClick(item.media_id)}
             onContextMenu={(event) => onContextMenu(item, event)}
@@ -133,31 +142,52 @@ export function MediaLibraryGrid({
               />
               <span
                 className={
-                  item.usage_count > 0
-                    ? styles.tileUsageUsed
-                    : styles.tileUsageUnused
+                  status === "recycled"
+                    ? styles.tileUsageRecycled
+                    : item.usage_count > 0
+                      ? styles.tileUsageUsed
+                      : styles.tileUsageUnused
                 }
               >
-                {mediaUsageLabel(item.usage_count)}
+                {status === "recycled"
+                  ? "In Recycle Bin"
+                  : mediaUsageLabel(item.usage_count)}
               </span>
-              <button
-                type="button"
-                className={styles.tileDelete}
-                data-testid={`media-delete-${item.media_id}`}
-                aria-label={`Delete ${item.original_name}`}
-                title={
-                  item.usage_count > 0
-                    ? "Used by saved notes; remove those references first."
-                    : "Delete this media"
-                }
-                disabled={item.usage_count > 0 || busy}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete(item);
-                }}
-              >
-                ×
-              </button>
+              {status === "recycled" ? (
+                <button
+                  type="button"
+                  className={styles.tileRestore}
+                  data-testid={`media-restore-${item.media_id}`}
+                  aria-label={`Restore ${item.original_name}`}
+                  title="Restore this image to the library"
+                  disabled={busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRestore(item);
+                  }}
+                >
+                  ↺
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.tileDelete}
+                  data-testid={`media-delete-${item.media_id}`}
+                  aria-label={`Delete ${item.original_name}`}
+                  title={
+                    item.usage_count > 0
+                      ? "Used by saved notes; remove those references first."
+                      : "Move this image to the Recycle Bin"
+                  }
+                  disabled={item.usage_count > 0 || busy}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDelete(item);
+                  }}
+                >
+                  ×
+                </button>
+              )}
             </div>
             <div className={styles.tileName} title={item.original_name}>
               {item.original_name}

@@ -83,7 +83,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Notes / Card Editor | Type/Deck, live card preview, fields and MC authoring, retention/priority card options, Fields/Cards menus, resizable split or single-pane layout; shared `noteEditor/NoteEditor` also embedded by Browse | implemented |
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
-| Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, and unused-only deletion | implemented |
+| Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
@@ -569,19 +569,22 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   to lowercase, and a hierarchical tag tree is future work.
 
 - **Media Library:** the `media` pane, titled **Media Library**, is a maintenance browser
-  over the companion store (ADR 0110, ADR 0123). The toolbar has All / Images / Audio /
-  Video tabs (audio/video show empty states), a debounced name+tag search, an
-  All/Used/Unused filter, a List/Thumbnails toggle, a tag-pane toggle, sort + direction,
-  page size (25/50/100), Refresh, **Delete unused**, and a help button. List mode is a
+  over the companion store (ADR 0110, ADR 0123, ADR 0124). The toolbar starts with a
+  **Library | Recycle Bin (N)** toggle, followed by All / Images / Audio / Video tabs
+  (audio/video show empty states), a debounced name+tag search, an All/Used/Unused filter
+  (library only), a List/Thumbnails toggle, a tag-pane toggle (library only), sort +
+  direction, page size (25/50/100), Refresh, **Move unused to Recycle Bin (N)**, and a help
+  button. The bin hides usage/tags/delete-unused, sorts by Deleted, and shows Restore,
+  Delete permanently…, and Empty Recycle Bin… for the selection. List mode is a
   sortable `role="grid"` table with resizable columns (device key
   `fsrs-cards.media.column-widths.v1`), a checkbox column, thumbnail, name, tags, kind,
-  dimensions/duration, size, created date, usage, and delete. The Name column fills the
-  pane unless explicitly resized. Grid mode uses responsive tiles with a live CSS
+  dimensions/duration, size, created (or deleted) date, usage, and an action. The Name
+  column fills the pane unless explicitly resized. Grid mode uses responsive tiles with a live CSS
   `--media-thumb-size`; Ctrl/Cmd + +/- or wheel and the toolbar slider adjust the size up
   to the profile's `thumbnailMax` (default 320, range 160–480, Settings → Appearance,
   `fsrs-cards.media.v1`). Pages come from `GET /v1/media` with `kind`, `usage`, `q`,
-  repeated `tags`, `sort`, `direction`, `limit`, and `offset`; the response carries
-  `total`, `total_bytes`, `unused_count`, `kind_counts`, `tag_counts`, tags per row, and a
+  repeated `tags`, `deleted`, `sort`, `direction`, `limit`, and `offset`; the response carries
+  `total`, `total_bytes`, `unused_count`, `kind_counts`, `tag_counts`, `recycled_count`, tags per row, and a
   derived `kind`. A Zotero-style collapsible tag pane shows scoped or library-wide counts,
   filters tags as you type, supports multi-tag AND filtering, drag-to-tag (Shift-drop
   removes), and a right-click Rename/Merge/Delete/Apply menu against
@@ -591,16 +594,22 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   while showing the used-by impact list. Selection is
   page-scoped (click, Ctrl/Cmd, Shift, checkboxes, header checkbox) with the shared
   `rowSelection` keyboard helpers; grid navigation is column-aware. Space toggles, Enter
-  opens details, Delete deletes the eligible selection, Ctrl/Cmd+A selects the page, Escape
+  opens details, Delete/Backspace opens the confirmed move-to-bin (library) or
+  permanent-delete (bin) flow, Ctrl/Cmd+A selects the page, Escape
   closes menu/preview/details, and Shift+F10 opens a `ContextMenu`. A 400 ms hover preview
   uses the single-owner `hoverPreviewOwner` slot and the shared `shell/previewPosition`
   math; its frame starts at a 420 px base, is capped at 45% of the window width and 55% of
   its height, and never upscales past the image's natural pixels. The collapsible details pane fetches `GET /v1/media/{id}` and lists the notes using
   the item (title, deck path, updated date, **Open note** via `note.editRequested`), with
-  **Copy reference** and delete. Per-item delete keeps the 409 in-use rule;
-  `POST /v1/media/bulk-delete` deletes only unused selected IDs;
-  `POST /v1/media/delete-unused` removes unused items matching the current type/search
-  across pages. List/grid thumbnails are client-generated with `createImageBitmap` and
+  **Copy reference** and the status-appropriate delete/restore actions. Per-item delete keeps the 409 in-use rule;
+  `POST /v1/media/bulk-delete` moves only unused selected IDs to the bin;
+  `POST /v1/media/delete-unused` moves unused items matching the current type/search
+  across pages. Soft delete and restore emit `media.changed {deleted:false}`; purge and
+  empty emit `{deleted:true}` so `MediaProvider` stops serving them and clears cached
+  thumbnails. `POST /v1/media/{restore,purge}` and
+  `POST /v1/media/recycle/empty` drive the bin (ADR 0124). Every destructive action uses
+  the in-panel `MediaConfirmDialog`; native prompts are not used because they do not gate
+  the action in the desktop WebView. List/grid thumbnails are client-generated with `createImageBitmap` and
   cached in a separate small LRU; the details pane and hover preview use the full-blob
   `MediaProvider` cache. The panel reloads on `media.changed`, `cards.changed`,
   `note.saved`, `note.deleted`, and `library.changed`, and persists view/sort/direction/

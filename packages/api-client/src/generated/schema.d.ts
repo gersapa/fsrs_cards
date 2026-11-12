@@ -1300,6 +1300,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/media/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purge Media */
+        post: operations["purge_media_v1_media_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/recycle/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Empty Media Recycle */
+        post: operations["empty_media_recycle_v1_media_recycle_empty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Media */
+        post: operations["restore_media_v1_media_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/media/tags": {
         parameters: {
             query?: never;
@@ -4588,6 +4639,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Height */
             height: number;
             /**
@@ -4618,6 +4671,13 @@ export interface components {
             /** Width */
             width: number;
         };
+        /** MediaEmptyRecycleOut */
+        MediaEmptyRecycleOut: {
+            /** In Use */
+            in_use: string[];
+            /** Purged */
+            purged: string[];
+        };
         /** MediaKindCountsOut */
         MediaKindCountsOut: {
             /** All */
@@ -4638,6 +4698,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Height */
             height: number;
             /**
@@ -4673,6 +4735,8 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /** Recycled Count */
+            recycled_count: number;
             /** Tag Counts */
             tag_counts: components["schemas"]["MediaTagCountOut"][];
             /** Total */
@@ -4691,6 +4755,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Height */
             height: number;
             /**
@@ -4714,6 +4780,22 @@ export interface components {
             tags: string[];
             /** Width */
             width: number;
+        };
+        /** MediaPurgeOut */
+        MediaPurgeOut: {
+            /** In Use */
+            in_use: string[];
+            /** Missing */
+            missing: string[];
+            /** Purged */
+            purged: string[];
+        };
+        /** MediaRestoreOut */
+        MediaRestoreOut: {
+            /** Missing */
+            missing: string[];
+            /** Restored */
+            restored: string[];
         };
         /** MediaTagCountOut */
         MediaTagCountOut: {
@@ -9971,7 +10053,8 @@ export interface operations {
                 usage?: "all" | "used" | "unused";
                 q?: string;
                 tags?: string[] | null;
-                sort?: "created" | "name" | "kind" | "size" | "usage" | "dimensions";
+                deleted?: boolean;
+                sort?: "created" | "deleted" | "name" | "kind" | "size" | "usage" | "dimensions";
                 direction?: "asc" | "desc";
                 limit?: number;
                 offset?: number;
@@ -10134,6 +10217,92 @@ export interface operations {
             };
         };
     };
+    purge_media_v1_media_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkDeleteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaPurgeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    empty_media_recycle_v1_media_recycle_empty_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaEmptyRecycleOut"];
+                };
+            };
+        };
+    };
+    restore_media_v1_media_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkDeleteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRestoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_media_tags_v1_media_tags_get: {
         parameters: {
             query?: never;
@@ -10222,7 +10391,9 @@ export interface operations {
     };
     get_media_v1_media__media_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_deleted?: boolean;
+            };
             header?: never;
             path: {
                 media_id: string;

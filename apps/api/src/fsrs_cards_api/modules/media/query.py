@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -29,6 +30,7 @@ class MediaQuery:
     usage: MediaUsageFilter = "all"
     q: str = ""
     tags: tuple[str, ...] = ()
+    deleted: bool = False
     sort: MediaSort = "created"
     direction: SortDirection = "desc"
     limit: int = 50
@@ -52,6 +54,7 @@ def _item(
         width=row.width,
         height=row.height,
         created_at=row.created_at,
+        deleted_at=row.deleted_at,
         usage_count=counts.get(row.media_id, 0),
         tags=(tags or {}).get(row.media_id, ()),
     )
@@ -93,6 +96,8 @@ def _primary(item: MediaListItem, sort: MediaSort) -> Any:
         return item.usage_count
     if sort == "kind":
         return _KIND_RANK[item.kind]
+    if sort == "deleted":
+        return item.deleted_at or datetime.min.replace(tzinfo=UTC)
     return item.width * item.height
 
 
@@ -108,6 +113,8 @@ def select_media_page(
     counts: Mapping[UUID, int],
     query: MediaQuery,
     tags: Mapping[UUID, tuple[str, ...]] | None = None,
+    *,
+    recycled_count: int = 0,
 ) -> MediaListResult:
     items = [_item(row, counts, tags) for row in rows]
     q = query.q.strip()
@@ -169,6 +176,7 @@ def select_media_page(
             MediaTagCount(tag=tag, count=count)
             for tag, count in sorted(tag_counter.items())
         ),
+        recycled_count=recycled_count,
     )
 
 

@@ -524,11 +524,11 @@ def _current_media(
             "CREATE TABLE media_files (media_id TEXT PRIMARY KEY, user_id TEXT, "
             "sha256 TEXT, mime_type TEXT, original_name TEXT, byte_size INTEGER, "
             "width INTEGER, height INTEGER, content BLOB, storage_name TEXT, "
-            "created_at TEXT)"
+            "created_at TEXT, deleted_at TEXT)"
         )
         connection.execute(
             "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', "
-            "'heart_chambers.png', ?, 1, 1, NULL, ?, ?)",
+            "'heart_chambers.png', ?, 1, 1, NULL, ?, ?, NULL)",
             (
                 uuid4().hex,
                 uuid4().hex,
