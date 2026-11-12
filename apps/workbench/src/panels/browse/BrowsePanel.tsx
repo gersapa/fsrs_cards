@@ -281,7 +281,7 @@ const DEFAULT_BROWSE_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 const EDITOR_PREVIEW_DELAY_MS = 250;
 
 /** Hover dwell before the scaled row thumbnail appears. */
-const ROW_PREVIEW_DELAY_MS = 500;
+const ROW_PREVIEW_DELAY_MS = 800;
 
 /** A drop waiting in the confirmation dialog. */
 interface PendingDrop {
@@ -451,7 +451,7 @@ async function runBounded<T>(
   }
 }
 
-export function BrowsePanel({ instance }: PanelProps) {
+export function BrowsePanel({ instance, active = true }: PanelProps) {
   const { client, events } = useServices();
   const platform = usePlatform();
   const [decks, setDecks] = useState<DeckOut[]>([]);
@@ -568,6 +568,15 @@ export function BrowsePanel({ instance }: PanelProps) {
   const previewTimerRef = useRef<number | null>(null);
   /** Latest pointer position inside the hovered row; read when the timer fires. */
   const previewPointerRef = useRef<PreviewPoint | null>(null);
+  /** The row element captured at pointerenter, validated when the timer fires. */
+  const previewRowRef = useRef<{
+    row: BrowserRowOut;
+    element: HTMLTableRowElement;
+  } | null>(null);
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   /** Claimed while this pane's thumbnail is visible (one preview app-wide). */
   const [previewOwner] = useState(createHoverPreviewOwner);
   const resizeRef = useRef<{
@@ -1298,26 +1307,83 @@ export function BrowsePanel({ instance }: PanelProps) {
     setContentMinWidths(next);
   }, [page, priorityLabels, shownCellKeys]);
 
+  /** A pending or visible preview is valid only while its row is still live. */
+  const previewRowIsLive = useCallback(
+    (
+      row: BrowserRowOut,
+      element: HTMLTableRowElement,
+      pointer: PreviewPoint,
+    ): boolean => {
+      const currentPage = pageRef.current;
+      if (!currentPage?.items.some((item) => item.card_id === row.card_id)) {
+        return false;
+      }
+      if (
+        !element.isConnected ||
+        rowRefs.current.get(row.card_id) !== element
+      ) {
+        return false;
+      }
+      const panel = panelRef.current;
+      if (
+        !panel ||
+        !panel.isConnected ||
+        panel.getClientRects().length === 0
+      ) {
+        return false;
+      }
+      if (!activeRef.current) {
+        return false;
+      }
+      const win = ownerWindowOf(panel);
+      if (win.document.visibilityState === "hidden") {
+        return false;
+      }
+      const under = win.document.elementFromPoint(pointer.x, pointer.y);
+      return under !== null && element.contains(under);
+    },
+    [],
+  );
+
   const clearRowPreview = useCallback(() => {
     if (previewTimerRef.current !== null) {
       window.clearTimeout(previewTimerRef.current);
       previewTimerRef.current = null;
     }
     previewPointerRef.current = null;
+    previewRowRef.current = null;
+    releaseHoverPreviewOwner(previewOwner);
     setRowPreview(null);
-  }, []);
+  }, [previewOwner]);
 
   const scheduleRowPreview = useCallback(
-    (row: BrowserRowOut, pointer: PreviewPoint) => {
+    (
+      row: BrowserRowOut,
+      element: HTMLTableRowElement,
+      pointer: PreviewPoint,
+    ) => {
       clearRowPreview();
       previewPointerRef.current = pointer;
+      previewRowRef.current = { row, element };
       previewTimerRef.current = window.setTimeout(() => {
         previewTimerRef.current = null;
         const latest = previewPointerRef.current ?? pointer;
-        setRowPreview({ row, pointer: latest });
+        const pending = previewRowRef.current;
+        if (
+          pending === null ||
+          !previewRowIsLive(pending.row, pending.element, latest)
+        ) {
+          previewPointerRef.current = null;
+          previewRowRef.current = null;
+          return;
+        }
+        // Claim before rendering so another pane cannot paint its own preview
+        // in the same commit; the state update follows immediately.
+        claimHoverPreviewOwner(previewOwner);
+        setRowPreview({ row: pending.row, pointer: latest });
       }, ROW_PREVIEW_DELAY_MS);
     },
-    [clearRowPreview],
+    [clearRowPreview, previewOwner, previewRowIsLive],
   );
 
   useEffect(() => () => clearRowPreview(), [clearRowPreview]);
@@ -1327,12 +1393,19 @@ export function BrowsePanel({ instance }: PanelProps) {
   }, [
     clearRowPreview,
     page,
+    refreshToken,
     keywordQuery,
     meaningQuery,
     columns,
     sort,
     direction,
   ]);
+
+  useEffect(() => {
+    if (!active) {
+      clearRowPreview();
+    }
+  }, [active, clearRowPreview]);
 
   useEffect(() => {
     const wrap = tableWrapRef.current;
@@ -1344,20 +1417,6 @@ export function BrowsePanel({ instance }: PanelProps) {
     return () => wrap.removeEventListener("scroll", dismiss);
   }, [clearRowPreview]);
 
-  useEffect(() => {
-    if (!rowPreview) {
-      return;
-    }
-    const win = ownerWindowOf(panelRef.current);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        clearRowPreview();
-      }
-    };
-    win.addEventListener("keydown", onKeyDown);
-    return () => win.removeEventListener("keydown", onKeyDown);
-  }, [rowPreview, clearRowPreview]);
-
   /** One thumbnail app-wide, across split panes and detached windows. */
   useEffect(
     () =>
@@ -1368,15 +1427,6 @@ export function BrowsePanel({ instance }: PanelProps) {
       }),
     [clearRowPreview, previewOwner],
   );
-
-  const rowPreviewVisible = rowPreview !== null;
-  useLayoutEffect(() => {
-    if (!rowPreviewVisible) {
-      return;
-    }
-    claimHoverPreviewOwner(previewOwner);
-    return () => releaseHoverPreviewOwner(previewOwner);
-  }, [rowPreviewVisible, previewOwner]);
 
   /**
    * Opening or retargeting the card editor resizes the table beneath a
@@ -1401,15 +1451,12 @@ export function BrowsePanel({ instance }: PanelProps) {
   ]);
 
   /**
-   * Beyond leaving the row, any pointer-down in the owning document, a window
-   * blur/hide, or the table changing size dismisses the thumbnail. These cover
-   * clicks outside the row, pane switches, detaches, and layout shifts under a
-   * pointer that never moves.
+   * Any click, pointer-down, Escape, blur, hidden document, or table resize
+   * dismisses the thumbnail — and cancels a pending reveal. The listeners stay
+   * attached for the panel's lifetime, so a timer cannot survive an interaction
+   * that happened before the thumbnail appeared.
    */
   useEffect(() => {
-    if (!rowPreview) {
-      return;
-    }
     const win = ownerWindowOf(panelRef.current);
     const doc = win.document;
     const dismiss = () => clearRowPreview();
@@ -1418,20 +1465,26 @@ export function BrowsePanel({ instance }: PanelProps) {
         dismiss();
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        dismiss();
+      }
+    };
     doc.addEventListener("pointerdown", dismiss, true);
+    doc.addEventListener("click", dismiss, true);
     doc.addEventListener("visibilitychange", onVisibility);
+    win.addEventListener("keydown", onKeyDown);
     win.addEventListener("blur", dismiss);
     return () => {
       doc.removeEventListener("pointerdown", dismiss, true);
+      doc.removeEventListener("click", dismiss, true);
       doc.removeEventListener("visibilitychange", onVisibility);
+      win.removeEventListener("keydown", onKeyDown);
       win.removeEventListener("blur", dismiss);
     };
-  }, [rowPreview, clearRowPreview]);
+  }, [clearRowPreview]);
 
   useEffect(() => {
-    if (!rowPreviewVisible) {
-      return;
-    }
     const wrap = tableWrapRef.current;
     if (!wrap || typeof ResizeObserver !== "function") {
       return;
@@ -1447,7 +1500,7 @@ export function BrowsePanel({ instance }: PanelProps) {
     });
     observer.observe(wrap);
     return () => observer.disconnect();
-  }, [rowPreviewVisible, clearRowPreview]);
+  }, [clearRowPreview]);
   useEffect(() => {
     return () => {
       clearLiveTimer();
@@ -1462,6 +1515,7 @@ export function BrowsePanel({ instance }: PanelProps) {
   );
 
   function reload() {
+    clearRowPreview();
     setRefreshToken((value) => value + 1);
   }
 
@@ -4283,6 +4337,9 @@ export function BrowsePanel({ instance }: PanelProps) {
     ) {
       return;
     }
+    // The hovered row disappears without a pointerleave; stop the preview (and
+    // any pending reveal) before the asynchronous refetch.
+    clearRowPreview();
     setBusy(true);
     setError(null);
     showMessage(null);
@@ -5535,7 +5592,7 @@ export function BrowsePanel({ instance }: PanelProps) {
                       rowContextMenu(event, row);
                     }}
                     onPointerEnter={(event) =>
-                      scheduleRowPreview(row, {
+                      scheduleRowPreview(row, event.currentTarget, {
                         x: event.clientX,
                         y: event.clientY,
                       })
@@ -5804,9 +5861,11 @@ export function BrowsePanel({ instance }: PanelProps) {
         />
       ) : null}
 
-      {rowPreview ? (
+      {rowPreview &&
+      page?.items.some((item) => item.card_id === rowPreview.row.card_id) ? (
         <BrowseRowPreview
           key={rowPreview.row.card_id}
+          owner={previewOwner}
           row={rowPreview.row}
           pointer={rowPreview.pointer}
           noteTypes={noteTypes}

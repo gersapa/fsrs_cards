@@ -294,15 +294,15 @@ zero-stability cards show "—". Rep, Rev, Lap, Pos, and Flag still show their z
 no-flag state as a real cell, but sorting treats those values as no value and places them
 last.
 
-Hover a row for half a second to see a 450 px-wide thumbnail of the card's real review
-face, 20 px to the right of the pointer. The frame shrinks to the card's content and is
-never taller than a 4:3 frame (337.5 px at full width), so short cards get a compact
-window and taller content is truncated at the bottom. The deck path sits inside the
-frame above the full front, a divider, and the back. If the right side of the window
+Hover a row for about 0.8 seconds to see a 450 px-wide thumbnail of the card's real
+review face, 20 px to the right of the pointer. The frame shrinks to the card's content
+and is never taller than a 4:3 frame (337.5 px at full width), so short cards get a
+compact window and taller content is truncated at the bottom. The deck path sits inside
+the frame above the full front, a divider, and the back. If the right side of the window
 has no room, the thumbnail moves below the pointer, then to its left; it never opens
-above the pointer. Move away, scroll, press Escape, click, or open the card editor to
-dismiss it. Opening the editor closes the thumbnail even when the pointer has not moved,
-and only one thumbnail is shown at a time. The thumbnail never blocks the pointer.
+above the pointer. It disappears immediately when the pointer leaves, when the card is
+deleted, or when the page, a click, Escape, or the editor changes. Only one thumbnail is
+ever on screen, and it never blocks the pointer.
 
 ### Reschedule
 

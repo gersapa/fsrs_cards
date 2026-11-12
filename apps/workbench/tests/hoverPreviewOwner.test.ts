@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   claimHoverPreviewOwner,
   createHoverPreviewOwner,
+  isHoverPreviewOwner,
   releaseHoverPreviewOwner,
   subscribeHoverPreviewOwner,
   type HoverPreviewOwner,
@@ -76,5 +77,22 @@ describe("hoverPreviewOwner", () => {
     releaseHoverPreviewOwner(a);
 
     expect(seen).toEqual([]);
+  });
+
+  it("reports whether an owner currently holds the slot", () => {
+    const a = owner();
+    const b = owner();
+
+    expect(isHoverPreviewOwner(a)).toBe(false);
+    claimHoverPreviewOwner(a);
+    expect(isHoverPreviewOwner(a)).toBe(true);
+    expect(isHoverPreviewOwner(b)).toBe(false);
+
+    claimHoverPreviewOwner(b);
+    expect(isHoverPreviewOwner(a)).toBe(false);
+    expect(isHoverPreviewOwner(b)).toBe(true);
+
+    releaseHoverPreviewOwner(b);
+    expect(isHoverPreviewOwner(b)).toBe(false);
   });
 });

@@ -164,14 +164,17 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   chooser, Fields submenu and sortable field columns, header toggles, drag/keyboard width
   changes and reset, the measured full-content minimums (deck breadcrumb, Tags and field
   columns at 20ch) and the empty table and restore, pin/scroll/unpin, the 3ch/4ch
-  minimums, and the 500 ms cursor-anchored thumbnail — 20 px right of the pointer,
+  minimums, and the 800 ms cursor-anchored thumbnail — 20 px right of the pointer,
   content-fit height under a 4:3 cap, right-edge right → below → left fallback that never
   opens above the pointer — with dismissal, plus postponed counts from the Browser
   Reschedule dialog. The placement rules have pure unit tests (`previewPosition.ts`), and
   `tests/hoverPreviewOwner.test.ts` covers the single-preview registry (claim, stale
-  release, re-claim, unsubscribe). Playwright also checks that opening the editor with
-  Enter, clicking a row, hovering across rows (never more than one preview), and closing
-  the pane all dismiss the thumbnail; Quick Search checks click and Review dismissal.
+  release, re-claim, unsubscribe, current-owner check); Playwright covers the render-time
+  ownership gate indirectly through the single-thumbnail checks. Playwright also checks
+  that opening the editor with Enter, clicking a row, hovering across rows (never more
+  than one preview), deleting the hovered card (immediate dismissal before the refetch),
+  cancelling a pending reveal with Escape or a keyboard activity switch, and closing the
+  pane all dismiss the thumbnail; Quick Search checks click and Review dismissal.
   The Review card menu exposes Reschedule and keeps it disabled for new cards.
 - **Review card actions and floating Deck Options:** `tests/cardActionsMenu.test.ts`
   covers the Card/Note/Deck/Media tab order and keyboard wrap, and

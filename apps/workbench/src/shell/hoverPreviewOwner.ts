@@ -26,6 +26,11 @@ export function claimHoverPreviewOwner(owner: HoverPreviewOwner): void {
   }
 }
 
+/** Whether this owner currently holds the single-preview slot. */
+export function isHoverPreviewOwner(owner: HoverPreviewOwner): boolean {
+  return current === owner;
+}
+
 export function releaseHoverPreviewOwner(owner: HoverPreviewOwner): void {
   if (current !== owner) {
     return;

@@ -13,6 +13,11 @@ import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
 import { DeckPathBreadcrumb } from "../../shell/DeckPathBreadcrumb";
 import { ownerWindowOf, portalTargetOf } from "../../shell/portalTarget";
+import {
+  isHoverPreviewOwner,
+  subscribeHoverPreviewOwner,
+  type HoverPreviewOwner,
+} from "../../shell/hoverPreviewOwner";
 import styles from "./BrowsePanel.module.css";
 import {
   PREVIEW_ASPECT_RATIO,
@@ -43,14 +48,22 @@ const DECK_GAP = 6;
 export function BrowseRowPreview({
   row,
   pointer,
+  owner,
   noteTypes,
   container,
 }: {
   row: BrowserRowOut;
   pointer: PreviewPoint;
+  owner: HoverPreviewOwner;
   noteTypes: NoteTypeOut[];
   container: HTMLElement | null;
 }) {
+  const [owned, setOwned] = useState(() => isHoverPreviewOwner(owner));
+  useLayoutEffect(() => {
+    const sync = () => setOwned(isHoverPreviewOwner(owner));
+    sync();
+    return subscribeHoverPreviewOwner(sync);
+  }, [owner]);
   const layerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const deckRef = useRef<HTMLDivElement | null>(null);
@@ -132,7 +145,7 @@ export function BrowseRowPreview({
     observer.observe(inner);
     observer.observe(deck);
     return () => observer.disconnect();
-  }, [container, preview, previewCss, scale]);
+  }, [container, owned, preview, previewCss, scale]);
 
   useLayoutEffect(() => {
     setPlacement(
@@ -148,6 +161,12 @@ export function BrowseRowPreview({
     ...choice,
     isCorrect: undefined,
   }));
+
+  // Render-time gate: only the current owner may paint a portal, so two panes
+  // can never leave two thumbnails on screen.
+  if (!owned) {
+    return null;
+  }
 
   return createPortal(
     <>

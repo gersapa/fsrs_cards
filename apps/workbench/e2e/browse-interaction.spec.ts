@@ -611,7 +611,7 @@ test("the hover thumbnail follows the pointer and fits its content", async ({
   const rowBox = (await row.boundingBox())!;
   const pointer = { x: rowBox.x + 90, y: rowBox.y + rowBox.height / 2 };
   await page.mouse.move(pointer.x, pointer.y);
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(600);
   await expect(preview).toHaveCount(0);
   await expect(preview).toBeVisible({ timeout: 1500 });
   await expect(preview).toContainText(`${deckName} A`);
@@ -624,6 +624,67 @@ test("the hover thumbnail follows the pointer and fits its content", async ({
   // The seeded card is short, so the frame shrinks below the 4:3 cap.
   expect(box.height).toBeLessThan(box.width * 0.75 - 2);
   await page.mouse.move(5, 5);
+  await expect(preview).toHaveCount(0);
+});
+
+test("deleting the hovered card removes its thumbnail immediately", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const first = browse.locator("tbody tr").first();
+  // Select and focus the row, then move the pointer back onto it.
+  await first.click();
+  await page.mouse.move(5, 5);
+  const rowBox = (await first.boundingBox())!;
+  const pointer = { x: rowBox.x + 90, y: rowBox.y + rowBox.height / 2 };
+  await page.mouse.move(pointer.x, pointer.y);
+  await expect(preview).toBeVisible({ timeout: 2000 });
+
+  page.once("dialog", (dialog) => {
+    void dialog.accept();
+  });
+  await page.keyboard.press("Delete");
+  // The row disappears under a stationary pointer; the preview must not wait
+  // for the asynchronous page refetch.
+  await expect(preview).toHaveCount(0, { timeout: 500 });
+
+  // A later hover shows exactly one thumbnail, never the deleted card's ghost.
+  await expect(browse.locator("tbody tr")).toHaveCount(3);
+  await page.mouse.move(5, 5);
+  const nextRow = browse.locator("tbody tr").first();
+  const nextBox = (await nextRow.boundingBox())!;
+  await page.mouse.move(nextBox.x + 90, nextBox.y + nextBox.height / 2);
+  await expect(preview).toHaveCount(1, { timeout: 2000 });
+});
+
+test("a pending reveal is cancelled by Escape and by an activity switch", async ({
+  page,
+  request,
+}) => {
+  const { deckName } = await seed(request);
+  const browse = await openBrowse(page, deckName);
+  const preview = page.getByTestId("browse-row-preview");
+  const row = browse.locator("tbody tr").first();
+  const rowBox = (await row.boundingBox())!;
+  const pointer = { x: rowBox.x + 90, y: rowBox.y + rowBox.height / 2 };
+
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(900);
+  await expect(preview).toHaveCount(0);
+
+  await page.mouse.move(5, 5);
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.waitForTimeout(200);
+  // Keyboard activation emits no pointerdown; the click capture listener must
+  // cancel the pending reveal.
+  await page.getByTestId("activity-decks").focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(900);
   await expect(preview).toHaveCount(0);
 });
 

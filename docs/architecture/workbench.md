@@ -280,7 +280,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   SQLite/PostgreSQL and SQL/Python disagreement for mixed libraries and page windows.
   Retrievability is
   display-only because it changes with the clock; every other column sorts server-side
-  and pages 100 rows at a time. Hovering a row for 500 ms shows a portaled scaled replica
+  and pages 100 rows at a time. Hovering a row for 800 ms shows a portaled scaled replica
   of the review show-answer face, anchored 20 px to the right of the pointer and
   top-aligned to it (vertically clamped). The frame is at most 450 px wide (capped to the
   viewport) and shrinks to the card content, never taller than 4:3 (height = width × 3/4
@@ -289,12 +289,16 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   fit, placement falls back below the pointer, then left; it never opens above the
   pointer, and a viewport too small for any side uses the least-displaced clamped
   candidate. The pure rules live in `previewPosition.ts`. Leaving the row, scrolling,
-  pointer-down, opening or retargeting the card editor (click, Enter, row menu, toolbar,
-  or the floating window), a table or pane resize, window blur or hiding, Escape, and
-  pane unmount all dismiss it. A module-level owner registry (`shell/hoverPreviewOwner.ts`)
-  guarantees at most one Browse or Quick Search thumbnail is visible across split panes
-  and detached windows; the portal deliberately carries no paint containment so a
-  replaced or unmounted fixed layer cannot leave stale composited tiles. Priority shows
+  pointer-down or click, opening or retargeting the card editor (click, Enter, row menu,
+  toolbar, or the floating window), a table or pane resize, window blur or hiding, Escape,
+  a page reload or delete, and pane unmount all dismiss it and cancel a pending reveal.
+  Before revealing, the panel revalidates the card against the current page, the captured
+  row's DOM identity, the panel's visibility, and the element under the pointer. A
+  module-level owner registry (`shell/hoverPreviewOwner.ts`) is claimed before the preview
+  state is set, and the preview component renders only while it is the current owner, so
+  split panes and detached windows cannot leave two thumbnails on screen; the portal
+  deliberately carries no paint containment so a replaced or unmounted fixed layer cannot
+  leave stale composited tiles. Priority shows
   the configured label by default (the card's own priority, or the nearest label for a
   note average), with each card type's label and value in the tooltip; the column
   chooser's **Priority display** section switches between **Priority.labels** (default)
