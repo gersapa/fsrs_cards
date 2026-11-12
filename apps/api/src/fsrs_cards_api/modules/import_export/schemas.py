@@ -163,6 +163,55 @@ class LibraryJsonImportSchema(BaseModel):
     tag_updated: list[str] = Field(default_factory=list)
 
 
+class FszcNoteTypeOut(BaseModel):
+    key: str
+    name: str
+    is_builtin: bool
+    fields: list[str]
+    matches_hint: bool = False
+
+
+class FszcRecordIssueOut(BaseModel):
+    code: str
+    message: str
+    record: int
+
+
+class FszcRecordSampleOut(BaseModel):
+    record: int
+    filename: str
+    fields: dict[str, str]
+    tags: list[str] = Field(default_factory=list)
+    guid: str | None = None
+    source_id: str | None = None
+
+
+class FszcInspectOut(BaseModel):
+    format: Literal["fszc"] = "fszc"
+    format_version: int
+    note_type_hint: str
+    record_count: int
+    media_count: int
+    media_bytes: int
+    container_size: int
+    field_names: list[str]
+    note_types: list[FszcNoteTypeOut] = Field(default_factory=list)
+    samples: list[FszcRecordSampleOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    errors: list[FszcRecordIssueOut] = Field(default_factory=list)
+
+
+class FszcImportOptionsSchema(BaseModel):
+    note_type: str = Field(min_length=1, max_length=40)
+    deck_id: UUID
+    existing_notes: ExistingNotes = "update"
+    match_scope: MatchScope = "notetype"
+    tag_all: list[str] = Field(default_factory=list)
+    tag_updated: list[str] = Field(default_factory=list)
+    default_priority: int = Field(default=3, ge=1, le=5)
+    default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
+
+
 class ImportIssueOut(BaseModel):
     code: str
     message: str
@@ -172,7 +221,7 @@ class ImportIssueOut(BaseModel):
 
 
 class ImportReportOut(BaseModel):
-    format: Literal["csv", "notes-json", "library-json"]
+    format: Literal["csv", "notes-json", "library-json", "fszc"]
     mode: str | None = None
     added: int = 0
     updated: int = 0

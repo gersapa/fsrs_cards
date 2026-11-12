@@ -129,6 +129,24 @@ class MediaBlobRef:
 
 
 @dataclass(frozen=True, slots=True)
+class MediaIngestItem:
+    """One image supplied by a bulk import (container media entry)."""
+
+    data: bytes
+    original_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MediaIngestResult:
+    """Outcome of ingesting one unique SHA-256 in a bulk import."""
+
+    media_id: UUID
+    sha256: str
+    created: bool
+    restored: bool
+
+
+@dataclass(frozen=True, slots=True)
 class MediaIndexRow:
     created_at: datetime
     original_name: str

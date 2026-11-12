@@ -1075,6 +1075,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/fszc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Fszc */
+        post: operations["import_fszc_v1_import_fszc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fszc/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Fszc */
+        post: operations["inspect_fszc_v1_import_fszc_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import/inspect": {
         parameters: {
             query?: never;
@@ -2894,6 +2928,27 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** Body_import_fszc_v1_import_fszc_post */
+        Body_import_fszc_v1_import_fszc_post: {
+            /**
+             * File
+             * @description FSZC container
+             */
+            file: string;
+            /**
+             * Options
+             * @description JSON import options
+             */
+            options: string;
+        };
+        /** Body_inspect_fszc_v1_import_fszc_inspect_post */
+        Body_inspect_fszc_v1_import_fszc_inspect_post: {
+            /**
+             * File
+             * @description FSZC container
+             */
+            file: string;
+        };
         /** Body_upload_media_v1_media_post */
         Body_upload_media_v1_media_post: {
             /**
@@ -4134,6 +4189,79 @@ export interface components {
             /** Weighted */
             weighted: boolean;
         };
+        /** FszcInspectOut */
+        FszcInspectOut: {
+            /** Container Size */
+            container_size: number;
+            /** Errors */
+            errors?: components["schemas"]["FszcRecordIssueOut"][];
+            /** Field Names */
+            field_names: string[];
+            /**
+             * Format
+             * @default fszc
+             * @constant
+             */
+            format: "fszc";
+            /** Format Version */
+            format_version: number;
+            /** Media Bytes */
+            media_bytes: number;
+            /** Media Count */
+            media_count: number;
+            /** Note Type Hint */
+            note_type_hint: string;
+            /** Note Types */
+            note_types?: components["schemas"]["FszcNoteTypeOut"][];
+            /** Record Count */
+            record_count: number;
+            /** Samples */
+            samples?: components["schemas"]["FszcRecordSampleOut"][];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** FszcNoteTypeOut */
+        FszcNoteTypeOut: {
+            /** Fields */
+            fields: string[];
+            /** Is Builtin */
+            is_builtin: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Matches Hint
+             * @default false
+             */
+            matches_hint: boolean;
+            /** Name */
+            name: string;
+        };
+        /** FszcRecordIssueOut */
+        FszcRecordIssueOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Record */
+            record: number;
+        };
+        /** FszcRecordSampleOut */
+        FszcRecordSampleOut: {
+            /** Fields */
+            fields: {
+                [key: string]: string;
+            };
+            /** Filename */
+            filename: string;
+            /** Guid */
+            guid?: string | null;
+            /** Record */
+            record: number;
+            /** Source Id */
+            source_id?: string | null;
+            /** Tags */
+            tags?: string[];
+        };
         /** FutureDueDayOut */
         FutureDueDayOut: {
             /** Count */
@@ -4393,7 +4521,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "csv" | "notes-json" | "library-json";
+            format: "csv" | "notes-json" | "library-json" | "fszc";
             /**
              * Ignored
              * @default 0
@@ -9689,6 +9817,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_fszc_v1_import_fszc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_fszc_v1_import_fszc_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_fszc_v1_import_fszc_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_fszc_v1_import_fszc_inspect_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcInspectOut"];
                 };
             };
             /** @description Validation Error */

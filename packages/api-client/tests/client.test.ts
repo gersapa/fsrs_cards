@@ -1088,6 +1088,77 @@ describe("createFsrsCardsClient", () => {
   });
 });
 
+describe("fszc import", () => {
+  it("sends the container and import options as multipart", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        if (String(input).endsWith("/inspect")) {
+          return new Response(
+            JSON.stringify({
+              format: "fszc",
+              format_version: 1,
+              note_type_hint: "Uworld tests",
+              record_count: 1,
+              media_count: 0,
+              media_bytes: 0,
+              container_size: 100,
+              field_names: ["front"],
+              note_types: [],
+              samples: [],
+              warnings: [],
+              errors: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            format: "fszc",
+            added: 1,
+            updated: 0,
+            unchanged: 0,
+            ignored: 0,
+            skipped: 0,
+            total_rows: 1,
+            counts: { records: 1 },
+            errors: [],
+            errors_total: 0,
+            errors_truncated: false,
+            warnings: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      },
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const file = new File([new Uint8Array([1, 2, 3])], "set.fszc");
+
+    const preview = await client.inspectFszc(file);
+    expect(preview.format).toBe("fszc");
+    const report = await client.importFszc(file, {
+      note_type: "uw",
+      deck_id: "deck-1",
+    });
+    expect(report.added).toBe(1);
+
+    expect(calls[0].url).toBe(
+      "http://127.0.0.1:8000/v1/import/fszc/inspect",
+    );
+    expect(calls[1].url).toBe("http://127.0.0.1:8000/v1/import/fszc");
+    expect(calls[0].init?.body).toBeInstanceOf(FormData);
+    const form = calls[1].init?.body as FormData;
+    expect(form.get("options")).toBe(
+      JSON.stringify({ note_type: "uw", deck_id: "deck-1" }),
+    );
+    expect((form.get("file") as File).name).toBe("set.fszc");
+  });
+});
+
 describe("media methods", () => {
   const media = {
     media_id: "018f0000-0000-7000-8000-000000000001",

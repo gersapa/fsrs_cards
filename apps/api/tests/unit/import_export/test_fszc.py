@@ -1,0 +1,251 @@
+"""FSZC container parsing and safety rules."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+
+from fsrs_cards_api.modules.import_export.errors import (
+    ContainerFormatError,
+    ContainerTooLarge,
+    UnsupportedContainerVersion,
+)
+from fsrs_cards_api.modules.import_export.fszc import parse_container
+from tests.support import PNG_1X1
+
+
+def _zip(entries: list[tuple[str, bytes]], **kwargs: object) -> io.BytesIO:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", **kwargs) as archive:  # type: ignore[arg-type]
+        for name, data in entries:
+            archive.writestr(name, data)
+    buffer.seek(0)
+    return buffer
+
+
+def _json(value: object) -> bytes:
+    return json.dumps(value).encode("utf-8")
+
+
+def _manifest(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "format": "fsrs-cards-container",
+        "format_version": 1,
+        "note_type": "Uworld tests",
+        "record_count": 1,
+        "media": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _record(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "source_id": "uw-1",
+        "fields": {
+            "front": "Question?",
+            "choice_1": "a) one",
+            "choice_2": "b) two",
+            "correct": "(b)",
+        },
+        "tags": ["uworld::cardio"],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _basic(record: object | None = None, **manifest: object) -> io.BytesIO:
+    return _zip(
+        [
+            ("manifest.json", _json(_manifest(**manifest))),
+            ("records/0001.json", _json(_record() if record is None else record)),
+        ]
+    )
+
+
+def test_parses_a_single_record_and_assets() -> None:
+    import hashlib
+
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    buffer = _zip(
+        [
+            (
+                "set/manifest.json",
+                _json(
+                    _manifest(
+                        media=[
+                            {
+                                "path": "media/stem.png",
+                                "sha256": sha,
+                                "byte_size": len(PNG_1X1),
+                            }
+                        ]
+                    )
+                ),
+            ),
+            ("set/records/0001.json", _json(
+                _record(
+                    fields={
+                        "front": "Question ![stem](asset:media/stem.png)",
+                        "choice_1": "a) one",
+                        "choice_2": "b) two",
+                        "correct": "(b)",
+                    }
+                )
+            )),
+            ("set/media/stem.png", PNG_1X1),
+            ("set/__MACOSX/._stem.png", b"junk"),
+        ]
+    )
+    container = parse_container(buffer)
+    assert container.note_type_hint == "Uworld tests"
+    assert container.record_count == 1
+    assert container.root_prefix == "set/"
+    assert container.media_bytes == len(PNG_1X1)
+    assert len(container.media) == 1
+    assert len(container.records) == 1
+    assert container.records[0].asset_paths == ("media/stem.png",)
+    assert container.records[0].tags == ("uworld::cardio",)
+    assert container.warnings == ()
+
+
+def test_rejects_wrong_format_and_newer_version() -> None:
+    with pytest.raises(ContainerFormatError):
+        parse_container(_basic(format="something-else"))  # type: ignore[arg-type]
+    with pytest.raises(UnsupportedContainerVersion):
+        parse_container(_basic(format_version=2))
+
+
+def test_rejects_record_count_mismatch() -> None:
+    with pytest.raises(ContainerFormatError, match="record_count"):
+        parse_container(_basic(record_count=2))
+
+
+def test_rejects_missing_or_extra_manifest_and_media() -> None:
+    with pytest.raises(ContainerFormatError, match="manifest"):
+        parse_container(_zip([("readme.txt", b"x")]))
+    with pytest.raises(ContainerFormatError, match="listed but missing"):
+        parse_container(
+            _basic(
+                media=[
+                    {
+                        "path": "media/stem.png",
+                        "sha256": "0" * 64,
+                        "byte_size": 1,
+                    }
+                ]
+            )
+        )
+
+
+def test_rejects_mixed_roots_and_duplicate_entries() -> None:
+    with pytest.raises(ContainerFormatError, match="different top-level"):
+        parse_container(
+            _zip(
+                [
+                    ("set/manifest.json", _json(_manifest())),
+                    ("set/records/0001.json", _json(_record())),
+                    ("other/file.txt", b"x"),
+                ]
+            )
+        )
+    with pytest.raises(ContainerFormatError, match="Duplicate"):
+        parse_container(
+            _zip(
+                [
+                    ("manifest.json", _json(_manifest())),
+                    ("records/0001.json", _json(_record())),
+                    ("records/0001.json", _json(_record())),
+                ]
+            )
+        )
+
+
+def test_rejects_unsafe_paths_and_unsupported_compression() -> None:
+    with pytest.raises(ContainerFormatError, match="Unsafe entry name"):
+        parse_container(_zip([("..\\evil", b"x")]))
+    with pytest.raises(ContainerFormatError, match="compression"):
+        parse_container(
+            _zip(
+                [
+                    ("manifest.json", _json(_manifest())),
+                    ("records/0001.json", _json(_record())),
+                ],
+                compression=zipfile.ZIP_BZIP2,
+            )
+        )
+
+
+def test_rejects_a_container_over_the_size_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    buffer = _basic()
+    monkeypatch.setattr(
+        "fsrs_cards_api.modules.import_export.fszc.MAX_CONTAINER_BYTES", 10
+    )
+    with pytest.raises(ContainerTooLarge):
+        parse_container(buffer)
+
+
+def test_collects_record_errors_instead_of_failing_the_container() -> None:
+    buffer = _zip(
+        [
+            ("manifest.json", _json(_manifest(record_count=2))),
+            (
+                "records/0001.json",
+                _json(
+                    _record(
+                        fields={
+                            "front": "Question?",
+                            "choice_1": "a) one",
+                            "choice_2": "b) two",
+                            "correct": "(b)",
+                            "front_extra": "asset:media/missing.png",
+                        }
+                    )
+                ),
+            ),
+            ("records/0002.json", b"not json"),
+        ]
+    )
+    container = parse_container(buffer)
+    assert len(container.records) == 0
+    assert [error.code for error in container.record_errors] == [
+        "invalid_record",
+        "invalid_record",
+    ]
+    assert "Unknown media asset" in container.record_errors[0].message
+
+
+def test_validates_identity_and_scalar_fields() -> None:
+    buffer = _zip(
+        [
+            ("manifest.json", _json(_manifest())),
+            ("records/0001.json", _json(_record(guid="x" * 65))),
+        ]
+    )
+    container = parse_container(buffer)
+    assert container.record_errors[0].code == "invalid_record"
+    assert "64 characters" in container.record_errors[0].message
+
+
+def test_warns_about_unknown_entries_and_unused_media() -> None:
+    import hashlib
+
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    buffer = _zip(
+        [
+            ("manifest.json", _json(_manifest(
+                media=[{"path": "media/stem.png", "sha256": sha}]
+            ))),
+            ("records/0001.json", _json(_record())),
+            ("media/stem.png", PNG_1X1),
+            ("notes.txt", b"x"),
+        ]
+    )
+    container = parse_container(buffer)
+    assert any("notes.txt" in warning for warning in container.warnings)
+    assert any("not used" in warning for warning in container.warnings)

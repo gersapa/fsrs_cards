@@ -878,6 +878,42 @@
         "title": "BackupValidationOut",
         "type": "object"
       },
+      "Body_import_fszc_v1_import_fszc_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZC container",
+            "title": "File",
+            "type": "string"
+          },
+          "options": {
+            "description": "JSON import options",
+            "title": "Options",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "options"
+        ],
+        "title": "Body_import_fszc_v1_import_fszc_post",
+        "type": "object"
+      },
+      "Body_inspect_fszc_v1_import_fszc_inspect_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZC container",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_fszc_v1_import_fszc_inspect_post",
+        "type": "object"
+      },
       "Body_upload_media_v1_media_post": {
         "properties": {
           "file": {
@@ -4225,6 +4261,200 @@
         "title": "ForecastOut",
         "type": "object"
       },
+      "FszcInspectOut": {
+        "properties": {
+          "container_size": {
+            "title": "Container Size",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FszcRecordIssueOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "field_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Field Names",
+            "type": "array"
+          },
+          "format": {
+            "const": "fszc",
+            "default": "fszc",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "media_bytes": {
+            "title": "Media Bytes",
+            "type": "integer"
+          },
+          "media_count": {
+            "title": "Media Count",
+            "type": "integer"
+          },
+          "note_type_hint": {
+            "title": "Note Type Hint",
+            "type": "string"
+          },
+          "note_types": {
+            "items": {
+              "$ref": "#/components/schemas/FszcNoteTypeOut"
+            },
+            "title": "Note Types",
+            "type": "array"
+          },
+          "record_count": {
+            "title": "Record Count",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/FszcRecordSampleOut"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format_version",
+          "note_type_hint",
+          "record_count",
+          "media_count",
+          "media_bytes",
+          "container_size",
+          "field_names"
+        ],
+        "title": "FszcInspectOut",
+        "type": "object"
+      },
+      "FszcNoteTypeOut": {
+        "properties": {
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "is_builtin": {
+            "title": "Is Builtin",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "matches_hint": {
+            "default": false,
+            "title": "Matches Hint",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "is_builtin",
+          "fields"
+        ],
+        "title": "FszcNoteTypeOut",
+        "type": "object"
+      },
+      "FszcRecordIssueOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "record": {
+            "title": "Record",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "record"
+        ],
+        "title": "FszcRecordIssueOut",
+        "type": "object"
+      },
+      "FszcRecordSampleOut": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "guid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guid"
+          },
+          "record": {
+            "title": "Record",
+            "type": "integer"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "record",
+          "filename",
+          "fields"
+        ],
+        "title": "FszcRecordSampleOut",
+        "type": "object"
+      },
       "FutureDueDayOut": {
         "properties": {
           "count": {
@@ -4964,7 +5194,8 @@
             "enum": [
               "csv",
               "notes-json",
-              "library-json"
+              "library-json",
+              "fszc"
             ],
             "title": "Format",
             "type": "string"
@@ -16646,6 +16877,98 @@
           }
         ],
         "summary": "Import Csv",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszc": {
+      "post": {
+        "operationId": "import_fszc_v1_import_fszc_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_fszc_v1_import_fszc_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Fszc",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszc/inspect": {
+      "post": {
+        "operationId": "inspect_fszc_v1_import_fszc_inspect_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_fszc_v1_import_fszc_inspect_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcInspectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Fszc",
         "tags": [
           "transfer"
         ]

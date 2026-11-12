@@ -92,7 +92,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
-| Import / Export | CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping; scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
+| Import / Export | Standard CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -1452,7 +1452,20 @@ client clears the token and returns to login; local/Tauri clients do not show lo
 
 ## Import and backups in the UI
 
-The Transfer panel has an **Import | Export** segmented control. The Export tab's JSON block
+The Transfer panel first chooses **Standard** or **Specialized**. Standard keeps the
+**Import | Export** segmented control described below. Specialized is a one-way UWorld
+`.fszc` import (`SpecializedImport.tsx`): a multi-file picker, a read-only preview of
+manifest version, record/media counts, note-type candidates, field names, warnings, and
+record errors, then the note-type/deck/Existing notes/Match scope/tag/default options. It
+imports one file per request, aggregates per-container reports with
+`mergeImportReports`, shows a file counter, and emits `library.changed` and
+`review.requested` like the standard flow. The preview preselects a Multiple Choice type
+whose key or name matches the manifest hint; the request sends the resolved key. Two
+profile-local separator preferences (`fsrs-cards.transfer.default-import-delimiter.v1`
+defaulting to Guess, and `fsrs-cards.transfer.default-export-delimiter.v1` defaulting to
+Tab) are edited in Settings → Data & backups → Transfer; they are not library data.
+
+The Export tab's JSON block
 selects a scope — whole collection, exact deck, deck + subdecks, Browser search, Browser
 selection, saved search, or a pasted note GUID list — and writes the scoped Library JSON v2.
 The CSV block selects a source (search, Browser selection, saved search, note list), a note type,

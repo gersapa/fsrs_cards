@@ -1,9 +1,16 @@
 # Import and export
 
-The Transfer panel has an **Import** tab and an **Export** tab.
+The Transfer panel has two modes:
+
+- **Standard** — the existing Import/Export tabs for CSV/TSV, Notes JSON, and Library JSON.
+  Import guesses the separator from the file unless you set a default in **Settings → Data
+  & backups → Transfer**; export is tab-delimited by default there. Each import and export
+  can still override it.
+- **Specialized** — a one-way UWorld `.fszc` container import. It is described below.
 
 Export writes **Library JSON v2** (a restorable document) and a **CSV** file with one row per
-note. Use **Download JSON** or **Download CSV** to save the result.
+note. Use **Download JSON** or **Download CSV** to save the result. Standard exports never
+include image bytes.
 
 ## Export levels
 
@@ -57,6 +64,79 @@ Scheduling state is exported only in Library JSON.
 
 Open a file with **Choose file**. The panel reads it and shows a preview before anything is
 written. An import result reports added, updated, unchanged, ignored, skipped, and row errors.
+
+## Specialized: UWorld `.fszc` containers
+
+A `.fszc` (“FSRS card zipped container”) is a ZIP with a manifest, JSON records, and the
+images those records use. One container can hold one record or thousands; the same format
+covers both.
+
+```text
+uworld-block-1.fszc
+├── manifest.json
+├── records/0001.json
+└── media/stem.png
+```
+
+`manifest.json` declares the format and version, a target note-type hint, the record count,
+and the media list:
+
+```json
+{
+  "format": "fsrs-cards-container",
+  "format_version": 1,
+  "note_type": "Uworld tests",
+  "record_count": 1,
+  "media": [
+    {
+      "path": "media/stem.png",
+      "sha256": "<64 lowercase hex>",
+      "byte_size": 18234,
+      "mime_type": "image/png"
+    }
+  ]
+}
+```
+
+Each record names fields that must already exist on the target Multiple Choice note type
+(usually the user's “Uworld tests” clone):
+
+```json
+{
+  "source_id": "uw-12345",
+  "fields": {
+    "front": "Question stem\n\n![stem](asset:media/stem.png)",
+    "choice_1": "a) ...",
+    "choice_2": "b) ...",
+    "correct": "(b)",
+    "explanation": "..."
+  },
+  "tags": ["uworld::cardiology"]
+}
+```
+
+- `asset:<path>` refers to a media entry in the container. Import uploads the bytes and
+  rewrites the placeholder to the library's `media:<uuid>` reference. Do not put a filename
+  in a `media:` reference; that namespace belongs to library UUIDs.
+- An explicit `guid` wins. Otherwise `source_id` becomes `uworld:<source_id>`, so importing
+  the same record again updates it instead of creating a duplicate. Without either, the
+  normal first-field matching applies.
+- Multiple Choice values use the canonical form: letter-prefixed `choice_1`…`choice_8`,
+  `correct` as `(b)` or `(b)(c)`, and an optional `explanation`.
+- Images are deduplicated by SHA-256 in the Media Library. Re-importing the same bytes
+  reuses the existing image (or restores it from the Recycle Bin). The ZIP itself is not
+  stored.
+- The target must be a Multiple Choice note type. The preview shows the hint match and the
+  container's field names; a renamed field skips the affected records with an error.
+- Limits: 256 MiB archive, 1 GiB uncompressed, 10,000 entries, 5,000 records, 1 MiB per
+  JSON file, 10 MiB per image, and PNG/JPEG/WebP only. Paths may not be absolute, contain
+  `..` or backslashes, be duplicated, or be encrypted.
+- Import is one-way. Use Settings → Data & backups for full-library copies; a `.fszc` is
+  not a backup.
+
+Choose one or more containers, check the preview, pick the destination deck and note type,
+then **Import**. The report aggregates every file and lists skipped records with their
+record number.
 
 ## Columns are positional
 
@@ -181,10 +261,12 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 
 ## Not imported
 
-`.apkg`/`.colpkg`, media bytes (image and audio files), math, per-row deck or note-type
+`.apkg`/`.colpkg`, media bytes in standard CSV/JSON exports, math, per-row deck or note-type
 columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
 subset arrive as ordinary field text; `https://` image links and `media:` references travel
-as text, but uploaded image bytes are not included in CSV or JSON export. Native JSON is
+as text, but standard CSV or JSON export does not include uploaded image bytes. The
+specialized `.fszc` import is the exception: it carries PNG/JPEG/WebP images and imports them
+into the Media Library. Native JSON is
 content transfer, not a backup; use Settings → Data & backups for library snapshots,
 **Save a backup folder…** for a self-contained copy outside the backups folder, and
 **Restore from file…** or **Restore from folder…** to restore one.

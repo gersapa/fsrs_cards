@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import PlainTextResponse
 
 from fsrs_cards_api.modules.import_export.csv import (
@@ -17,6 +17,8 @@ from fsrs_cards_api.modules.import_export.schemas import (
     CsvImportSchema,
     ExportCsvRequest,
     ExportJsonRequest,
+    FszcImportOptionsSchema,
+    FszcInspectOut,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
@@ -199,6 +201,27 @@ def import_notes_json(
         default_retention=payload.default_retention,
     )
     return _report("notes-json", report)
+
+
+@router.post("/import/fszc/inspect", response_model=FszcInspectOut)
+def inspect_fszc(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZC container")],
+) -> FszcInspectOut:
+    return service.inspect_fszc(user, file.file)
+
+
+@router.post("/import/fszc", response_model=ImportReportOut)
+def import_fszc(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZC container")],
+    options: Annotated[str, Form(description="JSON import options")],
+) -> ImportReportOut:
+    parsed = FszcImportOptionsSchema.model_validate_json(options)
+    report, counts = service.import_fszc(user, file.file, options=parsed)
+    return _report("fszc", report, counts=counts)
 
 
 @router.post("/import/library-json", response_model=ImportReportOut)

@@ -41,6 +41,24 @@ class InvalidImportRequest(TransferError, ValueError):
     """An import request (CSV, Notes JSON, or Library JSON) is malformed."""
 
 
+class ContainerFormatError(TransferError, ValueError):
+    """The .fszc ZIP container is malformed or violates the format rules."""
+
+
+class UnsupportedContainerVersion(TransferError, ValueError):
+    def __init__(self, version: str | None) -> None:
+        super().__init__(f"Unsupported container format version: {version}")
+        self.version = version
+
+
+class ContainerTooLarge(TransferError):
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            f"The container or its contents exceed the {limit}-byte limit."
+        )
+        self.limit = limit
+
+
 class ExportScopeError(TransferError, ValueError):
     """The requested export scope is empty, unknown, or unsupported."""
 

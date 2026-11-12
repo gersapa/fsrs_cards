@@ -6,6 +6,46 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-12, specialized `.fszc` UWorld container import —
+  ADR 0125, schema 40 / media companion 4):** the Transfer panel now separates **Standard**
+  (CSV/TSV, Notes JSON, Library JSON) from **Specialized** (one-way UWorld container
+  import). A `.fszc` is a ZIP of `manifest.json`, `records/*.json`, and `media/*`; one
+  format accepts N records (N = 1 included), an optional single top-level folder, and a
+  manifest hint for the target note type. Records name fields on an existing Multiple
+  Choice type (the owner's “Uworld tests” clone; no built-in is seeded), use canonical
+  choice/correct values, and carry optional tags/priority/retention/revision. Explicit
+  `guid` wins; otherwise `source_id` derives `uworld:<source_id>`, so re-imports update.
+  Field text uses `asset:<path>`; import reads the raw bytes, ingests them through
+  `MediaService.import_many` (new `add_many` repository path; SHA-256 per-user dedupe,
+  Recycle Bin restore, one index refresh per batch), and rewrites placeholders to
+  `media:<uuid>`. The ZIP is transport only. Entry allow-list, path/duplicate/encryption/
+  compression checks, and caps (256 MiB archive, 1 GiB uncompressed, 10,000 entries, 5,000
+  records, 1 MiB JSON, 10 MiB image) protect the reader. New multipart
+  `POST /v1/import/fszc/inspect` and `POST /v1/import/fszc`; `ImportReportOut.format` gains
+  `fszc` with record/media counts. The special panel previews the manifest, note-type
+  candidates, fields, counts, warnings, and record errors; multiple files import
+  sequentially with an aggregate report. Settings → Data & backups → Transfer adds
+  profile-local import (Guess) and export (Tab) separator defaults. No migration.
+  Traceability: ADR 0125 →
+  `modules/import_export/{fszc,errors,schemas,api,service}.py`,
+  `modules/media/{service,models,ports}.py`,
+  `infrastructure/media/repositories.py`, `composition.py`, `shared/errors.py`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `panels/transfer/{TransferPanel,SpecializedImport,fszcImport,transferPreferences}.*`,
+  `panels/settings/{SettingsPanel,TransferSettingsSection}.tsx`,
+  `scripts/make_fszc_sample.py`, `e2e/{transfer-fszc,shell}.spec.ts`,
+  `tests/unit/import_export/test_fszc.py`,
+  `tests/integration/transfer/test_fszc_import.py`,
+  `tests/integration/media/test_media_bulk_import.py`,
+  `tests/{transferPreferences,fszcImport}.test.ts`; docs
+  `decisions/0125-*`, `architecture/{database,workbench}.md`, `help/transfer.md`,
+  `testing.md`, `contracts/openapi.v1.json`, `CLAUDE.md`. Evidence (2026-11-12):
+  `pnpm ci:backend` passes 824 with 7 PostgreSQL skipped (ruff and strict mypy clean);
+  `pnpm ci:frontend` passes (client 45 tests, workbench 746 tests across 98 files, both
+  typechecks, Vite build); `e2e/transfer-fszc.spec.ts` plus the existing import-review,
+  import/export, and deck-export flows pass 5/5 on isolated ports 8323/5323; the
+  documentation and OpenAPI snapshot tests pass 6/6. The gated PostgreSQL suite, desktop
+  packaging/smoke, and the full E2E suite were not run.
 - **Delivered — Slice 30 (2026-11-11, external backup reminders — ADR 0119, schema 40):**
   each desktop profile now has an on-by-default weekly reminder to make a manual external
   copy. Cadence is Daily, Weekly, Monthly, or custom days 1–30, weeks 1–4, months 1–12.

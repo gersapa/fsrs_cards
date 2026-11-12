@@ -73,6 +73,8 @@ from fsrs_cards_api.modules.content.errors import (
     WeightProfileNotFound,
 )
 from fsrs_cards_api.modules.import_export.errors import (
+    ContainerFormatError,
+    ContainerTooLarge,
     ExportScopeError,
     ImportValidationError,
     InvalidCsvRequest,
@@ -80,6 +82,7 @@ from fsrs_cards_api.modules.import_export.errors import (
     LegacyJsonFormat,
     LibraryNotEmpty,
     TransferError,
+    UnsupportedContainerVersion,
     UnsupportedFormatVersion,
     UnsupportedLibrarySchema,
 )
@@ -261,6 +264,9 @@ def install_error_handlers(app: FastAPI) -> None:
         (ExamRevisionError, 422, "planning_error"),
         (LibraryNotEmpty, 409, "library_not_empty"),
         (UnsupportedFormatVersion, 422, "unsupported_format_version"),
+        (UnsupportedContainerVersion, 422, "unsupported_container_version"),
+        (ContainerFormatError, 422, "container_format_error"),
+        (ContainerTooLarge, 413, "container_too_large"),
         (UnsupportedLibrarySchema, 422, "unsupported_library_schema_version"),
         (LegacyJsonFormat, 422, "legacy_json_format"),
         (ImportValidationError, 422, "import_validation_error"),

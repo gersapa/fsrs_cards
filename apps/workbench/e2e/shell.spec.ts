@@ -3431,7 +3431,7 @@ test("import/export exports JSON and CSV and imports rows", async ({ page }) => 
 
   await panel.getByTestId("export-csv-format").selectOption("simple");
   await panel.getByRole("button", { name: "Export CSV" }).click();
-  await expect(panel.getByLabel("CSV payload")).toHaveValue(/^front,back/);
+  await expect(panel.getByLabel("CSV payload")).toHaveValue(/^front\tback/);
   await expect(panel.getByLabel("CSV payload")).not.toHaveValue(/note_guid/);
 });
 

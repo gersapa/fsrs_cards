@@ -180,6 +180,17 @@ export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
 export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
+export type FszcInspectOut = Schemas["FszcInspectOut"];
+export type FszcImportOptions = {
+  note_type: string;
+  deck_id: string;
+  existing_notes?: "update" | "ignore" | "duplicate";
+  match_scope?: "notetype" | "notetype_and_deck";
+  tag_all?: string[];
+  tag_updated?: string[];
+  default_priority?: number;
+  default_retention?: number | null;
+};
 export type AuthConfig = Schemas["AuthConfigOut"];
 export type AuthUser = Schemas["UserOut"];
 export type AuthToken = Schemas["AuthTokenOut"];
@@ -606,6 +617,8 @@ export interface FsrsCardsClient {
   importCsv(body: CsvImport): Promise<ImportReport>;
   importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
   importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
+  inspectFszc(file: File): Promise<FszcInspectOut>;
+  importFszc(file: File, options: FszcImportOptions): Promise<ImportReport>;
 }
 
 export interface ClientOptions {
@@ -1408,5 +1421,22 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<ImportReport>("/v1/import/notes-json", jsonBody("POST", body)),
     importLibraryJson: (body) =>
       call<ImportReport>("/v1/import/library-json", jsonBody("POST", body)),
+    inspectFszc: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "container.fszc");
+      return call<FszcInspectOut>("/v1/import/fszc/inspect", {
+        method: "POST",
+        body: form,
+      });
+    },
+    importFszc: (file, options) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "container.fszc");
+      form.append("options", JSON.stringify(options));
+      return call<ImportReport>("/v1/import/fszc", {
+        method: "POST",
+        body: form,
+      });
+    },
   };
 }

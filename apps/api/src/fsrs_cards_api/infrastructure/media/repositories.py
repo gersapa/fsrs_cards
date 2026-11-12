@@ -66,53 +66,67 @@ class SqlMediaRepository:
         return self._blob_store is not None
 
     def add(self, record: MediaFile) -> None:
+        self.add_many([record])
+
+    def add_many(self, records: Sequence[MediaFile]) -> None:
+        """Insert a batch of new media rows.
+
+        Loads the taken storage-name set once instead of once per record, which
+        matters for container imports that bring in hundreds of images.
+        """
+        if not records:
+            return
         if self._blob_store is None:
-            self._session.execute(
-                media_files.insert().values(
-                    media_id=record.media_id,
-                    user_id=record.user_id,
-                    sha256=record.sha256,
-                    mime_type=record.mime_type,
-                    original_name=record.original_name,
-                    byte_size=record.byte_size,
-                    width=record.width,
-                    height=record.height,
-                    content=record.content,
-                    storage_name=None,
-                    created_at=record.created_at,
-                    deleted_at=record.deleted_at,
+            for record in records:
+                self._session.execute(
+                    media_files.insert().values(
+                        media_id=record.media_id,
+                        user_id=record.user_id,
+                        sha256=record.sha256,
+                        mime_type=record.mime_type,
+                        original_name=record.original_name,
+                        byte_size=record.byte_size,
+                        width=record.width,
+                        height=record.height,
+                        content=record.content,
+                        storage_name=None,
+                        created_at=record.created_at,
+                        deleted_at=record.deleted_at,
+                    )
                 )
-            )
             return
 
         with self._blob_store.lock:
-            storage_name = self._storage_for_hash(record.sha256)
-            if storage_name is None or not self._blob_store.exists(
-                storage_name
-            ):
-                storage_name = self._blob_store.unique_name(
-                    record.created_at,
-                    record.original_name,
-                    record.mime_type,
-                    taken=self._all_storage_names(),
+            taken = self._all_storage_names()
+            for record in records:
+                storage_name = self._storage_for_hash(record.sha256)
+                if storage_name is None or not self._blob_store.exists(
+                    storage_name
+                ):
+                    storage_name = self._blob_store.unique_name(
+                        record.created_at,
+                        record.original_name,
+                        record.mime_type,
+                        taken=taken,
+                    )
+                taken.add(storage_name)
+                self._session.execute(
+                    media_files.insert().values(
+                        media_id=record.media_id,
+                        user_id=record.user_id,
+                        sha256=record.sha256,
+                        mime_type=record.mime_type,
+                        original_name=record.original_name,
+                        byte_size=record.byte_size,
+                        width=record.width,
+                        height=record.height,
+                        content=None,
+                        storage_name=storage_name,
+                        created_at=record.created_at,
+                        deleted_at=record.deleted_at,
+                    )
                 )
-            self._session.execute(
-                media_files.insert().values(
-                    media_id=record.media_id,
-                    user_id=record.user_id,
-                    sha256=record.sha256,
-                    mime_type=record.mime_type,
-                    original_name=record.original_name,
-                    byte_size=record.byte_size,
-                    width=record.width,
-                    height=record.height,
-                    content=None,
-                    storage_name=storage_name,
-                    created_at=record.created_at,
-                    deleted_at=record.deleted_at,
-                )
-            )
-            self._blob_store.write(storage_name, record.content)
+                self._blob_store.write(storage_name, record.content)
 
     def find_by_hash(self, user_id: UserId, sha256: str) -> MediaMetadata | None:
         row = self._session.execute(

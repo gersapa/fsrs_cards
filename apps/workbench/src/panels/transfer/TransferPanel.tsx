@@ -36,6 +36,7 @@ import {
 import type { PanelProps } from "../../shell/types";
 import { deckPathLabel } from "../../shell/deckPath";
 import { PreviewTable } from "./PreviewTable";
+import { SpecializedImport } from "./SpecializedImport";
 import {
   countCsvRows,
   noteGuidsFromList,
@@ -49,11 +50,17 @@ import {
   type ColumnMapping,
 } from "./importMapping";
 import SAMPLE_CSV from "./sample-cards.csv?raw";
+import {
+  readTransferExportDelimiter,
+  readTransferImportDelimiter,
+  subscribeTransferDelimiters,
+} from "./transferPreferences";
 import styles from "./TransferPanel.module.css";
 
 type ExistingNotes = "update" | "ignore" | "duplicate";
 type MatchScope = "notetype" | "notetype_and_deck";
 type Tab = "import" | "export";
+type TransferMode = "standard" | "specialized";
 type JsonScopeKind =
   | "collection"
   | "deck"
@@ -114,6 +121,7 @@ export function TransferPanel({ instance }: PanelProps) {
   const initialDeckId =
     instance.type === "transfer" ? instance.config.deckId ?? "" : "";
   const [tab, setTab] = useState<Tab>("import");
+  const [mode, setMode] = useState<TransferMode>("standard");
   const [decks, setDecks] = useState<DeckOut[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [deckId, setDeckId] = useState(initialDeckId);
@@ -123,7 +131,9 @@ export function TransferPanel({ instance }: PanelProps) {
   const [inspection, setInspection] = useState<ImportInspectOut | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
-  const [delimiterChoice, setDelimiterChoice] = useState("auto");
+  const [delimiterChoice, setDelimiterChoice] = useState<string>(
+    () => readTransferImportDelimiter() || "auto",
+  );
   const [customDelimiter, setCustomDelimiter] = useState("");
   const [hasHeader, setHasHeader] = useState(true);
   const [headerTouched, setHeaderTouched] = useState(false);
@@ -145,7 +155,9 @@ export function TransferPanel({ instance }: PanelProps) {
 
   const [exportDeckId, setExportDeckId] = useState(initialDeckId);
   const [exportNoteType, setExportNoteType] = useState("");
-  const [exportDelimiter, setExportDelimiter] = useState(",");
+  const [exportDelimiter, setExportDelimiter] = useState<string>(
+    () => readTransferExportDelimiter() || ",",
+  );
   const [exportJsonScope, setExportJsonScope] =
     useState<JsonScopeKind>("collection");
   const [exportCsvSource, setExportCsvSource] =
@@ -204,11 +216,21 @@ export function TransferPanel({ instance }: PanelProps) {
 
   useEffect(() => {
     return events.on("transfer.deckRequested", ({ deckId: requested }) => {
+      setMode("standard");
       setDeckId(requested);
       setExportDeckId(requested);
       setTab("import");
     });
   }, [events]);
+
+  useEffect(
+    () =>
+      subscribeTransferDelimiters(() => {
+        setDelimiterChoice(readTransferImportDelimiter() || "auto");
+        setExportDelimiter(readTransferExportDelimiter() || ",");
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (tab !== "export") {
@@ -226,6 +248,7 @@ export function TransferPanel({ instance }: PanelProps) {
 
   useEffect(() => {
     const apply = (intent: TransferExportIntent) => {
+      setMode("standard");
       setTab("export");
       if (intent.format === "json") {
         setExportJsonScope(intent.scopeKind);
@@ -345,7 +368,7 @@ export function TransferPanel({ instance }: PanelProps) {
       setMappingTouched(false);
       setHeaderTouched(false);
       setHasHeader(true);
-      setDelimiterChoice("auto");
+      setDelimiterChoice(readTransferImportDelimiter() || "auto");
       setCustomDelimiter("");
       setTab("import");
     } catch {
@@ -361,7 +384,7 @@ export function TransferPanel({ instance }: PanelProps) {
     setMappingTouched(false);
     setHeaderTouched(false);
     setHasHeader(true);
-    setDelimiterChoice("auto");
+    setDelimiterChoice(readTransferImportDelimiter() || "auto");
     setNoteTypeKey("basic");
     setTab("import");
   }
@@ -702,13 +725,47 @@ export function TransferPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <h1>Import / export</h1>
         <p>
-          JSON is the best format: Notes JSON and Library JSON carry note types and,
-          for Library JSON, full scheduling state. CSV/TSV columns are positional;
-          header names only label them here so you can rearrange the mapping.
+          Standard transfers use CSV/TSV, Notes JSON, or Library JSON; the default
+          field separator is in Settings. Specialized imports read .fszc UWorld
+          containers with their images. JSON is the only format that carries
+          scheduling state.
         </p>
       </header>
 
-      <div className={styles.tabs} role="tablist" aria-label="Transfer mode">
+      <div className={styles.tabs} role="tablist" aria-label="Transfer type">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "standard"}
+          data-testid="transfer-mode-standard"
+          className={mode === "standard" ? styles.tabActive : styles.tab}
+          onClick={() => setMode("standard")}
+        >
+          Standard
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "specialized"}
+          data-testid="transfer-mode-specialized"
+          className={mode === "specialized" ? styles.tabActive : styles.tab}
+          onClick={() => setMode("specialized")}
+        >
+          Specialized
+        </button>
+      </div>
+
+      {mode === "specialized" ? (
+        <SpecializedImport
+          decks={decks}
+          noteTypes={noteTypes}
+          defaultDeckId={deckId}
+          onImported={announceImported}
+        />
+      ) : null}
+
+      <div hidden={mode !== "standard"}>
+        <div className={styles.tabs} role="tablist" aria-label="Transfer mode">
         <button
           type="button"
           role="tab"
@@ -1471,6 +1528,7 @@ export function TransferPanel({ instance }: PanelProps) {
           </section>
         </>
       )}
+      </div>
     </section>
   );
 }

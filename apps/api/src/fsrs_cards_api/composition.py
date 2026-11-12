@@ -370,6 +370,7 @@ def create_app_context(
         session_factory,
         content_service,
         app_clock,
+        media_service,
     )
     statistics_service = GraphicsStatisticsService(
         content_service,

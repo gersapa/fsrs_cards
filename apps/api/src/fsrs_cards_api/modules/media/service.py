@@ -6,8 +6,9 @@ import hashlib
 import logging
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -24,12 +25,14 @@ from .errors import (
     MediaNotFound,
     MediaTooLarge,
 )
-from .imageinfo import MAX_MEDIA_BYTES, parse_image
+from .imageinfo import MAX_MEDIA_BYTES, ImageInfo, parse_image
 from .models import (
     MediaBlobRef,
     MediaDeleteResult,
     MediaDetail,
     MediaFile,
+    MediaIngestItem,
+    MediaIngestResult,
     MediaKindFilter,
     MediaListItem,
     MediaListResult,
@@ -39,7 +42,7 @@ from .models import (
     MediaTagBulkResult,
     MediaTagCount,
 )
-from .ports import MediaUnitOfWorkFactory, MediaUsagePort
+from .ports import MediaUnitOfWork, MediaUnitOfWorkFactory, MediaUsagePort
 from .query import MediaQuery, matching_media, select_media_page
 from .tags import MAX_MEDIA_TAGS, canonical_tag, normalize_tags
 
@@ -171,6 +174,109 @@ class MediaService:
                     return restored
             self._refresh_index(user_id)
             return record
+
+    def import_many(
+        self,
+        user_id: UserId,
+        items: Sequence[MediaIngestItem],
+    ) -> Mapping[str, MediaIngestResult]:
+        """Ingest a batch of images with one commit and one index refresh.
+
+        Results are keyed by SHA-256. Repeated bytes inside the batch and rows
+        already in the library (including Recycle Bin rows) are reused, so a
+        container import never creates a second blob for the same image.
+        """
+        unique: dict[str, MediaIngestItem] = {}
+        for item in items:
+            if len(item.data) > MAX_MEDIA_BYTES:
+                raise MediaTooLarge(MAX_MEDIA_BYTES)
+            sha256 = hashlib.sha256(item.data).hexdigest()
+            if sha256 not in unique:
+                unique[sha256] = item
+        if not unique:
+            return {}
+
+        parsed = {sha: parse_image(item.data) for sha, item in unique.items()}
+        now = self._clock.now_utc()
+        results: dict[str, MediaIngestResult] = {}
+
+        with self._lock():
+            for attempt in range(2):
+                try:
+                    with self._uow() as uow:
+                        results = self._ingest_batch(
+                            uow,
+                            user_id,
+                            unique,
+                            parsed,
+                            now,
+                        )
+                        uow.commit()
+                    break
+                except IntegrityError:
+                    # Another writer inserted one of these hashes between our
+                    # lookup and commit. Re-read the winners and retry once.
+                    if attempt == 1:
+                        raise
+            if any(
+                result.created or result.restored
+                for result in results.values()
+            ):
+                self._refresh_index(user_id)
+        return results
+
+    def _ingest_batch(
+        self,
+        uow: MediaUnitOfWork,
+        user_id: UserId,
+        unique: Mapping[str, MediaIngestItem],
+        parsed: Mapping[str, ImageInfo],
+        now: datetime,
+    ) -> dict[str, MediaIngestResult]:
+        existing = {
+            sha: uow.media.find_by_hash(user_id, sha) for sha in unique
+        }
+        restore: list[UUID] = []
+        new_records: list[MediaFile] = []
+        results: dict[str, MediaIngestResult] = {}
+        for sha, item in unique.items():
+            found = existing[sha]
+            if found is not None:
+                if found.deleted_at is not None:
+                    restore.append(found.media_id)
+                uow.media.ensure_blob(user_id, found.media_id, item.data)
+                results[sha] = MediaIngestResult(
+                    media_id=found.media_id,
+                    sha256=sha,
+                    created=False,
+                    restored=found.deleted_at is not None,
+                )
+                continue
+            info = parsed[sha]
+            record = MediaFile(
+                media_id=uuid4(),
+                user_id=user_id,
+                sha256=sha,
+                mime_type=info.mime_type,
+                original_name=_clean_name(item.original_name),
+                byte_size=len(item.data),
+                width=info.width,
+                height=info.height,
+                created_at=now,
+                content=item.data,
+            )
+            new_records.append(record)
+            results[sha] = MediaIngestResult(
+                media_id=record.media_id,
+                sha256=sha,
+                created=True,
+                restored=False,
+            )
+        if restore:
+            uow.media.set_deleted(user_id, restore, None)
+        if new_records:
+            uow.media.add_many(new_records)
+        return results
 
     def _refresh_index(self, user_id: UserId) -> None:
         if self._blob_store is None:
