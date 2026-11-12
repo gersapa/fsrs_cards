@@ -434,8 +434,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   clone, disabled on non-choice fields) — tags, and actions. A three-row toolbar above the fields carries
   Fields…/Cards…/Type settings/Preview plus style, paragraph, and insert groups; bold,
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
-  indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math,
-  abbreviation and HTML-source actions stay disabled (ADR 0035, ADR 0058). **Insert image**
+  indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math and
+  abbreviation stay disabled; the per-field `<>` button toggles Markdown source (ADR 0035,
+  ADR 0058, ADR 0126). **Insert image**
   uploads a PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped
   directly onto a field. Uploads insert `![name](media:<uuid>)` at the captured selection
   (append if the field changed during the upload), cache the local blob for an immediate
@@ -449,10 +450,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   toolbar row and cover only field text: typing is grouped into ~700 ms runs, toolbar edits are
   discrete steps, and the stack (100 entries) resets on New/Open, a note-type or field-list
   change, Save, and Image Occlusion canvas edits (ADR 0122). Ctrl/Cmd+Z,
-  Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while a field textarea is focused; the listener is
-  attached to the editor body so it follows a detached pane. Inline replacements trim the
-  selection's outer whitespace but leave it in the field, so a double-clicked word keeps
-  the following space when wrapped or linked. The preview has **Front** and **Back**
+  Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while a field editor is focused; the listener is
+  attached to the editor body, matches `[data-field-editor]`, and runs in the capture phase
+  so it follows a detached pane and beats CodeMirror's default keymap. Fields use
+  `MarkdownFieldEditor`, a source-preserving CodeMirror 6 editor (ADR 0126): a complete
+  inline link hides its brackets and `(target)` and shows the label in the card-link style,
+  the label remains editable in place, emptying it removes the whole link, adjacent
+  Backspace/Delete removes the link as a unit, and the field's `<>` toggle shows the raw
+  Markdown. Raw Markdown remains the stored/exported value; CodeMirror's history is not
+  installed, and the view is recreated when Dockview moves the pane to a popout. Images and
+  other Markdown stay raw. Inline replacements trim the selection's outer whitespace but
+  leave it in the field, so a double-clicked word keeps the following space when wrapped or
+  linked. The preview has **Front** and **Back**
   tabs; Front starts selected whenever a card is opened, the chosen face survives editing
   and saving, and opening another card (New, a different note, Card type, or Note type)
   resets to Front. The Back tab renders the card as Review does after Show answer: the
@@ -510,8 +519,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   LaTeX header/footer and dvisvgm flag. Built-in types are shared rows with per-user
   name/option overrides; custom types belong to the profile (ADR 0030). A vertical
   separator resizes the preview (20–70%, remembered), and the pane-layout icon toggles
-  the two-area view and editor-only. Field editors start one line tall and auto-grow with
-  their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
+  the two-area view and editor-only. Field editors start one line tall and grow with their
+  text (CodeMirror's content height); the Tags input is a fixed bar above the bottom
+  actions. The toolbar starts
   with field Undo/Redo, then the type-settings gear, then style, paragraph, and insert
   groups, with Cloze (for Cloze notes) and Clear field. An Image Occlusion note replaces the field list with
   a native-Anki-style canvas while its mask editor is visible (ADR 0108, ADR 0112): the
@@ -678,7 +688,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   the owning window body (so it is not confined to a docked editor pane) and capped at 60%
   of the workbench width and height; a face taller or wider than the body is uniformly
   scaled down (never up) so the whole card stays visible, and the header, card tabs, and
-  rating footer stay at UI size. A front
+  rating footer stay at UI size. The dialog receives focus when it opens, and the editor's
+  Escape handler is bound to the owning window document, so Escape closes the Preview in
+  the Notes panel, the Browser's docked editor, the floating editor, and detached panes
+  alike. A front
   template without `{{choices}}` is a self-graded free-recall card: no presentation, Show
   answer reveals the template's label followed by the generated `a) text` key rows in
   authored order, and rating records no correctness.

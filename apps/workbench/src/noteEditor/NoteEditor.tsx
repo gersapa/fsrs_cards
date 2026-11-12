@@ -62,6 +62,7 @@ import {
   trimSelectionWhitespace,
 } from "../media/editorMedia";
 import { useMediaContext } from "../media/MediaContext";
+import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
 import { OcclusionCard } from "../noteTypes/OcclusionCard";
 import { scopedCss } from "../noteTypes/scopedCss";
@@ -72,6 +73,7 @@ import {
   serializeOcclusion,
 } from "../noteTypes/occlusion";
 import { TemplateSegments } from "../noteTypes/TemplateSegments";
+import { createPlatformAdapter } from "../platform";
 import { downloadText } from "../platform/download";
 import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
@@ -104,6 +106,11 @@ import {
   NoteTypePickerDialog,
 } from "./NoteTypeDialogs";
 import { MediaPickerDialog } from "./MediaPickerDialog";
+import {
+  MarkdownFieldEditor,
+  type FieldEditorHandle,
+  type FieldFocusRequest,
+} from "./MarkdownFieldEditor";
 import {
   FieldHistory,
   restorePointFor,
@@ -391,6 +398,9 @@ export function NoteEditor({
   const [previewSelected, setPreviewSelected] = useState<string[]>([]);
   const previewViewportRef = useRef<HTMLDivElement | null>(null);
   const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const previewWasOpenRef = useRef(false);
   const [previewScale, setPreviewScale] = useState(1);
   const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
@@ -406,7 +416,16 @@ export function NoteEditor({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const fieldHandles = useRef<Record<string, FieldEditorHandle | null>>({});
+  const [sourceFields, setSourceFields] = useState<Record<string, boolean>>({});
+  const [focusRequest, setFocusRequest] = useState<
+    (FieldFocusRequest & { field: string }) | null
+  >(null);
+  const focusTokenRef = useRef(0);
+  const [mediaLinkViewer, setMediaLinkViewer] = useState<{
+    mediaId: string;
+    label: string;
+  } | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const mediaTargetRef = useRef<FieldSelection | null>(null);
   const [mediaLinkTarget, setMediaLinkTarget] = useState<{
@@ -482,21 +501,29 @@ export function NoteEditor({
     syncHistoryButtons();
   }
 
-  const focusRestoredField = useCallback((point: RestorePoint | null) => {
-    if (point === null) {
-      return;
-    }
-    setFocusedField(point.field);
-    lastFocusedFieldRef.current = point.field;
-    window.requestAnimationFrame(() => {
-      const element = fieldRefs.current[point.field];
-      if (!element) {
+  const requestFieldFocus = useCallback(
+    (field: string, start: number, end?: number) => {
+      setFocusedField(field);
+      lastFocusedFieldRef.current = field;
+      setFocusRequest({
+        field,
+        start,
+        end,
+        token: ++focusTokenRef.current,
+      });
+    },
+    [],
+  );
+
+  const focusRestoredField = useCallback(
+    (point: RestorePoint | null) => {
+      if (point === null) {
         return;
       }
-      element.focus();
-      element.setSelectionRange(point.caret, point.caret);
-    });
-  }, []);
+      requestFieldFocus(point.field, point.caret, point.caret);
+    },
+    [requestFieldFocus],
+  );
 
   const undoFieldEdit = useCallback(
     (preferredField: string | null) => {
@@ -640,6 +667,16 @@ export function NoteEditor({
     previewCss,
     preview,
   ]);
+
+  /** Focus the open Preview window; return focus to its trigger on close. */
+  useEffect(() => {
+    if (previewOpen) {
+      previewDialogRef.current?.focus();
+    } else if (previewWasOpenRef.current) {
+      previewTriggerRef.current?.focus();
+    }
+    previewWasOpenRef.current = previewOpen;
+  }, [previewOpen]);
 
   // Delete belongs beside the pane controls in the top bar, not in the
   // Open/New/Save/Close row at the bottom.
@@ -787,6 +824,7 @@ export function NoteEditor({
       setTypeKey(key);
       setDeckId(preferredDeck);
       resetFieldHistory();
+      setSourceFields({});
       replaceFields(empty);
       setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
       setTagsText("");
@@ -846,6 +884,7 @@ export function NoteEditor({
     setTypeKey(note.note_type);
     setDeckId(note.deck_id);
     resetFieldHistory();
+    setSourceFields({});
     replaceFields({ ...note.fields });
     setOptions(
       note.options.map((option) => ({
@@ -1113,6 +1152,7 @@ export function NoteEditor({
         : [];
     setTypeKey(nextKey);
     resetFieldHistory();
+    setSourceFields({});
     replaceFields(nextFields);
     setOptions(nextOptions);
     setPreviewIndex(0);
@@ -1388,18 +1428,21 @@ export function NoteEditor({
 
   // One Escape path for every editor overlay, in both the Notes panel and the
   // floating window: close the topmost one and keep the event from reaching a
-  // host window's own Escape-to-close listener.
+  // host window's own Escape-to-close listener. Bind to the editor's owning
+  // document so a detached pane closes its own overlays.
   useEffect(() => {
     if (!editorOverlayOpen) {
       return;
     }
+    const win = ownerWindowOf(bodyRef.current);
+    const doc = win.document;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
         return;
       }
       // NoteTypeDialogs owns Escape for the picker, the manager, and their
       // nested frames (it also stops propagation); leave those to it.
-      if (document.querySelector('[data-testid="note-type-dialog"]')) {
+      if (doc.querySelector('[data-testid="note-type-dialog"]')) {
         return;
       }
       if (!closeTopmostOverlay()) {
@@ -1408,9 +1451,9 @@ export function NoteEditor({
       event.preventDefault();
       event.stopPropagation();
     };
-    document.addEventListener("keydown", onKeyDown);
+    doc.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("keydown", onKeyDown);
     };
   }, [
     editorOverlayOpen,
@@ -1442,11 +1485,10 @@ export function NoteEditor({
         return;
       }
       const target = event.target as HTMLElement | null;
-      if (
-        !target ||
-        target.tagName !== "TEXTAREA" ||
-        target.dataset.fieldEditor !== "true"
-      ) {
+      const fieldEditor = target?.closest<HTMLElement>(
+        '[data-field-editor="true"]',
+      );
+      if (!fieldEditor) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -1460,16 +1502,16 @@ export function NoteEditor({
       if (busy) {
         return;
       }
-      const preferred = target.dataset.fieldName ?? null;
+      const preferred = fieldEditor.dataset.fieldName ?? null;
       if (isUndo) {
         undoFieldEdit(preferred);
       } else {
         redoFieldEdit(preferred);
       }
     };
-    root.addEventListener("keydown", onKeyDown);
+    root.addEventListener("keydown", onKeyDown, true);
     return () => {
-      root.removeEventListener("keydown", onKeyDown);
+      root.removeEventListener("keydown", onKeyDown, true);
     };
   }, [busy, ready, redoFieldEdit, undoFieldEdit]);
 
@@ -1703,6 +1745,7 @@ export function NoteEditor({
     // longer exists. Start the drafts fresh after the server migration.
     typeDraftsRef.current = {};
     resetFieldHistory();
+    setSourceFields({});
     replaceFields((current) => {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(current)) {
@@ -1956,14 +1999,6 @@ export function NoteEditor({
     setCardsDialog(false);
   }
 
-  function resizeTextarea(element: HTMLTextAreaElement | null) {
-    if (!element) {
-      return;
-    }
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
-  }
-
   function clearField(name: string) {
     const slot = choiceSpec ? choiceSpec.fields.indexOf(name) : -1;
     const letter = slot >= 0 ? choiceLetterAt(slot) : null;
@@ -1982,13 +2017,7 @@ export function NoteEditor({
       },
       { boundary: true },
     );
-    requestAnimationFrame(() => {
-      const element = fieldRefs.current[name];
-      if (element) {
-        resizeTextarea(element);
-        element.focus();
-      }
-    });
+    requestFieldFocus(name, 0);
   }
 
   function toggleField(name: string) {
@@ -1998,13 +2027,12 @@ export function NoteEditor({
     }));
   }
 
-  function captureFieldSelection(
-    field: string,
-    element?: HTMLTextAreaElement | null,
-  ): FieldSelection {
-    const target = element ?? fieldRefs.current[field];
+  function captureFieldSelection(field: string): FieldSelection {
     const value = fieldsRef.current[field] ?? "";
-    return { field, ...captureTextInsertion(target, value) };
+    return {
+      field,
+      ...captureTextInsertion(fieldHandles.current[field] ?? null, value),
+    };
   }
 
   function insertAtCapturedSelection(target: FieldSelection, text: string) {
@@ -2028,14 +2056,7 @@ export function NoteEditor({
       },
       { boundary: true },
     );
-    window.requestAnimationFrame(() => {
-      const element = fieldRefs.current[target.field];
-      if (!element) {
-        return;
-      }
-      element.focus();
-      element.setSelectionRange(caret, caret);
-    });
+    requestFieldFocus(target.field, caret);
   }
 
   function insertIntoFocused(text: string) {
@@ -2052,10 +2073,10 @@ export function NoteEditor({
     if (!name) {
       return;
     }
-    const element = fieldRefs.current[name];
+    const handle = fieldHandles.current[name];
     const value = fieldsRef.current[name] ?? "";
-    const rawStart = element?.selectionStart ?? value.length;
-    const rawEnd = element?.selectionEnd ?? value.length;
+    const rawStart = handle?.selectionStart ?? value.length;
+    const rawEnd = handle?.selectionEnd ?? value.length;
     const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
     const selected = value.slice(start, end);
     const inner = selected || placeholder;
@@ -2065,19 +2086,12 @@ export function NoteEditor({
       { boundary: true },
     );
     const innerStart = start + prefix.length;
-    window.requestAnimationFrame(() => {
-      const target = fieldRefs.current[name];
-      if (!target) {
-        return;
-      }
-      target.focus();
-      if (selected) {
-        const caret = innerStart + inner.length;
-        target.setSelectionRange(caret, caret);
-      } else {
-        target.setSelectionRange(innerStart, innerStart + inner.length);
-      }
-    });
+    if (selected) {
+      const caret = innerStart + inner.length;
+      requestFieldFocus(name, caret, caret);
+    } else {
+      requestFieldFocus(name, innerStart, innerStart + inner.length);
+    }
   }
 
   function toggleIoMaskEditor() {
@@ -2156,17 +2170,17 @@ export function NoteEditor({
     if (!name) {
       return;
     }
-    const element = fieldRefs.current[name];
+    const handle = fieldHandles.current[name];
     const value = fieldsRef.current[name] ?? "";
-    const rawStart = element?.selectionStart ?? value.length;
-    const rawEnd = element?.selectionEnd ?? value.length;
+    const rawStart = handle?.selectionStart ?? value.length;
+    const rawEnd = handle?.selectionEnd ?? value.length;
     const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
     const selected = value.slice(start, end);
     if (!selected) {
       events.emit("status.hint", {
         text: "Select the text to link, then choose an image.",
       });
-      element?.focus();
+      handle?.focus();
       return;
     }
     setMediaLinkTarget({
@@ -2181,14 +2195,11 @@ export function NoteEditor({
     if (pending === null) {
       return;
     }
-    window.requestAnimationFrame(() => {
-      const element = fieldRefs.current[pending.target.field];
-      if (!element) {
-        return;
-      }
-      element.focus();
-      element.setSelectionRange(pending.target.start, pending.target.end);
-    });
+    requestFieldFocus(
+      pending.target.field,
+      pending.target.start,
+      pending.target.end,
+    );
   }
 
   function linkMedia(item: { media_id: string }) {
@@ -2231,20 +2242,20 @@ export function NoteEditor({
 
   function insertMediaFromFiles(
     field: string,
-    element: HTMLTextAreaElement,
+    target: { start: number; end: number; snapshot: string },
     files: readonly File[],
   ): boolean {
     if (files.length === 0) {
       return false;
     }
-    const target = captureFieldSelection(field, element);
+    const insertionTarget: FieldSelection = { field, ...target };
     const { accepted, rejected } = pickMediaFiles(files);
     const hint = mediaRejectionHint(rejected);
     if (hint !== null) {
       events.emit("status.hint", { text: hint });
     }
     if (accepted.length > 0) {
-      void uploadMediaFiles(target, accepted);
+      void uploadMediaFiles(insertionTarget, accepted);
     }
     return true;
   }
@@ -2309,10 +2320,10 @@ export function NoteEditor({
     if (!name) {
       return;
     }
-    const element = fieldRefs.current[name];
+    const handle = fieldHandles.current[name];
     const value = fieldsRef.current[name] ?? "";
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? value.length;
+    const start = handle?.selectionStart ?? value.length;
+    const end = handle?.selectionEnd ?? value.length;
     const blockStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
     const blockEnd = value.indexOf("\n", end);
     const stop = blockEnd === -1 ? value.length : blockEnd;
@@ -2323,9 +2334,9 @@ export function NoteEditor({
       (current) => ({ ...current, [name]: next }),
       { boundary: true },
     );
-    window.requestAnimationFrame(() => {
-      fieldRefs.current[name]?.focus();
-    });
+    // A line transform can add or remove prefixes; place the caret after the
+    // transformed block, matching the old textarea behavior.
+    requestFieldFocus(name, blockStart + nextBlock.length);
   }
 
   function prefixLines(makePrefix: (index: number) => string) {
@@ -2372,10 +2383,10 @@ export function NoteEditor({
     if (!name) {
       return;
     }
-    const element = fieldRefs.current[name];
+    const handle = fieldHandles.current[name];
     const value = fieldsRef.current[name] ?? "";
-    const rawStart = element?.selectionStart ?? value.length;
-    const rawEnd = element?.selectionEnd ?? value.length;
+    const rawStart = handle?.selectionStart ?? value.length;
+    const rawEnd = handle?.selectionEnd ?? value.length;
     const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
     const selected = value.slice(start, end);
     const inner = selected || "text";
@@ -2386,19 +2397,12 @@ export function NoteEditor({
       { boundary: true },
     );
     const innerStart = start + 5 + String(clozeOrdinal).length;
-    window.requestAnimationFrame(() => {
-      const target = fieldRefs.current[name];
-      if (!target) {
-        return;
-      }
-      target.focus();
-      if (selected) {
-        const caret = innerStart + inner.length;
-        target.setSelectionRange(caret, caret);
-      } else {
-        target.setSelectionRange(innerStart, innerStart + inner.length);
-      }
-    });
+    if (selected) {
+      const caret = innerStart + inner.length;
+      requestFieldFocus(name, caret, caret);
+    } else {
+      requestFieldFocus(name, innerStart, innerStart + inner.length);
+    }
   }
 
   function startPreviewResize(event: ReactPointerEvent<HTMLDivElement>) {
@@ -2448,12 +2452,6 @@ export function NoteEditor({
     // The clicked chip disappears once it is filtered out; keep typing in Tags.
     tagsInputRef.current?.focus();
   }
-
-  useEffect(() => {
-    for (const element of Object.values(fieldRefs.current)) {
-      resizeTextarea(element);
-    }
-  }, [fields, selectedType, collapsedFields]);
 
   const pickerResults = useMemo(() => {
     const query = pickerQuery.trim().toLowerCase();
@@ -3413,35 +3411,45 @@ export function NoteEditor({
                     <button
                       className={styles.fieldSourceButton}
                       type="button"
-                      disabled
-                      title="The field text is already the Markdown/HTML source."
-                      aria-label={`${field.name} HTML source`}
+                      aria-label={`${field.name} Markdown source`}
+                      aria-pressed={Boolean(sourceFields[field.name])}
+                      title={
+                        sourceFields[field.name]
+                          ? "Show rendered links"
+                          : "Show Markdown source"
+                      }
+                      onClick={() =>
+                        setSourceFields((current) => ({
+                          ...current,
+                          [field.name]: !current[field.name],
+                        }))
+                      }
                     >
                       &lt;&gt;
                     </button>
                   </div>
                 </div>
                 {!collapsedFields[field.name] ? (
-                  <textarea
-                    className={styles.fieldTextarea}
-                    aria-label={field.name}
-                    data-field-editor="true"
-                    data-field-name={field.name}
-                    ref={(element) => {
-                      fieldRefs.current[field.name] = element;
-                      resizeTextarea(element);
+                  <MarkdownFieldEditor
+                    key={field.name}
+                    ref={(handle) => {
+                      fieldHandles.current[field.name] = handle;
                     }}
-                    rows={1}
+                    fieldName={field.name}
                     value={fields[field.name] ?? ""}
-                    style={{
-                      direction: field.rtl ? "rtl" : undefined,
-                      fontFamily: field.font_name ?? undefined,
-                      fontSize: field.font_size ? `${field.font_size}px` : undefined,
-                    }}
-                    placeholder={
+                    previewLinks={!sourceFields[field.name]}
+                    rtl={Boolean(field.rtl)}
+                    fontName={field.font_name}
+                    fontSize={field.font_size}
+                    placeholderText={
                       field.name === clozeFieldName && isClozeType
                         ? "Cloze text with {{c1::deletions}}"
                         : undefined
+                    }
+                    focusRequest={
+                      focusRequest?.field === field.name
+                        ? focusRequest
+                        : null
                     }
                     onFocus={() => {
                       if (lastFocusedFieldRef.current !== field.name) {
@@ -3450,40 +3458,19 @@ export function NoteEditor({
                       }
                       setFocusedField(field.name);
                     }}
-                    onPaste={(event) => {
-                      const files = Array.from(event.clipboardData.items)
-                        .filter((item) => item.kind === "file")
-                        .map((item) => item.getAsFile())
-                        .filter((file): file is File => file !== null);
-                      if (
-                        insertMediaFromFiles(
-                          field.name,
-                          event.currentTarget,
-                          files,
-                        )
-                      ) {
-                        event.preventDefault();
-                      }
-                    }}
-                    onDragOver={(event) => {
-                      if (event.dataTransfer.types.includes("Files")) {
-                        event.preventDefault();
-                      }
-                    }}
-                    onDrop={(event) => {
-                      const files = Array.from(event.dataTransfer.files);
-                      if (
-                        insertMediaFromFiles(
-                          field.name,
-                          event.currentTarget,
-                          files,
-                        )
-                      ) {
-                        event.preventDefault();
-                      }
-                    }}
-                    onChange={(event) => {
-                      const value = event.target.value;
+                    onPasteFiles={(target, files) =>
+                      insertMediaFromFiles(field.name, target, files)
+                    }
+                    onDropFiles={(target, files) =>
+                      insertMediaFromFiles(field.name, target, files)
+                    }
+                    onOpenMediaLink={(mediaId, label) =>
+                      setMediaLinkViewer({ mediaId, label })
+                    }
+                    onOpenExternalLink={(url) =>
+                      void createPlatformAdapter().openExternal(url)
+                    }
+                    onChange={(value) => {
                       commitFields((current) => {
                         const next = { ...current, [field.name]: value };
                         // Clearing a choice also unmarks it as correct.
@@ -3495,7 +3482,6 @@ export function NoteEditor({
                         }
                         return next;
                       });
-                      resizeTextarea(event.currentTarget);
                     }}
                   />
                 ) : null}
@@ -3575,6 +3561,7 @@ export function NoteEditor({
                   onChange={(event) => setTagsText(event.target.value)}
                 />
                 <button
+                  ref={previewTriggerRef}
                   className={styles.ghost}
                   type="button"
                   aria-haspopup="dialog"
@@ -3951,10 +3938,12 @@ export function NoteEditor({
               }}
             >
           <div
+            ref={previewDialogRef}
             className={`${styles.dialog} ${styles.previewWindow}`}
             role="dialog"
             aria-modal="true"
             aria-label="Preview"
+            tabIndex={-1}
           >
             <header className={styles.dialogHeader}>
               <h2>Preview</h2>
@@ -4230,6 +4219,15 @@ export function NoteEditor({
           elevated={elevatedOverlays}
           onPick={linkMedia}
           onClose={closeMediaLinkPicker}
+        />
+      ) : null}
+
+      {mediaLinkViewer !== null ? (
+        <MediaLinkViewer
+          mediaId={mediaLinkViewer.mediaId}
+          label={mediaLinkViewer.label}
+          container={bodyRef.current}
+          onClose={() => setMediaLinkViewer(null)}
         />
       ) : null}
 

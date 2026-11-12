@@ -368,13 +368,21 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   buttons, Ctrl+Z / Ctrl+Shift+Z, a discrete formatting step after typing, and a
   double-click trailing space; `media.spec.ts` covers linking and undoing/redoing a media
   link; `shell.spec.ts` covers the shortcut in a detached pane.
+- **Live-preview field links:** `markdownLinks.test.ts` covers inline-link scanning,
+  media targets, balanced brackets/parentheses, titles, escapes, code spans/fences, the
+  exclusion of images/reference links/autolinks, and the boundary/selection deletion rules.
+  `markdown-field-links.spec.ts` covers rendered labels without the URL, editing and
+  emptying a label (which removes the whole link), the per-field `<>` source toggle, and
+  Ctrl/Cmd+click on a rendered media link opening the viewer. Field value/selection
+  assertions across the migrated editor specs use the `e2e/support/fields.ts` helpers
+  (`data-field-value` and the CodeMirror view) instead of textarea APIs.
 - **Note editor Preview window:** `tests/previewScale.test.ts` covers the pure fit ratio
   (content fits, width-limited, height-limited, both, degenerate inputs). Playwright
   `notes-editor.spec.ts` asserts the Preview dialog is capped at 60% of the viewport in
-  both dimensions, a short card stays at scale 1, and a long answer scales the card stage
-  below 1 while keeping all text in the DOM; `browse.spec.ts` asserts the embedded-editor
-  Preview is centered on the whole window and within the same cap, proving it is no
-  longer confined to the docked editor pane.
+  both dimensions, a short card stays at scale 1, a long answer scales the card stage
+  below 1 while keeping all text in the DOM, and Escape closes the window; `browse.spec.ts`
+  asserts the embedded-editor Preview is centered on the whole window, within the same
+  cap, and closes with Escape, proving it is no longer confined to the docked editor pane.
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

@@ -1,0 +1,54 @@
+.fieldEditor {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(1.5em + 14px);
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.fieldEditor:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.fieldEditor :global(.cm-editor) {
+  height: auto;
+  background: transparent;
+  outline: none;
+}
+
+.fieldEditor :global(.cm-scroller) {
+  overflow: visible;
+  font-family: var(--field-font, var(--font-ui));
+  font-size: var(--field-size, 13px);
+}
+
+.fieldEditor :global(.cm-content) {
+  min-height: calc(1.5em + 14px);
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
+}
+
+.fieldEditor :global(.cm-line) {
+  padding: 0;
+}
+
+.fieldEditor :global(.cm-gutters) {
+  display: none;
+}
+
+.fieldEditor :global(.cm-md-link-label) {
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: text;
+}
+
+.fieldEditor :global(.cm-placeholder) {
+  color: var(--text-muted);
+}

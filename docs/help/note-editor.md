@@ -38,7 +38,7 @@ The Notes panel is a create/edit window, not a library list.
   so the full question and answer stay visible without an inner scrollbar. It looks
   exactly like the card during review: question, options, Show answer,
   the answer block, and the four response buttons (They only reset the preview; nothing is
-  recorded). Card tabs and Close are included.
+  recorded). Card tabs and Close are included; **Esc** closes the window.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a
@@ -107,8 +107,8 @@ other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
 tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
 PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.
-Math, abbreviation and the HTML-source actions remain unavailable. Field headers collapse
-with their chevron.
+Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
+raw Markdown source for that field. Field headers collapse with their chevron.
 
 **Link selection to media** turns text into a link to an image in the library, which is
 handy in an explanation or Back Extra field. Select the words in the field, click the
@@ -117,6 +117,29 @@ image-link button (next to **Insert link**), search the picker, choose an image,
 In the live preview and in Review, clicking that text opens the image in a floating window
 that you can move and resize; Escape or × closes it. The image is not downloaded or shown
 until the link is clicked, so the explanation stays compact.
+
+## Rendered links
+
+The field editor shows a complete inline link as its label, in the card-link style (accent
+colour, underlined), with the brackets and target hidden:
+
+```text
+A 27-year-old man comes          (the stored text is [man](media:<uuid>))
+```
+
+- Click the label to put the caret in it and edit the words in place; the target stays
+  hidden.
+- Delete the words down to nothing, or press Backspace/Delete next to the rendered link,
+  and the whole link is removed, not just part of its Markdown.
+- The `<>` button on the field header shows that field's raw Markdown, including the
+  target, so you can edit or copy it. Press it again to go back to the rendered view. It
+  is a view switch: the stored text, the preview, and the dirty state do not change.
+- Ctrl/Cmd+click a rendered `media:` link to open its image in the floating viewer.
+- Images, bold, lists, and other Markdown still appear as source; only complete inline
+  links are rendered. Fast Add (the quick note window) continues to show raw Markdown.
+
+Card faces, Review, and the live preview behave as before: external links open outside the
+app, and `media:` links open the image in a floating window.
 
 ## Undo and redo
 
@@ -142,11 +165,12 @@ Fields are stored as raw Markdown text. Card faces render **bold**, *italic*, ~~
 and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber`,
 `c-muted`, `hl-yellow`, `hl-green`, `hl-blue`, `hl-red`). Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
-blank line before and after the inner text. External links open outside the app; a link
-whose target is `media:<uuid>` opens the image in a floating window instead. Remote images
-must use an `https://` URL; uploaded images use a `media:` reference that points at the
-local media store (see [Media](media.md)). If text should stay literal, escape Markdown
-characters with `\` and write angle brackets as `&lt;` and `&gt;`.
+blank line before and after the inner text. On card faces, external links open outside the
+app; a link whose target is `media:<uuid>` opens the image in a floating window instead.
+The field editor renders links as their labels; use its `<>` source toggle to edit the raw
+target. Remote images must use an `https://` URL; uploaded images use a `media:` reference
+that points at the local media store (see [Media](media.md)). If text should stay literal,
+escape Markdown characters with `\` and write angle brackets as `&lt;` and `&gt;`.
 
 **Fields…** edits the note type's field list and each field's description, font, size,
 and options. **Cards…** edits the templates that create the note type's card types.

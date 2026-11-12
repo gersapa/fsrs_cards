@@ -1682,11 +1682,21 @@
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
-  cursor: default;
+  cursor: pointer;
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  opacity: 0.8;
+}
+
+.fieldSourceButton:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.fieldSourceButton[aria-pressed="true"] {
+  color: var(--status-text);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .mediaFileInput {

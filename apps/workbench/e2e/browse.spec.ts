@@ -4,6 +4,7 @@ import {
   openActivityPanel,
   openPanelFromSidebar,
 } from "./support/activity";
+import { expectFieldValue } from "./support/fields";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
@@ -129,7 +130,8 @@ test("the browse panel lists, searches, and filters cards", async ({
   await browse.getByRole("button", { name: "Show card editor pane" }).click();
   const editor = browse.getByTestId("browser-edit-card");
   await expect(editor).toBeVisible();
-  await expect(editor.getByRole("textbox", { name: /back/i })).toHaveValue(
+  await expectFieldValue(
+    editor.getByRole("textbox", { name: /back/i }),
     "Browse answer",
   );
   // The embedded editor's own dialogs open over the browser, not as a blank scrim.
@@ -155,7 +157,8 @@ test("the browse panel lists, searches, and filters cards", async ({
       previewBox.x + previewBox.width / 2 - previewViewport.width / 2,
     ),
   ).toBeLessThan(4);
-  await previewDialog.getByRole("button", { name: "Close preview" }).click();
+  await page.keyboard.press("Escape");
+  await expect(previewDialog).toHaveCount(0);
   // Docked at the bottom, the editor spans the full table viewport width.
   // The table itself may be wider than the viewport (fixed column widths).
   const tableAreaWidth = await browse
@@ -204,7 +207,8 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(floating).toBeVisible();
   // The embedded pane steps aside while the floating editor is open.
   await expect(browse.getByTestId("browser-edit-card")).toHaveCount(0);
-  await expect(floating.getByRole("textbox", { name: /front/i })).toHaveValue(
+  await expectFieldValue(
+    floating.getByRole("textbox", { name: /front/i }),
     front,
   );
   const beforeMove = (await floating.boundingBox())!;

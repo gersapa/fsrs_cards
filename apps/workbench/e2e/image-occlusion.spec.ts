@@ -10,6 +10,7 @@ import {
   openActivityPanel,
   openOverviewFromDecksMenu,
 } from "./support/activity";
+import { expectFieldValue } from "./support/fields";
 import { PNG_1X1, TALL_PNG } from "./support/media";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -506,7 +507,7 @@ test("toggles between the mask editor and the note fields", async ({ page }) => 
   await header.fill("Cell");
   await header.press("Control+a");
   await notes.getByRole("button", { name: "Bold" }).click();
-  await expect(header).toHaveValue("**Cell**");
+  await expectFieldValue(header, "**Cell**");
 
   await page.keyboard.press("Control+Alt+Shift+M");
   await expect(editor).toBeVisible();

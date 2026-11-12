@@ -1,0 +1,358 @@
+import { defaultKeymap } from "@codemirror/commands";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView, keymap, placeholder } from "@codemirror/view";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+
+import { linkPreviewExtensions } from "./markdownLinkPreview";
+import styles from "./MarkdownFieldEditor.module.css";
+
+export interface FieldEditorHandle {
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+  focus(): void;
+  setSelection(anchor: number, head?: number): void;
+  requestMeasure(): void;
+}
+
+export interface FieldFocusRequest {
+  token: number;
+  start: number;
+  end?: number;
+}
+
+export interface MarkdownFieldEditorProps {
+  fieldName: string;
+  value: string;
+  previewLinks: boolean;
+  rtl: boolean;
+  fontName: string | null;
+  fontSize: number | null;
+  placeholderText?: string;
+  focusRequest: FieldFocusRequest | null;
+  onChange(value: string): void;
+  onFocus(): void;
+  onPasteFiles(
+    target: { start: number; end: number; snapshot: string },
+    files: File[],
+  ): boolean;
+  onDropFiles(
+    target: { start: number; end: number; snapshot: string },
+    files: File[],
+  ): boolean;
+  onOpenMediaLink(mediaId: string, label: string): void;
+  onOpenExternalLink(url: string): void;
+}
+
+function filesFrom(data: DataTransfer | null): File[] {
+  if (data === null) {
+    return [];
+  }
+  return Array.from(data.items)
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
+}
+
+/**
+ * A source-preserving Markdown field editor. CodeMirror edits the same raw
+ * Markdown string the textarea did; a link decoration hides only the bracket
+ * and URL syntax, leaving the label editable and the value untouched.
+ */
+export const MarkdownFieldEditor = forwardRef<
+  FieldEditorHandle,
+  MarkdownFieldEditorProps
+>(function MarkdownFieldEditor(
+  {
+    fieldName,
+    value,
+    previewLinks,
+    rtl,
+    fontName,
+    fontSize,
+    placeholderText,
+    focusRequest,
+    onChange,
+    onFocus,
+    onPasteFiles,
+    onDropFiles,
+    onOpenMediaLink,
+    onOpenExternalLink,
+  },
+  ref,
+) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const [documentEpoch, setDocumentEpoch] = useState(0);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const callbacksRef = useRef({
+    onChange,
+    onFocus,
+    onPasteFiles,
+    onDropFiles,
+    onOpenMediaLink,
+    onOpenExternalLink,
+  });
+  callbacksRef.current = {
+    onChange,
+    onFocus,
+    onPasteFiles,
+    onDropFiles,
+    onOpenMediaLink,
+    onOpenExternalLink,
+  };
+  const externalSyncRef = useRef(false);
+  const linkCompartmentRef = useRef(new Compartment());
+  const placeholderCompartmentRef = useRef(new Compartment());
+
+  const linkExtension = () =>
+    linkPreviewExtensions({
+      onOpenMediaLink: (mediaId, label) =>
+        callbacksRef.current.onOpenMediaLink(mediaId, label),
+      onOpenExternalLink: (url) => callbacksRef.current.onOpenExternalLink(url),
+    });
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (host === null) {
+      return;
+    }
+    const previous = viewRef.current;
+    const hadFocus = previous?.hasFocus ?? false;
+    const oldSelection = previous?.state.selection.main;
+    previous?.destroy();
+    host.replaceChildren();
+
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: valueRef.current,
+        extensions: [
+          EditorView.lineWrapping,
+          EditorView.contentAttributes.of({
+            "aria-label": fieldName,
+            "aria-multiline": "true",
+            "data-field-editor": "true",
+            "data-field-name": fieldName,
+          }),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged) {
+              return;
+            }
+            const doc = update.state.doc.toString();
+            update.view.contentDOM.dataset.fieldValue = doc;
+            if (!externalSyncRef.current) {
+              callbacksRef.current.onChange(doc);
+            }
+          }),
+          EditorView.domEventHandlers({
+            focus: () => {
+              callbacksRef.current.onFocus();
+              return false;
+            },
+            paste: (event, view) => {
+              const files = filesFrom(event.clipboardData);
+              if (files.length === 0) {
+                return false;
+              }
+              const selection = view.state.selection.main;
+              const handled = callbacksRef.current.onPasteFiles(
+                {
+                  start: selection.from,
+                  end: selection.to,
+                  snapshot: view.state.doc.toString(),
+                },
+                files,
+              );
+              if (handled) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
+            dragover: (event) => {
+              if (event.dataTransfer?.types.includes("Files")) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
+            drop: (event, view) => {
+              const files = Array.from(event.dataTransfer?.files ?? []);
+              if (files.length === 0) {
+                return false;
+              }
+              const position =
+                view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
+                view.state.selection.main.head;
+              const handled = callbacksRef.current.onDropFiles(
+                {
+                  start: position,
+                  end: position,
+                  snapshot: view.state.doc.toString(),
+                },
+                files,
+              );
+              if (handled) {
+                event.preventDefault();
+                return true;
+              }
+              return false;
+            },
+          }),
+          keymap.of(defaultKeymap),
+          placeholderCompartmentRef.current.of(
+            placeholderText ? placeholder(placeholderText) : [],
+          ),
+          linkCompartmentRef.current.of(
+            previewLinks ? linkExtension() : [],
+          ),
+        ],
+      }),
+    });
+
+    viewRef.current = view;
+    host.appendChild(view.dom);
+    view.contentDOM.dataset.fieldValue = valueRef.current;
+    (
+      view.contentDOM as HTMLElement & { __cmView?: EditorView }
+    ).__cmView = view;
+
+    if (oldSelection !== undefined) {
+      const max = view.state.doc.length;
+      view.dispatch({
+        selection: {
+          anchor: Math.min(oldSelection.anchor, max),
+          head: Math.min(oldSelection.head, max),
+        },
+      });
+    }
+    if (hadFocus) {
+      view.focus();
+    }
+
+    return () => {
+      view.destroy();
+      if (viewRef.current === view) {
+        viewRef.current = null;
+      }
+      host.replaceChildren();
+    };
+    // The view is recreated only for a different field/document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentEpoch, fieldName, placeholderText]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view === null) {
+      return;
+    }
+    view.dispatch({
+      effects: linkCompartmentRef.current.reconfigure(
+        previewLinks ? linkExtension() : [],
+      ),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewLinks]);
+
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    if (view === null) {
+      return;
+    }
+    const doc = view.state.doc.toString();
+    if (doc === value || view.composing) {
+      return;
+    }
+    externalSyncRef.current = true;
+    try {
+      view.dispatch({
+        changes: { from: 0, to: doc.length, insert: value },
+      });
+    } finally {
+      externalSyncRef.current = false;
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (focusRequest === null) {
+      return;
+    }
+    const view = viewRef.current;
+    if (view === null) {
+      return;
+    }
+    const max = view.state.doc.length;
+    const start = Math.max(0, Math.min(focusRequest.start, max));
+    const end = Math.max(
+      start,
+      Math.min(focusRequest.end ?? start, max),
+    );
+    view.focus();
+    view.dispatch({ selection: { anchor: start, head: end } });
+  }, [documentEpoch, focusRequest]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    let current = host?.ownerDocument ?? null;
+    const timer = window.setInterval(() => {
+      const next = hostRef.current?.ownerDocument ?? null;
+      if (next !== null && next !== current) {
+        current = next;
+        setDocumentEpoch((epoch) => epoch + 1);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      get selectionStart() {
+        return viewRef.current?.state.selection.main.from ?? 0;
+      },
+      get selectionEnd() {
+        return viewRef.current?.state.selection.main.to ?? 0;
+      },
+      focus() {
+        viewRef.current?.focus();
+      },
+      setSelection(anchor: number, head?: number) {
+        const view = viewRef.current;
+        if (view === null) {
+          return;
+        }
+        const max = view.state.doc.length;
+        const start = Math.max(0, Math.min(anchor, max));
+        const end = Math.max(start, Math.min(head ?? start, max));
+        view.dispatch({ selection: { anchor: start, head: end } });
+      },
+      requestMeasure() {
+        viewRef.current?.requestMeasure();
+      },
+    }),
+    [],
+  );
+
+  const style = {
+    direction: rtl ? "rtl" : "ltr",
+    "--field-font": fontName ?? undefined,
+    "--field-size": fontSize ? `${fontSize}px` : undefined,
+  } as CSSProperties;
+
+  return (
+    <div
+      ref={hostRef}
+      className={styles.fieldEditor}
+      data-field-name={fieldName}
+      style={style}
+    />
+  );
+});

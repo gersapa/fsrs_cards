@@ -7,6 +7,11 @@ import {
 
 import { openActivityPanel } from "./support/activity";
 import {
+  expectFieldValue,
+  fieldValue,
+  selectFieldRange,
+} from "./support/fields";
+import {
   imagePayload,
   JPEG_1X1,
   PNG_1X1,
@@ -108,7 +113,7 @@ test("the editor uploads an image and renders it in the preview", async ({
   const chooser = await chooserPromise;
   await chooser.setFiles(imagePayload("picker.png", "image/png", PNG_1X1));
 
-  await expect(front).toHaveValue(/!\[picker\]\(media:[0-9a-f-]{36}\)/);
+  await expectFieldValue(front, /!\[picker\]\(media:[0-9a-f-]{36}\)/);
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   const image = preview.locator("img[data-media-id]").first();
   await expect(image).toBeVisible();
@@ -144,7 +149,7 @@ test("dropping an image inserts a media reference", async ({ page }) => {
     );
   }, WEBP_1X1.toString("base64"));
 
-  await expect(back).toHaveValue(/media:[0-9a-f-]{36}/);
+  await expectFieldValue(back, /media:[0-9a-f-]{36}/);
   const preview = notes.getByRole("complementary", { name: "Note preview" });
   await preview.getByRole("tab", { name: "Back" }).click();
   await expect(preview.locator("img[data-media-id]").first()).toBeVisible();
@@ -317,7 +322,8 @@ test("the media library shows hover previews and used-by details", async ({
   await details.getByRole("button", { name: "Open note" }).click();
   const notes = page.getByTestId("notes-panel");
   await expect(notes).toBeVisible();
-  await expect(notes.getByRole("textbox", { name: /front/i })).toHaveValue(
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
     "Spanish verbs",
   );
 });
@@ -415,13 +421,14 @@ test("the editor links selected field text to a library image", async ({
   const linkedText = "open explanation";
   await back.fill(`Background context. ${linkedText} for the diagram.`);
 
-  await back.evaluate((element, needle) => {
-    const textarea = element as HTMLTextAreaElement;
-    const start = textarea.value.indexOf(needle);
-    textarea.focus();
-    // Include the following space, as a double-click does.
-    textarea.setSelectionRange(start, start + needle.length + 1);
-  }, linkedText);
+  const backValue = await fieldValue(back);
+  const selectionStart = backValue.indexOf(linkedText);
+  // Include the following space, as a double-click does.
+  await selectFieldRange(
+    back,
+    selectionStart,
+    selectionStart + linkedText.length + 1,
+  );
 
   await notes.getByRole("button", { name: "Link selection to media" }).click();
   const picker = page.getByRole("dialog", { name: "Link to media" });
@@ -433,7 +440,8 @@ test("the editor links selected field text to a library image", async ({
   await picker.getByRole("button", { name: "Link", exact: true }).click();
   await expect(picker).toHaveCount(0);
 
-  await expect(back).toHaveValue(
+  await expectFieldValue(
+    back,
     `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
   );
 
@@ -441,22 +449,26 @@ test("the editor links selected field text to a library image", async ({
   const undo = notes.getByRole("button", { name: "Undo field edit" });
   const redo = notes.getByRole("button", { name: "Redo field edit" });
   await undo.click();
-  await expect(back).toHaveValue(
+  await expectFieldValue(
+    back,
     `Background context. ${linkedText} for the diagram.`,
   );
   await redo.click();
-  await expect(back).toHaveValue(
+  await expectFieldValue(
+    back,
     `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
   );
 
   // The keyboard path shares the same history.
   await back.click();
   await page.keyboard.press("Control+z");
-  await expect(back).toHaveValue(
+  await expectFieldValue(
+    back,
     `Background context. ${linkedText} for the diagram.`,
   );
   await page.keyboard.press("Control+Shift+z");
-  await expect(back).toHaveValue(
+  await expectFieldValue(
+    back,
     `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
   );
 

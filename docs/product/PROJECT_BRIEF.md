@@ -291,6 +291,18 @@ references it, and survives a Cancel in the delete confirmation. Remote `https:`
 semantic media search, colored/automatic tags, and media bytes in JSON/CSV export are out
 of scope; the Audio/Video tabs show empty states until those uploads exist.
 
+**REQ-CONTENT-005 — Live-preview links in the field editor.** The note editor edits the
+raw Markdown source but renders each complete inline link `[label](https://example.com)` as its label in
+the card-link style (accent colour, underline) with the brackets and target hidden. The
+label remains editable in place; emptying it removes the whole link; a per-field `<>`
+toggle reveals the raw source. External links and `media:<uuid>` links both preview, and
+Ctrl/Cmd+click on a rendered media link opens the floating viewer. Raw Markdown remains the
+stored and exported value, and the field undo/redo model is unchanged. Fast Add keeps its
+plain textareas in this scope. Acceptance: a link shows only its label; editing the label
+leaves the target hidden; deleting the label removes the link; the `<>` toggle shows the
+raw Markdown without changing the value; a media link opens its viewer on Ctrl/Cmd+click;
+toolbar insertion and undo/redo still work; and a detached Notes pane keeps the behavior.
+
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.
 
@@ -352,8 +364,9 @@ Show answer, and the preview applies the template CSS.
 Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links,
 remote image URLs (ADR 0058), and local PNG/JPEG/WebP images (ADR 0105) work. Uploaded
 images are stored in the companion media database and referenced as `media:<uuid>`. Audio,
-video, SVG, math and a WYSIWYG editor remain out of scope. Fields are stored and exported
-as raw text. Image Occlusion notes replace the field list with an image canvas: upload or
+video, SVG, math, and a full WYSIWYG editor remain out of scope; inline links live-preview
+in the field editor (ADR 0126). Fields are stored and exported as raw text. Image Occlusion
+notes replace the field list with an image canvas: upload or
 replace the image, draw rectangles, ellipses, and polygons, group shapes, choose the mode,
 and fill Header, Back Extra, and Comments. Each shape or group becomes one card; Review
 reveals the target mask (or all masks) on the answer.

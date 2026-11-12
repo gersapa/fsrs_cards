@@ -2,6 +2,11 @@ import { writeFileSync } from "node:fs";
 
 import { expect, test, type Locator } from "@playwright/test";
 
+import {
+  expectFieldValue,
+  selectFieldRange,
+} from "./support/fields";
+
 async function chooseNoteType(notes: Locator, name: string) {
   await notes.getByRole("button", { name: "Note type" }).click();
   const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
@@ -113,7 +118,10 @@ test("the notes editor previews fields and edits card options", async ({ page })
   await notes.getByRole("button", { name: "Open…", exact: true }).click();
   await notes.getByLabel("Search notes").fill(front);
   await notes.getByRole("button", { name: new RegExp(front) }).click();
-  await expect(notes.getByRole("textbox", { name: /front/i })).toHaveValue(front);
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    front,
+  );
 });
 
 test("the cloze editor generates preview cards and inserts cloze markers", async ({
@@ -129,13 +137,11 @@ test("the cloze editor generates preview cards and inserts cloze markers", async
   await chooseNoteType(notes, "Cloze");
   const text = notes.getByRole("textbox", { name: /text/i });
   await text.fill("The powerhouse of the cell is the .");
-  await text.evaluate((element) => {
-    const input = element as HTMLTextAreaElement;
-    input.setSelectionRange(34, 34);
-  });
+  await selectFieldRange(text, 34, 34);
   await notes.getByLabel("Cloze number").selectOption("2");
   await notes.getByRole("button", { name: "Cloze", exact: true }).click();
-  await expect(notes.getByRole("textbox", { name: /text/i })).toHaveValue(
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /text/i }),
     "The powerhouse of the cell is the {{c2::text}}.",
   );
 
@@ -281,7 +287,7 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   for (const label of ["Again", "Hard", "Good", "Easy"]) {
     await expect(preview.getByRole("button", { name: label })).toBeVisible();
   }
-  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
 
   await expect(notes.getByRole("button", { name: "Bold" })).toBeEnabled();
@@ -289,11 +295,11 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await front.click();
   await front.press("Control+a");
   await notes.getByRole("button", { name: "Bold" }).click();
-  await expect(front).toHaveValue("**toolbar question**");
+  await expectFieldValue(front, "**toolbar question**");
   await notes.getByRole("button", { name: "Bulleted list" }).click();
-  await expect(front).toHaveValue("- **toolbar question**");
+  await expectFieldValue(front, "- **toolbar question**");
   await notes.getByRole("button", { name: "Trademark" }).click();
-  await expect(front).toHaveValue(/™/);
+  await expectFieldValue(front, /™/);
 
   await notes.getByRole("button", { name: "Preview", exact: true }).click();
   const formattedPreview = page.getByRole("dialog", { name: "Preview" });
@@ -320,26 +326,26 @@ test("the editor undoes and redoes field edits", async ({ page }) => {
   await front.fill("abc");
   await expect(undo).toBeEnabled();
   await undo.click();
-  await expect(front).toHaveValue("");
+  await expectFieldValue(front, "");
   await expect(redo).toBeEnabled();
   await redo.click();
-  await expect(front).toHaveValue("abc");
+  await expectFieldValue(front, "abc");
 
   // The keyboard shortcuts use the same stack as the toolbar buttons.
   await front.click();
   await page.keyboard.press("Control+z");
-  await expect(front).toHaveValue("");
+  await expectFieldValue(front, "");
   await page.keyboard.press("Control+Shift+z");
-  await expect(front).toHaveValue("abc");
+  await expectFieldValue(front, "abc");
 
   // A toolbar action is one discrete step after a typing run.
   await front.press("Control+a");
   await notes.getByRole("button", { name: "Bold" }).click();
-  await expect(front).toHaveValue("**abc**");
+  await expectFieldValue(front, "**abc**");
   await undo.click();
-  await expect(front).toHaveValue("abc");
+  await expectFieldValue(front, "abc");
   await undo.click();
-  await expect(front).toHaveValue("");
+  await expectFieldValue(front, "");
 });
 
 test("inline formatting keeps a double-click's trailing space", async ({
@@ -350,15 +356,11 @@ test("inline formatting keeps a double-click's trailing space", async ({
   const notes = page.getByTestId("notes-panel");
   const front = notes.getByRole("textbox", { name: /front/i });
   await front.fill("alpha beta gamma");
-  await front.evaluate((element) => {
-    const textarea = element as HTMLTextAreaElement;
-    textarea.focus();
-    // A double-click selects the word plus the following space.
-    textarea.setSelectionRange(6, 11);
-  });
+  // A double-click selects the word plus the following space.
+  await selectFieldRange(front, 6, 11);
 
   await notes.getByRole("button", { name: "Bold" }).click();
-  await expect(front).toHaveValue("alpha **beta** gamma");
+  await expectFieldValue(front, "alpha **beta** gamma");
 });
 
 test("the pane toggle keeps the right corner and the control level", async ({
@@ -467,7 +469,7 @@ test("fields grow with content and tags stay above the actions", async ({ page }
 
   await front.hover();
   await notes.getByRole("button", { name: "Clear front field" }).click();
-  await expect(front).toHaveValue("");
+  await expectFieldValue(front, "");
   const cleared = await front.boundingBox();
   expect(cleared!.height).toBeLessThan(frontAfter!.height);
 

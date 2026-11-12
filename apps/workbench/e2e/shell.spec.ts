@@ -6,6 +6,7 @@ import {
   openPanelFromSidebar,
   selectActivity,
 } from "./support/activity";
+import { expectFieldValue } from "./support/fields";
 import { raiseDailyLimits } from "./support/sessions";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
@@ -277,7 +278,7 @@ test("the Notes shortcut raises a detached editor", async ({ page }) => {
   await front.fill("detached undo");
   await front.click();
   await popup.keyboard.press("Control+z");
-  await expect(front).toHaveValue("");
+  await expectFieldValue(front, "");
 
   await page.getByTestId("notes-shortcut").click();
   await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true);

@@ -263,6 +263,35 @@
   `pnpm ci:frontend` passes (729 workbench tests) and `e2e/media-maintenance.spec.ts` is
   3/3. Traceability: `Workbench.tsx` (`PanelErrorBoundary`),
   `Workbench.module.css`, `panels/media/{MediaLibraryList,MediaLibraryGrid,MediaDetailsPane,MediaTagsDialog,MediaPanel}.tsx`.
+- **Post-slice refinement (2026-11-12, live-preview field links — ADR 0126):** note fields
+  now use a source-preserving CodeMirror 6 editor. A complete inline `[label](https://example.com)` link
+  hides its brackets and target and shows the label in the card-link style; the label
+  stays editable in place, emptying it removes the whole link, and Backspace/Delete next to
+  the rendered link removes it as a unit. A per-field `<>` toggle reveals the raw Markdown
+  without changing the value, dirty state, or history, and Ctrl/Cmd+click on a rendered
+  `media:` link opens the floating viewer. Raw Markdown remains the stored/exported value:
+  content hashes, CSV/JSON export, Browser columns, search, assistant context, and media
+  usage are unchanged. `FieldHistory` remains the undo model with CodeMirror history
+  disabled; the capture-phase shortcut listener matches `[data-field-editor]` and the
+  editor remounts when a pane moves to a popout. Images and other Markdown stay raw, and
+  Fast Add keeps its textareas. New dependencies: `@codemirror/state`, `@codemirror/view`,
+  and `@codemirror/commands` (MIT), loaded with the lazy NoteEditor chunk. Traceability:
+  ADR 0126 →
+  `apps/workbench/src/noteEditor/{MarkdownFieldEditor.tsx,MarkdownFieldEditor.module.css,markdownLinks.ts,markdownLinkPreview.ts,NoteEditor.tsx,NoteEditor.module.css}`,
+  `apps/workbench/tests/markdownLinks.test.ts`,
+  `apps/workbench/e2e/{markdown-field-links,notes-editor,media,image-occlusion,browse,shell,zz-note-fields}.spec.ts`,
+  `apps/workbench/e2e/support/fields.ts`, `apps/workbench/package.json`, `pnpm-lock.yaml`;
+  docs `decisions/{0126-*,0058-*,0122-*}`, `help/note-editor.md`,
+  `architecture/workbench.md`, `product/PROJECT_BRIEF.md`, `testing.md`. Evidence
+  (2026-11-12): `pnpm ci:backend` passes 824 with 7 PostgreSQL skipped (ruff and strict
+  mypy clean); `pnpm ci:frontend` passes (client 45 tests, workbench 760 tests across 99
+  files, both typechecks, Vite build). The CodeMirror code is in the lazy NoteEditor
+  chunk (396 kB / 125 kB gzip); the initial shell chunk is unchanged. `markdownLinks`
+  unit tests 14/14; E2E `notes-editor` 11/11, `media` 11/11, `image-occlusion` 11/11, and
+  `markdown-field-links` 4/4 pass (37/37); the Browser editor and detached-pane tests pass
+  2/2; `zz-note-fields` passes 6/6, all on isolated ports 8321/5321; the documentation
+  test passes. The full E2E suite, the gated PostgreSQL suite, and desktop packaging were
+  not rerun.
 - **Delivered — optimization (2026-11-11, desktop startup — ADR 0120):** the boot screen no
   longer waits for work that is not needed to serve the first request. The sidecar skips
   Alembic when `library_meta.schema_version == EXPECTED_SCHEMA_VERSION` **and**

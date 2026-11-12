@@ -4,6 +4,8 @@
 - **Date:** 2026-11-04
 - **Amends:** ADR 0029 and ADR 0035, which kept fields plain text. The note/card model,
   preview layout, and toolbar placement they define remain unchanged.
+- **Amended by:** ADR 0126, which adds a source-preserving editor with live-preview
+  links. Fields remain raw Markdown; full WYSIWYG remains deferred.
 - **Vocabulary:** follows ADR 0031.
 
 ## Context
@@ -78,5 +80,7 @@ cards work in the desktop shell; remote images may fail offline.
   text is not migrated.
 - No schema or API change and no export format change. The content hash covers the raw text.
 - New workbench dependencies: `remark-breaks`, `rehype-raw`, `rehype-sanitize`.
-- Full HTML storage, a WYSIWYG editor, local media and arbitrary colours remain follow-ups.
-  A per-field "plain text" switch (a schema change) can be added if regressions are common.
+- Full HTML storage, a full WYSIWYG editor, local media and arbitrary colours remain
+  follow-ups. ADR 0126 implements a source-preserving field editor that live-previews
+  inline links while keeping raw Markdown storage. A per-field "plain text" switch (a
+  schema change) can be added if regressions are common.

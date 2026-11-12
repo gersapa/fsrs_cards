@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { expectFieldValue } from "./support/fields";
+
 /*
  * This spec must sort last: it edits the shared Basic note type, which
  * materializes a user-owned copy for the whole E2E library. Every earlier spec
@@ -28,7 +30,10 @@ test("changing the note type on a saved note maps fields and rebuilds cards", as
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   await expect(picker).toHaveCount(0);
   await expect(typeButton).toContainText("Basic (and reversed card)");
-  await expect(notes.getByRole("textbox", { name: /front/i })).toHaveValue("change me");
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /front/i }),
+    "change me",
+  );
   await expect(
     notes.getByRole("combobox", { name: "Card type" }).getByRole("option"),
   ).toHaveCount(2);
@@ -297,7 +302,10 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await expect(notes.getByRole("textbox", { name: /prompt/i })).toHaveValue(front);
+  await expectFieldValue(
+    notes.getByRole("textbox", { name: /prompt/i }),
+    front,
+  );
   await expect(notes.getByRole("textbox", { name: /extra/i })).toBeVisible();
   await notes.getByRole("button", { name: "Save" }).click();
   await expect(notes.getByRole("button", { name: "Field options" })).toBeVisible();

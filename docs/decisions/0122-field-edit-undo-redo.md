@@ -2,6 +2,10 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-11
+- **Amended by:** ADR 0126, which replaces the field textarea with a source-preserving
+  CodeMirror editor. The snapshot model, grouping, boundaries, and reset points are
+  unchanged; the Ctrl/Cmd+Z listener now matches the field wrapper and caret restoration
+  goes through the field handle.
 
 ## Context
 
@@ -73,6 +77,8 @@ all-whitespace selection collapses to its start.
 - Undoing an image upload removes its Markdown reference but not the stored blob; the
   Media Library reports it as unused and the existing delete-unused flow cleans it up.
 - Native textarea undo is replaced only inside the editor's field textareas, which is what
-  keeps toolbar insertions and typing on one coherent stack.
+  keeps toolbar insertions and typing on one coherent stack. After ADR 0126 the same
+  applies to the CodeMirror field wrapper: its own history is not installed, and the
+  capture-phase shortcut listener routes to `FieldHistory`.
 - Whole-draft undo (tags, legacy option rows, deck/type/retention) is future work; the
   history model is ready for a larger snapshot.

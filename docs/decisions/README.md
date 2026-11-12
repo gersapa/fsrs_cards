@@ -136,6 +136,7 @@ authority for its decision, status, and supersession history.
 | 0123 | [Media Library maintenance: columns, thumbnails, rename, tags, and search](0123-media-library-maintenance.md) |
 | 0124 | [Media delete confirmation, keyboard delete, and the Recycle Bin](0124-media-recycle-bin.md) |
 | 0125 | [FSZC container import for the UWorld note type](0125-fszc-container-import.md) |
+| 0126 | [Markdown field editor with live-preview links](0126-markdown-field-link-live-preview.md) |
 
 ## Adding a decision
 
