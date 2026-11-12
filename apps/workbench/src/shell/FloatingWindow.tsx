@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -20,6 +21,12 @@ import {
 } from "./floatingWindowGeometry";
 import { ownerDocumentOf, ownerWindowOf, portalTargetOf } from "./portalTarget";
 import styles from "./FloatingWindow.module.css";
+import {
+  createFloatingWindowStack,
+  type FloatingStackHandle,
+} from "./floatingWindowStack";
+
+const floatingWindowStack = createFloatingWindowStack<Document>();
 
 export interface FloatingWindowProps {
   title: string;
@@ -79,20 +86,45 @@ export function FloatingWindow({
   const boxRef = useRef<Box>(box);
   const sectionRef = useRef<HTMLElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const stackHandleRef = useRef<FloatingStackHandle<Document> | null>(null);
+
+  /** Clicking or focusing an older window makes it the Escape target. */
+  const bringToFront = useCallback(() => {
+    stackHandleRef.current?.bringToFront();
+  }, []);
 
   useEffect(() => {
     const win = ownerWindowOf(container);
+    const doc = win.document;
+    const handle = floatingWindowStack.register(doc, () =>
+      onCloseRef.current(),
+    );
+    stackHandleRef.current = handle;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) {
-        onClose();
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
       }
+      // One Escape closes only the topmost window in this document; the next
+      // Escape reaches the host's normal handler.
+      if (!handle.isTop()) {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      handle.entry.close();
     };
-    win.addEventListener("keydown", onKeyDown);
+    doc.addEventListener("keydown", onKeyDown);
     return () => {
-      win.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("keydown", onKeyDown);
+      handle.remove();
+      if (stackHandleRef.current === handle) {
+        stackHandleRef.current = null;
+      }
       cleanupRef.current?.();
     };
-  }, [container, onClose]);
+  }, [container]);
 
   useEffect(() => {
     sectionRef.current?.focus({ preventScroll: true });
@@ -182,6 +214,8 @@ export function FloatingWindow({
           width: box.width,
           height: box.height,
         }}
+        onPointerDownCapture={bringToFront}
+        onFocusCapture={bringToFront}
         onKeyDown={handleWindowKeyDown}
       >
         <header

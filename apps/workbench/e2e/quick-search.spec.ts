@@ -156,7 +156,8 @@ test("Quick Search settings drive rows and the hover preview", async ({
     ),
   ).toBeLessThanOrEqual(1);
 
-  await page.mouse.move(5, 5);
+  // Escape dismisses the hover preview, whether or not the search box has focus.
+  await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
 });
 

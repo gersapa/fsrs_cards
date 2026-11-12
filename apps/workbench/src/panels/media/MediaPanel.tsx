@@ -507,14 +507,31 @@ export function MediaPanel() {
     }
   }, [confirmState, focusedId, selected]);
 
-  function clearHover() {
+  const clearHover = useCallback(() => {
     if (hoverTimer.current !== null) {
       window.clearTimeout(hoverTimer.current);
       hoverTimer.current = null;
     }
     releaseHoverPreviewOwner(previewOwner);
     setHover(null);
-  }
+  }, [previewOwner]);
+
+  /** Escape dismisses a hover preview even when the list/grid is not focused. */
+  useEffect(() => {
+    if (!hover) {
+      return;
+    }
+    const win = ownerWindowOf(panelRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        clearHover();
+      }
+    };
+    win.document.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clearHover, hover]);
 
   function resetNavigation() {
     setSelected([]);

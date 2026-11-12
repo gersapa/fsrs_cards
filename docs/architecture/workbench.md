@@ -391,7 +391,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   opened from it — Fields, Card types, Choose Note Type, Preview, New deck, Open note —
   stays above the editor content; the portaled Fields and Card types windows also cover
   the floating window's own chrome. Escape closes the topmost overlay first, and ×/Escape
-  confirm unsaved edits through the editor's close path. Opening
+  confirm unsaved edits through the editor's close path. Preview windows follow ADR 0127:
+  a single Escape closes only the topmost preview and that keypress is consumed; later
+  Escapes follow the focused host's normal behavior. New preview windows use
+  `shell/useEscapeToClose.ts` (owning document, capture phase, focus-scoped), and stacked
+  floating windows share `shell/floatingWindowStack.ts` so one Escape closes one window.
+  Opening
   it collapses the embedded pane; closing restores that pane only if it had been visible.
   While the embedded pane is open, the selection/action bar below the table is not rendered,
   so the table and pane keep its space; hiding the pane renders it again with the selection

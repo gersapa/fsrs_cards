@@ -311,6 +311,13 @@ test("the media library shows hover previews and used-by details", async ({
   const preview = page.getByTestId("media-hover-preview");
   await expect(preview).toBeVisible();
   await expect(preview).toContainText(`${token}.png`);
+  // Escape dismisses a hover preview even though the row is not focused.
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+
+  await page.mouse.move(2, 2);
+  await row.hover();
+  await expect(preview).toBeVisible();
   await page.mouse.move(2, 2);
   await expect(preview).toHaveCount(0);
 

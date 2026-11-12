@@ -81,6 +81,7 @@ import { FlagButton } from "../shell/FlagButton";
 import { rememberLastFlag } from "../shell/flags";
 import { HelpButton } from "../shell/HelpButton";
 import { ownerWindowOf } from "../shell/portalTarget";
+import { useEscapeToClose } from "../shell/useEscapeToClose";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -677,6 +678,14 @@ export function NoteEditor({
     }
     previewWasOpenRef.current = previewOpen;
   }, [previewOpen]);
+
+  const closePreview = useCallback(() => setPreviewOpen(false), []);
+  useEscapeToClose(
+    previewOpen,
+    closePreview,
+    bodyRef.current,
+    previewDialogRef,
+  );
 
   // Delete belongs beside the pane controls in the top bar, not in the
   // Open/New/Save/Close row at the bottom.

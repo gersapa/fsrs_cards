@@ -383,6 +383,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   below 1 while keeping all text in the DOM, and Escape closes the window; `browse.spec.ts`
   asserts the embedded-editor Preview is centered on the whole window, within the same
   cap, and closes with Escape, proving it is no longer confined to the docked editor pane.
+  `quick-search.spec.ts` and `media.spec.ts` cover Escape dismissing their hover previews
+  without requiring focus, and `tests/floatingWindowStack.test.ts` covers the topmost-only
+  rule for stacked floating windows (ADR 0127).
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

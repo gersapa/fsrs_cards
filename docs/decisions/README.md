@@ -137,6 +137,7 @@ authority for its decision, status, and supersession history.
 | 0124 | [Media delete confirmation, keyboard delete, and the Recycle Bin](0124-media-recycle-bin.md) |
 | 0125 | [FSZC container import for the UWorld note type](0125-fszc-container-import.md) |
 | 0126 | [Markdown field editor with live-preview links](0126-markdown-field-link-live-preview.md) |
+| 0127 | [Preview windows close on a single Escape](0127-preview-windows-close-on-escape.md) |
 
 ## Adding a decision
 

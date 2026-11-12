@@ -263,6 +263,20 @@ export function QuickSearchPanel(_props: PanelProps) {
     };
   }, [preview, clearPreview]);
 
+  /** Escape dismisses a hover preview (and cancels a pending reveal). */
+  useEffect(() => {
+    const win = ownerWindowOf(panelRef.current);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        clearPreview();
+      }
+    };
+    win.document.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [clearPreview]);
+
   const runSearch = useCallback(
     async (
       nextKeyword: string,
