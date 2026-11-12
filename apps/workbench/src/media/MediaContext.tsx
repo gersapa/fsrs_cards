@@ -7,7 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { FsrsCardsApiError } from "@fsrs-cards/api-client";
+import { FsrsCardsApiError, type MediaKind } from "@fsrs-cards/api-client";
 
 import type { PanelServices } from "../shell/types";
 import { createMediaUrlCache, type MediaUrlCache } from "./mediaUrlCache";
@@ -15,11 +15,20 @@ import { createMediaUrlCache, type MediaUrlCache } from "./mediaUrlCache";
 const THUMBNAIL_CACHE_ENTRIES = 512;
 const THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024;
 
+export function mediaKindFromMime(mimeType: string): MediaKind {
+  const prefix = mimeType.split("/", 1)[0]?.toLowerCase();
+  if (prefix === "image" || prefix === "video" || prefix === "audio") {
+    return prefix;
+  }
+  return "other";
+}
+
 export interface MediaContextValue {
   resolveAndAcquire(mediaId: string): Promise<string>;
   release(mediaId: string): void;
-  putLocal(mediaId: string, blob: Blob): void;
+  putLocal(mediaId: string, blob: Blob, mimeType?: string): void;
   peek(mediaId: string): string | null;
+  peekKind(mediaId: string): MediaKind | null;
   invalidate(mediaIds: readonly string[]): void;
   ensureBlob(mediaId: string): Promise<Blob>;
   peekThumbnail(mediaId: string, maxEdge: number): string | null;
@@ -62,6 +71,7 @@ export function MediaProvider({
   const inflight = useRef(new Map<string, Promise<Blob>>());
   const missing = useRef(new Set<string>());
   const deleted = useRef(new Set<string>());
+  const kinds = useRef(new Map<string, MediaKind>());
   const disposed = useRef(false);
 
   useEffect(() => {
@@ -71,6 +81,7 @@ export function MediaProvider({
       cache.clear();
       thumbnails.clear();
       inflight.current.clear();
+      kinds.current.clear();
     };
   }, [cache, thumbnails]);
 
@@ -82,6 +93,7 @@ export function MediaProvider({
             deleted.current.add(mediaId);
             cache.remove(mediaId);
             missing.current.delete(mediaId);
+            kinds.current.delete(mediaId);
           } else {
             deleted.current.delete(mediaId);
             missing.current.delete(mediaId);
@@ -106,9 +118,12 @@ export function MediaProvider({
         .getMediaContent(mediaId)
         .then((blob) => {
           if (disposed.current || deleted.current.has(mediaId)) {
-            throw new Error("The image is not available.");
+            throw new Error("The media is not available.");
           }
           missing.current.delete(mediaId);
+          if (blob.type !== "") {
+            kinds.current.set(mediaId, mediaKindFromMime(blob.type));
+          }
           return blob;
         })
         .catch((error: unknown) => {
@@ -133,14 +148,14 @@ export function MediaProvider({
         return Promise.resolve(cached);
       }
       if (deleted.current.has(mediaId) || missing.current.has(mediaId)) {
-        return Promise.reject(new Error("The image is not available."));
+        return Promise.reject(new Error("The media is not available."));
       }
 
       return ensureBlob(mediaId).then((blob) => {
         cache.put(mediaId, blob);
         const url = cache.acquire(mediaId);
         if (url === null) {
-          throw new Error("The image is not available.");
+          throw new Error("The media is not available.");
         }
         return url;
       });
@@ -156,13 +171,22 @@ export function MediaProvider({
   );
 
   const putLocal = useCallback(
-    (mediaId: string, blob: Blob) => {
+    (mediaId: string, blob: Blob, mimeType?: string) => {
+      const kind = mimeType ?? blob.type;
+      if (kind !== undefined && kind !== "") {
+        kinds.current.set(mediaId, mediaKindFromMime(kind));
+      }
       cache.put(mediaId, blob);
     },
     [cache],
   );
 
   const peek = useCallback((mediaId: string) => cache.peek(mediaId), [cache]);
+
+  const peekKind = useCallback(
+    (mediaId: string): MediaKind | null => kinds.current.get(mediaId) ?? null,
+    [],
+  );
 
   const invalidate = useCallback(
     (mediaIds: readonly string[]) => {
@@ -203,6 +227,7 @@ export function MediaProvider({
       release,
       putLocal,
       peek,
+      peekKind,
       invalidate,
       ensureBlob,
       peekThumbnail,
@@ -215,6 +240,7 @@ export function MediaProvider({
       ensureBlob,
       invalidate,
       peek,
+      peekKind,
       peekThumbnail,
       putLocal,
       putThumbnail,

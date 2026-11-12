@@ -12,8 +12,15 @@ import {
 } from "./support/activity";
 import { expectFieldValue } from "./support/fields";
 import { PNG_1X1, TALL_PNG } from "./support/media";
+import { setBrowserEditorOpen } from "./support/settings";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+// Opening the Browser editor pane persists an account setting. Restore it so
+// later specs still see the selection bar in a closed-pane Browser.
+test.afterEach(async ({ request }) => {
+  await setBrowserEditorOpen(request, false);
+});
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
   const response = await request.get(`${API}/v1/sessions/active`);

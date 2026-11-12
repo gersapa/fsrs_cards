@@ -159,16 +159,19 @@ moves are rejected.
 use `::` for hierarchy (e.g. `medicine::cardiology::arrhythmias`); the full path is stored
 as one tag and there is no tag parent table.
 
-**Media** — a PNG, JPEG, or WebP image with metadata in the companion
-`library.media.sqlite` and bytes in the content-addressed `library.media/` folder:
-`media_id`, owner, SHA-256, MIME type, original name, storage name, byte size, dimensions,
-and creation time. Notes reference it from field text as `media:<uuid>`; the reference is
-content and participates in the note's canonical hash, while the bytes do not. Identical
+**Media** — an image (PNG/JPEG/WebP), an MP4 video, or an audio file (MP3/WAV/M4A/AAC/
+OGG/FLAC) with metadata in the companion `library.media.sqlite` and bytes in the
+content-addressed `library.media/` folder: `media_id`, owner, SHA-256, canonical MIME type,
+original name, storage name, byte size, dimensions (images and video; NULL for audio),
+duration (video and audio; best-effort and nullable), and creation time. Notes reference it
+from field text as `media:<uuid>`; the reference is content and participates in the note's
+canonical hash, while the bytes do not. An embed (`![alt](media:<uuid>)`) renders according
+to the stored kind; a link (`[text](media:<uuid>)`) opens the floating viewer. Identical
 bytes are stored once per user. Media is library-local and user-scoped, and a row is
-hard-deleted only when no live note references it (ADR 0105). The Media Library browser
-filters and sorts by a derived `kind` (`image`/`audio`/`video`/`other`) and by usage, and
-lists the notes that reference an item; `kind` is computed from the MIME type and is never
-stored (ADR 0110).
+hard-deleted only when no live note references it (ADR 0105, ADR 0129). The Media Library
+browser filters and sorts by a derived `kind` (`image`/`audio`/`video`/`other`) and by
+usage, and lists the notes that reference an item; `kind` is computed from the MIME type and
+is never stored (ADR 0110).
 
 ## Priority and retention
 

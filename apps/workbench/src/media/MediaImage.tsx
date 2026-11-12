@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-import { useMediaContext } from "./MediaContext";
 import styles from "./MediaImage.module.css";
+import { useMediaAsset } from "./useMediaAsset";
 
 export interface MediaImageProps {
   mediaId: string;
@@ -14,8 +14,6 @@ export interface MediaImageProps {
   onError?: () => void;
 }
 
-type MediaState = "loading" | "ready" | "missing";
-
 export function MediaImage({
   mediaId,
   alt,
@@ -26,13 +24,7 @@ export function MediaImage({
   onLoad,
   onError,
 }: MediaImageProps) {
-  const media = useMediaContext();
-  const [url, setUrl] = useState<string | null>(
-    () => media?.peek(mediaId) ?? null,
-  );
-  const [state, setState] = useState<MediaState>(
-    url === null ? "loading" : "ready",
-  );
+  const { url, state } = useMediaAsset(mediaId);
   const reportedSrcRef = useRef<string | null>(null);
   const missingReportedRef = useRef<string | null>(null);
 
@@ -63,42 +55,6 @@ export function MediaImage({
     missingReportedRef.current = mediaId;
     onError?.();
   }, [mediaId, onError, state]);
-
-  useEffect(() => {
-    const initial = media?.peek(mediaId) ?? null;
-    setUrl(initial);
-    setState(initial === null ? "loading" : "ready");
-    if (media === null) {
-      setState("missing");
-      return;
-    }
-
-    let cancelled = false;
-    let acquired = false;
-    media
-      .resolveAndAcquire(mediaId)
-      .then((resolved) => {
-        if (cancelled) {
-          media.release(mediaId);
-          return;
-        }
-        acquired = true;
-        setUrl(resolved);
-        setState("ready");
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setState("missing");
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      if (acquired) {
-        media.release(mediaId);
-      }
-    };
-  }, [media, mediaId]);
 
   if (url !== null) {
     return (

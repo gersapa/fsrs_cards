@@ -24,6 +24,22 @@ MediaSort = Literal[
     "dimensions",
 ]
 SortDirection = Literal["asc", "desc"]
+MediaTagSuggestionMode = Literal["lexical", "hybrid"]
+MediaTagSuggestionTier = Literal[
+    "named",
+    "curated",
+    "cooccurrence",
+    "semantic",
+]
+MediaTagSuggestionReason = Literal[
+    "alt",
+    "link",
+    "title",
+    "note_tag",
+    "nearby",
+    "cooccurrence",
+    "similar_notes",
+]
 
 
 def media_kind(mime_type: str) -> MediaKind:
@@ -41,9 +57,10 @@ class MediaMetadata:
     mime_type: str
     original_name: str
     byte_size: int
-    width: int
-    height: int
+    width: int | None
+    height: int | None
     created_at: datetime
+    duration_ms: int | None = field(default=None, kw_only=True)
     deleted_at: datetime | None = field(default=None, kw_only=True)
 
     @property
@@ -130,7 +147,7 @@ class MediaBlobRef:
 
 @dataclass(frozen=True, slots=True)
 class MediaIngestItem:
-    """One image supplied by a bulk import (container media entry)."""
+    """One media asset supplied by a bulk import (container media entry)."""
 
     data: bytes
     original_name: str | None = None
@@ -153,7 +170,39 @@ class MediaIndexRow:
     storage_name: str
     sha256: str
     byte_size: int
-    width: int
-    height: int
+    width: int | None
+    height: int | None
     media_id: UUID
     deleted_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MediaTagSuggestion:
+    tag: str
+    score: float
+    support: int
+    tier: MediaTagSuggestionTier
+    reason: MediaTagSuggestionReason
+
+
+@dataclass(frozen=True, slots=True)
+class MediaTagSuggestions:
+    items: tuple[MediaTagSuggestion, ...]
+    mode: MediaTagSuggestionMode
+    indexed: int = 0
+    total: int = 0
+    coverage: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticMediaCandidate:
+    media_id: UUID
+    weight: float
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticMediaResult:
+    candidates: tuple[SemanticMediaCandidate, ...]
+    indexed: int
+    total: int
+    coverage: float

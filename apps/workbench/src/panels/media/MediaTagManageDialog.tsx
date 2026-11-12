@@ -225,7 +225,7 @@ export function MediaTagManageDialog({
               ? {
                   title: `Delete the tag “${selected}”?`,
                   message:
-                    "The tag is removed from every image that uses it. The images stay in the library or Recycle Bin.",
+                    "The tag is removed from every media item that uses it. The items stay in the library or Recycle Bin.",
                   confirmLabel: "Delete tag",
                 }
               : {

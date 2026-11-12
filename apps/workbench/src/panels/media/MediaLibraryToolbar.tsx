@@ -145,7 +145,7 @@ export function MediaLibraryToolbar({
               data-testid="media-bin-restore"
               onClick={onRestore}
               disabled={!canRestore || busy}
-              title="Restore the selected images to the library."
+              title="Restore the selected media items to the library."
             >
               Restore
             </button>
@@ -155,7 +155,7 @@ export function MediaLibraryToolbar({
               data-testid="media-bin-purge"
               onClick={onPurge}
               disabled={!canPurge || busy}
-              title="Permanently delete the selected unused images."
+              title="Permanently delete the selected unused media items."
             >
               Delete permanently…
             </button>
@@ -369,7 +369,7 @@ export function MediaLibraryToolbar({
         <HelpButton
           topic="media"
           subject="the Media Library"
-          hint="Filter, sort, preview, and clean up the images stored in this library."
+          hint="Filter, sort, preview, and clean up the media stored in this library."
         />
       </div>
     </div>

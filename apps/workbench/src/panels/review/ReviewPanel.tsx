@@ -9,7 +9,14 @@ import type {
   ReviewStreamOut,
   SessionStateOut,
 } from "@fsrs-cards/api-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
@@ -27,6 +34,10 @@ import {
   getReviewScope,
   type ReviewScope,
 } from "../../shell/reviewScope";
+import {
+  getReviewNextCard,
+  subscribeReviewNextCard,
+} from "../../shell/reviewPreferences";
 import { setReviewCardDeck } from "../../shell/reviewCardScope";
 import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
@@ -237,6 +248,19 @@ export function ReviewPanel({ instance }: PanelProps) {
   const loadSeqRef = useRef(0);
   const streamLogIdRef = useRef<{ key: string; id: string } | null>(null);
   const cardActionVersionRef = useRef(0);
+  // The optional Next card gate: when enabled, the front of each newly shown
+  // card stays hidden until the learner opens it. `openedCardKey` is compared
+  // with `displayKey` during render so a new card never flashes its front.
+  const [nextCardEnabled, setNextCardEnabled] = useState(getReviewNextCard);
+  const [openedCardKey, setOpenedCardKey] = useState<string | null>(null);
+  const [cardOpenEpoch, setCardOpenEpoch] = useState(0);
+  const nextCardEnabledRef = useRef(nextCardEnabled);
+  const openedCardKeyRef = useRef<string | null>(null);
+  const displayKeyRef = useRef<string | null>(null);
+  const gateActiveRef = useRef(false);
+  const nextCardRef = useRef<HTMLButtonElement | null>(null);
+  const typedInputRef = useRef<HTMLInputElement | null>(null);
+  const nextHintId = useId();
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -370,6 +394,80 @@ export function ReviewPanel({ instance }: PanelProps) {
         : null;
   const shownKeyRef = useRef<string | null>(null);
 
+  nextCardEnabledRef.current = nextCardEnabled;
+  openedCardKeyRef.current = openedCardKey;
+  displayKeyRef.current = displayKey;
+  const gateActive =
+    item !== null &&
+    nextCardEnabled &&
+    displayKey !== null &&
+    openedCardKey !== displayKey;
+  gateActiveRef.current = gateActive;
+
+  /** Start (or restart) the per-card clock now that the front is shown. */
+  const startCardClock = useCallback(() => {
+    shownAtRef.current = Date.now();
+    frozenMsRef.current = null;
+    setTimerFrozenMs(null);
+    setTimerEpoch((value) => value + 1);
+  }, []);
+
+  /** Reveal the front of the current card. Idempotent for Space/Enter. */
+  const openCard = useCallback(() => {
+    const key = displayKeyRef.current;
+    if (key === null || openedCardKeyRef.current === key) {
+      return;
+    }
+    openedCardKeyRef.current = key;
+    setOpenedCardKey(key);
+    startCardClock();
+    setCardOpenEpoch((value) => value + 1);
+  }, [startCardClock]);
+
+  /**
+   * Re-arm the gate when the current card is rated or skipped. This also
+   * covers a repetition that keeps the same display key (a same-day learning
+   * step), where the key comparison alone would leave the card open.
+   */
+  const closeGate = useCallback(() => {
+    if (!nextCardEnabledRef.current) {
+      return;
+    }
+    openedCardKeyRef.current = null;
+    setOpenedCardKey(null);
+    shownAtRef.current = 0;
+    frozenMsRef.current = null;
+    setTimerFrozenMs(null);
+    setTimerEpoch((value) => value + 1);
+    setCardOpenEpoch(0);
+  }, []);
+
+  /**
+   * Follow a Settings change while this panel is open. Turning the gate off
+   * opens the card the learner is already looking at; turning it on keeps the
+   * current card open and gates the next one.
+   */
+  const applyNextCardPreference = useCallback(() => {
+    const enabled = getReviewNextCard();
+    const wasGated =
+      nextCardEnabledRef.current &&
+      openedCardKeyRef.current !== displayKeyRef.current;
+    nextCardEnabledRef.current = enabled;
+    setNextCardEnabled(enabled);
+    const key = displayKeyRef.current;
+    openedCardKeyRef.current = key;
+    setOpenedCardKey(key);
+    if (!enabled && wasGated) {
+      startCardClock();
+      setCardOpenEpoch((value) => value + 1);
+    }
+  }, [startCardClock]);
+
+  useEffect(
+    () => subscribeReviewNextCard(applyNextCardPreference),
+    [applyNextCardPreference],
+  );
+
   /**
    * Return the current card to its question side with a fresh clock after the
    * floating Deck Options window closes. A multiple-choice presentation records
@@ -384,7 +482,14 @@ export function ReviewPanel({ instance }: PanelProps) {
     setTypedInput("");
     setError(null);
     frozenMsRef.current = null;
-    shownAtRef.current = Date.now();
+    if (nextCardEnabledRef.current) {
+      // The repetition restarts behind the gate, with a fresh clock at open.
+      openedCardKeyRef.current = null;
+      setOpenedCardKey(null);
+      shownAtRef.current = 0;
+    } else {
+      shownAtRef.current = Date.now();
+    }
     setTimerFrozenMs(null);
     setTimerEpoch((value) => value + 1);
     if (isMultipleChoice && !mcFreeRecall) {
@@ -401,6 +506,10 @@ export function ReviewPanel({ instance }: PanelProps) {
     if (focusEpoch === 0) {
       return;
     }
+    if (gateActiveRef.current) {
+      nextCardRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const answer = showAnswerRef.current;
     if (answer && !answer.disabled) {
       answer.focus({ preventScroll: true });
@@ -408,6 +517,44 @@ export function ReviewPanel({ instance }: PanelProps) {
       reviewRootRef.current?.focus({ preventScroll: true });
     }
   }, [focusEpoch]);
+
+  // Opening the front unmounts the Next button; move focus into the card so
+  // keyboard rating works without a mouse.
+  useEffect(() => {
+    if (cardOpenEpoch === 0) {
+      return;
+    }
+    if (typedAnswer && typedInputRef.current) {
+      typedInputRef.current.focus({ preventScroll: true });
+      return;
+    }
+    const answer = showAnswerRef.current;
+    if (answer && !answer.disabled) {
+      answer.focus({ preventScroll: true });
+    } else {
+      reviewRootRef.current?.focus({ preventScroll: true });
+    }
+  }, [cardOpenEpoch, typedAnswer]);
+
+  // When a card advances behind the gate, give keyboard and screen-reader
+  // users the Next button — but only if focus was released from the card and
+  // not moved to another pane.
+  useEffect(() => {
+    if (!gateActive) {
+      return;
+    }
+    const active = document.activeElement;
+    const root = reviewRootRef.current;
+    if (
+      active !== null &&
+      active !== document.body &&
+      root !== null &&
+      !root.contains(active)
+    ) {
+      return;
+    }
+    nextCardRef.current?.focus({ preventScroll: true });
+  }, [displayKey, gateActive]);
 
   useEffect(() => {
     if (!cardId) {
@@ -444,54 +591,12 @@ export function ReviewPanel({ instance }: PanelProps) {
       setNote(null);
       setPriority(3);
       setCardRetention(null);
-      shownAtRef.current = Date.now();
+      shownAtRef.current = nextCardEnabledRef.current ? 0 : Date.now();
       frozenMsRef.current = null;
       setTimerFrozenMs(null);
       setReminder(null);
     }
     let mounted = true;
-    if (isMultipleChoice && !mcFreeRecall && cardId) {
-      let served = servedPresentationRef.current;
-      if (served?.key !== displayKey) {
-        served = {
-          key: displayKey,
-          promise: client.servePresentation({
-            card_id: cardId,
-            session_id: sessionId,
-          }),
-        };
-        servedPresentationRef.current = served;
-      }
-      served.promise
-        .then((result) => {
-          if (!mounted || servedPresentationRef.current !== served) {
-            // A restart may have superseded this serve while it was in flight.
-            return;
-          }
-          // A re-run of this effect must not replace an already answered
-          // presentation with the unanswered one that was served first.
-          setPresentation((current) =>
-            current !== null &&
-            current.card_id === result.card_id &&
-            current.answered_at !== null
-              ? current
-              : result,
-          );
-        })
-        .catch((caught: unknown) => {
-          if (servedPresentationRef.current !== served) {
-            return;
-          }
-          servedPresentationRef.current = null;
-          if (mounted) {
-            setError(
-              caught instanceof Error ? caught.message : "Could not serve the card.",
-            );
-          }
-        });
-    } else {
-      servedPresentationRef.current = null;
-    }
     const actionVersion = cardActionVersionRef.current;
     Promise.all([
       client.previewReview(cardId),
@@ -552,13 +657,67 @@ export function ReviewPanel({ instance }: PanelProps) {
     return () => {
       mounted = false;
     };
+  }, [cardId, client, displayKey, noteId]);
+
+  // Recognition cards serve their shuffled presentation only once the card is
+  // open, so the gate never requests or reveals options early.
+  useEffect(() => {
+    if (!isMultipleChoice || mcFreeRecall) {
+      servedPresentationRef.current = null;
+      return;
+    }
+    if (!cardId || displayKey === null || gateActive) {
+      return;
+    }
+    let served = servedPresentationRef.current;
+    if (served?.key !== displayKey) {
+      served = {
+        key: displayKey,
+        promise: client.servePresentation({
+          card_id: cardId,
+          session_id: sessionId,
+        }),
+      };
+      servedPresentationRef.current = served;
+    }
+    let mounted = true;
+    served.promise
+      .then((result) => {
+        if (!mounted || servedPresentationRef.current !== served) {
+          // A restart may have superseded this serve while it was in flight.
+          return;
+        }
+        // A re-run of this effect must not replace an already answered
+        // presentation with the unanswered one that was served first.
+        setPresentation((current) =>
+          current !== null &&
+          current.card_id === result.card_id &&
+          current.answered_at !== null
+            ? current
+            : result,
+        );
+      })
+      .catch((caught: unknown) => {
+        if (servedPresentationRef.current !== served) {
+          return;
+        }
+        servedPresentationRef.current = null;
+        if (mounted) {
+          setError(
+            caught instanceof Error ? caught.message : "Could not serve the card.",
+          );
+        }
+      });
+    return () => {
+      mounted = false;
+    };
   }, [
     cardId,
     client,
     displayKey,
+    gateActive,
     isMultipleChoice,
     mcFreeRecall,
-    noteId,
     presentationEpoch,
     sessionId,
   ]);
@@ -651,7 +810,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   }, [presetOptions?.stop_timer_on_answer, revealed]);
 
   useEffect(() => {
-    if (!item || !presetOptions || revealed || deckOptionsOpen) {
+    if (!item || !presetOptions || revealed || deckOptionsOpen || gateActive) {
       return;
     }
     const seconds = presetOptions.auto_advance_question_seconds;
@@ -673,7 +832,15 @@ export function ReviewPanel({ instance }: PanelProps) {
       }
     }, seconds * 1000);
     return () => window.clearTimeout(handle);
-  }, [deckOptionsOpen, isMultipleChoice, item, mcFreeRecall, presetOptions, revealed]);
+  }, [
+    deckOptionsOpen,
+    gateActive,
+    isMultipleChoice,
+    item,
+    mcFreeRecall,
+    presetOptions,
+    revealed,
+  ]);
 
   // Space or Enter reveals the answer from the question side, matching the
   // Show answer button. Typing targets and focused buttons keep their keys.
@@ -691,12 +858,16 @@ export function ReviewPanel({ instance }: PanelProps) {
       const target = event.target as HTMLElement | null;
       if (
         target?.closest(
-          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
         )
       ) {
         return;
       }
       event.preventDefault();
+      if (gateActive) {
+        openCard();
+        return;
+      }
       if (isMultipleChoice && !mcFreeRecall) {
         if (selectedOptionIds.length > 0) {
           void answerWith(selectedOptionIds);
@@ -709,9 +880,11 @@ export function ReviewPanel({ instance }: PanelProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     deckOptionsOpen,
+    gateActive,
     isMultipleChoice,
     item,
     mcFreeRecall,
+    openCard,
     revealed,
     selectedOptionIds,
   ]);
@@ -777,6 +950,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           : {}),
       });
       setRevealed(false);
+      closeGate();
       events.emit("review.submitted", { cardId: item.cardId, rating });
       if (currentSessionId === null) {
         await load();
@@ -821,7 +995,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       const target = event.target as HTMLElement | null;
       if (
         target?.closest(
-          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']",
+          "input, textarea, select, audio, video, [contenteditable='true'], [role='dialog'], [role='menu']",
         )
       ) {
         return;
@@ -877,6 +1051,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     try {
       setState(await client.skipSessionItem(item.itemId));
       setRevealed(false);
+      closeGate();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not skip the card.");
     } finally {
@@ -989,6 +1164,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           await load();
         }
         setRevealed(false);
+        closeGate();
       } else if (options.skipCurrent) {
         if (item?.itemId) {
           setState(await client.skipSessionItem(item.itemId));
@@ -996,6 +1172,7 @@ export function ReviewPanel({ instance }: PanelProps) {
           await load();
         }
         setRevealed(false);
+        closeGate();
       } else if (cardId) {
         void refreshCardOptions(cardId);
       }
@@ -1393,8 +1570,8 @@ export function ReviewPanel({ instance }: PanelProps) {
             <p className={`${styles.muted} ${styles.timer}`}>
               <ReviewTimer
                 key={timerEpoch}
-                shownAt={shownAtRef.current}
-                frozenMs={timerFrozenMs}
+                shownAt={gateActive ? 0 : shownAtRef.current}
+                frozenMs={gateActive ? null : timerFrozenMs}
               />
               {presetOptions.max_answer_seconds > 0
                 ? ` / ${presetOptions.max_answer_seconds}s`
@@ -1433,7 +1610,17 @@ export function ReviewPanel({ instance }: PanelProps) {
             {" · "}Priority: {priorityLabel}
           </p>
         </div>
-        {isImageOcclusion && occlusion ? (
+        {gateActive ? (
+          <div
+            className={styles.gateBody}
+            data-testid="review-next-gate"
+          >
+            <p className={styles.muted} id={nextHintId}>
+              The front is hidden until you press <strong>Next card</strong>.
+              Space or Enter works too.
+            </p>
+          </div>
+        ) : isImageOcclusion && occlusion ? (
           <OcclusionCard
             content={occlusion}
             revealed={revealed}
@@ -1468,8 +1655,9 @@ export function ReviewPanel({ instance }: PanelProps) {
           </div>
         )}
 
-        {typedAnswer && !revealed ? (
+        {typedAnswer && !revealed && !gateActive ? (
           <input
+            ref={typedInputRef}
             className={styles.typedInput}
             aria-label="Type the answer"
             autoFocus
@@ -1508,7 +1696,24 @@ export function ReviewPanel({ instance }: PanelProps) {
         {/* The answer buttons sit on the bottom edge of the card: Show answer
             closes the question side, the four ratings close the answer side. */}
         <div className={styles.cardFooter}>
-        {revealed ? (
+        {gateActive ? (
+          <>
+            <span className={styles.footerSpacer} aria-hidden="true" />
+            <button
+              ref={nextCardRef}
+              className={`${styles.primary} ${styles.showAnswer}`}
+              type="button"
+              data-testid="review-next"
+              aria-keyshortcuts="Space Enter"
+              aria-describedby={nextHintId}
+              title="Next card (Space or Enter)"
+              disabled={busy}
+              onClick={openCard}
+            >
+              Next card
+            </button>
+          </>
+        ) : revealed ? (
           <div className={styles.ratings}>
             {[1, 2, 3, 4].map((rating) => {
               const outcome = preview?.outcomes.find((item) => item.rating === rating);

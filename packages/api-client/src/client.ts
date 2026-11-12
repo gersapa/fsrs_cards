@@ -221,6 +221,8 @@ export type MediaKindCountsOut = Schemas["MediaKindCountsOut"];
 export type MediaBulkDeleteOut = Schemas["MediaBulkDeleteOut"];
 export type MediaBulkDeleteInput = Schemas["MediaBulkDeleteSchema"];
 export type MediaTagCountOut = Schemas["MediaTagCountOut"];
+export type MediaTagSuggestionOut = Schemas["MediaTagSuggestionOut"];
+export type MediaTagSuggestionsOut = Schemas["MediaTagSuggestionsOut"];
 export type MediaUpdateInput = Schemas["MediaUpdateSchema"];
 export type MediaBulkTagsInput = Schemas["MediaBulkTagsSchema"];
 export type MediaBulkTagsOut = Schemas["MediaBulkTagsOut"];
@@ -394,6 +396,10 @@ export interface FsrsCardsClient {
     mediaId: string,
     input: MediaUpdateInput,
   ): Promise<MediaDetailOut>;
+  suggestMediaTags(
+    mediaId: string,
+    options?: { limit?: number; signal?: AbortSignal },
+  ): Promise<MediaTagSuggestionsOut>;
   listMediaTags(): Promise<MediaTagCountOut[]>;
   bulkTagMedia(input: MediaBulkTagsInput): Promise<MediaBulkTagsOut>;
   renameMediaTag(input: MediaTagRenameInput): Promise<MediaTagRenameOut>;
@@ -702,7 +708,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
       headers: {
-        Accept: "image/png, image/jpeg, image/webp",
+        Accept:
+          "image/png, image/jpeg, image/webp, video/mp4, audio/mpeg, " +
+          "audio/wav, audio/mp4, audio/aac, audio/ogg, audio/flac",
         ...authorization,
         ...(init?.headers ?? {}),
       },
@@ -842,7 +850,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     },
     uploadMedia: (file) => {
       const form = new FormData();
-      form.append("file", file, file.name || "image");
+      form.append("file", file, file.name || "media");
       return call<MediaOut>("/v1/media", { method: "POST", body: form });
     },
     getMedia: (mediaId, options) =>
@@ -861,6 +869,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         `/v1/media/${mediaId}`,
         jsonBody("PATCH", input),
       ),
+    suggestMediaTags: (mediaId, options) => {
+      const params = new URLSearchParams();
+      if (options?.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      const query = params.toString();
+      return call<MediaTagSuggestionsOut>(
+        `/v1/media/${mediaId}/tag-suggestions${query ? `?${query}` : ""}`,
+        { signal: options?.signal },
+      );
+    },
     listMediaTags: () => call<MediaTagCountOut[]>("/v1/media/tags"),
     bulkTagMedia: (input) =>
       call<MediaBulkTagsOut>(

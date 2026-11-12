@@ -696,8 +696,8 @@ export function MediaPanel() {
       });
       hint(
         remove
-          ? `Removed “${tag}” from ${mediaIds.length} selected image(s).`
-          : `Added “${tag}” to ${mediaIds.length} selected image(s).`,
+          ? `Removed “${tag}” from ${mediaIds.length} selected media item(s).`
+          : `Added “${tag}” to ${mediaIds.length} selected media item(s).`,
       );
       void refreshAllTags();
       events.emit("media.changed", {
@@ -965,8 +965,8 @@ export function MediaPanel() {
     if (deletable.length === 0) {
       hint(
         items.length === 1
-          ? "This image is used by a note. Remove the reference first."
-          : "Every selected image is used by a note. Remove those references first.",
+          ? "This media item is used by a note. Remove the reference first."
+          : "Every selected media item is used by a note. Remove those references first.",
       );
       return;
     }
@@ -1034,7 +1034,7 @@ export function MediaPanel() {
           deleted: false,
         });
         hint(
-          `Moved ${result.deleted.length} image${
+          `Moved ${result.deleted.length} media item${
             result.deleted.length === 1 ? "" : "s"
           } to the Recycle Bin.`,
         );
@@ -1071,7 +1071,7 @@ export function MediaPanel() {
           deleted: true,
         });
         hint(
-          `Permanently deleted ${result.purged.length} image${
+          `Permanently deleted ${result.purged.length} media item${
             result.purged.length === 1 ? "" : "s"
           }.`,
         );
@@ -1104,7 +1104,7 @@ export function MediaPanel() {
           deleted: false,
         });
         hint(
-          `Restored ${result.restored.length} image${
+          `Restored ${result.restored.length} media item${
             result.restored.length === 1 ? "" : "s"
           } to the library.`,
         );
@@ -1133,7 +1133,7 @@ export function MediaPanel() {
           deleted: true,
         });
         hint(
-          `Emptied the Recycle Bin: ${result.purged.length} image${
+          `Emptied the Recycle Bin: ${result.purged.length} media item${
             result.purged.length === 1 ? "" : "s"
           } deleted permanently.`,
         );
@@ -1173,7 +1173,7 @@ export function MediaPanel() {
           deleted: false,
         });
         hint(
-          `Moved ${result.deleted.length} unused image${
+          `Moved ${result.deleted.length} unused media item${
             result.deleted.length === 1 ? "" : "s"
           } to the Recycle Bin.`,
         );
@@ -1239,20 +1239,16 @@ export function MediaPanel() {
   const canPrevious = offset > 0;
   const canNext = offset + pageSize < total;
   const emptyMessage =
-    kind === "audio"
-      ? "Audio isn’t supported yet; there is nothing to show here."
-      : kind === "video"
-        ? "Video isn’t supported yet; there is nothing to show here."
-        : status === "recycled"
-          ? committedQ !== "" || kind !== "all"
-            ? "No Recycle Bin items match these filters."
-            : "The Recycle Bin is empty. Deleted images can be restored from here."
-          : committedQ !== "" ||
-              usage !== "all" ||
-              kind !== "all" ||
-              selectedTags.length > 0
-            ? "No media matches these filters."
-            : "No media yet. Insert an image from the note editor.";
+    status === "recycled"
+      ? committedQ !== "" || kind !== "all"
+        ? "No Recycle Bin items match these filters."
+        : "The Recycle Bin is empty. Deleted media can be restored from here."
+      : committedQ !== "" ||
+          usage !== "all" ||
+          kind !== "all" ||
+          selectedTags.length > 0
+        ? "No media matches these filters."
+        : "No media yet. Insert an image, video, or audio file from the note editor.";
 
   function targetsFor(item: MediaListItemOut): MediaListItemOut[] {
     const chosen = pageItems.filter((entry) =>
@@ -1348,7 +1344,7 @@ export function MediaPanel() {
             ? emptyConfirmation(confirmState.count)
             : confirmState.kind === "delete-unused"
               ? {
-                  title: `Move ${confirmState.count} unused image${
+                  title: `Move ${confirmState.count} unused media item${
                     confirmState.count === 1 ? "" : "s"
                   } to the Recycle Bin?`,
                   message:
@@ -1361,7 +1357,7 @@ export function MediaPanel() {
               : {
                   title: `Delete the tag “${confirmState.tag}”?`,
                   message:
-                    "The tag is removed from every image that uses it. The images stay in the library or Recycle Bin.",
+                    "The tag is removed from every media item that uses it. The items stay in the library or Recycle Bin.",
                   confirmLabel: "Delete tag",
                 };
 

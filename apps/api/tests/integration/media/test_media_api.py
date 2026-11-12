@@ -17,7 +17,14 @@ from fsrs_cards_api.infrastructure.identity.tokens import create_api_token
 from fsrs_cards_api.main import create_app
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
-from tests.support import JPEG_1X1, PNG_1X1, WEBP_1X1, png_with_dimensions
+from tests.support import (
+    JPEG_1X1,
+    PNG_1X1,
+    WEBP_1X1,
+    mp3_cbr,
+    mp4_with_video,
+    png_with_dimensions,
+)
 
 NOW = datetime.now(UTC)
 
@@ -100,6 +107,47 @@ def test_jpeg_and_webp_are_served_with_their_detected_type(
     assert fetched.headers["content-type"] == expected
 
 
+def test_video_and_audio_upload_and_serve(client: TestClient) -> None:
+    video = _upload(
+        client,
+        mp4_with_video(320, 240, 1000),
+        "clip.mp4",
+        "video/mp4",
+    )
+    assert video.status_code == 201, video.text
+    video_body = video.json()
+    assert (video_body["mime_type"], video_body["kind"]) == (
+        "video/mp4",
+        "video",
+    )
+    assert (
+        video_body["width"],
+        video_body["height"],
+        video_body["duration_ms"],
+    ) == (320, 240, 1000)
+    served = client.get(f"/v1/media/{video_body['media_id']}/content")
+    assert served.status_code == 200
+    assert served.headers["content-type"] == "video/mp4"
+
+    # The declared multipart type is ignored; content decides.
+    audio = _upload(client, mp3_cbr(4), "voice.mp3", "application/octet-stream")
+    assert audio.status_code == 201, audio.text
+    audio_body = audio.json()
+    assert (audio_body["mime_type"], audio_body["kind"]) == (
+        "audio/mpeg",
+        "audio",
+    )
+    assert audio_body["width"] is None and audio_body["height"] is None
+    assert audio_body["duration_ms"] is not None
+    served_audio = client.get(f"/v1/media/{audio_body['media_id']}/content")
+    assert served_audio.status_code == 200
+    assert served_audio.headers["content-type"] == "audio/mpeg"
+
+    assert client.get("/v1/media?kind=video").json()["total"] == 1
+    assert client.get("/v1/media?kind=audio").json()["total"] == 1
+    assert client.get("/v1/media?kind=image").json()["total"] == 0
+
+
 def test_duplicate_upload_returns_the_existing_row(client: TestClient) -> None:
     first = _upload(client).json()
     second = _upload(client, name="again.png").json()
@@ -119,7 +167,7 @@ def test_unsupported_truncated_and_oversize_uploads(
     assert truncated.status_code == 422
     assert truncated.json()["error"]["code"] == "invalid_media"
 
-    monkeypatch.setattr(media_api, "MAX_MEDIA_BYTES", 10)
+    monkeypatch.setattr(media_api, "MAX_UPLOAD_BYTES", 10)
     oversized = _upload(client, b"x" * 100, "huge.png", "image/png")
     assert oversized.status_code == 413
     assert oversized.json()["error"]["code"] == "media_too_large"
@@ -201,6 +249,13 @@ def test_media_is_scoped_to_the_authenticated_user(database_url: str) -> None:
         )
         assert (
             client.get(f"/v1/media/{alice_media}", headers=bob_headers).status_code
+            == 404
+        )
+        assert (
+            client.get(
+                f"/v1/media/{alice_media}/tag-suggestions",
+                headers=bob_headers,
+            ).status_code
             == 404
         )
         assert (
@@ -590,3 +645,55 @@ def test_bulk_delete_and_delete_unused_move_to_the_bin(client: TestClient) -> No
     assert moved.status_code == 200, moved.text
     assert moved.json()["deleted"] == [str(unused)]
     assert client.get("/v1/media?deleted=true").json()["total"] == 1
+
+
+def test_media_tag_suggestions_are_read_only_and_active_only(
+    client: TestClient,
+) -> None:
+    target = _upload(client, name="heart_chambers.png").json()["media_id"]
+    other = _upload(client, data=JPEG_1X1, name="other.jpg").json()["media_id"]
+    client.patch(f"/v1/media/{target}", json={"tags": ["existing"]})
+    client.patch(
+        f"/v1/media/{other}",
+        json={"tags": ["anatomy", "cardiology", "heart"]},
+    )
+    deck = client.get("/v1/decks").json()[0]
+    note = client.post(
+        "/v1/notes",
+        json={
+            "note_type": "basic",
+            "deck_id": deck["deck_id"],
+            "fields": {
+                "front": f"Cardiac ventricles ![heart](media:{target})",
+                "back": f"![other](media:{other})",
+            },
+            "tags": ["cardiology"],
+        },
+    )
+    assert note.status_code == 201, note.text
+
+    response = client.get(f"/v1/media/{target}/tag-suggestions")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["mode"] == "lexical"
+    assert [item["tag"] for item in body["items"]] == [
+        "heart",
+        "cardiology",
+        "anatomy",
+    ]
+    assert body["items"][0]["tier"] == "named"
+    assert body["items"][1]["reason"] == "note_tag"
+    assert body["items"][2]["tier"] == "cooccurrence"
+    assert "existing" not in {item["tag"] for item in body["items"]}
+
+    detail = client.get(f"/v1/media/{target}").json()
+    assert detail["tags"] == ["existing"]
+    assert client.get(
+        f"/v1/media/{target}/tag-suggestions?limit=0"
+    ).status_code == 422
+
+    unused = _upload(
+        client, data=WEBP_1X1, name="unused-suggest.webp"
+    ).json()["media_id"]
+    assert client.delete(f"/v1/media/{unused}").status_code == 204
+    assert client.get(f"/v1/media/{unused}/tag-suggestions").status_code == 404

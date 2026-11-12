@@ -8,8 +8,13 @@ import pytest
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.composition import AppContext
+from fsrs_cards_api.infrastructure.content.unit_of_work import (
+    SqlContentUnitOfWorkFactory,
+)
+from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.media import service as media_service_module
 from fsrs_cards_api.modules.media.errors import (
     InvalidMedia,
     InvalidMediaTag,
@@ -18,10 +23,16 @@ from fsrs_cards_api.modules.media.errors import (
     MediaTooLarge,
     UnsupportedMediaType,
 )
-from fsrs_cards_api.modules.media.imageinfo import MAX_MEDIA_BYTES
 from fsrs_cards_api.modules.media.query import MediaQuery
 from fsrs_cards_api.modules.media.service import MediaService
-from tests.support import JPEG_1X1, PNG_1X1, WEBP_1X1, png_with_dimensions
+from tests.support import (
+    JPEG_1X1,
+    PNG_1X1,
+    WEBP_1X1,
+    mp3_cbr,
+    mp4_with_video,
+    png_with_dimensions,
+)
 
 
 def _deck_id(content: ContentService, user: UserId) -> UUID:
@@ -68,6 +79,7 @@ def test_upload_dedupes_and_normalizes_metadata(
 def test_supported_formats_and_rejections(
     context: AppContext,
     user: UserId,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service: MediaService = context.media_service
     assert service.upload(user, JPEG_1X1, "photo.jpg").mime_type == "image/jpeg"
@@ -76,10 +88,23 @@ def test_supported_formats_and_rejections(
         user, png_with_dimensions(320, 200), "wide.png"
     ).width == 320
 
+    video = service.upload(user, mp4_with_video(320, 240, 1000), "clip.mp4")
+    assert (video.mime_type, video.width, video.height) == (
+        "video/mp4",
+        320,
+        240,
+    )
+    assert video.duration_ms == 1000
+    audio = service.upload(user, mp3_cbr(4), "voice.mp3")
+    assert audio.mime_type == "audio/mpeg"
+    assert audio.width is None and audio.duration_ms is not None
+
     with pytest.raises(UnsupportedMediaType):
         service.upload(user, b"GIF89a" + b"\x00" * 30, "anim.gif")
-    with pytest.raises(MediaTooLarge):
-        service.upload(user, b"x" * (MAX_MEDIA_BYTES + 1), "huge.png")
+    with monkeypatch.context() as patch:
+        patch.setattr(media_service_module, "MAX_UPLOAD_BYTES", 10)
+        with pytest.raises(MediaTooLarge):
+            service.upload(user, b"x" * 11, "huge.png")
     with pytest.raises(InvalidMedia):
         service.upload(user, b"\x89PNG\r\n\x1a\n\x00\x00", "broken.png")
 
@@ -396,3 +421,40 @@ def test_recycle_bin_keeps_tags_and_index_deleted_at(
     )
     assert "tagged-bin.png" in index
     assert "deleted_at" in index.splitlines()[0]
+
+
+def test_media_tag_context_includes_live_notes_and_mentions(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    first = service.upload(user, PNG_1X1, "heart_chambers.png")
+    second = service.upload(user, JPEG_1X1, "other.jpg")
+    content: ContentService = context.content_service
+    content.create_note(
+        user,
+        CreateNoteCommand(
+            note_type_key="basic",
+            deck_id=_deck_id(content, user),
+            fields={
+                "front": f"Ventricular filling ![heart](media:{first.media_id})",
+                "back": f"See media:{second.media_id}",
+            },
+            tags=("cardiology",),
+        ),
+    )
+    usage = ContentMediaUsageService(
+        SqlContentUnitOfWorkFactory(context.session_factory)
+    )
+
+    notes = usage.tag_context(user, first.media_id, note_limit=5)
+
+    assert len(notes) == 1
+    assert notes[0].tags == ("cardiology",)
+    assert notes[0].media_ids == frozenset({first.media_id, second.media_id})
+    assert [mention.kind for mention in notes[0].mentions[:2]] == [
+        "alt",
+        "nearby",
+    ]
+    assert notes[0].mentions[0].text == "heart"
+    assert usage.tag_context(user, first.media_id, note_limit=0) == ()

@@ -17,7 +17,6 @@ from fastapi import (
 )
 
 from fsrs_cards_api.modules.media.errors import MediaTooLarge
-from fsrs_cards_api.modules.media.imageinfo import MAX_MEDIA_BYTES
 from fsrs_cards_api.modules.media.models import (
     MediaDeleteResult,
     MediaDetail,
@@ -30,6 +29,7 @@ from fsrs_cards_api.modules.media.models import (
     MediaUsageFilter,
     SortDirection,
 )
+from fsrs_cards_api.modules.media.probe import MAX_UPLOAD_BYTES
 from fsrs_cards_api.modules.media.query import MediaQuery
 from fsrs_cards_api.modules.media.schemas import (
     MediaBulkDeleteOut,
@@ -51,10 +51,15 @@ from fsrs_cards_api.modules.media.schemas import (
     MediaTagDeleteSchema,
     MediaTagRenameOut,
     MediaTagRenameSchema,
+    MediaTagSuggestionOut,
+    MediaTagSuggestionsOut,
     MediaUpdateSchema,
     MediaUsageNoteOut,
 )
 from fsrs_cards_api.modules.media.service import MediaService
+from fsrs_cards_api.modules.media.tag_suggestions import (
+    MediaTagSuggestionService,
+)
 from fsrs_cards_api.modules.media.tags import normalize_tags
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
@@ -68,6 +73,15 @@ def _service(context: ContextDep) -> MediaService:
 
 
 ServiceDep = Annotated[MediaService, Depends(_service)]
+
+
+def _tag_suggestion_service(context: ContextDep) -> MediaTagSuggestionService:
+    return context.media_tag_suggestion_service
+
+
+TagSuggestionDep = Annotated[
+    MediaTagSuggestionService, Depends(_tag_suggestion_service)
+]
 
 _CACHE_CONTROL = "private, max-age=0, must-revalidate"
 
@@ -84,6 +98,7 @@ def _media_out(
         byte_size=record.byte_size,
         width=record.width,
         height=record.height,
+        duration_ms=record.duration_ms,
         tags=list(tags),
         created_at=record.created_at,
         deleted_at=record.deleted_at,
@@ -152,11 +167,19 @@ def _delete_out(result: MediaDeleteResult) -> MediaBulkDeleteOut:
 async def upload_media(
     user_id: UserDep,
     service: ServiceDep,
-    file: Annotated[UploadFile, File(description="PNG, JPEG, or WebP image")],
+    file: Annotated[
+        UploadFile,
+        File(
+            description=(
+                "PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, "
+                "OGG, or FLAC audio"
+            )
+        ),
+    ],
 ) -> MediaOut:
-    data = await file.read(MAX_MEDIA_BYTES + 1)
-    if len(data) > MAX_MEDIA_BYTES:
-        raise MediaTooLarge(MAX_MEDIA_BYTES)
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise MediaTooLarge(MAX_UPLOAD_BYTES)
     return _media_out(service.upload(user_id, data, file.filename))
 
 
@@ -297,6 +320,35 @@ def empty_media_recycle(
     )
 
 
+@router.get(
+    "/media/{media_id}/tag-suggestions",
+    response_model=MediaTagSuggestionsOut,
+)
+def media_tag_suggestions(
+    media_id: UUID,
+    user_id: UserDep,
+    service: TagSuggestionDep,
+    limit: Annotated[int, Query(ge=1, le=20)] = 8,
+) -> MediaTagSuggestionsOut:
+    result = service.suggest(user_id, media_id, limit=limit)
+    return MediaTagSuggestionsOut(
+        items=[
+            MediaTagSuggestionOut(
+                tag=item.tag,
+                score=item.score,
+                support=item.support,
+                tier=item.tier,
+                reason=item.reason,
+            )
+            for item in result.items
+        ],
+        mode=result.mode,
+        indexed=result.indexed,
+        total=result.total,
+        coverage=result.coverage,
+    )
+
+
 @router.get("/media/{media_id}", response_model=MediaDetailOut)
 def get_media(
     media_id: UUID,
@@ -347,6 +399,13 @@ def delete_unused_media(
                 "image/png": {},
                 "image/jpeg": {},
                 "image/webp": {},
+                "video/mp4": {},
+                "audio/mpeg": {},
+                "audio/wav": {},
+                "audio/mp4": {},
+                "audio/aac": {},
+                "audio/ogg": {},
+                "audio/flac": {},
             }
         },
         304: {"description": "Not modified"},

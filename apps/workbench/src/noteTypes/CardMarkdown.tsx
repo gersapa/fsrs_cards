@@ -16,7 +16,7 @@ import remarkGfm from "remark-gfm";
 
 import { createPlatformAdapter } from "../platform";
 import { mediaIdFromUrl } from "../media/mediaSource";
-import { MediaImage } from "../media/MediaImage";
+import { MediaEmbed } from "../media/MediaEmbed";
 import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS,
@@ -103,7 +103,7 @@ export const CardMarkdown = memo(function CardMarkdown({
               className={[styles.mediaLink, props.className]
                 .filter(Boolean)
                 .join(" ")}
-              title={props.title ?? "Open the linked image"}
+              title={props.title ?? "Open the linked media"}
               onClick={openMediaLink}
               onAuxClick={openMediaLink}
             >
@@ -139,7 +139,7 @@ export const CardMarkdown = memo(function CardMarkdown({
         const mediaId = src ? mediaIdFromUrl(src) : null;
         if (mediaId !== null) {
           return (
-            <MediaImage
+            <MediaEmbed
               mediaId={mediaId}
               alt={alt ?? ""}
               title={title ?? undefined}

@@ -445,15 +445,19 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   italic, strikethrough, underline, highlight, colour, alignment, lists, links, images,
   indent/outdent, rule, ™ and Cloze insert Markdown or the safe tags, while math and
   abbreviation stay disabled; the per-field `<>` button toggles Markdown source (ADR 0035,
-  ADR 0058, ADR 0126). **Insert image**
-  uploads a PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped
-  directly onto a field. Uploads insert `![name](media:<uuid>)` at the captured selection
+  ADR 0058, ADR 0126). **Insert media**
+  uploads an image (PNG/JPEG/WebP up to 10 MB), MP4 video up to 250 MB, or MP3/WAV/M4A/
+  AAC/OGG/FLAC audio up to 80 MB from a file picker; files can also be pasted or dropped
+  directly onto a field, with at most two uploads in flight. Uploads insert
+  `![name](media:<uuid>)` at the captured selection
   (append if the field changed during the upload), cache the local blob for an immediate
-  preview, and emit one `media.changed`. The captured-selection insertion is a shared pure
+  preview, and emit one `media.changed`. The reference renders an `<img>`, a controlled
+  `<video>`, or a controlled `<audio>` according to the stored MIME type (ADR 0129). The
+  captured-selection insertion is a shared pure
   helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
   **Open media library** opens the Media Library. **Link selection to media** captures the
-  selected field text, opens a searchable picker over the image library, and replaces the
-  selection with `[text](media:<uuid>)`; the image stays out of the layout until clicked
+  selected field text, opens a searchable picker over the media library, and replaces the
+  selection with `[text](media:<uuid>)`; the item stays out of the layout until clicked
   (ADR 0121). On every card face, a `media:` link opens the image in a draggable,
   resizable floating window instead of navigating. Undo/redo sit at the left of the first
   toolbar row and cover only field text: typing is grouped into ~700 ms runs, toolbar edits are
@@ -589,8 +593,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 
 - **Media Library:** the `media` pane, titled **Media Library**, is a maintenance browser
   over the companion store (ADR 0110, ADR 0123, ADR 0124). The toolbar starts with a
-  **Library | Recycle Bin (N)** toggle, followed by All / Images / Audio / Video tabs
-  (audio/video show empty states), a debounced name+tag search, an All/Used/Unused filter
+  **Library | Recycle Bin (N)** toggle, followed by All / Images / Audio / Video tabs,
+  a debounced name+tag search, an All/Used/Unused filter
   (library only), a List/Thumbnails toggle, a tag-pane toggle (library only), sort +
   direction, page size (25/50/100), Refresh, **Move unused to Recycle Bin (N)**, and a help
   button. The bin hides usage/tags/delete-unused, sorts by Deleted, and shows Restore,
@@ -609,8 +613,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   removes), and a right-click Rename/Merge/Delete/Apply menu against
   `POST /v1/media/tags/{rename,delete}`; **Manage tags…** exposes the same operations. The
   Details pane has Info/Tags/Used-by tabs; tag editing uses `PATCH /v1/media/{id}` for one
-  image or `POST /v1/media/bulk-tags` for a selection, and renaming uses the same PATCH
-  while showing the used-by impact list. Selection is
+  item or `POST /v1/media/bulk-tags` for a selection, and renaming uses the same PATCH
+  while showing the used-by impact list. The single-item dialog also calls
+  `GET /v1/media/{id}/tag-suggestions`: existing active tags are ranked in precedence tiers
+  (image title/alt/link, note tags and nearby text, co-occurrence on other images in the
+  same notes, then optional semantic neighbours from the note index), with semantic-only
+  results capped at two and no popularity-only or automatic writes (ADR 0130). Chips are
+  advisory and disappear as the tag field gains them. Selection is
   page-scoped (click, Ctrl/Cmd, Shift, checkboxes, header checkbox) with the shared
   `rowSelection` keyboard helpers; grid navigation is column-aware. Space toggles, Enter
   opens details, Delete/Backspace opens the confirmed move-to-bin (library) or
@@ -628,15 +637,21 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   thumbnails. `POST /v1/media/{restore,purge}` and
   `POST /v1/media/recycle/empty` drive the bin (ADR 0124). Every destructive action uses
   the in-panel `MediaConfirmDialog`; native prompts are not used because they do not gate
-  the action in the desktop WebView. List/grid thumbnails are client-generated with `createImageBitmap` and
-  cached in a separate small LRU; the details pane and hover preview use the full-blob
-  `MediaProvider` cache. The panel reloads on `media.changed`, `cards.changed`,
+  the action in the desktop WebView. List/grid thumbnails are client-generated and
+  cached in a separate small LRU: images use `createImageBitmap`, video rows draw a first
+  frame through a two-slot decoder only when near the viewport, and audio rows use the kind
+  icon. The details pane and hover preview use the full-blob
+  `MediaProvider` cache, which remembers each blob's kind so an embed can choose its
+  element without another request. The panel reloads on `media.changed`, `cards.changed`,
   `note.saved`, `note.deleted`, and `library.changed`, and persists view/sort/direction/
   page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` delegates `media:`
-  image sources to `MediaImage`, resolves `media:` link targets into the floating
-  `MediaLinkViewer`, and keeps the existing path for external HTTPS images. A media link's
+  embeds to `MediaEmbed`, which resolves the blob and renders `MediaImage`, a video
+  player, or an audio player; it resolves `media:` link targets into the floating
+  `MediaLinkViewer` and keeps the existing path for external HTTPS images. A media link's
   text is the visible card text; its reference still counts as media usage because usage
-  scans every `media:<uuid>` occurrence in the field text (ADR 0121).
+  scans every `media:<uuid>` occurrence in the field text (ADR 0121). The Review panel's
+  window keydown guard treats `audio` and `video` as typing targets, so Space and the
+  rating keys do not fire while a player is focused (ADR 0129).
 
 ## Session UI
 
@@ -751,6 +766,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
+- **Optional Next card gate:** Settings → Study → **Next card gate** keeps the next card's
+  front hidden after Study Now, after a rating, and after any action that advances the
+  queue, until **Next card** (or Space/Enter) opens it. The choice is profile-local under
+  `fsrs-cards.review.next-card.v1`, defaults off, and applies to the stream and to
+  sessions. The Review panel subscribes to the preference, so a Settings change applies
+  without reload: turning it off opens the card already on screen, and turning it on keeps
+  that card open and gates the next one. While gated, the front, choices, typed-answer
+  input, and occlusion image are absent from the DOM; the flag button and card-actions menu
+  stay available. The per-card timer and question-side auto advance start when the card
+  opens, so the ready wait never enters `duration_ms`, and recognition presentations are
+  served only after the card opens. Closing the floating Deck Options window returns to
+  the gate.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
@@ -782,7 +809,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - **Settings:** study timezone and day-start hour, default preset, preset retention/daily
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention
-  submenu lists only the configured choices, lowest to highest, plus Inherit.
+  submenu lists only the configured choices, lowest to highest, plus Inherit. Study also
+  carries the profile-local **Next card gate** preference.
 - **Settings layout and themes:** the panel is a two-column surface: a category list
   (Appearance, Study, Review & search, Assistant & automation, Data & backups) that
   highlights the section in view and jumps to it on click, and a scrolling content column

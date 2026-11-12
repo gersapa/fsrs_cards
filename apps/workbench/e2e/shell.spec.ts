@@ -8,8 +8,15 @@ import {
 } from "./support/activity";
 import { expectFieldValue } from "./support/fields";
 import { raiseDailyLimits } from "./support/sessions";
+import { setBrowserEditorOpen } from "./support/settings";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+
+// The Browser editor open flag is a shared account setting; a previous spec may
+// have left the pane open, which hides the Browse selection bar.
+test.beforeEach(async ({ request }) => {
+  await setBrowserEditorOpen(request, false);
+});
 
 // Specs share one temporary library and session state; a previous spec can
 // leave an active set behind, which makes Study Now refuse silently.

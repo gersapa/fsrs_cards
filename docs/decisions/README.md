@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 119 accepted records, numbered 0001–0119; this page indexes every ADR.
+- **Status:** 130 accepted records, numbered 0001–0130; this page indexes every ADR.
 - **Date:** 2026-11-11
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -139,6 +139,8 @@ authority for its decision, status, and supersession history.
 | 0126 | [Markdown field editor with live-preview links](0126-markdown-field-link-live-preview.md) |
 | 0127 | [Preview windows close on a single Escape](0127-preview-windows-close-on-escape.md) |
 | 0128 | [Multiple Choice choices by field name (1–12)](0128-multiple-choice-choice-fields.md) |
+| 0129 | [Video and audio media types](0129-video-and-audio-media.md) |
+| 0130 | [Media tag suggestions from image and note context](0130-media-tag-suggestions.md) |
 
 ## Adding a decision
 

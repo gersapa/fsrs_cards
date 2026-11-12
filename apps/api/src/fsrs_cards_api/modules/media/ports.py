@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
-from fsrs_cards_api.shared.media_references import MediaUsageReferencePage
+from fsrs_cards_api.shared.media_references import (
+    MediaContextNote,
+    MediaUsageReferencePage,
+)
 
 from .models import (
     MediaBlobRef,
     MediaFile,
     MediaIndexRow,
     MediaMetadata,
+    SemanticMediaResult,
 )
 
 
@@ -120,6 +124,29 @@ class MediaUsagePort(Protocol):
         *,
         limit: int,
     ) -> MediaUsageReferencePage: ...
+
+    def tag_context(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        note_limit: int = 5,
+        nearby_chars: int = 160,
+    ) -> tuple[MediaContextNote, ...]: ...
+
+
+class SemanticMediaPort(Protocol):
+    """Optional semantic lookup over the local note index."""
+
+    def related_media(
+        self,
+        user_id: UserId,
+        query: str,
+        *,
+        exclude_media_ids: Collection[UUID],
+        limit: int = 50,
+        min_score: float = 0.30,
+    ) -> SemanticMediaResult | None: ...
 
 
 class MediaUnitOfWork(Protocol):

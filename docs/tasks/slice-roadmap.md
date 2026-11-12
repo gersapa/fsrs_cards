@@ -6,6 +6,95 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-12, media tag suggestions — ADR 0130):** the
+  single-image `MediaTagsDialog` now shows a **Suggested** row of existing active media tags
+  above the flat vocabulary. Suggestions are tiered, not averaged: image title/alt/link,
+  then note tags and nearby note text, then tags on other images used by the same live notes,
+  then optional semantic neighbours from the existing local note index. Semantic-only chips
+  are capped at two and popularity is only a tie-break, so explicit evidence cannot be
+  displaced. The semantic adapter reuses `RetrievalService.search`, excludes the current
+  image and context-note media, and maps related media ids back to the media module's own
+  tag vocabulary; a missing model or thin index leaves lexical/co-occurrence suggestions
+  intact. `GET /v1/media/{id}/tag-suggestions` is read-only, user-scoped, active-only, and
+  returns `{items, mode, indexed, total, coverage}`. No schema change (main 41, companion 5).
+  Traceability: ADR 0130 →
+  `shared/media_references.py`, `modules/content/{ports,media_usage}.py`,
+  `modules/media/{ports,models,tag_evidence,tag_suggestions,api,schemas}.py`,
+  `infrastructure/retrieval/media_tag_suggestions.py`, `composition.py`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `panels/media/{MediaTagsDialog,mediaTags,useMediaTagSuggestions,MediaPanel.module.css}.*`,
+  `tests/unit/media/{test_media_references,test_tag_evidence}.py`,
+  `tests/unit/retrieval/test_media_tag_suggestions.py`,
+  `tests/integration/media/{test_media_service,test_media_tag_suggestions,test_media_api}.py`,
+  `apps/workbench/tests/mediaTags.test.ts`, `e2e/media-maintenance.spec.ts`; docs
+  `decisions/{README.md,0130-*}`, `help/media.md`, `architecture/{workbench,database}.md`,
+  `testing.md`, `PROJECT_BRIEF.md`, `docs/README.md`, `CLAUDE.md`. Evidence (2026-11-12):
+  `pnpm ci:backend` passes 867 with 7 PostgreSQL tests skipped (ruff and strict mypy clean);
+  `pnpm ci:frontend` passes (client 46 tests, workbench 777 tests across 102 files, both
+  typechecks, Vite build); `e2e/media-maintenance.spec.ts` passes 4/4 on isolated ports
+  8330/5330; the OpenAPI snapshot and documentation tests pass 6/6. The gated PostgreSQL
+  suite and desktop packaging/smoke were not rerun.
+- **Delivered — refinement (2026-11-12, optional Next card gate):** Settings → Study →
+  **Next card gate** (`fsrs-cards.review.next-card.v1`, default off) keeps each newly
+  shown card's front hidden behind a centered **Next card** button after Study Now, after
+  a rating, and after any action that advances the queue. Space/Enter open the card, so
+  the existing Space → Show answer → Good rhythm gains one press. While gated, the front,
+  choices, typed-answer input, and occlusion image are absent from the DOM; the flag
+  button and card-actions menu stay available. The per-card timer and question-side auto
+  advance start when the card opens (`duration_ms` excludes the ready wait), recognition
+  presentations are served only after the card opens, and closing the floating Deck
+  Options window returns to the gate. A Settings change applies to an open Review panel
+  through the module subscription: turning the gate off opens the current card, and
+  turning it on keeps that card open and gates the next. Traceability:
+  `apps/workbench/src/shell/reviewPreferences.ts`,
+  `panels/settings/ReviewNextCardSettingsSection.tsx`, `panels/settings/SettingsPanel.tsx`,
+  `panels/review/ReviewPanel.tsx` (+ `.module.css`), `tests/reviewPreferences.test.ts`,
+  `e2e/review-next-card.spec.ts`, `architecture/workbench.md`, `testing.md`. Preference
+  only: no API, schema, migration, layout, or scheduler change.
+  Evidence (2026-11-12): `pnpm workbench:typecheck`, 777 Vitest tests (102 files,
+  including the six new preference tests), and `pnpm workbench:build` pass; the
+  documentation test passes. `e2e/review-next-card.spec.ts` passed 6/6 inside the full
+  local suite and 12/12 under `--repeat-each=2`. The full local Playwright run (267 passed
+  / 3 failed, 23.1 min) passed every review, session, import, Multiple Choice,
+  image-occlusion, and deck-options spec, including the new one; the three failures are
+  outside this change — two in the concurrently edited media area (Fast Add image upload
+  and the media-editor image link) and the known `shell.spec` organize-drag flake, with the
+  run logging SQLite lock errors. The full run preceded a final gate-only focus tweak
+  (focus moves to Next when a card advances behind the gate); that path is covered by the
+  repeated focused spec. No backend test was re-run because nothing outside the workbench
+  changed.
+- **Delivered — refinement (2026-11-12, video and audio media — ADR 0129, media companion
+  schema 5):** the media store now accepts MP4 video up to 250 MB and MP3, WAV, M4A, AAC,
+  OGG, and FLAC audio up to 80 MB beside PNG/JPEG/WebP images (10 MB). A pure-Python probe
+  canonicalizes the declared type by signature and extracts dimensions and a best-effort
+  duration; audio rows keep NULL dimensions and every row gains nullable `duration_ms`.
+  Versions 2–4 rebuild in place to add nullable dimensions, `duration_ms`, and the ten-type
+  MIME check; PostgreSQL drops NOT NULL and replaces the checks. `![alt](media:<uuid>)`
+  renders an image, a controlled video player, or a controlled audio player with no
+  autoplay; `[text](media:<uuid>)` opens the same element in the floating viewer, and the
+  Review keydown guard ignores focused players. The Media Library's Audio/Video tabs filter
+  normally, video rows show a first-frame poster, audio rows use the icon, and list/details
+  show duration. The editor, paste/drop, Fast Add, and the link picker accept every type;
+  Image Occlusion stays image-only; `.fszc` carries image/video/audio assets with 1 GiB
+  archive and 4 GiB uncompressed limits. Traceability:
+  `modules/media/{probe,service,api,schemas,models,query}.py`,
+  `infrastructure/media/{models,store,blobs,repositories}.py`,
+  `infrastructure/backup/media.py`, `modules/import_export/fszc.py`,
+  `apps/workbench/src/media/{editorMedia,MediaContext,useMediaAsset,MediaEmbed,MediaThumbnail,videoThumbnail}.tsx`,
+  `noteTypes/CardMarkdown.tsx`, `panels/review/ReviewPanel.tsx`,
+  `panels/media/*`, `noteEditor/{NoteEditor,MediaPickerDialog,ImageOcclusionEditor}.tsx`,
+  `shell/fastAdd/FastAddDialog.tsx`, `e2e/media.spec.ts`; docs `decisions/0129-*`,
+  `architecture/{database,domain-model,workbench,overview}.md`,
+  `help/{media,note-editor,transfer}.md`, `product/PROJECT_BRIEF.md`, `deploy/README.md`.
+  Evidence (2026-11-12): `pnpm ci:backend` passes **850** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); `pnpm ci:frontend` passes (client 45 tests, workbench 775
+  tests, both typechecks, Vite build); the probe, media integration, migration, FSZC, and
+  backup-merge suites pass; `e2e/media.spec.ts` passes in full, including video/audio
+  uploads, inline players, the Audio/Video tabs, and duration; the full E2E run reports
+  267 passed / 3 failed, and all three failures (`browse-interaction`, `fast-add`, and the
+  media link test) pass on rerun (56/56) after the Fast Add copy update — the two UI
+  failures came from concurrent edits triggering Vite reloads during the run. The
+  documentation test passes.
 - **Delivered — refinement (2026-11-12, Multiple Choice choices by field name — ADR 0128,
   schema 41):** Multiple Choice choices are now the note-type fields named
   `choice_1`…`choice_12`, sorted numerically; the template's `choice_fields` marker is

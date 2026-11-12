@@ -183,6 +183,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   their actions; `e2e/review-deck-options-window.spec.ts` checks the Deck → Options
   floating window, drag/resize, ×/Escape close, the timer restart, the answer-side reset,
   and re-serving an answered multiple-choice presentation.
+- **Optional Next card gate:** `tests/reviewPreferences.test.ts` covers the off default,
+  the versioned key round-trip, boolean-only normalization, malformed storage, subscribe/
+  unsubscribe, and a throwing storage that keeps the choice for the mount. Playwright
+  `e2e/review-next-card.spec.ts` checks that the default-off flow is unchanged, the gate
+  hides each front until Next card and survives a reload, Space/Enter open, reveal, and
+  rate, the ready wait is excluded from `duration_ms`, no presentation is served while
+  gated, and closing the floating Deck Options window returns to the gate.
 - **Browse editor setting:** the editor-pane tests cover the closed default, the legacy
   stored open flag being ignored, and geometry-only persistence. Backend integration
   covers the `browser_settings` default, the nested `browser` PATCH, omitted fields keeping
@@ -320,47 +327,63 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   round-trip with the partial unique index.
 - **Time and timezone:** table tests are high risk. Cover IANA zones with DST, 30-minute
   DST, and non-hour offsets whenever scheduling code changes.
-- **Media:** header-only PNG/JPEG/WebP parsing (VP8/VP8L/VP8X, truncation, pixel cap), the
+- **Media:** signature probing for PNG/JPEG/WebP (VP8/VP8L/VP8X, truncation, pixel cap),
+  MP4/M4A (faststart, `moov` after `mdat`, 64-bit boxes, audio-only, `qt` rejection),
+  MP3 (ID3, Xing counts, CBR estimate), WAV chunk padding, ADTS frame walking, Ogg
+  Vorbis/Opus tail granules, and FLAC STREAMINFO, including malformed inputs and the
+  24-hour duration cap; the
   `media:` reference grammar, the companion store's bootstrap/schema/library-identity
   checks, the schema-1→2 friendly blob migration (hash mismatch, free space, crash
-  recovery, `.pre-v2`), friendly-name sanitization/collisions and the media index,
-  per-user dedupe and isolation, upload/read/delete with 415/413/422/409/404, missing-blob
+  recovery, `.pre-v2`), the v2/v3/v4→5 rebuild (nullable dimensions, `duration_ms`, MIME
+  check, indexes, recycled rows, failure rollback) and the PostgreSQL equivalent,
+  friendly-name sanitization/collisions and the media index,
+  per-user dedupe and isolation, upload/read/delete with 415/413/422/409/404, per-kind
+  size caps (10/80/250 MB), missing-blob
   repair, reference-counted blob cleanup and startup sweep safety, ETag/304 serving, note
   usage counts and the unused-delete rule, incremental backup manifests/blobs and Rust
   manifest/blob restore with rollback,
-  resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
+  resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown and
+  video/audio acceptance, null-safe dimensions and duration formatting,
   the shared captured-selection insertion helper, Fast Add paste/drop and upload-gated
-  saves, and the Media Library browser: derived kind; list filters/sorts/paging/totals/
-  kind counts; multi-tag AND filtering and tag counts; detail used-by titles/decks and
-  truncation; bulk/delete-unused scoping; preference normalization; thumbnail
-  sizing/concurrency and per-edge cache keys; resizable-column normalization; canonical
-  media tags and global rename/merge/delete; later-snapshot-wins media metadata merging;
-  selection, grid navigation, and mixed-selection deletion; the media link grammar and
-  policy, the picker's selection insertion, and the floating link viewer; soft delete
-  hiding active rows while keeping content readable; restore, purge, Empty Recycle Bin,
-  in-use purge refusal, frozen tags, upload-dedupe restore, `deleted_at` in the backup
-  index/merge, and the companion v3→v4 upgrade; and the
+  saves, inline image/video/audio embed dispatch, and the Review keyboard guard that
+  ignores players, and the Media Library browser: derived kind; list filters/sorts/paging/
+  totals/kind counts; duration for video/audio; multi-tag AND filtering and tag counts;
+  detail used-by titles/decks and truncation; bulk/delete-unused scoping; preference
+  normalization; thumbnail sizing/concurrency, video poster generation, and per-edge cache
+  keys; resizable-column normalization; canonical
+  media tags and global rename/merge/delete; later-snapshot-wins media metadata merging
+  (including duration); selection, grid navigation, and mixed-selection deletion; the media
+  link grammar and policy, the picker's selection insertion, and the floating link viewer;
+  soft delete hiding active rows while keeping content readable; restore, purge, Empty
+  Recycle Bin, in-use purge refusal, frozen tags, upload-dedupe restore, `deleted_at` in the
+  backup index/merge; media tag mentions, the title/note/co-occurrence/semantic precedence
+  tiers, the semantic-only cap, the availability fallback, and the single-image suggestion
+  chips in `test_tag_evidence.py`, `test_media_tag_suggestions.py`, and
+  `media-maintenance.spec.ts`; and the
   Playwright filter/search/sort/pager/grid/hover/details/keyboard/delete flows plus
   column/thumbnail resizing, F2 rename with the used-by impact list, tag selector/drag/
-  global rename, confirmed delete cancel/confirm, the Delete key, bin restore/purge/empty,
+  global rename, confirmed delete cancel/confirm, the Delete key, video/audio upload and
+  inline players, bin restore/purge/empty,
   and editor linking and review-link opening in `e2e/media.spec.ts`,
   `e2e/media-maintenance.spec.ts`, and `e2e/media-recycle-bin.spec.ts`. The companion
-  schema-1→2 and v2→4 upgrades are covered with hash, identity, and interrupted-recovery
+  schema-1→2 and v2–v4→5 upgrades are covered with hash, identity, and interrupted-recovery
   cases.
 - **Transfer and FSZC containers:** `tests/unit/import_export/test_fszc.py` covers manifest
   format/version, record-count mismatch, missing media, mixed roots, duplicate/unsafe/
   encrypted/unsupported-compression entries, the optional top-level folder, unknown paths,
   unused media, record-level errors, identity limits, and the size cap.
   `tests/integration/transfer/test_fszc_import.py` covers inspect/import multipart, a
-  Multiple Choice clone target, note and image creation, `asset:` rewriting, media dedupe
+  Multiple Choice clone target, note and media creation, `asset:` rewriting, media dedupe
   across two containers, idempotent re-import, bad records, missing/checksum-mismatched
-  assets, the non-Multiple-Choice refusal, malformed ZIPs, and newer versions.
+  assets, per-kind caps for image/video/audio assets, the non-Multiple-Choice refusal,
+  malformed ZIPs, and newer versions.
   `tests/integration/media/test_media_bulk_import.py` covers `import_many` dedupe, one index
-  refresh, Recycle Bin restore, and invalid-image rejection. Vitest covers the profile-local
+  refresh, Recycle Bin restore, and invalid-media rejection. Vitest covers the profile-local
   delimiter preference and report aggregation; Playwright `e2e/transfer-fszc.spec.ts`
   covers the Specialized tab, a real `.fszc` fixture, the preview, import counts, media, and
   a malformed container error. The fixture is generated by
-  `scripts/make_fszc_sample.py`.
+  `scripts/make_fszc_sample.py` with a distinct image so it is not deduplicated by the
+  media specs.
 - **Note editor history and inline whitespace:** `FieldHistory` typing coalescing, pause
   and toolbar boundaries, `breakRun`, the 100-step cap, undo/redo at both ends, redo
   clearing, `commonPrefixLength`/`restorePointFor` caret placement, and

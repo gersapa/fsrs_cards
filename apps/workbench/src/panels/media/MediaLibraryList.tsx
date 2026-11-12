@@ -506,7 +506,7 @@ export function MediaLibraryList({
                 <td className={styles.dimensionsCell}>
                   {item.kind === "image"
                     ? formatMediaDimensions(item.width, item.height)
-                    : formatMediaDuration(null)}
+                    : formatMediaDuration(item.duration_ms)}
                 </td>
                 <td className={styles.sizeCell}>
                   {formatMediaBytes(item.byte_size)}
@@ -541,7 +541,7 @@ export function MediaLibraryList({
                       className={styles.button}
                       data-testid={`media-restore-${item.media_id}`}
                       disabled={busy}
-                      title="Restore this image to the library."
+                      title="Restore this media item to the library."
                       onClick={(event) => {
                         event.stopPropagation();
                         onRestore(item);
@@ -558,7 +558,7 @@ export function MediaLibraryList({
                       title={
                         item.usage_count > 0
                           ? "Used by saved notes; remove those references first."
-                          : "Move this image to the Recycle Bin"
+                          : "Move this media item to the Recycle Bin"
                       }
                       onClick={(event) => {
                         event.stopPropagation();

@@ -162,7 +162,7 @@
 }
 
 .badge_applied {
-  color: var(--success);
+  color: var(--success-text, var(--success));
 }
 
 .badge_rejected,

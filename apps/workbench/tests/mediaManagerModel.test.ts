@@ -25,6 +25,7 @@ const ITEM = {
   byte_size: 100,
   width: 1,
   height: 1,
+  duration_ms: null as number | null,
   tags: [] as string[],
   deleted_at: null as string | null,
   created_at: "2026-11-09T10:00:00Z",
@@ -49,6 +50,8 @@ describe("mediaManagerModel", () => {
     expect(formatMediaBytes(1536)).toBe("1.5 KB");
     expect(formatMediaBytes(2 * 1024 * 1024)).toBe("2.0 MB");
     expect(formatMediaDimensions(640, 480)).toBe("640 × 480");
+    expect(formatMediaDimensions(null, null)).toBe("");
+    expect(formatMediaDimensions(null, 480)).toBe("");
     expect(formatMediaDuration(0)).toBe("00:00");
     expect(formatMediaDuration(95_000)).toBe("01:35");
     expect(formatMediaDuration(3_725_000)).toBe("1:02:05");

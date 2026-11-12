@@ -14,9 +14,11 @@ import {
 import {
   imagePayload,
   JPEG_1X1,
+  mp4WithVideo,
   PNG_1X1,
   pngWithMarker,
   solidPng,
+  wavPcm,
   WEBP_1X1,
 } from "./support/media";
 import {
@@ -42,7 +44,7 @@ async function openMediaPanel(page: Page) {
 async function uploadThroughApi(
   request: APIRequestContext,
   name: string,
-  mimeType: "image/png" | "image/jpeg" | "image/webp",
+  mimeType: string,
   buffer: Buffer,
 ): Promise<string> {
   const response = await request.post("/api/v1/media", {
@@ -109,7 +111,7 @@ test("the editor uploads an image and renders it in the preview", async ({
   await front.click();
 
   const chooserPromise = page.waitForEvent("filechooser");
-  await notes.getByRole("button", { name: "Insert image" }).click();
+  await notes.getByRole("button", { name: "Insert media" }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles(imagePayload("picker.png", "image/png", PNG_1X1));
 
@@ -122,6 +124,72 @@ test("the editor uploads an image and renders it in the preview", async ({
   await notes.getByRole("button", { name: "Save" }).click();
   await expect(notes.getByLabel("Note type")).toBeEnabled();
   await expect(preview.getByText("Image card")).toBeVisible();
+});
+
+test("the editor uploads video and audio and renders inline players", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill("Media card");
+  await front.click();
+
+  let chooserPromise = page.waitForEvent("filechooser");
+  await notes.getByRole("button", { name: "Insert media" }).click();
+  let chooser = await chooserPromise;
+  await chooser.setFiles(
+    imagePayload("clip.mp4", "video/mp4", mp4WithVideo(320, 240, 1000)),
+  );
+  await expectFieldValue(front, /!\[clip\]\(media:[0-9a-f-]{36}\)/);
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+  const video = preview.locator("video[data-media-id]").first();
+  await expect(video).toBeVisible();
+  await expect(video).toHaveAttribute("controls", "");
+
+  chooserPromise = page.waitForEvent("filechooser");
+  await notes.getByRole("button", { name: "Insert media" }).click();
+  chooser = await chooserPromise;
+  await chooser.setFiles(imagePayload("tone.wav", "audio/wav", wavPcm()));
+  const audio = preview.locator("audio[data-media-id]").first();
+  await expect(audio).toBeVisible();
+  await expect(audio).toHaveAttribute("controls", "");
+});
+
+test("the media library lists video and audio with duration", async ({
+  page,
+  request,
+}) => {
+  const token = `av-${Date.now()}`;
+  const videoId = await uploadThroughApi(
+    request,
+    `${token}-clip.mp4`,
+    "video/mp4",
+    mp4WithVideo(320, 240, 2000),
+  );
+  const audioId = await uploadThroughApi(
+    request,
+    `${token}-tone.wav`,
+    "audio/wav",
+    wavPcm(8820, 44100, 1, 16, token),
+  );
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const search = panel.getByLabel("Search media names and tags");
+  await search.fill(token);
+  await search.press("Enter");
+  await expect(panel.getByTestId(`media-row-${videoId}`)).toBeVisible();
+  await expect(panel.getByTestId(`media-row-${videoId}`)).toContainText(
+    "00:02",
+  );
+
+  await panel.getByRole("tab", { name: /Video/ }).click();
+  await expect(panel.getByTestId(`media-row-${videoId}`)).toBeVisible();
+  await panel.getByRole("tab", { name: /Audio/ }).click();
+  await expect(panel.getByTestId(`media-row-${audioId}`)).toBeVisible();
 });
 
 test("dropping an image inserts a media reference", async ({ page }) => {
@@ -189,7 +257,7 @@ test("the media library protects in-use images and deletes unused ones", async (
   await panel.getByTestId(`media-delete-${unusedId}`).click();
   const dialog = page.getByTestId("media-delete-dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Move this image to the Recycle Bin?");
+  await expect(dialog).toContainText("Move this media item to the Recycle Bin?");
   await page.getByTestId("media-delete-cancel").click();
   await expect(dialog).toHaveCount(0);
   await expect(unusedRow).toBeVisible();
@@ -275,11 +343,11 @@ test("the media library filters, searches, sorts, and switches to thumbnails", a
 
   await panel.getByRole("tab", { name: /Audio/ }).click();
   await expect(panel.getByTestId("media-empty")).toContainText(
-    "Audio isn’t supported yet",
+    "No media matches these filters.",
   );
   await panel.getByRole("tab", { name: /Video/ }).click();
   await expect(panel.getByTestId("media-empty")).toContainText(
-    "Video isn’t supported yet",
+    "No media matches these filters.",
   );
   await panel.getByRole("tab", { name: /All/ }).click();
 
@@ -440,7 +508,7 @@ test("the editor links selected field text to a library image", async ({
   await notes.getByRole("button", { name: "Link selection to media" }).click();
   const picker = page.getByRole("dialog", { name: "Link to media" });
   await expect(picker).toBeVisible();
-  await picker.getByLabel("Search images").fill(token);
+  await picker.getByLabel("Search media").fill(token);
   const tile = picker.getByTestId(`media-picker-item-${mediaId}`);
   await expect(tile).toBeVisible();
   await tile.click();
@@ -485,7 +553,7 @@ test("the editor links selected field text to a library image", async ({
   const viewer = page.getByTestId("media-link-viewer");
   await expect(viewer).toBeVisible();
   await expect(viewer.locator(`img[data-media-id="${mediaId}"]`)).toBeVisible();
-  await viewer.getByRole("button", { name: "Close linked image" }).click();
+  await viewer.getByRole("button", { name: "Close linked media" }).click();
   await expect(viewer).toHaveCount(0);
 });
 
@@ -525,6 +593,6 @@ test("a media link opens a floating image during review", async ({
   const viewer = page.getByTestId("media-link-viewer");
   await expect(viewer).toBeVisible();
   await expect(viewer.locator(`img[data-media-id="${mediaId}"]`)).toBeVisible();
-  await viewer.getByRole("button", { name: "Close linked image" }).click();
+  await viewer.getByRole("button", { name: "Close linked media" }).click();
   await expect(viewer).toHaveCount(0);
 });

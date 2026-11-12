@@ -918,7 +918,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "description": "PNG, JPEG, or WebP image",
+            "description": "PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio",
             "title": "File",
             "type": "string"
           }
@@ -5855,9 +5855,27 @@
             ],
             "title": "Deleted At"
           },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
           "height": {
-            "title": "Height",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
           },
           "kind": {
             "enum": [
@@ -5878,7 +5896,14 @@
             "enum": [
               "image/png",
               "image/jpeg",
-              "image/webp"
+              "image/webp",
+              "video/mp4",
+              "audio/mpeg",
+              "audio/wav",
+              "audio/mp4",
+              "audio/aac",
+              "audio/ogg",
+              "audio/flac"
             ],
             "title": "Mime Type",
             "type": "string"
@@ -5910,8 +5935,15 @@
             "type": "boolean"
           },
           "width": {
-            "title": "Width",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
@@ -5922,6 +5954,7 @@
           "byte_size",
           "width",
           "height",
+          "duration_ms",
           "tags",
           "created_at",
           "deleted_at",
@@ -6009,9 +6042,27 @@
             ],
             "title": "Deleted At"
           },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
           "height": {
-            "title": "Height",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
           },
           "kind": {
             "enum": [
@@ -6032,7 +6083,14 @@
             "enum": [
               "image/png",
               "image/jpeg",
-              "image/webp"
+              "image/webp",
+              "video/mp4",
+              "audio/mpeg",
+              "audio/wav",
+              "audio/mp4",
+              "audio/aac",
+              "audio/ogg",
+              "audio/flac"
             ],
             "title": "Mime Type",
             "type": "string"
@@ -6053,8 +6111,15 @@
             "type": "integer"
           },
           "width": {
-            "title": "Width",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
@@ -6065,6 +6130,7 @@
           "byte_size",
           "width",
           "height",
+          "duration_ms",
           "tags",
           "created_at",
           "deleted_at",
@@ -6154,9 +6220,27 @@
             ],
             "title": "Deleted At"
           },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
           "height": {
-            "title": "Height",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
           },
           "kind": {
             "enum": [
@@ -6177,7 +6261,14 @@
             "enum": [
               "image/png",
               "image/jpeg",
-              "image/webp"
+              "image/webp",
+              "video/mp4",
+              "audio/mpeg",
+              "audio/wav",
+              "audio/mp4",
+              "audio/aac",
+              "audio/ogg",
+              "audio/flac"
             ],
             "title": "Mime Type",
             "type": "string"
@@ -6194,8 +6285,15 @@
             "type": "array"
           },
           "width": {
-            "title": "Width",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
@@ -6206,6 +6304,7 @@
           "byte_size",
           "width",
           "height",
+          "duration_ms",
           "tags",
           "created_at",
           "deleted_at"
@@ -6350,6 +6449,94 @@
           "to"
         ],
         "title": "MediaTagRenameSchema",
+        "type": "object"
+      },
+      "MediaTagSuggestionOut": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "alt",
+              "link",
+              "title",
+              "note_tag",
+              "nearby",
+              "cooccurrence",
+              "similar_notes"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "named",
+              "curated",
+              "cooccurrence",
+              "semantic"
+            ],
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "score",
+          "support",
+          "tier",
+          "reason"
+        ],
+        "title": "MediaTagSuggestionOut",
+        "type": "object"
+      },
+      "MediaTagSuggestionsOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MediaTagSuggestionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "lexical",
+              "hybrid"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "mode",
+          "indexed",
+          "total",
+          "coverage"
+        ],
+        "title": "MediaTagSuggestionsOut",
         "type": "object"
       },
       "MediaUpdateSchema": {
@@ -18239,9 +18426,16 @@
         "responses": {
           "200": {
             "content": {
+              "audio/aac": {},
+              "audio/flac": {},
+              "audio/mp4": {},
+              "audio/mpeg": {},
+              "audio/ogg": {},
+              "audio/wav": {},
               "image/jpeg": {},
               "image/png": {},
-              "image/webp": {}
+              "image/webp": {},
+              "video/mp4": {}
             },
             "description": "Successful Response"
           },
@@ -18268,6 +18462,66 @@
           }
         ],
         "summary": "Media Content",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/{media_id}/tag-suggestions": {
+      "get": {
+        "operationId": "media_tag_suggestions_v1_media__media_id__tag_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTagSuggestionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Media Tag Suggestions",
         "tags": [
           "media"
         ]

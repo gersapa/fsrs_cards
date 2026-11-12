@@ -1,4 +1,4 @@
-"""Image media application service."""
+"""Media application service."""
 
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ from .errors import (
     MediaNotFound,
     MediaTooLarge,
 )
-from .imageinfo import MAX_MEDIA_BYTES, ImageInfo, parse_image
 from .models import (
     MediaBlobRef,
     MediaDeleteResult,
@@ -43,6 +42,7 @@ from .models import (
     MediaTagCount,
 )
 from .ports import MediaUnitOfWork, MediaUnitOfWorkFactory, MediaUsagePort
+from .probe import MAX_UPLOAD_BYTES, MediaInfo, probe_media, size_limit_for
 from .query import MediaQuery, matching_media, select_media_page
 from .tags import MAX_MEDIA_TAGS, canonical_tag, normalize_tags
 
@@ -51,11 +51,11 @@ logger = logging.getLogger(__name__)
 
 def _clean_name(value: str | None) -> str:
     if not value:
-        return "image"
+        return "media"
     name = value.replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(character for character in name if character.isprintable())
     name = name.strip()
-    return name[:255] or "image"
+    return name[:255] or "media"
 
 
 def _rename_name(value: str) -> str:
@@ -85,6 +85,7 @@ def _list_item(
         byte_size=metadata.byte_size,
         width=metadata.width,
         height=metadata.height,
+        duration_ms=metadata.duration_ms,
         created_at=metadata.created_at,
         deleted_at=metadata.deleted_at,
         usage_count=usage_count,
@@ -118,8 +119,8 @@ class MediaService:
         data: bytes,
         original_name: str | None,
     ) -> MediaMetadata:
-        if len(data) > MAX_MEDIA_BYTES:
-            raise MediaTooLarge(MAX_MEDIA_BYTES)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise MediaTooLarge(MAX_UPLOAD_BYTES)
 
         sha256 = hashlib.sha256(data).hexdigest()
         with self._lock():
@@ -138,7 +139,10 @@ class MediaService:
                         self._refresh_index(user_id)
                     return restored
 
-            info = parse_image(data)
+            info = probe_media(data)
+            limit = size_limit_for(info.mime_type)
+            if len(data) > limit:
+                raise MediaTooLarge(limit)
             record = MediaFile(
                 media_id=uuid4(),
                 user_id=user_id,
@@ -148,6 +152,7 @@ class MediaService:
                 byte_size=len(data),
                 width=info.width,
                 height=info.height,
+                duration_ms=info.duration_ms,
                 created_at=self._clock.now_utc(),
                 content=data,
             )
@@ -188,15 +193,21 @@ class MediaService:
         """
         unique: dict[str, MediaIngestItem] = {}
         for item in items:
-            if len(item.data) > MAX_MEDIA_BYTES:
-                raise MediaTooLarge(MAX_MEDIA_BYTES)
+            if len(item.data) > MAX_UPLOAD_BYTES:
+                raise MediaTooLarge(MAX_UPLOAD_BYTES)
             sha256 = hashlib.sha256(item.data).hexdigest()
             if sha256 not in unique:
                 unique[sha256] = item
         if not unique:
             return {}
 
-        parsed = {sha: parse_image(item.data) for sha, item in unique.items()}
+        parsed: dict[str, MediaInfo] = {}
+        for sha, item in unique.items():
+            info = probe_media(item.data)
+            limit = size_limit_for(info.mime_type)
+            if len(item.data) > limit:
+                raise MediaTooLarge(limit)
+            parsed[sha] = info
         now = self._clock.now_utc()
         results: dict[str, MediaIngestResult] = {}
 
@@ -230,7 +241,7 @@ class MediaService:
         uow: MediaUnitOfWork,
         user_id: UserId,
         unique: Mapping[str, MediaIngestItem],
-        parsed: Mapping[str, ImageInfo],
+        parsed: Mapping[str, MediaInfo],
         now: datetime,
     ) -> dict[str, MediaIngestResult]:
         existing = {
@@ -262,6 +273,7 @@ class MediaService:
                 byte_size=len(item.data),
                 width=info.width,
                 height=info.height,
+                duration_ms=info.duration_ms,
                 created_at=now,
                 content=item.data,
             )

@@ -109,7 +109,7 @@ def test_v1_companion_migrates_to_friendly_blob_files(tmp_path: Path) -> None:
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (4,)
+        ).fetchone() == (5,)
         assert "deleted_at" in {
             column[1]
             for column in connection.execute("PRAGMA table_info(media_files)")
@@ -521,7 +521,7 @@ def test_v2_companion_upgrades_to_schema_four_additively(
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (4,)
+        ).fetchone() == (5,)
         tables = {
             row[0]
             for row in connection.execute(
@@ -573,10 +573,137 @@ def test_v3_companion_gains_the_deleted_at_column_additively(
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (4,)
+        ).fetchone() == (5,)
         assert "deleted_at" in {
             column[1]
             for column in connection.execute("PRAGMA table_info(media_files)")
         }
+    finally:
+        connection.close()
+
+
+def _v4_companion(media_path: Path, library_id: str) -> None:
+    """A version 4 table: NOT NULL dimensions and the image-only MIME check."""
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 4, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files ("
+            "media_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, "
+            "sha256 TEXT NOT NULL, mime_type TEXT NOT NULL, "
+            "original_name TEXT NOT NULL, byte_size INTEGER NOT NULL, "
+            "width INTEGER NOT NULL, height INTEGER NOT NULL, "
+            "content BLOB, storage_name TEXT, created_at TEXT NOT NULL, "
+            "deleted_at TEXT, "
+            "UNIQUE (user_id, sha256), "
+            "CHECK (byte_size > 0), "
+            "CHECK (width > 0 AND height > 0), "
+            "CHECK (mime_type IN ('image/png', 'image/jpeg', 'image/webp'))"
+            ")"
+        )
+        connection.execute(
+            "CREATE INDEX ix_media_files_user_id_created_at "
+            "ON media_files (user_id, created_at)"
+        )
+        connection.execute(
+            "CREATE INDEX ix_media_files_storage_name "
+            "ON media_files (storage_name)"
+        )
+        connection.execute(
+            "CREATE INDEX ix_media_files_user_id_deleted_at "
+            "ON media_files (user_id, deleted_at)"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_v4_companion_rebuilds_for_video_and_audio(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _v4_companion(media_path, library_id)
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    media_id = uuid4().hex
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, content, storage_name, "
+            "created_at, deleted_at) VALUES (?, ?, ?, 'image/png', 'pixel.png', "
+            "?, 1, 1, NULL, '2026/11/20261110-pixel.png', ?, ?)",
+            (media_id, uuid4().hex, sha, len(PNG_1X1), NOW, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    migrate_companion_if_needed(
+        media_path,
+        blob_store,
+        SystemClock(),
+        library_id=None,
+    )
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (5,)
+        columns = {
+            row[1]: row
+            for row in connection.execute("PRAGMA table_info(media_files)")
+        }
+        assert "duration_ms" in columns
+        assert columns["width"][3] == 0  # notnull flag
+        assert columns["height"][3] == 0
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            )
+        }
+        assert {
+            "ix_media_files_user_id_created_at",
+            "ix_media_files_storage_name",
+            "ix_media_files_user_id_deleted_at",
+        } <= indexes
+        row = connection.execute(
+            "SELECT media_id, width, height, duration_ms, deleted_at "
+            "FROM media_files"
+        ).fetchone()
+        assert row == (media_id, 1, 1, None, NOW)
+
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, duration_ms, content, "
+            "storage_name, created_at, deleted_at) VALUES (?, ?, ?, 'video/mp4', "
+            "'clip.mp4', 10, 1920, 1080, 5000, NULL, "
+            "'2026/11/20261112-clip.mp4', ?, NULL)",
+            (uuid4().hex, uuid4().hex, "a" * 64, NOW),
+        )
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, duration_ms, content, "
+            "storage_name, created_at, deleted_at) VALUES (?, ?, ?, 'audio/mpeg', "
+            "'voice.mp3', 10, NULL, NULL, 1234, NULL, "
+            "'2026/11/20261112-voice.mp3', ?, NULL)",
+            (uuid4().hex, uuid4().hex, "b" * 64, NOW),
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+                "original_name, byte_size, width, height, created_at) VALUES "
+                "(?, ?, ?, 'audio/x-wav', 'raw.wav', 10, NULL, NULL, ?)",
+                (uuid4().hex, uuid4().hex, "c" * 64, NOW),
+            )
+        connection.commit()
     finally:
         connection.close()

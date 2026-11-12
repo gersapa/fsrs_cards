@@ -12,9 +12,11 @@ from uuid import UUID
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.shared.media_references import (
+    MediaContextNote,
     MediaUsageReference,
     MediaUsageReferencePage,
     media_ids_in_fields,
+    media_mentions_in_fields,
 )
 
 from .ports import ContentUnitOfWorkFactory
@@ -109,3 +111,41 @@ class ContentMediaUsageService:
         else:
             items = tuple(references[:limit])
         return MediaUsageReferencePage(items=items, total=total)
+
+    def tag_context(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        note_limit: int = 5,
+        nearby_chars: int = 160,
+    ) -> tuple[MediaContextNote, ...]:
+        if note_limit <= 0:
+            return ()
+        with self._uow() as uow:
+            rows = uow.notes.list_live_reference_rows(user_id)
+            matched = [
+                row
+                for row in rows
+                if media_id in media_ids_in_fields(row.fields)
+            ]
+            matched.sort(key=lambda row: str(row.note_id))
+            matched.sort(key=lambda row: row.updated_at, reverse=True)
+            selected = matched[:note_limit]
+            tag_map = uow.tags.list_for_notes(
+                user_id,
+                [row.note_id for row in selected],
+            )
+        return tuple(
+            MediaContextNote(
+                note_id=row.note_id,
+                tags=tag_map.get(row.note_id, ()),
+                media_ids=frozenset(media_ids_in_fields(row.fields)),
+                mentions=media_mentions_in_fields(
+                    row.fields,
+                    media_id,
+                    nearby_chars=nearby_chars,
+                ),
+            )
+            for row in selected
+        )

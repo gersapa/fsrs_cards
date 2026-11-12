@@ -158,6 +158,7 @@ export function PinnedDecksPane() {
                 {effectiveColumns.new ? (
                   <span
                     className={`${styles.count} ${styles.countNew}`}
+                    data-count-cell="new"
                     data-zero={count.new === 0 ? "true" : undefined}
                   >
                     {count.new}
@@ -166,6 +167,7 @@ export function PinnedDecksPane() {
                 {effectiveColumns.learn ? (
                   <span
                     className={`${styles.count} ${styles.countLearn}`}
+                    data-count-cell="learn"
                     data-zero={count.learn === 0 ? "true" : undefined}
                   >
                     {count.learn}
@@ -174,6 +176,7 @@ export function PinnedDecksPane() {
                 {effectiveColumns.due ? (
                   <span
                     className={`${styles.count} ${styles.countDue}`}
+                    data-count-cell="due"
                     data-zero={count.due === 0 ? "true" : undefined}
                   >
                     {count.due}

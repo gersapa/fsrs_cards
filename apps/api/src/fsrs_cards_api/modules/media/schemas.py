@@ -8,7 +8,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-MediaMimeType = Literal["image/png", "image/jpeg", "image/webp"]
+MediaMimeType = Literal[
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "video/mp4",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/flac",
+]
 MediaKind = Literal["image", "audio", "video", "other"]
 MediaKindFilter = Literal["all", "image", "audio", "video"]
 MediaUsageFilter = Literal["all", "used", "unused"]
@@ -30,8 +41,9 @@ class MediaOut(BaseModel):
     mime_type: MediaMimeType
     kind: MediaKind
     byte_size: int
-    width: int
-    height: int
+    width: int | None
+    height: int | None
+    duration_ms: int | None
     tags: list[str]
     created_at: datetime
     deleted_at: datetime | None
@@ -143,6 +155,30 @@ class MediaPurgeOut(BaseModel):
 class MediaEmptyRecycleOut(BaseModel):
     purged: list[UUID]
     in_use: list[UUID]
+
+
+class MediaTagSuggestionOut(BaseModel):
+    tag: str
+    score: float
+    support: int
+    tier: Literal["named", "curated", "cooccurrence", "semantic"]
+    reason: Literal[
+        "alt",
+        "link",
+        "title",
+        "note_tag",
+        "nearby",
+        "cooccurrence",
+        "similar_notes",
+    ]
+
+
+class MediaTagSuggestionsOut(BaseModel):
+    items: list[MediaTagSuggestionOut]
+    mode: Literal["lexical", "hybrid"]
+    indexed: int
+    total: int
+    coverage: float
 
 
 class MediaTagRenameSchema(BaseModel):

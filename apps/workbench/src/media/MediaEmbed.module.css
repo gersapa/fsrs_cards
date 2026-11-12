@@ -1,0 +1,24 @@
+.image {
+  max-width: 100%;
+  height: auto;
+}
+
+.player {
+  display: block;
+  max-width: min(100%, 720px);
+  max-height: 60vh;
+  margin: 4px 0;
+  border-radius: 4px;
+  background: #000;
+}
+
+.audio {
+  display: block;
+  width: min(100%, 420px);
+  margin: 4px 0;
+}
+
+.fallback {
+  color: var(--text-muted);
+  font-style: italic;
+}

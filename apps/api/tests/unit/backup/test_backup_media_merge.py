@@ -200,3 +200,40 @@ def test_later_snapshot_wins_for_deleted_at(tmp_path: Path) -> None:
         connection.close()
     assert states[deleted_later] == "2026-11-11 10:00:00"
     assert states[restored_later] is None
+
+
+def test_later_snapshot_wins_for_duration(tmp_path: Path) -> None:
+    shared = str(uuid4())
+    before = tmp_path / "before.sqlite"
+    after = tmp_path / "after.sqlite"
+    target = tmp_path / "merged.sqlite"
+    _database(before, version=5, rows=[(shared, "clip.mp4")])
+    _database(after, version=5, rows=[(shared, "clip.mp4")])
+    for path, duration in ((before, 1000), (after, 2500)):
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute(
+                "ALTER TABLE media_files ADD COLUMN duration_ms INTEGER"
+            )
+            connection.execute(
+                "UPDATE media_files SET duration_ms = ? WHERE media_id = ?",
+                (duration, shared),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+    merge_media_databases(target, [before, after])
+
+    connection = sqlite3.connect(target)
+    try:
+        assert connection.execute(
+            "SELECT duration_ms FROM media_files WHERE media_id = ?",
+            (shared,),
+        ).fetchone() == (2500,)
+        version = connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert version == 5

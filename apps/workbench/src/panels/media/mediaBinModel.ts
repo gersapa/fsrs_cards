@@ -75,8 +75,8 @@ export function deleteConfirmation(
   return {
     title:
       count === 1
-        ? "Move this image to the Recycle Bin?"
-        : `Move ${count} images to the Recycle Bin?`,
+        ? "Move this media item to the Recycle Bin?"
+        : `Move ${count} media items to the Recycle Bin?`,
     message:
       "They leave the library but can be restored until permanently deleted." +
       suffix,
@@ -95,10 +95,10 @@ export function purgeConfirmation(
   return {
     title:
       count === 1
-        ? "Delete this image permanently?"
-        : `Delete ${count} images permanently?`,
+        ? "Delete this media item permanently?"
+        : `Delete ${count} media items permanently?`,
     message:
-      "This cannot be undone. The image files and their tags are removed." +
+      "This cannot be undone. The media files and their tags are removed." +
       suffix,
     confirmLabel:
       count === 1 ? "Delete permanently" : `Delete ${count} permanently`,
@@ -112,7 +112,7 @@ export function emptyConfirmation(count: number): {
 } {
   return {
     title: "Empty the Recycle Bin?",
-    message: `This permanently deletes ${count} image${
+    message: `This permanently deletes ${count} media item${
       count === 1 ? "" : "s"
     } and their tags. In-use items are kept. This cannot be undone.`,
     confirmLabel: "Empty Recycle Bin",

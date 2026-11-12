@@ -1,7 +1,7 @@
 import type { MediaDetailOut } from "@fsrs-cards/api-client";
 import { useState } from "react";
 
-import { MediaImage } from "../../media/MediaImage";
+import { MediaEmbed } from "../../media/MediaEmbed";
 import { MediaKindIcon } from "../../media/MediaKindIcon";
 import type { MediaStatus } from "./mediaBinModel";
 import {
@@ -123,8 +123,8 @@ export function MediaDetailsPane({
                   disabled={selection.deletable.length === 0}
                   title={
                     selection.deletable.length === 0
-                      ? "Every selected image is still used by a note."
-                      : "Permanently delete the selected unused images."
+                      ? "Every selected media item is still used by a note."
+                      : "Permanently delete the selected unused media items."
                   }
                 >
                   Delete permanently…
@@ -171,8 +171,10 @@ export function MediaDetailsPane({
           {tab === "info" ? (
             <>
               <div className={styles.detailsPreview}>
-                {detail.kind === "image" ? (
-                  <MediaImage
+                {detail.kind === "image" ||
+                detail.kind === "video" ||
+                detail.kind === "audio" ? (
+                  <MediaEmbed
                     mediaId={detail.media_id}
                     alt={detail.original_name}
                     className={styles.detailsImage}
@@ -189,12 +191,10 @@ export function MediaDetailsPane({
                 <dd>{mediaKindLabel(detail.kind)}</dd>
                 <dt>Type</dt>
                 <dd>{detail.mime_type}</dd>
-                <dt>{detail.kind === "image" ? "Dimensions" : "Duration"}</dt>
-                <dd>
-                  {detail.kind === "image"
-                    ? formatMediaDimensions(detail.width, detail.height)
-                    : formatMediaDuration(null) || "—"}
-                </dd>
+                <dt>Dimensions</dt>
+                <dd>{formatMediaDimensions(detail.width, detail.height) || "—"}</dd>
+                <dt>Duration</dt>
+                <dd>{formatMediaDuration(detail.duration_ms) || "—"}</dd>
                 <dt>Size</dt>
                 <dd>{formatMediaBytes(detail.byte_size)}</dd>
                 <dt>Created</dt>
@@ -265,8 +265,8 @@ export function MediaDetailsPane({
                     disabled={detail.usage_count > 0}
                     title={
                       detail.usage_count > 0
-                        ? "A note still uses this image. Restore it or remove the reference first."
-                        : "Delete this image permanently"
+                        ? "A note still uses this media item. Restore it or remove the reference first."
+                        : "Delete this media item permanently"
                     }
                   >
                     Delete permanently…
@@ -281,7 +281,7 @@ export function MediaDetailsPane({
                   title={
                     detail.usage_count > 0
                       ? "Remove the references from the notes below first."
-                      : "Move this image to the Recycle Bin"
+                      : "Move this media item to the Recycle Bin"
                   }
                 >
                   Move to Recycle Bin…
@@ -304,7 +304,7 @@ export function MediaDetailsPane({
               )}
               <p className={styles.detailsMeta}>
                 {recycled
-                  ? "Tags are kept with the image and become editable again after you restore it."
+                  ? "Tags are kept with the media item and become editable again after you restore it."
                   : "Tags are shared labels across the library. Rename or delete a tag from the tag selector's right-click menu or Manage tags."}
               </p>
               {!recycled ? (

@@ -53,6 +53,7 @@ def _item(
         byte_size=row.byte_size,
         width=row.width,
         height=row.height,
+        duration_ms=row.duration_ms,
         created_at=row.created_at,
         deleted_at=row.deleted_at,
         usage_count=counts.get(row.media_id, 0),
@@ -98,7 +99,7 @@ def _primary(item: MediaListItem, sort: MediaSort) -> Any:
         return _KIND_RANK[item.kind]
     if sort == "deleted":
         return item.deleted_at or datetime.min.replace(tzinfo=UTC)
-    return item.width * item.height
+    return (item.width or 0) * (item.height or 0)
 
 
 def _sort(items: list[MediaListItem], sort: MediaSort, direction: SortDirection) -> None:

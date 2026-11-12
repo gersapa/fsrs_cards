@@ -66,7 +66,7 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
   await expect(header).toBeVisible();
   expect(await header.innerText()).not.toContain("Decks");
   // The row's count cells track the same visible columns as the header.
-  await expect(allRow.locator("span[data-zero]")).toHaveCount(
+  await expect(allRow.locator("[data-count-cell]")).toHaveCount(
     (await header.locator("span").count()) - 1,
   );
 

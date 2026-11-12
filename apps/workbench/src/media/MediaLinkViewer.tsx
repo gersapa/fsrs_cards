@@ -1,10 +1,10 @@
 import { FloatingWindow } from "../shell/FloatingWindow";
-import { MediaImage } from "./MediaImage";
+import { MediaEmbed } from "./MediaEmbed";
 import styles from "./MediaLinkViewer.module.css";
 
 export interface MediaLinkViewerProps {
   mediaId: string;
-  /** The link text, used as the window title and the image alt text. */
+  /** The link text, used as the window title and the missing-media label. */
   label: string;
   /** An element inside the owning window; keeps a detached pane's overlay. */
   container?: Element | null;
@@ -21,13 +21,13 @@ export function MediaLinkViewer({
   container,
   onClose,
 }: MediaLinkViewerProps) {
-  const title = label.trim() || "Linked image";
+  const title = label.trim() || "Linked media";
   return (
     <FloatingWindow
       title={title}
-      ariaLabel={`Linked image: ${title}`}
-      closeLabel="Close linked image"
-      resizeLabel="Resize linked image window"
+      ariaLabel={`Linked media: ${title}`}
+      closeLabel="Close linked media"
+      resizeLabel="Resize linked media window"
       onClose={onClose}
       container={container}
       preferredWidth={860}
@@ -38,7 +38,7 @@ export function MediaLinkViewer({
       rememberSizeKey="fsrs-cards.media-link-viewer.size.v1"
     >
       <div className={styles.body}>
-        <MediaImage
+        <MediaEmbed
           mediaId={mediaId}
           alt={title}
           className={styles.image}

@@ -68,9 +68,13 @@ test("specialized .fszc import adds a UWorld note and its image", async ({
   expect(imported?.fields.front).not.toContain("asset:");
   expect(imported?.tags).toContain("uworld::biochemistry");
   const media = (await (await request.get(`${API}/v1/media`)).json()) as {
-    total: number;
+    items: Array<{ media_id: string }>;
   };
-  expect(media.total).toBe(1);
+  // Other specs share this library, so assert that the imported reference
+  // resolves to a media row rather than that the library holds a single image.
+  const mediaId = imported?.fields.front?.match(/media:([0-9a-f-]+)/)?.[1];
+  expect(mediaId).toBeTruthy();
+  expect(media.items.some((item) => item.media_id === mediaId)).toBe(true);
 
   // Re-importing the same container is an update, not a duplicate.
   await specialized.getByTestId("fszc-import").click();

@@ -15,6 +15,7 @@ import type { MediaStatus } from "./mediaBinModel";
 import {
   formatMediaBytes,
   formatMediaDimensions,
+  formatMediaDuration,
   mediaUsageLabel,
 } from "./mediaManagerModel";
 import { visibleTags } from "./mediaTags";
@@ -159,7 +160,7 @@ export function MediaLibraryGrid({
                   className={styles.tileRestore}
                   data-testid={`media-restore-${item.media_id}`}
                   aria-label={`Restore ${item.original_name}`}
-                  title="Restore this image to the library"
+                  title="Restore this media item to the library"
                   disabled={busy}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -177,7 +178,7 @@ export function MediaLibraryGrid({
                   title={
                     item.usage_count > 0
                       ? "Used by saved notes; remove those references first."
-                      : "Move this image to the Recycle Bin"
+                      : "Move this media item to the Recycle Bin"
                   }
                   disabled={item.usage_count > 0 || busy}
                   onClick={(event) => {
@@ -196,7 +197,7 @@ export function MediaLibraryGrid({
               <MediaKindIcon kind={item.kind} size={12} />
               {item.kind === "image"
                 ? formatMediaDimensions(item.width, item.height)
-                : ""}
+                : formatMediaDuration(item.duration_ms)}
               <span>{formatMediaBytes(item.byte_size)}</span>
             </div>
             {(item.tags ?? []).length > 0 ? (

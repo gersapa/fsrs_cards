@@ -38,6 +38,7 @@ import { BrowserEditorSettingsSection } from "./BrowserEditorSettingsSection";
 import { BrowserSearchSettingsSection } from "./BrowserSearchSettingsSection";
 import { QuickSearchSettingsSection } from "./QuickSearchSettingsSection";
 import { ProfileSettingsSection } from "./ProfileSettingsSection";
+import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
@@ -85,7 +86,7 @@ const SETTINGS_CATEGORIES = [
     id: "study",
     title: "Study",
     summary:
-      "Calendar, presets, daily limits, review shortcuts, and priority labels.",
+      "Calendar, presets, daily limits, review shortcuts, the Next card gate, and priority labels.",
   },
   {
     id: "scheduling",
@@ -782,6 +783,8 @@ export function SettingsPanel({ instance }: PanelProps) {
                   Save review shortcuts
                 </button>
               </section>
+
+              <ReviewNextCardSettingsSection />
 
               <section className={styles.block}>
                 <h2>Priority labels</h2>

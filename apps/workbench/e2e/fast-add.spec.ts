@@ -557,7 +557,7 @@ test("Fast Add waits for an image upload before saving", async ({
     { name: "slow.png", type: "image/png", buffer: PNG_1X1 },
   ]);
   const save = dialog.getByRole("button", { name: "Save" });
-  await expect(dialog.getByText(/Uploading 1 image/)).toBeVisible();
+  await expect(dialog.getByText(/Uploading 1 media file/)).toBeVisible();
   await expect(save).toBeDisabled();
 
   await page.keyboard.press("Control+Enter");

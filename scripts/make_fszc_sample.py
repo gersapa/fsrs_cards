@@ -23,8 +23,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "apps" / "workbench" / "e2e" / "fixtures" / "uworld-sample.fszc"
 
-PNG_1X1 = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+# Deliberately different bytes from the E2E PNG_1X1 fixture: the media specs
+# already upload that image, and the .fszc test asserts a newly added asset.
+PNG_STEM = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mO4tJYBAAPUAYA1CLRRAAAAAElFTkSuQmCC"
 )
 
 DATE_TIME = (2026, 11, 12, 0, 0, 0)
@@ -38,7 +40,7 @@ def _write(archive: zipfile.ZipFile, name: str, data: bytes, *, stored: bool) ->
 
 
 def build(destination: Path) -> None:
-    sha256 = hashlib.sha256(PNG_1X1).hexdigest()
+    sha256 = hashlib.sha256(PNG_STEM).hexdigest()
     manifest = {
         "format": "fsrs-cards-container",
         "format_version": 1,
@@ -49,7 +51,7 @@ def build(destination: Path) -> None:
             {
                 "path": "media/stem.png",
                 "sha256": sha256,
-                "byte_size": len(PNG_1X1),
+                "byte_size": len(PNG_STEM),
                 "mime_type": "image/png",
             }
         ],
@@ -81,7 +83,7 @@ def build(destination: Path) -> None:
             json.dumps(record, indent=2, sort_keys=True).encode("utf-8"),
             stored=False,
         )
-        _write(archive, "media/stem.png", PNG_1X1, stored=True)
+        _write(archive, "media/stem.png", PNG_STEM, stored=True)
     print(f"wrote {destination}")
 
 

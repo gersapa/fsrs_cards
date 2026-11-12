@@ -7,7 +7,13 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "../../shell/portalTarget";
-import { parseTagInput, tagsInputValue } from "./mediaTags";
+import {
+  filterMediaTagSuggestions,
+  mediaSuggestionReasonLabel,
+  parseTagInput,
+  tagsInputValue,
+} from "./mediaTags";
+import { useMediaTagSuggestions } from "./useMediaTagSuggestions";
 import styles from "./MediaPanel.module.css";
 
 export interface MediaTagsDialogProps {
@@ -35,6 +41,14 @@ export function MediaTagsDialog({
   const [removeText, setRemoveText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const suggestions = useMediaTagSuggestions(
+    client,
+    single?.media_id ?? null,
+  );
+  const visibleSuggestions = filterMediaTagSuggestions(
+    suggestions.items,
+    tagsText,
+  );
 
   function appendSuggestion(tag: string) {
     if (single !== null) {
@@ -137,8 +151,8 @@ export function MediaTagsDialog({
         >
           <p className={styles.dialogHint}>
             {single !== null
-              ? "Separate tags with commas. Saving replaces this image's tags."
-              : `Applies to ${items.length} selected images. Use the two fields to add or remove tags; other tags stay.`}
+              ? "Separate tags with commas. Saving replaces this item's tags."
+              : `Applies to ${items.length} selected items. Use the two fields to add or remove tags; other tags stay.`}
           </p>
           {single !== null ? (
             <label className={styles.dialogLabel}>
@@ -175,6 +189,29 @@ export function MediaTagsDialog({
             </>
           )}
 
+          {single !== null && visibleSuggestions.length > 0 ? (
+            <div
+              className={styles.tagSuggestions}
+              role="group"
+              aria-label="Suggested tags"
+              data-testid="media-tag-suggestions"
+            >
+              <span className={styles.tagSuggestionsLabel}>Suggested</span>
+              {visibleSuggestions.map((suggestion) => (
+                <button
+                  key={suggestion.tag}
+                  type="button"
+                  className={styles.suggestedTagChip}
+                  title={mediaSuggestionReasonLabel(suggestion)}
+                  aria-label={`Add suggested tag ${suggestion.tag}`}
+                  onClick={() => appendSuggestion(suggestion.tag)}
+                >
+                  + {suggestion.tag}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {allTags.length > 0 ? (
             <div className={styles.tagSuggestions} aria-label="Existing tags">
               {allTags.slice(0, 40).map((item) => (
@@ -190,7 +227,7 @@ export function MediaTagsDialog({
             </div>
           ) : null}
           <p className={styles.dialogHint}>
-            Tags are lowercase and case-insensitive. Up to 32 tags per image, 64
+            Tags are lowercase and case-insensitive. Up to 32 tags per item, 64
             characters each.
           </p>
 

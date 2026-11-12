@@ -18,9 +18,11 @@ vertically or horizontally, closes it, or detaches a group into its own window f
 second monitor (ADR 0038). The **Browse** activity is an Anki-style card browser with the
 search grammar, filter sidebar, sortable columns, and batch card actions; it embeds the
 same card editor as the Notes window in a right or bottom pane at 60% of the workspace,
-border-resizable and collapsible (ADR 0039). Fields accept PNG, JPEG, and WebP images
-uploaded, pasted, or dropped in place; a **Media Library** browser lists them with
-filters, note usage, and removes unused images (ADR 0110). The secondary sidebar hosts an optional,
+border-resizable and collapsible (ADR 0039). Fields accept PNG, JPEG, and WebP images up to
+10 MB, MP4 video up to 250 MB, and MP3/WAV/M4A/AAC/OGG/FLAC audio up to 80 MB, uploaded,
+pasted, or dropped in place; embeds render an image, a video player, or an audio player,
+and a **Media Library** browser lists them with filters, note usage, posters/durations, and
+removes unused media (ADR 0110, ADR 0129). The secondary sidebar hosts an optional,
 in-app study assistant chat: you supply your own Anthropic, OpenAI, or DeepSeek API
 key, conversations and its panel-only text size stay in the browser profile, and the
 assistant never modifies the library; it reads notes and cards only after you enable the
@@ -151,8 +153,8 @@ before a schema upgrade, before a restore, and whenever you click **Settings →
 backups → Snapshot now**. The section keeps 10 recent, 7 daily, 4 weekly, and 6 monthly
 recovery points by default; every count is editable, and manual/pre-restore snapshots
 remain until you delete them. Backups and backup settings are per profile; a shared folder
-is safe because the app filters by library identity. Images are stored as individual
-content-addressed files, so snapshots copy only new images instead of the whole media
+is safe because the app filters by library identity. Media is stored as individual
+content-addressed files, so snapshots copy only new files instead of the whole media
 database. **Save a backup folder…** writes a self-contained copy, and **Restore from
 file…** / **Restore from folder…** validate a backup before the confirmed restore.
 Restoring saves a pre-restore snapshot, restarts the app, and rolls back the database and

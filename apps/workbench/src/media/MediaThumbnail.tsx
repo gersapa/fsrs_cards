@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MediaKind } from "@fsrs-cards/api-client";
 
 import { MediaImage } from "./MediaImage";
 import { MediaKindIcon } from "./MediaKindIcon";
 import { useMediaContext } from "./MediaContext";
 import { thumbnailSize } from "./thumbnailMath";
+import { videoPoster } from "./videoThumbnail";
 import styles from "./MediaThumbnail.module.css";
 
 export interface MediaThumbnailProps {
@@ -66,9 +67,38 @@ export function MediaThumbnail({
     () => media?.peekThumbnail(mediaId, maxEdge) ?? null,
   );
   const [failed, setFailed] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const placeholderRef = useRef<HTMLSpanElement | null>(null);
+
+  // A poster downloads the whole video, so wait until the row is near the
+  // viewport instead of decoding the entire page at once.
+  useEffect(() => {
+    if (kind !== "video" || visible) {
+      return;
+    }
+    const node = placeholderRef.current;
+    if (node === null || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "150px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [kind, visible]);
 
   useEffect(() => {
-    if (kind !== "image" || media === null) {
+    if ((kind !== "image" && kind !== "video") || media === null) {
+      return;
+    }
+    if (kind === "video" && !visible) {
       return;
     }
     let cancelled = false;
@@ -83,7 +113,10 @@ export function MediaThumbnail({
     media
       .ensureBlob(mediaId)
       .then(async (blob) => {
-        const thumbnail = await makeThumbnail(blob, maxEdge);
+        const thumbnail =
+          kind === "video"
+            ? await videoPoster(blob, maxEdge)
+            : await makeThumbnail(blob, maxEdge);
         if (cancelled) {
           return;
         }
@@ -107,9 +140,9 @@ export function MediaThumbnail({
         media.releaseThumbnail(mediaId, maxEdge);
       }
     };
-  }, [kind, maxEdge, media, mediaId]);
+  }, [kind, maxEdge, media, mediaId, visible]);
 
-  if (kind !== "image") {
+  if (kind === "audio") {
     return (
       <span className={styles.iconFallback}>
         <MediaKindIcon kind={kind} />
@@ -127,6 +160,14 @@ export function MediaThumbnail({
         className={className}
         data-media-thumbnail={mediaId}
       />
+    );
+  }
+
+  if (kind !== "image") {
+    return (
+      <span ref={placeholderRef} className={styles.iconFallback}>
+        <MediaKindIcon kind={kind} />
+      </span>
     );
   }
 

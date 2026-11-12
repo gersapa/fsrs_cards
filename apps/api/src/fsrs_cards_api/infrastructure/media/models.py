@@ -45,9 +45,12 @@ media_files = Table(
     Column("mime_type", String(32), nullable=False),
     Column("original_name", String(255), nullable=False),
     Column("byte_size", Integer, nullable=False),
-    Column("width", Integer, nullable=False),
-    Column("height", Integer, nullable=False),
-    # Desktop rows store the image in the content-addressed blob root and keep
+    # Images and video have dimensions; audio rows keep both NULL.
+    Column("width", Integer, nullable=True),
+    Column("height", Integer, nullable=True),
+    # Video and audio rows carry a best-effort duration; images keep it NULL.
+    Column("duration_ms", Integer, nullable=True),
+    # Desktop rows store the media in the content-addressed blob root and keep
     # this NULL; hosted PostgreSQL rows keep the BLOB here.
     Column("content", LargeBinary(), nullable=True),
     Column("storage_name", String(255), nullable=True),
@@ -55,9 +58,18 @@ media_files = Table(
     Column("deleted_at", UtcDateTime(), nullable=True),
     UniqueConstraint("user_id", "sha256", name="uq_media_files_user_id_sha256"),
     CheckConstraint("byte_size > 0", name="ck_media_files_byte_size"),
-    CheckConstraint("width > 0 AND height > 0", name="ck_media_files_dimensions"),
     CheckConstraint(
-        "mime_type IN ('image/png', 'image/jpeg', 'image/webp')",
+        "(width IS NULL AND height IS NULL) OR (width > 0 AND height > 0)",
+        name="ck_media_files_dimensions",
+    ),
+    CheckConstraint(
+        "duration_ms IS NULL OR duration_ms >= 0",
+        name="ck_media_files_duration_ms",
+    ),
+    CheckConstraint(
+        "mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
+        "'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4', "
+        "'audio/aac', 'audio/ogg', 'audio/flac')",
         name="ck_media_files_mime_type",
     ),
 )

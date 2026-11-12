@@ -37,12 +37,55 @@ from .models import media_files, media_meta, media_metadata
 
 logger = logging.getLogger(__name__)
 
-MEDIA_SCHEMA_VERSION = 4
+MEDIA_SCHEMA_VERSION = 5
 # Version 2 introduced the file-backed blob store; backup format detection must
 # treat it (and later versions) as blob-backed rather than as the legacy v1 BLOB.
 MEDIA_BLOB_SCHEMA_VERSION = 2
 MEDIA_DATABASE_ENV = "MEDIA_DATABASE_URL"
 MIGRATION_MARKER_SUFFIX = ".migrating.json"
+
+_MEDIA_FILES_V5_DDL = """
+CREATE TABLE media_files (
+    media_id CHAR(32) NOT NULL,
+    user_id CHAR(32) NOT NULL,
+    sha256 VARCHAR(64) NOT NULL,
+    mime_type VARCHAR(32) NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    byte_size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    duration_ms INTEGER,
+    content BLOB,
+    storage_name VARCHAR(255),
+    created_at DATETIME NOT NULL,
+    deleted_at DATETIME,
+    CONSTRAINT pk_media_files PRIMARY KEY (media_id),
+    CONSTRAINT uq_media_files_user_id_sha256 UNIQUE (user_id, sha256),
+    CONSTRAINT ck_media_files_ck_media_files_byte_size CHECK (byte_size > 0),
+    CONSTRAINT ck_media_files_ck_media_files_dimensions CHECK (
+        (width IS NULL AND height IS NULL) OR (width > 0 AND height > 0)
+    ),
+    CONSTRAINT ck_media_files_ck_media_files_duration_ms CHECK (
+        duration_ms IS NULL OR duration_ms >= 0
+    ),
+    CONSTRAINT ck_media_files_ck_media_files_mime_type CHECK (
+        mime_type IN (
+            'image/png', 'image/jpeg', 'image/webp', 'video/mp4',
+            'audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac',
+            'audio/ogg', 'audio/flac'
+        )
+    )
+)
+"""
+
+_MEDIA_FILES_V5_INDEXES = (
+    "CREATE INDEX ix_media_files_user_id_created_at "
+    "ON media_files (user_id, created_at)",
+    "CREATE INDEX ix_media_files_storage_name "
+    "ON media_files (storage_name)",
+    "CREATE INDEX ix_media_files_user_id_deleted_at "
+    "ON media_files (user_id, deleted_at)",
+)
 
 
 class MediaStoreError(RuntimeError):
@@ -155,6 +198,86 @@ def _ensure_deleted_at_column(engine: Engine) -> None:
         )
 
 
+def _sqlite_media_table_sql(engine: Engine) -> str:
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT sql FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'media_files'"
+            )
+        ).first()
+    return "" if row is None or row[0] is None else str(row[0])
+
+
+def _upgrade_sqlite_media_files(engine: Engine) -> None:
+    table_sql = _sqlite_media_table_sql(engine)
+    if "video/mp4" in table_sql and "duration_ms" in table_sql:
+        return
+    raw = engine.raw_connection()
+    try:
+        driver = raw.driver_connection
+        if driver is None:  # pragma: no cover - a live connection always has one
+            raise MediaStoreError("The media database could not be opened.")
+        _rebuild_sqlite_media_files(driver)
+    finally:
+        raw.close()
+
+
+def _upgrade_postgres_media_files(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE media_files ALTER COLUMN width DROP NOT NULL")
+        )
+        connection.execute(
+            text("ALTER TABLE media_files ALTER COLUMN height DROP NOT NULL")
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE media_files "
+                "ADD COLUMN IF NOT EXISTS duration_ms INTEGER"
+            )
+        )
+        for name in (
+            "ck_media_files_ck_media_files_dimensions",
+            "ck_media_files_ck_media_files_duration_ms",
+            "ck_media_files_ck_media_files_mime_type",
+        ):
+            connection.execute(
+                text(f"ALTER TABLE media_files DROP CONSTRAINT IF EXISTS {name}")
+            )
+        connection.execute(
+            text(
+                "ALTER TABLE media_files ADD CONSTRAINT "
+                "ck_media_files_ck_media_files_dimensions CHECK "
+                "((width IS NULL AND height IS NULL) "
+                "OR (width > 0 AND height > 0))"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE media_files ADD CONSTRAINT "
+                "ck_media_files_ck_media_files_duration_ms CHECK "
+                "(duration_ms IS NULL OR duration_ms >= 0)"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE media_files ADD CONSTRAINT "
+                "ck_media_files_ck_media_files_mime_type CHECK "
+                "(mime_type IN ('image/png', 'image/jpeg', 'image/webp', "
+                "'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4', "
+                "'audio/aac', 'audio/ogg', 'audio/flac'))"
+            )
+        )
+
+
+def _upgrade_media_files_table(engine: Engine) -> None:
+    if engine.dialect.name == "sqlite":
+        _upgrade_sqlite_media_files(engine)
+    else:
+        _upgrade_postgres_media_files(engine)
+
+
 def ensure_media_schema(
     engine: Engine,
     session_factory: sessionmaker[Session],
@@ -187,42 +310,45 @@ def ensure_media_schema(
                 newly_created=not had_table,
                 had_metadata=False,
             )
-
         version = int(row["schema_version"])
-        if version > MEDIA_SCHEMA_VERSION:
-            raise MediaStoreError(
-                "The media library uses schema version "
-                f"{version}; this app supports {MEDIA_SCHEMA_VERSION}."
-            )
-        if blob_store is not None and version < MEDIA_BLOB_SCHEMA_VERSION:
-            raise MediaStoreError(
-                "The media library could not be upgraded; restore it from a "
-                "backup or reinstall the app."
-            )
         stored_library = row["library_id"]
-        if (
-            library_id is not None
-            and stored_library is not None
-            and stored_library != library_id
-        ):
-            raise MediaStoreError(
-                "The media library belongs to a different library; "
-                "move or remove the companion file before opening this library."
-            )
+
+    if version > MEDIA_SCHEMA_VERSION:
+        raise MediaStoreError(
+            "The media library uses schema version "
+            f"{version}; this app supports {MEDIA_SCHEMA_VERSION}."
+        )
+    if blob_store is not None and version < MEDIA_BLOB_SCHEMA_VERSION:
+        raise MediaStoreError(
+            "The media library could not be upgraded; restore it from a "
+            "backup or reinstall the app."
+        )
+    if (
+        library_id is not None
+        and stored_library is not None
+        and stored_library != library_id
+    ):
+        raise MediaStoreError(
+            "The media library belongs to a different library; "
+            "move or remove the companion file before opening this library."
+        )
+    if version < MEDIA_SCHEMA_VERSION:
+        _upgrade_media_files_table(engine)
+
+    with session_factory() as session:
         if stored_library is None and library_id is not None:
             session.execute(
                 media_meta.update()
                 .where(media_meta.c.id == 1)
                 .values(library_id=library_id)
             )
-            session.commit()
         if version < MEDIA_SCHEMA_VERSION:
             session.execute(
                 media_meta.update()
                 .where(media_meta.c.id == 1)
                 .values(schema_version=MEDIA_SCHEMA_VERSION)
             )
-            session.commit()
+        session.commit()
     return MediaSchemaState(newly_created=False, had_metadata=True)
 
 
@@ -312,6 +438,98 @@ def merge_manifest_rows(
         key = str(row["media_id"])
         merged.setdefault(key, row)
     return list(merged.values())
+
+
+def _media_table_sql(connection: sqlite3.Connection) -> str:
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'media_files'"
+    ).fetchone()
+    return "" if row is None or row[0] is None else str(row[0])
+
+
+def _rebuild_sqlite_media_files(connection: sqlite3.Connection) -> None:
+    """Rewrite ``media_files`` with the version 5 columns and constraints."""
+    columns = {
+        str(row[1]) for row in connection.execute("PRAGMA table_info(media_files)")
+    }
+    required = {
+        "media_id",
+        "user_id",
+        "sha256",
+        "mime_type",
+        "original_name",
+        "byte_size",
+        "width",
+        "height",
+        "created_at",
+        "storage_name",
+    }
+    if not required <= columns:
+        raise MediaStoreError("The media table is missing required columns.")
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        table_sql = _media_table_sql(connection)
+        if "video/mp4" in table_sql and "duration_ms" in table_sql:
+            connection.execute(
+                "UPDATE media_meta SET schema_version = ?",
+                (MEDIA_SCHEMA_VERSION,),
+            )
+            connection.commit()
+            return
+        duration = "duration_ms" if "duration_ms" in columns else "NULL"
+        deleted = "deleted_at" if "deleted_at" in columns else "NULL"
+        content = "content" if "content" in columns else "NULL"
+        connection.execute("ALTER TABLE media_files RENAME TO media_files_v4")
+        connection.execute(_MEDIA_FILES_V5_DDL)
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, duration_ms, content, "
+            "storage_name, created_at, deleted_at) "
+            "SELECT media_id, user_id, sha256, mime_type, original_name, "
+            f"byte_size, width, height, {duration}, {content}, storage_name, "
+            f"created_at, {deleted} FROM media_files_v4"
+        )
+        connection.execute("DROP TABLE media_files_v4")
+        for statement in _MEDIA_FILES_V5_INDEXES:
+            connection.execute(statement)
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if integrity is None or str(integrity[0]).lower() != "ok":
+            raise MediaStoreError("The upgraded media database failed its check.")
+        connection.execute(
+            "UPDATE media_meta SET schema_version = ?",
+            (MEDIA_SCHEMA_VERSION,),
+        )
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+
+
+def _rebuild_media_files_to_v5(path: Path, library_id: UUID | None) -> None:
+    """Upgrade a version 2-4 companion file in place, atomically."""
+    meta = _read_companion_meta(path)
+    if meta is None:
+        return
+    version, stored_library = meta
+    if version >= MEDIA_SCHEMA_VERSION:
+        return
+    if not _same_library_id(library_id, stored_library):
+        raise MediaStoreError("The media library belongs to a different library.")
+    _checkpoint_and_close(path)
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(path, timeout=15)
+        connection.execute("PRAGMA busy_timeout = 10000")
+        connection.execute("PRAGMA foreign_keys = OFF")
+        _rebuild_sqlite_media_files(connection)
+    except sqlite3.Error as exc:
+        raise MediaStoreError(
+            f"The media library could not be upgraded: {exc}"
+        ) from exc
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _migrate_v1(
@@ -565,11 +783,13 @@ def migrate_companion_if_needed(
         )
     if version == MEDIA_SCHEMA_VERSION:
         return
-    if version >= MEDIA_BLOB_SCHEMA_VERSION:
-        # The v2 -> v3 change is additive (the media_tags table is created by
-        # ensure_media_schema); the file-backed store needs no rewrite.
+    if version == 1:
+        _migrate_v1(path, blob_store, clock, library_id)
         return
-    _migrate_v1(path, blob_store, clock, library_id)
+    # Versions 2-4 need a table rebuild: SQLite cannot relax NOT NULL or
+    # replace a CHECK constraint in place, and version 5 adds duration_ms and
+    # the video/audio MIME types.
+    _rebuild_media_files_to_v5(path, library_id)
 
 
 def _has_image_files(blob_store: MediaBlobStore) -> bool:

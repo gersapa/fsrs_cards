@@ -1,4 +1,4 @@
-"""Content-addressed image files with friendly, browsable storage names.
+"""Content-addressed media files with friendly, browsable storage names.
 
 The SHA-256 is the dedupe and integrity key. The file name is a human-readable
 label derived from the upload date and original name; SQLite stores the
@@ -20,10 +20,17 @@ from pathlib import Path, PurePosixPath
 from fsrs_cards_api.modules.media.errors import MediaBlobMissing
 from fsrs_cards_api.modules.media.models import MediaIndexRow
 
-IMAGE_EXTENSIONS = {
+MEDIA_EXTENSIONS = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
     "image/webp": ".webp",
+    "video/mp4": ".mp4",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/mp4": ".m4a",
+    "audio/aac": ".aac",
+    "audio/ogg": ".ogg",
+    "audio/flac": ".flac",
 }
 INDEX_NAME = "media-index.csv"
 SWEEP_GRACE = timedelta(hours=24)
@@ -41,18 +48,18 @@ _STORAGE_RE = re.compile(r"^\d{4}/\d{2}/[^/\\]+$")
 
 
 def extension_for(mime_type: str) -> str:
-    return IMAGE_EXTENSIONS.get(mime_type, ".img")
+    return MEDIA_EXTENSIONS.get(mime_type, ".bin")
 
 
 def sanitize_stem(original_name: str | None) -> str:
-    name = (original_name or "image").replace("\\", "/").rsplit("/", 1)[-1]
-    stem = PurePosixPath(name).stem or "image"
+    name = (original_name or "media").replace("\\", "/").rsplit("/", 1)[-1]
+    stem = PurePosixPath(name).stem or "media"
     stem = unicodedata.normalize("NFC", stem)
     stem = _ILLEGAL.sub("_", stem)
     stem = " ".join(stem.split()).strip(" .")
     stem = stem[:60].rstrip(" .")
     if not stem:
-        stem = "image"
+        stem = "media"
     if stem.upper() in _RESERVED:
         stem = f"_{stem}"
     return stem

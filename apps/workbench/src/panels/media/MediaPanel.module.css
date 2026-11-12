@@ -1070,6 +1070,32 @@ button.tagChip:hover {
   overflow: auto;
 }
 
+.tagSuggestionsLabel {
+  flex: 1 0 100%;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.suggestedTagChip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px dashed var(--accent);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.suggestedTagChip:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
 .manageTagList {
   display: flex;
   flex: 1 1 auto;

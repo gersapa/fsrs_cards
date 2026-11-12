@@ -107,15 +107,18 @@ or drop one on the canvas, to set or replace the image. Each mask or grouped set
 one card, and the occlusion and image fields cannot be deleted in Fields…. For
 other types, bold, italic, strikethrough, underline, highlight,
 colour, alignment, bullet/numbered lists, links and images insert Markdown or the safe
-tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert image** uploads a
-PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto a field.
+tags; indent/outdent, horizontal rule, ™ and Cloze also work. **Insert media** uploads an
+image (PNG, JPEG, or WebP up to 10 MB), an MP4 video up to 250 MB, or supported audio up to
+80 MB from a file picker; files can also be pasted or dropped onto a field. The reference
+renders an inline image, a video player, or an audio player.
 Math and abbreviation remain unavailable. The `<>` button on a field header toggles the
 raw Markdown source for that field. Field headers collapse with their chevron.
 
-**Link selection to media** turns text into a link to an image in the library, which is
-handy in an explanation or Back Extra field. Select the words in the field, click the
-image-link button (next to **Insert link**), search the picker, choose an image, and click
-**Link**. The selection becomes `[your words](media:<uuid>)`; this is one undoable edit.
+**Link selection to media** turns text into a link to an image, video, or audio file in the
+library, which is handy in an explanation or Back Extra field. Select the words in the
+field, click the media-link button (next to **Insert link**), search the picker, choose an
+item, and click **Link**. The selection becomes `[your words](media:<uuid>)`; this is one
+undoable edit.
 In the live preview and in Review, clicking that text opens the image in a floating window
 that you can move and resize; Escape or × closes it. The image is not downloaded or shown
 until the link is clicked, so the explanation stays compact.
@@ -168,9 +171,9 @@ and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber
 `c-muted`, `hl-yellow`, `hl-green`, `hl-blue`, `hl-red`). Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
 blank line before and after the inner text. On card faces, external links open outside the
-app; a link whose target is `media:<uuid>` opens the image in a floating window instead.
+app; a link whose target is `media:<uuid>` opens the media in a floating window instead.
 The field editor renders links as their labels; use its `<>` source toggle to edit the raw
-target. Remote images must use an `https://` URL; uploaded images use a `media:` reference
+target. Remote images must use an `https://` URL; uploaded media uses a `media:` reference
 that points at the local media store (see [Media](media.md)). If text should stay literal,
 escape Markdown characters with `\` and write angle brackets as `&lt;` and `&gt;`.
 

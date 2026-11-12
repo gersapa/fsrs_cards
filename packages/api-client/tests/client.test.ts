@@ -1916,3 +1916,42 @@ describe("profile methods", () => {
     expect(fetchMock.mock.calls[2]?.[0]).toContain("/v1/media/tags/rename");
     expect(fetchMock.mock.calls[3]?.[0]).toContain("/v1/media/tags/delete");
   });
+
+  it("requests media tag suggestions with a status signal", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          items: [
+            {
+              tag: "anatomy",
+              score: 1,
+              support: 1,
+              tier: "named",
+              reason: "title",
+            },
+          ],
+          mode: "lexical",
+          indexed: 0,
+          total: 0,
+          coverage: 0,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const controller = new AbortController();
+
+    const result = await client.suggestMediaTags("media-1", {
+      limit: 6,
+      signal: controller.signal,
+    });
+
+    expect(result.items[0]?.tag).toBe("anatomy");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/media/media-1/tag-suggestions?limit=6",
+      expect.objectContaining({ signal: controller.signal }),
+    );
+  });

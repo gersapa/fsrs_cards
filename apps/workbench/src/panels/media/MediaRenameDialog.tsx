@@ -99,7 +99,7 @@ export function MediaRenameDialog({
       onRenamed(updated);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not rename the image.",
+        caught instanceof Error ? caught.message : "Could not rename the media.",
       );
     } finally {
       setBusy(false);
@@ -129,7 +129,7 @@ export function MediaRenameDialog({
         }}
       >
         <header className={styles.dialogHeader}>
-          <h2>Rename image</h2>
+          <h2>Rename media</h2>
           <button
             type="button"
             className={styles.iconButton}
@@ -159,7 +159,7 @@ export function MediaRenameDialog({
             />
           </label>
           <p className={styles.dialogHint}>
-            Renaming changes the display name only. Notes reference the image by
+            Renaming changes the display name only. Notes reference the media by
             ID, so links, the stored file, and backups keep working. Alt text
             already written into a note is unchanged.
           </p>
@@ -197,7 +197,7 @@ export function MediaRenameDialog({
                 ))}
               </ul>
             ) : (
-              <p className={styles.dialogHint}>No notes use this image.</p>
+              <p className={styles.dialogHint}>No notes use this media.</p>
             )}
           </section>
 

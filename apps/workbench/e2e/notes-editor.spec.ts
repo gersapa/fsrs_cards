@@ -291,7 +291,7 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await expect(preview).toHaveCount(0);
 
   await expect(notes.getByRole("button", { name: "Bold" })).toBeEnabled();
-  await expect(notes.getByRole("button", { name: "Insert image" })).toBeEnabled();
+  await expect(notes.getByRole("button", { name: "Insert media" })).toBeEnabled();
   await front.click();
   await front.press("Control+a");
   await notes.getByRole("button", { name: "Bold" }).click();

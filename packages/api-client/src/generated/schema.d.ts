@@ -1472,6 +1472,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/media/{media_id}/tag-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media Tag Suggestions */
+        get: operations["media_tag_suggestions_v1_media__media_id__tag_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/note-types": {
         parameters: {
             query?: never;
@@ -2953,7 +2970,7 @@ export interface components {
         Body_upload_media_v1_media_post: {
             /**
              * File
-             * @description PNG, JPEG, or WebP image
+             * @description PNG, JPEG, or WebP image; MP4 video; or MP3, WAV, M4A, AAC, OGG, or FLAC audio
              */
             file: string;
         };
@@ -4769,8 +4786,10 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
             /** Height */
-            height: number;
+            height: number | null;
             /**
              * Kind
              * @enum {string}
@@ -4785,7 +4804,7 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
@@ -4797,7 +4816,7 @@ export interface components {
             /** Used By Truncated */
             used_by_truncated: boolean;
             /** Width */
-            width: number;
+            width: number | null;
         };
         /** MediaEmptyRecycleOut */
         MediaEmptyRecycleOut: {
@@ -4828,8 +4847,10 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
             /** Height */
-            height: number;
+            height: number | null;
             /**
              * Kind
              * @enum {string}
@@ -4844,7 +4865,7 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
@@ -4852,7 +4873,7 @@ export interface components {
             /** Usage Count */
             usage_count: number;
             /** Width */
-            width: number;
+            width: number | null;
         };
         /** MediaListOut */
         MediaListOut: {
@@ -4885,8 +4906,10 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
             /** Height */
-            height: number;
+            height: number | null;
             /**
              * Kind
              * @enum {string}
@@ -4901,13 +4924,13 @@ export interface components {
              * Mime Type
              * @enum {string}
              */
-            mime_type: "image/png" | "image/jpeg" | "image/webp";
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "video/mp4" | "audio/mpeg" | "audio/wav" | "audio/mp4" | "audio/aac" | "audio/ogg" | "audio/flac";
             /** Original Name */
             original_name: string;
             /** Tags */
             tags: string[];
             /** Width */
-            width: number;
+            width: number | null;
         };
         /** MediaPurgeOut */
         MediaPurgeOut: {
@@ -4953,6 +4976,41 @@ export interface components {
             from: string;
             /** To */
             to: string;
+        };
+        /** MediaTagSuggestionOut */
+        MediaTagSuggestionOut: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "alt" | "link" | "title" | "note_tag" | "nearby" | "cooccurrence" | "similar_notes";
+            /** Score */
+            score: number;
+            /** Support */
+            support: number;
+            /** Tag */
+            tag: string;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "named" | "curated" | "cooccurrence" | "semantic";
+        };
+        /** MediaTagSuggestionsOut */
+        MediaTagSuggestionsOut: {
+            /** Coverage */
+            coverage: number;
+            /** Indexed */
+            indexed: number;
+            /** Items */
+            items: components["schemas"]["MediaTagSuggestionOut"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "lexical" | "hybrid";
+            /** Total */
+            total: number;
         };
         /** MediaUpdateSchema */
         MediaUpdateSchema: {
@@ -10713,9 +10771,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "audio/aac": unknown;
+                    "audio/flac": unknown;
+                    "audio/mp4": unknown;
+                    "audio/mpeg": unknown;
+                    "audio/ogg": unknown;
+                    "audio/wav": unknown;
                     "image/jpeg": unknown;
                     "image/png": unknown;
                     "image/webp": unknown;
+                    "video/mp4": unknown;
                 };
             };
             /** @description Not modified */
@@ -10731,6 +10796,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_tag_suggestions_v1_media__media_id__tag_suggestions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaTagSuggestionsOut"];
+                };
             };
             /** @description Validation Error */
             422: {

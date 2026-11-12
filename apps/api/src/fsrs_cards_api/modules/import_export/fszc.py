@@ -25,8 +25,12 @@ from fsrs_cards_api.modules.media.errors import (
     InvalidMedia,
     UnsupportedMediaType,
 )
-from fsrs_cards_api.modules.media.imageinfo import MAX_MEDIA_BYTES, parse_image
 from fsrs_cards_api.modules.media.models import MediaIngestItem
+from fsrs_cards_api.modules.media.probe import (
+    MAX_UPLOAD_BYTES,
+    probe_media,
+    size_limit_for,
+)
 from fsrs_cards_api.modules.media.service import MediaService
 
 from .errors import (
@@ -46,8 +50,8 @@ from .notes import (
 FSZC_FORMAT = "fsrs-cards-container"
 FSZC_FORMAT_VERSION = 1
 
-MAX_CONTAINER_BYTES = 256 * 1024 * 1024
-MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+MAX_CONTAINER_BYTES = 1024 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_ENTRIES = 10_000
 MAX_RECORDS = 5_000
 MAX_MANIFEST_BYTES = 1024 * 1024
@@ -723,24 +727,42 @@ def _ingest_media(
         for path in needed:
             entry = media_by_path[path]
             info = archive.getinfo(f"{container.root_prefix}{path}")
-            if info.file_size > MAX_MEDIA_BYTES:
-                invalid[path] = "larger than the 10 MB media limit"
+            if info.file_size > MAX_UPLOAD_BYTES:
+                invalid[path] = "larger than the 250 MB media limit"
                 continue
             data = archive.read(info)
             if hashlib.sha256(data).hexdigest() != entry.sha256:
                 invalid[path] = "SHA-256 does not match the manifest"
                 continue
             try:
-                parse_image(data)
+                probed = probe_media(data)
             except (InvalidMedia, UnsupportedMediaType):
-                invalid[path] = "not a PNG, JPEG, or WebP image"
+                invalid[path] = "not a supported image, video, or audio file"
                 continue
+            limit = size_limit_for(probed.mime_type)
+            if len(data) > limit:
+                kind = probed.mime_type.split("/", 1)[0]
+                invalid[path] = (
+                    f"larger than the {limit // (1024 * 1024)} MB {kind} limit"
+                )
+                continue
+            if batch and (
+                len(batch) >= MEDIA_BATCH_COUNT
+                or batch_bytes + len(data) > MEDIA_BATCH_BYTES
+            ):
+                _flush_media_batch(
+                    batch,
+                    path_to_media,
+                    counts,
+                    seen,
+                    media_service=media_service,
+                    user_id=user_id,
+                )
+                batch = []
+                batch_bytes = 0
             batch.append((path, data))
             batch_bytes += len(data)
-            if (
-                len(batch) >= MEDIA_BATCH_COUNT
-                or batch_bytes >= MEDIA_BATCH_BYTES
-            ):
+            if len(batch) >= MEDIA_BATCH_COUNT:
                 _flush_media_batch(
                     batch,
                     path_to_media,

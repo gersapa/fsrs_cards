@@ -38,7 +38,7 @@ import {
 import type { NoteTypeOut } from "@fsrs-cards/api-client";
 
 import {
-  MEDIA_ACCEPT,
+  IMAGE_ACCEPT,
   mediaAltFromName,
   mediaMarkdown,
   mediaRejectionHint,
@@ -1320,12 +1320,17 @@ export function ImageOcclusionEditor({
   }
 
   async function uploadImageFiles(chosen: File[]): Promise<void> {
-    const { accepted, rejected } = pickMediaFiles(chosen);
+    const { accepted, rejected } = pickMediaFiles(chosen, {
+      allowVideo: false,
+      allowAudio: false,
+    });
     const file = accepted[0];
     if (!file) {
       setError(
-        mediaRejectionHint(rejected) ??
-          "Choose a PNG, JPEG, or WebP image up to 10 MB.",
+        mediaRejectionHint(rejected, {
+          allowVideo: false,
+          allowAudio: false,
+        }) ?? "Choose a PNG, JPEG, or WebP image up to 10 MB.",
       );
       return;
     }
@@ -1333,7 +1338,7 @@ export function ImageOcclusionEditor({
     setError(null);
     try {
       const uploaded = await client.uploadMedia(file);
-      media?.putLocal(uploaded.media_id, file);
+      media?.putLocal(uploaded.media_id, file, uploaded.mime_type);
       onChange(
         spec!.imageField,
         mediaMarkdown(mediaAltFromName(file.name), uploaded.media_id),
@@ -1977,7 +1982,7 @@ export function ImageOcclusionEditor({
       <input
         ref={inputRef}
         type="file"
-        accept={MEDIA_ACCEPT}
+        accept={IMAGE_ACCEPT}
         className={styles.fileInput}
         data-testid="occlusion-image-input"
         tabIndex={-1}

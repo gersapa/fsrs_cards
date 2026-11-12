@@ -1,30 +1,15 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { openActivityPanel } from "./support/activity";
+import { setBrowserEditorOpen } from "./support/settings";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
-
-async function setEditorOpen(
-  request: APIRequestContext,
-  editorOpen: boolean,
-): Promise<void> {
-  const settings = (await (await request.get(`${API}/v1/settings`)).json()) as {
-    version: number;
-  };
-  const response = await request.patch(`${API}/v1/settings`, {
-    data: {
-      version: settings.version,
-      browser: { editor_open: editorOpen },
-    },
-  });
-  expect(response.ok()).toBeTruthy();
-}
 
 test("the Browser editor follows the user's account setting", async ({
   page,
   request,
 }) => {
-  await setEditorOpen(request, false);
+  await setBrowserEditorOpen(request, false);
   try {
     await page.goto("/");
     await openActivityPanel(page, "Browse", "Browse");
@@ -68,6 +53,6 @@ test("the Browser editor follows the user's account setting", async ({
       page.getByTestId("browse-panel").getByTestId("browser-edit-card"),
     ).toHaveCount(0);
   } finally {
-    await setEditorOpen(request, false);
+    await setBrowserEditorOpen(request, false);
   }
 });

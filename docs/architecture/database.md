@@ -7,15 +7,15 @@
 
 ## Library files
 
-A library is a main `.sqlite` file plus, once images are used, a companion
-`library.media.sqlite` metadata database and a `library.media/` image folder in the same
+A library is a main `.sqlite` file plus, once media is used, a companion
+`library.media.sqlite` metadata database and a `library.media/` media folder in the same
 directory. The main file holds content, scheduling, presentation, planning, and identity
 rows. Users can copy all three between PCs and open the main file with any SQLite client;
-copying only the main file keeps notes and scheduling but every image renders its
+copying only the main file keeps notes and scheduling but every media reference renders its
 alt-text fallback.
 
 The default development paths are `apps/api/data/library.sqlite`,
-`apps/api/data/library.media.sqlite`, and the `apps/api/data/library.media/` image folder
+`apps/api/data/library.media.sqlite`, and the `apps/api/data/library.media/` media folder
 (`LIBRARY_PATH` overrides the main path; `MEDIA_DATABASE_URL` overrides the companion
 entirely).
 
@@ -41,7 +41,7 @@ are safe only when all files are copied together after a checkpoint.
 ## Desktop profiles
 
 A desktop profile is a complete library set, not a row in a shared library: its own main
-database, media metadata, image folder, assistant index, `backups/` folder, settings, and
+database, media metadata, media folder, assistant index, `backups/` folder, settings, and
 optional password hash. Nothing is shared between profiles at the data level.
 
 - **Registry:** `profiles.json` (version 1) beside `profiles\`. Profile UUIDs derive the
@@ -67,47 +67,54 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema remains **40** and
-  the media companion schema is **4**.
+- **Schema:** profiles add no tables and no migration; the main schema remains **41** and
+  the media companion schema is **5**.
 
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 4`), created idempotently at startup. Desktop image bytes live
+(`media_meta.schema_version = 5`), created idempotently at startup. Desktop media bytes live
 in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
 | Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (the ten canonical types: `image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/aac`, `audio/ogg`, `audio/flac`), `original_name`, `byte_size`, nullable `width`/`height` (both set for images and video, both NULL for audio), nullable `duration_ms`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Dimension and duration checks reject partial/zero values. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
 | `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; purging media removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. Tags on a recycled row are frozen until restore. |
-| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions, media id, and deleted state. |
+| Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root, with `.png`/`.jpg`/`.webp`/`.mp4`/`.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` chosen from the canonical MIME type. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions (empty for audio), media id, and deleted state. |
 
 A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
 the blob root, the metadata is copied into a current-schema database, and the old file is
-kept as `*.pre-v2*`. A schema-2 companion upgrades additively to schema 3 by creating
-`media_tags`; v2 and v3 upgrade to schema 4 by adding `media_files.deleted_at` and its
-index. Later versions are stamped during startup; blob files are not rewritten. Uploads are atomic; purging a row removes a
-file only when no user still references its hash. Startup validates the store
-synchronously and refuses to open when a newly created or identity-less companion meets a
-non-empty blob root; the unreferenced-file sweep and `media-index.csv` rewrite then run in
-the post-ready maintenance thread (ADR 0120).
+kept as `*.pre-v2*`. Versions 2–4 are rebuilt in place at startup because SQLite cannot
+relax `NOT NULL` or replace a CHECK constraint: the table is renamed, recreated with
+nullable dimensions, `duration_ms`, and the ten-type MIME check, its rows are copied in one
+transaction, and the indexes and unique key are recreated (ADR 0129). Hosted PostgreSQL
+drops NOT NULL, adds `duration_ms`, and replaces the checks instead. Uploads are atomic;
+purging a row removes a file only when no user still references its hash. Startup validates
+the store synchronously and refuses to open when a newly created or identity-less companion
+meets a non-empty blob root; the unreferenced-file sweep and `media-index.csv` rewrite then
+run in the post-ready maintenance thread (ADR 0120).
 
-The content endpoint reads the blob file (or the hosted BLOB); metadata queries select only
+The content endpoint reads the blob file (or the hosted BLOB) and serves its canonical
+content type with an ETag, `private` caching, and `nosniff`; metadata queries select only
 metadata columns. It deliberately serves recycled rows until they are purged so the
-Recycle Bin can render them. The main DB schema is unchanged by media (currently 40) and has
-no media table. On PostgreSQL the same metadata table lives in the main database (or
-`MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore image
-placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is a
-development override.
+Recycle Bin can render them. `Range`/`206` is not implemented: the workbench plays the whole
+blob from a local object URL. The main DB schema is unchanged by media (currently 41) and
+has no media table. On PostgreSQL the same metadata table lives in the main database (or
+`MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore media
+placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is
+a development override.
 
 The Media Library API derives a media `kind` (`image` / `audio` / `video` / `other`) from
-the MIME prefix; there is no `kind` column and no companion schema bump. `GET /v1/media`
-filters, sorts, and pages in the service after reading companion metadata and the content
-usage map; `GET /v1/media/{id}` returns the first 100 note references through the content
-module; bulk and delete-unused requests soft-delete only active, unused rows. `deleted=true`
-lists the Recycle Bin, and restore/purge/empty operate on recycled rows (ADR 0124).
-Thumbnails are generated in the browser, not stored.
+the MIME prefix; there is no `kind` column. `GET /v1/media` filters, sorts, and pages in the
+service after reading companion metadata and the content usage map; `GET /v1/media/{id}`
+returns the first 100 note references through the content module; bulk and delete-unused
+requests soft-delete only active, unused rows. `deleted=true` lists the Recycle Bin, and
+restore/purge/empty operate on recycled rows (ADR 0124). `GET /v1/media/{id}/tag-suggestions`
+ranks the existing tag vocabulary from image/note context and an optional semantic lookup
+over the derived note index; suggestions are computed at request time and are not stored
+(ADR 0130). Thumbnails are generated in the browser, not stored: images are decoded and
+downscaled, video rows draw a first frame, and audio rows use the kind icon.
 
 ## Backups and restore
 
@@ -184,16 +191,16 @@ state is machine-local and is not part of Library JSON.
   this library's retention.
 - `POST /v1/maintenance/backups/validate` checks a file or folder read-only: integrity,
   schema version, expected tables, library identity, the media metadata format, manifest
-  hashes/names/paths, and image presence/size. It refuses the live library set and backups
+  hashes/names/paths, and media presence/size. It refuses the live library set and backups
   from another library.
 - Restore is desktop-only. Rust validates the absolute path or portable folder, the manifest
   and every image before stopping the sidecar, stages the database pair and manifest, keeps a
-  transient rollback copy of both file sets (DB + WAL + SHM), moves the live image folder
-  aside, materializes the restored friendly-named images, replaces the pair, and relaunches.
-  A failed launch removes the new image folder and restores the previous one. The UI reloads
+  transient rollback copy of both file sets (DB + WAL + SHM), moves the live media folder
+  aside, materializes the restored friendly-named media, replaces the pair, and relaunches.
+  A failed launch removes the new media folder and restores the previous one. The UI reloads
   because the port and launch token change.
 - Snapshots contain the entire library pair (including identity rows) and are unencrypted;
-  they inherit the user profile's file permissions. Backup images and image files are
+  they inherit the user profile's file permissions. Backup manifests and media files are
   content-addressed and must not be edited. Hosted PostgreSQL backups remain
   `pg_dump`/`pg_restore` operations.
 
@@ -526,14 +533,16 @@ whole collection) and the content-only simple CSV.
   Choice note type (typically the user's “Uworld tests” clone), plus optional tags,
   priority, retention, revision, content hash, `guid`, and `source_id`. An explicit `guid`
   wins; otherwise `uworld:<source_id>` is derived so re-imports update rather than
-  duplicate. Field text uses `asset:<container-path>`; import reads the raw image bytes,
-  ingests them through `MediaService.import_many` (SHA-256 dedupe per user, Recycle Bin
-  rows restored, one index refresh per batch), and rewrites each placeholder to
+  duplicate. Field text uses `asset:<container-path>`; import reads the raw image, video,
+  or audio bytes,
+  ingests them through `MediaService.import_many` (SHA-256 dedupe per user, per-kind size
+  caps, Recycle Bin rows restored, one index refresh per batch), and rewrites each
+  placeholder to
   `media:<uuid>`. The ZIP is transport only and is never stored. Safety rules reject
   absolute/traversal/duplicate/encrypted entries, store or deflate only, and cap the
   archive at 256 MiB, 1 GiB uncompressed, 10,000 entries, 5,000 records, and 10 MiB per
   image. Import is one-way, uses the shared `import_notes` engine with record-level
-  savepoints, and changes neither the main schema (40) nor the media companion schema (4).
+  savepoints, and changes neither the main schema (41) nor the media companion schema (5).
   Standard CSV/TSV/Notes JSON/Library JSON exports remain media-free, and a `.fszc` is not
   a backup format.
 - Imported cards are NEW and have no review history beyond the cards generated by content

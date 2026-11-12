@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import type { MediaTagSuggestionOut } from "@fsrs-cards/api-client";
+
 import {
+  filterMediaTagSuggestions,
+  mediaSuggestionReasonLabel,
   parseTagInput,
   tagMatches,
   tagsInputValue,
@@ -28,5 +32,40 @@ describe("media tag helpers", () => {
       extra: 1,
     });
     expect(visibleTags([])).toEqual({ shown: [], extra: 0 });
+  });
+});
+
+
+function suggestion(
+  tag: string,
+  reason: MediaTagSuggestionOut["reason"] = "title",
+  support = 1,
+): MediaTagSuggestionOut {
+  return { tag, score: 1, support, tier: "named", reason };
+}
+
+describe("media tag suggestions", () => {
+  it("hides tags already in the input", () => {
+    expect(
+      filterMediaTagSuggestions(
+        [suggestion("heart"), suggestion("anatomy")],
+        "Heart, body",
+      ).map((item) => item.tag),
+    ).toEqual(["anatomy"]);
+  });
+
+  it("explains each suggestion reason", () => {
+    expect(mediaSuggestionReasonLabel(suggestion("a", "alt"))).toBe(
+      "Matches the image description",
+    );
+    expect(mediaSuggestionReasonLabel(suggestion("a", "note_tag"))).toBe(
+      "Used as a tag on a note using this image",
+    );
+    expect(mediaSuggestionReasonLabel(suggestion("a", "cooccurrence", 3))).toBe(
+      "Used on other images in 3 notes",
+    );
+    expect(mediaSuggestionReasonLabel(suggestion("a", "similar_notes"))).toBe(
+      "Related through similar notes",
+    );
   });
 });

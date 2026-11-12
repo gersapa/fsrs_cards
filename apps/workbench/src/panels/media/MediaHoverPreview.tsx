@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { MediaImage } from "../../media/MediaImage";
 import { MediaKindIcon } from "../../media/MediaKindIcon";
+import { MediaThumbnail } from "../../media/MediaThumbnail";
 import {
   MEDIA_PREVIEW_META_HEIGHT,
   placePreview,
@@ -15,6 +16,7 @@ import {
 import {
   formatMediaBytes,
   formatMediaDimensions,
+  formatMediaDuration,
   mediaKindLabel,
   mediaUsageLabel,
 } from "./mediaManagerModel";
@@ -33,7 +35,7 @@ export function MediaHoverPreview({
 }) {
   const view = ownerWindowOf(container);
   const viewport = { width: view.innerWidth, height: view.innerHeight };
-  const frame = mediaPreviewSize(item.width, item.height, viewport);
+  const frame = mediaPreviewSize(item.width ?? 0, item.height ?? 0, viewport);
   const placement = placePreview(
     { x, y },
     {
@@ -64,6 +66,14 @@ export function MediaHoverPreview({
             alt={item.original_name}
             className={styles.hoverImage}
           />
+        ) : item.kind === "video" ? (
+          <MediaThumbnail
+            mediaId={item.media_id}
+            kind="video"
+            alt={item.original_name}
+            className={styles.hoverImage}
+            maxEdge={Math.max(frame.width, frame.height)}
+          />
         ) : (
           <MediaKindIcon kind={item.kind} size={48} />
         )}
@@ -76,7 +86,9 @@ export function MediaHoverPreview({
           {mediaKindLabel(item.kind)}
           {item.kind === "image"
             ? ` · ${formatMediaDimensions(item.width, item.height)}`
-            : ""}
+            : item.duration_ms !== null
+              ? ` · ${formatMediaDuration(item.duration_ms)}`
+              : ""}
           {` · ${formatMediaBytes(item.byte_size)} · ${mediaUsageLabel(item.usage_count)}`}
         </span>
       </div>

@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
   applyTextInsertion,
   captureTextInsertion,
+  isSupportedImageFile,
   joinMediaMarkdown,
+  MAX_AUDIO_BYTES,
   MAX_MEDIA_BYTES,
+  MAX_VIDEO_BYTES,
   mediaAltFromName,
+  mediaKindForFile,
   mediaLinkMarkdown,
   mediaLinkText,
   mediaMarkdown,
   mediaRejectionHint,
+  normalizeMediaMime,
   pickMediaFiles,
   stripMediaReferences,
   trimSelectionWhitespace,
@@ -36,6 +41,45 @@ describe("editorMedia", () => {
     ]);
     expect(rejected).toHaveLength(3);
     expect(mediaRejectionHint(rejected)).toContain("PNG, JPEG, or WebP");
+  });
+
+  it("accepts video and audio types with their own size caps", () => {
+    const { accepted, rejected } = pickMediaFiles([
+      file("clip.mp4", "video/mp4"),
+      file("voice.mp3", "audio/mpeg"),
+      file("song.m4a", "audio/x-m4a"),
+      file("mystery.bin", ""),
+      file("big.mp4", "video/mp4", MAX_VIDEO_BYTES + 1),
+      file("big.mp3", "audio/mpeg", MAX_AUDIO_BYTES + 1),
+    ]);
+    expect(accepted.map((entry) => entry.name)).toEqual([
+      "clip.mp4",
+      "voice.mp3",
+      "song.m4a",
+    ]);
+    expect(rejected).toHaveLength(3);
+    const hint = mediaRejectionHint(rejected);
+    expect(hint).toContain("MP4");
+    expect(hint).toContain("FLAC");
+  });
+
+  it("normalizes vendor aliases and extension fallbacks", () => {
+    expect(normalizeMediaMime(file("a.m4a", "audio/x-m4a"))).toBe("audio/mp4");
+    expect(normalizeMediaMime(file("a.wav", "audio/x-wav"))).toBe("audio/wav");
+    expect(normalizeMediaMime(file("a.flac", ""))).toBe("audio/flac");
+    expect(mediaKindForFile(file("a.mp4", ""))).toBe("video");
+    expect(mediaKindForFile(file("a.ogg", "application/ogg"))).toBe("audio");
+    expect(mediaKindForFile(file("a.txt", "text/plain"))).toBeNull();
+  });
+
+  it("keeps the Image Occlusion picker image-only", () => {
+    const { accepted } = pickMediaFiles(
+      [file("a.mp4", "video/mp4"), file("a.mp3", "audio/mpeg"), file("a.png", "image/png")],
+      { allowVideo: false, allowAudio: false },
+    );
+    expect(accepted.map((entry) => entry.name)).toEqual(["a.png"]);
+    expect(isSupportedImageFile(file("a.mp4", "video/mp4"))).toBe(false);
+    expect(isSupportedImageFile(file("a.png", "image/png"))).toBe(true);
   });
 
   it("normalizes the alt text from the file name", () => {

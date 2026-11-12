@@ -30,7 +30,7 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * A focused view of the image library used to link selected field text. The
+ * A focused view of the media library used to link selected field text. The
  * library itself stays a normal panel; this dialog only lists and picks.
  */
 export function MediaPickerDialog({
@@ -74,7 +74,7 @@ export function MediaPickerDialog({
     client
       .listMedia(
         {
-          kind: "image",
+          kind: "all",
           q: committedQuery,
           sort: "created",
           direction: "desc",
@@ -104,7 +104,7 @@ export function MediaPickerDialog({
           return;
         }
         setError(
-          caught instanceof Error ? caught.message : "Could not load images.",
+          caught instanceof Error ? caught.message : "Could not load media.",
         );
       })
       .finally(() => {
@@ -167,8 +167,8 @@ export function MediaPickerDialog({
 
         <input
           className={styles.search}
-          aria-label="Search images"
-          placeholder="Search images…"
+          aria-label="Search media"
+          placeholder="Search media…"
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -186,18 +186,18 @@ export function MediaPickerDialog({
             </button>
           </div>
         ) : loading && items.length === 0 ? (
-          <p className={styles.notice}>Loading images…</p>
+          <p className={styles.notice}>Loading media…</p>
         ) : items.length === 0 ? (
           <p className={styles.notice}>
             {committedQuery
-              ? "No images match this search."
-              : "No images yet. Upload one with Insert image first."}
+              ? "No media match this search."
+              : "No media yet. Upload one with Insert media first."}
           </p>
         ) : (
           <div
             className={styles.grid}
             role="listbox"
-            aria-label="Media images"
+            aria-label="Media"
             data-testid="media-picker-grid"
           >
             {items.map((item) => {
@@ -236,7 +236,7 @@ export function MediaPickerDialog({
         <footer className={styles.footer}>
           <span className={styles.summary}>
             {total === 0
-              ? "No images"
+              ? "No media"
               : `Showing ${start}–${end} of ${total}`}
             {selected !== null ? ` · ${selected.original_name}` : ""}
           </span>

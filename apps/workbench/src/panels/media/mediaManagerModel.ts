@@ -20,7 +20,13 @@ export function formatMediaBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatMediaDimensions(width: number, height: number): string {
+export function formatMediaDimensions(
+  width: number | null,
+  height: number | null,
+): string {
+  if (width === null || height === null) {
+    return "";
+  }
   return `${width} × ${height}`;
 }
 

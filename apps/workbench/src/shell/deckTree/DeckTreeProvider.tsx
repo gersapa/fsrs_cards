@@ -1289,6 +1289,7 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
         {effectiveColumns.new ? (
           <span
             className={`${styles.count} ${styles.countNew}`}
+            data-count-cell="new"
             data-zero={count.new === 0 ? "true" : undefined}
           >
             {count.new}
@@ -1297,6 +1298,7 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
         {effectiveColumns.learn ? (
           <span
             className={`${styles.count} ${styles.countLearn}`}
+            data-count-cell="learn"
             data-zero={count.learn === 0 ? "true" : undefined}
           >
             {count.learn}
@@ -1305,6 +1307,7 @@ export function DeckNode({ node, depth }: { node: DeckTreeNode; depth: number })
         {effectiveColumns.due ? (
           <span
             className={`${styles.count} ${styles.countDue}`}
+            data-count-cell="due"
             data-zero={count.due === 0 ? "true" : undefined}
           >
             {count.due}

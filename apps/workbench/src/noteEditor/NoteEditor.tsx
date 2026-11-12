@@ -2279,20 +2279,40 @@ export function NoteEditor({
     files: readonly File[],
   ) {
     if (media === null) {
-      events.emit("status.hint", { text: "Image uploads are unavailable." });
+      events.emit("status.hint", { text: "Media uploads are unavailable." });
       return;
     }
     setUploadingMedia((count) => count + files.length);
     try {
-      const results = await Promise.allSettled(
-        files.map(async (file) => {
-          const uploaded = await client.uploadMedia(file);
-          media.putLocal(uploaded.media_id, file);
-          return {
-            alt: mediaAltFromName(file.name),
-            mediaId: uploaded.media_id,
-          };
-        }),
+      type Uploaded = { alt: string; mediaId: string };
+      const results: PromiseSettledResult<Uploaded>[] = new Array(files.length);
+      let next = 0;
+      // Two in flight at most: a 250 MB video and its browser blob are heavy.
+      const worker = async () => {
+        while (next < files.length) {
+          const index = next;
+          next += 1;
+          const file = files[index];
+          if (file === undefined) {
+            return;
+          }
+          try {
+            const uploaded = await client.uploadMedia(file);
+            media.putLocal(uploaded.media_id, file, uploaded.mime_type);
+            results[index] = {
+              status: "fulfilled",
+              value: {
+                alt: mediaAltFromName(file.name),
+                mediaId: uploaded.media_id,
+              },
+            };
+          } catch (error) {
+            results[index] = { status: "rejected", reason: error };
+          }
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(2, files.length) }, worker),
       );
       const successes: { alt: string; mediaId: string }[] = [];
       let failures = 0;
@@ -2320,8 +2340,8 @@ export function NoteEditor({
             failures === 1 && firstFailure instanceof Error
               ? firstFailure.message
               : failures === 1
-                ? "One image upload failed."
-                : `${failures} image uploads failed.`,
+                ? "One media upload failed."
+                : `${failures} media uploads failed.`,
         });
       }
     } finally {
@@ -3130,8 +3150,8 @@ export function NoteEditor({
               <button
                 className={styles.iconButton}
                 type="button"
-                aria-label="Insert image"
-                title="Upload a PNG, JPEG, or WebP image"
+                aria-label="Insert media"
+                title="Upload an image, MP4 video, or audio file"
                 disabled={!focusedField || uploadingMedia > 0}
                 onClick={openMediaPicker}
               >

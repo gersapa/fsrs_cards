@@ -23,6 +23,7 @@ function item(
     byte_size: 100,
     width: 1,
     height: 1,
+    duration_ms: null,
     tags: [],
     deleted_at: deletedAt,
     created_at: "2026-11-09T10:00:00Z",
@@ -90,13 +91,13 @@ describe("mediaBinModel", () => {
       "2 in-use item(s) will be kept",
     );
     expect(purgeConfirmation(2, 1)).toMatchObject({
-      title: "Delete 2 images permanently?",
+      title: "Delete 2 media items permanently?",
       confirmLabel: "Delete 2 permanently",
     });
     expect(purgeConfirmation(2, 1).message).toContain(
       "1 in-use item(s) will stay",
     );
-    expect(emptyConfirmation(1).message).toContain("1 image");
-    expect(emptyConfirmation(3).message).toContain("3 images");
+    expect(emptyConfirmation(1).message).toContain("1 media item");
+    expect(emptyConfirmation(3).message).toContain("3 media items");
   });
 });

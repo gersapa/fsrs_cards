@@ -294,3 +294,58 @@ test.describe("media library maintenance", () => {
     await expect(panel.getByTestId("media-tag-circulation")).toBeVisible();
   });
 });
+
+test("the single-image tag dialog suggests existing media tags", async ({
+  page,
+  request,
+}) => {
+  const token = `suggest-${Date.now()}`;
+  const tag = `cardio-${Date.now()}`;
+  const target = await uploadThroughApi(
+    request,
+    `${token}-${tag}.png`,
+    solidPng(31, 21, [60, 20, 90]),
+  );
+  const vocabulary = await uploadThroughApi(
+    request,
+    `${token}-vocabulary.png`,
+    solidPng(32, 22, [20, 60, 90]),
+  );
+  const tagged = await request.patch(`/api/v1/media/${vocabulary}`, {
+    data: { tags: [tag] },
+  });
+  expect(tagged.status()).toBe(200);
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const search = panel.getByLabel("Search media names and tags");
+  await search.fill(token);
+  await search.press("Enter");
+  const row = panel.getByTestId(`media-row-${target}`);
+  await expect(row).toBeVisible();
+  await row.click();
+  await row.click({ button: "right" });
+  await page.getByTestId("media-row-menu").getByText("Edit tags…").click();
+
+  const dialog = page.getByRole("dialog", { name: "Edit media tags" });
+  await expect(dialog).toBeVisible();
+  const suggestions = dialog.getByTestId("media-tag-suggestions");
+  await expect(suggestions).toBeVisible();
+  const chip = suggestions.getByRole("button", {
+    name: `Add suggested tag ${tag}`,
+  });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(
+    dialog.getByRole("textbox", { name: "Tags", exact: true }),
+  ).toHaveValue(new RegExp(tag));
+  await dialog.getByRole("button", { name: "Save tags" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect
+    .poll(async () => {
+      const detail = await (await request.get(`/api/v1/media/${target}`)).json();
+      return detail.tags as string[];
+    })
+    .toContain(tag);
+});

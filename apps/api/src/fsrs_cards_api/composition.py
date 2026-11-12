@@ -41,6 +41,9 @@ from fsrs_cards_api.infrastructure.media.unit_of_work import (
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
+from fsrs_cards_api.infrastructure.retrieval.media_tag_suggestions import (
+    RetrievalMediaSemantic,
+)
 from fsrs_cards_api.infrastructure.retrieval.repositories import SqlRetrievalStore
 from fsrs_cards_api.infrastructure.retrieval.sidecar import SqliteSidecarStore
 from fsrs_cards_api.infrastructure.reviews.unit_of_work import (
@@ -61,6 +64,9 @@ from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySet
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.maintenance.service import MaintenanceService
 from fsrs_cards_api.modules.media.service import MediaService
+from fsrs_cards_api.modules.media.tag_suggestions import (
+    MediaTagSuggestionService,
+)
 from fsrs_cards_api.modules.planning.service import PlanningService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
@@ -123,6 +129,7 @@ class AppContext:
     identity_service: IdentityService
     media_store: MediaStore
     media_service: MediaService
+    media_tag_suggestion_service: MediaTagSuggestionService
     backup_service: BackupService | None
     auth_mode: str
     cors_origins: tuple[str, ...]
@@ -311,13 +318,15 @@ def create_app_context(
         fsrs_engine,
         simulation_engine=RustSimulationEngine(),
     )
+    media_uow_factory = SqlMediaUnitOfWorkFactory(
+        media_store.session_factory,
+        media_store.blob_store,
+    )
+    media_usage = ContentMediaUsageService(content_uow_factory)
     media_service = MediaService(
-        SqlMediaUnitOfWorkFactory(
-            media_store.session_factory,
-            media_store.blob_store,
-        ),
+        media_uow_factory,
         app_clock,
-        ContentMediaUsageService(content_uow_factory),
+        media_usage,
         media_store.blob_store,
     )
     proposal_service = ProposalService(
@@ -343,6 +352,15 @@ def create_app_context(
         retrieval_store,
         selected_embedder,
         app_clock,
+    )
+    media_tag_suggestion_service = MediaTagSuggestionService(
+        media_uow_factory,
+        media_usage,
+        (
+            None
+            if selected_embedder is None
+            else RetrievalMediaSemantic(retrieval_service)
+        ),
     )
     automation_token_service = AutomationTokenService(
         session_factory,
@@ -414,6 +432,7 @@ def create_app_context(
         identity_service=identity_service,
         media_store=media_store,
         media_service=media_service,
+        media_tag_suggestion_service=media_tag_suggestion_service,
         backup_service=backup_service,
         auth_mode=mode,
         cors_origins=origins,

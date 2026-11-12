@@ -211,6 +211,13 @@ def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
     return row is not None
 
 
+def _columns(connection: sqlite3.Connection, name: str) -> set[str]:
+    return {
+        str(row[1])
+        for row in connection.execute(f"PRAGMA table_info({name})")
+    }
+
+
 def _chunks(values: list[object], size: int = 500) -> list[list[object]]:
     return [values[index : index + size] for index in range(0, len(values), size)]
 
@@ -227,12 +234,16 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
     shutil.copy2(sources[0], target)
     columns = (
         "media_id, user_id, sha256, mime_type, original_name, byte_size, "
-        "width, height, storage_name, created_at, deleted_at"
+        "width, height, duration_ms, storage_name, created_at, deleted_at"
     )
-    placeholders = ", ".join("?" for _ in range(11))
+    placeholders = ", ".join("?" for _ in range(12))
     connection: sqlite3.Connection | None = None
     try:
         connection = sqlite3.connect(target)
+        if "duration_ms" not in _columns(connection, "media_files"):
+            connection.execute(
+                "ALTER TABLE media_files ADD COLUMN duration_ms INTEGER"
+            )
         versions = [
             int(
                 connection.execute(
@@ -251,14 +262,18 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
                 ).fetchone()
                 if version_row is not None:
                     versions.append(int(version_row[0]))
+                has_duration = "duration_ms" in _columns(extra, "media_files")
+                duration = "duration_ms" if has_duration else "NULL"
                 rows = extra.execute(
-                    f"SELECT {columns} FROM media_files"
+                    "SELECT media_id, user_id, sha256, mime_type, original_name, "
+                    f"byte_size, width, height, {duration}, storage_name, "
+                    "created_at, deleted_at FROM media_files"
                 ).fetchall()
                 for row in rows:
                     updated = connection.execute(
                         "UPDATE media_files SET original_name=?, storage_name=?, "
-                        "deleted_at=? WHERE media_id=?",
-                        (row[4], row[8], row[10], row[0]),
+                        "deleted_at=?, duration_ms=? WHERE media_id=?",
+                        (row[4], row[9], row[11], row[8], row[0]),
                     )
                     if updated.rowcount == 0:
                         connection.execute(
@@ -285,9 +300,11 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
                     )
             finally:
                 extra.close()
+        # The target table follows the first snapshot's shape; when the sources
+        # span schema versions, keep the marker low so the app rebuilds it.
         connection.execute(
             "UPDATE media_meta SET schema_version=?",
-            (max(versions),),
+            (min(versions),),
         )
         connection.commit()
     except sqlite3.Error as exc:

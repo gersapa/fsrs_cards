@@ -70,7 +70,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
-| `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` image folder: PNG/JPEG/WebP validation, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116). |
+| `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
@@ -82,7 +82,7 @@ Modules are created only when a slice uses them:
 | `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
 | `identity` | Local profile, hosted email/password accounts, expiring tokens, login/logout, and login rate limiting (implemented). |
 | `profiles` | Local desktop profile status, optional password unlock/set/change/remove, rename, and delete preparation (implemented, ADR 0118). Mounted only in local mode. |
-| `maintenance` | SQLite backup snapshots (paired with media metadata, a manifest, and an incremental image store), listing/creation/validation/export API, and pre-migration plus 30-minute GFS automatic snapshots (implemented, ADRs 0115–0117). |
+| `maintenance` | SQLite backup snapshots (paired with media metadata, a manifest, and an incremental media store), listing/creation/validation/export API, and pre-migration plus 30-minute GFS automatic snapshots (implemented, ADRs 0115–0117). |
 | `shared` | Error envelope, dependencies, common validation. |
 
 Each module may use `api.py`, `schemas.py`, `models.py` (frozen dataclasses), `ports.py`

@@ -37,6 +37,17 @@
   (REQ-DATA-001, ADR 0119). It nudges manual portable copies on a configurable cadence and
   never writes to an external location by itself; automatic offsite copies and encryption
   remain out of scope.
+- **Revision:** 2026-11-12 — the single-image Media Library tag editor suggests existing
+  media tags from the image name, alt/link text, nearby note text, note tags, other images
+  in the same notes, and optionally semantically similar notes (ADR 0130). Chips are
+  advisory, use only the current media-tag vocabulary, and never write without Save tags.
+  Multi-selection, new-tag invention, and automatic tagging remain out of scope.
+- **Revision:** 2026-11-12 — card fields admit MP4 video up to 250 MB and MP3, WAV, M4A,
+  AAC, OGG, and FLAC audio up to 80 MB beside the images (REQ-CONTENT-004, ADR 0129):
+  an inline player chosen by kind, the floating link viewer, Media Library video posters
+  and durations, and video/audio assets in `.fszc` containers. Other containers,
+  transcoding, server thumbnails, progressive streaming, waveforms, SVG, `.apkg` media,
+  semantic media search, and media bytes in JSON/CSV export remain out of scope.
 
 ## 1. Product
 
@@ -265,31 +276,40 @@ at the tree's Top level; that level is grouping only. When no specific deck is s
 new note goes to the seeded Default deck. Acceptance: with “All decks” selected, creating
 a note stores it in Default.
 
-**REQ-CONTENT-004 — Local images in card fields.** The editor uploads PNG, JPEG, or WebP
-images up to 10 MB from a file picker, clipboard paste, or drop, and inserts a stable
-`media:<uuid>` Markdown reference. Images are stored in the companion media database,
-deduplicated per user by content hash, and served only to their owner through an
-authenticated endpoint; the workbench renders them in the editor preview, Review, Browse
-hover previews, Quick Search, and the Preview window. A **Media Library** browser filters by
-type (All/Images/Audio/Video), usage, name, and tags; searches names and tags as you type;
-sorts and pages a resizable-column list or a thumbnail grid whose size is adjustable up to a
-profile maximum; shows created date, dimensions, size, usage, and tags; offers a hover
-preview; and opens an Info/Tags/Used-by details pane listing the notes/decks that use the
-item with **Open note**. Images can be renamed from F2 or the row/tile menu after reviewing
-the notes that use them; the display name changes without touching the UUID reference,
-stored blob path, or backup manifest. Media tags are canonical labels shared per user,
-filterable with AND semantics, editable in bulk, draggable from a selection, and renamable,
-mergeable, and deletable across the library. Used items cannot be deleted; unused items
-move to a Recycle Bin individually, as a multi-selection, or in bulk for the current
-type/search/tag scope, after an in-panel confirmation. The bin can restore an image, delete
-one permanently when no note uses it, or be emptied; in-use images are kept. Acceptance: an
-uploaded image previews immediately, survives a reload and a paired
-backup and restore, is invisible to another user, appears under the correct type/usage/
-name/tag filters, shows the notes that use it, can be renamed without changing those
-references, keeps its tags through backup/restore, cannot be deleted while a live note
-references it, and survives a Cancel in the delete confirmation. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
-semantic media search, colored/automatic tags, and media bytes in JSON/CSV export are out
-of scope; the Audio/Video tabs show empty states until those uploads exist.
+**REQ-CONTENT-004 — Local media in card fields.** The editor uploads PNG, JPEG, or WebP
+images up to 10 MB, MP4 video up to 250 MB, and MP3, WAV, M4A, AAC, OGG, or FLAC audio up
+to 80 MB from a file picker, clipboard paste, or drop, and inserts a stable `media:<uuid>`
+Markdown reference. The reference renders an image, an inline video player, or an inline
+audio player according to the stored type; video and audio never autoplay, and a
+`[text](media:<uuid>)` link opens the same element in the floating viewer. Media is stored
+in the companion media database, deduplicated per user by content hash, and served only to
+its owner through an authenticated endpoint; the workbench renders it in the editor
+preview, Review, Browse hover previews, Quick Search, and the Preview window. A **Media
+Library** browser filters by type (All/Images/Audio/Video), usage, name, and tags; searches
+names and tags as you type; sorts and pages a resizable-column list or a thumbnail grid
+whose size is adjustable up to a profile maximum; shows created date, dimensions or
+duration, size, usage, and tags; offers a hover preview (a video poster or an audio icon);
+and opens an Info/Tags/Used-by details pane listing the notes/decks that use the item with
+**Open note**. Video rows show a browser-generated first-frame poster; audio rows use the
+kind icon. Media can be renamed from F2 or the row/tile menu after reviewing the notes that
+use them; the display name changes without touching the UUID reference, stored blob path,
+or backup manifest. Media tags are canonical labels shared per user, filterable with AND
+semantics, editable in bulk, draggable from a selection, and renamable, mergeable, and
+deletable across the library. The single-item tag editor suggests existing media tags from
+the image name, alt/link and nearby note text, note tags, other images in the same notes, and
+optionally semantically similar notes; chips stay advisory and are never applied without
+Save tags. Used items cannot be deleted; unused items move to a Recycle
+Bin individually, as a multi-selection, or in bulk for the current type/search/tag scope,
+after an in-panel confirmation. The bin can restore a media item, delete one permanently
+when no note uses it, or be emptied; in-use media is kept. Acceptance: an uploaded image,
+video, or audio file previews immediately with the right player, survives a reload and a
+paired backup and restore, is invisible to another user, appears under the correct
+type/usage/name/tag filters with its duration, shows the notes that use it, can be renamed
+without changing those references, keeps its tags through backup/restore, cannot be
+deleted while a live note references it, and survives a Cancel in the delete confirmation.
+Remote `https:` images remain supported. Other containers, transcoding, server thumbnails,
+progressive streaming, waveforms, SVG, `.apkg` media, semantic media search,
+colored/automatic tags, and media bytes in JSON/CSV export are out of scope.
 
 **REQ-CONTENT-005 — Live-preview links in the field editor.** The note editor edits the
 raw Markdown source but renders each complete inline link `[label](https://example.com)` as its label in

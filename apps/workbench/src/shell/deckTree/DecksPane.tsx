@@ -148,6 +148,7 @@ export function DecksPane() {
             {effectiveColumns.new ? (
               <span
                 className={`${styles.count} ${styles.countNew}`}
+                data-count-cell="new"
                 data-zero={allCounts.new === 0 ? "true" : undefined}
               >
                 {allCounts.new}
@@ -156,6 +157,7 @@ export function DecksPane() {
             {effectiveColumns.learn ? (
               <span
                 className={`${styles.count} ${styles.countLearn}`}
+                data-count-cell="learn"
                 data-zero={allCounts.learn === 0 ? "true" : undefined}
               >
                 {allCounts.learn}
@@ -164,6 +166,7 @@ export function DecksPane() {
             {effectiveColumns.due ? (
               <span
                 className={`${styles.count} ${styles.countDue}`}
+                data-count-cell="due"
                 data-zero={allCounts.due === 0 ? "true" : undefined}
               >
                 {allCounts.due}

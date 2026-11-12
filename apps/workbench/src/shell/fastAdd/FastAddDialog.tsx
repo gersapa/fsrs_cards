@@ -385,20 +385,39 @@ export function FastAddDialog({
     files: readonly File[],
   ) {
     if (media === null) {
-      setMediaNotice("Image uploads are unavailable.");
+      setMediaNotice("Media uploads are unavailable.");
       return;
     }
     adjustUploads(files.length);
     try {
-      const results = await Promise.allSettled(
-        files.map(async (file) => {
-          const uploaded = await client.uploadMedia(file);
-          media.putLocal(uploaded.media_id, file);
-          return {
-            alt: mediaAltFromName(file.name),
-            mediaId: uploaded.media_id,
-          };
-        }),
+      type Uploaded = { alt: string; mediaId: string };
+      const results: PromiseSettledResult<Uploaded>[] = new Array(files.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < files.length) {
+          const index = next;
+          next += 1;
+          const file = files[index];
+          if (file === undefined) {
+            return;
+          }
+          try {
+            const uploaded = await client.uploadMedia(file);
+            media.putLocal(uploaded.media_id, file, uploaded.mime_type);
+            results[index] = {
+              status: "fulfilled",
+              value: {
+                alt: mediaAltFromName(file.name),
+                mediaId: uploaded.media_id,
+              },
+            };
+          } catch (error) {
+            results[index] = { status: "rejected", reason: error };
+          }
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(2, files.length) }, worker),
       );
       const successes: { alt: string; mediaId: string }[] = [];
       let failures = 0;
@@ -425,8 +444,8 @@ export function FastAddDialog({
           failures === 1 && firstFailure instanceof Error
             ? firstFailure.message
             : failures === 1
-              ? "One image upload failed."
-              : `${failures} image uploads failed.`;
+              ? "One media upload failed."
+              : `${failures} media uploads failed.`;
         if (openRef.current) {
           setMediaNotice(text);
         } else {
@@ -447,7 +466,7 @@ export function FastAddDialog({
       return false;
     }
     if (savingRef.current) {
-      setMediaNotice("The note is saving; add the image after it saves.");
+      setMediaNotice("The note is saving; add the media after it saves.");
       return true;
     }
     const target = captureTarget(field, element);
@@ -867,7 +886,7 @@ export function FastAddDialog({
                 aria-live="polite"
               >
                 {uploadingMedia > 0
-                  ? `Uploading ${uploadingMedia} image${
+                  ? `Uploading ${uploadingMedia} media file${
                       uploadingMedia === 1 ? "" : "s"
                     }… Save after it finishes.`
                   : mediaNotice}
@@ -1041,7 +1060,7 @@ export function FastAddDialog({
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 title={
                   uploadingMedia > 0
-                    ? "Wait for the image upload to finish."
+                    ? "Wait for the media upload to finish."
                     : undefined
                 }
                 onClick={() => void save(false)}

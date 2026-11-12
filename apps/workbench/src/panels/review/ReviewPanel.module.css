@@ -134,6 +134,20 @@
   text-align: center;
 }
 
+/* The optional Next card gate stands where the question would be, so the
+   front never enters the DOM before the learner opens the card. */
+.gateBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 16px;
+  text-align: center;
+}
+
 /* Show answer (front) and the four ratings (back) close the card at its
    bottom edge instead of floating mid-card. */
 .cardFooter {

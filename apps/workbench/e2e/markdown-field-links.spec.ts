@@ -90,6 +90,6 @@ test("Ctrl+click on a rendered media link opens the media viewer", async ({
   await expect(
     viewer.locator(`img[data-media-id="${mediaId}"]`),
   ).toBeVisible();
-  await viewer.getByRole("button", { name: "Close linked image" }).click();
+  await viewer.getByRole("button", { name: "Close linked media" }).click();
   await expect(viewer).toHaveCount(0);
 });

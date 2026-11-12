@@ -25,6 +25,15 @@ The API container runs `alembic upgrade head` before starting (set `RUN_MIGRATIO
 when running several replicas and migrate once separately), then serves
 `0.0.0.0:8000`. `GET /health` is the readiness probe.
 
+### Upload size
+
+The API accepts media uploads up to 250 MB per video, 80 MB per audio file, and 10 MB per
+image, and reads an upload into memory while it is validated and stored. If a reverse proxy
+or ingress sits in front of the container, raise its request-body limit above 250 MB (for
+example nginx `client_max_body_size 300m;`), allow enough response timeout for a large
+video, and budget roughly twice the file size in RAM per concurrent upload. The workbench
+keeps at most two uploads in flight.
+
 ### Hosted accounts
 
 `REGISTRATION_ENABLED=1` allows self-service signup through the workbench

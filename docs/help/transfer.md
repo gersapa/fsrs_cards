@@ -125,14 +125,15 @@ Each record names fields that must already exist on the target Multiple Choice n
   (`choice_10` uses `j)`), `correct` as `(b)` or `(b)(c)` up to `(l)`, and an optional
   `explanation`. The built-in type ships six choice fields; use a 12-choice clone as the
   target for files that carry `choice_7`/`choice_8`.
-- Images are deduplicated by SHA-256 in the Media Library. Re-importing the same bytes
-  reuses the existing image (or restores it from the Recycle Bin). The ZIP itself is not
+- Media is deduplicated by SHA-256 in the Media Library. Re-importing the same bytes
+  reuses the existing item (or restores it from the Recycle Bin). The ZIP itself is not
   stored.
 - The target must be a Multiple Choice note type. The preview shows the hint match and the
   container's field names; a renamed field skips the affected records with an error.
-- Limits: 256 MiB archive, 1 GiB uncompressed, 10,000 entries, 5,000 records, 1 MiB per
-  JSON file, 10 MiB per image, and PNG/JPEG/WebP only. Paths may not be absolute, contain
-  `..` or backslashes, be duplicated, or be encrypted.
+- Limits: 1 GiB archive, 4 GiB uncompressed, 10,000 entries, 5,000 records, 1 MiB per
+  JSON file, 10 MB per image, 250 MB per video (MP4 only), and 80 MB per audio file
+  (MP3, WAV, M4A, AAC, OGG, or FLAC). Paths may not be absolute, contain `..` or
+  backslashes, be duplicated, or be encrypted.
 - Import is one-way. Use Settings → Data & backups for full-library copies; a `.fszc` is
   not a backup.
 
