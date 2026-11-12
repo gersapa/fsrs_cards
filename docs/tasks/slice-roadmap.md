@@ -88,6 +88,103 @@
   catalogue entry or a popout whose window is gone falls back to a fresh editor. Evidence:
   `e2e/overview.spec.ts` and `e2e/shell.spec.ts` cover the normal, filtered, and detached
   paths; workbench Vitest, typecheck, and build pass.
+- **Post-slice refinement (2026-11-11, media links — ADR 0121):** selected field text can
+  become a link to a library image. **Link selection to media** captures the selection,
+  opens a searchable image picker (24 per page), and splices `[text](media:<uuid>)` in one
+  edit; the same selection helper appends if the field changed meanwhile. `CardMarkdown`
+  accepts canonical media targets only and opens them in a draggable, resizable, non-modal
+  `MediaLinkViewer` on the editor preview, Preview window, Review, hover previews, and
+  every other card face; external links still open outside the app. The backend usage
+  scanner already counts any `media:<uuid>`, so linked images stay protected. No schema or
+  API change. Traceability: ADR 0121 →
+  `apps/workbench/src/media/{editorMedia.ts,MediaLinkViewer.tsx,MediaLinkViewer.module.css}`,
+  `noteTypes/{CardMarkdown.tsx,cardMarkdownPolicy.ts}`,
+  `noteEditor/{NoteEditor.tsx,MediaPickerDialog.tsx,MediaPickerDialog.module.css}`,
+  `tests/{editorMedia,cardMarkdown,cardMarkdownPolicy}.test.ts`,
+  `e2e/media.spec.ts`, `apps/api/tests/unit/media/test_media_references.py`; docs
+  `decisions/0121-*`, `help/{note-editor,media}.md`, `architecture/workbench.md`,
+  `testing.md`. Evidence (2026-11-11): `pnpm ci:backend` passes 778 with 7 PostgreSQL
+  skipped and ruff/strict mypy clean; `pnpm ci:frontend` passes (client 40 tests,
+  workbench 693 tests across 89 files, both typechecks, Vite build); the two new
+  `e2e/media.spec.ts` link tests pass 2/2 on isolated ports 8321/5321; the documentation
+  test passes. The rest of `e2e/media.spec.ts`, the gated PostgreSQL suite, and desktop
+  packaging were not rerun.
+- **Post-slice refinement (2026-11-11, field undo/redo — ADR 0122):** the editor toolbar
+  now starts with Undo/Redo. A bounded `FieldHistory` (100 whole-field snapshots) records
+  the map before every user edit; typing coalesces into ~700 ms runs, toolbar actions are
+  discrete steps that also close the run, and moving focus between fields breaks it.
+  Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while a field textarea is focused
+  through a listener attached to the editor body, which follows a pane into a popout;
+  Tags, dialogs, and the Image Occlusion canvas keep their own behavior. The stack clears
+  on New/Open, note-type or field-list changes, Save, and Image Occlusion canvas edits
+  (the canvas keeps its own undo, and the field buttons are disabled while the mask editor
+  is visible). Undo/redo focuses the changed field and places the caret at the first
+  difference. Inline replacements now trim the selection's outer whitespace but keep it in
+  the field, so a double-click's trailing space survives Bold, links, media links, images,
+  and Cloze. A Save that returns while the user is still typing does not overwrite the
+  newer text. No schema or API change. Traceability: ADR 0122 →
+  `apps/workbench/src/noteEditor/{fieldHistory.ts,NoteEditor.tsx}`,
+  `apps/workbench/src/media/editorMedia.ts`,
+  `apps/workbench/tests/{fieldHistory,editorMedia}.test.ts`,
+  `apps/workbench/e2e/{notes-editor,media,shell}.spec.ts`; docs `decisions/0122-*`,
+  `help/{note-editor,media}.md`, `architecture/workbench.md`, `testing.md`. Evidence
+  (2026-11-11): `pnpm ci:backend` passes 778 with 7 PostgreSQL skipped and ruff/strict
+  mypy clean; `pnpm ci:frontend` passes (client 40 tests, workbench 711 tests across 90
+  files, both typechecks, Vite build); `notes-editor`, `media`, and `image-occlusion` E2E
+  pass 32/32 and the detached-pane shortcut test passes 1/1 on isolated ports 8321/5321;
+  the documentation test passes. The rest of the E2E suites, the gated PostgreSQL suite,
+  and desktop packaging were not rerun.
+- **Delivered — refinement (2026-11-12, Media Library maintenance — ADR 0123, media
+  companion schema 3):** the Media Library now has resizable list columns (device key
+  `fsrs-cards.media.column-widths.v1`, fill Name column, pointer/keyboard/double-click
+  resizers), a thumbnail grid adjustable with Ctrl/Cmd + +/- or wheel and a toolbar slider,
+  and a profile maximum thumbnail size (default 320 px, range 160–480) in Settings →
+  Appearance. Media records can be renamed with F2, the row/tile menu, or Details; the
+  dialog lists the used-by notes and changes only `original_name`, never the UUID
+  reference, blob path, note text, or backup manifest. Zotero-style tags live in companion
+  schema 3 (`media_tags`): canonical casefolded labels, a collapsible tag pane with scoped
+  counts and live filtering, multi-tag AND filtering, drag-to-tag (Shift-drop removes),
+  Info/Tags/Used-by Details tabs, single/bulk tag editing, and library-wide rename/merge/
+  delete. Search matches names and tags as you type; semantic media search is deferred.
+  `PATCH /v1/media/{id}`, `GET /v1/media/tags`, `POST /v1/media/bulk-tags`, and
+  `POST /v1/media/tags/{rename,delete}` extend the contract; delete-unused accepts the
+  active tags. The backup merge now lets the later media snapshot win for mutable metadata
+  and tags so a rename/edit during backup is not lost; v2→v3 is an additive companion
+  upgrade and v1/v2 backups still restore. Traceability: ADR 0123 →
+  `infrastructure/media/{models,store,repositories}.py`,
+  `infrastructure/backup/{media,service}.py`,
+  `modules/media/{models,schemas,service,api,ports,query,errors,tags}.py`,
+  `shared/errors.py`, `migrations` unchanged (main schema 40);
+  `apps/workbench/src/panels/media/{MediaPanel,MediaLibraryList,MediaLibraryGrid,MediaLibraryToolbar,MediaDetailsPane,MediaHoverPreview,MediaTagSelector,MediaRenameDialog,MediaTagsDialog,MediaTagManageDialog,mediaColumnWidths,mediaThumbnailSize,mediaTags,mediaTagDrag,mediaPreferences}.*`,
+  `panels/settings/{SettingsPanel,MediaThumbnailSettingsSection}.tsx`,
+  `media/{MediaContext,MediaThumbnail}.tsx`, `shell/previewPosition.ts`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `docs/decisions/{README.md,0123-*}`, `docs/help/media.md`,
+  `docs/architecture/{workbench,database}.md`, `docs/testing.md`,
+  `docs/product/PROJECT_BRIEF.md`, `CLAUDE.md`, `e2e/{media,media-maintenance}.spec.ts`.
+  Evidence (2026-11-12): `pnpm ci:backend` passes 796 with 7 PostgreSQL skipped (ruff and
+  strict mypy clean); `pnpm ci:frontend` passes (client 42 tests, workbench 729 tests
+  across 94 files, both typechecks, Vite build); `e2e/media-maintenance.spec.ts` 3/3 and
+  `e2e/media.spec.ts` 11/11 on isolated ports 8321/5321; the companion v1→v3 and v2→v3
+  tests, later-snapshot-wins merge tests, and tagged-snapshot test pass.
+  `pnpm desktop:backend:build` succeeds and `pnpm desktop:smoke` reports schema 40. The
+  packaged installer/WebView2 drill, the gated PostgreSQL suite, and the non-media E2E
+  specs were not rerun.
+- **Post-slice fix (2026-11-12, blank window after a stale backend):** a desktop dev
+  session was still launching the previously built sidecar copied into
+  `apps/desktop/src-tauri/target/debug/backend-dist`, which predates the media tag fields
+  (the source resource under `src-tauri/backend-dist` was rebuilt, but Tauri's dev resource
+  copy is not refreshed by `desktop:backend:build` alone). The new
+  Media Library assumed `tags`/`tag_counts` and a render error blanked the whole
+  workbench. Tag rendering now tolerates missing tag fields, every Dockview panel is
+  wrapped in a `PanelErrorBoundary` that shows the panel name, error, and Retry instead of
+  blanking the window, and the bundled backend was rebuilt (`pnpm
+  desktop:backend:build`; `pnpm desktop:smoke` reports schema 40). A stale sidecar still
+  cannot use the new tag/rename endpoints, so rebuild the desktop backend after backend
+  changes and restart the desktop dev app with `FSRS_CARDS_SPAWN_BACKEND=1`. After the fix
+  `pnpm ci:frontend` passes (729 workbench tests) and `e2e/media-maintenance.spec.ts` is
+  3/3. Traceability: `Workbench.tsx` (`PanelErrorBoundary`),
+  `Workbench.module.css`, `panels/media/{MediaLibraryList,MediaLibraryGrid,MediaDetailsPane,MediaTagsDialog,MediaPanel}.tsx`.
 - **Delivered — optimization (2026-11-11, desktop startup — ADR 0120):** the boot screen no
   longer waits for work that is not needed to serve the first request. The sidecar skips
   Alembic when `library_meta.schema_version == EXPECTED_SCHEMA_VERSION` **and**

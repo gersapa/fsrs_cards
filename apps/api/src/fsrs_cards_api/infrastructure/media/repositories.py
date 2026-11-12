@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from typing import Any, cast
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
-from sqlalchemy import delete, literal, select
-from sqlalchemy.engine import RowMapping
+from sqlalchemy import delete, insert, literal, select
+from sqlalchemy.engine import CursorResult, RowMapping
 from sqlalchemy.orm import Session
 
 from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
@@ -19,7 +21,7 @@ from fsrs_cards_api.modules.media.models import (
     MediaMetadata,
 )
 
-from .models import media_files
+from .models import media_files, media_tags
 
 _METADATA_COLUMNS = (
     media_files.c.media_id,
@@ -189,6 +191,134 @@ class SqlMediaRepository:
         ).first()
         return None if row is None else _metadata(row._mapping)
 
+    def rename(self, user_id: UserId, media_id: UUID, name: str) -> bool:
+        result = self._session.execute(
+            media_files.update()
+            .where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id == media_id,
+            )
+            .values(original_name=name)
+        )
+        return bool(cast(CursorResult[Any], result).rowcount)
+
+    def list_tags(self, user_id: UserId) -> Mapping[UUID, tuple[str, ...]]:
+        rows = self._session.execute(
+            select(media_tags.c.media_id, media_tags.c.tag)
+            .where(media_tags.c.user_id == user_id)
+            .order_by(media_tags.c.media_id, media_tags.c.tag)
+        ).all()
+        grouped: dict[UUID, list[str]] = {}
+        for media_id, tag in rows:
+            grouped.setdefault(media_id, []).append(tag)
+        return {media_id: tuple(tags) for media_id, tags in grouped.items()}
+
+    def get_tags(self, user_id: UserId, media_id: UUID) -> tuple[str, ...]:
+        rows = self._session.execute(
+            select(media_tags.c.tag)
+            .where(
+                media_tags.c.user_id == user_id,
+                media_tags.c.media_id == media_id,
+            )
+            .order_by(media_tags.c.tag)
+        ).all()
+        return tuple(row[0] for row in rows)
+
+    def set_tags(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        tags: Sequence[str],
+        created_at: datetime,
+    ) -> None:
+        self._session.execute(
+            delete(media_tags).where(
+                media_tags.c.user_id == user_id,
+                media_tags.c.media_id == media_id,
+            )
+        )
+        if tags:
+            self._session.execute(
+                insert(media_tags),
+                [
+                    {
+                        "user_id": user_id,
+                        "media_id": media_id,
+                        "tag": tag,
+                        "created_at": created_at,
+                    }
+                    for tag in tags
+                ],
+            )
+
+    def rename_tag(
+        self,
+        user_id: UserId,
+        old: str,
+        new: str,
+        created_at: datetime,
+    ) -> int:
+        media_ids = [
+            row[0]
+            for row in self._session.execute(
+                select(media_tags.c.media_id).where(
+                    media_tags.c.user_id == user_id,
+                    media_tags.c.tag == old,
+                )
+            ).all()
+        ]
+        if not media_ids:
+            return 0
+        existing_targets = {
+            row[0]
+            for row in self._session.execute(
+                select(media_tags.c.media_id).where(
+                    media_tags.c.user_id == user_id,
+                    media_tags.c.tag == new,
+                )
+            ).all()
+        }
+        missing = [media_id for media_id in media_ids if media_id not in existing_targets]
+        if missing:
+            self._session.execute(
+                insert(media_tags),
+                [
+                    {
+                        "user_id": user_id,
+                        "media_id": media_id,
+                        "tag": new,
+                        "created_at": created_at,
+                    }
+                    for media_id in missing
+                ],
+            )
+        self._session.execute(
+            delete(media_tags).where(
+                media_tags.c.user_id == user_id,
+                media_tags.c.tag == old,
+            )
+        )
+        return len(media_ids)
+
+    def delete_tag(self, user_id: UserId, tag: str) -> int:
+        media_ids = [
+            row[0]
+            for row in self._session.execute(
+                select(media_tags.c.media_id).where(
+                    media_tags.c.user_id == user_id,
+                    media_tags.c.tag == tag,
+                )
+            ).all()
+        ]
+        if media_ids:
+            self._session.execute(
+                delete(media_tags).where(
+                    media_tags.c.user_id == user_id,
+                    media_tags.c.tag == tag,
+                )
+            )
+        return len(media_ids)
+
     def get_content(self, user_id: UserId, media_id: UUID) -> MediaFile | None:
         row = self._session.execute(
             select(media_files).where(
@@ -231,6 +361,12 @@ class SqlMediaRepository:
         if row is None:
             return []
         self._session.execute(
+            delete(media_tags).where(
+                media_tags.c.user_id == user_id,
+                media_tags.c.media_id == media_id,
+            )
+        )
+        self._session.execute(
             delete(media_files).where(
                 media_files.c.user_id == user_id,
                 media_files.c.media_id == media_id,
@@ -250,6 +386,12 @@ class SqlMediaRepository:
                 media_files.c.media_id.in_(ids),
             )
         ).all()
+        self._session.execute(
+            delete(media_tags).where(
+                media_tags.c.user_id == user_id,
+                media_tags.c.media_id.in_(ids),
+            )
+        )
         self._session.execute(
             delete(media_files).where(
                 media_files.c.user_id == user_id,

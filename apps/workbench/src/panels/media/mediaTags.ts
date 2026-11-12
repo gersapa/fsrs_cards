@@ -1,0 +1,37 @@
+/** Pure helpers for media tag inputs and chips. */
+
+export const MAX_MEDIA_TAG_LENGTH = 64;
+export const MAX_MEDIA_TAGS = 32;
+
+export function parseTagInput(value: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const part of value.split(",")) {
+    const tag = part.trim().toLocaleLowerCase();
+    if (!tag || seen.has(tag)) {
+      continue;
+    }
+    seen.add(tag);
+    tags.push(tag);
+  }
+  return tags;
+}
+
+export function tagsInputValue(tags: readonly string[]): string {
+  return tags.join(", ");
+}
+
+export function tagMatches(tag: string, filter: string): boolean {
+  const needle = filter.trim().toLocaleLowerCase();
+  return needle === "" || tag.toLocaleLowerCase().includes(needle);
+}
+
+export function visibleTags(
+  tags: readonly string[],
+  limit = 2,
+): { shown: string[]; extra: number } {
+  return {
+    shown: tags.slice(0, limit),
+    extra: Math.max(0, tags.length - limit),
+  };
+}

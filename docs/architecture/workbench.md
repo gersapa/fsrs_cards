@@ -103,6 +103,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `PANEL_REGISTRY` maps every panel type to a title, default config, and component.
 - `createPanelInstance` returns a typed instance with a stable ID; the workspace focuses an
   existing instance of the same type instead of opening a duplicate.
+- `PanelHost` wraps every lazy panel in `PanelErrorBoundary`; a render error shows the panel
+  title, the error message, and **Retry** inside that pane instead of blanking the whole
+  workbench.
 - Activities: Home, Browse, Decks, Note types, Review, Statistics, Graphics
   statistics, Planner. Activity icons only select or collapse/expand the contextual
   sidebar; they never open or replace a middle pane. Each activity sidebar has an
@@ -438,7 +441,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (append if the field changed during the upload), cache the local blob for an immediate
   preview, and emit one `media.changed`. The captured-selection insertion is a shared pure
   helper, also used by Fast Add (ADR 0107). **Image from URL** keeps the HTTPS-only path, and
-  **Open media library** opens the Media Library. The preview has **Front** and **Back**
+  **Open media library** opens the Media Library. **Link selection to media** captures the
+  selected field text, opens a searchable picker over the image library, and replaces the
+  selection with `[text](media:<uuid>)`; the image stays out of the layout until clicked
+  (ADR 0121). On every card face, a `media:` link opens the image in a draggable,
+  resizable floating window instead of navigating. Undo/redo sit at the left of the first
+  toolbar row and cover only field text: typing is grouped into ~700 ms runs, toolbar edits are
+  discrete steps, and the stack (100 entries) resets on New/Open, a note-type or field-list
+  change, Save, and Image Occlusion canvas edits (ADR 0122). Ctrl/Cmd+Z,
+  Ctrl/Cmd+Shift+Z, and Ctrl/Cmd+Y work while a field textarea is focused; the listener is
+  attached to the editor body so it follows a detached pane. Inline replacements trim the
+  selection's outer whitespace but leave it in the field, so a double-clicked word keeps
+  the following space when wrapped or linked. The preview has **Front** and **Back**
   tabs; Front starts selected whenever a card is opened, the chosen face survives editing
   and saving, and opening another card (New, a different note, Card type, or Note type)
   resets to Front. The Back tab renders the card as Review does after Show answer: the
@@ -498,8 +512,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   separator resizes the preview (20–70%, remembered), and the pane-layout icon toggles
   the two-area view and editor-only. Field editors start one line tall and auto-grow with
   their text; the Tags input is a fixed bar above the bottom actions. The toolbar starts
-  with the type-settings gear and then style, paragraph, and insert groups, with Cloze
-  (for Cloze notes) and Clear field. An Image Occlusion note replaces the field list with
+  with field Undo/Redo, then the type-settings gear, then style, paragraph, and insert
+  groups, with Cloze (for Cloze notes) and Clear field. An Image Occlusion note replaces the field list with
   a native-Anki-style canvas while its mask editor is visible (ADR 0108, ADR 0112): the
   ordinary toolbar stays and its first row adds the Anki Dashboard/Table-refresh buttons
   for Toggle Mask Editor (Ctrl+Alt+Shift+M) and Reset Image Occlusion; the canvas has a
@@ -555,20 +569,33 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   to lowercase, and a hierarchical tag tree is future work.
 
 - **Media Library:** the `media` pane, titled **Media Library**, is a maintenance browser
-  over the companion store (ADR 0110). The toolbar has All / Images / Audio / Video tabs
-  (audio/video show empty states), a debounced name search, an All/Used/Unused filter, a
-  List/Thumbnails toggle, sort + direction, page size (25/50/100), Refresh, **Delete
-  unused**, and a help button. List mode is a sortable `role="grid"` table with a checkbox
-  column, thumbnail, name, kind, dimensions/duration, size, created date, usage, and delete;
-  grid mode uses responsive tiles. Pages come from `GET /v1/media` with `kind`, `usage`,
-  `q`, `sort`, `direction`, `limit`, and `offset`; the response carries `total`,
-  `total_bytes`, `unused_count`, `kind_counts`, and a derived `kind` per row. Selection is
+  over the companion store (ADR 0110, ADR 0123). The toolbar has All / Images / Audio /
+  Video tabs (audio/video show empty states), a debounced name+tag search, an
+  All/Used/Unused filter, a List/Thumbnails toggle, a tag-pane toggle, sort + direction,
+  page size (25/50/100), Refresh, **Delete unused**, and a help button. List mode is a
+  sortable `role="grid"` table with resizable columns (device key
+  `fsrs-cards.media.column-widths.v1`), a checkbox column, thumbnail, name, tags, kind,
+  dimensions/duration, size, created date, usage, and delete. The Name column fills the
+  pane unless explicitly resized. Grid mode uses responsive tiles with a live CSS
+  `--media-thumb-size`; Ctrl/Cmd + +/- or wheel and the toolbar slider adjust the size up
+  to the profile's `thumbnailMax` (default 320, range 160–480, Settings → Appearance,
+  `fsrs-cards.media.v1`). Pages come from `GET /v1/media` with `kind`, `usage`, `q`,
+  repeated `tags`, `sort`, `direction`, `limit`, and `offset`; the response carries
+  `total`, `total_bytes`, `unused_count`, `kind_counts`, `tag_counts`, tags per row, and a
+  derived `kind`. A Zotero-style collapsible tag pane shows scoped or library-wide counts,
+  filters tags as you type, supports multi-tag AND filtering, drag-to-tag (Shift-drop
+  removes), and a right-click Rename/Merge/Delete/Apply menu against
+  `POST /v1/media/tags/{rename,delete}`; **Manage tags…** exposes the same operations. The
+  Details pane has Info/Tags/Used-by tabs; tag editing uses `PATCH /v1/media/{id}` for one
+  image or `POST /v1/media/bulk-tags` for a selection, and renaming uses the same PATCH
+  while showing the used-by impact list. Selection is
   page-scoped (click, Ctrl/Cmd, Shift, checkboxes, header checkbox) with the shared
   `rowSelection` keyboard helpers; grid navigation is column-aware. Space toggles, Enter
   opens details, Delete deletes the eligible selection, Ctrl/Cmd+A selects the page, Escape
   closes menu/preview/details, and Shift+F10 opens a `ContextMenu`. A 400 ms hover preview
   uses the single-owner `hoverPreviewOwner` slot and the shared `shell/previewPosition`
-  math. The collapsible details pane fetches `GET /v1/media/{id}` and lists the notes using
+  math; its frame starts at a 420 px base, is capped at 45% of the window width and 55% of
+  its height, and never upscales past the image's natural pixels. The collapsible details pane fetches `GET /v1/media/{id}` and lists the notes using
   the item (title, deck path, updated date, **Open note** via `note.editRequested`), with
   **Copy reference** and delete. Per-item delete keeps the 409 in-use rule;
   `POST /v1/media/bulk-delete` deletes only unused selected IDs;
@@ -577,9 +604,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   cached in a separate small LRU; the details pane and hover preview use the full-blob
   `MediaProvider` cache. The panel reloads on `media.changed`, `cards.changed`,
   `note.saved`, `note.deleted`, and `library.changed`, and persists view/sort/direction/
-  page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` still delegates only
-  `media:` image sources to `MediaImage`, while external HTTPS images keep the existing
-  path.
+  page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` delegates `media:`
+  image sources to `MediaImage`, resolves `media:` link targets into the floating
+  `MediaLinkViewer`, and keeps the existing path for external HTTPS images. A media link's
+  text is the visible card text; its reference still counts as media usage because usage
+  scans every `media:<uuid>` occurrence in the field text (ADR 0121).
 
 ## Session UI
 
@@ -636,7 +665,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   inherit the card's font size/family, and can be restyled through the template CSS
   (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
   the list. The Preview window reveals the back without requiring a selection and applies
-  the same scoped template CSS as the live preview and the Review card. A front
+  the same scoped template CSS as the live preview and the Review card. It is portaled to
+  the owning window body (so it is not confined to a docked editor pane) and capped at 60%
+  of the workbench width and height; a face taller or wider than the body is uniformly
+  scaled down (never up) so the whole card stays visible, and the header, card tabs, and
+  rating footer stay at UI size. A front
   template without `{{choices}}` is a self-graded free-recall card: no presentation, Show
   answer reveals the template's label followed by the generated `a) text` key rows in
   authored order, and rating records no correctness.

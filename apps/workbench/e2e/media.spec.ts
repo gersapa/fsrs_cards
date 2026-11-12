@@ -5,13 +5,21 @@ import {
   type Page,
 } from "@playwright/test";
 
+import { openActivityPanel } from "./support/activity";
 import {
   imagePayload,
   JPEG_1X1,
   PNG_1X1,
   pngWithMarker,
+  solidPng,
   WEBP_1X1,
 } from "./support/media";
+import {
+  createDeck,
+  endSession,
+  getActiveSession,
+  startSession,
+} from "./support/sessions";
 
 async function openMediaPanel(page: Page) {
   await expect(page.locator('[data-workbench-ready="true"]')).toBeVisible();
@@ -58,6 +66,15 @@ async function createNoteWithMedia(
   expect(created.status()).toBe(201);
   return (await created.json()).note_id as string;
 }
+
+// A failed assertion must not leave an active session behind for the specs
+// that share this library.
+test.afterEach(async ({ request }) => {
+  const active = await getActiveSession(request);
+  if (active) {
+    await endSession(request, active.session.session_id);
+  }
+});
 
 test("the activity bar opens the Media Library without duplicating it", async ({
   page,
@@ -229,7 +246,7 @@ test("the media library filters, searches, sorts, and switches to thumbnails", a
 
   await page.goto("/");
   const panel = await openMediaPanel(page);
-  const search = panel.getByLabel("Search media by name");
+  const search = panel.getByLabel("Search media names and tags");
   await search.fill(token);
   await search.press("Enter");
   await expect(panel.getByTestId(`media-row-${ids[0]}`)).toBeVisible();
@@ -283,6 +300,7 @@ test("the media library shows hover previews and used-by details", async ({
   await row.dblclick();
   const details = panel.getByRole("complementary", { name: "Media details" });
   await expect(details).toBeVisible();
+  await details.getByRole("tab", { name: "Used by" }).click();
   await expect(details).toContainText("Spanish verbs");
   await details.getByRole("button", { name: "Open note" }).click();
   const notes = page.getByTestId("notes-panel");
@@ -312,8 +330,8 @@ test("the media library pages and deletes only the unused selection", async ({
 
   await page.goto("/");
   const panel = await openMediaPanel(page);
-  await panel.getByLabel("Search media by name").fill(token);
-  await panel.getByLabel("Search media by name").press("Enter");
+  await panel.getByLabel("Search media names and tags").fill(token);
+  await panel.getByLabel("Search media names and tags").press("Enter");
   await panel.getByLabel("Media per page").selectOption("25");
 
   await expect(panel.locator("footer")).toContainText("Showing 1–25 of 26");
@@ -354,4 +372,121 @@ test("the media library row menu opens details", async ({ page, request }) => {
   await expect(
     panel.getByRole("complementary", { name: "Media details" }),
   ).toBeVisible();
+});
+
+test("the editor links selected field text to a library image", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const token = `linked-${stamp}`;
+  const mediaId = await uploadThroughApi(
+    request,
+    `${token}.png`,
+    "image/png",
+    pngWithMarker(token),
+  );
+
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByLabel("Note deck").selectOption({ label: "Default" });
+  await notes.getByRole("textbox", { name: /front/i }).fill(`Link card ${stamp}`);
+  const back = notes.getByRole("textbox", { name: /back/i });
+  const linkedText = "open explanation";
+  await back.fill(`Background context. ${linkedText} for the diagram.`);
+
+  await back.evaluate((element, needle) => {
+    const textarea = element as HTMLTextAreaElement;
+    const start = textarea.value.indexOf(needle);
+    textarea.focus();
+    // Include the following space, as a double-click does.
+    textarea.setSelectionRange(start, start + needle.length + 1);
+  }, linkedText);
+
+  await notes.getByRole("button", { name: "Link selection to media" }).click();
+  const picker = page.getByRole("dialog", { name: "Link to media" });
+  await expect(picker).toBeVisible();
+  await picker.getByLabel("Search images").fill(token);
+  const tile = picker.getByTestId(`media-picker-item-${mediaId}`);
+  await expect(tile).toBeVisible();
+  await tile.click();
+  await picker.getByRole("button", { name: "Link", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+
+  await expect(back).toHaveValue(
+    `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
+  );
+
+  // The insertion is one undo step; undo restores the text before the link.
+  const undo = notes.getByRole("button", { name: "Undo field edit" });
+  const redo = notes.getByRole("button", { name: "Redo field edit" });
+  await undo.click();
+  await expect(back).toHaveValue(
+    `Background context. ${linkedText} for the diagram.`,
+  );
+  await redo.click();
+  await expect(back).toHaveValue(
+    `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
+  );
+
+  // The keyboard path shares the same history.
+  await back.click();
+  await page.keyboard.press("Control+z");
+  await expect(back).toHaveValue(
+    `Background context. ${linkedText} for the diagram.`,
+  );
+  await page.keyboard.press("Control+Shift+z");
+  await expect(back).toHaveValue(
+    `Background context. [${linkedText}](media:${mediaId}) for the diagram.`,
+  );
+
+  const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await preview.getByRole("tab", { name: "Back" }).click();
+  await preview.getByRole("link", { name: linkedText }).click();
+  const viewer = page.getByTestId("media-link-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(`img[data-media-id="${mediaId}"]`)).toBeVisible();
+  await viewer.getByRole("button", { name: "Close linked image" }).click();
+  await expect(viewer).toHaveCount(0);
+});
+
+test("a media link opens a floating image during review", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const token = `review-link-${stamp}`;
+  const mediaId = await uploadThroughApi(
+    request,
+    `${token}.png`,
+    "image/png",
+    pngWithMarker(token),
+  );
+  const deckId = await createDeck(request, `Media link deck ${stamp}`);
+  const created = await request.post("/api/v1/notes", {
+    data: {
+      note_type: "basic",
+      deck_id: deckId,
+      fields: {
+        front: `Linked review card ${stamp}`,
+        back: `See [the diagram](media:${mediaId}) for the explanation.`,
+      },
+    },
+  });
+  expect(created.status()).toBe(201);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(`Linked review card ${stamp}`)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("link", { name: "the diagram" }).click();
+
+  const viewer = page.getByTestId("media-link-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(`img[data-media-id="${mediaId}"]`)).toBeVisible();
+  await viewer.getByRole("button", { name: "Close linked image" }).click();
+  await expect(viewer).toHaveCount(0);
 });

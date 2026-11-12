@@ -70,3 +70,25 @@ Index(
     "ix_media_files_storage_name",
     media_files.c.storage_name,
 )
+
+# Tags are plain canonical strings per user and media. The companion database
+# cannot rely on SQLite foreign-key enforcement, so media deletion removes
+# these rows explicitly in the repository.
+media_tags = Table(
+    "media_tags",
+    media_metadata,
+    Column("user_id", Uuid(as_uuid=True), primary_key=True),
+    Column("media_id", Uuid(as_uuid=True), primary_key=True),
+    Column("tag", String(64), primary_key=True),
+    Column("created_at", UtcDateTime(), nullable=False),
+)
+
+Index(
+    "ix_media_tags_user_id_tag",
+    media_tags.c.user_id,
+    media_tags.c.tag,
+)
+Index(
+    "ix_media_tags_media_id",
+    media_tags.c.media_id,
+)

@@ -44,7 +44,7 @@ def test_companion_file_is_created_beside_the_library(context: AppContext) -> No
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )
         }
-    assert {"media_files", "media_meta"} <= tables
+    assert {"media_files", "media_meta", "media_tags"} <= tables
     assert read_library_id(context.db_engine) is not None
 
 

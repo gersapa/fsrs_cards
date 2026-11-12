@@ -34,6 +34,8 @@ from fsrs_cards_api.modules.media.query import MediaQuery
 from fsrs_cards_api.modules.media.schemas import (
     MediaBulkDeleteOut,
     MediaBulkDeleteSchema,
+    MediaBulkTagsOut,
+    MediaBulkTagsSchema,
     MediaDeleteUnusedSchema,
     MediaDetailOut,
     MediaKindCountsOut,
@@ -41,9 +43,16 @@ from fsrs_cards_api.modules.media.schemas import (
     MediaListOut,
     MediaMimeType,
     MediaOut,
+    MediaTagCountOut,
+    MediaTagDeleteOut,
+    MediaTagDeleteSchema,
+    MediaTagRenameOut,
+    MediaTagRenameSchema,
+    MediaUpdateSchema,
     MediaUsageNoteOut,
 )
 from fsrs_cards_api.modules.media.service import MediaService
+from fsrs_cards_api.modules.media.tags import normalize_tags
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
 
 router = APIRouter(prefix="/v1", tags=["media"])
@@ -60,7 +69,10 @@ ServiceDep = Annotated[MediaService, Depends(_service)]
 _CACHE_CONTROL = "private, max-age=0, must-revalidate"
 
 
-def _media_out(record: MediaMetadata) -> MediaOut:
+def _media_out(
+    record: MediaMetadata,
+    tags: tuple[str, ...] = (),
+) -> MediaOut:
     return MediaOut(
         media_id=record.media_id,
         original_name=record.original_name,
@@ -69,13 +81,14 @@ def _media_out(record: MediaMetadata) -> MediaOut:
         byte_size=record.byte_size,
         width=record.width,
         height=record.height,
+        tags=list(tags),
         created_at=record.created_at,
     )
 
 
 def _list_item_out(item: MediaListItem) -> MediaListItemOut:
     return MediaListItemOut(
-        **_media_out(item).model_dump(),
+        **_media_out(item, item.tags).model_dump(),
         usage_count=item.usage_count,
     )
 
@@ -94,6 +107,10 @@ def _list_out(result: MediaListResult) -> MediaListOut:
             audio=result.kind_counts.audio,
             video=result.kind_counts.video,
         ),
+        tag_counts=[
+            MediaTagCountOut(tag=item.tag, count=item.count)
+            for item in result.tag_counts
+        ],
     )
 
 
@@ -145,6 +162,7 @@ def list_media(
     kind: MediaKindFilter = "all",
     usage: MediaUsageFilter = "all",
     q: Annotated[str, Query(max_length=200)] = "",
+    tags: Annotated[list[str] | None, Query()] = None,
     sort: MediaSort = "created",
     direction: SortDirection = "desc",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -157,12 +175,79 @@ def list_media(
                 kind=kind,
                 usage=usage,
                 q=q,
+                tags=normalize_tags(tags or ()),
                 sort=sort,
                 direction=direction,
                 limit=limit,
                 offset=offset,
             ),
         )
+    )
+
+
+@router.get("/media/tags", response_model=list[MediaTagCountOut])
+def list_media_tags(
+    user_id: UserDep,
+    service: ServiceDep,
+) -> list[MediaTagCountOut]:
+    return [
+        MediaTagCountOut(tag=item.tag, count=item.count)
+        for item in service.list_tags(user_id)
+    ]
+
+
+@router.post("/media/tags/rename", response_model=MediaTagRenameOut)
+def rename_media_tag(
+    payload: MediaTagRenameSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaTagRenameOut:
+    return MediaTagRenameOut(
+        affected=service.rename_tag(user_id, payload.from_tag, payload.to_tag)
+    )
+
+
+@router.post("/media/tags/delete", response_model=MediaTagDeleteOut)
+def delete_media_tag(
+    payload: MediaTagDeleteSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaTagDeleteOut:
+    return MediaTagDeleteOut(affected=service.delete_tag(user_id, payload.tag))
+
+
+@router.patch("/media/{media_id}", response_model=MediaDetailOut)
+def update_media(
+    media_id: UUID,
+    payload: MediaUpdateSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaDetailOut:
+    return _detail_out(
+        service.update_media(
+            user_id,
+            media_id,
+            original_name=payload.original_name,
+            tags=payload.tags,
+        )
+    )
+
+
+@router.post("/media/bulk-tags", response_model=MediaBulkTagsOut)
+def bulk_tag_media(
+    payload: MediaBulkTagsSchema,
+    user_id: UserDep,
+    service: ServiceDep,
+) -> MediaBulkTagsOut:
+    result = service.bulk_tags(
+        user_id,
+        payload.media_ids,
+        add=payload.add,
+        remove=payload.remove,
+    )
+    return MediaBulkTagsOut(
+        updated=list(result.updated),
+        missing=list(result.missing),
     )
 
 
@@ -191,7 +276,12 @@ def delete_unused_media(
     service: ServiceDep,
 ) -> MediaBulkDeleteOut:
     return _delete_out(
-        service.delete_unused(user_id, kind=payload.kind, query=payload.q)
+        service.delete_unused(
+            user_id,
+            kind=payload.kind,
+            query=payload.q,
+            tags=payload.tags,
+        )
     )
 
 

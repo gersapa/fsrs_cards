@@ -15,7 +15,7 @@ backend is a FastAPI modular monolith over a portable SQLite library pair (Postg
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, refinements, browser search, the browser column/metric/
-thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, and external backup reminders are complete; schema 40; ADRs 0001–0119; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, and Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search) are complete; main schema 40, media companion schema 3; ADRs 0001–0123; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 

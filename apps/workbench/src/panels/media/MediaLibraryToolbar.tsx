@@ -8,6 +8,10 @@ import type {
 
 import { HelpButton } from "../../shell/HelpButton";
 import type { MediaView } from "./mediaPreferences";
+import {
+  MIN_THUMBNAIL_SIZE,
+  THUMBNAIL_SLIDER_STEP,
+} from "./mediaThumbnailSize";
 import styles from "./MediaPanel.module.css";
 
 const KIND_TABS: { id: MediaKindFilter; label: string }[] = [
@@ -38,6 +42,10 @@ export interface MediaLibraryToolbarProps {
   loading: boolean;
   busy: boolean;
   unusedCount: number;
+  thumbnailSize: number;
+  thumbnailMax: number;
+  tagPaneCollapsed: boolean;
+  selectedTags: readonly string[];
   onKind(kind: MediaKindFilter): void;
   onUsage(usage: MediaUsageFilter): void;
   onSearch(value: string): void;
@@ -46,6 +54,9 @@ export interface MediaLibraryToolbarProps {
   onSort(sort: MediaSort): void;
   onDirection(): void;
   onPageSize(size: 25 | 50 | 100): void;
+  onThumbnailSize(value: number): void;
+  onToggleTagPane(): void;
+  onClearTags(): void;
   onRefresh(): void;
   onDeleteUnused(): void;
 }
@@ -62,6 +73,10 @@ export function MediaLibraryToolbar({
   loading,
   busy,
   unusedCount,
+  thumbnailSize,
+  thumbnailMax,
+  tagPaneCollapsed,
+  selectedTags,
   onKind,
   onUsage,
   onSearch,
@@ -70,6 +85,9 @@ export function MediaLibraryToolbar({
   onSort,
   onDirection,
   onPageSize,
+  onThumbnailSize,
+  onToggleTagPane,
+  onClearTags,
   onRefresh,
   onDeleteUnused,
 }: MediaLibraryToolbarProps) {
@@ -102,8 +120,8 @@ export function MediaLibraryToolbar({
           className={styles.searchInput}
           type="search"
           value={search}
-          placeholder="Search media by name"
-          aria-label="Search media by name"
+          placeholder="Search names and tags"
+          aria-label="Search media names and tags"
           onChange={(event) => onSearch(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -112,6 +130,17 @@ export function MediaLibraryToolbar({
             }
           }}
         />
+        {search !== "" ? (
+          <button
+            type="button"
+            className={styles.iconButton}
+            aria-label="Clear search"
+            title="Clear search"
+            onClick={() => onSearch("")}
+          >
+            ×
+          </button>
+        ) : null}
 
         <select
           className={styles.select}
@@ -144,7 +173,49 @@ export function MediaLibraryToolbar({
             Thumbnails
           </button>
         </div>
+
+        <button
+          type="button"
+          className={styles.button}
+          aria-pressed={!tagPaneCollapsed}
+          onClick={onToggleTagPane}
+        >
+          Tags
+        </button>
+
+        {view === "grid" ? (
+          <label className={styles.thumbnailSize}>
+            Thumbnail size
+            <input
+              type="range"
+              aria-label="Thumbnail size"
+              aria-valuetext={`${thumbnailSize} px`}
+              min={MIN_THUMBNAIL_SIZE}
+              max={thumbnailMax}
+              step={THUMBNAIL_SLIDER_STEP}
+              value={thumbnailSize}
+              onChange={(event) => onThumbnailSize(Number(event.target.value))}
+            />
+          </label>
+        ) : null}
       </div>
+
+      {selectedTags.length > 0 ? (
+        <div className={styles.toolbarRow} aria-label="Selected tag filters">
+          {selectedTags.map((tag) => (
+            <span key={tag} className={styles.tagChip}>
+              {tag}
+            </span>
+          ))}
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={onClearTags}
+          >
+            Clear tags
+          </button>
+        </div>
+      ) : null}
 
       <div className={styles.toolbarRow}>
         <select

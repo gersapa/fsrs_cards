@@ -29,11 +29,30 @@ into the question or answer field. The note saves only after the upload finishes
 The text in square brackets is the alt text. It is what you see if the image cannot be
 loaded, so keep it meaningful.
 
+## Linking an image to text
+
+A field can link words to an image instead of placing the image inline:
+
+1. Select the words in the field (for example, “the diagram” in an explanation field).
+2. Click **Link selection to media** in the editor toolbar, beside **Insert link**.
+3. Search the picker, choose an image, and click **Link**.
+
+The selection becomes `[the diagram](media:<uuid>)`. A double-click often includes the
+space after the word; the link replaces only the words and leaves that space in place. In
+the live preview and during review, click the words to open the image in a floating
+window; drag its title bar to move it, drag the corner to resize it, and press Escape or
+click × to close it. The image loads only when the link is clicked, which keeps long
+explanations compact. The insertion is one undo step (see
+[the note editor](note-editor.md#undo-and-redo)). The picker shows the same image
+collection as the Media Library; it does not upload or delete anything.
+
 ## References
 
 `media:<uuid>` is a stable reference to the image inside the library. Moving, renaming, or
 deleting the original file on disk does not affect it. The same image can be used in many
-notes; it is stored once per library.
+notes; it is stored once per library. Both `![alt](media:<uuid>)` images and
+`[text](media:<uuid>)` links count as usage, so an image used only as a link is still
+protected from deletion.
 
 Images are served only to the signed-in user. The workbench fetches the bytes and shows
 them from a temporary local URL.
@@ -46,26 +65,65 @@ pane-layout button to detach it into its own window.
 
 - **Type tabs:** All, Images, Audio, and Video. Audio and Video show an “isn’t supported
   yet” empty state until those formats are added.
-- **Search** filters by file name. **Usage** filters to All, Used, or Unused.
-- **List** shows a thumbnail, name, kind, dimensions (or duration later), size, created
-  date, and usage state/count. Click a column title to sort; the arrows set the direction.
-  **Thumbnails** switches to a responsive grid.
+- **Search** filters by file name **and tags** as you type (no Enter required). **Usage**
+  filters to All, Used, or Unused.
+- **List** shows a thumbnail, name, tags, kind, dimensions (or duration later), size,
+  created date, and usage state/count. Click a column title to sort; the arrows set the
+  direction. Drag a column edge to resize it; arrow keys adjust the focused edge, Home or
+  a double-click resets it. The Name column fills the pane until you resize it.
+- **Thumbnails** switches to a responsive grid. Change the tile size with Ctrl/Cmd + `+`
+  or `-`, Ctrl/Cmd + wheel, or the **Thumbnail size** slider. The maximum is set in
+  Settings → Appearance → Media Library thumbnails (default 320 px, range 160–480 px).
 - **Page size** is 25, 50, or 100. The footer shows the current range, matching size,
   selection, and unused count; **Previous** and **Next** move between pages.
 - **Used** items show `1 note` or `N notes` and cannot be deleted until the references are
   removed. **Unused** items can be deleted individually, in a multi-selection, or with
-  **Delete unused** (which applies to the current type and search across all pages).
-  Deleting is permanent; removing a reference from a note never deletes the image by
-  itself.
+  **Delete unused** (which applies to the current type, search, and tag filters across all
+  pages). Deleting is permanent; removing a reference from a note never deletes the image
+  by itself.
 - **Selection:** click, Ctrl/Cmd-click, Shift-click, or the checkboxes. Keyboard: arrows,
-  Home/End, Page Up/Down, Space to toggle, Ctrl/Cmd+A for the page, Enter for details,
-  Delete to delete the unused selection, Escape to close, Shift+F10 for the row menu.
-- **Hover preview:** pause over a row or tile to see a larger image with its metadata.
-- **Details** (double-click, Enter, or the toolbar/menu action) shows the selected item and
-  the notes that use it, with **Open note** and **Copy reference**. A multi-selection shows
-  the selected count and size instead.
+  Home/End, Page Up/Down, Space to toggle, Ctrl/Cmd+A for the page, F2 to rename, Enter for
+  details, Delete to delete the unused selection, Escape to close, Shift+F10 for the row
+  menu.
+- **Hover preview:** pause over a row or tile to see a larger image with its metadata. Its
+  frame grows to 420 px but is capped by the window and never upscales past the image's
+  real pixels.
+- **Details** (double-click, Enter, or the toolbar/menu action) has **Info**, **Tags**, and
+  **Used by** tabs. Info shows the image and metadata with **Rename**, **Edit tags**,
+  **Copy reference**, and delete; Used by lists the notes with **Open note**. A
+  multi-selection shows the selected count and size instead.
 
 Audio and video uploads, playback, and server-generated thumbnails are not available yet.
+
+## Renaming an image
+
+Press **F2** on the focused row or tile, or choose **Rename…** from the row/tile menu or the
+Details pane. The dialog shows the notes using the image before you confirm.
+
+Renaming changes only the display name. Notes link to the image by its stable ID, so the
+links, usage counts, backups, and restores keep working; alt text already written into a
+note is not changed. The image file inside `library.media` keeps the name it had when it was
+uploaded, so the display name and the file name may differ. Names do not have to be unique.
+
+## Tags
+
+Tags are lowercase, case-insensitive labels shared across the library. The **Tags** pane on
+the left lists tags with counts. It shows tags in the current results by default; choose
+**All tags** to see the whole library. Type in **Filter tags** to narrow the list.
+
+- Click a tag to filter the list; click again to remove it. Select several tags to require
+  **all** of them. **Clear tags** removes the filter.
+- Drag selected rows or tiles onto a tag to add it. Hold Shift while dropping to remove
+  that tag. You can also right-click a tag for **Apply to selection** or **Remove from
+  selection**.
+- Right-click a tag to rename or delete it across every image that uses it. Renaming to an
+  existing tag merges the two tags. **Manage tags…** shows the same operations with counts.
+- The Details **Tags** tab and the row/tile **Edit tags…** action edit one image or a
+  multi-selection. A single image replaces its tags; a selection uses Add/Remove fields and
+  leaves other tags alone. Up to 32 tags per image, 64 characters each.
+- The tag pane width can be dragged, and its collapsed state is remembered on this device.
+
+Semantic search over images is not available yet; search currently matches names and tags.
 
 ## Backups, copies, and export
 
@@ -80,6 +138,8 @@ a `media-index.csv`; **Restore from folder…** validates it before restoring.
 - Copy the main file, the media metadata file, and the `library.media` folder to carry the
   complete library.
 - Do not edit files inside `library.media`; their names and hashes are managed by the app.
+  A renamed image keeps its upload-time file name; the library, tags, and backups use the
+  display name from the metadata database.
 - CSV and JSON export carry the `media:` reference text but not the image bytes, and
   `.apkg` is not supported.
 - The optional [external backup reminder](backups.md) tracks manual portable copies, not

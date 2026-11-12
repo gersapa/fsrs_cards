@@ -4,6 +4,7 @@ import type {
   MediaListItemOut,
   MediaListOut,
   MediaSort,
+  MediaTagCountOut,
   MediaUsageFilter,
   SortDirection,
 } from "@fsrs-cards/api-client";
@@ -13,8 +14,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 
 import { mediaUrl } from "../../media/mediaSource";
@@ -39,6 +42,17 @@ import { MediaHoverPreview } from "./MediaHoverPreview";
 import { MediaLibraryGrid } from "./MediaLibraryGrid";
 import { MediaLibraryList } from "./MediaLibraryList";
 import { MediaLibraryToolbar } from "./MediaLibraryToolbar";
+import { MediaRenameDialog } from "./MediaRenameDialog";
+import { MediaTagManageDialog } from "./MediaTagManageDialog";
+import { MediaTagSelector } from "./MediaTagSelector";
+import { MediaTagsDialog } from "./MediaTagsDialog";
+import {
+  clampTagPaneWidth,
+  loadTagPaneCollapsed,
+  loadTagPaneWidth,
+  saveTagPaneCollapsed,
+  saveTagPaneWidth,
+} from "./mediaColumnWidths";
 import {
   clampOffset,
   formatMediaBytes,
@@ -50,8 +64,15 @@ import {
 import {
   getMediaLibraryPrefs,
   saveMediaLibraryPrefs,
+  subscribeMediaLibraryPrefs,
   type MediaView,
 } from "./mediaPreferences";
+import { writeMediaTagDrag } from "./mediaTagDrag";
+import {
+  clampThumbnailSize,
+  resetThumbnailSize,
+  stepThumbnailSize,
+} from "./mediaThumbnailSize";
 import styles from "./MediaPanel.module.css";
 
 interface HoverState {
@@ -79,10 +100,39 @@ export function MediaPanel() {
     initialPrefs.pageSize,
   );
   const [detailsOpen, setDetailsOpen] = useState(initialPrefs.detailsOpen);
+  const [thumbnailSize, setThumbnailSize] = useState(
+    initialPrefs.thumbnailSize,
+  );
+  const [thumbnailMax, setThumbnailMax] = useState(initialPrefs.thumbnailMax);
   const [kind, setKind] = useState<MediaKindFilter>("all");
   const [usage, setUsage] = useState<MediaUsageFilter>("all");
   const [search, setSearch] = useState("");
   const [committedQ, setCommittedQ] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagFilter, setTagFilter] = useState("");
+  const [showAllTags, setShowAllTags] = useState(false);
+  const [allTags, setAllTags] = useState<MediaTagCountOut[] | null>(null);
+  const [tagPaneWidth, setTagPaneWidth] = useState(loadTagPaneWidth);
+  const [tagPaneCollapsed, setTagPaneCollapsed] = useState(
+    loadTagPaneCollapsed,
+  );
+  const [renameTarget, setRenameTarget] = useState<MediaListItemOut | null>(
+    null,
+  );
+  const [tagsTarget, setTagsTarget] = useState<MediaListItemOut[] | null>(
+    null,
+  );
+  const [manageTagsOpen, setManageTagsOpen] = useState(false);
+  const [manageInitialTag, setManageInitialTag] = useState<string | null>(null);
+  const [tagMenu, setTagMenu] = useState<{
+    tag: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const tagPaneResizeRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<MediaListOut | null>(null);
   const [loading, setLoading] = useState(true);
@@ -129,6 +179,7 @@ export function MediaPanel() {
           kind,
           usage,
           q: committedQ,
+          tags: selectedTags,
           sort,
           direction,
           limit: pageSize,
@@ -171,15 +222,112 @@ export function MediaPanel() {
         setLoading(false);
       }
     }
-  }, [client, committedQ, direction, kind, offset, pageSize, sort, usage]);
+  }, [
+    client,
+    committedQ,
+    direction,
+    kind,
+    offset,
+    pageSize,
+    selectedTags,
+    sort,
+    usage,
+  ]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useEffect(() => {
-    saveMediaLibraryPrefs({ view, sort, direction, pageSize, detailsOpen });
-  }, [detailsOpen, direction, pageSize, sort, view]);
+    saveMediaLibraryPrefs({
+      view,
+      sort,
+      direction,
+      pageSize,
+      detailsOpen,
+      thumbnailSize,
+      thumbnailMax,
+    });
+  }, [
+    detailsOpen,
+    direction,
+    pageSize,
+    sort,
+    thumbnailMax,
+    thumbnailSize,
+    view,
+  ]);
+
+  useEffect(
+    () =>
+      subscribeMediaLibraryPrefs(() => {
+        const next = getMediaLibraryPrefs();
+        setThumbnailSize(next.thumbnailSize);
+        setThumbnailMax(next.thumbnailMax);
+      }),
+    [],
+  );
+
+  const refreshAllTags = useCallback(async () => {
+    try {
+      setAllTags(await client.listMediaTags());
+    } catch {
+      // Keep the last known list; the selector still uses scoped counts.
+    }
+  }, [client]);
+
+  useEffect(() => {
+    if (showAllTags || manageTagsOpen) {
+      void refreshAllTags();
+    }
+  }, [manageTagsOpen, refreshAllTags, showAllTags]);
+
+  useEffect(() => {
+    if (selectedTags.length === 0 || allTags === null) {
+      return;
+    }
+    const known = new Set(allTags.map((item) => item.tag));
+    const next = selectedTags.filter((tag) => known.has(tag));
+    if (next.length !== selectedTags.length) {
+      setSelectedTags(next);
+    }
+  }, [allTags, selectedTags]);
+
+  useEffect(() => {
+    saveTagPaneCollapsed(tagPaneCollapsed);
+  }, [tagPaneCollapsed]);
+
+  useEffect(() => {
+    const element = panelRef.current;
+    if (element === null) {
+      return;
+    }
+    const handleZoom = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return;
+      }
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        setThumbnailSize((current) =>
+          stepThumbnailSize(current, thumbnailMax, 1),
+        );
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        setThumbnailSize((current) =>
+          stepThumbnailSize(current, thumbnailMax, -1),
+        );
+      } else if (event.key === "0") {
+        event.preventDefault();
+        setThumbnailSize(resetThumbnailSize(thumbnailMax));
+      }
+    };
+    element.addEventListener("keydown", handleZoom);
+    return () => element.removeEventListener("keydown", handleZoom);
+  }, [thumbnailMax]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -346,6 +494,162 @@ export function MediaPanel() {
     resetNavigation();
   }
 
+  function changeTags(next: string[]) {
+    setSelectedTags([...new Set(next)].sort());
+    resetNavigation();
+  }
+
+  function toggleTag(tag: string, event: MouseEvent) {
+    if (event.shiftKey && selectedTags.length > 0) {
+      changeTags(selectedTags.includes(tag) ? selectedTags : [...selectedTags, tag]);
+      return;
+    }
+    changeTags(
+      selectedTags.includes(tag)
+        ? selectedTags.filter((value) => value !== tag)
+        : [...selectedTags, tag],
+    );
+  }
+
+  function zoomThumbnails(delta: 1 | -1) {
+    setThumbnailSize((current) =>
+      stepThumbnailSize(current, thumbnailMax, delta),
+    );
+  }
+
+  function startTagPaneResize(event: ReactPointerEvent<HTMLElement>) {
+    event.preventDefault();
+    tagPaneResizeRef.current = {
+      startX: event.clientX,
+      startWidth: tagPaneWidth,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveTagPaneResize(event: ReactPointerEvent<HTMLElement>) {
+    const state = tagPaneResizeRef.current;
+    if (!state) {
+      return;
+    }
+    setTagPaneWidth(
+      clampTagPaneWidth(state.startWidth + event.clientX - state.startX),
+    );
+  }
+
+  function endTagPaneResize(event: ReactPointerEvent<HTMLElement>) {
+    if (!tagPaneResizeRef.current) {
+      return;
+    }
+    tagPaneResizeRef.current = null;
+    saveTagPaneWidth(tagPaneWidth);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  function keyTagPaneResize(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key === "Home") {
+      event.preventDefault();
+      setTagPaneWidth(200);
+      saveTagPaneWidth(200);
+      return;
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+      return;
+    }
+    event.preventDefault();
+    const next = clampTagPaneWidth(
+      tagPaneWidth + (event.key === "ArrowLeft" ? -16 : 16),
+    );
+    setTagPaneWidth(next);
+    saveTagPaneWidth(next);
+  }
+
+  function startMediaDrag(item: MediaListItemOut, event: DragEvent) {
+    const ids = selected.includes(item.media_id) ? selected : [item.media_id];
+    if (!selected.includes(item.media_id)) {
+      setSelected([item.media_id]);
+      setFocusedId(item.media_id);
+    }
+    writeMediaTagDrag(event.dataTransfer, ids);
+  }
+
+  function openDetailsTags() {
+    const targets =
+      selected.length > 1
+        ? pageItems.filter((item) => selected.includes(item.media_id))
+        : detail === null
+          ? []
+          : pageItems.filter((item) => item.media_id === detail.media_id);
+    if (targets.length > 0) {
+      setTagsTarget(targets);
+    }
+  }
+
+  function openTagMenu(tag: string, event: MouseEvent) {
+    event.preventDefault();
+    setTagMenu({ tag, x: event.clientX, y: event.clientY });
+  }
+
+  function openTagRename(tag: string) {
+    setManageInitialTag(tag);
+    setManageTagsOpen(true);
+    setTagMenu(null);
+  }
+
+  async function deleteTag(tag: string) {
+    const window = ownerWindowOf(panelRef.current);
+    if (
+      !window.confirm(
+        `Delete the tag “${tag}” from every image that uses it? The images stay.`,
+      )
+    ) {
+      setTagMenu(null);
+      return;
+    }
+    try {
+      await client.deleteMediaTag({ tag });
+      setSelectedTags((current) => current.filter((value) => value !== tag));
+      void refreshAllTags();
+      events.emit("media.changed", { mediaIds: [], deleted: false });
+      hint(`Deleted the tag “${tag}”.`);
+    } catch (caught) {
+      hint(
+        caught instanceof Error ? caught.message : "Could not delete the tag.",
+      );
+    } finally {
+      setTagMenu(null);
+    }
+  }
+
+  async function dropTag(
+    tag: string,
+    mediaIds: readonly string[],
+    remove: boolean,
+  ) {
+    try {
+      await client.bulkTagMedia({
+        media_ids: [...mediaIds],
+        add: remove ? [] : [tag],
+        remove: remove ? [tag] : [],
+      });
+      hint(
+        remove
+          ? `Removed “${tag}” from ${mediaIds.length} selected image(s).`
+          : `Added “${tag}” to ${mediaIds.length} selected image(s).`,
+      );
+      void refreshAllTags();
+      events.emit("media.changed", {
+        mediaIds: [...mediaIds],
+        deleted: false,
+      });
+    } catch (caught) {
+      hint(
+        caught instanceof Error ? caught.message : "Could not update the tag.",
+      );
+    }
+  }
+
   function changeSort(clicked: MediaSort) {
     const next = nextSortDirection(sort, direction, clicked);
     setSort(next.sort);
@@ -437,8 +741,16 @@ export function MediaPanel() {
     focusElement(id);
   }
 
-  function handleKeyDown(event: KeyboardEvent, gridColumns?: number) {
+  function handleKeyDown(event: ReactKeyboardEvent, gridColumns?: number) {
     const command = event.ctrlKey || event.metaKey;
+    if (event.key === "F2") {
+      const item = pageItems.find((entry) => entry.media_id === focusedId);
+      if (item) {
+        event.preventDefault();
+        setRenameTarget(item);
+      }
+      return;
+    }
     if (command && event.key.toLowerCase() === "a") {
       event.preventDefault();
       setSelected(pageIds);
@@ -667,6 +979,7 @@ export function MediaPanel() {
       const result = await client.deleteUnusedMedia({
         kind,
         q: committedQ,
+        tags: selectedTags,
       });
       if (result.deleted.length > 0) {
         events.emit("media.changed", {
@@ -693,7 +1006,10 @@ export function MediaPanel() {
       ? "Audio isn’t supported yet; there is nothing to show here."
       : kind === "video"
         ? "Video isn’t supported yet; there is nothing to show here."
-        : committedQ !== "" || usage !== "all" || kind !== "all"
+        : committedQ !== "" ||
+            usage !== "all" ||
+            kind !== "all" ||
+            selectedTags.length > 0
           ? "No media matches these filters."
           : "No media yet. Insert an image from the note editor.";
 
@@ -702,6 +1018,21 @@ export function MediaPanel() {
         {
           label: "Show details",
           onSelect: () => setDetailsOpen(true),
+        },
+        {
+          label: "Rename…",
+          title: "F2",
+          disabled: selected.length > 1,
+          onSelect: () => setRenameTarget(menu.item),
+        },
+        {
+          label: "Edit tags…",
+          onSelect: () =>
+            setTagsTarget(
+              selected.length > 1
+                ? pageItems.filter((item) => selected.includes(item.media_id))
+                : [menu.item],
+            ),
         },
         {
           label: "Open used-by note",
@@ -755,6 +1086,10 @@ export function MediaPanel() {
         loading={loading}
         busy={busy}
         unusedCount={page?.unused_count ?? 0}
+        thumbnailSize={thumbnailSize}
+        thumbnailMax={thumbnailMax}
+        tagPaneCollapsed={tagPaneCollapsed}
+        selectedTags={selectedTags}
         onKind={changeKind}
         onUsage={changeUsage}
         onSearch={(value) => {
@@ -769,6 +1104,11 @@ export function MediaPanel() {
         onSort={changeSort}
         onDirection={toggleDirection}
         onPageSize={changePageSize}
+        onThumbnailSize={(value) =>
+          setThumbnailSize(clampThumbnailSize(value, thumbnailMax))
+        }
+        onToggleTagPane={() => setTagPaneCollapsed((value) => !value)}
+        onClearTags={() => changeTags([])}
         onRefresh={() => void load()}
         onDeleteUnused={() => void deleteUnused()}
       />
@@ -787,19 +1127,63 @@ export function MediaPanel() {
       ) : null}
 
       <div className={styles.body}>
+        {!tagPaneCollapsed ? (
+          <>
+            <MediaTagSelector
+              tags={page?.tag_counts ?? []}
+              allTags={allTags}
+              showAll={showAllTags}
+              filter={tagFilter}
+              selected={selectedTags}
+              width={tagPaneWidth}
+              onFilter={setTagFilter}
+              onShowAll={setShowAllTags}
+              onToggleTag={toggleTag}
+              onManage={() => {
+                setManageInitialTag(null);
+                setManageTagsOpen(true);
+              }}
+              onContextMenu={openTagMenu}
+              onDropTag={(tag, ids, remove) => void dropTag(tag, ids, remove)}
+            />
+            <div
+              className={styles.tagPaneResizer}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize tag pane"
+              aria-valuenow={tagPaneWidth}
+              aria-valuemin={160}
+              aria-valuemax={320}
+              tabIndex={0}
+              onPointerDown={startTagPaneResize}
+              onPointerMove={moveTagPaneResize}
+              onPointerUp={endTagPaneResize}
+              onLostPointerCapture={endTagPaneResize}
+              onKeyDown={keyTagPaneResize}
+              onDoubleClick={() => {
+                setTagPaneWidth(200);
+                saveTagPaneWidth(200);
+              }}
+            />
+          </>
+        ) : null}
         <div className={styles.content}>
           {error !== null && page === null ? null : loading && page === null ? (
             <p className={styles.notice}>Loading media…</p>
           ) : pageItems.length === 0 ? (
             <div className={styles.empty} data-testid="media-empty">
               <p>{emptyMessage}</p>
-              {committedQ !== "" || usage !== "all" || kind !== "all" ? (
+              {committedQ !== "" ||
+              usage !== "all" ||
+              kind !== "all" ||
+              selectedTags.length > 0 ? (
                 <button
                   type="button"
                   className={styles.button}
                   onClick={() => {
                     setKind("all");
                     setUsage("all");
+                    setSelectedTags([]);
                     setSearch("");
                     setCommittedQ("");
                     resetNavigation();
@@ -826,6 +1210,7 @@ export function MediaPanel() {
               onHover={showHover}
               onLeave={clearHover}
               onDelete={(item) => void deleteOne(item)}
+              onDragStart={startMediaDrag}
               onKeyDown={handleKeyDown}
             />
           ) : (
@@ -834,6 +1219,7 @@ export function MediaPanel() {
               selected={selected}
               focusedId={focusedId}
               busy={busy}
+              thumbnailSize={thumbnailSize}
               onToggle={handleToggle}
               onItemClick={handleRowClick}
               onItemDoubleClick={() => setDetailsOpen(true)}
@@ -841,6 +1227,8 @@ export function MediaPanel() {
               onHover={showHover}
               onLeave={clearHover}
               onDelete={(item) => void deleteOne(item)}
+              onDragStart={startMediaDrag}
+              onThumbnailZoom={zoomThumbnails}
               onKeyDown={handleKeyDown}
             />
           )}
@@ -902,6 +1290,15 @@ export function MediaPanel() {
               }
             }}
             onClose={() => setDetailsOpen(false)}
+            onRename={() => {
+              const item = detail
+                ? pageItems.find((entry) => entry.media_id === detail.media_id)
+                : undefined;
+              if (item) {
+                setRenameTarget(item);
+              }
+            }}
+            onEditTags={openDetailsTags}
             onOpenNote={(noteId) =>
               events.emit("note.editRequested", { noteId })
             }
@@ -918,6 +1315,128 @@ export function MediaPanel() {
           />
         ) : null}
       </div>
+
+      {renameTarget !== null ? (
+        <MediaRenameDialog
+          client={client}
+          item={renameTarget}
+          detail={detail}
+          container={panelRef.current}
+          onOpenNote={(noteId) => {
+            setRenameTarget(null);
+            events.emit("note.editRequested", { noteId });
+          }}
+          onClose={() => setRenameTarget(null)}
+          onRenamed={(updated) => {
+            setPage((current) =>
+              current === null
+                ? current
+                : {
+                    ...current,
+                    items: current.items.map((item) =>
+                      item.media_id === updated.media_id
+                        ? {
+                            ...item,
+                            original_name: updated.original_name,
+                            tags: updated.tags ?? [],
+                          }
+                        : item,
+                    ),
+                  },
+            );
+            setDetail(updated);
+            clearHover();
+            setRenameTarget(null);
+            void refreshAllTags();
+            events.emit("media.changed", {
+              mediaIds: [updated.media_id],
+              deleted: false,
+            });
+            hint(`Renamed to “${updated.original_name}”.`);
+          }}
+        />
+      ) : null}
+
+      {tagsTarget !== null ? (
+        <MediaTagsDialog
+          client={client}
+          items={tagsTarget}
+          allTags={allTags ?? page?.tag_counts ?? []}
+          container={panelRef.current}
+          onClose={() => setTagsTarget(null)}
+          onSaved={() => {
+            const ids = tagsTarget.map((item) => item.media_id);
+            setTagsTarget(null);
+            clearHover();
+            void refreshAllTags();
+            events.emit("media.changed", {
+              mediaIds: ids,
+              deleted: false,
+            });
+            if (detailsOpen && activeDetailId !== null) {
+              client
+                .getMedia(activeDetailId)
+                .then(setDetail)
+                .catch(() => undefined);
+            }
+          }}
+        />
+      ) : null}
+
+      {manageTagsOpen ? (
+        <MediaTagManageDialog
+          client={client}
+          tags={allTags ?? page?.tag_counts ?? []}
+          initialTag={manageInitialTag ?? undefined}
+          container={panelRef.current}
+          onClose={() => setManageTagsOpen(false)}
+          onChanged={() => {
+            void refreshAllTags();
+            events.emit("media.changed", { mediaIds: [], deleted: false });
+          }}
+        />
+      ) : null}
+
+      {tagMenu !== null ? (
+        <ContextMenu
+          x={tagMenu.x}
+          y={tagMenu.y}
+          label="Tag actions"
+          container={panelRef.current}
+          testId="media-tag-menu"
+          onClose={() => setTagMenu(null)}
+          items={[
+            {
+              label: "Filter by this tag",
+              onSelect: () =>
+                changeTags(
+                  selectedTags.includes(tagMenu.tag)
+                    ? selectedTags
+                    : [...selectedTags, tagMenu.tag],
+                ),
+            },
+            {
+              label: "Apply to selection",
+              disabled: selected.length === 0,
+              onSelect: () => void dropTag(tagMenu.tag, selected, false),
+            },
+            {
+              label: "Remove from selection",
+              disabled: selected.length === 0,
+              onSelect: () => void dropTag(tagMenu.tag, selected, true),
+            },
+            {
+              label: "Rename tag…",
+              onSelect: () => openTagRename(tagMenu.tag),
+            },
+            {
+              label: "Delete tag…",
+              danger: true,
+              onSelect: () => void deleteTag(tagMenu.tag),
+            },
+          ]}
+        />
+      ) : null}
 
       {hover !== null && menu === null ? (
         <MediaHoverPreview

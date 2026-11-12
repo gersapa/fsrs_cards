@@ -1288,7 +1288,7 @@ describe("media methods", () => {
       "http://127.0.0.1:8000/v1/media/delete-unused",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ kind: "image", q: "drop" }),
+        body: JSON.stringify({ kind: "image", q: "drop", tags: [] }),
       }),
     );
   });
@@ -1690,3 +1690,46 @@ describe("profile methods", () => {
     );
   });
 });
+
+  it("passes repeated media tag filters", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response("{}", { status: 200 }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listMedia({ tags: ["anatomy", "heart"] });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toContain(
+      "tags=anatomy&tags=heart",
+    );
+  });
+
+  it("sends media metadata updates and tag operations", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response("{}", { status: 200 }),
+    );
+    const client = createFsrsCardsClient({
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.updateMedia("media-1", { original_name: "new.png" });
+    await client.bulkTagMedia({
+      media_ids: ["media-1"],
+      add: ["anatomy"],
+      remove: [],
+    });
+    await client.renameMediaTag({ from: "anatomy", to: "body" });
+    await client.deleteMediaTag({ tag: "body" });
+
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: "PATCH",
+      body: JSON.stringify({ original_name: "new.png" }),
+    });
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("/v1/media/bulk-tags");
+    expect(fetchMock.mock.calls[2]?.[0]).toContain("/v1/media/tags/rename");
+    expect(fetchMock.mock.calls[3]?.[0]).toContain("/v1/media/tags/delete");
+  });

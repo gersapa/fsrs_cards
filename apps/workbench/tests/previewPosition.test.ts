@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MEDIA_PREVIEW_META_HEIGHT,
   PREVIEW_ASPECT_RATIO,
+  mediaPreviewSize,
   placePreview,
   previewFrameHeight,
   previewWidthFor,
@@ -92,5 +94,46 @@ describe("placePreview", () => {
       { width: 300, height: 200 },
     );
     expect(result.placement).toBe("right");
+  });
+});
+
+
+const LARGE_MEDIA = { width: 1920, height: 1080 };
+
+describe("media preview size", () => {
+  it("uses the 420 px base and preserves a large landscape aspect", () => {
+    expect(mediaPreviewSize(1600, 900, LARGE_MEDIA)).toEqual({
+      width: 420,
+      height: 236,
+    });
+  });
+
+  it("never upscales a small image", () => {
+    expect(mediaPreviewSize(100, 50, LARGE_MEDIA)).toEqual({
+      width: 100,
+      height: 50,
+    });
+  });
+
+  it("caps a tall image by the window height", () => {
+    const frame = mediaPreviewSize(1000, 3000, LARGE_MEDIA);
+    expect(frame.height).toBe(
+      Math.floor(LARGE_MEDIA.height * 0.55) - MEDIA_PREVIEW_META_HEIGHT,
+    );
+    expect(frame.width).toBeLessThan(200);
+  });
+
+  it("uses the narrower window ratio on a small viewport", () => {
+    expect(mediaPreviewSize(1000, 1000, { width: 800, height: 600 })).toEqual({
+      width: 284,
+      height: 284,
+    });
+  });
+
+  it("falls back to a square when dimensions are missing", () => {
+    expect(mediaPreviewSize(0, 0, { width: 800, height: 600 })).toEqual({
+      width: 284,
+      height: 284,
+    });
   });
 });

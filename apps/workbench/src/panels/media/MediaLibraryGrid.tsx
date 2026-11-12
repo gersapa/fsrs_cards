@@ -1,5 +1,13 @@
 import type { MediaListItemOut } from "@fsrs-cards/api-client";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 
 import { MediaKindIcon } from "../../media/MediaKindIcon";
 import { MediaThumbnail } from "../../media/MediaThumbnail";
@@ -8,6 +16,7 @@ import {
   formatMediaDimensions,
   mediaUsageLabel,
 } from "./mediaManagerModel";
+import { visibleTags } from "./mediaTags";
 import styles from "./MediaPanel.module.css";
 
 export interface MediaLibraryGridProps {
@@ -15,6 +24,7 @@ export interface MediaLibraryGridProps {
   selected: readonly string[];
   focusedId: string | null;
   busy: boolean;
+  thumbnailSize: number;
   onToggle(id: string): void;
   onItemClick(id: string, event: MouseEvent): void;
   onItemDoubleClick(id: string): void;
@@ -22,6 +32,8 @@ export interface MediaLibraryGridProps {
   onHover(item: MediaListItemOut, event: MouseEvent): void;
   onLeave(): void;
   onDelete(item: MediaListItemOut): void;
+  onDragStart(item: MediaListItemOut, event: DragEvent): void;
+  onThumbnailZoom(delta: 1 | -1): void;
   onKeyDown(event: KeyboardEvent, columns: number): void;
 }
 
@@ -30,6 +42,7 @@ export function MediaLibraryGrid({
   selected,
   focusedId,
   busy,
+  thumbnailSize,
   onToggle,
   onItemClick,
   onItemDoubleClick,
@@ -37,6 +50,8 @@ export function MediaLibraryGrid({
   onHover,
   onLeave,
   onDelete,
+  onDragStart,
+  onThumbnailZoom,
   onKeyDown,
 }: MediaLibraryGridProps) {
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -60,10 +75,29 @@ export function MediaLibraryGrid({
     return () => observer.disconnect();
   }, [items.length]);
 
+  useEffect(() => {
+    const element = gridRef.current;
+    if (element === null) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+      event.preventDefault();
+      onThumbnailZoom(event.deltaY < 0 ? 1 : -1);
+    };
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
+  }, [onThumbnailZoom]);
+
   return (
     <div
       ref={gridRef}
       className={styles.grid}
+      style={
+        { "--media-thumb-size": `${thumbnailSize}px` } as CSSProperties
+      }
       role="listbox"
       aria-label="Media thumbnails"
       aria-multiselectable="true"
@@ -72,6 +106,7 @@ export function MediaLibraryGrid({
       {items.map((item) => {
         const selectedItem = selectedSet.has(item.media_id);
         const focused = focusedId === item.media_id;
+        const tags = visibleTags(item.tags ?? []);
         return (
           <div
             key={item.media_id}
@@ -80,6 +115,8 @@ export function MediaLibraryGrid({
             tabIndex={focused ? 0 : -1}
             className={selectedItem ? styles.tileSelected : styles.tile}
             data-testid={`media-tile-${item.media_id}`}
+            draggable
+            onDragStart={(event) => onDragStart(item, event)}
             onClick={(event) => onItemClick(item.media_id, event)}
             onDoubleClick={() => onItemDoubleClick(item.media_id)}
             onContextMenu={(event) => onContextMenu(item, event)}
@@ -92,6 +129,7 @@ export function MediaLibraryGrid({
                 kind={item.kind}
                 alt={item.original_name}
                 className={styles.tileImage}
+                maxEdge={thumbnailSize}
               />
               <span
                 className={
@@ -131,6 +169,18 @@ export function MediaLibraryGrid({
                 : ""}
               <span>{formatMediaBytes(item.byte_size)}</span>
             </div>
+            {(item.tags ?? []).length > 0 ? (
+              <div className={styles.tileTags} title={(item.tags ?? []).join(", ")}>
+                {tags.shown.map((tag) => (
+                  <span key={tag} className={styles.tagChip}>
+                    {tag}
+                  </span>
+                ))}
+                {tags.extra > 0 ? (
+                  <span className={styles.tagChip}>+{tags.extra}</span>
+                ) : null}
+              </div>
+            ) : null}
             <button
               type="button"
               className={styles.tileSelect}

@@ -720,3 +720,45 @@ def test_gfs_prune_removes_only_unselected_automatic_snapshots(
     assert {entry.name for entry in entries[:3]}.isdisjoint(names)
     assert {entry.name for entry in entries[3:]}.issubset(names)
     assert manual.name in names
+
+
+def test_media_snapshot_carries_tags(tmp_path: Path) -> None:
+    library = _library(tmp_path)
+    library_id = _library_id(library)
+    media, blobs, _storage_name = _current_media(tmp_path, library_id)
+    connection = sqlite3.connect(media)
+    try:
+        connection.execute("UPDATE media_meta SET schema_version=3")
+        connection.execute(
+            "CREATE TABLE media_tags (user_id TEXT, media_id TEXT, tag TEXT, "
+            "created_at TEXT, PRIMARY KEY (user_id, media_id, tag))"
+        )
+        user_id, media_id = connection.execute(
+            "SELECT user_id, media_id FROM media_files"
+        ).fetchone()
+        connection.execute(
+            "INSERT INTO media_tags VALUES (?, ?, 'anatomy', "
+            "'2026-11-10 09:00:00')",
+            (user_id, media_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    service = BackupService(
+        library,
+        MutableClock(START),
+        media_library_path=media,
+        media_blob_root=blobs.root,
+        media_blob_lock=blobs.lock,
+    )
+
+    entry = service.create("manual")
+
+    backup = sqlite3.connect(media_backup_path(entry.path))
+    try:
+        assert backup.execute("SELECT tag FROM media_tags").fetchall() == [
+            ("anatomy",)
+        ]
+    finally:
+        backup.close()
+    assert service.inspect(entry.path).valid is True

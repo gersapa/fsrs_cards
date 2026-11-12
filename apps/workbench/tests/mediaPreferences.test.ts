@@ -36,6 +36,8 @@ describe("media library preferences", () => {
       direction: "desc",
       pageSize: 50,
       detailsOpen: false,
+      thumbnailSize: 168,
+      thumbnailMax: 320,
     });
   });
 
@@ -51,6 +53,8 @@ describe("media library preferences", () => {
       direction: "asc",
       pageSize: 100,
       detailsOpen: true,
+      thumbnailSize: 240,
+      thumbnailMax: 400,
     });
 
     expect(saved.view).toBe("grid");
@@ -77,5 +81,20 @@ describe("media library preferences", () => {
       normalizeMediaLibraryPrefs({ pageSize: 100, detailsOpen: true }),
     ).toMatchObject({ pageSize: 100, detailsOpen: true });
     expect(loadMediaLibraryPrefs()).toEqual(DEFAULT_MEDIA_LIBRARY_PREFS);
+  });
+
+  it("clamps thumbnail sizes to the configured maximum", () => {
+    expect(
+      normalizeMediaLibraryPrefs({ thumbnailMax: 999, thumbnailSize: 999 }),
+    ).toMatchObject({ thumbnailMax: 480, thumbnailSize: 480 });
+    expect(
+      normalizeMediaLibraryPrefs({ thumbnailMax: 160, thumbnailSize: 300 }),
+    ).toMatchObject({ thumbnailMax: 160, thumbnailSize: 160 });
+    expect(
+      normalizeMediaLibraryPrefs({ thumbnailMax: 40, thumbnailSize: 40 }),
+    ).toMatchObject({ thumbnailMax: 160, thumbnailSize: 96 });
+    expect(
+      normalizeMediaLibraryPrefs({ thumbnailMax: 320, thumbnailSize: 20 }),
+    ).toMatchObject({ thumbnailMax: 320, thumbnailSize: 96 });
   });
 });

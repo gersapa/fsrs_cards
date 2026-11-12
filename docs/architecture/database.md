@@ -68,23 +68,25 @@ optional password hash. Nothing is shared between profiles at the data level.
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
 - **Schema:** profiles add no tables and no migration; the main schema remains **40** and
-  the media companion schema remains **2**.
+  the media companion schema remains **3**.
 
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 2`), created idempotently at startup. Desktop image bytes live
+(`media_meta.schema_version = 3`), created idempotently at startup. Desktop image bytes live
 in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
 | Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (`image/png`, `image/jpeg`, `image/webp`), `original_name`, `byte_size`, `width`, `height`, nullable `content` BLOB, nullable `storage_name`, `created_at`. Unique `(user_id, sha256)` deduplicates identical bytes per user. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. |
+| `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; media deletion removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. |
 | Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions, and media id. |
 
 A schema-1 companion is migrated before the media engine opens: its BLOBs are written to
-the blob root, the metadata is copied into a new schema-2 database, and the old file is kept
-as `*.pre-v2*`. Uploads are atomic; deleting a row removes a file only when no user still
+the blob root, the metadata is copied into a current-schema database, and the old file is
+kept as `*.pre-v2*`. A schema-2 companion upgrades additively to schema 3: `create_all`
+adds `media_tags`, then the version row is stamped; the blob files are not rewritten. Uploads are atomic; deleting a row removes a file only when no user still
 references its hash. Startup validates the store synchronously and refuses to open when a
 newly created or identity-less companion meets a non-empty blob root; the unreferenced-file
 sweep and `media-index.csv` rewrite then run in the post-ready maintenance thread (ADR 0120).
@@ -122,7 +124,11 @@ hash-named image store under `<backup_dir>/media-blobs/<library_id>/`. The servi
 media metadata snapshot before and after the main snapshot, ensures both sets of blobs
 (hardlink or verified copy), merges the metadata, and publishes the main database last.
 This closes the upload/delete race between the two databases and copies only new images.
-Legacy schema-1 companions (BLOB media) are snapshotted as a pair and migrate on restore.
+The merge keeps rows that exist only in the earlier snapshot (so the main snapshot cannot
+point at a missing row) but lets the later snapshot win for `original_name`/`storage_name`
+and for that media id's tags, preserving a rename or tag edit made during backup. Tags are
+copied as part of the companion database and are not added to the manifest. Legacy
+schema-1 companions (BLOB media) are snapshotted as a pair and migrate on restore.
 
 `backup_settings` (migrations `0040_backup_settings`, `0041_backup_retention_tiers`,
 then `0042_external_backup_reminders`, schema **40**) stores one row per user: nullable
@@ -658,7 +664,7 @@ schema version (ADR 0120).
 
 The media companion is deliberately outside this chain: its schema is created,
 migrated, and version-checked by `infrastructure/media/store.py`
-(`media_meta.schema_version = 2`), so it consumes no Alembic revision.
+(`media_meta.schema_version = 3`), so it consumes no Alembic revision.
 
 ## PostgreSQL portability
 

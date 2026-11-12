@@ -374,3 +374,122 @@ def test_delete_unused_respects_kind_and_search(
     second = client.post("/v1/media/delete-unused", json={}).json()
     assert second["deleted"] == []
     assert second["in_use"] == [str(keep)]
+
+
+def test_rename_keeps_note_references_and_tags_are_editable(
+    client: TestClient,
+) -> None:
+    media_id = _upload(client).json()["media_id"]
+    note_id = _create_deck_note(client, media_id)
+
+    renamed = client.patch(
+        f"/v1/media/{media_id}",
+        json={"original_name": "renamed image.png"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    body = renamed.json()
+    assert body["original_name"] == "renamed image.png"
+    assert body["tags"] == []
+    assert body["usage_count"] == 1
+    assert body["used_by"][0]["note_id"] == note_id
+    assert client.get(f"/v1/media/{media_id}/content").status_code == 200
+    note = client.get(f"/v1/notes/{note_id}").json()
+    assert note["fields"]["front"] == f"![x](media:{media_id})"
+
+    tagged = client.patch(
+        f"/v1/media/{media_id}",
+        json={"tags": ["Anatomy", "  heart   "]},
+    )
+    assert tagged.status_code == 200, tagged.text
+    assert tagged.json()["tags"] == ["anatomy", "heart"]
+
+    listing = client.get("/v1/media").json()
+    assert listing["items"][0]["tags"] == ["anatomy", "heart"]
+    assert listing["tag_counts"] == [
+        {"tag": "anatomy", "count": 1},
+        {"tag": "heart", "count": 1},
+    ]
+
+    filtered = client.get(
+        "/v1/media",
+        params=[("tags", "anatomy"), ("tags", "heart")],
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["total"] == 1
+    assert client.get("/v1/media", params={"tags": "missing"}).json()["total"] == 0
+
+    search = client.get("/v1/media", params={"q": "anat"}).json()
+    assert search["total"] == 1
+
+    all_tags = client.get("/v1/media/tags")
+    assert all_tags.status_code == 200, all_tags.text
+    assert all_tags.json() == [
+        {"tag": "anatomy", "count": 1},
+        {"tag": "heart", "count": 1},
+    ]
+
+
+def test_bulk_tags_and_global_tag_management(client: TestClient) -> None:
+    first, second = (
+        str(value) for value in _uploads(client, ("first.png", "second.png"))
+    )
+    client.patch(f"/v1/media/{first}", json={"tags": ["old", "keep"]})
+    client.patch(f"/v1/media/{second}", json={"tags": ["old"]})
+
+    response = client.post(
+        "/v1/media/bulk-tags",
+        json={"media_ids": [first, second], "add": ["shared"], "remove": ["old"]},
+    )
+    assert response.status_code == 200, response.text
+    assert set(response.json()["updated"]) == {first, second}
+    assert response.json()["missing"] == []
+    assert client.get(f"/v1/media/{first}").json()["tags"] == ["keep", "shared"]
+    assert client.get(f"/v1/media/{second}").json()["tags"] == ["shared"]
+
+    renamed = client.post(
+        "/v1/media/tags/rename",
+        json={"from": "shared", "to": "keep"},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["affected"] == 2
+    assert client.get(f"/v1/media/{second}").json()["tags"] == ["keep"]
+
+    deleted = client.post("/v1/media/tags/delete", json={"tag": "keep"})
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["affected"] == 2
+    assert client.get("/v1/media/tags").json() == []
+
+
+def test_media_metadata_validation_and_tag_cleanup(client: TestClient) -> None:
+    media_id = _upload(client).json()["media_id"]
+
+    assert client.patch(f"/v1/media/{media_id}", json={}).status_code == 422
+    assert (
+        client.patch(
+            f"/v1/media/{media_id}", json={"original_name": ""}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/v1/media/{media_id}", json={"original_name": "a/b.png"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/v1/media/{media_id}", json={"tags": ["x" * 65]}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/v1/media/bulk-tags",
+            json={"media_ids": [media_id], "add": ["same"], "remove": ["same"]},
+        ).status_code
+        == 422
+    )
+
+    client.patch(f"/v1/media/{media_id}", json={"tags": ["temporary"]})
+    assert client.delete(f"/v1/media/{media_id}").status_code == 204
+    assert client.get("/v1/media/tags").json() == []

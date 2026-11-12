@@ -25,6 +25,16 @@ class InvalidMedia(MediaError, ValueError):
         super().__init__("The image file is damaged or unreadable.")
 
 
+class InvalidMediaName(MediaError, ValueError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
+class InvalidMediaTag(MediaError, ValueError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
+
 class MediaNotFound(MediaError, LookupError):
     def __init__(self, media_id: object) -> None:
         super().__init__("Image not found.")

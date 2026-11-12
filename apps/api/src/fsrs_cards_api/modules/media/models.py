@@ -50,6 +50,7 @@ class MediaFile(MediaMetadata):
 @dataclass(frozen=True, slots=True)
 class MediaListItem(MediaMetadata):
     usage_count: int
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,12 @@ class MediaKindCounts:
 
 
 @dataclass(frozen=True, slots=True)
+class MediaTagCount:
+    tag: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
 class MediaListResult:
     items: tuple[MediaListItem, ...]
     total: int
@@ -69,6 +76,7 @@ class MediaListResult:
     total_bytes: int
     unused_count: int
     kind_counts: MediaKindCounts
+    tag_counts: tuple[MediaTagCount, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +90,12 @@ class MediaDetail:
 class MediaDeleteResult:
     deleted: tuple[UUID, ...]
     in_use: tuple[UUID, ...]
+    missing: tuple[UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MediaTagBulkResult:
+    updated: tuple[UUID, ...]
     missing: tuple[UUID, ...]
 
 

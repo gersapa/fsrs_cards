@@ -51,6 +51,10 @@
   text-decoration: underline;
 }
 
+.root a.mediaLink {
+  cursor: pointer;
+}
+
 .root code {
   padding: 1px 4px;
   font-family: var(--font-mono);

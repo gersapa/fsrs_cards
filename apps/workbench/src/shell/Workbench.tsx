@@ -6,13 +6,16 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import {
+  Component,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ErrorInfo,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 
 import { ActivityBar } from "./ActivityBar";
@@ -68,6 +71,39 @@ import styles from "./Workbench.module.css";
 
 type DockviewPanelParams = { instance: PanelInstance };
 
+class PanelErrorBoundary extends Component<
+  { title: string; children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("A workbench panel failed to render", error, info);
+  }
+
+  render() {
+    if (this.state.error !== null) {
+      return (
+        <div className={styles.panelError} role="alert">
+          <h3>{this.props.title} could not be displayed</h3>
+          <p>{this.state.error.message}</p>
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function PanelHost(props: IDockviewPanelProps) {
   const { instance } = props.params as DockviewPanelParams;
   const Component = PANEL_REGISTRY[instance.type].component;
@@ -85,7 +121,11 @@ function PanelHost(props: IDockviewPanelProps) {
     const subscription = containerApi.onDidActivePanelChange(sync);
     return () => subscription.dispose();
   }, [api, containerApi]);
-  return <Component instance={instance} active={active} />;
+  return (
+    <PanelErrorBoundary title={instance.title ?? instance.type}>
+      <Component instance={instance} active={active} />
+    </PanelErrorBoundary>
+  );
 }
 
 function HeaderIcon({

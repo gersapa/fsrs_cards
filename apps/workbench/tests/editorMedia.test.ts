@@ -6,10 +6,13 @@ import {
   joinMediaMarkdown,
   MAX_MEDIA_BYTES,
   mediaAltFromName,
+  mediaLinkMarkdown,
+  mediaLinkText,
   mediaMarkdown,
   mediaRejectionHint,
   pickMediaFiles,
   stripMediaReferences,
+  trimSelectionWhitespace,
 } from "../src/media/editorMedia";
 
 function file(name: string, type: string, size = 4): File {
@@ -49,6 +52,54 @@ describe("editorMedia", () => {
         { alt: "two", mediaId: "id-2" },
       ]),
     ).toBe("![one](media:id-1)\n\n![two](media:id-2)");
+  });
+
+  it("builds a link whose text stays on the card face", () => {
+    expect(mediaLinkMarkdown("see this", "id")).toBe(
+      "[see this](media:id)",
+    );
+    expect(mediaLinkMarkdown("   ", "id")).toBe("[image](media:id)");
+  });
+
+  it("keeps link text on one line and escapes link brackets", () => {
+    expect(mediaLinkText("  one\n two\tthree  ")).toBe("one two three");
+    expect(mediaLinkText("[a] \\ b")).toBe("\\[a\\] \\\\ b");
+    expect(mediaLinkText("**bold** and <i>tag</i>")).toBe(
+      "\\*\\*bold\\*\\* and \\<i\\>tag\\</i\\>",
+    );
+    expect(mediaLinkMarkdown("[see]\nthis", "id")).toBe(
+      "[\\[see\\] this](media:id)",
+    );
+  });
+});
+
+describe("selection whitespace", () => {
+  it("drops a double-click's trailing space from the replaced range", () => {
+    expect(trimSelectionWhitespace("one word next", 4, 9)).toEqual({
+      start: 4,
+      end: 8,
+    });
+  });
+
+  it("trims both ends and keeps internal spaces", () => {
+    expect(trimSelectionWhitespace("  two words  ", 0, 13)).toEqual({
+      start: 2,
+      end: 11,
+    });
+  });
+
+  it("collapses an all-whitespace selection to its start", () => {
+    expect(trimSelectionWhitespace("a   b", 1, 4)).toEqual({
+      start: 1,
+      end: 1,
+    });
+  });
+
+  it("clamps out-of-range bounds", () => {
+    expect(trimSelectionWhitespace("abc", -2, 99)).toEqual({
+      start: 0,
+      end: 3,
+    });
   });
 });
 
@@ -123,6 +174,14 @@ describe("stripping media references", () => {
     expect(
       stripMediaReferences('A <img src="media:id-1" alt="x"> B'),
     ).toBe("A B");
+  });
+
+  it("keeps the text of a media link", () => {
+    expect(
+      stripMediaReferences(
+        "See [the diagram](media:id-1) and ![photo](media:id-2).",
+      ),
+    ).toBe("See the diagram and .");
   });
 
   it("keeps plain prose and newlines", () => {

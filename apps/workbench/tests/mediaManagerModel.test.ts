@@ -25,6 +25,7 @@ const ITEM = {
   byte_size: 100,
   width: 1,
   height: 1,
+  tags: [] as string[],
   created_at: "2026-11-09T10:00:00Z",
 };
 

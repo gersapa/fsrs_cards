@@ -19,6 +19,12 @@
   `library.media.sqlite` metadata store (ADR 0116); backups become incremental for images
   and use 30-minute/GFS tiers (ADR 0117). Audio, video, SVG, `.apkg` media, and media bytes
   in JSON/CSV export remain out of scope.
+- **Revision:** 2026-11-12 — the Media Library adds resizable list columns, resizable
+  thumbnail grids with a configurable 320 px default maximum, F2/context-menu display-name
+  rename with a used-by impact preview, Zotero-style media tags (selector, multi-tag AND
+  filtering, drag-to-tag, global rename/merge/delete) in companion schema 3, and live
+  name+tag search. Semantic media search, colored/automatic tags, and media bytes in
+  JSON/CSV export remain out of scope (ADR 0123).
 - **Revision:** 2026-11-09 — PNG, JPEG, and WebP images are admitted to card fields as a
   local media library (REQ-CONTENT-004, ADR 0105). Image bytes live in a companion
   `library.media.sqlite` beside the main library; backups, restore, and copies treat the
@@ -261,16 +267,23 @@ images up to 10 MB from a file picker, clipboard paste, or drop, and inserts a s
 deduplicated per user by content hash, and served only to their owner through an
 authenticated endpoint; the workbench renders them in the editor preview, Review, Browse
 hover previews, Quick Search, and the Preview window. A **Media Library** browser filters by
-type (All/Images/Audio/Video), usage, and name; sorts and pages a list or thumbnail grid;
-shows created date, dimensions, size, and note usage; offers a hover preview; and opens a
-details pane listing the notes/decks that use the item with **Open note**. Used items cannot
-be deleted; unused items can be deleted individually, as a multi-selection, or in bulk for
-the current type/search. Acceptance: an uploaded image previews immediately, survives a
-reload and a paired backup and restore, is invisible to another user, appears under the
-correct type/usage/name filters, shows the notes that use it, and cannot be deleted while a
-live note references it. Remote `https:` images remain supported. Audio, video, SVG,
-`.apkg` media, and media bytes in JSON/CSV export are out of scope; the Audio/Video tabs
-show empty states until those uploads exist.
+type (All/Images/Audio/Video), usage, name, and tags; searches names and tags as you type;
+sorts and pages a resizable-column list or a thumbnail grid whose size is adjustable up to a
+profile maximum; shows created date, dimensions, size, usage, and tags; offers a hover
+preview; and opens an Info/Tags/Used-by details pane listing the notes/decks that use the
+item with **Open note**. Images can be renamed from F2 or the row/tile menu after reviewing
+the notes that use them; the display name changes without touching the UUID reference,
+stored blob path, or backup manifest. Media tags are canonical labels shared per user,
+filterable with AND semantics, editable in bulk, draggable from a selection, and renamable,
+mergeable, and deletable across the library. Used items cannot be deleted; unused items can
+be deleted individually, as a multi-selection, or in bulk for the current type/search/tag
+scope. Acceptance: an uploaded image previews immediately, survives a reload and a paired
+backup and restore, is invisible to another user, appears under the correct type/usage/
+name/tag filters, shows the notes that use it, can be renamed without changing those
+references, keeps its tags through backup/restore, and cannot be deleted while a live note
+references it. Remote `https:` images remain supported. Audio, video, SVG, `.apkg` media,
+semantic media search, colored/automatic tags, and media bytes in JSON/CSV export are out
+of scope; the Audio/Video tabs show empty states until those uploads exist.
 
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.

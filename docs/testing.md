@@ -331,10 +331,31 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   resolver URL validation and pinned LRU eviction, editor file filtering/alt/Markdown,
   the shared captured-selection insertion helper, Fast Add paste/drop and upload-gated
   saves, and the Media Library browser: derived kind; list filters/sorts/paging/totals/
-  kind counts; detail used-by titles/decks and truncation; bulk/delete-unused scoping;
-  preference normalization; thumbnail sizing/concurrency; selection, grid navigation, and
-  mixed-selection deletion; and the Playwright filter/search/sort/pager/grid/hover/details/
-  keyboard/delete flows in `e2e/media.spec.ts`.
+  kind counts; multi-tag AND filtering and tag counts; detail used-by titles/decks and
+  truncation; bulk/delete-unused scoping; preference normalization; thumbnail
+  sizing/concurrency and per-edge cache keys; resizable-column normalization; canonical
+  media tags and global rename/merge/delete; later-snapshot-wins media metadata merging;
+  selection, grid navigation, and mixed-selection deletion; the media link grammar and
+  policy, the picker's selection insertion, and the floating link viewer; and the
+  Playwright filter/search/sort/pager/grid/hover/details/keyboard/delete flows plus
+  column/thumbnail resizing, F2 rename with the used-by impact list, tag selector/drag/
+  global rename, and editor linking and review-link opening in `e2e/media.spec.ts` and
+  `e2e/media-maintenance.spec.ts`. The companion schema-1→2 and v2→3 upgrades are covered
+  with hash, identity, and interrupted-recovery cases.
+- **Note editor history and inline whitespace:** `FieldHistory` typing coalescing, pause
+  and toolbar boundaries, `breakRun`, the 100-step cap, undo/redo at both ends, redo
+  clearing, `commonPrefixLength`/`restorePointFor` caret placement, and
+  `trimSelectionWhitespace` bounds. Playwright `notes-editor.spec.ts` covers the toolbar
+  buttons, Ctrl+Z / Ctrl+Shift+Z, a discrete formatting step after typing, and a
+  double-click trailing space; `media.spec.ts` covers linking and undoing/redoing a media
+  link; `shell.spec.ts` covers the shortcut in a detached pane.
+- **Note editor Preview window:** `tests/previewScale.test.ts` covers the pure fit ratio
+  (content fits, width-limited, height-limited, both, degenerate inputs). Playwright
+  `notes-editor.spec.ts` asserts the Preview dialog is capped at 60% of the viewport in
+  both dimensions, a short card stays at scale 1, and a long answer scales the card stage
+  below 1 while keeping all text in the DOM; `browse.spec.ts` asserts the embedded-editor
+  Preview is centered on the whole window and within the same cap, proving it is no
+  longer confined to the docked editor pane.
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

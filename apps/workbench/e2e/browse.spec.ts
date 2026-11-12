@@ -138,8 +138,23 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(openNote).toBeVisible();
   await openNote.getByRole("button", { name: "Close open note" }).click();
   await editor.getByRole("button", { name: "Preview", exact: true }).click();
-  const previewDialog = browse.getByRole("dialog", { name: "Preview" });
+  const previewDialog = page.getByRole("dialog", { name: "Preview" });
   await expect(previewDialog).toBeVisible();
+  const previewBox = (await previewDialog.boundingBox())!;
+  const previewViewport = page.viewportSize()!;
+  expect(previewBox.width).toBeLessThanOrEqual(
+    previewViewport.width * 0.6 + 2,
+  );
+  expect(previewBox.height).toBeLessThanOrEqual(
+    previewViewport.height * 0.6 + 2,
+  );
+  // The preview is portaled to the whole window, not centered in the docked
+  // editor pane (which sits to the right of the sidebar).
+  expect(
+    Math.abs(
+      previewBox.x + previewBox.width / 2 - previewViewport.width / 2,
+    ),
+  ).toBeLessThan(4);
   await previewDialog.getByRole("button", { name: "Close preview" }).click();
   // Docked at the bottom, the editor spans the full table viewport width.
   // The table itself may be wider than the viewport (fixed column widths).
@@ -269,7 +284,7 @@ test("the browse panel lists, searches, and filters cards", async ({
 
   // The in-place editor dialogs do the same.
   await floating.getByRole("button", { name: "Preview", exact: true }).click();
-  const windowPreview = floating.getByRole("dialog", { name: "Preview" });
+  const windowPreview = page.getByRole("dialog", { name: "Preview" });
   await expect(windowPreview).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(windowPreview).toHaveCount(0);

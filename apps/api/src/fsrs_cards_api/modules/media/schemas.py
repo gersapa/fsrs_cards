@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MediaMimeType = Literal["image/png", "image/jpeg", "image/webp"]
 MediaKind = Literal["image", "audio", "video", "other"]
@@ -24,6 +24,7 @@ class MediaOut(BaseModel):
     byte_size: int
     width: int
     height: int
+    tags: list[str]
     created_at: datetime
 
 
@@ -51,6 +52,11 @@ class MediaKindCountsOut(BaseModel):
     video: int
 
 
+class MediaTagCountOut(BaseModel):
+    tag: str
+    count: int
+
+
 class MediaListOut(BaseModel):
     items: list[MediaListItemOut]
     total: int
@@ -59,6 +65,7 @@ class MediaListOut(BaseModel):
     total_bytes: int
     unused_count: int
     kind_counts: MediaKindCountsOut
+    tag_counts: list[MediaTagCountOut]
 
 
 class MediaBulkDeleteSchema(BaseModel):
@@ -68,9 +75,64 @@ class MediaBulkDeleteSchema(BaseModel):
 class MediaDeleteUnusedSchema(BaseModel):
     kind: MediaKindFilter = "all"
     q: str = Field(default="", max_length=200)
+    tags: list[str] = Field(default_factory=list, max_length=32)
 
 
 class MediaBulkDeleteOut(BaseModel):
     deleted: list[UUID]
     in_use: list[UUID]
     missing: list[UUID]
+
+
+class MediaUpdateSchema(BaseModel):
+    original_name: str | None = Field(default=None, max_length=255)
+    tags: list[str] | None = Field(default=None, max_length=32)
+
+    @model_validator(mode="after")
+    def _require_a_field(self) -> Self:
+        supplied = self.model_fields_set
+        if not supplied:
+            raise ValueError("At least one of original_name or tags is required.")
+        if "original_name" in supplied and self.original_name is None:
+            raise ValueError("original_name cannot be null.")
+        if "tags" in supplied and self.tags is None:
+            raise ValueError("tags cannot be null; use [] to clear them.")
+        return self
+
+
+class MediaBulkTagsSchema(BaseModel):
+    media_ids: list[UUID] = Field(min_length=1, max_length=500)
+    add: list[str] = Field(default_factory=list, max_length=32)
+    remove: list[str] = Field(default_factory=list, max_length=32)
+
+    @model_validator(mode="after")
+    def _require_a_change(self) -> Self:
+        if not any(tag.strip() for tag in self.add) and not any(
+            tag.strip() for tag in self.remove
+        ):
+            raise ValueError("At least one tag to add or remove is required.")
+        return self
+
+
+class MediaBulkTagsOut(BaseModel):
+    updated: list[UUID]
+    missing: list[UUID]
+
+
+class MediaTagRenameSchema(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    from_tag: str = Field(alias="from", max_length=64)
+    to_tag: str = Field(alias="to", max_length=64)
+
+
+class MediaTagDeleteSchema(BaseModel):
+    tag: str = Field(max_length=64)
+
+
+class MediaTagRenameOut(BaseModel):
+    affected: int
+
+
+class MediaTagDeleteOut(BaseModel):
+    affected: int

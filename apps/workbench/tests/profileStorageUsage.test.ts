@@ -23,6 +23,7 @@ const DEVICE_LEVEL = new Set([
   "panels/review/ReviewPanel.tsx",
   "shell/dragConfirm.ts",
   "panels/browse/columnWidths.ts",
+  "panels/media/mediaColumnWidths.ts",
   "panels/browse/filterPane.ts",
   "panels/browse/searchSplit.ts",
   "panels/browse/browseViewPrefs.ts",

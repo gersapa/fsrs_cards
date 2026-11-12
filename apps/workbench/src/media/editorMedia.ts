@@ -1,5 +1,7 @@
 /** Helpers for picking images and inserting `media:` references. */
 
+import { mediaUrl } from "./mediaSource";
+
 export const MEDIA_ACCEPT = "image/png,image/jpeg,image/webp";
 export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
 
@@ -55,6 +57,46 @@ export function joinMediaMarkdown(
     .join("\n\n");
 }
 
+/** Collapse a selection to one line and escape inline Markdown punctuation. */
+export function mediaLinkText(value: string): string {
+  // Cap before escaping so the slice cannot cut an escape pair in half.
+  const collapsed = value.replace(/\s+/g, " ").trim().slice(0, 300);
+  return collapsed.replace(/([\\`*_[\]{}()#!|~<>])/g, "\\$1");
+}
+
+/**
+ * A link whose target is a library image. The selected text stays visible on
+ * the card face; clicking it opens the image in a floating window.
+ */
+export function mediaLinkMarkdown(label: string, mediaId: string): string {
+  const text = mediaLinkText(label) || "image";
+  return `[${text}](${mediaUrl(mediaId)})`;
+}
+
+/**
+ * A double-click in a textarea often includes the following space. Inline
+ * actions (formatting, links) should replace only the words and leave that
+ * whitespace in place, so trim the bounds before they are used.
+ */
+export function trimSelectionWhitespace(
+  value: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  const boundedStart = Math.max(0, Math.min(start, value.length));
+  const boundedEnd = Math.max(boundedStart, Math.min(end, value.length));
+  const selected = value.slice(boundedStart, boundedEnd);
+  if (selected.trim() === "") {
+    return { start: boundedStart, end: boundedStart };
+  }
+  const leading = selected.length - selected.trimStart().length;
+  const trailing = selected.length - selected.trimEnd().length;
+  return {
+    start: boundedStart + leading,
+    end: boundedEnd - trailing,
+  };
+}
+
 /** A textarea selection captured before an asynchronous upload starts. */
 export interface TextInsertionTarget {
   start: number;
@@ -101,11 +143,16 @@ export function applyTextInsertion(
 
 const MEDIA_REFERENCE_PATTERN =
   /!\[[^\]]*\]\(media:[^)]+\)|<img\b[^>]*\bsrc=["']media:[^"']+["'][^>]*>/gi;
+const MEDIA_LINK_PATTERN = /\[([^\]]*)\]\(\s*media:[^)]+\)/gi;
 
-/** Remove image references for semantic-suggestion input only. */
+/**
+ * Remove media targets for semantic-suggestion input only. An image reference
+ * disappears; a media link keeps its visible text.
+ */
 export function stripMediaReferences(text: string): string {
   return text
     .replace(MEDIA_REFERENCE_PATTERN, " ")
+    .replace(MEDIA_LINK_PATTERN, "$1")
     .replace(/[ \t]+/g, " ")
     .trim();
 }

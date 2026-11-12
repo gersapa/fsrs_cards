@@ -16,7 +16,8 @@ SECOND = UUID("018f0000-0000-7000-8000-000000000002")
 def test_markdown_and_html_references_are_found() -> None:
     text = (
         f"![one](media:{FIRST}) and "
-        f'<img src="media:{SECOND}"> and media:{FIRST}'
+        f'<img src="media:{SECOND}"> and media:{FIRST} and '
+        f"[linked text](media:{SECOND})"
     )
     assert media_ids_in_text(text) == {FIRST, SECOND}
 

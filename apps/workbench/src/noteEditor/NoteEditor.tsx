@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,7 +19,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  mdiRedo,
   mdiTableRefresh,
+  mdiUndo,
   mdiViewDashboard,
 } from "@mdi/js";
 import { createPortal } from "react-dom";
@@ -30,7 +33,9 @@ import {
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { setEditorDirty } from "../shell/editorDirtyState";
+import { portalTargetOf } from "../shell/portalTarget";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
+import { fitPreviewScale } from "./previewScale";
 import { MdiIcon } from "./MdiIcon";
 import {
   choiceLetterAt,
@@ -49,10 +54,12 @@ import {
   applyTextInsertion,
   captureTextInsertion,
   joinMediaMarkdown,
+  mediaLinkMarkdown,
   MEDIA_ACCEPT,
   mediaAltFromName,
   mediaRejectionHint,
   pickMediaFiles,
+  trimSelectionWhitespace,
 } from "../media/editorMedia";
 import { useMediaContext } from "../media/MediaContext";
 import { TemplatesEditor } from "../noteTypes/TemplatesEditor";
@@ -96,6 +103,12 @@ import {
   ManageNoteTypesDialog,
   NoteTypePickerDialog,
 } from "./NoteTypeDialogs";
+import { MediaPickerDialog } from "./MediaPickerDialog";
+import {
+  FieldHistory,
+  restorePointFor,
+  type RestorePoint,
+} from "./fieldHistory";
 import styles from "./NoteEditor.module.css";
 
 type Mode = "new" | "edit";
@@ -245,6 +258,10 @@ export interface NoteEditorProps {
   closeRequestRef?: { current: (() => void) | null };
 }
 
+type FieldUpdater =
+  | Record<string, string>
+  | ((current: Record<string, string>) => Record<string, string>);
+
 function sameFields(
   left: Record<string, string>,
   right: Record<string, string>,
@@ -372,6 +389,9 @@ export function NoteEditor({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewRevealed, setPreviewRevealed] = useState(false);
   const [previewSelected, setPreviewSelected] = useState<string[]>([]);
+  const previewViewportRef = useRef<HTMLDivElement | null>(null);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const [previewScale, setPreviewScale] = useState(1);
   const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
@@ -389,6 +409,10 @@ export function NoteEditor({
   const fieldRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const mediaTargetRef = useRef<FieldSelection | null>(null);
+  const [mediaLinkTarget, setMediaLinkTarget] = useState<{
+    target: FieldSelection;
+    text: string;
+  } | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(0);
   const media = useMediaContext();
   const tagsInputRef = useRef<HTMLInputElement | null>(null);
@@ -407,6 +431,104 @@ export function NoteEditor({
     noteId: string;
     cardId: string;
   } | null>(null);
+  // Field-text undo/redo. Snapshots are whole field maps stored by reference;
+  // every commit replaces the map instead of mutating it.
+  const [fieldHistory] = useState(() => new FieldHistory());
+  const fieldsRef = useRef<Record<string, string>>(fields);
+  const lastFocusedFieldRef = useRef<string | null>(null);
+  const [historyState, setHistoryState] = useState({
+    canUndo: false,
+    canRedo: false,
+  });
+
+  const syncHistoryButtons = useCallback(() => {
+    setHistoryState((current) =>
+      current.canUndo === fieldHistory.canUndo &&
+      current.canRedo === fieldHistory.canRedo
+        ? current
+        : { canUndo: fieldHistory.canUndo, canRedo: fieldHistory.canRedo },
+    );
+  }, [fieldHistory]);
+
+  const replaceFields = useCallback((next: FieldUpdater) => {
+    const value =
+      typeof next === "function" ? next(fieldsRef.current) : next;
+    fieldsRef.current = value;
+    setFields(value);
+  }, []);
+
+  const resetFieldHistory = useCallback(() => {
+    fieldHistory.reset();
+    lastFocusedFieldRef.current = null;
+    setHistoryState((current) =>
+      current.canUndo || current.canRedo
+        ? { canUndo: false, canRedo: false }
+        : current,
+    );
+  }, [fieldHistory]);
+
+  /** Apply a user edit and record the state before it as one undo step. */
+  function commitFields(
+    next: FieldUpdater,
+    options: { boundary?: boolean } = {},
+  ): void {
+    const current = fieldsRef.current;
+    const value = typeof next === "function" ? next(current) : next;
+    if (sameFields(current, value)) {
+      return;
+    }
+    fieldHistory.record(current, Date.now(), options.boundary ?? false);
+    replaceFields(value);
+    syncHistoryButtons();
+  }
+
+  const focusRestoredField = useCallback((point: RestorePoint | null) => {
+    if (point === null) {
+      return;
+    }
+    setFocusedField(point.field);
+    lastFocusedFieldRef.current = point.field;
+    window.requestAnimationFrame(() => {
+      const element = fieldRefs.current[point.field];
+      if (!element) {
+        return;
+      }
+      element.focus();
+      element.setSelectionRange(point.caret, point.caret);
+    });
+  }, []);
+
+  const undoFieldEdit = useCallback(
+    (preferredField: string | null) => {
+      const current = fieldsRef.current;
+      const restored = fieldHistory.undo(current);
+      if (restored === null) {
+        syncHistoryButtons();
+        return;
+      }
+      const point = restorePointFor(current, restored, preferredField);
+      replaceFields(restored);
+      focusRestoredField(point);
+      syncHistoryButtons();
+    },
+    [fieldHistory, focusRestoredField, replaceFields, syncHistoryButtons],
+  );
+
+  const redoFieldEdit = useCallback(
+    (preferredField: string | null) => {
+      const current = fieldsRef.current;
+      const restored = fieldHistory.redo(current);
+      if (restored === null) {
+        syncHistoryButtons();
+        return;
+      }
+      const point = restorePointFor(current, restored, preferredField);
+      replaceFields(restored);
+      focusRestoredField(point);
+      syncHistoryButtons();
+    },
+    [fieldHistory, focusRestoredField, replaceFields, syncHistoryButtons],
+  );
 
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
@@ -475,6 +597,50 @@ export function NoteEditor({
       `.${styles.previewScope}`,
     );
   }, [activeCard, selectedType]);
+
+  /**
+   * The Preview window is capped at 60% of the workbench. Measure the card at
+   * the window body's width and scale it down until the whole face fits; the
+   * scale never grows past 1. Observing the body and the untouched stage (the
+   * transform does not change its layout size) keeps this out of a loop.
+   */
+  useLayoutEffect(() => {
+    if (!previewOpen) {
+      return;
+    }
+    const viewport = previewViewportRef.current;
+    const stage = previewStageRef.current;
+    if (!viewport || !stage) {
+      return;
+    }
+    const measure = () => {
+      setPreviewScale(
+        fitPreviewScale(
+          viewport.clientWidth,
+          viewport.clientHeight,
+          Math.max(stage.scrollWidth, stage.clientWidth),
+          Math.max(stage.scrollHeight, stage.clientHeight),
+        ),
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [
+    previewOpen,
+    previewIndex,
+    previewFace,
+    previewRevealed,
+    previewSelected,
+    previewCss,
+    preview,
+  ]);
+
   // Delete belongs beside the pane controls in the top bar, not in the
   // Open/New/Save/Close row at the bottom.
   const deleteNoteButton =
@@ -620,7 +786,8 @@ export function NoteEditor({
       setSelectedNote(null);
       setTypeKey(key);
       setDeckId(preferredDeck);
-      setFields(empty);
+      resetFieldHistory();
+      replaceFields(empty);
       setOptions(type?.kind === "multiple_choice" ? defaultOptions() : []);
       setTagsText("");
       setPriority(3);
@@ -636,7 +803,7 @@ export function NoteEditor({
       setError(null);
       setNewDeckName("");
     },
-    [],
+    [replaceFields, resetFieldHistory],
   );
 
   const refreshCardFlags = useCallback(
@@ -678,7 +845,8 @@ export function NoteEditor({
     setSelectedNote(note);
     setTypeKey(note.note_type);
     setDeckId(note.deck_id);
-    setFields({ ...note.fields });
+    resetFieldHistory();
+    replaceFields({ ...note.fields });
     setOptions(
       note.options.map((option) => ({
         option_id: option.option_id,
@@ -698,7 +866,7 @@ export function NoteEditor({
     setIoResetGeneration((value) => value + 1);
     setConfirmDelete(false);
     setError(null);
-  }, []);
+  }, [replaceFields, resetFieldHistory]);
 
   const loadNote = useCallback(
     (noteId: string) => {
@@ -944,7 +1112,8 @@ export function NoteEditor({
         ? defaultOptions()
         : [];
     setTypeKey(nextKey);
-    setFields(nextFields);
+    resetFieldHistory();
+    replaceFields(nextFields);
     setOptions(nextOptions);
     setPreviewIndex(0);
     setPreviewFace("front");
@@ -1000,7 +1169,7 @@ export function NoteEditor({
     if (!choiceSpec) {
       return [];
     }
-    return choiceLetters(fields[choiceSpec.correctField] ?? "");
+    return choiceLetters(fieldsRef.current[choiceSpec.correctField] ?? "");
   }
 
   function writeCorrectLetters(letters: string[]): void {
@@ -1008,10 +1177,13 @@ export function NoteEditor({
       return;
     }
     const canonical = [...new Set(letters)].sort().join(",");
-    setFields((current) => ({
-      ...current,
-      [choiceSpec.correctField]: canonical,
-    }));
+    commitFields(
+      (current) => ({
+        ...current,
+        [choiceSpec.correctField]: canonical,
+      }),
+      { boundary: true },
+    );
   }
 
   function selectCorrectLetter(letter: string): void {
@@ -1044,6 +1216,7 @@ export function NoteEditor({
     setBusy(true);
     setError(null);
     try {
+      const submittedFields = fieldsRef.current;
       const payloadOptions: OptionInput[] = options.map((option) => ({
         text: option.text,
         is_correct: option.is_correct,
@@ -1057,7 +1230,7 @@ export function NoteEditor({
         const created = await client.createNote({
           note_type: typeKey,
           deck_id: deckId,
-          fields,
+          fields: submittedFields,
           options: supportsOptions ? payloadOptions : [],
           tags: cleanTags,
           priority,
@@ -1067,7 +1240,10 @@ export function NoteEditor({
         setSelectedNote(created);
         setMode("edit");
         setTypeKey(created.note_type);
-        setFields({ ...created.fields });
+        if (sameFields(fieldsRef.current, submittedFields)) {
+          resetFieldHistory();
+          replaceFields({ ...created.fields });
+        }
         setRetention(created.retention_override);
         setRetentionMixed(created.retention_mixed);
         setRetentionTouched(false);
@@ -1077,7 +1253,7 @@ export function NoteEditor({
         const updated = await client.updateNote(selectedNote.note_id, {
           ...(typeChanged ? { note_type: typeKey } : {}),
           ...(deckId !== selectedNote.deck_id ? { deck_id: deckId } : {}),
-          fields,
+          fields: submittedFields,
           ...(supportsOptions ? { options: payloadOptions } : {}),
           tags: cleanTags,
           priority,
@@ -1086,7 +1262,10 @@ export function NoteEditor({
         typeDraftsRef.current = {};
         setSelectedNote(updated);
         setTypeKey(updated.note_type);
-        setFields({ ...updated.fields });
+        if (sameFields(fieldsRef.current, submittedFields)) {
+          resetFieldHistory();
+          replaceFields({ ...updated.fields });
+        }
         setRetention(updated.retention_override);
         setRetentionMixed(updated.retention_mixed);
         setRetentionTouched(false);
@@ -1120,6 +1299,10 @@ export function NoteEditor({
 
   /** Dismiss the topmost editor overlay; returns whether one was open. */
   function closeTopmostOverlay(): boolean {
+    if (mediaLinkTarget !== null) {
+      closeMediaLinkPicker();
+      return true;
+    }
     if (fieldsDialog) {
       setFieldsDialog(false);
       return true;
@@ -1192,6 +1375,7 @@ export function NoteEditor({
   }, [closeRequestRef]);
 
   const editorOverlayOpen =
+    mediaLinkTarget !== null ||
     fieldsDialog ||
     cardsDialog ||
     manageTypesOpen ||
@@ -1230,6 +1414,7 @@ export function NoteEditor({
     };
   }, [
     editorOverlayOpen,
+    mediaLinkTarget,
     fieldsDialog,
     cardsDialog,
     manageTypesOpen,
@@ -1240,6 +1425,53 @@ export function NoteEditor({
     previewOpen,
     openMenu,
   ]);
+
+  // Field-text undo/redo shortcuts. The listener sits on the editor body so it
+  // follows a pane into a popout window; only this editor's own field textareas
+  // qualify, leaving Tags, dialogs, and the occlusion canvas alone.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root || !ready) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey) {
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        !target ||
+        target.tagName !== "TEXTAREA" ||
+        target.dataset.fieldEditor !== "true"
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const isUndo = key === "z" && !event.shiftKey;
+      const isRedo = (key === "z" && event.shiftKey) || key === "y";
+      if (!isUndo && !isRedo) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (busy) {
+        return;
+      }
+      const preferred = target.dataset.fieldName ?? null;
+      if (isUndo) {
+        undoFieldEdit(preferred);
+      } else {
+        redoFieldEdit(preferred);
+      }
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => {
+      root.removeEventListener("keydown", onKeyDown);
+    };
+  }, [busy, ready, redoFieldEdit, undoFieldEdit]);
 
   // Anki's Toggle Mask Editor shortcut; bound to this editor's owner document so
   // the floating browser-card window works too.
@@ -1470,7 +1702,8 @@ export function NoteEditor({
     // The field list changed, so any per-type snapshot may name a field that no
     // longer exists. Start the drafts fresh after the server migration.
     typeDraftsRef.current = {};
-    setFields((current) => {
+    resetFieldHistory();
+    replaceFields((current) => {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(current)) {
         if (changes.removed.includes(key)) {
@@ -1734,18 +1967,21 @@ export function NoteEditor({
   function clearField(name: string) {
     const slot = choiceSpec ? choiceSpec.fields.indexOf(name) : -1;
     const letter = slot >= 0 ? choiceLetterAt(slot) : null;
-    setFields((current) => {
-      const next = { ...current, [name]: "" };
-      // Clearing a choice also unmarks it as correct.
-      if (choiceSpec && letter) {
-        next[choiceSpec.correctField] = choiceLetters(
-          next[choiceSpec.correctField] ?? "",
-        )
-          .filter((entry) => entry !== letter)
-          .join(",");
-      }
-      return next;
-    });
+    commitFields(
+      (current) => {
+        const next = { ...current, [name]: "" };
+        // Clearing a choice also unmarks it as correct.
+        if (choiceSpec && letter) {
+          next[choiceSpec.correctField] = choiceLetters(
+            next[choiceSpec.correctField] ?? "",
+          )
+            .filter((entry) => entry !== letter)
+            .join(",");
+        }
+        return next;
+      },
+      { boundary: true },
+    );
     requestAnimationFrame(() => {
       const element = fieldRefs.current[name];
       if (element) {
@@ -1767,21 +2003,31 @@ export function NoteEditor({
     element?: HTMLTextAreaElement | null,
   ): FieldSelection {
     const target = element ?? fieldRefs.current[field];
-    const value = fields[field] ?? "";
+    const value = fieldsRef.current[field] ?? "";
     return { field, ...captureTextInsertion(target, value) };
   }
 
   function insertAtCapturedSelection(target: FieldSelection, text: string) {
+    // A double-click often includes the following space; keep it in the field.
+    const bounds = trimSelectionWhitespace(
+      target.snapshot,
+      target.start,
+      target.end,
+    );
+    const insertionTarget = { ...target, ...bounds };
     let caret = 0;
-    setFields((current) => {
-      const result = applyTextInsertion(
-        current[target.field] ?? "",
-        target,
-        text,
-      );
-      caret = result.caret;
-      return { ...current, [target.field]: result.value };
-    });
+    commitFields(
+      (current) => {
+        const result = applyTextInsertion(
+          current[target.field] ?? "",
+          insertionTarget,
+          text,
+        );
+        caret = result.caret;
+        return { ...current, [target.field]: result.value };
+      },
+      { boundary: true },
+    );
     window.requestAnimationFrame(() => {
       const element = fieldRefs.current[target.field];
       if (!element) {
@@ -1807,13 +2053,17 @@ export function NoteEditor({
       return;
     }
     const element = fieldRefs.current[name];
-    const value = fields[name] ?? "";
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? value.length;
+    const value = fieldsRef.current[name] ?? "";
+    const rawStart = element?.selectionStart ?? value.length;
+    const rawEnd = element?.selectionEnd ?? value.length;
+    const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
     const selected = value.slice(start, end);
     const inner = selected || placeholder;
     const next = `${value.slice(0, start)}${prefix}${inner}${suffix}${value.slice(end)}`;
-    setFields((current) => ({ ...current, [name]: next }));
+    commitFields(
+      (current) => ({ ...current, [name]: next }),
+      { boundary: true },
+    );
     const innerStart = start + prefix.length;
     window.requestAnimationFrame(() => {
       const target = fieldRefs.current[name];
@@ -1845,18 +2095,21 @@ export function NoteEditor({
     ) {
       return;
     }
-    setFields((current) => {
-      const next = {
-        ...current,
-        [ioSpec.occlusionField]: serializeOcclusion(
-          emptyOcclusionDocument(),
-        ),
-      };
-      if (mode === "new") {
-        next[ioSpec.imageField] = "";
-      }
-      return next;
-    });
+    commitFields(
+      (current) => {
+        const next = {
+          ...current,
+          [ioSpec.occlusionField]: serializeOcclusion(
+            emptyOcclusionDocument(),
+          ),
+        };
+        if (mode === "new") {
+          next[ioSpec.imageField] = "";
+        }
+        return next;
+      },
+      { boundary: true },
+    );
     setIoResetGeneration((value) => value + 1);
     setIoMaskEditorVisible(true);
     setFocusedField(null);
@@ -1896,6 +2149,58 @@ export function NoteEditor({
       return;
     }
     wrapSelection("![", `](${url})`, "alt");
+  }
+
+  function openMediaLinkPicker() {
+    const name = focusedField;
+    if (!name) {
+      return;
+    }
+    const element = fieldRefs.current[name];
+    const value = fieldsRef.current[name] ?? "";
+    const rawStart = element?.selectionStart ?? value.length;
+    const rawEnd = element?.selectionEnd ?? value.length;
+    const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
+    const selected = value.slice(start, end);
+    if (!selected) {
+      events.emit("status.hint", {
+        text: "Select the text to link, then choose an image.",
+      });
+      element?.focus();
+      return;
+    }
+    setMediaLinkTarget({
+      target: { field: name, start, end, snapshot: value },
+      text: selected,
+    });
+  }
+
+  function closeMediaLinkPicker() {
+    const pending = mediaLinkTarget;
+    setMediaLinkTarget(null);
+    if (pending === null) {
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      const element = fieldRefs.current[pending.target.field];
+      if (!element) {
+        return;
+      }
+      element.focus();
+      element.setSelectionRange(pending.target.start, pending.target.end);
+    });
+  }
+
+  function linkMedia(item: { media_id: string }) {
+    const pending = mediaLinkTarget;
+    if (pending === null) {
+      return;
+    }
+    setMediaLinkTarget(null);
+    insertAtCapturedSelection(
+      pending.target,
+      mediaLinkMarkdown(pending.text, item.media_id),
+    );
   }
 
   function openMediaPicker() {
@@ -2005,7 +2310,7 @@ export function NoteEditor({
       return;
     }
     const element = fieldRefs.current[name];
-    const value = fields[name] ?? "";
+    const value = fieldsRef.current[name] ?? "";
     const start = element?.selectionStart ?? value.length;
     const end = element?.selectionEnd ?? value.length;
     const blockStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
@@ -2014,7 +2319,10 @@ export function NoteEditor({
     const block = value.slice(blockStart, stop);
     const nextBlock = transform(block.split("\n")).join("\n");
     const next = `${value.slice(0, blockStart)}${nextBlock}${value.slice(stop)}`;
-    setFields((current) => ({ ...current, [name]: next }));
+    commitFields(
+      (current) => ({ ...current, [name]: next }),
+      { boundary: true },
+    );
     window.requestAnimationFrame(() => {
       fieldRefs.current[name]?.focus();
     });
@@ -2065,14 +2373,18 @@ export function NoteEditor({
       return;
     }
     const element = fieldRefs.current[name];
-    const value = fields[name] ?? "";
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? value.length;
+    const value = fieldsRef.current[name] ?? "";
+    const rawStart = element?.selectionStart ?? value.length;
+    const rawEnd = element?.selectionEnd ?? value.length;
+    const { start, end } = trimSelectionWhitespace(value, rawStart, rawEnd);
     const selected = value.slice(start, end);
     const inner = selected || "text";
     const marker = `{{c${clozeOrdinal}::${inner}}}`;
     const next = `${value.slice(0, start)}${marker}${value.slice(end)}`;
-    setFields((current) => ({ ...current, [name]: next }));
+    commitFields(
+      (current) => ({ ...current, [name]: next }),
+      { boundary: true },
+    );
     const innerStart = start + 5 + String(clozeOrdinal).length;
     window.requestAnimationFrame(() => {
       const target = fieldRefs.current[name];
@@ -2623,6 +2935,37 @@ export function NoteEditor({
               <button
                 className={styles.iconButton}
                 type="button"
+                aria-label="Undo field edit"
+                title="Undo (Ctrl+Z)"
+                data-testid="field-undo"
+                disabled={
+                  busy ||
+                  (isImageOcclusion && ioMaskEditorVisible) ||
+                  !historyState.canUndo
+                }
+                onClick={() => undoFieldEdit(focusedField)}
+              >
+                <MdiIcon path={mdiUndo} />
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
+                aria-label="Redo field edit"
+                title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
+                data-testid="field-redo"
+                disabled={
+                  busy ||
+                  (isImageOcclusion && ioMaskEditorVisible) ||
+                  !historyState.canRedo
+                }
+                onClick={() => redoFieldEdit(focusedField)}
+              >
+                <MdiIcon path={mdiRedo} />
+              </button>
+              <span className={styles.toolDivider} aria-hidden="true" />
+              <button
+                className={styles.iconButton}
+                type="button"
                 aria-label="Type settings"
                 title="Manage note types"
                 onClick={() => setManageTypesOpen(true)}
@@ -2824,6 +3167,16 @@ export function NoteEditor({
               <button
                 className={styles.iconButton}
                 type="button"
+                aria-label="Link selection to media"
+                title="Link the selected text to an image in the media library ([text](media:…))"
+                disabled={!focusedField}
+                onClick={openMediaLinkPicker}
+              >
+                🖼↗
+              </button>
+              <button
+                className={styles.iconButton}
+                type="button"
                 aria-label="Horizontal rule"
                 title="Insert a horizontal rule"
                 disabled={!focusedField}
@@ -2954,9 +3307,12 @@ export function NoteEditor({
                 noteType={selectedType}
                 fields={fields}
                 visible={ioMaskEditorVisible}
-                onChange={(name, value) =>
-                  setFields((current) => ({ ...current, [name]: value }))
-                }
+                onChange={(name, value) => {
+                  // Canvas edits use the mask editor's own undo; clear the
+                  // text history so an older text undo cannot revert masks.
+                  resetFieldHistory();
+                  replaceFields((current) => ({ ...current, [name]: value }));
+                }}
                 disabled={busy}
               />
             ) : null}
@@ -3069,6 +3425,8 @@ export function NoteEditor({
                   <textarea
                     className={styles.fieldTextarea}
                     aria-label={field.name}
+                    data-field-editor="true"
+                    data-field-name={field.name}
                     ref={(element) => {
                       fieldRefs.current[field.name] = element;
                       resizeTextarea(element);
@@ -3085,7 +3443,13 @@ export function NoteEditor({
                         ? "Cloze text with {{c1::deletions}}"
                         : undefined
                     }
-                    onFocus={() => setFocusedField(field.name)}
+                    onFocus={() => {
+                      if (lastFocusedFieldRef.current !== field.name) {
+                        fieldHistory.breakRun();
+                        lastFocusedFieldRef.current = field.name;
+                      }
+                      setFocusedField(field.name);
+                    }}
                     onPaste={(event) => {
                       const files = Array.from(event.clipboardData.items)
                         .filter((item) => item.kind === "file")
@@ -3120,7 +3484,7 @@ export function NoteEditor({
                     }}
                     onChange={(event) => {
                       const value = event.target.value;
-                      setFields((current) => {
+                      commitFields((current) => {
                         const next = { ...current, [field.name]: value };
                         // Clearing a choice also unmarks it as correct.
                         if (choiceSpec && letter && !value.trim()) {
@@ -3574,15 +3938,18 @@ export function NoteEditor({
         </div>
       ) : null}
 
-      {previewOpen && selectedType ? (
-        <div
-          className={styles.dialogBackdrop}
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setPreviewOpen(false);
-            }
-          }}
-        >
+      {previewOpen && selectedType
+        ? createPortal(
+            <div
+              className={`${styles.dialogBackdrop} ${styles.previewBackdrop}${
+                elevatedOverlays ? ` ${styles.elevatedDialog}` : ""
+              }`}
+              onPointerDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setPreviewOpen(false);
+                }
+              }}
+            >
           <div
             className={`${styles.dialog} ${styles.previewWindow}`}
             role="dialog"
@@ -3633,8 +4000,20 @@ export function NoteEditor({
                 ))}
               </div>
             ) : null}
-            <div className={styles.previewWindowBody}>
-              <article className={styles.previewReviewCard}>
+            <div
+              className={styles.previewWindowBody}
+              ref={previewViewportRef}
+            >
+              <div
+                className={styles.previewScaleStage}
+                ref={previewStageRef}
+                data-testid="preview-scale-stage"
+                data-scale={previewScale}
+                style={{
+                  transform: `translateX(-50%) scale(${previewScale})`,
+                }}
+              >
+                <article className={styles.previewReviewCard}>
                 <div
                   className={`${styles.previewReviewBody} ${styles.previewScope}`}
                 >
@@ -3751,7 +4130,8 @@ export function NoteEditor({
                     </>
                   )}
                 </div>
-              </article>
+                </article>
+              </div>
             </div>
             <footer className={styles.dialogActions}>
               <span className={styles.dialogSpacer} />
@@ -3764,8 +4144,10 @@ export function NoteEditor({
               </button>
             </footer>
           </div>
-        </div>
-      ) : null}
+            </div>,
+            portalTargetOf(bodyRef.current),
+          )
+        : null}
 
       {pendingTypeChange && selectedType ? (
         <div
@@ -3839,6 +4221,16 @@ export function NoteEditor({
             </footer>
           </div>
         </div>
+      ) : null}
+
+      {mediaLinkTarget !== null ? (
+        <MediaPickerDialog
+          client={client}
+          container={bodyRef.current}
+          elevated={elevatedOverlays}
+          onPick={linkMedia}
+          onClose={closeMediaLinkPicker}
+        />
       ) : null}
 
       {typePickerOpen ? (

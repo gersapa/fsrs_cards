@@ -101,7 +101,7 @@ test("the card types window adds, edits, and removes a card type", async ({ page
   await expect(preview.getByText("card back")).toBeVisible();
 
   await notes.getByRole("button", { name: "Preview", exact: true }).click();
-  const previewWindow = notes.getByRole("dialog", { name: "Preview" });
+  const previewWindow = page.getByRole("dialog", { name: "Preview" });
   await expect(previewWindow.getByRole("button", { name: "Card 2" })).toBeVisible();
   await previewWindow.getByRole("button", { name: "Card 2" }).click();
   await expect(previewWindow.getByText("card back")).toBeVisible();

@@ -109,7 +109,7 @@ def test_v1_companion_migrates_to_friendly_blob_files(tmp_path: Path) -> None:
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (2,)
+        ).fetchone() == (3,)
         row = connection.execute(
             "SELECT storage_name, content FROM media_files"
         ).fetchone()
@@ -463,3 +463,67 @@ def test_new_companion_with_files_refuses_to_open(tmp_path: Path) -> None:
         engine.dispose()
     assert not media_path.exists()
     assert blob_store.exists("2026/11/20261110-orphan.png")
+
+
+def test_v2_companion_upgrades_to_schema_three_additively(
+    tmp_path: Path,
+) -> None:
+    from fsrs_cards_api.infrastructure.database.engine import create_db_engine
+    from fsrs_cards_api.infrastructure.database.session import (
+        create_session_factory,
+    )
+    from fsrs_cards_api.infrastructure.media.store import build_media_store
+
+    library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _empty_companion(media_path, library_id)
+    storage_name = "2026/11/20261110-pixel.png"
+    sha = hashlib.sha256(PNG_1X1).hexdigest()
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    blob_store.write(storage_name, PNG_1X1)
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "INSERT INTO media_files VALUES (?, ?, ?, 'image/png', 'pixel.png', "
+            "?, 1, 1, NULL, ?, ?)",
+            (
+                uuid4().hex,
+                uuid4().hex,
+                sha,
+                len(PNG_1X1),
+                storage_name,
+                NOW,
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    main_url = sqlite_url(library_path)
+    engine = create_db_engine(main_url)
+    try:
+        store = build_media_store(
+            main_url,
+            engine,
+            create_session_factory(engine),
+            SystemClock(),
+            library_id=None,
+        )
+        assert store.blob_root is not None
+    finally:
+        engine.dispose()
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (3,)
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert "media_tags" in tables
+    finally:
+        connection.close()

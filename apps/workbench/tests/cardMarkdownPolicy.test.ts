@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   cardUrlTransform,
   isSafeCardImageUrl,
+  isSafeCardLinkUrl,
   isSafeImageUrl,
   isSafeLinkUrl,
   normalizeExternalUrl,
@@ -29,13 +30,17 @@ describe("cardMarkdownPolicy", () => {
     expect(isSafeImageUrl("a.png")).toBe(false);
   });
 
-  it("allows media references for card images but not links", () => {
+  it("allows canonical media references for card images and links", () => {
     expect(isSafeCardImageUrl(MEDIA)).toBe(true);
     expect(isSafeCardImageUrl("https://example.com/a.png")).toBe(true);
     expect(isSafeCardImageUrl("media:not-a-uuid")).toBe(false);
+    expect(isSafeCardLinkUrl(MEDIA)).toBe(true);
+    expect(isSafeCardLinkUrl("https://example.com")).toBe(true);
+    expect(isSafeCardLinkUrl("media:not-a-uuid")).toBe(false);
     expect(cardUrlTransform(MEDIA, "src")).toBe(MEDIA);
     expect(cardUrlTransform("media:not-a-uuid", "src")).toBe("");
-    expect(cardUrlTransform(MEDIA, "href")).toBe("");
+    expect(cardUrlTransform(MEDIA, "href")).toBe(MEDIA);
+    expect(cardUrlTransform("media:not-a-uuid", "href")).toBe("");
   });
 
   it("normalizes bare domains and rejects unsafe input", () => {

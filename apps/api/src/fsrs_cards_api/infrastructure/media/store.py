@@ -37,7 +37,10 @@ from .models import media_files, media_meta, media_metadata
 
 logger = logging.getLogger(__name__)
 
-MEDIA_SCHEMA_VERSION = 2
+MEDIA_SCHEMA_VERSION = 3
+# Version 2 introduced the file-backed blob store; backup format detection must
+# treat it (and later versions) as blob-backed rather than as the legacy v1 BLOB.
+MEDIA_BLOB_SCHEMA_VERSION = 2
 MEDIA_DATABASE_ENV = "MEDIA_DATABASE_URL"
 MIGRATION_MARKER_SUFFIX = ".migrating.json"
 
@@ -168,7 +171,7 @@ def ensure_media_schema(
                 "The media library uses schema version "
                 f"{version}; this app supports {MEDIA_SCHEMA_VERSION}."
             )
-        if blob_store is not None and version < MEDIA_SCHEMA_VERSION:
+        if blob_store is not None and version < MEDIA_BLOB_SCHEMA_VERSION:
             raise MediaStoreError(
                 "The media library could not be upgraded; restore it from a "
                 "backup or reinstall the app."
@@ -501,7 +504,10 @@ def _recover_interrupted_companion(path: Path) -> None:
         return
     if temporary.is_file():
         meta = _read_companion_meta(temporary)
-        if meta is not None and meta[0] == MEDIA_SCHEMA_VERSION:
+        if (
+            meta is not None
+            and MEDIA_BLOB_SCHEMA_VERSION <= meta[0] <= MEDIA_SCHEMA_VERSION
+        ):
             _move_with_sidecars(temporary, path)
             marker.unlink(missing_ok=True)
             return
@@ -516,7 +522,7 @@ def migrate_companion_if_needed(
     *,
     library_id: UUID | None,
 ) -> None:
-    """Run the v1 BLOB -> v2 file migration before the engine opens the file."""
+    """Run the v1 BLOB -> current-schema file migration before the engine opens."""
     _recover_interrupted_companion(path)
     if not path.is_file():
         return
@@ -530,6 +536,10 @@ def migrate_companion_if_needed(
             f"{version}; this app supports {MEDIA_SCHEMA_VERSION}."
         )
     if version == MEDIA_SCHEMA_VERSION:
+        return
+    if version >= MEDIA_BLOB_SCHEMA_VERSION:
+        # The v2 -> v3 change is additive (the media_tags table is created by
+        # ensure_media_schema); the file-backed store needs no rewrite.
         return
     _migrate_v1(path, blob_store, clock, library_id)
 

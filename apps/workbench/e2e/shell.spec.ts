@@ -269,6 +269,16 @@ test("the Notes shortcut raises a detached editor", async ({ page }) => {
   await expect(popup.getByTestId("notes-panel")).toBeVisible();
   await expect(page.getByTestId("notes-panel")).toHaveCount(0);
 
+  // The field history listener lives on the editor element, so it follows the
+  // pane into the popout window.
+  const front = popup
+    .getByTestId("notes-panel")
+    .getByRole("textbox", { name: /front/i });
+  await front.fill("detached undo");
+  await front.click();
+  await popup.keyboard.press("Control+z");
+  await expect(front).toHaveValue("");
+
   await page.getByTestId("notes-shortcut").click();
   await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true);
 });

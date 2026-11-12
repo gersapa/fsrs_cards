@@ -34,7 +34,10 @@ from fsrs_core.kernel.clock import Clock
 
 from fsrs_cards_api.infrastructure.database.schema import EXPECTED_SCHEMA_VERSION
 from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
-from fsrs_cards_api.infrastructure.media.store import MEDIA_SCHEMA_VERSION
+from fsrs_cards_api.infrastructure.media.store import (
+    MEDIA_BLOB_SCHEMA_VERSION,
+    MEDIA_SCHEMA_VERSION,
+)
 from fsrs_cards_api.modules.maintenance.errors import (
     BackupConflict,
     BackupError,
@@ -183,7 +186,7 @@ class BackupService:
             )
             if (
                 media_meta is not None
-                and media_meta[0] == MEDIA_SCHEMA_VERSION
+                and media_meta[0] >= MEDIA_BLOB_SCHEMA_VERSION
                 and self.media_blob_root is None
             ):
                 raise BackupError(
@@ -423,7 +426,7 @@ class BackupService:
             )
             if (
                 media_meta is not None
-                and media_meta[0] == MEDIA_SCHEMA_VERSION
+                and media_meta[0] >= MEDIA_BLOB_SCHEMA_VERSION
                 and self.media_blob_root is None
             ):
                 raise BackupError(
@@ -709,6 +712,16 @@ class BackupService:
                     library_id=main.library_id,
                 )
             version, media_library_id = media_meta
+            if version < 1 or version > MEDIA_SCHEMA_VERSION:
+                return self._invalid(
+                    folder,
+                    "The folder media database has an unsupported schema version.",
+                    schema_version=main.schema_version,
+                    size_bytes=main.size_bytes,
+                    media_size_bytes=media_size,
+                    is_folder=True,
+                    library_id=main.library_id,
+                )
             if (
                 main.library_id is not None
                 and media_library_id is not None
@@ -1097,7 +1110,7 @@ class BackupService:
         if self.media_library_path is None or self.media_blob_root is None:
             return False
         meta = self._read_media_meta(self.media_library_path)
-        return meta is not None and meta[0] == MEDIA_SCHEMA_VERSION
+        return meta is not None and meta[0] >= MEDIA_BLOB_SCHEMA_VERSION
 
     @staticmethod
     def _media_format_for_media_db(path: Path) -> str:

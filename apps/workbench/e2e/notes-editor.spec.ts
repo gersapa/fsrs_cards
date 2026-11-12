@@ -217,6 +217,38 @@ test("the note type manager adds, renames, and configures a note type", async ({
   await expect(picker).toHaveCount(0);
 });
 
+test("the preview window caps at 60% and scales a long card to fit", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes
+    .getByRole("textbox", { name: /front/i })
+    .fill("Long preview question");
+  await notes
+    .getByRole("textbox", { name: /back/i })
+    .fill("Long answer text. ".repeat(120));
+
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Preview" });
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "Show answer" }).click();
+
+  const viewport = page.viewportSize()!;
+  const box = (await preview.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(viewport.width * 0.6 + 2);
+  expect(box.height).toBeLessThanOrEqual(viewport.height * 0.6 + 2);
+  const stage = preview.getByTestId("preview-scale-stage");
+  await expect
+    .poll(async () => Number(await stage.getAttribute("data-scale")))
+    .toBeLessThan(0.95);
+  // The whole answer remains in the document; it is scaled, not clipped.
+  await expect(preview).toContainText("Long answer text.");
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+});
+
 test("the editor toolbar previews, collapses fields, and formats text", async ({
   page,
 }) => {
@@ -232,6 +264,14 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await notes.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview" });
   await expect(preview).toBeVisible();
+  const previewBox = (await preview.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(previewBox.width).toBeLessThanOrEqual(viewport.width * 0.6 + 2);
+  expect(previewBox.height).toBeLessThanOrEqual(viewport.height * 0.6 + 2);
+  await expect(preview.getByTestId("preview-scale-stage")).toHaveAttribute(
+    "data-scale",
+    "1",
+  );
   // The window reproduces the review card's kicker and bottom bar.
   await expect(preview.getByText(/Basic · Forward/i)).toBeVisible();
   await expect(preview.getByText("toolbar question")).toBeVisible();
@@ -264,6 +304,61 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await expect(notes.getByRole("textbox", { name: /front/i })).toHaveCount(0);
   await notes.getByRole("button", { name: "Toggle front field" }).click();
   await expect(notes.getByRole("textbox", { name: /front/i })).toBeVisible();
+});
+
+test("the editor undoes and redoes field edits", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  const undo = notes.getByRole("button", { name: "Undo field edit" });
+  const redo = notes.getByRole("button", { name: "Redo field edit" });
+
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+
+  await front.fill("abc");
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(front).toHaveValue("");
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expect(front).toHaveValue("abc");
+
+  // The keyboard shortcuts use the same stack as the toolbar buttons.
+  await front.click();
+  await page.keyboard.press("Control+z");
+  await expect(front).toHaveValue("");
+  await page.keyboard.press("Control+Shift+z");
+  await expect(front).toHaveValue("abc");
+
+  // A toolbar action is one discrete step after a typing run.
+  await front.press("Control+a");
+  await notes.getByRole("button", { name: "Bold" }).click();
+  await expect(front).toHaveValue("**abc**");
+  await undo.click();
+  await expect(front).toHaveValue("abc");
+  await undo.click();
+  await expect(front).toHaveValue("");
+});
+
+test("inline formatting keeps a double-click's trailing space", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  const front = notes.getByRole("textbox", { name: /front/i });
+  await front.fill("alpha beta gamma");
+  await front.evaluate((element) => {
+    const textarea = element as HTMLTextAreaElement;
+    textarea.focus();
+    // A double-click selects the word plus the following space.
+    textarea.setSelectionRange(6, 11);
+  });
+
+  await notes.getByRole("button", { name: "Bold" }).click();
+  await expect(front).toHaveValue("alpha **beta** gamma");
 });
 
 test("the pane toggle keeps the right corner and the control level", async ({

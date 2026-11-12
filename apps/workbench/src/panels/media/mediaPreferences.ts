@@ -11,6 +11,12 @@ import type {
 } from "@fsrs-cards/api-client";
 
 import { profileStorage } from "../../shell/profileStorage";
+import {
+  DEFAULT_THUMBNAIL_MAX,
+  DEFAULT_THUMBNAIL_SIZE,
+  clampThumbnailMax,
+  clampThumbnailSize,
+} from "./mediaThumbnailSize";
 
 export const MEDIA_LIBRARY_PREFERENCES_STORAGE = "fsrs-cards.media.v1";
 
@@ -22,6 +28,8 @@ export interface MediaLibraryPrefs {
   direction: SortDirection;
   pageSize: 25 | 50 | 100;
   detailsOpen: boolean;
+  thumbnailSize: number;
+  thumbnailMax: number;
 }
 
 export const DEFAULT_MEDIA_LIBRARY_PREFS: MediaLibraryPrefs = {
@@ -30,6 +38,8 @@ export const DEFAULT_MEDIA_LIBRARY_PREFS: MediaLibraryPrefs = {
   direction: "desc",
   pageSize: 50,
   detailsOpen: false,
+  thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
+  thumbnailMax: DEFAULT_THUMBNAIL_MAX,
 };
 
 const SORTS: readonly MediaSort[] = [
@@ -49,6 +59,7 @@ export function normalizeMediaLibraryPrefs(
     typeof value === "object" && value !== null
       ? (value as Record<string, unknown>)
       : {};
+  const thumbnailMax = clampThumbnailMax(record.thumbnailMax);
   return {
     view: record.view === "grid" ? "grid" : "list",
     sort: SORTS.includes(record.sort as MediaSort)
@@ -59,6 +70,8 @@ export function normalizeMediaLibraryPrefs(
       ? (record.pageSize as 25 | 50 | 100)
       : 50,
     detailsOpen: record.detailsOpen === true,
+    thumbnailMax,
+    thumbnailSize: clampThumbnailSize(record.thumbnailSize, thumbnailMax),
   };
 }
 

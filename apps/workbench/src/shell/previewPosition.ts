@@ -34,28 +34,49 @@ export const PREVIEW_MAX_WIDTH = 450;
 export const PREVIEW_ASPECT_RATIO = 3 / 4;
 export const PREVIEW_VIEWPORT_MARGIN = 8;
 export const PREVIEW_CURSOR_GAP = 20;
-export const MEDIA_PREVIEW_MAX_EDGE = 360;
+export const MEDIA_PREVIEW_BASE_EDGE = 420;
+export const MEDIA_PREVIEW_MAX_WIDTH_RATIO = 0.45;
+export const MEDIA_PREVIEW_MAX_HEIGHT_RATIO = 0.55;
+export const MEDIA_PREVIEW_META_HEIGHT = 46;
 
-/** Media preview frame: preserve the image aspect ratio inside a square cap. */
+/**
+ * Media preview frame: 30% larger than the old 360 px base, capped by the
+ * window width/height and never upscaled beyond the image's natural pixels.
+ */
 export function mediaPreviewSize(
-  width: number,
-  height: number,
-  viewportWidth: number,
+  naturalWidth: number,
+  naturalHeight: number,
+  viewport: PreviewViewport,
 ): PreviewSize {
-  const available = Math.max(
+  const maxWidth = Math.max(
     1,
     Math.min(
-      MEDIA_PREVIEW_MAX_EDGE,
-      viewportWidth - 2 * PREVIEW_VIEWPORT_MARGIN,
+      MEDIA_PREVIEW_BASE_EDGE,
+      Math.floor(viewport.width * MEDIA_PREVIEW_MAX_WIDTH_RATIO),
+      viewport.width - 2 * PREVIEW_VIEWPORT_MARGIN,
     ),
   );
-  const ratio = width > 0 && height > 0 ? height / width : 1;
-  const frameWidth = available;
-  const frameHeight = Math.min(
-    MEDIA_PREVIEW_MAX_EDGE,
-    Math.max(1, Math.round(frameWidth * ratio)),
+  const maxHeight = Math.max(
+    1,
+    Math.min(
+      Math.floor(viewport.height * MEDIA_PREVIEW_MAX_HEIGHT_RATIO) -
+        MEDIA_PREVIEW_META_HEIGHT,
+      viewport.height - 2 * PREVIEW_VIEWPORT_MARGIN,
+    ),
   );
-  return { width: frameWidth, height: frameHeight };
+  if (naturalWidth <= 0 || naturalHeight <= 0) {
+    const edge = Math.min(maxWidth, maxHeight);
+    return { width: edge, height: edge };
+  }
+  const scale = Math.min(
+    1,
+    maxWidth / naturalWidth,
+    maxHeight / naturalHeight,
+  );
+  return {
+    width: Math.max(1, Math.round(naturalWidth * scale)),
+    height: Math.max(1, Math.round(naturalHeight * scale)),
+  };
 }
 
 /** The widest frame that still leaves the viewport margin on both sides. */

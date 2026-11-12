@@ -1,8 +1,12 @@
 import {
+  isValidElement,
   memo,
+  useCallback,
   useMemo,
+  useState,
   type ComponentPropsWithoutRef,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
@@ -13,10 +17,12 @@ import remarkGfm from "remark-gfm";
 import { createPlatformAdapter } from "../platform";
 import { mediaIdFromUrl } from "../media/mediaSource";
 import { MediaImage } from "../media/MediaImage";
+import { MediaLinkViewer } from "../media/MediaLinkViewer";
 import {
   CARD_INLINE_ELEMENTS,
   cardSanitizeSchema,
   cardUrlTransform,
+  isSafeCardLinkUrl,
   isSafeImageUrl,
   isSafeLinkUrl,
 } from "./cardMarkdownPolicy";
@@ -41,6 +47,26 @@ function openExternal(url: string): void {
   void createPlatformAdapter().openExternal(url);
 }
 
+/** The visible text of a rendered link, used for the viewer's title. */
+function nodeText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(nodeText).join("");
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return nodeText(node.props.children);
+  }
+  return "";
+}
+
+interface MediaViewerState {
+  mediaId: string;
+  label: string;
+  container: Element | null;
+}
+
 /**
  * Renders card text as GFM Markdown plus a small sanitized HTML subset.
  * Raw HTML is parsed by rehype-raw and immediately reduced by rehype-sanitize;
@@ -52,10 +78,40 @@ export const CardMarkdown = memo(function CardMarkdown({
   className,
   onOpenLink,
 }: CardMarkdownProps) {
+  const [viewer, setViewer] = useState<MediaViewerState | null>(null);
+  const openMedia = useCallback(
+    (mediaId: string, label: string, container: Element | null) => {
+      setViewer({ mediaId, label, container });
+    },
+    [],
+  );
+
   const components = useMemo<Components>(() => {
     const result: Components = {
       a: ({ node: _node, href, children, ...props }: AnchorProps) => {
-        if (!href || !isSafeLinkUrl(href)) {
+        const mediaId = href ? mediaIdFromUrl(href) : null;
+        if (mediaId !== null) {
+          const openMediaLink = (event: MouseEvent<HTMLAnchorElement>) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openMedia(mediaId, nodeText(children), event.currentTarget);
+          };
+          return (
+            <a
+              {...props}
+              href={href}
+              className={[styles.mediaLink, props.className]
+                .filter(Boolean)
+                .join(" ")}
+              title={props.title ?? "Open the linked image"}
+              onClick={openMediaLink}
+              onAuxClick={openMediaLink}
+            >
+              {children}
+            </a>
+          );
+        }
+        if (!href || !isSafeCardLinkUrl(href)) {
           return <>{children}</>;
         }
         const open = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -113,25 +169,35 @@ export const CardMarkdown = memo(function CardMarkdown({
       result.p = "span";
     }
     return result;
-  }, [inline, onOpenLink]);
+  }, [inline, onOpenLink, openMedia]);
 
   const Wrapper = inline ? "span" : "div";
   return (
-    <Wrapper
-      className={[styles.root, inline ? styles.inline : "", className]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkBreaks]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, cardSanitizeSchema]]}
-        urlTransform={cardUrlTransform}
-        allowedElements={inline ? CARD_INLINE_ELEMENTS : undefined}
-        unwrapDisallowed={inline || undefined}
-        components={components}
+    <>
+      <Wrapper
+        className={[styles.root, inline ? styles.inline : "", className]
+          .filter(Boolean)
+          .join(" ")}
       >
-        {content}
-      </ReactMarkdown>
-    </Wrapper>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkBreaks]}
+          rehypePlugins={[rehypeRaw, [rehypeSanitize, cardSanitizeSchema]]}
+          urlTransform={cardUrlTransform}
+          allowedElements={inline ? CARD_INLINE_ELEMENTS : undefined}
+          unwrapDisallowed={inline || undefined}
+          components={components}
+        >
+          {content}
+        </ReactMarkdown>
+      </Wrapper>
+      {viewer !== null ? (
+        <MediaLinkViewer
+          mediaId={viewer.mediaId}
+          label={viewer.label}
+          container={viewer.container}
+          onClose={() => setViewer(null)}
+        />
+      ) : null}
+    </>
   );
 });

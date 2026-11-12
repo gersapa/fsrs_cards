@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import unicodedata
+from collections import Counter
 from collections.abc import Sequence
 from contextlib import nullcontext
 from typing import Any
@@ -15,7 +17,13 @@ from sqlalchemy.exc import IntegrityError
 
 from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
 
-from .errors import MediaInUse, MediaNotFound, MediaTooLarge
+from .errors import (
+    InvalidMediaName,
+    InvalidMediaTag,
+    MediaInUse,
+    MediaNotFound,
+    MediaTooLarge,
+)
 from .imageinfo import MAX_MEDIA_BYTES, parse_image
 from .models import (
     MediaBlobRef,
@@ -26,9 +34,12 @@ from .models import (
     MediaListItem,
     MediaListResult,
     MediaMetadata,
+    MediaTagBulkResult,
+    MediaTagCount,
 )
 from .ports import MediaUnitOfWorkFactory, MediaUsagePort
 from .query import MediaQuery, matching_media, select_media_page
+from .tags import MAX_MEDIA_TAGS, canonical_tag, normalize_tags
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +53,24 @@ def _clean_name(value: str | None) -> str:
     return name[:255] or "image"
 
 
-def _list_item(metadata: MediaMetadata, usage_count: int) -> MediaListItem:
+def _rename_name(value: str) -> str:
+    name = unicodedata.normalize("NFC", value).strip()
+    if not name:
+        raise InvalidMediaName("The media name cannot be empty.")
+    if any(not character.isprintable() for character in name):
+        raise InvalidMediaName("The media name cannot contain control characters.")
+    if "/" in name or "\\" in name:
+        raise InvalidMediaName("The media name cannot contain path separators.")
+    if len(name) > 255:
+        raise InvalidMediaName("The media name must be 255 characters or fewer.")
+    return name
+
+
+def _list_item(
+    metadata: MediaMetadata,
+    usage_count: int,
+    tags: tuple[str, ...] = (),
+) -> MediaListItem:
     return MediaListItem(
         media_id=metadata.media_id,
         user_id=metadata.user_id,
@@ -54,6 +82,7 @@ def _list_item(metadata: MediaMetadata, usage_count: int) -> MediaListItem:
         height=metadata.height,
         created_at=metadata.created_at,
         usage_count=usage_count,
+        tags=tags,
     )
 
 
@@ -146,9 +175,10 @@ class MediaService:
     ) -> MediaListResult:
         with self._uow() as uow:
             rows = uow.media.list_metadata(user_id)
+            tags = uow.media.list_tags(user_id)
         counts = self._usage.counts(user_id)
         self._refresh_index(user_id)
-        return select_media_page(rows, counts, query or MediaQuery())
+        return select_media_page(rows, counts, query or MediaQuery(), tags)
 
     def get_detail(
         self,
@@ -159,6 +189,7 @@ class MediaService:
     ) -> MediaDetail:
         with self._uow() as uow:
             metadata = uow.media.get_metadata(user_id, media_id)
+            tags = uow.media.get_tags(user_id, media_id)
         if metadata is None:
             raise MediaNotFound(media_id)
         references = self._usage.references(
@@ -167,7 +198,7 @@ class MediaService:
             limit=max(0, used_by_limit),
         )
         return MediaDetail(
-            item=_list_item(metadata, references.total),
+            item=_list_item(metadata, references.total, tags),
             used_by=references.items,
             used_by_truncated=references.total > len(references.items),
         )
@@ -178,6 +209,112 @@ class MediaService:
         if record is None:
             raise MediaNotFound(media_id)
         return record
+
+    def update_media(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        original_name: str | None = None,
+        tags: Sequence[str] | None = None,
+    ) -> MediaDetail:
+        name = _rename_name(original_name) if original_name is not None else None
+        normalized = normalize_tags(tags) if tags is not None else None
+        renamed = False
+        lock = self._lock() if name is not None else nullcontext()
+        with lock:
+            with self._uow() as uow:
+                existing = uow.media.get_metadata(user_id, media_id)
+                if existing is None:
+                    raise MediaNotFound(media_id)
+                if name is not None and name != existing.original_name:
+                    if not uow.media.rename(user_id, media_id, name):
+                        raise MediaNotFound(media_id)
+                    renamed = True
+                if normalized is not None:
+                    uow.media.set_tags(
+                        user_id,
+                        media_id,
+                        normalized,
+                        self._clock.now_utc(),
+                    )
+                uow.commit()
+            if renamed:
+                self._refresh_index(user_id)
+        return self.get_detail(user_id, media_id)
+
+    def bulk_tags(
+        self,
+        user_id: UserId,
+        media_ids: Sequence[UUID],
+        *,
+        add: Sequence[str] = (),
+        remove: Sequence[str] = (),
+    ) -> MediaTagBulkResult:
+        add_tags = set(normalize_tags(add))
+        remove_tags = set(normalize_tags(remove))
+        if add_tags & remove_tags:
+            raise InvalidMediaTag("A tag cannot be both added and removed.")
+        requested = list(dict.fromkeys(media_ids))
+        updated: list[UUID] = []
+        missing: list[UUID] = []
+        now = self._clock.now_utc()
+        with self._uow() as uow:
+            existing = {
+                row.media_id for row in uow.media.list_metadata(user_id)
+            }
+            current = uow.media.list_tags(user_id)
+            for media_id in requested:
+                if media_id not in existing:
+                    missing.append(media_id)
+                    continue
+                next_tags = (set(current.get(media_id, ())) - remove_tags) | add_tags
+                if len(next_tags) > MAX_MEDIA_TAGS:
+                    raise InvalidMediaTag(
+                        f"A media item can have at most {MAX_MEDIA_TAGS} tags."
+                    )
+                ordered = tuple(sorted(next_tags))
+                if ordered != current.get(media_id, ()):
+                    uow.media.set_tags(user_id, media_id, ordered, now)
+                updated.append(media_id)
+            uow.commit()
+        return MediaTagBulkResult(
+            updated=tuple(updated),
+            missing=tuple(missing),
+        )
+
+    def list_tags(self, user_id: UserId) -> tuple[MediaTagCount, ...]:
+        with self._uow() as uow:
+            mapping = uow.media.list_tags(user_id)
+        counter: Counter[str] = Counter()
+        for tags in mapping.values():
+            counter.update(tags)
+        return tuple(
+            MediaTagCount(tag=tag, count=count)
+            for tag, count in sorted(counter.items())
+        )
+
+    def rename_tag(self, user_id: UserId, old: str, new: str) -> int:
+        old_tag = canonical_tag(old)
+        new_tag = canonical_tag(new)
+        if old_tag == new_tag:
+            return 0
+        with self._uow() as uow:
+            affected = uow.media.rename_tag(
+                user_id,
+                old_tag,
+                new_tag,
+                self._clock.now_utc(),
+            )
+            uow.commit()
+        return affected
+
+    def delete_tag(self, user_id: UserId, tag: str) -> int:
+        canonical = canonical_tag(tag)
+        with self._uow() as uow:
+            affected = uow.media.delete_tag(user_id, canonical)
+            uow.commit()
+        return affected
 
     def delete_media(self, user_id: UserId, media_id: UUID) -> None:
         with self._lock():
@@ -237,12 +374,22 @@ class MediaService:
         *,
         kind: MediaKindFilter = "all",
         query: str = "",
+        tags: Sequence[str] = (),
     ) -> MediaDeleteResult:
+        selected_tags = normalize_tags(tags)
         with self._lock():
             with self._uow() as uow:
                 rows = uow.media.list_metadata(user_id)
+                tag_map = uow.media.list_tags(user_id)
                 counts = self._usage.counts(user_id)
-                matching = matching_media(rows, counts, kind=kind, q=query)
+                matching = matching_media(
+                    rows,
+                    counts,
+                    kind=kind,
+                    q=query,
+                    tags=selected_tags,
+                    tag_map=tag_map,
+                )
                 unused = [
                     item.media_id for item in matching if item.usage_count == 0
                 ]

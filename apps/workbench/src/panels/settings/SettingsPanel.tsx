@@ -40,6 +40,7 @@ import { ProfileSettingsSection } from "./ProfileSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
+import { MediaThumbnailSettingsSection } from "./MediaThumbnailSettingsSection";
 import { ThemeSettingsSection } from "./ThemeSettingsSection";
 import styles from "./SettingsPanel.module.css";
 
@@ -524,6 +525,7 @@ export function SettingsPanel({ instance }: PanelProps) {
 
             <SettingsCategory category={SETTINGS_CATEGORIES[0]}>
               <ThemeSettingsSection />
+              <MediaThumbnailSettingsSection />
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>

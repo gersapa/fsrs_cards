@@ -1266,6 +1266,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/media/bulk-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Tag Media */
+        post: operations["bulk_tag_media_v1_media_bulk_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/media/delete-unused": {
         parameters: {
             query?: never;
@@ -1277,6 +1294,57 @@ export interface paths {
         put?: never;
         /** Delete Unused Media */
         post: operations["delete_unused_media_v1_media_delete_unused_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Media Tags */
+        get: operations["list_media_tags_v1_media_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/tags/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Media Tag */
+        post: operations["delete_media_tag_v1_media_tags_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/tags/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Media Tag */
+        post: operations["rename_media_tag_v1_media_tags_rename_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1298,7 +1366,8 @@ export interface paths {
         delete: operations["delete_media_v1_media__media_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Media */
+        patch: operations["update_media_v1_media__media_id__patch"];
         trace?: never;
     };
     "/v1/media/{media_id}/content": {
@@ -4478,6 +4547,22 @@ export interface components {
             /** Media Ids */
             media_ids: string[];
         };
+        /** MediaBulkTagsOut */
+        MediaBulkTagsOut: {
+            /** Missing */
+            missing: string[];
+            /** Updated */
+            updated: string[];
+        };
+        /** MediaBulkTagsSchema */
+        MediaBulkTagsSchema: {
+            /** Add */
+            add?: string[];
+            /** Media Ids */
+            media_ids: string[];
+            /** Remove */
+            remove?: string[];
+        };
         /** MediaDeleteUnusedSchema */
         MediaDeleteUnusedSchema: {
             /**
@@ -4491,6 +4576,8 @@ export interface components {
              * @default
              */
             q: string;
+            /** Tags */
+            tags?: string[];
         };
         /** MediaDetailOut */
         MediaDetailOut: {
@@ -4520,6 +4607,8 @@ export interface components {
             mime_type: "image/png" | "image/jpeg" | "image/webp";
             /** Original Name */
             original_name: string;
+            /** Tags */
+            tags: string[];
             /** Usage Count */
             usage_count: number;
             /** Used By */
@@ -4568,6 +4657,8 @@ export interface components {
             mime_type: "image/png" | "image/jpeg" | "image/webp";
             /** Original Name */
             original_name: string;
+            /** Tags */
+            tags: string[];
             /** Usage Count */
             usage_count: number;
             /** Width */
@@ -4582,6 +4673,8 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /** Tag Counts */
+            tag_counts: components["schemas"]["MediaTagCountOut"][];
             /** Total */
             total: number;
             /** Total Bytes */
@@ -4617,8 +4710,46 @@ export interface components {
             mime_type: "image/png" | "image/jpeg" | "image/webp";
             /** Original Name */
             original_name: string;
+            /** Tags */
+            tags: string[];
             /** Width */
             width: number;
+        };
+        /** MediaTagCountOut */
+        MediaTagCountOut: {
+            /** Count */
+            count: number;
+            /** Tag */
+            tag: string;
+        };
+        /** MediaTagDeleteOut */
+        MediaTagDeleteOut: {
+            /** Affected */
+            affected: number;
+        };
+        /** MediaTagDeleteSchema */
+        MediaTagDeleteSchema: {
+            /** Tag */
+            tag: string;
+        };
+        /** MediaTagRenameOut */
+        MediaTagRenameOut: {
+            /** Affected */
+            affected: number;
+        };
+        /** MediaTagRenameSchema */
+        MediaTagRenameSchema: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+        };
+        /** MediaUpdateSchema */
+        MediaUpdateSchema: {
+            /** Original Name */
+            original_name?: string | null;
+            /** Tags */
+            tags?: string[] | null;
         };
         /** MediaUsageNoteOut */
         MediaUsageNoteOut: {
@@ -9839,6 +9970,7 @@ export interface operations {
                 kind?: "all" | "image" | "audio" | "video";
                 usage?: "all" | "used" | "unused";
                 q?: string;
+                tags?: string[] | null;
                 sort?: "created" | "name" | "kind" | "size" | "usage" | "dimensions";
                 direction?: "asc" | "desc";
                 limit?: number;
@@ -9936,6 +10068,39 @@ export interface operations {
             };
         };
     };
+    bulk_tag_media_v1_media_bulk_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaBulkTagsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaBulkTagsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_unused_media_v1_media_delete_unused_post: {
         parameters: {
             query?: never;
@@ -9956,6 +10121,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaBulkDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_media_tags_v1_media_tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaTagCountOut"][];
+                };
+            };
+        };
+    };
+    delete_media_tag_v1_media_tags_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaTagDeleteSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaTagDeleteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_media_tag_v1_media_tags_rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaTagRenameSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaTagRenameOut"];
                 };
             };
             /** @description Validation Error */
@@ -10031,6 +10282,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_media_v1_media__media_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaUpdateSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaDetailOut"];
+                };
             };
             /** @description Validation Error */
             422: {

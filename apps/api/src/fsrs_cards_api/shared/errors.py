@@ -90,6 +90,8 @@ from fsrs_cards_api.modules.maintenance.errors import (
 )
 from fsrs_cards_api.modules.media.errors import (
     InvalidMedia,
+    InvalidMediaName,
+    InvalidMediaTag,
     MediaBlobMissing,
     MediaError,
     MediaInUse,
@@ -274,6 +276,8 @@ def install_error_handlers(app: FastAPI) -> None:
         (MediaInUse, 409, "media_in_use"),
         (UnsupportedMediaType, 415, "unsupported_media_type"),
         (MediaTooLarge, 413, "media_too_large"),
+        (InvalidMediaName, 422, "invalid_media_name"),
+        (InvalidMediaTag, 422, "invalid_media_tag"),
         (InvalidMedia, 422, "invalid_media"),
         (MediaError, 422, "media_error"),
         (ProposalNotFound, 404, "not_found"),

@@ -63,7 +63,7 @@ export function MediaThumbnail({
 }: MediaThumbnailProps) {
   const media = useMediaContext();
   const [url, setUrl] = useState<string | null>(
-    () => media?.peekThumbnail(mediaId) ?? null,
+    () => media?.peekThumbnail(mediaId, maxEdge) ?? null,
   );
   const [failed, setFailed] = useState(false);
 
@@ -73,11 +73,11 @@ export function MediaThumbnail({
     }
     let cancelled = false;
     let acquired = false;
-    const cached = media.acquireThumbnail(mediaId);
+    const cached = media.acquireThumbnail(mediaId, maxEdge);
     if (cached !== null) {
       setUrl(cached);
       return () => {
-        media.releaseThumbnail(mediaId);
+        media.releaseThumbnail(mediaId, maxEdge);
       };
     }
     media
@@ -87,8 +87,8 @@ export function MediaThumbnail({
         if (cancelled) {
           return;
         }
-        media.putThumbnail(mediaId, thumbnail);
-        const resolved = media.acquireThumbnail(mediaId);
+        media.putThumbnail(mediaId, maxEdge, thumbnail);
+        const resolved = media.acquireThumbnail(mediaId, maxEdge);
         if (resolved === null) {
           setFailed(true);
           return;
@@ -104,7 +104,7 @@ export function MediaThumbnail({
     return () => {
       cancelled = true;
       if (acquired) {
-        media.releaseThumbnail(mediaId);
+        media.releaseThumbnail(mediaId, maxEdge);
       }
     };
   }, [kind, maxEdge, media, mediaId]);

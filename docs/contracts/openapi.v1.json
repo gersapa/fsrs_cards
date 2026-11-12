@@ -5509,6 +5509,67 @@
         "title": "MediaBulkDeleteSchema",
         "type": "object"
       },
+      "MediaBulkTagsOut": {
+        "properties": {
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "updated": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "updated",
+          "missing"
+        ],
+        "title": "MediaBulkTagsOut",
+        "type": "object"
+      },
+      "MediaBulkTagsSchema": {
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Add",
+            "type": "array"
+          },
+          "media_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Media Ids",
+            "type": "array"
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Remove",
+            "type": "array"
+          }
+        },
+        "required": [
+          "media_ids"
+        ],
+        "title": "MediaBulkTagsSchema",
+        "type": "object"
+      },
       "MediaDeleteUnusedSchema": {
         "properties": {
           "kind": {
@@ -5527,6 +5588,14 @@
             "maxLength": 200,
             "title": "Q",
             "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Tags",
+            "type": "array"
           }
         },
         "title": "MediaDeleteUnusedSchema",
@@ -5575,6 +5644,13 @@
             "title": "Original Name",
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "usage_count": {
             "title": "Usage Count",
             "type": "integer"
@@ -5603,6 +5679,7 @@
           "byte_size",
           "width",
           "height",
+          "tags",
           "created_at",
           "usage_count",
           "used_by",
@@ -5682,6 +5759,13 @@
             "title": "Original Name",
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "usage_count": {
             "title": "Usage Count",
             "type": "integer"
@@ -5699,6 +5783,7 @@
           "byte_size",
           "width",
           "height",
+          "tags",
           "created_at",
           "usage_count"
         ],
@@ -5725,6 +5810,13 @@
             "title": "Offset",
             "type": "integer"
           },
+          "tag_counts": {
+            "items": {
+              "$ref": "#/components/schemas/MediaTagCountOut"
+            },
+            "title": "Tag Counts",
+            "type": "array"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -5745,7 +5837,8 @@
           "limit",
           "total_bytes",
           "unused_count",
-          "kind_counts"
+          "kind_counts",
+          "tag_counts"
         ],
         "title": "MediaListOut",
         "type": "object"
@@ -5793,6 +5886,13 @@
             "title": "Original Name",
             "type": "string"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "width": {
             "title": "Width",
             "type": "integer"
@@ -5806,9 +5906,121 @@
           "byte_size",
           "width",
           "height",
+          "tags",
           "created_at"
         ],
         "title": "MediaOut",
+        "type": "object"
+      },
+      "MediaTagCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "MediaTagCountOut",
+        "type": "object"
+      },
+      "MediaTagDeleteOut": {
+        "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected"
+        ],
+        "title": "MediaTagDeleteOut",
+        "type": "object"
+      },
+      "MediaTagDeleteSchema": {
+        "properties": {
+          "tag": {
+            "maxLength": 64,
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag"
+        ],
+        "title": "MediaTagDeleteSchema",
+        "type": "object"
+      },
+      "MediaTagRenameOut": {
+        "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected"
+        ],
+        "title": "MediaTagRenameOut",
+        "type": "object"
+      },
+      "MediaTagRenameSchema": {
+        "properties": {
+          "from": {
+            "maxLength": 64,
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "maxLength": 64,
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "MediaTagRenameSchema",
+        "type": "object"
+      },
+      "MediaUpdateSchema": {
+        "properties": {
+          "original_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Name"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "MediaUpdateSchema",
         "type": "object"
       },
       "MediaUsageNoteOut": {
@@ -16841,6 +17053,25 @@
           },
           {
             "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tags"
+            }
+          },
+          {
+            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
@@ -17018,6 +17249,52 @@
         ]
       }
     },
+    "/v1/media/bulk-tags": {
+      "post": {
+        "operationId": "bulk_tag_media_v1_media_bulk_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaBulkTagsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaBulkTagsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Bulk Tag Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
     "/v1/media/delete-unused": {
       "post": {
         "operationId": "delete_unused_media_v1_media_delete_unused_post",
@@ -17059,6 +17336,128 @@
           }
         ],
         "summary": "Delete Unused Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/tags": {
+      "get": {
+        "operationId": "list_media_tags_v1_media_tags_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MediaTagCountOut"
+                  },
+                  "title": "Response List Media Tags V1 Media Tags Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Media Tags",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/tags/delete": {
+      "post": {
+        "operationId": "delete_media_tag_v1_media_tags_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaTagDeleteSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTagDeleteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Delete Media Tag",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/tags/rename": {
+      "post": {
+        "operationId": "rename_media_tag_v1_media_tags_rename_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaTagRenameSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTagRenameOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Rename Media Tag",
         "tags": [
           "media"
         ]
@@ -17152,6 +17551,62 @@
           }
         ],
         "summary": "Get Media",
+        "tags": [
+          "media"
+        ]
+      },
+      "patch": {
+        "operationId": "update_media_v1_media__media_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "media_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Media Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update Media",
         "tags": [
           "media"
         ]

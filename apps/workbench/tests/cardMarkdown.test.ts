@@ -86,6 +86,35 @@ describe("CardMarkdown", () => {
     expect(html).toContain("data-media-state");
   });
 
+  it("renders a media link as a clickable card link", () => {
+    const html = render(
+      "[open the diagram](media:018f0000-0000-7000-8000-000000000001)",
+    );
+
+    expect(html).toContain(
+      'href="media:018f0000-0000-7000-8000-000000000001"',
+    );
+    expect(html).toContain(">open the diagram</a>");
+  });
+
+  it("does not turn a malformed media link into an anchor", () => {
+    const html = render("[bad](media:not-a-uuid)");
+
+    expect(html).not.toContain("<a");
+    expect(html).toContain("bad");
+  });
+
+  it("accepts a raw media link through the sanitizer", () => {
+    const html = render(
+      '<a href="media:018f0000-0000-7000-8000-000000000001">raw link</a>',
+    );
+
+    expect(html).toContain(
+      'href="media:018f0000-0000-7000-8000-000000000001"',
+    );
+    expect(html).toContain("raw link");
+  });
+
   it("accepts a raw media image through the sanitizer", () => {
     const html = render(
       '<img src="media:018f0000-0000-7000-8000-000000000001" alt="raw">',

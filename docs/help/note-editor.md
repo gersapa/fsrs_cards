@@ -33,7 +33,10 @@ The Notes panel is a create/edit window, not a library list.
   An empty front or back says so in place of its content.
   The **Card type** selector in the top bar switches between the cards the note generates.
   The **Preview** button opens
-  a window that looks exactly like the card during review: question, options, Show answer,
+  a window that covers at most 60% of the workbench width and height — over the whole
+  window, not just the editor pane — and scales a long card down until all of it fits,
+  so the full question and answer stay visible without an inner scrollbar. It looks
+  exactly like the card during review: question, options, Show answer,
   the answer block, and the four response buttons (They only reset the preview; nothing is
   recorded). Card tabs and Close are included.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
@@ -107,14 +110,42 @@ PNG, JPEG, or WebP from a file picker; images can also be pasted or dropped onto
 Math, abbreviation and the HTML-source actions remain unavailable. Field headers collapse
 with their chevron.
 
+**Link selection to media** turns text into a link to an image in the library, which is
+handy in an explanation or Back Extra field. Select the words in the field, click the
+image-link button (next to **Insert link**), search the picker, choose an image, and click
+**Link**. The selection becomes `[your words](media:<uuid>)`; this is one undoable edit.
+In the live preview and in Review, clicking that text opens the image in a floating window
+that you can move and resize; Escape or × closes it. The image is not downloaded or shown
+until the link is clicked, so the explanation stays compact.
+
+## Undo and redo
+
+Undo (`↶`) and redo (`↷`) sit at the left of the editing toolbar. They cover the **field
+text of the open draft**: typing, paste/drop, formatting, links, image insertion, cloze,
+clear-field, and Multiple Choice correct-answer marks. Tags, deck, note type, retention,
+and priority are not in that history.
+
+- While a field is focused, `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes. The
+  Tags input and dialog fields keep their own undo.
+- A burst of typing is one undo step (about 0.7 seconds of continuous typing); each
+  toolbar action is its own step.
+- The buttons are disabled at the ends of the history and while saving. Opening or
+  creating another note, changing the note type or field list, and saving clear it.
+- The Image Occlusion canvas has its own undo/redo in the mask toolbar; the field buttons
+  are disabled while the mask editor is visible.
+- Inline actions leave surrounding spaces alone. If a double-click selects `beta ` and you
+  apply Bold or a link, the result is `**beta** ` or `[beta](media:<uuid>) ` with the
+  space kept.
+
 Fields are stored as raw Markdown text. Card faces render **bold**, *italic*, ~~strike~~,
 `code`, lists, links and images, plus these safe tags: `<u>`, `<mark>`, `<sub>`, `<sup>`,
 and `<span class="c-red">`-style colours (`c-red`, `c-green`, `c-blue`, `c-amber`,
 `c-muted`, `hl-yellow`, `hl-green`, `hl-blue`, `hl-red`). Wrap a block in
 `<div class="align-center">` (also `align-left`, `align-right`, `align-justify`) with a
-blank line before and after the inner text. Links open outside the app. Remote images must
-use an `https://` URL; uploaded images use a `media:` reference that points at the local
-media store (see [Media](media.md)). If text should stay literal, escape Markdown
+blank line before and after the inner text. External links open outside the app; a link
+whose target is `media:<uuid>` opens the image in a floating window instead. Remote images
+must use an `https://` URL; uploaded images use a `media:` reference that points at the
+local media store (see [Media](media.md)). If text should stay literal, escape Markdown
 characters with `\` and write angle brackets as `&lt;` and `&gt;`.
 
 **Fields…** edits the note type's field list and each field's description, font, size,

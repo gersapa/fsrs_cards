@@ -1722,17 +1722,48 @@
   outline: 1px solid var(--focus);
 }
 
-/* Preview window: an exact copy of the review card face. */
+/* Preview window: an exact copy of the review card face. It is portaled to the
+   owning window body, so the 60% cap below is relative to the whole workbench
+   (or popout), not to the docked editor pane. */
+.previewBackdrop {
+  z-index: 91;
+}
+
+.previewBackdrop.elevatedDialog {
+  z-index: var(--z-floating-dialog, 170);
+}
+
+.dialogBackdrop.previewBackdrop {
+  position: fixed;
+  inset: 0;
+}
+
 .previewWindow {
-  width: min(1000px, 100%);
-  height: min(720px, 100%);
+  width: min(1000px, 60vw);
+  height: min(720px, 60vh);
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
 }
 
 .previewWindowBody {
-  display: flex;
+  position: relative;
   flex: 1 1 auto;
-  flex-direction: column;
   min-height: 0;
+  overflow: hidden;
+}
+
+/* The card is laid out at the body width, then scaled down uniformly so the
+   whole face fits; the transform does not change the measured layout size. */
+.previewScaleStage {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+  transform-origin: top center;
 }
 
 .previewModalQuestion {
@@ -1777,20 +1808,20 @@
 /* Review-style card face inside the Preview window */
 .previewReviewCard {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   flex-direction: column;
   min-height: 0;
   padding: 20px;
-  overflow: hidden;
+  overflow: visible;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 
 .previewReviewBody {
-  flex: 1;
+  flex: 0 0 auto;
   min-height: 0;
-  overflow: auto;
+  overflow: visible;
 }
 
 .previewReviewKicker {

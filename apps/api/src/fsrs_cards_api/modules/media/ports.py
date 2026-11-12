@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Protocol, Self
 from uuid import UUID
 
@@ -32,6 +33,30 @@ class MediaRepository(Protocol):
     def index_rows(self, user_id: UserId) -> Sequence[MediaIndexRow]: ...
 
     def get_metadata(self, user_id: UserId, media_id: UUID) -> MediaMetadata | None: ...
+
+    def rename(self, user_id: UserId, media_id: UUID, name: str) -> bool: ...
+
+    def list_tags(self, user_id: UserId) -> Mapping[UUID, tuple[str, ...]]: ...
+
+    def get_tags(self, user_id: UserId, media_id: UUID) -> tuple[str, ...]: ...
+
+    def set_tags(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        tags: Sequence[str],
+        created_at: datetime,
+    ) -> None: ...
+
+    def rename_tag(
+        self,
+        user_id: UserId,
+        old: str,
+        new: str,
+        created_at: datetime,
+    ) -> int: ...
+
+    def delete_tag(self, user_id: UserId, tag: str) -> int: ...
 
     def get_content(self, user_id: UserId, media_id: UUID) -> MediaFile | None: ...
 

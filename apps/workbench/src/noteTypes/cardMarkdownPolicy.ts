@@ -65,6 +65,11 @@ export function isSafeLinkUrl(url: string): boolean {
   }
 }
 
+/** Card links may be external or point at a library image. */
+export function isSafeCardLinkUrl(url: string): boolean {
+  return isMediaUrl(url) || isSafeLinkUrl(url);
+}
+
 /** Remote images must be absolute https URLs. */
 export function isSafeImageUrl(url: string): boolean {
   try {
@@ -102,7 +107,7 @@ export function cardUrlTransform(url: string, key: string): string {
     return isSafeCardImageUrl(url) ? url : "";
   }
   if (key === "href") {
-    return isSafeLinkUrl(url) ? url : "";
+    return isSafeCardLinkUrl(url) ? url : "";
   }
   return url;
 }
@@ -139,7 +144,7 @@ export const cardSanitizeSchema = {
   },
   protocols: {
     ...(defaultSchema.protocols ?? {}),
-    href: ["http", "https", "mailto"],
+    href: ["http", "https", "mailto", "media"],
     src: ["https", "media"],
   },
 };

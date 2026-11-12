@@ -22,10 +22,15 @@ export interface MediaContextValue {
   peek(mediaId: string): string | null;
   invalidate(mediaIds: readonly string[]): void;
   ensureBlob(mediaId: string): Promise<Blob>;
-  peekThumbnail(mediaId: string): string | null;
-  acquireThumbnail(mediaId: string): string | null;
-  releaseThumbnail(mediaId: string): void;
-  putThumbnail(mediaId: string, blob: Blob): void;
+  peekThumbnail(mediaId: string, maxEdge: number): string | null;
+  acquireThumbnail(mediaId: string, maxEdge: number): string | null;
+  releaseThumbnail(mediaId: string, maxEdge: number): void;
+  putThumbnail(mediaId: string, maxEdge: number, blob: Blob): void;
+}
+
+/** Thumbnails of different edge sizes must not evict each other. */
+export function thumbnailCacheKey(mediaId: string, maxEdge: number): string {
+  return `${mediaId}:${maxEdge}`;
 }
 
 const MediaContext = createContext<MediaContextValue | null>(null);
@@ -159,29 +164,35 @@ export function MediaProvider({
     (mediaIds: readonly string[]) => {
       for (const mediaId of mediaIds) {
         cache.remove(mediaId);
-        thumbnails.remove(mediaId);
       }
+      // Thumbnails use a per-edge key; clearing is cheap and avoids tracking
+      // every cached edge for a deleted media id.
+      thumbnails.clear();
     },
     [cache, thumbnails],
   );
 
   const peekThumbnail = useCallback(
-    (mediaId: string) => thumbnails.peek(mediaId),
+    (mediaId: string, maxEdge: number) =>
+      thumbnails.peek(thumbnailCacheKey(mediaId, maxEdge)),
     [thumbnails],
   );
 
   const acquireThumbnail = useCallback(
-    (mediaId: string) => thumbnails.acquire(mediaId),
+    (mediaId: string, maxEdge: number) =>
+      thumbnails.acquire(thumbnailCacheKey(mediaId, maxEdge)),
     [thumbnails],
   );
 
   const releaseThumbnail = useCallback(
-    (mediaId: string) => thumbnails.release(mediaId),
+    (mediaId: string, maxEdge: number) =>
+      thumbnails.release(thumbnailCacheKey(mediaId, maxEdge)),
     [thumbnails],
   );
 
   const putThumbnail = useCallback(
-    (mediaId: string, blob: Blob) => thumbnails.put(mediaId, blob),
+    (mediaId: string, maxEdge: number, blob: Blob) =>
+      thumbnails.put(thumbnailCacheKey(mediaId, maxEdge), blob),
     [thumbnails],
   );
 

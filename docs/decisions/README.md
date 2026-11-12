@@ -131,6 +131,9 @@ authority for its decision, status, and supersession history.
 | 0118 | [Desktop local profiles as separate libraries](0118-desktop-local-profiles.md) |
 | 0119 | [External backup reminders](0119-external-backup-reminders.md) |
 | 0120 | [Desktop startup ordering and the schema fast path](0120-desktop-startup-ordering-and-schema-fast-path.md) |
+| 0121 | [Media links in card fields and the floating image viewer](0121-media-links-in-card-fields.md) |
+| 0122 | [Field-text undo/redo in the note editor](0122-field-edit-undo-redo.md) |
+| 0123 | [Media Library maintenance: columns, thumbnails, rename, tags, and search](0123-media-library-maintenance.md) |
 
 ## Adding a decision
 

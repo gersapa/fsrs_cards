@@ -209,10 +209,19 @@ export type MediaUsageNoteOut = Schemas["MediaUsageNoteOut"];
 export type MediaKindCountsOut = Schemas["MediaKindCountsOut"];
 export type MediaBulkDeleteOut = Schemas["MediaBulkDeleteOut"];
 export type MediaBulkDeleteInput = Schemas["MediaBulkDeleteSchema"];
+export type MediaTagCountOut = Schemas["MediaTagCountOut"];
+export type MediaUpdateInput = Schemas["MediaUpdateSchema"];
+export type MediaBulkTagsInput = Schemas["MediaBulkTagsSchema"];
+export type MediaBulkTagsOut = Schemas["MediaBulkTagsOut"];
+export type MediaTagRenameInput = Schemas["MediaTagRenameSchema"];
+export type MediaTagRenameOut = Schemas["MediaTagRenameOut"];
+export type MediaTagDeleteInput = Schemas["MediaTagDeleteSchema"];
+export type MediaTagDeleteOut = Schemas["MediaTagDeleteOut"];
 
 export interface MediaDeleteUnusedOptions {
   kind?: MediaKindFilter;
   q?: string;
+  tags?: string[];
 }
 
 export type MediaKind = "image" | "audio" | "video" | "other";
@@ -231,6 +240,7 @@ export interface MediaListOptions {
   kind?: MediaKindFilter;
   usage?: MediaUsageFilter;
   q?: string;
+  tags?: string[];
   sort?: MediaSort;
   direction?: SortDirection;
   limit?: number;
@@ -364,6 +374,14 @@ export interface FsrsCardsClient {
     mediaId: string,
     options?: { signal?: AbortSignal },
   ): Promise<Blob>;
+  updateMedia(
+    mediaId: string,
+    input: MediaUpdateInput,
+  ): Promise<MediaDetailOut>;
+  listMediaTags(): Promise<MediaTagCountOut[]>;
+  bulkTagMedia(input: MediaBulkTagsInput): Promise<MediaBulkTagsOut>;
+  renameMediaTag(input: MediaTagRenameInput): Promise<MediaTagRenameOut>;
+  deleteMediaTag(input: MediaTagDeleteInput): Promise<MediaTagDeleteOut>;
   deleteMedia(mediaId: string): Promise<void>;
   bulkDeleteMedia(mediaIds: string[]): Promise<MediaBulkDeleteOut>;
   deleteUnusedMedia(
@@ -778,6 +796,9 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       if (options.q) {
         params.set("q", options.q);
       }
+      for (const tag of options.tags ?? []) {
+        params.append("tags", tag);
+      }
       if (options.sort) {
         params.set("sort", options.sort);
       }
@@ -808,6 +829,27 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       callBlob(`/v1/media/${mediaId}/content`, {
         signal: options?.signal,
       }),
+    updateMedia: (mediaId, input) =>
+      call<MediaDetailOut>(
+        `/v1/media/${mediaId}`,
+        jsonBody("PATCH", input),
+      ),
+    listMediaTags: () => call<MediaTagCountOut[]>("/v1/media/tags"),
+    bulkTagMedia: (input) =>
+      call<MediaBulkTagsOut>(
+        "/v1/media/bulk-tags",
+        jsonBody("POST", input),
+      ),
+    renameMediaTag: (input) =>
+      call<MediaTagRenameOut>(
+        "/v1/media/tags/rename",
+        jsonBody("POST", input),
+      ),
+    deleteMediaTag: (input) =>
+      call<MediaTagDeleteOut>(
+        "/v1/media/tags/delete",
+        jsonBody("POST", input),
+      ),
     deleteMedia: (mediaId) =>
       call<void>(`/v1/media/${mediaId}`, { method: "DELETE" }),
     bulkDeleteMedia: (mediaIds) =>
@@ -821,6 +863,7 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         jsonBody("POST", {
           kind: input.kind ?? "all",
           q: input.q ?? "",
+          tags: input.tags ?? [],
         }),
       ),
 

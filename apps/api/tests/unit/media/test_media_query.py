@@ -176,3 +176,69 @@ def test_matching_media_ignores_usage_and_paging() -> None:
     }
     images = matching_media(ROWS, COUNTS, kind="image", q="")
     assert {item.original_name for item in images} == {"Zebra.png", "alpha.png"}
+
+
+TAGS = {
+    ROWS[0].media_id: ("stripes", "zebra"),
+    ROWS[1].media_id: ("alpha", "zebra"),
+    ROWS[2].media_id: (),
+}
+
+
+def test_filters_by_all_selected_tags() -> None:
+    zebra = select_media_page(
+        ROWS,
+        COUNTS,
+        MediaQuery(tags=("zebra",)),
+        TAGS,
+    )
+    assert {item.original_name for item in zebra.items} == {"Zebra.png", "alpha.png"}
+
+    both = select_media_page(
+        ROWS,
+        COUNTS,
+        MediaQuery(tags=("alpha", "zebra")),
+        TAGS,
+    )
+    assert [item.original_name for item in both.items] == ["alpha.png"]
+
+
+def test_search_matches_names_or_tags() -> None:
+    # "zeb" matches Zebra.png by name and alpha.png by its "zebra" tag.
+    by_name = select_media_page(ROWS, COUNTS, MediaQuery(q="zeb"), TAGS)
+    assert {item.original_name for item in by_name.items} == {
+        "Zebra.png",
+        "alpha.png",
+    }
+
+    by_tag = select_media_page(ROWS, COUNTS, MediaQuery(q="stri"), TAGS)
+    assert [item.original_name for item in by_tag.items] == ["Zebra.png"]
+
+
+def test_tag_counts_ignore_the_selected_tags_but_follow_other_filters() -> None:
+    result = select_media_page(
+        ROWS,
+        COUNTS,
+        MediaQuery(tags=("zebra",), kind="image"),
+        TAGS,
+    )
+    # The counts ignore the selected "zebra" tag but follow kind=image.
+    assert [(item.tag, item.count) for item in result.tag_counts] == [
+        ("alpha", 1),
+        ("stripes", 1),
+        ("zebra", 2),
+    ]
+    assert result.kind_counts.all == 2
+    assert result.unused_count == 1
+
+
+def test_matching_media_accepts_tag_filters() -> None:
+    rows = matching_media(
+        ROWS,
+        COUNTS,
+        kind="image",
+        q="",
+        tags=("zebra",),
+        tag_map=TAGS,
+    )
+    assert {item.original_name for item in rows} == {"Zebra.png", "alpha.png"}

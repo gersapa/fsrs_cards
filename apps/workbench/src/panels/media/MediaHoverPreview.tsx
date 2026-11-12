@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { MediaImage } from "../../media/MediaImage";
 import { MediaKindIcon } from "../../media/MediaKindIcon";
 import {
+  MEDIA_PREVIEW_META_HEIGHT,
   placePreview,
   mediaPreviewSize,
 } from "../../shell/previewPosition";
@@ -19,8 +20,6 @@ import {
 } from "./mediaManagerModel";
 import styles from "./MediaPanel.module.css";
 
-const META_HEIGHT = 46;
-
 export function MediaHoverPreview({
   item,
   x,
@@ -34,10 +33,13 @@ export function MediaHoverPreview({
 }) {
   const view = ownerWindowOf(container);
   const viewport = { width: view.innerWidth, height: view.innerHeight };
-  const frame = mediaPreviewSize(item.width, item.height, viewport.width);
+  const frame = mediaPreviewSize(item.width, item.height, viewport);
   const placement = placePreview(
     { x, y },
-    { width: frame.width, height: frame.height + META_HEIGHT },
+    {
+      width: frame.width,
+      height: frame.height + MEDIA_PREVIEW_META_HEIGHT,
+    },
     viewport,
   );
   return createPortal(

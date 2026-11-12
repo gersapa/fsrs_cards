@@ -210,9 +210,13 @@
 }
 
 .table {
-  width: 100%;
   font-size: var(--text-sm);
+  table-layout: fixed;
   border-collapse: collapse;
+}
+
+.table th {
+  position: relative;
 }
 
 .table thead {
@@ -379,7 +383,10 @@
 .grid {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--media-thumb-size, 168px), 1fr)
+  );
   gap: 12px;
   align-content: start;
   min-height: 0;
@@ -737,15 +744,6 @@
 /* -- Responsive ---------------------------------------------------------- */
 
 @container (max-width: 720px) {
-  .table th:nth-child(4),
-  .table td:nth-child(4),
-  .table th:nth-child(5),
-  .table td:nth-child(5),
-  .table th:nth-child(7),
-  .table td:nth-child(7) {
-    display: none;
-  }
-
   .details {
     position: absolute;
     top: 0;
@@ -758,11 +756,6 @@
 }
 
 @container (max-width: 520px) {
-  .table th:nth-child(6),
-  .table td:nth-child(6) {
-    display: none;
-  }
-
   .toolbar {
     padding: 8px 10px;
   }
@@ -772,7 +765,384 @@
   }
 
   .grid {
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
     padding: 10px;
   }
+}
+
+/* -- Tags --------------------------------------------------------------- */
+
+.tagsCell {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tagsEmpty {
+  color: var(--text-muted);
+}
+
+.tagChip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+button.tagChip {
+  cursor: pointer;
+}
+
+button.tagChip:hover {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.tileTags {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.tileTags .tagChip {
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tagPane {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  width: 200px;
+  min-width: 0;
+  padding: 10px;
+  overflow: auto;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+}
+
+.tagPaneHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tagPaneHeader h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.tagPaneScope {
+  display: flex;
+  gap: 4px;
+}
+
+.tagScopeButton {
+  flex: 1 1 0;
+  padding: 4px 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.tagScopeButton[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tagFilter {
+  padding: 5px 8px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.tagList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tagRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  color: var(--text-secondary);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.tagRow:hover {
+  background: var(--surface-2);
+}
+
+.tagRowSelected {
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--accent);
+}
+
+.tagRowOver {
+  border-color: var(--accent-hover);
+  background: var(--surface-3);
+}
+
+.tagRowName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagRowCount {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.tagEmpty,
+.tagPaneHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* -- Dialogs and tag management ----------------------------------------- */
+
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 35%);
+}
+
+.dialog {
+  display: flex;
+  flex: 0 1 560px;
+  flex-direction: column;
+  max-height: min(720px, 90vh);
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialogHeader h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
+}
+
+.dialogLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.dialogInput {
+  padding: 7px 10px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.dialogHint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.primary {
+  padding: 6px 14px;
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.impactBlock {
+  padding: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.impactBlock h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+}
+
+.tagSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.manageTagList {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 120px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.manageTagRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  color: var(--text-secondary);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.manageTagRow:hover {
+  background: var(--surface-2);
+}
+
+.columnResizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.columnResizer::after {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 2px;
+  width: 1px;
+  content: "";
+  background: transparent;
+}
+
+.columnResizer:hover::after,
+.columnResizer:focus-visible::after {
+  background: var(--accent-hover);
+}
+
+.columnResizer:focus-visible {
+  outline: none;
+}
+
+.tagPaneResizer {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  border-left: 1px solid var(--border);
+}
+
+.tagPaneResizer:hover,
+.tagPaneResizer:focus-visible {
+  background: var(--accent-hover);
+  outline: none;
+}
+
+.detailsTabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detailsTab {
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.detailsTab[aria-selected="true"] {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.thumbnailSize {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.thumbnailSize input {
+  width: 110px;
 }

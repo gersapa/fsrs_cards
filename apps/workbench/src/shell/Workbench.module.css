@@ -262,3 +262,33 @@
   min-height: 0;
   min-width: 0;
 }
+
+.panelError {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--surface-1);
+}
+
+.panelError h3 {
+  margin: 0 0 8px;
+  font-size: var(--text-lg);
+}
+
+.panelError p {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+.panelError button {
+  padding: 6px 14px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}

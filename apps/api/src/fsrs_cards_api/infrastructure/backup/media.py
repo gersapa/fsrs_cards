@@ -203,8 +203,25 @@ def manifest_from_database(
     )
 
 
+def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (name,),
+    ).fetchone()
+    return row is not None
+
+
+def _chunks(values: list[object], size: int = 500) -> list[list[object]]:
+    return [values[index : index + size] for index in range(0, len(values), size)]
+
+
 def merge_media_databases(target: Path, sources: list[Path]) -> None:
-    """Copy the first source, then add rows missing by media id from the rest."""
+    """Merge sequential snapshots, letting later mutable metadata win.
+
+    The snapshots straddle the main database snapshot: A is taken before it and
+    B after it. Rows only in A are retained so the main snapshot cannot point
+    at a missing media row; rows present in both take B's display name and tags.
+    """
     if not sources:
         raise BackupError("no media metadata snapshots to merge")
     shutil.copy2(sources[0], target)
@@ -212,24 +229,66 @@ def merge_media_databases(target: Path, sources: list[Path]) -> None:
         "media_id, user_id, sha256, mime_type, original_name, byte_size, "
         "width, height, storage_name, created_at"
     )
+    placeholders = ", ".join("?" for _ in range(10))
     connection: sqlite3.Connection | None = None
     try:
         connection = sqlite3.connect(target)
+        versions = [
+            int(
+                connection.execute(
+                    "SELECT schema_version FROM media_meta LIMIT 1"
+                ).fetchone()[0]
+            )
+        ]
+        has_target_tags = _table_exists(connection, "media_tags")
         for source in sources[1:]:
             extra = sqlite3.connect(
                 f"{source.resolve().as_uri()}?mode=ro", uri=True, timeout=5
             )
             try:
+                version_row = extra.execute(
+                    "SELECT schema_version FROM media_meta LIMIT 1"
+                ).fetchone()
+                if version_row is not None:
+                    versions.append(int(version_row[0]))
                 rows = extra.execute(
                     f"SELECT {columns} FROM media_files"
                 ).fetchall()
+                for row in rows:
+                    updated = connection.execute(
+                        "UPDATE media_files SET original_name=?, storage_name=? "
+                        "WHERE media_id=?",
+                        (row[4], row[8], row[0]),
+                    )
+                    if updated.rowcount == 0:
+                        connection.execute(
+                            f"INSERT INTO media_files ({columns}) "
+                            f"VALUES ({placeholders})",
+                            row,
+                        )
+                if has_target_tags and _table_exists(extra, "media_tags"):
+                    media_ids = [row[0] for row in rows]
+                    for chunk in _chunks(media_ids):
+                        marks = ", ".join("?" for _ in chunk)
+                        connection.execute(
+                            f"DELETE FROM media_tags WHERE media_id IN ({marks})",
+                            chunk,
+                        )
+                    tag_rows = extra.execute(
+                        "SELECT user_id, media_id, tag, created_at FROM media_tags"
+                    ).fetchall()
+                    connection.executemany(
+                        "INSERT OR IGNORE INTO media_tags "
+                        "(user_id, media_id, tag, created_at) "
+                        "VALUES (?, ?, ?, ?)",
+                        tag_rows,
+                    )
             finally:
                 extra.close()
-            connection.executemany(
-                f"INSERT OR IGNORE INTO media_files ({columns}) "
-                f"VALUES ({', '.join('?' for _ in range(10))})",
-                rows,
-            )
+        connection.execute(
+            "UPDATE media_meta SET schema_version=?",
+            (max(versions),),
+        )
         connection.commit()
     except sqlite3.Error as exc:
         raise BackupError(f"could not merge the media metadata: {exc}") from exc

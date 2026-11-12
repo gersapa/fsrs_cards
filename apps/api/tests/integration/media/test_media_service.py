@@ -12,6 +12,7 @@ from fsrs_cards_api.modules.content.models import CreateNoteCommand
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.errors import (
     InvalidMedia,
+    InvalidMediaTag,
     MediaInUse,
     MediaNotFound,
     MediaTooLarge,
@@ -289,3 +290,56 @@ def test_delete_unused_respects_kind_and_query(
     second = service.delete_unused(user)
     assert second.deleted == ()
     assert second.in_use == (keep,)
+
+
+def test_rename_refreshes_the_index_and_keeps_content(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    uploaded = service.upload(user, PNG_1X1, "before.png")
+
+    updated = service.update_media(
+        user,
+        uploaded.media_id,
+        original_name="after.png",
+        tags=["Anatomy", "heart"],
+    )
+
+    assert updated.item.original_name == "after.png"
+    assert updated.item.tags == ("anatomy", "heart")
+    assert service.get_content(user, uploaded.media_id).content == PNG_1X1
+    assert context.media_store.blob_root is not None
+    index = (context.media_store.blob_root / "media-index.csv").read_text(
+        encoding="utf-8"
+    )
+    import csv
+    import io
+
+    row = next(
+        item
+        for item in csv.DictReader(io.StringIO(index))
+        if item["media_id"] == str(uploaded.media_id)
+    )
+    assert row["original_name"] == "after.png"
+    # The friendly storage name is historical and deliberately unchanged.
+    assert row["storage_name"].endswith("before.png")
+
+
+def test_bulk_tags_are_atomic_when_a_cap_is_exceeded(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    service: MediaService = context.media_service
+    uploaded = service.upload(user, PNG_1X1, "capped.png")
+    service.update_media(
+        user,
+        uploaded.media_id,
+        tags=[f"tag-{index}" for index in range(32)],
+    )
+
+    with pytest.raises(InvalidMediaTag):
+        service.bulk_tags(user, [uploaded.media_id], add=["one-more"])
+
+    detail = service.get_detail(user, uploaded.media_id)
+    assert len(detail.item.tags) == 32
