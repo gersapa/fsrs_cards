@@ -51,9 +51,12 @@ local gate, backend, frontend, migration, and contract checks were already green
 - The next run exposed a platform-dependent test fixture: `test_fszc.py` used `..\evil`,
   which `zipfile` normalizes to `../evil` only on Windows, so Linux reached the backslash
   check instead of the unsafe-path check. The fixture now uses portable `../evil`.
-- Final `ci.yml` run on `e38c3e9`: Backend (SQLite) pass (8m 07s), Backend (PostgreSQL)
-  pass (1m 27s), Frontend pass (1m 14s).
+- `ci.yml` on `e38c3e9`: Backend (SQLite) pass (8m 07s), Backend (PostgreSQL) pass
+  (1m 27s), Frontend pass (1m 14s).
   - https://github.com/gersapa/fsrs_cards/actions/runs/43510053299
+- Final `ci.yml` run on `64b6681`: Backend (SQLite) pass (8m 28s), Backend (PostgreSQL)
+  pass (1m 32s), Frontend pass (1m 15s).
+  - https://github.com/gersapa/fsrs_cards/actions/runs/43511754754
 - The E2E workflow was dispatched on the branch and passed on Ubuntu:
   - https://github.com/gersapa/fsrs_cards/actions/runs/43509663097
   - Local mode: 280 passed, 1 flaky in 10.8m. The flaky test was
