@@ -32,6 +32,14 @@ from .occlusion import (
     card_groups,
     parse_occlusion,
 )
+from .template_language import (
+    RenderRun,
+    parse_template,
+    render_template_runs,
+)
+from .template_language import (
+    runs_text as language_runs_text,
+)
 
 _FIELD_TOKEN = re.compile(r"\{\{([^{}]+?)\}\}")
 _IMAGE_ALT = re.compile(r"!\[([^\]]*)\]\(\s*media:")
@@ -51,10 +59,23 @@ def image_alt_text(text: str) -> str:
     return match.group(1).strip() if match else ""
 
 
-def render_template(template: str, fields: Mapping[str, str]) -> str:
-    return _FIELD_TOKEN.sub(
-        lambda match: fields.get(match.group(1).strip(), ""),
-        template,
+def render_template(
+    template: str,
+    fields: Mapping[str, str],
+    *,
+    specials: Mapping[str, str] | None = None,
+) -> str:
+    runs = render_template_runs(
+        parse_template(template),
+        fields=fields,
+        specials=specials,
+    )
+    return language_runs_text(runs)
+
+
+def _segments_from_runs(runs: Sequence[RenderRun]) -> tuple[TemplateSegment, ...]:
+    return tuple(
+        TemplateSegment(run.kind, run.text, run.modifiers) for run in runs
     )
 
 
@@ -64,41 +85,24 @@ def render_template_segments(
     *,
     virtual_tokens: frozenset[str] = frozenset(),
     virtual_text: Mapping[str, str] | None = None,
+    specials: Mapping[str, str] | None = None,
+    front_side: Sequence[RenderRun] = (),
 ) -> tuple[TemplateSegment, ...]:
-    """Render a template into text runs and virtual-token markers.
+    """Render a template into text runs, markers, and interactive segments.
 
     Field values are appended verbatim and never scanned again, so a note field
     containing ``{{choices}}`` cannot inject a marker. ``virtual_text`` replaces
     a token with literal text instead of a marker (used by free-recall).
     """
-    substitutions = virtual_text or {}
-    segments: list[TemplateSegment] = []
-    buffer: list[str] = []
-    position = 0
-    for match in _FIELD_TOKEN.finditer(template):
-        buffer.append(template[position : match.start()])
-        token = match.group(1).strip()
-        if token in substitutions:
-            buffer.append(substitutions[token])
-        elif token in virtual_tokens:
-            if buffer:
-                segments.append(TemplateSegment("text", "".join(buffer)))
-                buffer = []
-            segments.append(
-                TemplateSegment(
-                    CORRECT_ANSWERS_TOKEN
-                    if token == CORRECT_ANSWERS_TOKEN
-                    else CHOICES_TOKEN
-                )
-            )
-        else:
-            buffer.append(fields.get(token, ""))
-        position = match.end()
-    buffer.append(template[position:])
-    trailing = "".join(buffer)
-    if trailing:
-        segments.append(TemplateSegment("text", trailing))
-    return tuple(segments)
+    runs = render_template_runs(
+        parse_template(template),
+        fields=fields,
+        specials=specials,
+        virtual_tokens=virtual_tokens,
+        virtual_text=virtual_text,
+        front_side=front_side,
+    )
+    return _segments_from_runs(runs)
 
 
 def segments_text(segments: Sequence[TemplateSegment]) -> str:
@@ -163,12 +167,46 @@ def cloze_answer(text: str) -> str:
     return CLOZE_PATTERN.sub(lambda match: match.group(2), text)
 
 
+def _render_runs(
+    template: str,
+    fields: Mapping[str, str],
+    *,
+    specials: Mapping[str, str] | None,
+    virtual_tokens: frozenset[str] = frozenset(),
+    virtual_text: Mapping[str, str] | None = None,
+    front_side: Sequence[RenderRun] = (),
+) -> tuple[RenderRun, ...]:
+    return render_template_runs(
+        parse_template(template),
+        fields=fields,
+        specials=specials,
+        virtual_tokens=virtual_tokens,
+        virtual_text=virtual_text,
+        front_side=front_side,
+    )
+
+
+def _first_choices(segments: Sequence[TemplateSegment]) -> tuple[TemplateSegment, ...]:
+    """FrontSide may repeat the choices marker a template already has."""
+    seen = False
+    kept: list[TemplateSegment] = []
+    for segment in segments:
+        if segment.kind == CHOICES_TOKEN:
+            if seen:
+                continue
+            seen = True
+        kept.append(segment)
+    return tuple(kept)
+
+
 def build_card_content(
     definition: CardDefinition,
     template: CardTemplate,
     note: Note,
     note_type: NoteType,
     options: Sequence[NoteOption],
+    *,
+    specials: Mapping[str, str] | None = None,
 ) -> CardContent:
     fields = note.fields
     kind = str(template.render.get("kind", "basic"))
@@ -277,19 +315,23 @@ def build_card_content(
         )
     field_based = _field_based_multiple_choice(note_type)
     if field_based:
-        front_segments = render_template_segments(
+        front_runs = _render_runs(
             question_template,
             fields,
+            specials=specials,
             virtual_tokens=frozenset({CHOICES_TOKEN}),
         )
+        front_segments = _segments_from_runs(front_runs)
         has_choices = any(
             segment.kind == CHOICES_TOKEN for segment in front_segments
         )
         if has_choices:
-            answer_segments = render_template_segments(
+            answer_runs = _render_runs(
                 answer_template,
                 fields,
+                specials=specials,
                 virtual_tokens=VIRTUAL_TOKENS,
+                front_side=front_runs,
             )
         else:
             # Free-recall mode: the front has no choice list. The answer
@@ -303,19 +345,35 @@ def build_card_content(
                     )
                     + key
                 )
-            answer_segments = render_template_segments(
+            answer_runs = _render_runs(
                 answer_template,
                 fields,
+                specials=specials,
                 virtual_text={
                     CHOICES_TOKEN: "",
                     CORRECT_ANSWERS_TOKEN: key,
                 },
+                front_side=front_runs,
             )
+        answer_segments = _first_choices(_segments_from_runs(answer_runs))
         question = segments_text(front_segments).strip()
         answer = segments_text(answer_segments).strip()
     else:
-        question = render_template(question_template, fields)
-        answer = render_template(answer_template, fields)
+        front_runs = _render_runs(
+            question_template,
+            fields,
+            specials=specials,
+        )
+        answer_runs = _render_runs(
+            answer_template,
+            fields,
+            specials=specials,
+            front_side=front_runs,
+        )
+        front_segments = _segments_from_runs(front_runs)
+        answer_segments = _first_choices(_segments_from_runs(answer_runs))
+        question = language_runs_text(front_runs)
+        answer = language_runs_text(answer_runs)
         if kind == "multiple_choice":
             # Legacy option-row types keep the joined correct-option answer.
             correct = [option.text for option in options if option.is_correct]

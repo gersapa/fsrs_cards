@@ -1,5 +1,7 @@
 /** Pure helpers for the Transfer panel's export scopes. */
 
+export { safeFileBase } from "../../shell/safeFileBase";
+
 /** Split and deduplicate a pasted note-GUID list (newlines, commas, or semicolons). */
 export function noteGuidsFromList(value: string): string[] {
   return [
@@ -10,11 +12,6 @@ export function noteGuidsFromList(value: string): string[] {
         .filter(Boolean),
     ),
   ];
-}
-
-/** Make a safe download basename from a deck path or note field. */
-export function safeFileBase(value: string): string {
-  return value.replace(/[\\/:*?"<>|]+/g, "-").trim() || "export";
 }
 
 /** Count CSV data rows, excluding the header; quoted newlines may overcount. */

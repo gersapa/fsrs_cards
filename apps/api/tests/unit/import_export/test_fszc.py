@@ -290,3 +290,23 @@ def test_warns_about_unknown_entries_and_unused_media() -> None:
     container = parse_container(buffer)
     assert any("notes.txt" in warning for warning in container.warnings)
     assert any("not used" in warning for warning in container.warnings)
+
+
+def test_tag_boundaries_are_record_errors() -> None:
+    buffer = _zip(
+        [
+            ("manifest.json", _json(_manifest(record_count=3))),
+            ("records/0001.json", _json(_record(tags=["x" * 512]))),
+            ("records/0002.json", _json(_record(tags=["y" * 513]))),
+            (
+                "records/0003.json",
+                _json(_record(tags=[f"tag-{index}" for index in range(1_001)])),
+            ),
+        ]
+    )
+    container = parse_container(buffer)
+    assert len(container.records) == 1
+    assert container.records[0].tags == ("x" * 512,)
+    assert len(container.record_errors) == 2
+    assert any("512" in error.message for error in container.record_errors)
+    assert any("1,000" in error.message for error in container.record_errors)

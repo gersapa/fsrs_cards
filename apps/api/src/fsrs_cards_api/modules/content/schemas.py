@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .models import NoteType
 from .suggestion_settings import (
     MAX_MAX_DECKS,
     MAX_MAX_TAGS,
@@ -744,3 +745,47 @@ class WeightProfileOut(BaseModel):
     weights: dict[UUID, int]
     created_at: datetime
     updated_at: datetime
+
+
+def note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
+    """Map a domain note type to its API response, including derived flags."""
+    return NoteTypeOut(
+        note_type_id=note_type.id,
+        key=note_type.key,
+        name=note_type.name,
+        kind=note_type.kind,
+        is_builtin=note_type.is_builtin,
+        note_count=note_count,
+        latex_header=note_type.latex_header,
+        latex_footer=note_type.latex_footer,
+        latex_svg=note_type.latex_svg,
+        allows_multiple_correct=note_type.allows_multiple_correct,
+        quick_add=note_type.quick_add,
+        fields=[
+            NoteTypeFieldOut(
+                name=field.name,
+                field_type=field.field_type,
+                required=field.required,
+                ordinal=field.ordinal,
+                description=field.description,
+                font_name=field.font_name,
+                font_size=field.font_size,
+                html_editor=field.html_editor,
+                rtl=field.rtl,
+                collapsed=field.collapsed,
+                exclude_from_search=field.exclude_from_search,
+                sort_field=field.ordinal == note_type.sort_field_ordinal,
+            )
+            for field in note_type.fields
+        ],
+        templates=[
+            CardTemplateOut(
+                template_id=template.id,
+                key=template.key,
+                name=template.name,
+                ordinal=template.ordinal,
+                render=dict(template.render),
+            )
+            for template in note_type.templates
+        ],
+    )

@@ -1,16 +1,64 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
-test("specialized .fszc import adds a UWorld note and its image", async ({
+const QBANK_FIELDS = [
+  "front",
+  "stem_media",
+  "choice_1",
+  "choice_2",
+  "choice_3",
+  "choice_4",
+  "choice_5",
+  "choice_6",
+  "correct",
+  "explanation",
+  "explanation_media",
+  "user_notes",
+  "agent_notes",
+  "source",
+  "question_id",
+  "choice_7",
+  "choice_8",
+  "choice_9",
+  "choice_10",
+  "choice_11",
+  "choice_12",
+];
+
+async function createQbankType(
+  request: APIRequestContext,
+): Promise<string> {
+  const created = await request.post(`${API}/v1/note-types`, {
+    data: { name: "Uworld Qbank", clone_from: "multiple_choice" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const body = (await created.json()) as {
+    note_type_id: string;
+    key: string;
+    fields: Array<{ name: string }>;
+  };
+  const existing = new Set(body.fields.map((field) => field.name));
+  const updated = await request.put(
+    `${API}/v1/note-types/${body.note_type_id}/fields`,
+    {
+      data: {
+        fields: QBANK_FIELDS.map((name) =>
+          existing.has(name) ? { name, original_name: name } : { name },
+        ),
+        sort_field_index: 0,
+      },
+    },
+  );
+  expect(updated.ok()).toBeTruthy();
+  return body.key;
+}
+
+test("specialized .fszc import adds a UWorld Qbank note, media, and source", async ({
   page,
   request,
 }) => {
-  const noteType = await request.post(`${API}/v1/note-types`, {
-    data: { name: "Uworld tests", clone_from: "multiple_choice" },
-  });
-  expect(noteType.ok()).toBeTruthy();
-  const noteTypeKey = ((await noteType.json()) as { key: string }).key;
+  const noteTypeKey = await createQbankType(request);
 
   const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
     preset_id: string;
@@ -39,13 +87,19 @@ test("specialized .fszc import adds a UWorld note and its image", async ({
     .getByTestId("fszc-file-input")
     .setInputFiles("e2e/fixtures/uworld-sample.fszc");
   await expect(transfer.getByTestId("fszc-preview")).toContainText(
-    "Which enzyme is deficient?",
+    "Which enzyme is deficient",
   );
   await expect(transfer.getByTestId("fszc-preview")).toContainText("1 record");
+  await expect(transfer.getByTestId("fszc-preview")).toContainText(
+    "UWorld Step 1",
+  );
 
   await specialized
     .getByTestId("fszc-note-type-select")
     .selectOption(noteTypeKey);
+  await expect(specialized.getByTestId("fszc-source")).toHaveValue(
+    "UWorld Step 1",
+  );
   await specialized
     .getByTestId("fszc-deck-select")
     .selectOption({ label: deckName });
@@ -54,6 +108,9 @@ test("specialized .fszc import adds a UWorld note and its image", async ({
   await expect(transfer.getByTestId("fszc-report")).toContainText(
     "Media: 1 added",
   );
+  await expect(
+    transfer.getByTestId("fszc-source-report"),
+  ).toContainText("1 filled");
 
   const notes = (await (await request.get(`${API}/v1/notes`)).json()) as {
     items: Array<{
@@ -62,19 +119,29 @@ test("specialized .fszc import adds a UWorld note and its image", async ({
       tags: string[];
     }>;
   };
-  const imported = notes.items.find((note) => note.guid === "uworld:uw-1");
+  const imported = notes.items.find((note) => note.guid === "uworld:12345");
   expect(imported).toBeTruthy();
-  expect(imported?.fields.front).toContain("media:");
-  expect(imported?.fields.front).not.toContain("asset:");
-  expect(imported?.tags).toContain("uworld::biochemistry");
+  expect(imported?.fields.source).toBe("UWorld Step 1");
+  expect(imported?.fields.question_id).toBe("12345");
+  expect(imported?.fields.stem_media).toContain("media:");
+  expect(imported?.fields.stem_media).not.toContain("asset:");
+  expect(imported?.fields.explanation_media).toContain("media:");
+  expect(imported?.tags).toContain(
+    "uworld::step1::biochemistry::metabolism::glycogen-storage-diseases::von-gierke",
+  );
+
+  const stemMediaId = imported?.fields.stem_media?.match(
+    /media:([0-9a-f-]+)/,
+  )?.[1];
+  const explanationMediaId = imported?.fields.explanation_media?.match(
+    /media:([0-9a-f-]+)/,
+  )?.[1];
+  expect(stemMediaId).toBeTruthy();
+  expect(explanationMediaId).toBe(stemMediaId);
   const media = (await (await request.get(`${API}/v1/media`)).json()) as {
     items: Array<{ media_id: string }>;
   };
-  // Other specs share this library, so assert that the imported reference
-  // resolves to a media row rather than that the library holds a single image.
-  const mediaId = imported?.fields.front?.match(/media:([0-9a-f-]+)/)?.[1];
-  expect(mediaId).toBeTruthy();
-  expect(media.items.some((item) => item.media_id === mediaId)).toBe(true);
+  expect(media.items.some((item) => item.media_id === stemMediaId)).toBe(true);
 
   // Re-importing the same container is an update, not a duplicate.
   await specialized.getByTestId("fszc-import").click();

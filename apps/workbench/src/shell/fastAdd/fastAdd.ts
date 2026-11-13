@@ -26,7 +26,7 @@ export interface FastAddValidation {
   message: string;
 }
 
-export const MAX_TAG_LENGTH = 64;
+export const MAX_TAG_LENGTH = 512;
 
 export function orderedFields(type: NoteTypeOut): NoteTypeFieldOut[] {
   return orderedQuickAddFields(type);

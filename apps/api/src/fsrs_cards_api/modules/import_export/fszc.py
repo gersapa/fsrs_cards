@@ -12,13 +12,14 @@ import json
 import re
 import zipfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any, BinaryIO
 
 from fsrs_core.kernel.ids import UserId
 
 from fsrs_cards_api.modules.content.errors import InvalidNote
+from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.content.validation import validate_note_fields
 from fsrs_cards_api.modules.media.errors import (
@@ -112,6 +113,7 @@ class ParsedContainer:
     root_prefix: str = ""
     created_at: str | None = None
     generator: str | None = None
+    source: str | None = None
 
 
 def parse_container(fileobj: BinaryIO) -> ParsedContainer:
@@ -212,6 +214,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
         media,
         created_at,
         generator,
+        source,
         manifest_warnings,
     ) = _manifest(manifest)
     warnings.extend(manifest_warnings)
@@ -289,6 +292,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
         root_prefix=root,
         created_at=created_at,
         generator=generator,
+        source=source,
     )
 
 
@@ -366,6 +370,7 @@ def _manifest(
     str,
     int,
     tuple[ContainerMedia, ...],
+    str | None,
     str | None,
     str | None,
     list[str],
@@ -448,6 +453,17 @@ def _manifest(
     generator = payload.get("generator")
     if generator is not None and not isinstance(generator, str):
         raise ContainerFormatError("generator must be a string.")
+    source = payload.get("source")
+    if source is not None:
+        if not isinstance(source, str):
+            raise ContainerFormatError("source must be a string.")
+        source = source.strip()
+        if not source:
+            source = None
+        elif len(source) > 200:
+            raise ContainerFormatError(
+                "source must be at most 200 characters."
+            )
 
     warnings: list[str] = []
     known = {
@@ -458,10 +474,19 @@ def _manifest(
         "media",
         "created_at",
         "generator",
+        "source",
     }
     for key in sorted(set(payload) - known):
         warnings.append(f"Ignored unknown manifest key {key!r}.")
-    return hint.strip(), record_count, tuple(media), created_at, generator, warnings
+    return (
+        hint.strip(),
+        record_count,
+        tuple(media),
+        created_at,
+        generator,
+        source,
+        warnings,
+    )
 
 
 def _record(
@@ -511,7 +536,10 @@ def _record(
         not isinstance(tag, str) for tag in tags_value
     ):
         raise ValueError("tags must be a list of strings or a ';'-separated string.")
-    tags = tuple(tag.strip() for tag in tags_value if tag.strip())
+    try:
+        tags = normalize_note_tags(tags_value)
+    except InvalidNote as exc:
+        raise ValueError(str(exc)) from exc
 
     priority = payload.get("priority")
     if priority is not None and (
@@ -570,6 +598,8 @@ def import_container(
 ) -> tuple[ImportReport, dict[str, int]]:
     """Validate the container, ingest its media, then run the note engine."""
     container = parse_container(fileobj)
+    if options.source_default is None and container.source is not None:
+        options = replace(options, source_default=container.source)
     note_type = content_service.get_note_type_by_key(
         user_id, options.note_type_key
     )
@@ -594,8 +624,8 @@ def import_container(
     first_field = note_type.fields[0].name
     for record in container.records:
         try:
-            fields = validate_note_fields(note_type, record.fields)
-            if not fields.get(first_field, "").strip():
+            validate_note_fields(note_type, record.fields)
+            if not record.fields.get(first_field, "").strip():
                 raise InvalidNote("the first field is required")
         except InvalidNote as exc:
             skipped += 1
@@ -607,7 +637,10 @@ def import_container(
                 )
             )
             continue
-        valid.append((record, fields))
+        # Keep only the fields the record supplied. On Update, an omitted
+        # optional field must preserve the existing note's value; an explicit
+        # empty string still clears it.
+        valid.append((record, dict(record.fields)))
 
     needed = sorted(
         {path for record, _ in valid for path in record.asset_paths}
@@ -663,6 +696,25 @@ def import_container(
         options,
         items,
     )
+    warnings = (
+        tuple(
+            ImportIssue(code="container_warning", message=warning)
+            for warning in container.warnings
+        )
+        + engine_report.warnings
+    )
+    if engine_report.source_missing > 0:
+        warnings = warnings + (
+            ImportIssue(
+                code="source_missing",
+                message=(
+                    f"{engine_report.source_missing} record"
+                    f"{'' if engine_report.source_missing == 1 else 's'} "
+                    "have no source; set one before import or use a batch "
+                    "tag to find them later."
+                ),
+            ),
+        )
     report = ImportReport(
         added=engine_report.added,
         updated=engine_report.updated,
@@ -672,14 +724,12 @@ def import_container(
         total_rows=container.record_count,
         cards_added=engine_report.cards_added,
         errors=tuple(pre_errors + list(engine_report.errors))[:MAX_ERRORS],
-        warnings=(
-            tuple(
-                ImportIssue(code="container_warning", message=warning)
-                for warning in container.warnings
-            )
-            + engine_report.warnings
-        ),
+        warnings=warnings,
         errors_total=len(pre_errors) + engine_report.errors_total,
+        source_filled=engine_report.source_filled,
+        source_replaced=engine_report.source_replaced,
+        source_kept=engine_report.source_kept,
+        source_missing=engine_report.source_missing,
     )
     counts = {
         "records": container.record_count,
@@ -688,6 +738,10 @@ def import_container(
         "media_restored": media_counts["restored"],
         "media_ignored": len(container.media) - len(needed),
         "media_invalid": len(invalid_assets),
+        "source_filled": engine_report.source_filled,
+        "source_replaced": engine_report.source_replaced,
+        "source_kept": engine_report.source_kept,
+        "source_missing": engine_report.source_missing,
     }
     return report, counts
 

@@ -17,8 +17,8 @@ from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import PresetId, UserId
 
 from fsrs_cards_api.modules.content.errors import ContentError, InvalidNote
-from fsrs_cards_api.modules.content.hashing import canonical_tag
 from fsrs_cards_api.modules.content.models import CreateNoteCommand, Deck
+from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
 from fsrs_cards_api.modules.content.service import ContentService
 
 from .errors import (
@@ -449,19 +449,9 @@ class ProposalService:
             raise ProposalLimitExceeded(
                 "a tag proposal needs 1 to 20 tags"
             )
-        tags = tuple(
-            sorted(
-                {
-                    canonical_tag(tag)
-                    for tag in command.tags
-                    if canonical_tag(tag) != ""
-                }
-            )
-        )
+        tags = normalize_note_tags(command.tags)
         if not tags:
             raise InvalidNote("a tag proposal needs at least one tag")
-        if any(len(tag) > 64 for tag in tags):
-            raise InvalidNote("tags must be at most 64 characters")
         with self._uow() as uow:
             existing = uow.proposals.get_batch_by_client_request(
                 user_id,

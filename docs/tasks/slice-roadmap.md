@@ -6,6 +6,82 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-13, Uworld Qbank exporter spec, FSZC source fill, and
+  long nested tags — ADRs 0136–0137, schema 42):** the exporter documentation now specifies
+  the active custom **Uworld Qbank** type (key `uworld_qbank_1ba5608f`) and all 21 fields,
+  including the choice letters, `stem_media`/`explanation_media`, `question_id`, and
+  `source`; the old hidden “Uworld Tests” type is retired. `docs/help/transfer.md`, the
+  exporter `index.html`, and a new machine-readable `fields.json` carry the table, the
+  manifest `source`, the 21-field sample, and the 512/1,000/64 KiB tag caps. The sample
+  generator and fixture use the Qbank record. The Specialized import accepts an optional
+  manifest `source` and a source option prefilled from it or the last source; it fills only
+  empty `source` fields, keeps per-record and existing values, and offers an off-by-default
+  Replace existing source values toggle. The record passes only supplied fields to the
+  import engine, so an omitted optional field preserves the existing value on Update while
+  an explicit empty string clears it. Missing sources do not block import: the report counts
+  `source_filled`/`source_replaced`/`source_kept`/`source_missing`, warns, and the preview
+  suggests a batch tag. Note tags now allow 512 characters per tag, 1,000 tags per note, and
+  64 KiB total, with `::` nesting; migration `0044_long_note_tags` widens `tags.name` to
+  `String(512)` and `tags.name_fold` to `Text`, bringing the main schema to **42**.
+  Traceability: ADRs 0136/0137 →
+  `modules/content/{note_tags,service,models}.py`,
+  `infrastructure/content/{models,repositories}.py`,
+  `modules/import_export/{fszc,notes,schemas,api,service}.py`,
+  `modules/assistant/service.py`, `migrations/versions/0044_long_note_tags.py`,
+  `infrastructure/database/schema.py`,
+  `apps/workbench/src/panels/transfer/{SpecializedImport,fszcSet,transferSources}.*`,
+  `apps/workbench/src/shell/fastAdd/{fastAdd,FastAddDialog}.tsx`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `scripts/make_fszc_sample.py`,
+  `tests/integration/content/test_note_tag_limits.py`,
+  `tests/integration/transfer/test_fszc_source.py`,
+  `tests/{transferSources,fszcSet,fastAdd}.test.ts`,
+  `e2e/transfer-fszc.spec.ts`; exporter
+  `D:\claude_germansp\wscrap_editor\uworld-fsrs-cards-export\{index.html,fields.json,make_fszc_sample.py,uworld-sample.fszc}`;
+  docs `help/{transfer,note-editor}.md`,
+  `architecture/{database,domain-model,assistant}.md`, `testing.md`, `CLAUDE.md`.
+  Evidence (2026-11-13): `pnpm ci:backend` passes **972** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); `tests/integration/test_migrations.py` passes the
+  upgrade/downgrade/upgrade round-trip; `pnpm ci:frontend` passes (client 47 tests, workbench
+  844 tests across 107 files, both typechecks, Vite build); `e2e/transfer-fszc.spec.ts`,
+  `e2e/transfer-fszc-set.spec.ts`, and the Fast Add/suggestion focused specs pass **22/22**
+  on isolated ports 8326/5326; the documentation and OpenAPI snapshot tests pass 6/6. The
+  gated PostgreSQL suite, desktop packaging/smoke, and the full E2E suite were not run.
+- **Delivered — refinement (2026-11-12, standalone note type export/import — ADR 0134, no
+  schema change):** the Note Types panel ☰ menu gains **Export…** and **Import…**. Export
+  writes the selected type, including a built-in's effective profile name and options, as
+  one ID-free `.fsznt` JSON document; the desktop app and Chromium browsers prompt for the
+  file name and folder, while other browsers use their download flow. The document carries
+  every field and field setting, every
+  template and render document (front/back, CSS, gating, typed answer, Cloze/Image
+  Occlusion bindings, Multiple Choice markers), the sort field, LaTeX header/footer,
+  dvisvgm, multi-answer, and Fast Add. Import inspects the file, previews its name, fields,
+  card types, options, warnings, and errors, and always creates a new custom type; a taken
+  name gets `(imported)` / `(imported 2)`. The routes are
+  `GET /v1/export/note-type`, `POST /v1/import/note-type/inspect`, and
+  `POST /v1/import/note-type`; a semantic definition error returns `can_import=false` in
+  the preview, an oversize file returns 413 `note_type_file_too_large`, and a newer
+  `format_version` returns 422. No notes, cards, media, decks, or review history travel.
+  Main schema stays 41 and the media companion stays 5.
+  Traceability: `modules/content/note_type_definition.py`,
+  `modules/content/service.py` (`validate_note_type_definition`,
+  `create_note_type_from_definition`), `modules/import_export/note_type.py`,
+  `modules/import_export/{service,schemas,api,errors}.py`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `apps/workbench/src/shell/safeFileBase.ts`,
+  `apps/workbench/src/panels/noteTypes/{NoteTypesPanel,noteTypeTransfer}.tsx`,
+  `tests/unit/import_export/test_note_type.py`,
+  `tests/integration/transfer/test_note_type_transfer.py`,
+  `apps/workbench/tests/noteTypeTransfer.test.ts`,
+  `apps/workbench/e2e/note-type-transfer.spec.ts`; docs
+  `decisions/{README.md,0134-*}`, `help/{note-types,transfer}.md`,
+  `testing.md`, `architecture/{domain-model,database,workbench}.md`, `CLAUDE.md`.
+  Evidence (2026-11-12): `pnpm ci:backend` passes **914** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); the focused `test_note_type.py` (20 tests) and
+  `test_note_type_transfer.py` (6 tests) pass; `pnpm ci:frontend` passes (client 47 tests,
+  workbench 838 tests across 106 files, both typechecks, Vite build); the focused
+  `e2e/note-type-transfer.spec.ts` + `e2e/zz-note-types-panel.spec.ts` run passes **6/6**
+  on isolated ports 8332/5332; the documentation and OpenAPI snapshot tests pass 6/6.
 - **Delivered — refinement (2026-11-12, FSZC multi-volume sets — ADR 0132, no schema
   change):** a `.fszc` that is too large for one 4 GB file can now be delivered as
   `fs01.fszc`, `fs02.fszc`, … plus a `<base>.fszc-set.json` manifest. Each part is a normal

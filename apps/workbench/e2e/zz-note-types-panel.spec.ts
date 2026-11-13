@@ -28,7 +28,13 @@ test("the note types activity edits fields, templates, and options", async ({ pa
   ).toHaveValue("{{front}}\n{{choices}}");
 
   await panel.getByRole("button", { name: "Note type menu" }).click();
-  await expect(panel.getByRole("menu").getByRole("separator")).toHaveCount(1);
+  await expect(panel.getByRole("menu").getByRole("separator")).toHaveCount(2);
+  await expect(
+    panel.getByRole("menuitem", { name: "Export…" }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("menuitem", { name: "Import…" }),
+  ).toBeVisible();
   await panel.getByRole("heading", { name: "Note types", exact: true }).click();
   await expect(panel.getByRole("menu")).toHaveCount(0);
   await panel.getByRole("button", { name: "Note type menu" }).click();

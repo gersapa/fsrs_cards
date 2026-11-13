@@ -69,6 +69,34 @@ async fn choose_backup_file(app: tauri::AppHandle) -> Result<Option<String>, Str
 }
 
 #[tauri::command]
+async fn save_text_file(
+    app: tauri::AppHandle,
+    suggested_name: String,
+    contents: String,
+    filter_name: String,
+    extension: String,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri_plugin_dialog::DialogExt;
+        let path = app
+            .dialog()
+            .file()
+            .set_file_name(suggested_name)
+            .add_filter(filter_name, &[extension.as_str()])
+            .blocking_save_file()
+            .and_then(|file| file.into_path().ok());
+        let Some(path) = path else {
+            return Ok(None);
+        };
+        std::fs::write(&path, contents)
+            .map_err(|error| format!("could not save the file: {error}"))?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|error| format!("save dialog failed: {error}"))?
+}
+
+#[tauri::command]
 fn profiles_list(app: tauri::AppHandle) -> Result<profiles::ProfilesList, String> {
     backend::list_profiles(&app)
 }
@@ -148,6 +176,7 @@ fn main() {
             restore_backup,
             choose_backup_folder,
             choose_backup_file,
+            save_text_file,
             profiles_list,
             profile_create,
             profile_switch,

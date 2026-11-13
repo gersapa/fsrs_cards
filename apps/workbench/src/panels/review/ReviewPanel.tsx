@@ -21,7 +21,10 @@ import {
 import { CardMarkdown } from "../../noteTypes/CardMarkdown";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { occlusionViewFromContent } from "../../noteTypes/occlusion";
-import { TemplateSegments } from "../../noteTypes/TemplateSegments";
+import {
+  TemplateSegments,
+  typeSegmentKey,
+} from "../../noteTypes/TemplateSegments";
 import {
   formatCorrectAnswers,
   type ChoiceRow,
@@ -43,7 +46,7 @@ import type { PanelProps } from "../../shell/types";
 import { FlagButton } from "../../shell/FlagButton";
 import { flagLabel, rememberLastFlag } from "../../shell/flags";
 import { CardActionsMenu } from "./CardActionsMenu";
-import { typedAnswerMatches } from "./typedAnswer";
+import { typedAnswerMatches, typedSegmentMatches } from "./typedAnswer";
 
 const EXPLAIN_CARD_PROMPT =
   "Explain this card. Give a concise explanation of the answer in plain language, one concrete example, and one common misconception. If the card is ambiguous, say what is unclear.";
@@ -190,6 +193,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [presentation, setPresentation] = useState<PresentationOut | null>(null);
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInput, setTypedInput] = useState("");
+  const [typedInputs, setTypedInputs] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
   const [pausedStats, setPausedStats] = useState<PausedStats | null>(null);
   const pausedStatsSeqRef = useRef(0);
@@ -391,11 +395,50 @@ export function ReviewPanel({ instance }: PanelProps) {
       ),
     );
   }, [orderedOptions, presentation]);
+  const inlineTypeSegments = useMemo(() => {
+    const unique = new Map<
+      string,
+      { text: string; modifiers: string[] }
+    >();
+    for (const segment of [...frontSegments, ...answerSegments]) {
+      if (segment.kind !== "type") {
+        continue;
+      }
+      const key = typeSegmentKey(segment.modifiers, segment.text);
+      if (!unique.has(key)) {
+        unique.set(key, {
+          text: segment.text,
+          modifiers: segment.modifiers,
+        });
+      }
+    }
+    return [...unique.entries()].map(([key, value]) => ({ key, ...value }));
+  }, [answerSegments, frontSegments]);
+  const hasInlineType = inlineTypeSegments.length > 0;
   const typedAnswer =
-    !isMultipleChoice && item?.content.answer_mode === "typed";
+    !isMultipleChoice &&
+    !hasInlineType &&
+    item?.content.answer_mode === "typed";
   const typedCorrect = typedAnswer
     ? typedAnswerMatches(typedInput, item?.content.answer ?? "")
     : null;
+  const inlineTypedCorrect = useCallback(
+    (key: string): boolean | null => {
+      const segment = inlineTypeSegments.find((entry) => entry.key === key);
+      if (!segment) {
+        return null;
+      }
+      return typedSegmentMatches(
+        typedInputs[key] ?? "",
+        segment.text,
+        segment.modifiers,
+      );
+    },
+    [inlineTypeSegments, typedInputs],
+  );
+  const changeTypedInput = useCallback((key: string, value: string) => {
+    setTypedInputs((current) => ({ ...current, [key]: value }));
+  }, []);
   const cardCss = useMemo(
     () => scopedCss(item?.content.css ?? "", `.${styles.cardScope}`),
     [item?.content.css],
@@ -523,6 +566,7 @@ export function ReviewPanel({ instance }: PanelProps) {
     setReminder(null);
     setSelectedOptionIds([]);
     setTypedInput("");
+    setTypedInputs({});
     setError(null);
     frozenMsRef.current = null;
     if (nextCardEnabledRef.current) {
@@ -605,6 +649,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setPresentation(null);
       setSelectedOptionIds([]);
       setTypedInput("");
+      setTypedInputs({});
       setPreview(null);
       setHistory([]);
       setFlag(0);
@@ -629,6 +674,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setPresentation(null);
       setSelectedOptionIds([]);
       setTypedInput("");
+      setTypedInputs({});
       setFlag(0);
       setBuriedUntil(null);
       setCardSuspended(false);
@@ -1721,6 +1767,16 @@ export function ReviewPanel({ instance }: PanelProps) {
               className={styles.question}
             />
           )
+        ) : frontSegments.length > 0 ? (
+          <div className={styles.question}>
+            <TemplateSegments
+              segments={frontSegments}
+              mode="static"
+              typedValues={typedInputs}
+              onTypedChange={changeTypedInput}
+              onTypedEnter={() => setRevealed(true)}
+            />
+          </div>
         ) : (
           <div className={styles.question}>
             <CardMarkdown content={item.content.question} />
@@ -1751,6 +1807,17 @@ export function ReviewPanel({ instance }: PanelProps) {
                 {presentation?.is_correct ? "Correct" : "Incorrect"}
               </p>
             )
+          ) : answerSegments.length > 0 ? (
+            <div className={styles.answer}>
+              <TemplateSegments
+                segments={answerSegments}
+                mode="static"
+                typedValues={typedInputs}
+                onTypedChange={changeTypedInput}
+                revealed
+                typedCorrect={inlineTypedCorrect}
+              />
+            </div>
           ) : (
             <div className={styles.answer}>
               <CardMarkdown content={item.content.answer} />

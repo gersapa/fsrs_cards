@@ -294,7 +294,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
-| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy), `note_tags`. |
+| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
@@ -530,8 +530,10 @@ whole collection) and the content-only simple CSV.
 - **Specialized UWorld container (`.fszc`, ADR 0125):** a ZIP with
   `manifest.json`, `records/*.json`, and `media/*`; N records per container, with N = 1
   valid. Each record carries a `fields` object whose names must match an existing Multiple
-  Choice note type (typically the user's “Uworld tests” clone), plus optional tags,
-  priority, retention, revision, content hash, `guid`, and `source_id`. An explicit `guid`
+  Choice note type (typically the user's 21-field “Uworld Qbank” type; the old hidden
+  “Uworld Tests” type is retired; see [Transfer help](../help/transfer.md) for the field
+  table), plus optional tags, priority, retention, revision, content hash, `guid`, and
+  `source_id`. An explicit `guid`
   wins; otherwise `uworld:<source_id>` is derived so re-imports update rather than
   duplicate. Field text uses `asset:<container-path>`; import reads the raw image, video,
   or audio bytes,
@@ -544,8 +546,13 @@ whole collection) and the content-only simple CSV.
   the per-kind media caps (10 MB image, 250 MB video, 80 MB audio). A larger source can be
   delivered as a set of independent `fsNN.fszc` parts plus `<base>.fszc-set.json`
   (ADR 0132); every part is a normal container, so import and its limits are unchanged.
-  Import is one-way, uses the shared `import_notes` engine with record-level
-  savepoints, and changes neither the main schema (41) nor the media companion schema (5).
+  Optional tags are capped at 512 characters per tag, 1,000 tags per note, and 64 KiB of
+  tags per note. An optional manifest `source` or import-time source fills only empty
+  `source` field values; a per-record value and an existing note value win unless Replace
+  existing source values is chosen. An omitted source preserves the existing value on
+  Update; an explicit empty string clears it. Import is one-way, uses the shared
+  `import_notes` engine with record-level savepoints, and itself changes no schema; the main
+  schema is 42 and the media companion schema is 5.
   Standard CSV/TSV/Notes JSON/Library JSON exports remain media-free, and a `.fszc` is not
   a backup format.
 - Imported cards are NEW and have no review history beyond the cards generated by content
@@ -570,6 +577,15 @@ whole collection) and the content-only simple CSV.
   and a `format` of `full` or `simple`; the legacy GET keeps the exact-deck/note-type filters.
   Priority comes from the first active card; retention is written only when all active cards share
   one override. Scheduling state is a Library JSON concern.
+- **Note type file** (`.fsznt`, `format: "fsrs-cards-note-type"`, `format_version: 1`,
+  ADR 0134): a single ID-free JSON document carrying one note type's fields, field
+  metadata, templates (front/back, CSS, gating, typed answer, Cloze/Image Occlusion
+  bindings, Multiple Choice markers), sort field, LaTeX options, multi-answer flag, and
+  Fast Add flag. Import validates the definition and inserts one `note_types` row with its
+  `note_type_fields` and active `card_templates` in one unit of work. It always creates a
+  custom type, never changes an existing row, and resolves a taken name with an
+  `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
+  decks, or review history travel, and there is no schema change (main schema 42).
 - Plans are not part of Library JSON; the planning history remains in the originating library.
   The schema itself stays directly readable by other applications.
 

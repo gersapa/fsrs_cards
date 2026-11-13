@@ -115,11 +115,16 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   explicit **Open <panel> panel** action (Decks puts **Open Overview panel** in its `⋯`
   menu). The Note types activity's action opens the `note-types` panel: a filterable
   note-type list with a
-  ☰ menu holding Clone…/Rename…/Delete…, a divider, and Restore… beside
-  Fields/Templates/Options tabs (the selected type's kind/note-count summary sits at the
-  tab bar's right in the theme's blue), sharing `src/noteTypes/` editors with the Notes
-  panel dialogs. Clone copies the selected type and prefills `<Name> (copy)`; the panel
-  has no New action. Delete warns first and is refused while any saved note still uses
+  ☰ menu holding Clone…/Rename…/Delete…, a divider, Export…/Import…, another divider,
+  and Restore… beside Fields/Templates/Options tabs (the selected type's kind/note-count
+  summary sits at the tab bar's right in the theme's blue), sharing `src/noteTypes/`
+  editors with the Notes panel dialogs. Clone copies the selected type and prefills
+  `<Name> (copy)`; the panel has no New action. Export writes the selected type as
+  `<safe name>.fsznt` through a native Save As prompt on the desktop (and the File System
+  Access picker in Chromium browsers; other browsers download) (ADR 0134). Import reads a
+  `.fsznt`/`.json` file, shows a preview of
+  its fields, card types, options, warnings, and errors, lets the user adjust the name, and
+  creates a new custom type; a taken name gets an `(imported)` suffix. Delete warns first and is refused while any saved note still uses
   the type; a type that only soft-deleted notes reference is hidden for that profile
   instead, because the notes' review history keeps the row. Deleting a built-in also
   only hides it.
@@ -495,7 +500,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   authored choice order. The Cards window offers the generated tokens in its insert menu,
   shows a **Generated** chip row under the template editor (`{{choices}}`; also
   `{{correct_answers}}` on the back) that inserts or removes each token and marks the ones
-  in use, and offers a factory-template restore. The top bar orders Note type, Card type (a compact card
+  in use, and offers a factory-template restore. Templates also accept Anki's special
+  fields, conditionals, and filters (ADR 0135); the insert menu groups the special fields
+  and a filter selector wraps the chosen field, and previews evaluate them with the
+  editor's actual tags, deck path, flag, and card id (sample values elsewhere).
+  `{{FrontSide}}` renders the evaluated front on the back, and `{{hint:…}}`/`{{type:…}}`
+  render collapsed hints and inline typed boxes in both preview and Review. The top bar orders Note type, Card type (a compact card
   selector that drives the preview), Deck | the pane-layout icon; ⋯ menus beside those
   three controls open Fields…, Card types…, and a New deck window.
   The top action bar also carries the shared card-flag button (ADR 0100). It shows the
@@ -1541,7 +1551,13 @@ size-mismatched parts, inspects every part, and shows a set summary plus a per-p
 It imports one file per request, aggregates per-container reports with
 `mergeImportReports`, shows a part counter, and emits `library.changed` and
 `review.requested` like the standard flow. The preview preselects a Multiple Choice type
-whose key or name matches the manifest hint; the request sends the resolved key. Two
+whose key or name matches the manifest hint; the request sends the resolved key. When the
+selected type has a `source` field, the Specialized options also show a Source field
+prefilled from the manifest or the last used source; a profile-local recent-source list
+(`fsrs-cards.transfer.sources.v1`) supplies suggestions. The source fills only empty
+`source` values, a record or existing note value wins, and Replace existing source values
+is off by default. A preview with records that have no source shows the count and a
+**Use batch tag** action that appends `import::<type>::<date>` to Tag all notes. Two
 profile-local separator preferences (`fsrs-cards.transfer.default-import-delimiter.v1`
 defaulting to Guess, and `fsrs-cards.transfer.default-export-delimiter.v1` defaulting to
 Tab) are edited in Settings → Data & backups → Transfer; they are not library data.

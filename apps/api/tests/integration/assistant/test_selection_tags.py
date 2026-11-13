@@ -218,7 +218,7 @@ def test_undo_conflicts_after_manual_tag_edit(client: TestClient) -> None:
 def test_tag_validation(client: TestClient) -> None:
     deck = _deck(client)
     note_id = _note(client, deck, "Invalid tag note")
-    too_long = "x" * 65
+    too_long = "x" * 513
     response = client.post(
         "/v1/assistant/tag-proposals",
         json={
@@ -230,6 +230,17 @@ def test_tag_validation(client: TestClient) -> None:
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
+
+    allowed = client.post(
+        "/v1/assistant/tag-proposals",
+        json={
+            "client_request_id": str(uuid4()),
+            "mode": "add",
+            "tags": ["y" * 512],
+            "note_ids": [note_id],
+        },
+    )
+    assert allowed.status_code == 201, allowed.text
 
     response = client.post(
         "/v1/assistant/tag-proposals",

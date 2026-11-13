@@ -20,7 +20,6 @@ from fsrs_cards_api.modules.content.models import (
     Deck,
     Group,
     NoteOptionInput,
-    NoteType,
     NoteTypeFieldEdit,
     NoteTypeTemplateEdit,
     NoteView,
@@ -55,7 +54,6 @@ from fsrs_cards_api.modules.content.schemas import (
     CardRetentionOut,
     CardRetentionUpdateSchema,
     CardSuspensionOut,
-    CardTemplateOut,
     DeckCountsOut,
     DeckCreateSchema,
     DeckMoveSchema,
@@ -82,7 +80,6 @@ from fsrs_cards_api.modules.content.schemas import (
     NoteTagsRemoveSchema,
     NoteTypeCreateSchema,
     NoteTypeDefaultOut,
-    NoteTypeFieldOut,
     NoteTypeFieldsUpdateSchema,
     NoteTypeOptionsUpdateSchema,
     NoteTypeOut,
@@ -106,6 +103,7 @@ from fsrs_cards_api.modules.content.schemas import (
     WeightProfileCreateSchema,
     WeightProfileOut,
     WeightProfileUpdateSchema,
+    note_type_out,
 )
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.content.suggestion_settings import (
@@ -122,49 +120,6 @@ def _service(context: ContextDep) -> ContentService:
 
 UserDep = LocalUserDep
 ServiceDep = Annotated[ContentService, Depends(_service)]
-
-
-def _note_type_out(note_type: NoteType, note_count: int = 0) -> NoteTypeOut:
-    return NoteTypeOut(
-        note_type_id=note_type.id,
-        key=note_type.key,
-        name=note_type.name,
-        kind=note_type.kind,
-        is_builtin=note_type.is_builtin,
-        note_count=note_count,
-        latex_header=note_type.latex_header,
-        latex_footer=note_type.latex_footer,
-        latex_svg=note_type.latex_svg,
-        allows_multiple_correct=note_type.allows_multiple_correct,
-        quick_add=note_type.quick_add,
-        fields=[
-            NoteTypeFieldOut(
-                name=field.name,
-                field_type=field.field_type,
-                required=field.required,
-                ordinal=field.ordinal,
-                description=field.description,
-                font_name=field.font_name,
-                font_size=field.font_size,
-                html_editor=field.html_editor,
-                rtl=field.rtl,
-                collapsed=field.collapsed,
-                exclude_from_search=field.exclude_from_search,
-                sort_field=field.ordinal == note_type.sort_field_ordinal,
-            )
-            for field in note_type.fields
-        ],
-        templates=[
-            CardTemplateOut(
-                template_id=template.id,
-                key=template.key,
-                name=template.name,
-                ordinal=template.ordinal,
-                render=dict(template.render),
-            )
-            for template in note_type.templates
-        ],
-    )
 
 
 def _deck_out(deck: Deck) -> DeckOut:
@@ -419,7 +374,7 @@ def _priority_label_out(label: PriorityLabel) -> PriorityLabelOut:
 def list_note_types(user: UserDep, service: ServiceDep) -> list[NoteTypeOut]:
     counts = service.note_type_note_counts(user)
     return [
-        _note_type_out(note_type, counts.get(note_type.id, 0))
+        note_type_out(note_type, counts.get(note_type.id, 0))
         for note_type in service.list_note_types(user)
     ]
 
@@ -455,7 +410,7 @@ def create_note_type(
     service: ServiceDep,
 ) -> NoteTypeOut:
     note_type = service.create_note_type(user, payload.name, payload.clone_from)
-    return _note_type_out(note_type)
+    return note_type_out(note_type)
 
 
 @router.patch("/note-types/{note_type_id}", response_model=NoteTypeOut)
@@ -467,7 +422,7 @@ def rename_note_type(
 ) -> NoteTypeOut:
     note_type = service.rename_note_type(user, note_type_id, payload.name)
     counts = service.note_type_note_counts(user)
-    return _note_type_out(note_type, counts.get(note_type.id, 0))
+    return note_type_out(note_type, counts.get(note_type.id, 0))
 
 
 @router.put("/note-types/{note_type_id}/options", response_model=NoteTypeOut)
@@ -487,7 +442,7 @@ def update_note_type_options(
         quick_add=payload.quick_add,
     )
     counts = service.note_type_note_counts(user)
-    return _note_type_out(note_type, counts.get(note_type.id, 0))
+    return note_type_out(note_type, counts.get(note_type.id, 0))
 
 
 @router.put("/note-types/{note_type_id}/fields", response_model=NoteTypeOut)
@@ -517,7 +472,7 @@ def update_note_type_fields(
         sort_field_index=payload.sort_field_index,
     )
     counts = service.note_type_note_counts(user)
-    return _note_type_out(note_type, counts.get(note_type.id, 0))
+    return note_type_out(note_type, counts.get(note_type.id, 0))
 
 
 @router.put("/note-types/{note_type_id}/templates", response_model=NoteTypeOut)
@@ -544,7 +499,7 @@ def update_note_type_templates(
         ),
     )
     counts = service.note_type_note_counts(user)
-    return _note_type_out(note_type, counts.get(note_type.id, 0))
+    return note_type_out(note_type, counts.get(note_type.id, 0))
 
 
 @router.post("/note-types/{note_type_id}/restore", response_model=NoteTypeOut)
@@ -555,7 +510,7 @@ def restore_note_type(
 ) -> NoteTypeOut:
     note_type = service.restore_note_type(user, note_type_id)
     counts = service.note_type_note_counts(user)
-    return _note_type_out(note_type, counts.get(note_type.id, 0))
+    return note_type_out(note_type, counts.get(note_type.id, 0))
 
 
 @router.delete("/note-types/{note_type_id}", status_code=status.HTTP_204_NO_CONTENT)

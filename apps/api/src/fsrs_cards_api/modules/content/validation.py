@@ -7,14 +7,58 @@ exactly the same field and card-generation rules.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from fsrs_cards_api.shared.media_references import media_ids_in_text
 
 from .errors import InvalidNote
-from .models import NoteType
+from .models import CardTemplate, NoteType
 from .note_types import cloze_ordinals
 from .occlusion import card_groups, parse_occlusion
+from .template_language import (
+    VIRTUAL_TOKENS,
+    Conditional,
+    parse_template,
+    render_template_runs,
+    walk_nodes,
+)
+
+
+def _front_conditionals_pass(
+    note_type: NoteType,
+    template: CardTemplate,
+    fields: Mapping[str, str],
+    tags: Sequence[str],
+) -> bool:
+    """Anki-style front conditional gating for card generation.
+
+    A template without conditionals keeps the legacy ``requires_field`` rules.
+    With a conditional on the front, the rendered front must not be empty.
+    """
+    source = str(template.render.get("question", ""))
+    nodes = parse_template(source)
+    if not any(
+        isinstance(node, Conditional) for node in walk_nodes(nodes)
+    ):
+        return True
+    specials = {
+        "Tags": " ".join(tags),
+        "Type": note_type.name,
+        "Deck": "Deck",
+        "Subdeck": "Deck",
+        "Card": template.name,
+        "CardFlag": "flag0",
+        "CardID": "pending",
+    }
+    runs = render_template_runs(
+        nodes,
+        fields=fields,
+        specials=specials,
+        virtual_tokens=VIRTUAL_TOKENS,
+    )
+    return any(
+        run.kind != "text" or bool((run.text or "").strip()) for run in runs
+    )
 
 
 def validate_note_fields(
@@ -37,9 +81,26 @@ def validate_note_fields(
     return values
 
 
+def template_generates(
+    note_type: NoteType,
+    template: CardTemplate,
+    fields: Mapping[str, str],
+    *,
+    tags: Sequence[str] = (),
+) -> bool:
+    """Whether a basic/multiple-choice template produces a card for a note."""
+    requires = template.render.get("requires_field")
+    if isinstance(requires, str) and not fields.get(requires, "").strip():
+        return False
+    return _front_conditionals_pass(note_type, template, fields, tags)
+
+
 def generation_specs(
     note_type: NoteType,
     fields: Mapping[str, str],
+    *,
+    tags: Sequence[str] = (),
+    allow_empty: bool = False,
 ) -> tuple[tuple[str, int], ...]:
     """One (template key, ordinal) per card the note type calls for."""
     specs: list[tuple[str, int]] = []
@@ -67,10 +128,9 @@ def generation_specs(
                 for ordinal in range(len(card_groups(document)))
             )
             continue
-        requires = template.render.get("requires_field")
-        if isinstance(requires, str) and not fields.get(requires, "").strip():
+        if not template_generates(note_type, template, fields, tags=tags):
             continue
         specs.append((template.key, 0))
-    if not specs:
+    if not specs and not allow_empty:
         raise InvalidNote("the note does not generate any card yet")
     return tuple(specs)

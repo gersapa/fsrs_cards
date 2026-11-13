@@ -407,6 +407,8 @@ function emptyPreview(): FszcInspectOut {
     media_count: 0,
     media_bytes: 0,
     note_type_hint: "",
+    source: null,
+    records_without_source: 0,
     field_names: [],
     note_types: [],
     warnings: [],
@@ -455,11 +457,18 @@ export function aggregateInspects(
   }
   const fieldNames = new Set<string>();
   const hints = new Set<string>();
+  const sources = new Set<string>();
   for (const entry of successes) {
     preview.container_size += entry.preview.container_size;
     preview.record_count += entry.preview.record_count;
     preview.media_count += entry.preview.media_count;
     preview.media_bytes += entry.preview.media_bytes;
+    preview.records_without_source =
+      (preview.records_without_source ?? 0) +
+      (entry.preview.records_without_source ?? 0);
+    if (entry.preview.source) {
+      sources.add(entry.preview.source);
+    }
     for (const name of entry.preview.field_names) {
       fieldNames.add(name);
     }
@@ -475,6 +484,12 @@ export function aggregateInspects(
     }
   }
   preview.field_names = [...fieldNames].sort();
+  preview.source = sources.size === 1 ? [...sources][0] ?? null : null;
+  if (sources.size > 1) {
+    preview.warnings?.push(
+      "The set parts name different sources; choose one in the import options.",
+    );
+  }
   if (hints.size > 1) {
     preview.warnings?.push(
       "The set parts name different note-type hints; check the target type.",

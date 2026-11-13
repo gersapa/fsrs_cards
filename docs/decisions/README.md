@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 133 accepted records, numbered 0001–0133; this page indexes every ADR.
+- **Status:** 134 accepted records, numbered 0001–0134; this page indexes every ADR.
 - **Date:** 2026-11-12
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -144,6 +144,10 @@ authority for its decision, status, and supersession history.
 | 0131 | [Media tag suggestion settings](0131-media-tag-suggestion-settings.md) |
 | 0132 | [FSZC multi-volume sets](0132-fszc-multi-volume-sets.md) |
 | 0133 | [Real-size floating Note Editor Preview](0133-real-size-floating-note-editor-preview.md) |
+| 0134 | [Standalone note type export and import](0134-note-type-export-import.md) |
+| 0135 | [Anki template special fields, conditionals, and filters](0135-anki-template-special-fields.md) |
+| 0136 | [Long nested note tags](0136-long-note-tags.md) |
+| 0137 | [FSZC source fill and omitted-field preservation](0137-fszc-source-fill.md) |
 
 ## Adding a decision
 

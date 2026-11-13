@@ -594,11 +594,14 @@ class TemplateSegment:
     """One piece of a rendered card template.
 
     ``text`` segments carry rendered text; ``choices`` and ``correct_answers``
-    are virtual markers the client fills from the served presentation.
+    are virtual markers the client fills from the served presentation. ``hint``
+    segments carry the collapsed hint content, and ``type`` segments carry the
+    expected typed answer plus its ``nc``/``ci`` modifiers.
     """
 
     kind: str
     text: str = ""
+    modifiers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

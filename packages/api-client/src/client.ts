@@ -117,6 +117,10 @@ export type NoteTypeFieldEdit = Schemas["NoteTypeFieldEditSchema"];
 export type NoteTypeFieldOut = Schemas["NoteTypeFieldOut"];
 export type NoteTypeTemplatesUpdate = Schemas["NoteTypeTemplatesUpdateSchema"];
 export type NoteTypeTemplateEdit = Schemas["NoteTypeTemplateEditSchema"];
+export type NoteTypeDocumentOut = Schemas["NoteTypeDocumentOut"];
+export type NoteTypeImportInspectOut = Schemas["NoteTypeImportInspectOut"];
+export type NoteTypeImport = Schemas["NoteTypeImportSchema"];
+export type NoteTypeImportInspect = Schemas["NoteTypeImportInspectSchema"];
 export type NoteUpdate = Schemas["NoteUpdateSchema"];
 export type OptionInput = Schemas["OptionInputSchema"];
 export type PresetCreate = Schemas["PresetCreateSchema"];
@@ -190,6 +194,8 @@ export type FszcImportOptions = {
   tag_updated?: string[];
   default_priority?: number;
   default_retention?: number | null;
+  source?: string | null;
+  replace_existing_source?: boolean;
 };
 export type AuthConfig = Schemas["AuthConfigOut"];
 export type AuthUser = Schemas["UserOut"];
@@ -438,6 +444,11 @@ export interface FsrsCardsClient {
   ): Promise<NoteTypeOut>;
   deleteNoteType(noteTypeId: string): Promise<void>;
   restoreNoteType(noteTypeId: string): Promise<NoteTypeOut>;
+  exportNoteType(noteTypeId: string): Promise<NoteTypeDocumentOut>;
+  inspectNoteTypeImport(
+    body: NoteTypeImportInspect,
+  ): Promise<NoteTypeImportInspectOut>;
+  importNoteType(body: NoteTypeImport): Promise<NoteTypeOut>;
 
   listDecks(): Promise<DeckOut[]>;
   getDeckCounts(): Promise<DeckCounts[]>;
@@ -974,6 +985,17 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<NoteTypeOut>(`/v1/note-types/${noteTypeId}/restore`, {
         method: "POST",
       }),
+    exportNoteType: (noteTypeId) =>
+      call<NoteTypeDocumentOut>(
+        `/v1/export/note-type?note_type_id=${encodeURIComponent(noteTypeId)}`,
+      ),
+    inspectNoteTypeImport: (body) =>
+      call<NoteTypeImportInspectOut>(
+        "/v1/import/note-type/inspect",
+        jsonBody("POST", body),
+      ),
+    importNoteType: (body) =>
+      call<NoteTypeOut>("/v1/import/note-type", jsonBody("POST", body)),
 
     getBrowserCounts: () => call<BrowserCounts>("/v1/browser/counts"),
     listDecks: () => call<DeckOut[]>("/v1/decks"),

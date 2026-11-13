@@ -225,7 +225,7 @@ runaway loop, and the setup card shows the estimated provider calls before start
 | `get_inbox_summary` | read | proposal store counts | counts only |
 | `propose_notes` | propose | create-notes batch | ≤ 20 items, 8,000 chars/field |
 | `propose_updates` | propose | update-fields batch over existing notes | ≤ 20 items; changed fields only, merged into the full map; `content_hash` CAS |
-| `propose_tags` | propose | uniform add/remove/replace tags over the current selection or query | ≤ 2,000 notes, ≤ 20 tags, 64 chars/tag |
+| `propose_tags` | propose | uniform add/remove/replace tags over the current selection or query | ≤ 2,000 notes, ≤ 20 tags, 512 chars/tag |
 | `propose_decks` | propose | create a client-keyed deck tree | ≤ 20 decks; real presets; no cycles or duplicate siblings |
 | `propose_moves` | propose | move notes to an existing deck | ≤ 2,000 notes; destination preset applies |
 

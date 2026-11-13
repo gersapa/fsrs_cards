@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, BinaryIO
+from collections.abc import Sequence
+from typing import Any, BinaryIO, Literal
 from uuid import UUID
 
 from fsrs_core.kernel.clock import Clock
@@ -13,12 +14,19 @@ from fsrs_cards_api.infrastructure.import_export.csv_export import export_csv
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
 )
+from fsrs_cards_api.modules.content.errors import InvalidNoteType
+from fsrs_cards_api.modules.content.models import NoteType
+from fsrs_cards_api.modules.content.multiple_choice import choice_number
+from fsrs_cards_api.modules.content.note_type_definition import (
+    NoteTypeDefinition,
+    suffixed_note_type_name,
+)
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
 from .csv import CsvImportCommand, import_csv
-from .errors import ExportScopeError
+from .errors import ExportScopeError, ImportValidationError
 from .fszc import FSZC_FORMAT_VERSION, import_container, parse_container
 from .inspect import inspect_import
 from .library_json import (
@@ -26,6 +34,12 @@ from .library_json import (
     merge_library_json,
     parse_library_json,
     restore_library_json,
+)
+from .note_type import (
+    NOTE_TYPE_FORMAT_VERSION,
+    decode_note_type_document,
+    note_type_document,
+    parse_note_type_document,
 )
 from .notes import ImportReport, NoteImportOptions
 from .notes_json import import_notes_json
@@ -40,6 +54,12 @@ from .schemas import (
     FszcRecordSampleOut,
     ImportInspectOut,
     NotesScope,
+    NoteTypeDocumentOut,
+    NoteTypeFieldPreviewOut,
+    NoteTypeImportInspectOut,
+    NoteTypeImportIssueOut,
+    NoteTypeOptionsPreviewOut,
+    NoteTypeTemplatePreviewOut,
     SearchScope,
 )
 
@@ -48,6 +68,161 @@ def _truncate(value: str, limit: int = 400) -> str:
     if len(value) <= limit:
         return value
     return value[:limit] + "…"
+
+
+_KIND_PRECEDENCE = ("image_occlusion", "multiple_choice", "cloze")
+
+
+def _definition_kind(definition: NoteTypeDefinition) -> str:
+    kinds = {
+        str(template.render.get("kind", "basic"))
+        for template in definition.templates
+    }
+    for kind in _KIND_PRECEDENCE:
+        if kind in kinds:
+            return kind
+    return "basic"
+
+
+def _note_type_preview(
+    definition: NoteTypeDefinition,
+    *,
+    exported_at: str | None,
+    source_kind: Literal["builtin", "custom"] | None,
+    source_key: str | None,
+    proposed_name: str,
+    warnings: Sequence[str],
+    errors: Sequence[NoteTypeImportIssueOut],
+) -> NoteTypeImportInspectOut:
+    fields = [
+        NoteTypeFieldPreviewOut(
+            name=field.name,
+            field_type=field.field_type,
+            required=field.required,
+            ordinal=field.ordinal,
+            sort_field=field.ordinal == definition.sort_field_ordinal,
+            html_editor=field.html_editor,
+            rtl=field.rtl,
+            collapsed=field.collapsed,
+            exclude_from_search=field.exclude_from_search,
+        )
+        for field in definition.fields
+    ]
+    choice_count = sum(
+        1
+        for field in definition.fields
+        if choice_number(field.name) is not None
+    )
+    templates = [
+        NoteTypeTemplatePreviewOut(
+            key=template.key,
+            name=template.name,
+            ordinal=template.ordinal,
+            kind=str(template.render.get("kind", "basic")),
+            answer_mode=(
+                template.render.get("answer_mode")
+                if isinstance(template.render.get("answer_mode"), str)
+                else None
+            ),
+            requires_field=(
+                template.render.get("requires_field")
+                if isinstance(template.render.get("requires_field"), str)
+                else None
+            ),
+            has_css=bool(template.render.get("css")),
+            choice_count=choice_count,
+            correct_field=(
+                template.render.get("correct_field")
+                if isinstance(template.render.get("correct_field"), str)
+                else None
+            ),
+        )
+        for template in definition.templates
+    ]
+    sort_field_name = next(
+        (
+            field.name
+            for field in definition.fields
+            if field.ordinal == definition.sort_field_ordinal
+        ),
+        None,
+    )
+    return NoteTypeImportInspectOut(
+        format_version=NOTE_TYPE_FORMAT_VERSION,
+        exported_at=exported_at,
+        source_kind=source_kind,
+        source_key=source_key,
+        name=definition.name,
+        proposed_name=proposed_name,
+        kind=_definition_kind(definition),
+        field_count=len(definition.fields),
+        template_count=len(definition.templates),
+        fields=fields,
+        templates=templates,
+        options=NoteTypeOptionsPreviewOut(
+            latex_svg=definition.latex_svg,
+            allows_multiple_correct=definition.allows_multiple_correct,
+            quick_add=definition.quick_add,
+            has_latex_header=bool(definition.latex_header),
+            has_latex_footer=bool(definition.latex_footer),
+            sort_field_name=sort_field_name,
+        ),
+        can_import=not errors,
+        warnings=[
+            NoteTypeImportIssueOut(code="warning", message=message)
+            for message in warnings
+        ],
+        errors=list(errors),
+    )
+
+
+def _invalid_note_type_preview(
+    payload: dict[str, Any],
+    message: str,
+) -> NoteTypeImportInspectOut:
+    note_type = payload.get("note_type")
+    raw_name: object = (
+        note_type.get("name") if isinstance(note_type, dict) else None
+    )
+    name = raw_name if isinstance(raw_name, str) else "Note type"
+    source = payload.get("source")
+    source_kind: Literal["builtin", "custom"] | None = None
+    source_key: str | None = None
+    if isinstance(source, dict):
+        kind_value = source.get("kind")
+        if kind_value == "builtin":
+            source_kind = "builtin"
+        elif kind_value == "custom":
+            source_kind = "custom"
+        if isinstance(source.get("key"), str):
+            source_key = source["key"]
+    exported_at = payload.get("exported_at")
+    return NoteTypeImportInspectOut(
+        format_version=NOTE_TYPE_FORMAT_VERSION,
+        exported_at=exported_at if isinstance(exported_at, str) else None,
+        source_kind=source_kind,
+        source_key=source_key,
+        name=name,
+        proposed_name=name,
+        kind="unknown",
+        field_count=0,
+        template_count=0,
+        options=NoteTypeOptionsPreviewOut(
+            latex_svg=False,
+            allows_multiple_correct=False,
+            quick_add=False,
+            has_latex_header=False,
+            has_latex_footer=False,
+            sort_field_name=None,
+        ),
+        can_import=False,
+        errors=[
+            NoteTypeImportIssueOut(
+                code="invalid_note_type",
+                message=message,
+            )
+        ],
+    )
 
 
 class TransferService:
@@ -108,6 +283,82 @@ class TransferService:
                 note_ids=note_ids,
                 include_metadata=include_metadata,
             )
+
+    def export_note_type(
+        self,
+        user_id: UserId,
+        note_type_id: UUID,
+    ) -> NoteTypeDocumentOut:
+        note_type = self._content.get_note_type(user_id, note_type_id)
+        return note_type_document(
+            note_type,
+            exported_at=self._clock.now_utc(),
+        )
+
+    def inspect_note_type_import(
+        self,
+        user_id: UserId,
+        *,
+        content: str,
+    ) -> NoteTypeImportInspectOut:
+        payload = parse_note_type_document(content)
+        try:
+            parsed = decode_note_type_document(payload)
+        except ImportValidationError as exc:
+            return _invalid_note_type_preview(payload, str(exc))
+
+        warnings = list(parsed.warnings)
+        errors: list[NoteTypeImportIssueOut] = []
+        definition = parsed.definition
+        try:
+            definition, validation_warnings = (
+                self._content.validate_note_type_definition(definition)
+            )
+            warnings.extend(validation_warnings)
+        except InvalidNoteType as exc:
+            errors.append(
+                NoteTypeImportIssueOut(
+                    code="invalid_note_type",
+                    message=str(exc),
+                )
+            )
+        warnings.append(
+            "A note type file carries no notes, cards, decks, media, or "
+            "review history."
+        )
+        taken = {
+            note_type.name
+            for note_type in self._content.list_note_types(
+                user_id, include_hidden=True
+            )
+        }
+        return _note_type_preview(
+            definition,
+            exported_at=parsed.exported_at,
+            source_kind=parsed.source_kind,
+            source_key=parsed.source_key,
+            proposed_name=suffixed_note_type_name(definition.name, taken),
+            warnings=warnings,
+            errors=errors,
+        )
+
+    def import_note_type(
+        self,
+        user_id: UserId,
+        *,
+        content: str,
+        name: str | None = None,
+    ) -> NoteType:
+        payload = parse_note_type_document(content)
+        parsed = decode_note_type_document(payload)
+        try:
+            return self._content.create_note_type_from_definition(
+                user_id,
+                parsed.definition,
+                requested_name=name,
+            )
+        except InvalidNoteType as exc:
+            raise ImportValidationError(str(exc)) from exc
 
     def _resolve_json_scope(
         self,
@@ -240,6 +491,12 @@ class TransferService:
             media_count=len(container.media),
             media_bytes=container.media_bytes,
             container_size=container.container_size,
+            source=container.source,
+            records_without_source=sum(
+                1
+                for record in container.records
+                if not (record.fields.get("source") or "").strip()
+            ),
             field_names=field_names,
             note_types=[
                 FszcNoteTypeOut(
@@ -297,6 +554,8 @@ class TransferService:
                 tag_updated=tuple(options.tag_updated),
                 default_priority=options.default_priority,
                 default_retention=options.default_retention,
+                source_default=options.source,
+                replace_existing_source=options.replace_existing_source,
             ),
         )
 

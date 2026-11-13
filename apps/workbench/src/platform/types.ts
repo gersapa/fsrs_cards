@@ -19,6 +19,12 @@ export interface BackendConfig {
   token?: string;
 }
 
+export interface SaveTextFileOptions {
+  mime: string;
+  description: string;
+  extension: string;
+}
+
 export interface BackendInfo extends BackendConfig {
   status: BackendStatus;
   error?: string;
@@ -57,6 +63,12 @@ export interface PlatformAdapter {
   ): Promise<RestoreOutcome>;
   chooseBackupFolder(): Promise<string | null>;
   chooseBackupFile(): Promise<string | null>;
+  /** Save text through a name/folder prompt; resolves false when canceled. */
+  saveTextFile(
+    suggestedName: string,
+    text: string,
+    options: SaveTextFileOptions,
+  ): Promise<boolean>;
   listProfiles(): Promise<ProfilesList>;
   createProfile(name: string): Promise<ProfileSummary>;
   switchProfile(profileId: string): Promise<void>;
