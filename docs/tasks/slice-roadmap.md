@@ -37,6 +37,9 @@ date: "2026-11-13"
   timing flake that passed on retry (`browse-interaction.spec.ts:722`), and hosted auth
   1/1. Details:
   [Release environment verification](slices/2026-11-13-release-environment-verification.md).
+- **Program report:** the workflow status, problems and diagnoses, plan, results,
+  benchmarks, hardware scaling, and a reusable ten-step playbook are collected in
+  [Parallel delivery program report](parallel-delivery-program-report.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use

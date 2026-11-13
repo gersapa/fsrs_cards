@@ -42,6 +42,7 @@ authority.
 - [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
 - [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
 - [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
+- [Parallel delivery program report](tasks/parallel-delivery-program-report.md) — Status, problems, diagnostics, plan, results, benchmarks, hardware scaling, and a reusable playbook from the parallel-delivery program.
 
 ## Architecture
 

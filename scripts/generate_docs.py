@@ -220,6 +220,13 @@ def docs_index_region() -> str:
         DELIVERED_LOG,
         DOCS / "tasks" / "ai-assistant-roadmap.md",
     ]
+    # Task documents added outside the curated list still belong in the index.
+    known = set(process)
+    process += sorted(
+        path
+        for path in (DOCS / "tasks").glob("*.md")
+        if path not in known
+    )
     architecture = sorted((DOCS / "architecture").glob("*.md"))
     help_topics = sorted((DOCS / "help").glob("*.md"))
     slices = sorted(
