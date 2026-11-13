@@ -24,7 +24,10 @@ from fsrs_cards_api.modules.media.models import (
     SemanticMediaResult,
 )
 from fsrs_cards_api.modules.media.service import MediaService
-from fsrs_cards_api.modules.media.tag_suggestions import MediaTagSuggestionService
+from fsrs_cards_api.modules.media.tag_suggestions import (
+    MediaTagSuggestionOptions,
+    MediaTagSuggestionService,
+)
 from tests.support import JPEG_1X1, PNG_1X1
 
 
@@ -51,13 +54,15 @@ class FakeSemantic:
 def _service(
     context: AppContext,
     semantic: FakeSemantic | None = None,
+    usage: ContentMediaUsageService | None = None,
 ) -> MediaTagSuggestionService:
     return MediaTagSuggestionService(
         SqlMediaUnitOfWorkFactory(
             context.media_store.session_factory,
             context.media_store.blob_store,
         ),
-        ContentMediaUsageService(
+        usage
+        or ContentMediaUsageService(
             SqlContentUnitOfWorkFactory(context.session_factory)
         ),
         semantic,
@@ -157,3 +162,75 @@ def test_missing_or_recycled_media_is_not_found(
 
     with pytest.raises(MediaNotFound):
         _service(context).suggest(user, media_item.media_id)
+
+
+def test_options_skip_semantic_and_forward_context_limit(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    media: MediaService = context.media_service
+    target = media.upload(user, PNG_1X1, "options.png")
+    semantic = FakeSemantic(
+        SemanticMediaResult(
+            candidates=(),
+            indexed=10,
+            total=10,
+            coverage=1.0,
+        )
+    )
+    service = _service(context, semantic)
+
+    result = service.suggest(
+        user,
+        target.media_id,
+        options=MediaTagSuggestionOptions(
+            semantic=False,
+            semantic_limit=0,
+            note_limit=1,
+            limit=4,
+        ),
+    )
+
+    assert result.mode == "lexical"
+    assert semantic.queries == []
+
+
+class RecordingUsage(ContentMediaUsageService):
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.note_limits: list[int] = []
+
+    def tag_context(  # type: ignore[override]
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        *,
+        note_limit: int = 5,
+        nearby_chars: int = 160,
+    ):
+        self.note_limits.append(note_limit)
+        return super().tag_context(
+            user_id,
+            media_id,
+            note_limit=note_limit,
+            nearby_chars=nearby_chars,
+        )
+
+
+def test_context_note_limit_is_forwarded(
+    context: AppContext,
+    user: UserId,
+) -> None:
+    media: MediaService = context.media_service
+    target = media.upload(user, PNG_1X1, "context-limit.png")
+    usage = RecordingUsage(
+        SqlContentUnitOfWorkFactory(context.session_factory)
+    )
+
+    _service(context, usage=usage).suggest(
+        user,
+        target.media_id,
+        options=MediaTagSuggestionOptions(note_limit=2),
+    )
+
+    assert usage.note_limits[-1] == 2

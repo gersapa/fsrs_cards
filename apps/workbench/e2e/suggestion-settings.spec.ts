@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { imagePayload, pngWithMarker } from "./support/media";
+
 const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function openSettings(page: Page) {
@@ -121,4 +123,126 @@ test("Fast Add shows the returned deck hints without applying one", async ({
   await expect(dialog.getByRole("button", { name: "Use" })).toHaveCount(2);
   await expect(dialog.getByLabel("Deck")).not.toHaveValue(created[0]!.deck_id);
   await expect(dialog.getByLabel("Deck")).not.toHaveValue(created[1]!.deck_id);
+});
+
+
+test("Media Library tag suggestion settings persist and reset", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const section = page.getByTestId("media-tag-suggestion-settings");
+  await expect(section).toBeVisible();
+
+  const toggle = section.getByTestId("media-tag-suggestion-toggle");
+  const semantic = section.getByTestId("media-tag-suggestion-semantic");
+  const maximum = section.getByTestId("media-tag-suggestion-max");
+  const threshold = section.getByTestId("media-tag-suggestion-threshold");
+  const semanticLimit = section.getByTestId(
+    "media-tag-suggestion-semantic-limit",
+  );
+  const noteLimit = section.getByTestId("media-tag-suggestion-note-limit");
+
+  await expect(toggle).toBeChecked();
+  await expect(semantic).toBeChecked();
+  await expect(maximum).toHaveValue("8");
+  await expect(threshold).toHaveValue("30");
+  await expect(semanticLimit).toHaveValue("2");
+  await expect(noteLimit).toHaveValue("5");
+
+  await maximum.selectOption("4");
+  await semantic.uncheck();
+  await expect(threshold).toBeDisabled();
+  await expect(semanticLimit).toBeDisabled();
+  await toggle.uncheck();
+  await expect(maximum).toBeDisabled();
+  await expect(noteLimit).toBeDisabled();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const reloaded = page.getByTestId("media-tag-suggestion-settings");
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-toggle"),
+  ).not.toBeChecked();
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-max"),
+  ).toHaveValue("4");
+
+  await reloaded.getByRole("button", { name: "Reset media suggestions" }).click();
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-toggle"),
+  ).toBeChecked();
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-semantic"),
+  ).toBeChecked();
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-max"),
+  ).toHaveValue("8");
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-semantic-limit"),
+  ).toHaveValue("2");
+  await expect(
+    reloaded.getByTestId("media-tag-suggestion-note-limit"),
+  ).toHaveValue("5");
+});
+
+
+test("disabling media suggestions prevents the dialog request", async ({
+  page,
+  request,
+}) => {
+  const token = `suggest-off-${Date.now()}`;
+  const uploaded = await request.post("/api/v1/media", {
+    multipart: {
+      file: imagePayload(
+        `${token}.png`,
+        "image/png",
+        pngWithMarker(token),
+      ),
+    },
+  });
+  expect(uploaded.status()).toBe(201);
+  const mediaId = (await uploaded.json()).media_id as string;
+  let requests = 0;
+  await page.route("**/api/v1/media/*/tag-suggestions*", async (route) => {
+    requests += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        items: [],
+        mode: "lexical",
+        indexed: 0,
+        total: 0,
+        coverage: 0,
+      }),
+    });
+  });
+
+  await openSettings(page);
+  const section = page.getByTestId("media-tag-suggestion-settings");
+  await section.getByTestId("media-tag-suggestion-toggle").uncheck();
+
+  await page.getByRole("button", { name: /Commands/ }).click();
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await palette
+    .getByPlaceholder("Type a command…")
+    .fill("Open Media Library panel");
+  await palette.getByPlaceholder("Type a command…").press("Enter");
+  const panel = page.getByTestId("media-panel");
+  await expect(panel).toBeVisible();
+  const search = panel.getByLabel("Search media names and tags");
+  await search.fill(token);
+  await search.press("Enter");
+  const row = panel.getByTestId(`media-row-${mediaId}`);
+  await expect(row).toBeVisible();
+  await row.click();
+  await row.click({ button: "right" });
+  await page.getByTestId("media-row-menu").getByText("Edit tags…").click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit media tags" }),
+  ).toBeVisible();
+  await page.waitForTimeout(600);
+
+  expect(requests).toBe(0);
+  await expect(page.getByTestId("media-tag-suggestions")).toHaveCount(0);
 });

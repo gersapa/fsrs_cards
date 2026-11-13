@@ -398,7 +398,14 @@ export interface FsrsCardsClient {
   ): Promise<MediaDetailOut>;
   suggestMediaTags(
     mediaId: string,
-    options?: { limit?: number; signal?: AbortSignal },
+    options?: {
+      limit?: number;
+      semantic?: boolean;
+      semanticMinScore?: number;
+      semanticLimit?: number;
+      noteLimit?: number;
+      signal?: AbortSignal;
+    },
   ): Promise<MediaTagSuggestionsOut>;
   listMediaTags(): Promise<MediaTagCountOut[]>;
   bulkTagMedia(input: MediaBulkTagsInput): Promise<MediaBulkTagsOut>;
@@ -873,6 +880,18 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       const params = new URLSearchParams();
       if (options?.limit !== undefined) {
         params.set("limit", String(options.limit));
+      }
+      if (options?.semantic !== undefined) {
+        params.set("semantic", String(options.semantic));
+      }
+      if (options?.semanticMinScore !== undefined) {
+        params.set("semantic_min_score", String(options.semanticMinScore));
+      }
+      if (options?.semanticLimit !== undefined) {
+        params.set("semantic_limit", String(options.semanticLimit));
+      }
+      if (options?.noteLimit !== undefined) {
+        params.set("note_limit", String(options.noteLimit));
       }
       const query = params.toString();
       return call<MediaTagSuggestionsOut>(

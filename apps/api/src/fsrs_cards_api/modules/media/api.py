@@ -58,6 +58,7 @@ from fsrs_cards_api.modules.media.schemas import (
 )
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.modules.media.tag_suggestions import (
+    MediaTagSuggestionOptions,
     MediaTagSuggestionService,
 )
 from fsrs_cards_api.modules.media.tags import normalize_tags
@@ -329,8 +330,22 @@ def media_tag_suggestions(
     user_id: UserDep,
     service: TagSuggestionDep,
     limit: Annotated[int, Query(ge=1, le=20)] = 8,
+    semantic: bool = True,
+    semantic_min_score: Annotated[float, Query(ge=0.0, le=1.0)] = 0.30,
+    semantic_limit: Annotated[int, Query(ge=0, le=5)] = 2,
+    note_limit: Annotated[int, Query(ge=1, le=10)] = 5,
 ) -> MediaTagSuggestionsOut:
-    result = service.suggest(user_id, media_id, limit=limit)
+    result = service.suggest(
+        user_id,
+        media_id,
+        options=MediaTagSuggestionOptions(
+            limit=limit,
+            semantic=semantic,
+            semantic_min_score=semantic_min_score,
+            semantic_limit=semantic_limit,
+            note_limit=note_limit,
+        ),
+    )
     return MediaTagSuggestionsOut(
         items=[
             MediaTagSuggestionOut(

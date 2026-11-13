@@ -144,6 +144,11 @@ the left lists tags with counts. It shows tags in the current results by default
   are available—semantically similar notes. Clicking a chip only adds it to the Tags field;
   nothing is saved until **Save tags**, and no new tag is invented. The row is absent when
   there is no useful evidence.
+- Settings → Assistant & automation → **Media Library tag suggestions** controls this row:
+  show/hide it, the maximum chips (default 8), semantic matching, the semantic similarity
+  threshold (default 30%), the semantic-only cap (default 2), and how many notes provide
+  context (default 5). These preferences are per profile. Setting the cap to 0 keeps
+  suggestions lexical without disabling the whole row.
 - The tag pane width can be dragged, and its collapsed state is remembered on this device.
 
 Semantic search over media is not available yet; search currently matches names and tags.

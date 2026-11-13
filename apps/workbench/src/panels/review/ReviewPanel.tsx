@@ -123,6 +123,17 @@ interface CardInfoData {
   suspended: boolean;
 }
 
+/**
+ * Preview/history kept on screen while the Next card gate holds the following
+ * card. The Stats pane must keep describing the card just graded (or skipped),
+ * not the card whose front is still hidden.
+ */
+interface PausedStats {
+  cardId: string;
+  preview: PreviewOut | null;
+  history: ReviewLogOut[];
+}
+
 function formatInterval(seconds: number): string {
   if (seconds < 60) {
     return `${seconds}s`;
@@ -180,6 +191,8 @@ export function ReviewPanel({ instance }: PanelProps) {
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([]);
   const [typedInput, setTypedInput] = useState("");
   const [history, setHistory] = useState<ReviewLogOut[]>([]);
+  const [pausedStats, setPausedStats] = useState<PausedStats | null>(null);
+  const pausedStatsSeqRef = useRef(0);
   const [revealed, setRevealed] = useState(false);
   const [presetOptions, setPresetOptions] = useState<PresetOptionsOut | null>(null);
   const [timerFrozenMs, setTimerFrozenMs] = useState<number | null>(null);
@@ -260,6 +273,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   const gateActiveRef = useRef(false);
   const nextCardRef = useRef<HTMLButtonElement | null>(null);
   const typedInputRef = useRef<HTMLInputElement | null>(null);
+  const revealedRef = useRef(false);
   const nextHintId = useId();
 
   const load = useCallback(async () => {
@@ -397,6 +411,7 @@ export function ReviewPanel({ instance }: PanelProps) {
   nextCardEnabledRef.current = nextCardEnabled;
   openedCardKeyRef.current = openedCardKey;
   displayKeyRef.current = displayKey;
+  revealedRef.current = revealed;
   const gateActive =
     item !== null &&
     nextCardEnabled &&
@@ -420,6 +435,8 @@ export function ReviewPanel({ instance }: PanelProps) {
     }
     openedCardKeyRef.current = key;
     setOpenedCardKey(key);
+    pausedStatsSeqRef.current += 1;
+    setPausedStats(null);
     startCardClock();
     setCardOpenEpoch((value) => value + 1);
   }, [startCardClock]);
@@ -431,8 +448,16 @@ export function ReviewPanel({ instance }: PanelProps) {
    */
   const closeGate = useCallback(() => {
     if (!nextCardEnabledRef.current) {
+      setPausedStats(null);
       return;
     }
+    pausedStatsSeqRef.current += 1;
+    // Keep the leaving card's statistics on screen while the next front waits.
+    setPausedStats({
+      cardId: lastCardRef.current?.cardId ?? "",
+      preview,
+      history,
+    });
     openedCardKeyRef.current = null;
     setOpenedCardKey(null);
     shownAtRef.current = 0;
@@ -440,14 +465,16 @@ export function ReviewPanel({ instance }: PanelProps) {
     setTimerFrozenMs(null);
     setTimerEpoch((value) => value + 1);
     setCardOpenEpoch(0);
-  }, []);
+  }, [history, preview]);
 
   /**
-   * Follow a Settings change while this panel is open. Turning the gate off
-   * opens the card the learner is already looking at; turning it on keeps the
-   * current card open and gates the next one.
+   * Follow a Settings or header-toggle change while this panel is open.
+   * Turning the gate on hides the current front immediately (unless the
+   * answer is already showing, so a half-finished answer is not interrupted)
+   * and gates the next card. Turning it off opens the current card.
    */
   const applyNextCardPreference = useCallback(() => {
+    pausedStatsSeqRef.current += 1;
     const enabled = getReviewNextCard();
     const wasGated =
       nextCardEnabledRef.current &&
@@ -455,9 +482,25 @@ export function ReviewPanel({ instance }: PanelProps) {
     nextCardEnabledRef.current = enabled;
     setNextCardEnabled(enabled);
     const key = displayKeyRef.current;
+    if (enabled) {
+      if (!revealedRef.current) {
+        openedCardKeyRef.current = null;
+        setOpenedCardKey(null);
+        shownAtRef.current = 0;
+        frozenMsRef.current = null;
+        setTimerFrozenMs(null);
+        setTimerEpoch((value) => value + 1);
+        setCardOpenEpoch(0);
+      } else {
+        openedCardKeyRef.current = key;
+        setOpenedCardKey(key);
+      }
+      return;
+    }
     openedCardKeyRef.current = key;
     setOpenedCardKey(key);
-    if (!enabled && wasGated) {
+    setPausedStats(null);
+    if (wasGated) {
       startCardClock();
       setCardOpenEpoch((value) => value + 1);
     }
@@ -570,6 +613,7 @@ export function ReviewPanel({ instance }: PanelProps) {
       setNote(null);
       setPriority(3);
       setCardRetention(null);
+      setPausedStats(null);
       servedPresentationRef.current = null;
       shownKeyRef.current = null;
       shownAtRef.current = 0;
@@ -951,6 +995,30 @@ export function ReviewPanel({ instance }: PanelProps) {
       });
       setRevealed(false);
       closeGate();
+      if (nextCardEnabledRef.current) {
+        // Refresh the just-graded card's own statistics so the pause shows
+        // its updated retrievability and the review that was just logged.
+        const gradedCardId = item.cardId;
+        const statsSeq = pausedStatsSeqRef.current;
+        void Promise.all([
+          client.previewReview(gradedCardId).catch(() => null),
+          client
+            .getCardHistory(gradedCardId, 5)
+            .catch(() => [] as ReviewLogOut[]),
+        ]).then(([nextPreview, nextHistory]) => {
+          if (
+            !gateActiveRef.current ||
+            pausedStatsSeqRef.current !== statsSeq
+          ) {
+            return;
+          }
+          setPausedStats({
+            cardId: gradedCardId,
+            preview: nextPreview ?? preview,
+            history: nextHistory.length > 0 ? nextHistory : history,
+          });
+        });
+      }
       events.emit("review.submitted", { cardId: item.cardId, rating });
       if (currentSessionId === null) {
         await load();
@@ -1515,6 +1583,10 @@ export function ReviewPanel({ instance }: PanelProps) {
         ? describeStreamCounts(stream.counts)
         : "";
   const priorityLabel = formatPriorityLabel(priorityLabels, priority);
+  // While the gate holds the next card, the pane keeps describing the card
+  // that just left the screen (graded or skipped) rather than the hidden one.
+  const statsPreview = gateActive && pausedStats ? pausedStats.preview : preview;
+  const statsHistory = gateActive && pausedStats ? pausedStats.history : history;
 
   return (
     <section
@@ -1883,19 +1955,24 @@ export function ReviewPanel({ instance }: PanelProps) {
 
         {statsOpen ? (
           <aside className={styles.sidebar}>
+        {gateActive && pausedStats ? (
+          <p className={styles.muted} data-testid="review-paused-stats">
+            Statistics for the card you just graded.
+          </p>
+        ) : null}
         <h2>Preview</h2>
-        {preview ? (
+        {statsPreview ? (
           <p className={styles.muted}>
-            Retrievability {(preview.retrievability * 100).toFixed(1)}% · retention{" "}
-            {(preview.effective_desired_retention * 100).toFixed(0)}% ({preview.retention_source})
+            Retrievability {(statsPreview.retrievability * 100).toFixed(1)}% · retention{" "}
+            {(statsPreview.effective_desired_retention * 100).toFixed(0)}% ({statsPreview.retention_source})
           </p>
         ) : (
           <p className={styles.muted}>Preview unavailable.</p>
         )}
         <h2>Card history</h2>
-        {history.length ? (
+        {statsHistory.length ? (
           <ul className={styles.history}>
-            {history.map((log) => (
+            {statsHistory.map((log) => (
               <li key={log.log_id}>
                 <span>{RATING_LABELS[log.rating] ?? log.rating}</span>
                 <span>{new Date(log.review_time).toLocaleString()}</span>

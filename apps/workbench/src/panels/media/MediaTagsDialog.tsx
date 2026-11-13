@@ -3,10 +3,14 @@ import type {
   MediaListItemOut,
   MediaTagCountOut,
 } from "@fsrs-cards/api-client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { portalTargetOf } from "../../shell/portalTarget";
+import {
+  getTagSuggestionPrefs,
+  subscribeTagSuggestionPrefs,
+} from "../../tagSuggestions/tagSuggestionPreferences";
 import {
   filterMediaTagSuggestions,
   mediaSuggestionReasonLabel,
@@ -41,9 +45,25 @@ export function MediaTagsDialog({
   const [removeText, setRemoveText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tagPrefs, setTagPrefs] = useState(getTagSuggestionPrefs);
+  useEffect(
+    () =>
+      subscribeTagSuggestionPrefs(() =>
+        setTagPrefs(getTagSuggestionPrefs()),
+      ),
+    [],
+  );
   const suggestions = useMediaTagSuggestions(
     client,
     single?.media_id ?? null,
+    {
+      enabled: tagPrefs.mediaChips,
+      limit: tagPrefs.mediaMaxSuggestions,
+      semantic: tagPrefs.mediaSemantic,
+      semanticMinScore: tagPrefs.mediaSemanticThreshold / 100,
+      semanticLimit: tagPrefs.mediaSemanticLimit,
+      noteLimit: tagPrefs.mediaNoteLimit,
+    },
   );
   const visibleSuggestions = filterMediaTagSuggestions(
     suggestions.items,

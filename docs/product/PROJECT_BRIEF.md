@@ -42,6 +42,10 @@
   in the same notes, and optionally semantically similar notes (ADR 0130). Chips are
   advisory, use only the current media-tag vocabulary, and never write without Save tags.
   Multi-selection, new-tag invention, and automatic tagging remain out of scope.
+- **Revision:** 2026-11-12 — Media Library tag suggestions gain profile-local advanced
+  settings under Settings → Assistant & automation (ADR 0131): show/hide, maximum chips
+  (default 8), semantic matching, semantic similarity threshold (default 30%), semantic-only
+  cap (default 2), and context notes (default 5). The precedence tiers remain fixed.
 - **Revision:** 2026-11-12 — card fields admit MP4 video up to 250 MB and MP3, WAV, M4A,
   AAC, OGG, and FLAC audio up to 80 MB beside the images (REQ-CONTENT-004, ADR 0129):
   an inline player chosen by kind, the floating link viewer, Media Library video posters
@@ -298,7 +302,9 @@ semantics, editable in bulk, draggable from a selection, and renamable, mergeabl
 deletable across the library. The single-item tag editor suggests existing media tags from
 the image name, alt/link and nearby note text, note tags, other images in the same notes, and
 optionally semantically similar notes; chips stay advisory and are never applied without
-Save tags. Used items cannot be deleted; unused items move to a Recycle
+Save tags. Settings → Assistant & automation exposes show/hide, maximum chips, semantic
+matching, the semantic threshold/cap, and the context-note limit without changing the
+precedence order. Used items cannot be deleted; unused items move to a Recycle
 Bin individually, as a multi-selection, or in bulk for the current type/search/tag scope,
 after an in-panel confirmation. The bin can restore a media item, delete one permanently
 when no note uses it, or be emptied; in-use media is kept. Acceptance: an uploaded image,

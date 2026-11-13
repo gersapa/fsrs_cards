@@ -688,9 +688,22 @@ def test_media_tag_suggestions_are_read_only_and_active_only(
 
     detail = client.get(f"/v1/media/{target}").json()
     assert detail["tags"] == ["existing"]
-    assert client.get(
-        f"/v1/media/{target}/tag-suggestions?limit=0"
-    ).status_code == 422
+    lexical = client.get(
+        f"/v1/media/{target}/tag-suggestions"
+        "?limit=2&semantic=false&semantic_min_score=0.5"
+        "&semantic_limit=0&note_limit=2"
+    )
+    assert lexical.status_code == 200, lexical.text
+    assert lexical.json()["mode"] == "lexical"
+    for query in (
+        "limit=0",
+        "semantic_min_score=2",
+        "semantic_limit=9",
+        "note_limit=0",
+    ):
+        assert client.get(
+            f"/v1/media/{target}/tag-suggestions?{query}"
+        ).status_code == 422
 
     unused = _upload(
         client, data=WEBP_1X1, name="unused-suggest.webp"

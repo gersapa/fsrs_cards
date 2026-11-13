@@ -8,6 +8,7 @@ import zipfile
 
 import pytest
 
+from fsrs_cards_api.modules.import_export import fszc as fszc_module
 from fsrs_cards_api.modules.import_export.errors import (
     ContainerFormatError,
     ContainerTooLarge,
@@ -177,6 +178,46 @@ def test_rejects_unsafe_paths_and_unsupported_compression() -> None:
                 compression=zipfile.ZIP_BZIP2,
             )
         )
+
+
+def test_container_size_caps_are_4gb_and_6gib() -> None:
+    assert fszc_module.MAX_CONTAINER_BYTES == 4_000_000_000
+    assert fszc_module.MAX_UNCOMPRESSED_BYTES == 6 * 1024**3
+    assert fszc_module.MAX_UNCOMPRESSED_BYTES > fszc_module.MAX_CONTAINER_BYTES
+
+
+class _SizedFile(io.BytesIO):
+    """A seekable stream that reports an arbitrary size without allocating it."""
+
+    def __init__(self, size: int) -> None:
+        super().__init__()
+        self._size = size
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        if whence == 2:
+            self._pos = max(0, self._size + offset)
+        elif whence == 1:
+            self._pos = max(0, self._pos + offset)
+        else:
+            self._pos = max(0, offset)
+        return self._pos
+
+    def tell(self) -> int:
+        return self._pos
+
+    def read(self, size: int = -1) -> bytes:
+        return b""
+
+
+def test_a_container_at_the_size_cap_is_not_rejected_for_size() -> None:
+    # It still fails as a malformed ZIP, which proves the size gate passed.
+    with pytest.raises(ContainerFormatError):
+        parse_container(_SizedFile(fszc_module.MAX_CONTAINER_BYTES))
+
+
+def test_a_container_one_byte_over_the_size_cap_is_rejected() -> None:
+    with pytest.raises(ContainerTooLarge):
+        parse_container(_SizedFile(fszc_module.MAX_CONTAINER_BYTES + 1))
 
 
 def test_rejects_a_container_over_the_size_cap(

@@ -21,7 +21,7 @@ export function ReviewNextCardSettingsSection() {
 
   return (
     <section className={styles.block} data-testid="review-next-card-settings">
-      <h2>Next card gate</h2>
+      <h2>Next card</h2>
       <p className={styles.blockHint}>
         Keep the next card&apos;s front hidden after Study Now, after a rating,
         and after any action that advances the queue. Press{" "}

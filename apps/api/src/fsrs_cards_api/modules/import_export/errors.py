@@ -53,8 +53,10 @@ class UnsupportedContainerVersion(TransferError, ValueError):
 
 class ContainerTooLarge(TransferError):
     def __init__(self, limit: int) -> None:
+        gigabytes = limit / 1_000_000_000
         super().__init__(
-            f"The container or its contents exceed the {limit}-byte limit."
+            "The container or its contents exceed the limit of "
+            f"{limit:,} bytes ({gigabytes:.1f} GB)."
         )
         self.limit = limit
 

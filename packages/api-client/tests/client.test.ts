@@ -1946,12 +1946,16 @@ describe("profile methods", () => {
 
     const result = await client.suggestMediaTags("media-1", {
       limit: 6,
+      semantic: false,
+      semanticMinScore: 0.45,
+      semanticLimit: 0,
+      noteLimit: 3,
       signal: controller.signal,
     });
 
     expect(result.items[0]?.tag).toBe("anatomy");
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:8000/v1/media/media-1/tag-suggestions?limit=6",
+      "http://127.0.0.1:8000/v1/media/media-1/tag-suggestions?limit=6&semantic=false&semantic_min_score=0.45&semantic_limit=0&note_limit=3",
       expect.objectContaining({ signal: controller.signal }),
     );
   });

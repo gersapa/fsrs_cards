@@ -134,3 +134,33 @@ def test_support_and_popularity_order_ties() -> None:
         candidate_counts={"two": 1, "one": 1, "popular-one": 9},
     )
     assert _tags(suggestions) == ["two", "popular-one", "one"]
+
+
+def test_semantic_limit_can_be_reduced_or_disabled() -> None:
+    semantic = {
+        "alpha": (0.6, 3),
+        "beta": (0.5, 3),
+    }
+    one = suggest_media_tags(
+        title="",
+        mentions=[],
+        note_tags=[],
+        cooccurrence={},
+        candidate_counts=_counts("alpha", "beta"),
+        semantic=semantic,
+        semantic_media_count=4,
+        semantic_limit=1,
+    )
+    assert _tags(one) == ["alpha"]
+
+    none = suggest_media_tags(
+        title="",
+        mentions=[],
+        note_tags=[],
+        cooccurrence={},
+        candidate_counts=_counts("alpha", "beta"),
+        semantic=semantic,
+        semantic_media_count=4,
+        semantic_limit=0,
+    )
+    assert none == ()

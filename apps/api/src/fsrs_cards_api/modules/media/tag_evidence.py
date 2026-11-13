@@ -103,6 +103,7 @@ def suggest_media_tags(
     candidate_counts: Mapping[str, int],
     semantic: Mapping[str, tuple[float, int]] | None = None,
     semantic_media_count: int = 0,
+    semantic_limit: int = SEMANTIC_ONLY_LIMIT,
     excluded: Collection[str] = (),
     limit: int = DEFAULT_LIMIT,
 ) -> tuple[MediaTagSuggestion, ...]:
@@ -210,10 +211,8 @@ def suggest_media_tags(
         + order(grouped["cooccurrence"])
     )[:limit]
     remaining = limit - len(selected)
-    if remaining > 0:
+    if remaining > 0 and semantic_limit > 0:
         selected.extend(
-            order(grouped["semantic"])[
-                : min(SEMANTIC_ONLY_LIMIT, remaining)
-            ]
+            order(grouped["semantic"])[: min(semantic_limit, remaining)]
         )
     return tuple(selected)

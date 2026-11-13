@@ -28,11 +28,14 @@ when running several replicas and migrate once separately), then serves
 ### Upload size
 
 The API accepts media uploads up to 250 MB per video, 80 MB per audio file, and 10 MB per
-image, and reads an upload into memory while it is validated and stored. If a reverse proxy
-or ingress sits in front of the container, raise its request-body limit above 250 MB (for
-example nginx `client_max_body_size 300m;`), allow enough response timeout for a large
-video, and budget roughly twice the file size in RAM per concurrent upload. The workbench
-keeps at most two uploads in flight.
+image, and reads an upload into memory while it is validated and stored. Specialized
+`.fszc` imports accept one container or set part up to **4,000,000,000 bytes**. If a reverse
+proxy or ingress sits in front of the container, raise its request-body limit above the
+largest upload (for example nginx `client_max_body_size 4200m;` for 4 GB `.fszc` parts, or
+lower the splitter's `--part-size` to fit a smaller proxy cap), allow a long read timeout
+for a large part, and budget temp disk plus roughly twice the file size in RAM per
+concurrent upload. The workbench keeps at most two media uploads in flight; set imports
+upload one part at a time.
 
 ### Hosted accounts
 

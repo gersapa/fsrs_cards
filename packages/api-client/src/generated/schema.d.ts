@@ -10812,6 +10812,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                semantic?: boolean;
+                semantic_min_score?: number;
+                semantic_limit?: number;
+                note_limit?: number;
             };
             header?: never;
             path: {

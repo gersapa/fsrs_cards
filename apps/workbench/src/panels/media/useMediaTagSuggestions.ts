@@ -4,8 +4,16 @@ import type {
 } from "@fsrs-cards/api-client";
 import { useEffect, useState } from "react";
 
-const SUGGESTION_LIMIT = 8;
 const OPEN_DELAY_MS = 250;
+
+export interface MediaTagSuggestionOptions {
+  enabled: boolean;
+  limit: number;
+  semantic: boolean;
+  semanticMinScore: number;
+  semanticLimit: number;
+  noteLimit: number;
+}
 
 export interface MediaTagSuggestionState {
   items: MediaTagSuggestionOut[];
@@ -18,11 +26,20 @@ const EMPTY: MediaTagSuggestionState = { items: [], pending: false };
 export function useMediaTagSuggestions(
   client: FsrsCardsClient,
   mediaId: string | null,
+  options: MediaTagSuggestionOptions,
 ): MediaTagSuggestionState {
   const [state, setState] = useState(EMPTY);
+  const {
+    enabled,
+    limit,
+    semantic,
+    semanticMinScore,
+    semanticLimit,
+    noteLimit,
+  } = options;
 
   useEffect(() => {
-    if (mediaId === null) {
+    if (!enabled || mediaId === null) {
       setState(EMPTY);
       return;
     }
@@ -32,7 +49,11 @@ export function useMediaTagSuggestions(
     const timer = window.setTimeout(() => {
       client
         .suggestMediaTags(mediaId, {
-          limit: SUGGESTION_LIMIT,
+          limit,
+          semantic,
+          semanticMinScore,
+          semanticLimit,
+          noteLimit,
           signal: controller.signal,
         })
         .then((result) => {
@@ -54,7 +75,16 @@ export function useMediaTagSuggestions(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [client, mediaId]);
+  }, [
+    client,
+    enabled,
+    limit,
+    mediaId,
+    noteLimit,
+    semantic,
+    semanticLimit,
+    semanticMinScore,
+  ]);
 
   return state;
 }

@@ -130,16 +130,49 @@ Each record names fields that must already exist on the target Multiple Choice n
   stored.
 - The target must be a Multiple Choice note type. The preview shows the hint match and the
   container's field names; a renamed field skips the affected records with an error.
-- Limits: 1 GiB archive, 4 GiB uncompressed, 10,000 entries, 5,000 records, 1 MiB per
-  JSON file, 10 MB per image, 250 MB per video (MP4 only), and 80 MB per audio file
-  (MP3, WAV, M4A, AAC, OGG, or FLAC). Paths may not be absolute, contain `..` or
-  backslashes, be duplicated, or be encrypted.
+- Limits per container: 4,000,000,000 bytes archive, 6 GiB uncompressed, 10,000 entries,
+  5,000 records, 1 MiB per JSON file, 10 MB per image, 250 MB per video (MP4 only), and
+  80 MB per audio file (MP3, WAV, M4A, AAC, OGG, or FLAC). Paths may not be absolute,
+  contain `..` or backslashes, be duplicated, or be encrypted.
 - Import is one-way. Use Settings → Data & backups for full-library copies; a `.fszc` is
   not a backup.
 
 Choose one or more containers, check the preview, pick the destination deck and note type,
 then **Import**. The report aggregates every file and lists skipped records with their
 record number.
+
+## Splitting a large container
+
+A container over 4 GB, or one that must travel as files under 4 GB, can be split into
+independent parts:
+
+```text
+uworld.fszc-set/
+├── uworld.fszc-set.json
+├── fs01.fszc
+├── fs02.fszc
+└── fs03.fszc
+```
+
+Run the splitter from `apps/api`:
+
+```powershell
+cd apps/api
+uv run python ../../scripts/split_fszc.py path\to\uworld.fszc --output-dir out\uworld.fszc-set
+```
+
+Every part is a complete `.fszc` under **4,000,000,000 bytes**, so each one can be copied to
+a FAT32 drive or imported on its own. Media entries are stored without re-compression;
+only `manifest.json` and record JSON use deflate, keeping splitting and import fast. The set
+manifest records each part's size, SHA-256, and record/media counts. Use `--part-size` to
+choose a smaller part (for example when a hosted proxy limits upload size) and `--force` to
+replace an existing set. `--dry-run` shows the planned parts without writing.
+
+In the Transfer panel, choose the set manifest **together with all** `fsNN.fszc` parts. The
+panel shows a per-part table and an aggregate preview. Import sends one request per part and
+aggregates the report. Shared media is repeated in each part that needs it and deduplicated
+on import, so the report's media count is the number of unique files. A missing, renamed, or
+size-mismatched part blocks the import.
 
 ## Columns are positional
 

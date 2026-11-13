@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
@@ -13,13 +14,33 @@ from fsrs_cards_api.shared.media_references import MediaContextNote
 from .errors import MediaNotFound
 from .models import MediaTagSuggestions, SemanticMediaResult
 from .ports import MediaUnitOfWorkFactory, MediaUsagePort, SemanticMediaPort
-from .tag_evidence import DEFAULT_LIMIT, suggest_media_tags
+from .tag_evidence import DEFAULT_LIMIT, SEMANTIC_ONLY_LIMIT, suggest_media_tags
 
 MAX_LIMIT = 20
-NOTE_LIMIT = 5
+MAX_SEMANTIC_LIMIT = 5
+MAX_NOTE_LIMIT = 10
+DEFAULT_SEMANTIC_MIN_SCORE = 0.30
 NEARBY_CHARS = 160
 MAX_QUERY_CHARS = 4_000
 MIN_SEMANTIC_QUERY_CHARS = 8
+
+
+@dataclass(frozen=True, slots=True)
+class MediaTagSuggestionOptions:
+    limit: int = DEFAULT_LIMIT
+    semantic: bool = True
+    semantic_min_score: float = DEFAULT_SEMANTIC_MIN_SCORE
+    semantic_limit: int = SEMANTIC_ONLY_LIMIT
+    note_limit: int = 5
+
+    def normalized(self) -> MediaTagSuggestionOptions:
+        return MediaTagSuggestionOptions(
+            limit=max(1, min(self.limit, MAX_LIMIT)),
+            semantic=self.semantic,
+            semantic_min_score=max(0.0, min(self.semantic_min_score, 1.0)),
+            semantic_limit=max(0, min(self.semantic_limit, MAX_SEMANTIC_LIMIT)),
+            note_limit=max(1, min(self.note_limit, MAX_NOTE_LIMIT)),
+        )
 
 
 class MediaTagSuggestionService:
@@ -38,9 +59,9 @@ class MediaTagSuggestionService:
         user_id: UserId,
         media_id: UUID,
         *,
-        limit: int = DEFAULT_LIMIT,
+        options: MediaTagSuggestionOptions | None = None,
     ) -> MediaTagSuggestions:
-        capped = max(1, min(limit, MAX_LIMIT))
+        effective = (options or MediaTagSuggestionOptions()).normalized()
         with self._uow() as uow:
             metadata = uow.media.get_metadata(user_id, media_id)
             if metadata is None:
@@ -58,7 +79,7 @@ class MediaTagSuggestionService:
         notes = self._usage.tag_context(
             user_id,
             media_id,
-            note_limit=NOTE_LIMIT,
+            note_limit=effective.note_limit,
             nearby_chars=NEARBY_CHARS,
         )
         cooccurrence: Counter[str] = Counter()
@@ -79,6 +100,8 @@ class MediaTagSuggestionService:
         query = _semantic_query(metadata.original_name, notes)
         if (
             self._semantic is not None
+            and effective.semantic
+            and effective.semantic_limit > 0
             and len(query) >= MIN_SEMANTIC_QUERY_CHARS
             and candidate_counts
         ):
@@ -87,7 +110,7 @@ class MediaTagSuggestionService:
                 query,
                 exclude_media_ids=context_media_ids,
                 limit=50,
-                min_score=0.30,
+                min_score=effective.semantic_min_score,
             )
             if semantic_result is not None:
                 semantic = _semantic_votes(
@@ -110,8 +133,9 @@ class MediaTagSuggestionService:
                 if semantic_result is None
                 else len(semantic_result.candidates)
             ),
+            semantic_limit=effective.semantic_limit,
             excluded=current_tags,
-            limit=capped,
+            limit=effective.limit,
         )
         return MediaTagSuggestions(
             items=items,

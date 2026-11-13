@@ -6,6 +6,64 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-12, FSZC multi-volume sets — ADR 0132, no schema
+  change):** a `.fszc` that is too large for one 4 GB file can now be delivered as
+  `fs01.fszc`, `fs02.fszc`, … plus a `<base>.fszc-set.json` manifest. Each part is a normal
+  container; the importer is unchanged. Media is stored and only JSON is deflated. Backend
+  caps rise to 4,000,000,000 bytes archive / 6 GiB uncompressed per part;
+  `scripts/split_fszc.py` validates the source, packs records with their referenced media,
+  writes deterministic stored parts, verifies CRCs/SHA-256/size, and writes the set
+  manifest. The Transfer panel detects the manifest, blocks missing/renamed/duplicate/
+  size-mismatched parts, inspects every part, shows a set summary and per-part table, and
+  imports the parts as one aggregate; without a manifest the existing independent-container
+  behavior is preserved. Traceability: `scripts/{split_fszc,make_fszc_set_sample}.py`,
+  `modules/import_export/{fszc,errors}.py`,
+  `apps/workbench/src/panels/transfer/{fszcSet.ts,SpecializedImport.tsx}`,
+  `tests/unit/import_export/{test_fszc,test_fszc_splitter}.py`,
+  `tests/integration/transfer/test_fszc_set_import.py`,
+  `apps/workbench/tests/fszcSet.test.ts`,
+  `apps/workbench/e2e/{transfer-fszc,transfer-fszc-set}.spec.ts`; docs
+  `decisions/{README.md,0132-*}`, `help/transfer.md`,
+  `architecture/{database,workbench}.md`, `testing.md`, `CLAUDE.md`, `deploy/README.md`.
+  Evidence (2026-11-12): `pnpm ci:backend` passes **888** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); `pnpm ci:frontend` passes (client 46 tests, workbench 790
+  tests across 103 files, both typechecks, Vite build); `test_fszc_splitter.py` (12 tests)
+  and `test_fszc_set_import.py` pass; the committed set fixture is deterministic across
+  regenerations; `e2e/transfer-fszc.spec.ts` and `e2e/transfer-fszc-set.spec.ts` pass
+  **4/4**; the documentation and OpenAPI snapshot tests pass. The OpenAPI snapshot was
+  refreshed for the concurrently landed tag-suggestion query settings (client regenerated);
+  this slice adds no schema or contract change.
+- **Delivered — refinement (2026-11-12, media tag suggestion settings — ADR 0131):** the
+  single-image Media Library tag dialog now has profile-local advanced controls under
+  Settings → Assistant & automation: show/hide suggestions; maximum chips (4–12, default
+  8); local semantic matching on/off; semantic similarity threshold (0–100%, default 30%);
+  semantic-only cap (0–5, default 2); context notes (1–10, default 5); and reset. Disabled
+  suggestions skip the request and the Suggested row; semantic-off/limit-zero skip the
+  retrieval query and return lexical evidence. The precedence tiers, semantic share/support
+  floors, and popularity tie-break remain fixed. The endpoint accepts validated
+  `limit`, `semantic`, `semantic_min_score`, `semantic_limit`, and `note_limit` parameters;
+  defaults reproduce prior behavior. No schema change (main 41, companion 5).
+  Traceability: ADR 0131 → `tagSuggestions/tagSuggestionPreferences.ts`,
+  `panels/settings/{SettingsPanel,MediaTagSuggestionSettingsSection}.tsx`,
+  `panels/media/{MediaTagsDialog,useMediaTagSuggestions}.tsx`,
+  `modules/media/{models,tag_suggestions,tag_evidence,api,schemas}.py`,
+  `infrastructure/retrieval/media_tag_suggestions.py`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `tests/unit/media/{test_tag_evidence,test_media_tag_options}.py`,
+  `tests/integration/media/test_media_tag_suggestions.py`,
+  `tests/integration/media/test_media_api.py`,
+  `apps/workbench/tests/tagSuggestionPreferences.test.ts`,
+  `e2e/{suggestion-settings,media-maintenance}.spec.ts`; docs
+  `decisions/{README.md,0131-*}`, `help/media.md`, `architecture/workbench.md`,
+  `testing.md`, `PROJECT_BRIEF.md`, `docs/README.md`, `CLAUDE.md`. Evidence (2026-11-12):
+  `pnpm ci:backend` passes 871 with 7 PostgreSQL tests skipped (ruff and strict mypy
+  clean); the additional option-clamp and note-limit tests pass in the focused run.
+  `pnpm ci:frontend` passes (client 46 tests, workbench 779 tests across 102 files, both
+  typechecks, Vite build); `e2e/suggestion-settings.spec.ts` 4/4 and
+  `e2e/media-maintenance.spec.ts` 4/4 pass on isolated ports; the OpenAPI snapshot and
+  documentation tests pass 6/6. `pnpm desktop:backend:build` succeeds and
+  `pnpm desktop:smoke` reports main schema 41 after updating the smoke mirror from 40.
+  The gated PostgreSQL suite and installer/WebView2 drill were not rerun.
 - **Delivered — refinement (2026-11-12, media tag suggestions — ADR 0130):** the
   single-image `MediaTagsDialog` now shows a **Suggested** row of existing active media tags
   above the flat vocabulary. Suggestions are tiered, not averaged: image title/alt/link,
@@ -35,26 +93,38 @@
   8330/5330; the OpenAPI snapshot and documentation tests pass 6/6. The gated PostgreSQL
   suite and desktop packaging/smoke were not rerun.
 - **Delivered — refinement (2026-11-12, optional Next card gate):** Settings → Study →
-  **Next card gate** (`fsrs-cards.review.next-card.v1`, default off) keeps each newly
-  shown card's front hidden behind a centered **Next card** button after Study Now, after
-  a rating, and after any action that advances the queue. Space/Enter open the card, so
-  the existing Space → Show answer → Good rhythm gains one press. While gated, the front,
-  choices, typed-answer input, and occlusion image are absent from the DOM; the flag
-  button and card-actions menu stay available. The per-card timer and question-side auto
-  advance start when the card opens (`duration_ms` excludes the ready wait), recognition
-  presentations are served only after the card opens, and closing the floating Deck
-  Options window returns to the gate. A Settings change applies to an open Review panel
-  through the module subscription: turning the gate off opens the current card, and
-  turning it on keeps that card open and gates the next. Traceability:
+  **Next card** (`fsrs-cards.review.next-card.v1`, default off) keeps each newly shown
+  card's front hidden behind a centered **Next card** button after Study Now, after a
+  rating, and after any action that advances the queue. The setting is available only in
+  Settings; at the owner's request the Review header carries no gate control. Space/Enter
+  open the card, so the existing Space → Show answer → Good rhythm gains one press. While
+  gated, the front, choices, typed-answer input, and occlusion image are absent from the
+  DOM; the flag button and card-actions menu stay available. The per-card timer and
+  question-side auto advance start when the card opens (`duration_ms` excludes the ready
+  wait), recognition presentations are served only after the card opens, and closing the
+  floating Deck Options window returns to the gate. A change applies to an open Review
+  panel through the module subscription: turning it on hides the current front immediately
+  unless the answer is already showing, and turning it off opens the current card. While
+  gated, the Stats/Preview pane keeps describing the card that just left the screen —
+  refreshed after a rating, including the new review — and switches to the next card only
+  when Next card is pressed.
+  Traceability:
   `apps/workbench/src/shell/reviewPreferences.ts`,
   `panels/settings/ReviewNextCardSettingsSection.tsx`, `panels/settings/SettingsPanel.tsx`,
   `panels/review/ReviewPanel.tsx` (+ `.module.css`), `tests/reviewPreferences.test.ts`,
   `e2e/review-next-card.spec.ts`, `architecture/workbench.md`, `testing.md`. Preference
   only: no API, schema, migration, layout, or scheduler change.
-  Evidence (2026-11-12): `pnpm workbench:typecheck`, 777 Vitest tests (102 files,
+  Evidence (2026-11-12): `pnpm workbench:typecheck`, 779 Vitest tests (102 files,
   including the six new preference tests), and `pnpm workbench:build` pass; the
-  documentation test passes. `e2e/review-next-card.spec.ts` passed 6/6 inside the full
-  local suite and 12/12 under `--repeat-each=2`. The full local Playwright run (267 passed
+  documentation test passes. `e2e/review-next-card.spec.ts` passes 9/9, including a
+  split-pane Settings change that hides and restores an already-open Review pane, a
+  Stream/Study-Now review that re-gates after a rating, and a Stats pane that keeps the
+  graded card's refreshed history until Next; the preference-gate spec passed 6/6
+  inside the full local suite and 12/12 under `--repeat-each=2`. **Audit (2026-11-12):** the
+  dev server and built bundle both served the feature, and the running desktop app's
+  profile storage contained no `review.next-card.v1` key, so the gate had never been
+  enabled; the immediate-hide rule makes a Settings change visibly effective while a card
+  is open. The full local Playwright run (267 passed
   / 3 failed, 23.1 min) passed every review, session, import, Multiple Choice,
   image-occlusion, and deck-options spec, including the new one; the three failures are
   outside this change — two in the concurrently edited media area (Fast Add image upload

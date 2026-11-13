@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-- **Status:** 130 accepted records, numbered 0001–0130; this page indexes every ADR.
+- **Status:** 132 accepted records, numbered 0001–0132; this page indexes every ADR.
 - **Date:** 2026-11-11
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -141,6 +141,8 @@ authority for its decision, status, and supersession history.
 | 0128 | [Multiple Choice choices by field name (1–12)](0128-multiple-choice-choice-fields.md) |
 | 0129 | [Video and audio media types](0129-video-and-audio-media.md) |
 | 0130 | [Media tag suggestions from image and note context](0130-media-tag-suggestions.md) |
+| 0131 | [Media tag suggestion settings](0131-media-tag-suggestion-settings.md) |
+| 0132 | [FSZC multi-volume sets](0132-fszc-multi-volume-sets.md) |
 
 ## Adding a decision
 

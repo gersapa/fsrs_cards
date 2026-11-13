@@ -42,6 +42,7 @@ import { ReviewNextCardSettingsSection } from "./ReviewNextCardSettingsSection";
 import { SchedulingToolsSettingsSection } from "./SchedulingToolsSettingsSection";
 import { SuggestionSettingsSection } from "./SuggestionSettingsSection";
 import { TagSuggestionSettingsSection } from "./TagSuggestionSettingsSection";
+import { MediaTagSuggestionSettingsSection } from "./MediaTagSuggestionSettingsSection";
 import { MediaThumbnailSettingsSection } from "./MediaThumbnailSettingsSection";
 import { ThemeSettingsSection } from "./ThemeSettingsSection";
 import styles from "./SettingsPanel.module.css";
@@ -104,7 +105,7 @@ const SETTINGS_CATEGORIES = [
     id: "assistant",
     title: "Assistant & automation",
     summary:
-      "Tag suggestions for Fast Add and the note editor, and external assistant access.",
+      "Tag suggestions for Fast Add, the note editor, and the Media Library, plus external assistant access.",
   },
   {
     id: "data",
@@ -531,6 +532,8 @@ export function SettingsPanel({ instance }: PanelProps) {
             </SettingsCategory>
 
             <SettingsCategory category={SETTINGS_CATEGORIES[1]}>
+              <ReviewNextCardSettingsSection />
+
               <section className={styles.block}>
                 <h2>Study calendar</h2>
                 <div className={styles.row}>
@@ -784,8 +787,6 @@ export function SettingsPanel({ instance }: PanelProps) {
                 </button>
               </section>
 
-              <ReviewNextCardSettingsSection />
-
               <section className={styles.block}>
                 <h2>Priority labels</h2>
                 <div className={styles.labels}>
@@ -959,6 +960,8 @@ export function SettingsPanel({ instance }: PanelProps) {
               ) : null}
 
               <TagSuggestionSettingsSection />
+
+              <MediaTagSuggestionSettingsSection />
 
               <AutomationTokensSection />
             </SettingsCategory>

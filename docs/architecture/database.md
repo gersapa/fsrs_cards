@@ -539,9 +539,12 @@ whole collection) and the content-only simple CSV.
   caps, Recycle Bin rows restored, one index refresh per batch), and rewrites each
   placeholder to
   `media:<uuid>`. The ZIP is transport only and is never stored. Safety rules reject
-  absolute/traversal/duplicate/encrypted entries, store or deflate only, and cap the
-  archive at 256 MiB, 1 GiB uncompressed, 10,000 entries, 5,000 records, and 10 MiB per
-  image. Import is one-way, uses the shared `import_notes` engine with record-level
+  absolute/traversal/duplicate/encrypted entries, store or deflate only, and cap each
+  container at 4,000,000,000 bytes, 6 GiB uncompressed, 10,000 entries, 5,000 records, and
+  the per-kind media caps (10 MB image, 250 MB video, 80 MB audio). A larger source can be
+  delivered as a set of independent `fsNN.fszc` parts plus `<base>.fszc-set.json`
+  (ADR 0132); every part is a normal container, so import and its limits are unchanged.
+  Import is one-way, uses the shared `import_notes` engine with record-level
   savepoints, and changes neither the main schema (41) nor the media companion schema (5).
   Standard CSV/TSV/Notes JSON/Library JSON exports remain media-free, and a `.fszc` is not
   a backup format.

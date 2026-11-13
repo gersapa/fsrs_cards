@@ -18492,6 +18492,52 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "semantic",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Semantic",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "semantic_min_score",
+            "required": false,
+            "schema": {
+              "default": 0.3,
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Semantic Min Score",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "semantic_limit",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "maximum": 5,
+              "minimum": 0,
+              "title": "Semantic Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "note_limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Note Limit",
+              "type": "integer"
+            }
           }
         ],
         "responses": {

@@ -6,6 +6,7 @@ import {
   createCard,
   createDeck,
   endAllSessions,
+  raiseDailyLimits,
   startSession,
 } from "./support/sessions";
 
@@ -67,6 +68,128 @@ test("without the gate the next front appears immediately", async ({
   await expect(review.getByText(`No gate card ${suffix}`)).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
   await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
+});
+
+test("the Settings checkbox applies to an open Review pane", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Live gate deck ${suffix}`);
+  const front = `Live gated card ${suffix}`;
+  await createCard(request, deckId, front);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  const review = await openReview(page);
+  await expect(review.getByText(front)).toBeVisible();
+  await expect(review.getByTestId("review-next")).toHaveCount(0);
+
+  // Keep Review mounted in one pane and change the preference in another.
+  await page.getByRole("button", { name: "Split horizontally" }).click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  const settings = page.getByTestId("settings-panel");
+  const toggle = settings.getByTestId("review-next-card-toggle");
+  await expect(toggle).toBeVisible();
+  await toggle.check();
+
+  // Turning it on hides the front that was already showing.
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await expect(review.getByText(front)).toHaveCount(0);
+
+  // Turning it off opens the current card again.
+  await toggle.uncheck();
+  await expect(review.getByText(front)).toBeVisible();
+  await expect(review.getByTestId("review-next")).toHaveCount(0);
+});
+
+test("Study Now streams the deck behind the gate", async ({ page, request }) => {
+  await endAllSessions(request);
+  await raiseDailyLimits(request);
+  const suffix = Date.now();
+  const deckName = `Study gate deck ${suffix}`;
+  const first = `Study gated card A ${suffix}`;
+  const second = `Study gated card B ${suffix}`;
+  const deckId = await createDeck(request, deckName);
+  await createCard(request, deckId, first);
+  await createCard(request, deckId, second);
+
+  await page.goto("/");
+  await enableGate(page);
+  await page
+    .getByTestId("activity-bar")
+    .getByRole("button", { name: "Decks", exact: true })
+    .click();
+  await page
+    .getByTestId("contextual-sidebar")
+    .getByRole("button", { name: deckName, exact: true })
+    .click();
+  const overview = page.getByTestId("overview-panel");
+  await expect(overview).toBeVisible();
+  await overview.getByRole("button", { name: "Study Now" }).click();
+
+  const review = page.getByTestId("review-panel");
+  await expect(review).toBeVisible();
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await expect(review.getByText(first)).toHaveCount(0);
+  await expect(review.getByText(second)).toHaveCount(0);
+  await review.getByTestId("review-next").click();
+
+  await expect
+    .poll(
+      async () =>
+        (await review.getByText(first).count()) +
+        (await review.getByText(second).count()),
+    )
+    .toBe(1);
+  const shown =
+    (await review.getByText(first).count()) === 1 ? first : second;
+  const hidden = shown === first ? second : first;
+  await expect(review.getByText(shown)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+
+  // The stream gates the next card after a rating too.
+  await expect(review.getByTestId("review-next")).toBeVisible();
+  await expect(review.getByText(hidden)).toHaveCount(0);
+  await review.getByTestId("review-next").click();
+  await expect(review.getByText(hidden)).toBeVisible();
+});
+
+test("the Stats pane keeps describing the card just graded while the gate waits", async ({
+  page,
+  request,
+}) => {
+  await endAllSessions(request);
+  const suffix = Date.now();
+  const deckId = await createDeck(request, `Paused stats deck ${suffix}`);
+  await createCard(request, deckId, `Paused stats A ${suffix}`);
+  await createCard(request, deckId, `Paused stats B ${suffix}`);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await enableGate(page);
+  const review = await openReview(page);
+  await review.getByRole("button", { name: "Stats", exact: true }).click();
+  await review.getByTestId("review-next").click();
+  // Both cards are new, so the first one has no history yet.
+  await expect(review.getByText("No previous reviews.")).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("button", { name: /Good/ }).click();
+
+  // The next card is gated, but the pane still describes the graded card.
+  await expect(review.getByTestId("review-paused-stats")).toBeVisible();
+  await expect(review.getByText("Good", { exact: true })).toBeVisible();
+  await expect(review.getByText("No previous reviews.")).toHaveCount(0);
+
+  // Opening the next card switches the pane to that card.
+  await review.getByTestId("review-next").click();
+  await expect(review.getByTestId("review-paused-stats")).toHaveCount(0);
+  await expect(review.getByText("No previous reviews.")).toBeVisible();
 });
 
 test("the gate hides each front until Next card, and survives a reload", async ({

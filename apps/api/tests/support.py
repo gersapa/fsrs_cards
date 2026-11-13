@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
+import sys
 from pathlib import Path
+from types import ModuleType
 
 from alembic import command
 from alembic.config import Config
@@ -345,3 +348,15 @@ def upgrade(url: str) -> None:
 
 def downgrade(url: str) -> None:
     command.downgrade(alembic_config(url), "base")
+
+
+def load_splitter() -> ModuleType:
+    """Load the stdlib-only ``scripts/split_fszc.py`` for tests."""
+    path = API_ROOT.parents[1] / "scripts" / "split_fszc.py"
+    spec = importlib.util.spec_from_file_location("split_fszc", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("The split_fszc script could not be loaded.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module

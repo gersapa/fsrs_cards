@@ -91,7 +91,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Statistics | retention, workload, forecast, interval distribution, kind breakdown | implemented |
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
-| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
+| Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
 | Import / Export | Standard CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
@@ -618,8 +618,13 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `GET /v1/media/{id}/tag-suggestions`: existing active tags are ranked in precedence tiers
   (image title/alt/link, note tags and nearby text, co-occurrence on other images in the
   same notes, then optional semantic neighbours from the note index), with semantic-only
-  results capped at two and no popularity-only or automatic writes (ADR 0130). Chips are
-  advisory and disappear as the tag field gains them. Selection is
+  results capped at two by default and no popularity-only or automatic writes (ADR 0130).
+  Settings → Assistant & automation adds profile-local media controls: show/hide, maximum
+  chips (4–12, default 8), semantic matching, similarity threshold (default 30%),
+  semantic-only cap (0–5, default 2), and context notes (1–10, default 5); the precedence
+  tiers and internal support/share floors stay fixed (ADR 0131). Chips are advisory and
+  disappear as
+  the tag field gains them. Selection is
   page-scoped (click, Ctrl/Cmd, Shift, checkboxes, header checkbox) with the shared
   `rowSelection` keyboard helpers; grid navigation is column-aware. Space toggles, Enter
   opens details, Delete/Backspace opens the confirmed move-to-bin (library) or
@@ -766,18 +771,23 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `Stats` button next to Skip (`aria-pressed`, active styling); the pane defaults closed
   and the choice is remembered per browser profile. Closing it gives the card the full
   width. Below 800px the side pane stacks under the card.
-- **Optional Next card gate:** Settings → Study → **Next card gate** keeps the next card's
+- **Optional Next card gate:** Settings → Study → **Next card** keeps the next card's
   front hidden after Study Now, after a rating, and after any action that advances the
   queue, until **Next card** (or Space/Enter) opens it. The choice is profile-local under
-  `fsrs-cards.review.next-card.v1`, defaults off, and applies to the stream and to
-  sessions. The Review panel subscribes to the preference, so a Settings change applies
-  without reload: turning it off opens the card already on screen, and turning it on keeps
-  that card open and gates the next one. While gated, the front, choices, typed-answer
-  input, and occlusion image are absent from the DOM; the flag button and card-actions menu
-  stay available. The per-card timer and question-side auto advance start when the card
-  opens, so the ready wait never enters `duration_ms`, and recognition presentations are
-  served only after the card opens. Closing the floating Deck Options window returns to
-  the gate.
+  `fsrs-cards.review.next-card.v1`, defaults off, applies to the stream and to sessions,
+  and is set only in Settings; the Review header carries no gate control. The Review panel
+  subscribes to the preference, so a change applies without reload: turning it on hides
+  the current front immediately unless the answer is already showing (a half-finished
+  answer is not interrupted) and gates every later card; turning it off opens the current
+  card. While gated, the front, choices, typed-answer input, and occlusion image are absent
+  from the DOM; the flag button and card-actions menu stay available. The Stats/Preview
+  pane also keeps describing the card that just left the screen: after a rating it shows
+  that card's refreshed retrievability and history (including the new review) with a
+  "Statistics for the card you just graded." note, and it switches to the next card's
+  statistics only when **Next card** is pressed. The per-card timer and question-side auto
+  advance start when the card opens, so the ready wait never enters `duration_ms`, and
+  recognition presentations are served only after the card opens. Closing the floating
+  Deck Options window returns to the gate.
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,
@@ -810,7 +820,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   limits, card retention choices (one to five whole percentages 80–97; defaults 80, 85,
   90, 95, 97), and priority labels use the content APIs. The card menu's retention
   submenu lists only the configured choices, lowest to highest, plus Inherit. Study also
-  carries the profile-local **Next card gate** preference.
+  carries the profile-local **Next card** preference.
 - **Settings layout and themes:** the panel is a two-column surface: a category list
   (Appearance, Study, Review & search, Assistant & automation, Data & backups) that
   highlights the section in view and jumps to it on click, and a scrolling content column
@@ -829,8 +839,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   palette; `e2e/theme-contrast.spec.ts` audits the rendered shell, sidebars, panels,
   menus, and dialogs, and accepts `AUDIT_THEMES` to cover more than the default light
   theme. Assistant & automation also hosts the profile-local **Note editor tag
-  suggestions** checkbox (`fsrs-cards.tag-suggestions.v1`, default on), which shows or
-  hides the click-to-add chips in the Notes and Browser editors.
+  suggestions** checkbox and **Media Library tag suggestions** section
+  (`fsrs-cards.tag-suggestions.v1`, both default on). The media section adds maximum chips,
+  semantic matching, similarity threshold, semantic-only cap, context-note count, and a
+  reset action; dependent controls disable when suggestions or semantics are off.
 - Ahead is a mode on the current session, not a separate panel. Before an ahead block show
   a warning (configurable). After the queue empties, offer the ahead prompt only when
   enabled.
@@ -1509,9 +1521,13 @@ The Transfer panel first chooses **Standard** or **Specialized**. Standard keeps
 **Import | Export** segmented control described below. Specialized is a one-way UWorld
 `.fszc` import (`SpecializedImport.tsx`): a multi-file picker, a read-only preview of
 manifest version, record/media counts, note-type candidates, field names, warnings, and
-record errors, then the note-type/deck/Existing notes/Match scope/tag/default options. It
-imports one file per request, aggregates per-container reports with
-`mergeImportReports`, shows a file counter, and emits `library.changed` and
+record errors, then the note-type/deck/Existing notes/Match scope/tag/default options. When
+the selection includes a `*.fszc-set.json` manifest, the panel matches the selected
+`fsNN.fszc` parts by name and manifest order, blocks missing/renamed/duplicate/
+size-mismatched parts, inspects every part, and shows a set summary plus a per-part table
+(`fszcSet.ts`, ADR 0132). Without a manifest, multiple selected containers are independent.
+It imports one file per request, aggregates per-container reports with
+`mergeImportReports`, shows a part counter, and emits `library.changed` and
 `review.requested` like the standard flow. The preview preselects a Multiple Choice type
 whose key or name matches the manifest hint; the request sends the resolved key. Two
 profile-local separator preferences (`fsrs-cards.transfer.default-import-delimiter.v1`

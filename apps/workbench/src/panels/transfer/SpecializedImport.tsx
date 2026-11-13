@@ -7,6 +7,7 @@ import type {
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
 } from "react";
@@ -19,6 +20,14 @@ import {
   mergeImportReports,
   truncateText,
 } from "./fszcImport";
+import {
+  aggregateInspects,
+  detectFszcSelection,
+  formatFileSize,
+  type FszcInspectEntry,
+  type FszcPartStatus,
+  type FszcSelection,
+} from "./fszcSet";
 import { parseRetention, splitTags } from "./importMapping";
 import styles from "./TransferPanel.module.css";
 
@@ -43,7 +52,15 @@ export function SpecializedImport({
   onImported,
 }: SpecializedImportProps) {
   const { client, events } = useServices();
-  const [files, setFiles] = useState<File[]>([]);
+  const [selection, setSelection] = useState<FszcSelection | null>(null);
+  const [orderedFiles, setOrderedFiles] = useState<File[]>([]);
+  const [partStatuses, setPartStatuses] = useState<FszcPartStatus[]>([]);
+  const [inspectErrors, setInspectErrors] = useState<string[]>([]);
+  const [inspectProgress, setInspectProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<FszcInspectOut | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
@@ -63,6 +80,22 @@ export function SpecializedImport({
   const [tagAll, setTagAll] = useState("");
   const [defaultPriority, setDefaultPriority] = useState("3");
   const [defaultRetention, setDefaultRetention] = useState("");
+  const inspectGeneration = useRef(0);
+
+  const setManifest =
+    selection?.kind === "set" ? selection.manifest : null;
+  const selectionErrors = selection?.errors ?? [];
+  const selectionWarnings = selection?.warnings ?? [];
+  const selectedBytes = orderedFiles.reduce(
+    (total, file) => total + file.size,
+    0,
+  );
+  const importable =
+    orderedFiles.length > 0 &&
+    noteTypeKey !== "" &&
+    deckId !== "" &&
+    selectionErrors.length === 0 &&
+    inspectErrors.length === 0;
 
   const multipleChoice = useMemo(
     () => noteTypes.filter((type) => type.kind === "multiple_choice"),
@@ -101,26 +134,48 @@ export function SpecializedImport({
     }
   }, [deckId, defaultDeckId, decks]);
 
-  async function inspect(file: File) {
+  async function inspectAll(files: readonly File[]) {
+    const generation = ++inspectGeneration.current;
     setInspecting(true);
     setInspectError(null);
-    try {
-      const result = await client.inspectFszc(file);
-      setPreview(result);
-      const candidates = result.note_types ?? [];
-      const match =
-        candidates.find((type) => type.matches_hint) ?? candidates[0];
-      if (!noteTypeKey && match) {
-        setNoteTypeKey(match.key);
+    setInspectErrors([]);
+    setPreview(null);
+    setPartStatuses(
+      files.map((file) => ({
+        name: file.name,
+        size: file.size,
+        recordCount: 0,
+        mediaCount: 0,
+        mediaBytes: 0,
+        state: "pending" as const,
+      })),
+    );
+    const entries: FszcInspectEntry[] = [];
+    for (const [index, file] of files.entries()) {
+      if (generation !== inspectGeneration.current) {
+        return;
       }
-    } catch (caught) {
-      setPreview(null);
-      setInspectError(
-        errorMessage(caught, "The container could not be read."),
-      );
-    } finally {
-      setInspecting(false);
+      setInspectProgress({ done: index, total: files.length });
+      try {
+        const result = await client.inspectFszc(file);
+        entries.push({ file, preview: result });
+      } catch (caught) {
+        entries.push({
+          file,
+          error: errorMessage(caught, `${file.name} could not be read.`),
+        });
+      }
     }
+    if (generation !== inspectGeneration.current) {
+      return;
+    }
+    const aggregate = aggregateInspects(entries);
+    const anySucceeded = entries.some((entry) => "preview" in entry);
+    setPreview(anySucceeded ? aggregate.preview : null);
+    setPartStatuses(aggregate.parts);
+    setInspectErrors(aggregate.errors);
+    setInspectProgress(null);
+    setInspecting(false);
   }
 
   async function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -129,19 +184,27 @@ export function SpecializedImport({
     if (picked.length === 0) {
       return;
     }
-    const first = picked[0];
-    if (!first) {
-      return;
-    }
-    setFiles(picked);
+    const next = await detectFszcSelection(picked);
+    setSelection(next);
     setReport(null);
     setError(null);
+    setImportErrors([]);
     setProgress(null);
-    await inspect(first);
+    setPartStatuses([]);
+    setInspectErrors([]);
+    const files = next.kind === "set" ? next.parts : next.files;
+    setOrderedFiles(files);
+    if (next.errors.length > 0) {
+      setPreview(null);
+      setInspectError(next.errors.join(" "));
+      return;
+    }
+    setInspectError(null);
+    await inspectAll(files);
   }
 
   async function importContainers() {
-    if (files.length === 0) {
+    if (orderedFiles.length === 0) {
       setError("Choose at least one .fszc container.");
       return;
     }
@@ -166,28 +229,27 @@ export function SpecializedImport({
     setBusy(true);
     setError(null);
     setReport(null);
-    setProgress({ done: 0, total: files.length });
+    setImportErrors([]);
+    setProgress({ done: 0, total: orderedFiles.length });
     let aggregate: ImportReport | null = null;
-    for (const [index, file] of files.entries()) {
+    const failures: string[] = [];
+    for (const [index, file] of orderedFiles.entries()) {
       try {
         const result = await client.importFszc(file, options);
         aggregate = mergeImportReports(aggregate, result);
         setReport(aggregate);
       } catch (caught) {
-        setError(
-          errorMessage(
-            caught,
-            `Container ${index + 1} could not be imported.`,
-          ),
+        failures.push(
+          `${file.name}: ${errorMessage(caught, "could not be imported.")}`,
         );
+        setImportErrors([...failures]);
       }
-      setProgress({ done: index + 1, total: files.length });
+      setProgress({ done: index + 1, total: orderedFiles.length });
     }
     setBusy(false);
     onImported(importedNoteCount(aggregate));
   }
 
-  const importable = files.length > 0 && noteTypeKey !== "" && deckId !== "";
   const errors = report?.errors ?? [];
   const warnings = report?.warnings ?? [];
   const previewTypes = preview?.note_types ?? [];
@@ -218,45 +280,158 @@ export function SpecializedImport({
           UWorld container{" "}
           <HelpButton
             topic="transfer"
-            hint="A .fszc is a ZIP with manifest.json, records/*.json, and the media those records use. Specialized import is one-way."
+            hint="A .fszc is a ZIP with manifest.json, records/*.json, and the media those records use. Large containers can be split into fs01.fszc, fs02.fszc, … parts plus a .fszc-set.json manifest. Specialized import is one-way."
             subject="Specialized import"
           />
         </h2>
         <p className={styles.hint}>
-          Import .fszc containers for the UWorld Multiple Choice note type.
-          Images inside the container are added to the Media Library and
-          deduplicated by content; the ZIP itself is not kept.
+          Import .fszc containers, or a set manifest plus its fs01, fs02, …
+          parts, for the UWorld Multiple Choice note type. Media inside the
+          container is added to the Media Library and deduplicated by content;
+          the ZIP itself is not kept.
         </p>
         <div className={styles.actions}>
           <label className={styles.fileLabel}>
-            Choose containers
+            Choose containers or a set
             <input
-              accept=".fszc,application/zip,application/x-zip-compressed"
+              accept=".fszc,.json,application/zip,application/json,application/x-zip-compressed"
               data-testid="fszc-file-input"
+              disabled={busy || inspecting}
               multiple
               onChange={(event) => void chooseFiles(event)}
               type="file"
             />
           </label>
-          {files.length > 0 ? (
+          {orderedFiles.length > 0 ? (
             <span className={styles.hint} data-testid="fszc-files">
-              {files.map((file) => file.name).join(", ")}
+              {selection?.kind === "set" && setManifest
+                ? `${setManifest.container_name}: ${orderedFiles.length} part${
+                    orderedFiles.length === 1 ? "" : "s"
+                  }`
+                : orderedFiles.map((file) => file.name).join(", ")}
             </span>
           ) : null}
         </div>
+        {selection ? (
+          <p className={styles.hint} data-testid="fszc-selection-mode">
+            {selection.kind === "set" && setManifest
+              ? `Set of ${orderedFiles.length} part${
+                  orderedFiles.length === 1 ? "" : "s"
+                }`
+              : `${orderedFiles.length} independent container${
+                  orderedFiles.length === 1 ? "" : "s"
+                }`}
+          </p>
+        ) : null}
+        {selectionWarnings.length > 0 ? (
+          <div className={styles.warning} data-testid="fszc-selection-warnings">
+            {selectionWarnings.map((warning) => (
+              <p key={warning}>{warning}</p>
+            ))}
+          </div>
+        ) : null}
+        {selectionErrors.length > 0 ? (
+          <div
+            className={styles.error}
+            data-testid="fszc-set-errors"
+            role="alert"
+          >
+            {selectionErrors.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+          </div>
+        ) : null}
         {inspecting ? (
-          <p className={styles.hint}>Reading the container…</p>
+          <p className={styles.hint}>
+            {inspectProgress
+              ? `Inspecting part ${Math.min(
+                  inspectProgress.done + 1,
+                  inspectProgress.total,
+                )} of ${inspectProgress.total}…`
+              : "Reading the container…"}
+          </p>
         ) : null}
         {inspectError ? (
           <p className={styles.error} role="alert">
             {inspectError}
           </p>
         ) : null}
+        {inspectErrors.length > 0 ? (
+          <div
+            className={styles.error}
+            data-testid="fszc-part-error"
+            role="alert"
+          >
+            {inspectErrors.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+          </div>
+        ) : null}
       </section>
+
+      {selection?.kind === "set" && setManifest ? (
+        <section className={styles.block} data-testid="fszc-set-summary">
+          <h2>Set summary</h2>
+          <div className={styles.summary}>
+            <p>
+              <strong>{setManifest.container_name}</strong> ·{" "}
+              {orderedFiles.length} part
+              {orderedFiles.length === 1 ? "" : "s"} ·{" "}
+              {preview
+                ? `${preview.record_count} record${
+                    preview.record_count === 1 ? "" : "s"
+                  } · ${preview.media_count} media entr${
+                    preview.media_count === 1 ? "y" : "ies"
+                  }`
+                : `${setManifest.total_records ?? 0} records · ${
+                    setManifest.total_media ?? 0
+                  } media entries`}{" "}
+              · {formatFileSize(selectedBytes)} total · cap{" "}
+              {formatFileSize(setManifest.part_size)}
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {partStatuses.length > 0 ? (
+        <section className={styles.block} data-testid="fszc-set-parts">
+          <h2>{selection?.kind === "set" ? "Set parts" : "Containers"}</h2>
+          <div className={styles.previewWrap}>
+            <table className={styles.preview}>
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>Size</th>
+                  <th>Records</th>
+                  <th>Media</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {partStatuses.map((part) => (
+                  <tr key={part.name} data-testid="fszc-part-row">
+                    <td>{part.name}</td>
+                    <td>{formatFileSize(part.size)}</td>
+                    <td>{part.state === "ok" ? part.recordCount : "—"}</td>
+                    <td>{part.state === "ok" ? part.mediaCount : "—"}</td>
+                    <td>
+                      {part.state === "pending"
+                        ? "Reading…"
+                        : part.state === "ok"
+                          ? "Ready"
+                          : "Error"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {preview ? (
         <section className={styles.block} data-testid="fszc-preview">
-          <h2>Preview</h2>
+          <h2>{selection?.kind === "set" ? "Set preview" : "Preview"}</h2>
           <div className={styles.summary}>
             <p>
               {preview.record_count} record
@@ -443,11 +618,15 @@ export function SpecializedImport({
           >
             {busy
               ? "Importing…"
-              : files.length === 0
+              : orderedFiles.length === 0
                 ? "Import containers"
-                : `Import ${files.length} container${
-                    files.length === 1 ? "" : "s"
-                  }`}
+                : selection?.kind === "set"
+                  ? `Import set (${orderedFiles.length} part${
+                      orderedFiles.length === 1 ? "" : "s"
+                    })`
+                  : `Import ${orderedFiles.length} container${
+                      orderedFiles.length === 1 ? "" : "s"
+                    }`}
           </button>
           {progress ? (
             <span className={styles.hint} data-testid="fszc-progress">
@@ -460,6 +639,17 @@ export function SpecializedImport({
           <p className={styles.error} role="alert">
             {error}
           </p>
+        ) : null}
+        {importErrors.length > 0 ? (
+          <div
+            className={styles.error}
+            data-testid="fszc-import-errors"
+            role="alert"
+          >
+            {importErrors.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+          </div>
         ) : null}
       </section>
 

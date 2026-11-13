@@ -727,8 +727,8 @@ export function TransferPanel({ instance }: PanelProps) {
         <p>
           Standard transfers use CSV/TSV, Notes JSON, or Library JSON; the default
           field separator is in Settings. Specialized imports read .fszc UWorld
-          containers with their images. JSON is the only format that carries
-          scheduling state.
+          containers, including split fs01.fszc… sets, with their media. JSON is the
+          only format that carries scheduling state.
         </p>
       </header>
 
