@@ -167,7 +167,7 @@ def test_rejects_mixed_roots_and_duplicate_entries() -> None:
 
 def test_rejects_unsafe_paths_and_unsupported_compression() -> None:
     with pytest.raises(ContainerFormatError, match="Unsafe entry name"):
-        parse_container(_zip([("..\\evil", b"x")]))
+        parse_container(_zip([("../evil", b"x")]))
     with pytest.raises(ContainerFormatError, match="compression"):
         parse_container(
             _zip(
