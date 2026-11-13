@@ -1,3 +1,10 @@
+---
+title: "0112 — Image Occlusion editor parity with Anki 26.09.4"
+summary: "ADR 0108 introduced the built-in Image Occlusion note type and ADR 0111 added the mask-editor toggle and reset. The editor still used our own layout, tool set,…"
+status: "Accepted"
+date: "2026-11-10"
+---
+
 # 0112 — Image Occlusion editor parity with Anki 26.09.4
 
 - **Status:** Accepted

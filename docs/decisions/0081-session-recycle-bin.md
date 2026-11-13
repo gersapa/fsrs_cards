@@ -1,3 +1,10 @@
+---
+title: "0081 — Session recycle bin, soft delete, and permanent purge"
+summary: "reviewsessionitems is the only tag carrier that excludes ahead/filtered logs from normal new/review daily allowances (countslotlogs) and from the normal…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0081 — Session recycle bin, soft delete, and permanent purge
 
 - **Status:** Accepted

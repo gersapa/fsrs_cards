@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { expectFieldValue, selectFieldRange } from "./support/fields";
 import { imagePayload, PNG_1X1 } from "./support/media";
@@ -70,7 +70,7 @@ test("Ctrl+click on a rendered media link opens the media viewer", async ({
   page,
   request,
 }) => {
-  const uploaded = await request.post("/api/v1/media", {
+  const uploaded = await request.post("/v1/media", {
     multipart: {
       file: imagePayload("linked.png", "image/png", PNG_1X1),
     },

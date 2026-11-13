@@ -1,3 +1,10 @@
+---
+title: "0082 — Quick note types and cloze capture in Fast Add"
+summary: "Fast Add (ADR 0073) always took the first compatible basic note type and could only author a question and an answer. Cloze notes required the full editor. The…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0082 — Quick note types and cloze capture in Fast Add
 
 - **Status:** Accepted

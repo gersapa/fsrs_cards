@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures/test";
 
 import { openActivityPanel, selectActivity } from "./support/activity";
 
@@ -15,7 +15,6 @@ import { openActivityPanel, selectActivity } from "./support/activity";
  * Each run writes test-results/contrast-<theme>.json with the failures.
  */
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 const THEMES = (
   process.env.AUDIT_THEMES ??
   process.env.AUDIT_THEME ??
@@ -26,17 +25,17 @@ const THEMES = (
   .filter(Boolean);
 
 async function seed(request: APIRequestContext): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const suffix = Date.now();
   const rootName = `Contrast ${suffix}`;
-  const parent = await request.post(`${API}/v1/decks`, {
+  const parent = await request.post(`/v1/decks`, {
     data: { name: rootName, preset_id: decks[0]!.preset_id },
   });
   expect(parent.ok()).toBeTruthy();
   const parentId = ((await parent.json()) as { deck_id: string }).deck_id;
-  const child = await request.post(`${API}/v1/decks`, {
+  const child = await request.post(`/v1/decks`, {
     data: { name: `${rootName}::Child`, preset_id: decks[0]!.preset_id },
   });
   expect(child.ok()).toBeTruthy();
@@ -45,7 +44,7 @@ async function seed(request: APIRequestContext): Promise<string> {
     [parentId, `contrast-a-${suffix}`, `Contrast parent note ${suffix}`],
     [childId, `contrast-b-${suffix}`, `Contrast child note ${suffix}`],
   ] as const) {
-    const note = await request.post(`${API}/v1/notes`, {
+    const note = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deckId,

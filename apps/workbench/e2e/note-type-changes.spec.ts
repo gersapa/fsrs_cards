@@ -1,21 +1,43 @@
-import { expect, test } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "./fixtures/test";
 
 import { expectFieldValue } from "./support/fields";
 
-/*
- * This spec must sort last: it edits the shared Basic note type, which
- * materializes a user-owned copy for the whole E2E library. Every earlier spec
- * relies on Basic keeping its stock fields, and the copy cannot be undone while
- * its notes exist.
- */
+async function createCustomBasicType(
+  request: APIRequestContext,
+  label: string,
+): Promise<string> {
+  const name = `${label} ${Date.now()}`;
+  const created = await request.post("/v1/note-types", {
+    data: { name, clone_from: "basic" },
+  });
+  expect(created.ok()).toBeTruthy();
+  return name;
+}
+
+async function chooseNoteType(page: Page, name: string): Promise<void> {
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await picker.getByRole("option", { name: new RegExp(`^${escaped}`) }).click();
+  await picker.getByRole("button", { name: "Choose", exact: true }).click();
+}
 
 test("changing the note type on a saved note maps fields and rebuilds cards", async ({
   page,
+  request,
 }) => {
+  const noteType = await createCustomBasicType(request, "Type change");
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await chooseNoteType(page, noteType);
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill("change me");
   await notes.getByRole("textbox", { name: /back/i }).fill("changed");
@@ -39,10 +61,15 @@ test("changing the note type on a saved note maps fields and rebuilds cards", as
   ).toHaveCount(2);
 });
 
-test("changing to a type with a different field count warns first", async ({ page }) => {
+test("changing to a type with a different field count warns first", async ({
+  page,
+  request,
+}) => {
+  const noteType = await createCustomBasicType(request, "Field count");
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
+  await chooseNoteType(page, noteType);
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill("warn front");
   await notes.getByRole("textbox", { name: /back/i }).fill("warn back");
@@ -52,7 +79,11 @@ test("changing to a type with a different field count warns first", async ({ pag
   const typeButton = notes.getByRole("button", { name: "Note type" });
   const picker = notes.getByRole("dialog", { name: "Choose Note Type" });
   await typeButton.click();
-  await picker.getByRole("option", { name: /^Basic \(optional reversed card\)/ }).click();
+  await picker
+    .getByRole("option", {
+      name: /^Basic \(optional reversed card\)(?! \(restored\))/,
+    })
+    .click();
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
 
   const warning = notes.getByRole("alertdialog", { name: "Change note type" });
@@ -61,21 +92,30 @@ test("changing to a type with a different field count warns first", async ({ pag
   await expect(warning.getByText(/\(3 fields\)/)).toBeVisible();
   await warning.getByRole("button", { name: "Cancel" }).click();
   await expect(warning).toHaveCount(0);
-  await expect(typeButton).toContainText("Basic");
+  await expect(typeButton).toContainText(noteType);
 
   await typeButton.click();
-  await picker.getByRole("option", { name: /^Basic \(optional reversed card\)/ }).click();
+  await picker
+    .getByRole("option", {
+      name: /^Basic \(optional reversed card\)(?! \(restored\))/,
+    })
+    .click();
   await picker.getByRole("button", { name: "Choose", exact: true }).click();
   await warning.getByRole("button", { name: "Change note type" }).click();
   await expect(typeButton).toContainText("Basic (optional reversed card)");
   await expect(notes.getByRole("textbox", { name: /add_reverse/i })).toBeVisible();
 });
 
-test("the card types window adds, edits, and removes a card type", async ({ page }) => {
+test("the card types window adds, edits, and removes a card type", async ({
+  page,
+  request,
+}) => {
+  const noteType = await createCustomBasicType(request, "Card types");
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
   const preview = notes.getByRole("complementary", { name: "Note preview" });
+  await chooseNoteType(page, noteType);
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill("card front");
   await notes.getByRole("textbox", { name: /back/i }).fill("card back");
@@ -83,7 +123,7 @@ test("the card types window adds, edits, and removes a card type", async ({ page
   await expect(notes.getByRole("button", { name: "Save" })).toBeVisible();
 
   await notes.getByRole("button", { name: "Card type options" }).click();
-  const dialog = page.getByRole("dialog", { name: "Card types for Basic" });
+  const dialog = page.getByRole("dialog", { name: `Card types for ${noteType}` });
   await dialog.getByRole("button", { name: "Card type options" }).click();
   await dialog.getByRole("menuitem", { name: "Add Card Type…" }).click();
   await dialog.getByLabel("New card type name").fill("Reverse");
@@ -128,12 +168,15 @@ test("the card types window adds, edits, and removes a card type", async ({ page
 
 test("the card types window splits, swaps panes, and previews options", async ({
   page,
+  request,
 }) => {
+  const noteType = await createCustomBasicType(request, "Card types window");
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
+  await chooseNoteType(page, noteType);
   await notes.getByRole("button", { name: "Card type options" }).click();
-  const dialog = page.getByRole("dialog", { name: "Card types for Basic" });
+  const dialog = page.getByRole("dialog", { name: `Card types for ${noteType}` });
   await expect(dialog).toBeVisible();
 
   // The window floats and can be resized from its bottom-right corner.
@@ -271,11 +314,16 @@ test("the card types window splits, swaps panes, and previews options", async ({
   await popup.close();
 });
 
-test("the fields window renames, adds, and saves note-type fields", async ({ page }) => {
+test("the fields window renames, adds, and saves note-type fields", async ({
+  page,
+  request,
+}) => {
+  const noteType = await createCustomBasicType(request, "Fields");
   const front = `Field front ${Date.now()}`;
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
+  await chooseNoteType(page, noteType);
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill(front);
   await notes.getByRole("textbox", { name: /back/i }).fill("Field back");
@@ -283,7 +331,7 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await expect(notes.getByLabel("Note type")).toBeEnabled();
 
   await notes.getByRole("button", { name: "Field options" }).click();
-  const dialog = page.getByRole("dialog", { name: "Fields for Basic" });
+  const dialog = page.getByRole("dialog", { name: `Fields for ${noteType}` });
   await expect(dialog).toBeVisible();
 
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
@@ -311,7 +359,7 @@ test("the fields window renames, adds, and saves note-type fields", async ({ pag
   await expect(notes.getByRole("button", { name: "Field options" })).toBeVisible();
 
   await notes.getByRole("button", { name: "Field options" }).click();
-  const reopened = page.getByRole("dialog", { name: "Fields for Basic" });
+  const reopened = page.getByRole("dialog", { name: `Fields for ${noteType}` });
   await expect(reopened.getByRole("button", { name: /prompt/ })).toBeVisible();
   await expect(reopened.getByLabel("Description")).toHaveValue("Edited description");
   await reopened.getByRole("button", { name: "Cancel", exact: true }).click();

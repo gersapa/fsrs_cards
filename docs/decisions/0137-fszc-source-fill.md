@@ -1,3 +1,10 @@
+---
+title: "0137 — FSZC source fill and omitted-field preservation"
+summary: "The “Uworld Qbank” note type has an optional source field for collection provenance (for example UWorld Step 1). A .fszc record often does not carry it, and…"
+status: "Accepted"
+date: "2026-11-13"
+---
+
 # 0137 — FSZC source fill and omitted-field preservation
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0108 — Image Occlusion note type"
+summary: "ADR 0030 excluded Image Occlusion because it needs an image-mask editor; ADR 0105 delivered the companion media store but left occlusion out. ADR 0106…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0108 — Image Occlusion note type
 
 - **Status:** Accepted

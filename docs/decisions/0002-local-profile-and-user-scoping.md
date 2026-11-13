@@ -1,3 +1,10 @@
+---
+title: "0002 — Local profile and user scoping"
+summary: "v1 is a single-learner desktop application, but the same API and schema must become a multi-user webapp later. Retrofitting ownership into every table is…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0002 — Local profile and user scoping
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0074 — Optional answer on the basic note types"
+summary: "The built-in basic, basicreversed, basicoptionalreversed, and basictypeinanswer note types marked both front and back as required. Validation follows those…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0074 — Optional answer on the basic note types
 
 - **Status:** Accepted

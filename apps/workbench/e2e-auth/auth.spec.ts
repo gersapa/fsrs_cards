@@ -16,20 +16,24 @@ test("register, persist the session, sign out, and sign back in", async ({
   await page.getByTestId("auth-submit").click();
 
   await expect(page.getByTestId("welcome-panel")).toBeVisible();
-  await expect(page.getByText("Hosted library")).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByText("Hosted library"),
+  ).toBeVisible();
 
   // A protected request proves the stored token is used.
-  await page.getByTestId("activity-bar").getByRole("button", { name: "Library" }).click();
+  await page.getByTestId("notes-shortcut").click();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
   await expect(
     page
       .getByTestId("notes-panel")
-      .getByText("No notes yet. Create one to generate FSRS cards."),
+      .getByRole("button", { name: "New", exact: true }),
   ).toBeVisible();
 
   await page.reload();
   await expect(page.getByTestId("notes-panel")).toBeVisible();
-  await expect(page.getByText("Hosted library")).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByText("Hosted library"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByTestId("login-screen")).toBeVisible();
@@ -45,5 +49,7 @@ test("register, persist the session, sign out, and sign back in", async ({
 
   await page.getByTestId("auth-password").fill(password);
   await page.getByTestId("auth-submit").click();
-  await expect(page.getByText("Hosted library")).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByText("Hosted library"),
+  ).toBeVisible();
 });

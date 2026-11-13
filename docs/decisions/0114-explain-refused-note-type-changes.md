@@ -1,3 +1,10 @@
+---
+title: "0114 — Explain refused note-type changes in the picker"
+summary: "The Choose Note Type window disabled every target that the server would refuse and replaced that row's note count with the reason. For an Image Occlusion note…"
+status: "Accepted"
+date: "2026-11-10"
+---
+
 # 0114 — Explain refused note-type changes in the picker
 
 - **Status:** Accepted

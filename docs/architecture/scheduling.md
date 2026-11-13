@@ -1,3 +1,10 @@
+---
+title: "Scheduling and Planning"
+summary: "Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…"
+status: "Active"
+date: "2026-11-08"
+---
+
 # Scheduling and Planning
 
 - **Status:** Architecture of record for memory scheduling, deadline planning, the

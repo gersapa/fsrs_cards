@@ -1,3 +1,10 @@
+---
+title: "0036 — Card browser and its search syntax"
+summary: "The workbench had a Browse & Start panel, which is a session launcher: deck/tag scope, ordering, and randomization for a new session. It is not a card browser.…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0036 — Card browser and its search syntax
 
 - **Status:** Accepted; superseded in part by ADR 0039 (the read-only detail pane became

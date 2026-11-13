@@ -1,3 +1,10 @@
+---
+title: "0104 — Tabbed Review card actions and a floating Deck Options window"
+summary: "ADR 0028 introduced a two-section Review card-actions popover (Card and Note); ADR 0051 added a Deck section below Note and an Audio section, with Deck options…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0104 — Tabbed Review card actions and a floating Deck Options window
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0073 — Fast Add note capture"
+summary: "Creating a card required opening the full Notes editor, choosing a note type, filling a two-pane form with template previews, and saving. That friction…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0073 — Fast Add note capture
 
 - **Status:** Accepted

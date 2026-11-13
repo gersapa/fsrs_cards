@@ -1,3 +1,10 @@
+---
+title: "0045 — Review stream, sets, and sessions"
+summary: "ADR 0014 made a session the vehicle for every review: a scope, settings, a persisted ordered working set, and a lifecycle. That is right for weighted,…"
+status: "Accepted"
+date: "2026-11-02"
+---
+
 # 0045 — Review stream, sets, and sessions
 
 - **Status:** Accepted

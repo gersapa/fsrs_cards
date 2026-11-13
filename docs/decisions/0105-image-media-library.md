@@ -1,3 +1,10 @@
+---
+title: "0105 — Image media library, companion store, and `media:` references"
+summary: "ADR 0011 and ADR 0052 deferred Anki .apkg/.colpkg and media files; ADR 0058 allowed only absolute https: images in card fields. The owner now wants PNG, JPEG,…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0105 — Image media library, companion store, and `media:` references
 
 - **Status:** Accepted

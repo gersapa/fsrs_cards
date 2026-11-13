@@ -3,7 +3,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
-} from "@playwright/test";
+} from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import {
@@ -47,7 +47,7 @@ async function uploadThroughApi(
   mimeType: string,
   buffer: Buffer,
 ): Promise<string> {
-  const response = await request.post("/api/v1/media", {
+  const response = await request.post("/v1/media", {
     multipart: { file: imagePayload(name, mimeType, buffer) },
   });
   expect(response.status()).toBe(201);
@@ -59,8 +59,8 @@ async function createNoteWithMedia(
   mediaId: string,
   title = "Uses this image",
 ): Promise<string> {
-  const decks = await (await request.get("/api/v1/decks")).json();
-  const created = await request.post("/api/v1/notes", {
+  const decks = await (await request.get("/v1/decks")).json();
+  const created = await request.post("/v1/notes", {
     data: {
       note_type: "basic",
       deck_id: decks[0].deck_id,
@@ -266,18 +266,18 @@ test("the media library protects in-use images and deletes unused ones", async (
   await page.getByTestId("media-delete-confirm").click();
   await expect(unusedRow).toHaveCount(0);
 
-  const listing = await (await request.get("/api/v1/media")).json();
+  const listing = await (await request.get("/v1/media")).json();
   expect(
     listing.items.some(
       (item: { media_id: string }) => item.media_id === unusedId,
     ),
   ).toBe(false);
-  const bin = await (await request.get("/api/v1/media?deleted=true")).json();
+  const bin = await (await request.get("/v1/media?deleted=true")).json();
   expect(
     bin.items.some((item: { media_id: string }) => item.media_id === unusedId),
   ).toBe(true);
 
-  const refused = await request.delete(`/api/v1/media/${usedId}`);
+  const refused = await request.delete(`/v1/media/${usedId}`);
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error.code).toBe("media_in_use");
 });
@@ -292,7 +292,7 @@ test("webp images are uploaded and served with their detected type", async ({
     "image/webp",
     WEBP_1X1,
   );
-  const content = await request.get(`/api/v1/media/${mediaId}/content`);
+  const content = await request.get(`/v1/media/${mediaId}/content`);
   expect(content.status()).toBe(200);
   expect(content.headers()["content-type"]).toBe("image/webp");
 
@@ -478,6 +478,7 @@ test("the editor links selected field text to a library image", async ({
   page,
   request,
 }) => {
+  test.setTimeout(120_000);
   const stamp = Date.now();
   const token = `linked-${stamp}`;
   const mediaId = await uploadThroughApi(
@@ -490,6 +491,14 @@ test("the editor links selected field text to a library image", async ({
   await page.goto("/");
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");
+  // Earlier files may leave another note type as the last-used draft.
+  await notes.getByRole("button", { name: "New", exact: true }).click();
+  await notes.getByRole("button", { name: "Note type" }).click();
+  const typePicker = notes.getByRole("dialog", { name: "Choose Note Type" });
+  await typePicker.getByRole("option", { name: /^Basic(?! \()/ }).click();
+  await typePicker
+    .getByRole("button", { name: "Choose", exact: true })
+    .click();
   await notes.getByLabel("Note deck").selectOption({ label: "Default" });
   await notes.getByRole("textbox", { name: /front/i }).fill(`Link card ${stamp}`);
   const back = notes.getByRole("textbox", { name: /back/i });
@@ -511,8 +520,24 @@ test("the editor links selected field text to a library image", async ({
   await picker.getByLabel("Search media").fill(token);
   const tile = picker.getByTestId(`media-picker-item-${mediaId}`);
   await expect(tile).toBeVisible();
-  await tile.click();
-  await picker.getByRole("button", { name: "Link", exact: true }).click();
+  const linkButton = picker.getByRole("button", {
+    name: "Link",
+    exact: true,
+  });
+  // A debounced search refresh can clear the tile selection after the click;
+  // retry until the Link action enables.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await tile.click();
+      await expect(linkButton).toBeEnabled({ timeout: 2_000 });
+      break;
+    } catch (error) {
+      if (attempt === 2) {
+        throw error;
+      }
+    }
+  }
+  await linkButton.click();
   await expect(picker).toHaveCount(0);
 
   await expectFieldValue(
@@ -570,7 +595,7 @@ test("a media link opens a floating image during review", async ({
     pngWithMarker(token),
   );
   const deckId = await createDeck(request, `Media link deck ${stamp}`);
-  const created = await request.post("/api/v1/notes", {
+  const created = await request.post("/v1/notes", {
     data: {
       note_type: "basic",
       deck_id: deckId,

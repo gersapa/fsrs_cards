@@ -1,3 +1,10 @@
+---
+title: "0016 — Review ahead and filtered review"
+summary: "Learners need to review before the due date when the queue is empty, before an absence, or to cover a chosen topic. These are real reviews, not previews: they…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0016 — Review ahead and filtered review
 
 - **Status:** Accepted

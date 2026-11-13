@@ -1,3 +1,10 @@
+---
+title: "0003 — SQLite-first portable library"
+summary: "The product needs a local-first, portable library that any application can read. A future webapp needs a server database. The fsrs-core persistence contract is…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0003 — SQLite-first portable library
 
 - **Status:** Accepted

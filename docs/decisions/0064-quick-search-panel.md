@@ -1,3 +1,10 @@
+---
+title: "0064 — Quick Search panel and card-level review"
+summary: "The Decks sidebar's Search action opened the full Browser and focused its search box. The user wants a fast card locator instead: a compact, middle-pane search…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0064 — Quick Search panel and card-level review
 
 - **Status:** Accepted

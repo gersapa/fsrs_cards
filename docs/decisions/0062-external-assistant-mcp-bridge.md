@@ -1,3 +1,10 @@
+---
+title: "0062 — External assistant bridge (MCP)"
+summary: "The learner wants an outside assistant — Claude Desktop/Code or another MCP client — to read the collection and draft notes without giving that model full…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0062 — External assistant bridge (MCP)
 
 - **Status:** Accepted (2026-11-04); implementation follows slice A8.

@@ -1,3 +1,10 @@
+---
+title: "0054 — Library JSON v2 and positional CSV export"
+summary: "The importer now accepts Library JSON v2, Notes JSON, and positional CSV, but export still wrote the old flat JSON v1 and one-row-per-card CSV. That made a…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0054 — Library JSON v2 and positional CSV export
 
 - **Status:** Accepted

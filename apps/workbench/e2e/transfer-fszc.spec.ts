@@ -1,6 +1,5 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 const QBANK_FIELDS = [
   "front",
@@ -29,7 +28,7 @@ const QBANK_FIELDS = [
 async function createQbankType(
   request: APIRequestContext,
 ): Promise<string> {
-  const created = await request.post(`${API}/v1/note-types`, {
+  const created = await request.post(`/v1/note-types`, {
     data: { name: "Uworld Qbank", clone_from: "multiple_choice" },
   });
   expect(created.ok()).toBeTruthy();
@@ -40,7 +39,7 @@ async function createQbankType(
   };
   const existing = new Set(body.fields.map((field) => field.name));
   const updated = await request.put(
-    `${API}/v1/note-types/${body.note_type_id}/fields`,
+    `/v1/note-types/${body.note_type_id}/fields`,
     {
       data: {
         fields: QBANK_FIELDS.map((name) =>
@@ -60,11 +59,11 @@ test("specialized .fszc import adds a UWorld Qbank note, media, and source", asy
 }) => {
   const noteTypeKey = await createQbankType(request);
 
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const deckName = `UWorld ${Date.now()}`;
-  const deck = await request.post(`${API}/v1/decks`, {
+  const deck = await request.post(`/v1/decks`, {
     data: { name: deckName, preset_id: decks[0]?.preset_id },
   });
   expect(deck.ok()).toBeTruthy();
@@ -112,7 +111,7 @@ test("specialized .fszc import adds a UWorld Qbank note, media, and source", asy
     transfer.getByTestId("fszc-source-report"),
   ).toContainText("1 filled");
 
-  const notes = (await (await request.get(`${API}/v1/notes`)).json()) as {
+  const notes = (await (await request.get(`/v1/notes`)).json()) as {
     items: Array<{
       guid: string;
       fields: Record<string, string>;
@@ -138,7 +137,7 @@ test("specialized .fszc import adds a UWorld Qbank note, media, and source", asy
   )?.[1];
   expect(stemMediaId).toBeTruthy();
   expect(explanationMediaId).toBe(stemMediaId);
-  const media = (await (await request.get(`${API}/v1/media`)).json()) as {
+  const media = (await (await request.get(`/v1/media`)).json()) as {
     items: Array<{ media_id: string }>;
   };
   expect(media.items.some((item) => item.media_id === stemMediaId)).toBe(true);

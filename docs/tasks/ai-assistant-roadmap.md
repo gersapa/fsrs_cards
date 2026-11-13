@@ -1,3 +1,10 @@
+---
+title: "AI Assistant Capability Plan and Roadmap"
+summary: "The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path."
+status: "Active"
+date: "2026-11-05"
+---
+
 # AI Assistant Capability Plan and Roadmap
 
 - **Status:** Phase 0 and Slices A1–A9 are delivered (2026-11-05): the brief revision, ADRs

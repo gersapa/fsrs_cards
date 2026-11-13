@@ -1,3 +1,10 @@
+---
+title: "0090 — Configurable Fast Add suggestion caps and minimum similarity"
+summary: "Tags: maximum 4–10 (default 7), minimum similarity 20–100% (default 30%). ; Decks: maximum 2–8 (default 4), minimum similarity 20–100% (default 30%). ; Up to…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0090 — Configurable Fast Add suggestion caps and minimum similarity
 
 - **Status:** Accepted

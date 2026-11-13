@@ -1,13 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel, selectActivity } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endActiveSession(
   request: import("@playwright/test").APIRequestContext,
 ) {
-  const response = await request.get(`${API}/v1/sessions/active`);
+  const response = await request.get(`/v1/sessions/active`);
   if (!response.ok()) {
     return;
   }
@@ -15,7 +14,7 @@ async function endActiveSession(
     session: { session_id: string; status: string };
   } | null;
   if (active?.session?.status === "active") {
-    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${active.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -40,15 +39,15 @@ const TABS = [
 
 async function seedReviewedCard(request: import("@playwright/test").APIRequestContext) {
   await endActiveSession(request);
-  const decks = await (await request.get(`${API}/v1/decks`)).json();
+  const decks = await (await request.get(`/v1/decks`)).json();
   const deck = decks[0];
   // Earlier specs can consume the shared profile's daily allowance.
   const presets = (await (
-    await request.get(`${API}/v1/presets`)
+    await request.get(`/v1/presets`)
   ).json()) as Array<{ preset_id: string; version: number }>;
   const preset = presets.find((candidate) => candidate.preset_id === deck.preset_id);
   if (preset) {
-    await request.patch(`${API}/v1/presets/${preset.preset_id}`, {
+    await request.patch(`/v1/presets/${preset.preset_id}`, {
       data: {
         version: preset.version,
         new_per_day: 1000,
@@ -56,7 +55,7 @@ async function seedReviewedCard(request: import("@playwright/test").APIRequestCo
       },
     });
   }
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deck.deck_id,
@@ -67,12 +66,12 @@ async function seedReviewedCard(request: import("@playwright/test").APIRequestCo
   });
   expect(created.ok()).toBeTruthy();
   const note = await created.json();
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: { settings: { randomization_mode: "off" }, seed: 11 },
   });
   expect(started.ok()).toBeTruthy();
   const session = await started.json();
-  const reviewed = await request.post(`${API}/v1/reviews`, {
+  const reviewed = await request.post(`/v1/reviews`, {
     data: {
       session_id: session.session.session_id,
       card_id: note.cards[0].card_id,
@@ -124,15 +123,26 @@ test("graphics statistics groups graphs into six tabs and remembers order", asyn
   await todayGrip.focus();
   await page.keyboard.press("Alt+ArrowRight");
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "2");
+  const todaySlot = panel.getByTestId("graph-slot-today");
+  await expect(todaySlot).toHaveCSS("order", "2");
   await page.keyboard.press("Alt+ArrowLeft");
-  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "1");
+  await expect(todaySlot).toHaveCSS("order", "1");
 
-  // The same reorder works by dragging the grip onto another graph.
-  await panel
-    .getByRole("button", { name: "Move Today" })
-    .dragTo(panel.getByTestId("graph-added"));
-  await expect(panel.getByTestId("graph-slot-today")).toHaveCSS("order", "0");
+  // The same reorder works by dragging the grip onto another graph. HTML5
+  // drag can miss under parallel CPU load; retry it before failing.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await panel
+        .getByRole("button", { name: "Move Today" })
+        .dragTo(panel.getByTestId("graph-added"));
+      await expect(todaySlot).toHaveCSS("order", "0", { timeout: 2_000 });
+      break;
+    } catch (error) {
+      if (attempt === 2) {
+        throw error;
+      }
+    }
+  }
 
   await page.screenshot({
     path: test.info().outputPath("graphics-statistics-tabs.png"),

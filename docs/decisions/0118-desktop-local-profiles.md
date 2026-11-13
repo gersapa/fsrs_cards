@@ -1,3 +1,10 @@
+---
+title: "0118 — Desktop local profiles as separate libraries"
+summary: "The desktop app had exactly one local profile: one library.sqlite pair, one backup set, and one browser-storage namespace. Different people sharing one Windows…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0118 — Desktop local profiles as separate libraries
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0088 — Suggestion neighbourhood, seven tags, and the advisory deck hint"
+summary: "Fast Add's tag chips seemed to disappear. The endpoint and contract were intact, but the client asked for only 12 neighbours and the backend aggregated tag…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0088 — Suggestion neighbourhood, seven tags, and the advisory deck hint
 
 - **Status:** Accepted

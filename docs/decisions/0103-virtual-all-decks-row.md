@@ -1,3 +1,10 @@
+---
+title: "0103 — Virtual All decks row in the Decks section"
+summary: "The Decks section header used to be a whole-collection shortcut. It now only collapses, resizes, and reorders the section, so the deck table has no row…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0103 — Virtual All decks row in the Decks section
 
 - **Status:** Accepted

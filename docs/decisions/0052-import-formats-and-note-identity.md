@@ -1,3 +1,10 @@
+---
+title: "0052 — Import formats, positional mapping, and stable note identity"
+summary: "The first importer mapped CSV columns by header name, was strictly additive (re-importing the same file duplicated every note), and accepted a native JSON dump…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0052 — Import formats, positional mapping, and stable note identity
 
 - **Status:** Accepted

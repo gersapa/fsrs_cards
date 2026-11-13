@@ -1,3 +1,10 @@
+---
+title: "0131 — Media tag suggestion settings"
+summary: "ADR 0130 introduced context-aware media tag suggestions with fixed gates: eight chips, two semantic-only slots, five context notes, a 0.30 semantic similarity…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0131 — Media tag suggestion settings
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0055 — Scoped export levels and simple CSV"
+summary: "ADR 0054 delivered a whole-library Library JSON export and a CSV export that could be narrowed only by an exact deck and a note type. Curation, AI-assisted…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0055 — Scoped export levels and simple CSV
 
 - **Status:** Accepted

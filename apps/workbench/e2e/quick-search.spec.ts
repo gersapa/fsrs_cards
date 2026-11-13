@@ -1,13 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function createQuickNotes(
   request: import("@playwright/test").APIRequestContext,
   count: number,
   token: string,
 ) {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
   const deck = decks[0]!;
@@ -21,7 +20,7 @@ async function createQuickNotes(
   for (let index = 0; index < count; index += 1) {
     const front = `${token} ${String.fromCharCode(65 + index)}`;
     const back = `Back ${token} ${index}`;
-    const created = await request.post(`${API}/v1/notes`, {
+    const created = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deck.deck_id,
@@ -47,7 +46,7 @@ async function createQuickNotes(
 async function endActiveSession(
   request: import("@playwright/test").APIRequestContext,
 ) {
-  const active = await request.get(`${API}/v1/sessions/active`);
+  const active = await request.get(`/v1/sessions/active`);
   if (!active.ok()) {
     return;
   }
@@ -55,7 +54,7 @@ async function endActiveSession(
     session?: { session_id: string; status: string };
   } | null;
   if (state?.session?.status === "active") {
-    await request.post(`${API}/v1/sessions/${state.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${state.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -183,7 +182,7 @@ test("Quick Search selects a block and starts a filtered review", async ({
   await expect(page.getByTestId("review-panel")).toBeVisible();
   await expect
     .poll(async () => {
-      const active = await request.get(`${API}/v1/sessions/active`);
+      const active = await request.get(`/v1/sessions/active`);
       if (!active.ok()) {
         return null;
       }
@@ -217,7 +216,7 @@ test("Quick Search selects a block and starts a filtered review", async ({
   await page.getByRole("menuitem", { name: "Review" }).click();
   await expect
     .poll(async () => {
-      const active = await request.get(`${API}/v1/sessions/active`);
+      const active = await request.get(`/v1/sessions/active`);
       if (!active.ok()) {
         return null;
       }
@@ -351,7 +350,7 @@ test("the meaning field indexes, finds notes, and reviews their cards", async ({
   await expect(page.getByTestId("review-panel")).toBeVisible();
   await expect
     .poll(async () => {
-      const active = await request.get(`${API}/v1/sessions/active`);
+      const active = await request.get(`/v1/sessions/active`);
       if (!active.ok()) {
         return null;
       }

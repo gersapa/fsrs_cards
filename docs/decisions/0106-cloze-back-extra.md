@@ -1,3 +1,10 @@
+---
+title: "0106 — Cloze Back Extra field"
+summary: "Anki's stock Cloze note type has two fields: the cloze text and Back Extra, which the stock answer template appends below the revealed text…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0106 — Cloze Back Extra field
 
 - **Status:** Accepted

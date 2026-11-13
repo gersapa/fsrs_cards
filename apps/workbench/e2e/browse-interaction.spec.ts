@@ -1,9 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import { reviewCard, startSession } from "./support/sessions";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 interface SeededNote {
   noteId: string;
@@ -17,11 +16,11 @@ interface SeededNote {
 async function seed(
   request: import("@playwright/test").APIRequestContext,
 ): Promise<{ deckName: string; notes: SeededNote[] }> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const deckName = `Interaction-${Date.now()}`;
-  const deckResponse = await request.post(`${API}/v1/decks`, {
+  const deckResponse = await request.post(`/v1/decks`, {
     data: { name: deckName, preset_id: decks[0]?.preset_id },
   });
   expect(deckResponse.ok()).toBeTruthy();
@@ -29,7 +28,7 @@ async function seed(
 
   const notes: SeededNote[] = [];
   for (const letter of ["A", "B", "C", "D"]) {
-    const response = await request.post(`${API}/v1/notes`, {
+    const response = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deckId,
@@ -65,7 +64,7 @@ const selectionText = (page: Page) =>
 async function endAllSessions(
   request: import("@playwright/test").APIRequestContext,
 ): Promise<void> {
-  const response = await request.get(`${API}/v1/sessions?limit=200`);
+  const response = await request.get(`/v1/sessions?limit=200`);
   if (!response.ok()) {
     return;
   }
@@ -75,7 +74,7 @@ async function endAllSessions(
   }>;
   for (const session of sessions) {
     if (session.status === "active" || session.status === "paused") {
-      await request.post(`${API}/v1/sessions/${session.session_id}/end`, {
+      await request.post(`/v1/sessions/${session.session_id}/end`, {
         data: { reason: "manual" },
       });
     }
@@ -178,7 +177,7 @@ test("the right-click menu acts on the selection", async ({ page, request }) => 
   await blue.click();
   await expect(page.getByText("Flag set on 1 card.")).toBeVisible();
   const flag = (await (
-    await request.get(`${API}/v1/cards/${notes[1]!.cardId}/flag`)
+    await request.get(`/v1/cards/${notes[1]!.cardId}/flag`)
   ).json()) as { flag: number };
   expect(flag.flag).toBe(4);
 
@@ -192,7 +191,7 @@ test("the right-click menu acts on the selection", async ({ page, request }) => 
   await expect(page.getByText("2 cards updated.")).toBeVisible();
   for (const index of [0, 2]) {
     const suspension = (await (
-      await request.get(`${API}/v1/cards/${notes[index]!.cardId}/suspension`)
+      await request.get(`/v1/cards/${notes[index]!.cardId}/suspension`)
     ).json()) as { suspended: boolean };
     expect(suspension.suspended).toBe(true);
   }
@@ -277,7 +276,7 @@ test("the menu marks, copies, resets, and shows card info", async ({
   await menu.getByRole("menuitem", { name: "Mark notes" }).click();
   await expect(page.getByText("Marked 1 note.")).toBeVisible();
   const marked = (await (
-    await request.get(`${API}/v1/notes/${notes[0]!.noteId}`)
+    await request.get(`/v1/notes/${notes[0]!.noteId}`)
   ).json()) as { tags: string[] };
   expect(marked.tags).toContain("marked");
 
@@ -388,7 +387,7 @@ test("the Due column switches between date and days without changing width", asy
   request,
 }) => {
   const { deckName, notes } = await seed(request);
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     name: string;
   }>;
@@ -461,7 +460,7 @@ test("the Due column switches between date and days without changing width", asy
     const restored = (await reloadedCell.textContent())!.trim();
     expect(restored).not.toMatch(daysPattern);
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -800,7 +799,7 @@ test("rescheduling a reviewed card from the row menu counts a postpone", async (
   request,
 }) => {
   const { deckName, notes } = await seed(request);
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     name: string;
   }>;
@@ -840,7 +839,7 @@ test("rescheduling a reviewed card from the row menu counts a postpone", async (
     await page.keyboard.press("Escape");
     await expect(reopened).toHaveCount(0);
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }

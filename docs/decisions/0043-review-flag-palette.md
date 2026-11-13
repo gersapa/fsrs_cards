@@ -1,3 +1,10 @@
+---
+title: "0043 — Six-color flag palette shown inline in the review menu"
+summary: "ADR 0028 gave the review card-actions menu an Anki-style flag submenu with seven fixed colors (Red, Orange, Green, Blue, Pink, Turquoise, Purple) plus Clear.…"
+status: "Accepted"
+date: "2026-11-02"
+---
+
 # 0043 — Six-color flag palette shown inline in the review menu
 
 - **Status:** Accepted

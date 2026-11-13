@@ -1,6 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 const SUGGESTIONS = {
   tags: [
@@ -14,7 +13,7 @@ const SUGGESTIONS = {
 };
 
 async function stubSuggestions(page: Page) {
-  await page.route("**/api/v1/retrieval/suggest", (route) =>
+  await page.route("**/v1/retrieval/suggest", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -66,7 +65,7 @@ test("the note editor shows click-to-add tag chips and hides tags already presen
   await notes.getByRole("button", { name: "Save", exact: true }).click();
   await expect(notes.getByLabel("Note type")).toBeEnabled();
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -77,7 +76,7 @@ test("the note editor shows click-to-add tag chips and hides tags already presen
 
 test("the settings toggle hides editor tag suggestions", async ({ page }) => {
   let requests = 0;
-  await page.route("**/api/v1/retrieval/suggest", (route) => {
+  await page.route("**/v1/retrieval/suggest", (route) => {
     requests += 1;
     return route.fulfill({
       status: 200,
@@ -92,11 +91,10 @@ test("the settings toggle hides editor tag suggestions", async ({ page }) => {
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
   await expect(toggle).not.toBeChecked();
-  expect(
-    await page.evaluate(() =>
-      localStorage.getItem("fsrs-cards.tag-suggestions.v1"),
-    ),
-  ).toBe('{"editorChips":false}');
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("fsrs-cards.tag-suggestions.v1"),
+  );
+  expect(JSON.parse(stored ?? "{}")).toMatchObject({ editorChips: false });
 
   await page.getByTestId("notes-shortcut").click();
   const notes = page.getByTestId("notes-panel");

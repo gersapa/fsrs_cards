@@ -1,3 +1,10 @@
+---
+title: "0091 — Browser column model, derived metrics, and postpone"
+summary: "The Browser table had fifteen fixed columns, five defaults, no width control, a toolbar Columns menu, and no row preview. The user asked for an Anki-like…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0091 — Browser column model, derived metrics, and postpone
 
 - **Status:** Accepted

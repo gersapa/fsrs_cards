@@ -1,3 +1,10 @@
+---
+title: "0021 — Hosted authentication and PostgreSQL deployment"
+summary: "The desktop application is a single-user local library with no login. The hosted webapp must use the same API and schema with multiple users,…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0021 — Hosted authentication and PostgreSQL deployment
 
 - **Status:** Accepted

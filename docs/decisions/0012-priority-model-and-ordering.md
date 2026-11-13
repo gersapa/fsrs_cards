@@ -1,3 +1,10 @@
+---
+title: "0012 — Priority model and session ordering"
+summary: "Review order must reflect the learner’s judgment of importance without changing FSRS memory state or conflating priority with exam planning. The learner wants…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0012 — Priority model and session ordering
 
 - **Status:** Accepted

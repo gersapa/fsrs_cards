@@ -1,3 +1,10 @@
+---
+title: "Database and Persistence"
+summary: "A library is a main .sqlite file plus, once media is used, a companion library.media.sqlite metadata database and a library.media/ media folder in the same…"
+status: "Active"
+date: "2026-11-11"
+---
+
 # Database and Persistence
 
 - **Status:** Architecture of record for the library file, schema, migrations, backups,

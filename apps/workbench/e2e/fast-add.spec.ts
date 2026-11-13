@@ -3,11 +3,10 @@ import {
   test,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "./fixtures/test";
 
 import { PNG_1X1, WEBP_1X1 } from "./support/media";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 interface ImageFile {
   name: string;
@@ -106,7 +105,7 @@ test("Fast Add saves from the keyboard and stays open for the next note", async 
   await expect(question).toBeFocused();
   await expect(dialog.getByText(/Saved to/)).toBeVisible();
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   expect(response.ok()).toBeTruthy();
@@ -129,7 +128,7 @@ test("Fast Add saves a question without an answer", async ({ page, request }) =>
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -148,7 +147,7 @@ test("Ctrl+Shift+Enter saves and closes", async ({ page, request }) => {
 
   await page.keyboard.press("Control+Shift+Enter");
   await expect(dialog).toHaveCount(0);
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   expect((await response.json()) as { total: number }).toMatchObject({
@@ -201,7 +200,7 @@ test("Fast Add saves once when Ctrl+Enter is pressed twice", async ({
   page,
   request,
 }) => {
-  await page.route("**/api/v1/notes", async (route) => {
+  await page.route("**/v1/notes", async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
       return;
@@ -218,7 +217,7 @@ test("Fast Add saves once when Ctrl+Enter is pressed twice", async ({
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as { total: number };
@@ -230,11 +229,11 @@ test("Fast Add includes suggested tags while the Tags field is untouched", async
   request,
 }) => {
   const token = `semantic ${Date.now()}`;
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
   for (let index = 0; index < 6; index += 1) {
-    const created = await request.post(`${API}/v1/notes`, {
+    const created = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: decks[0]!.deck_id,
@@ -248,7 +247,7 @@ test("Fast Add includes suggested tags while the Tags field is untouched", async
     expect(created.ok()).toBeTruthy();
   }
   for (let attempt = 0; attempt < 25; attempt += 1) {
-    const indexed = await request.post(`${API}/v1/retrieval/index`, {
+    const indexed = await request.post(`/v1/retrieval/index`, {
       data: { limit: 200 },
     });
     const body = (await indexed.json()) as { remaining: number };
@@ -270,7 +269,7 @@ test("Fast Add includes suggested tags while the Tags field is untouched", async
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -281,11 +280,11 @@ test("Fast Add includes suggested tags while the Tags field is untouched", async
 
 test("typing tags turns suggestions into opt-in chips", async ({ page, request }) => {
   const token = `semantic typed ${Date.now()}`;
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
   for (let index = 0; index < 6; index += 1) {
-    await request.post(`${API}/v1/notes`, {
+    await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: decks[0]!.deck_id,
@@ -298,7 +297,7 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
     });
   }
   for (let attempt = 0; attempt < 25; attempt += 1) {
-    const indexed = await request.post(`${API}/v1/retrieval/index`, {
+    const indexed = await request.post(`/v1/retrieval/index`, {
       data: { limit: 200 },
     });
     const body = (await indexed.json()) as { remaining: number };
@@ -322,7 +321,7 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -334,7 +333,7 @@ test("typing tags turns suggestions into opt-in chips", async ({ page, request }
 test("Fast Add explains when tag suggestions are suppressed", async ({
   page,
 }) => {
-  await page.route("**/api/v1/retrieval/suggest", async (route) => {
+  await page.route("**/v1/retrieval/suggest", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -412,7 +411,7 @@ test("Fast Add wraps a selection with the cloze icon", async ({
   await page.keyboard.press("Control+Enter");
   await expect(text).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -455,7 +454,7 @@ test("Fast Add uploads a pasted image and saves the reference", async ({
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -486,7 +485,7 @@ test("Fast Add uploads a dropped image into the answer", async ({
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {
@@ -541,7 +540,7 @@ test("Fast Add waits for an image upload before saving", async ({
   const uploadGate = new Promise<void>((resolve) => {
     releaseUpload = resolve;
   });
-  await page.route("**/api/v1/media", async (route) => {
+  await page.route("**/v1/media", async (route) => {
     if (route.request().method() === "POST") {
       await uploadGate;
     }
@@ -570,7 +569,7 @@ test("Fast Add waits for an image upload before saving", async ({
   await page.keyboard.press("Control+Enter");
   await expect(question).toHaveValue("");
 
-  const response = await request.get(`${API}/v1/browser/cards`, {
+  const response = await request.get(`/v1/browser/cards`, {
     params: { query: token },
   });
   const body = (await response.json()) as {

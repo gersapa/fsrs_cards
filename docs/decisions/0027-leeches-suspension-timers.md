@@ -1,3 +1,10 @@
+---
+title: "0027 — Leeches, suspension, timers, and auto advance"
+summary: "The deck options pane needs Anki's leech handling and review presentation settings without putting them on the FSRS scheduling path. The cards table is owned…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0027 — Leeches, suspension, timers, and auto advance
 
 - **Status:** Accepted

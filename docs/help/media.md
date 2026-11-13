@@ -1,3 +1,10 @@
+---
+title: "Media"
+summary: "Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window."
+status: "Active"
+date: "2026-11-13"
+---
+
 # Media
 
 Images, video, and audio can be uploaded into card fields and shown in the editor preview,

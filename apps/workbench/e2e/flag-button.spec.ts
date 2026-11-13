@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import {
@@ -8,7 +8,6 @@ import {
   startSession,
 } from "./support/sessions";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function createNote(
   request: APIRequestContext,
@@ -20,7 +19,7 @@ async function createNote(
   note_id: string;
   cards: Array<{ card_id: string; template: string; ordinal: number }>;
 }> {
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: { note_type: noteType, deck_id: deckId, fields: { front, back } },
   });
   expect(created.ok()).toBeTruthy();
@@ -34,7 +33,7 @@ async function cardFlag(
   request: APIRequestContext,
   cardId: string,
 ): Promise<number> {
-  const response = await request.get(`${API}/v1/cards/${cardId}/flag`);
+  const response = await request.get(`/v1/cards/${cardId}/flag`);
   expect(response.ok()).toBeTruthy();
   return ((await response.json()) as { flag: number }).flag;
 }

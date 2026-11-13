@@ -1,3 +1,10 @@
+---
+title: "0135 — Anki template special fields, conditionals, and filters"
+summary: "Templates only substituted note fields and the Multiple Choice virtual tokens. Anki templates also use special fields ({{FrontSide}}, {{Tags}}, {{Type}},…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0135 — Anki template special fields, conditionals, and filters
 
 - **Status:** Accepted

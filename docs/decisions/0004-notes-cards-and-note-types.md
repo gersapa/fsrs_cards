@@ -1,3 +1,10 @@
+---
+title: "0004 — Notes, cards, and built-in note types"
+summary: "Anki's note/card split is a core requirement: a note is authored content, a card is a reviewable unit with independent memory state. Users must be able to…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0004 — Notes, cards, and built-in note types
 
 - **Status:** Accepted

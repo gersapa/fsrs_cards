@@ -54,7 +54,7 @@ import {
   readTransferExportDelimiter,
   readTransferImportDelimiter,
   subscribeTransferDelimiters,
-} from "./transferPreferences";
+} from "../../transfer/transferPreferences";
 import styles from "./TransferPanel.module.css";
 
 type ExistingNotes = "update" | "ignore" | "duplicate";

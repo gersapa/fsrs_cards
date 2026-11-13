@@ -1,8 +1,15 @@
-# 0033 — Editable card templates (card types)
+---
+title: "0033 â€” Editable card templates (card types)"
+summary: "ADR 0004 deferred template editing until a template-language decision, and the Cards window was a read-only inspector. Anki's Card Types window lets the user…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
+# 0033 â€” Editable card templates (card types)
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended:** 2026-11-03 � Multiple Choice template markers are preserved and typed-answer review is now rendered (ADRs 0046, 0049); the generated {{choices}}/{{correct_answers}} tokens are allowed in field-based Multiple Choice templates (ADR 0050).
+- **Amended:** 2026-11-03 — Multiple Choice template markers are preserved and typed-answer review is now rendered (ADRs 0046, 0049); the generated {{choices}}/{{correct_answers}} tokens are allowed in field-based Multiple Choice templates (ADR 0050).
 - **Vocabulary:** follows ADR 0031. A template creates one card type (ADR 0031); the
   Cards window edits the templates of a note type. Field editing is ADR 0032.
 
@@ -28,7 +35,7 @@ submitted order defines the template ordinals.
 field's value. Every token must name a current field; an unknown token is rejected, so a
 typo cannot silently produce an empty card. The front template must not be empty for
 normal note types. `requires_field` is the "generate when this field has text" condition
-(Anki's `{{#Field}}…{{/Field}}` condition, simplified). `answer_mode: "typed"` marks the
+(Anki's `{{#Field}}â€¦{{/Field}}` condition, simplified). `answer_mode: "typed"` marks the
 typed-answer card type and is only valid for basic templates.
 
 Card-type names are trimmed, double quotes are removed as in Anki, and names are unique
@@ -38,15 +45,15 @@ cards are generated per deletion ordinal from the single template's field.
 
 ### Anki behaviours mirrored
 
-- **Add Card Type…** copies the selected template's text, condition, and answer mode,
+- **Add Card Typeâ€¦** copies the selected template's text, condition, and answer mode,
   appends it, and selects it. Saving creates a card for every existing note whose fields
   satisfy the template (Anki does the same when a card type is added).
-- **Rename Card Type…** changes the card type name only. Card bindings reference template
+- **Rename Card Typeâ€¦** changes the card type name only. Card bindings reference template
   IDs, so no cards change.
-- **Remove Card Type…** is refused when only one template remains. Confirming
+- **Remove Card Typeâ€¦** is refused when only one template remains. Confirming
   soft-deletes that template's cards for the profile and hides the template; review
   history remains append-only. The note itself is untouched.
-- **Reposition Card Type…** takes a 1-based position and reorders the templates.
+- **Reposition Card Typeâ€¦** takes a 1-based position and reorders the templates.
 - **Front / Back Template** tabs edit the render text; **Insert field** appends a field
   token. **Styling** stays informational: card styling uses the workbench theme tokens,
   and per-note-type CSS is deliberately not stored.

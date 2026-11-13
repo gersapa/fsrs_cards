@@ -1,3 +1,10 @@
+---
+title: "Architecture Overview"
+summary: "The desktop shell is thin. It loads the same workbench the browser uses and adds no feature logic. The backend is one process; background workers are added…"
+status: "Active"
+date: "2026-11-11"
+---
+
 # Architecture Overview
 
 - **Status:** Architecture of record for the implemented system: monolithic backend, shared

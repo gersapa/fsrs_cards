@@ -1,3 +1,10 @@
+---
+title: "AI Assistant Architecture"
+summary: "Assistant architecture: reasoning surface, capability broker, read-only tools, consent, proposals, and retrieval."
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # AI Assistant Architecture
 
 - **Status:** Accepted design (2026-11-04). The read-only assistant, the A1 context bridge,

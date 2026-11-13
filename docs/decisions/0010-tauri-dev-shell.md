@@ -1,3 +1,10 @@
+---
+title: "0010 — Tauri dev shell and deferred packaging"
+summary: "The desktop application needs a native window without duplicating the web UI. Python is required for fsrs-core and exam_revision, so a packaged app must…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0010 — Tauri dev shell and deferred packaging
 
 - **Status:** Accepted (provisional)

@@ -1,3 +1,10 @@
+---
+title: "0056 — Study Mode selector and dormant exam-optimized review"
+summary: "The Decks sidebar needs a visible mode switcher: SRS optimized (the existing FSRS due-based queues) and Exam optimized. Exam scheduling is not implemented:…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0056 — Study Mode selector and dormant exam-optimized review
 
 - **Status:** Accepted

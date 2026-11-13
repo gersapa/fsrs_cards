@@ -40,7 +40,6 @@ import {
   choiceNumber,
   choiceSpecOf,
   stripChoicePrefix,
-  clozeAnswer,
   clozeFieldNameOf,
   matchSavedCard,
   previewCards,
@@ -116,16 +115,18 @@ import {
   restorePointFor,
   type RestorePoint,
 } from "./fieldHistory";
+import {
+  defaultOptions,
+  exportFileBase,
+  previewText,
+  sameFields,
+  sameOptions,
+  type OptionDraft,
+} from "./editorDraft";
 import styles from "./NoteEditor.module.css";
 
 type Mode = "new" | "edit";
 type MenuId = "fields" | "cards" | "priority" | "retention" | "notes" | null;
-
-interface OptionDraft {
-  option_id?: string;
-  text: string;
-  is_correct: boolean;
-}
 
 interface FieldSelection {
   field: string;
@@ -154,12 +155,6 @@ const DEFAULT_RETENTION_OPTIONS = [0.8, 0.85, 0.9, 0.95, 0.97];
 
 const PREVIEW_WIDTH_KEY = "fsrs-cards.notes.preview-width.v1";
 const PANE_MODE_KEY = "fsrs-cards.notes.pane-mode.v1";
-
-function exportFileBase(note: NoteOut): string {
-  const first = Object.values(note.fields)[0]?.trim() ?? "";
-  const base = first.replace(/[\\/:*?"<>|]+/g, "-").trim().slice(0, 60);
-  return base || note.guid;
-}
 
 type PaneMode = "split" | "editor";
 type PreviewFace = "front" | "back";
@@ -196,24 +191,6 @@ function persistPaneMode(mode: PaneMode): void {
   } catch {
     // Blocked storage must not break the editor.
   }
-}
-
-function defaultOptions(): OptionDraft[] {
-  return [
-    { text: "", is_correct: true },
-    { text: "", is_correct: false },
-  ];
-}
-
-function previewText(note: NoteOut): string {
-  if (note.fields.front !== undefined) {
-    return note.fields.front || "(empty)";
-  }
-  if (note.fields.prompt !== undefined) {
-    return note.fields.prompt || "(no prompt)";
-  }
-  const first = Object.values(note.fields).find((value) => value.trim());
-  return first ? clozeAnswer(first) : "(empty)";
 }
 
 export interface NoteEditorProps {
@@ -268,36 +245,6 @@ export interface NoteEditorProps {
 type FieldUpdater =
   | Record<string, string>
   | ((current: Record<string, string>) => Record<string, string>);
-
-function sameFields(
-  left: Record<string, string>,
-  right: Record<string, string>,
-): boolean {
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if ((left[key] ?? "") !== (right[key] ?? "")) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function sameOptions(
-  draft: OptionDraft[],
-  saved: NoteOut["options"],
-): boolean {
-  return (
-    draft.length === saved.length &&
-    draft.every((option, index) => {
-      const other = saved[index];
-      return (
-        other !== undefined &&
-        option.text === other.text &&
-        option.is_correct === other.is_correct
-      );
-    })
-  );
-}
 
 /** The review card's ⋯ trigger, shown inactive inside the preview window. */
 function PreviewMenuButton() {

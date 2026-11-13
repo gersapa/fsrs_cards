@@ -1,3 +1,10 @@
+---
+title: "0067 — Today buckets use query-scoped summaries"
+summary: "The Today section's buckets (is:due, added:1, edited:1, rated:1, prop:due<0) opened the full Browser with the filter applied, while tag rows opened a…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0067 — Today buckets use query-scoped summaries
 
 - **Status:** Accepted

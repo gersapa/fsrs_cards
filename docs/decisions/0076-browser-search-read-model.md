@@ -1,3 +1,10 @@
+---
+title: "0076 — Browser search query plan, maintained read model, and Match case"
+summary: "GET /v1/browser/cards takes ~2.9–3.4 s; the empty query takes ~3.2 s. ; SqlBrowserRepository.listforuser is ~1.8 s; browserrows decoration is ~2.9 s…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0076 — Browser search query plan, maintained read model, and Match case
 
 - **Status:** Accepted; amends ADR 0036. Amended by ADR 0077 (card-level projection) and

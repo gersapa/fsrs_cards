@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 import {
   imagePayload,
@@ -27,7 +27,7 @@ async function upload(
   mimeType: "image/png" | "image/jpeg" | "image/webp",
   marker: string,
 ): Promise<string> {
-  const response = await request.post("/api/v1/media", {
+  const response = await request.post("/v1/media", {
     multipart: { file: imagePayload(name, mimeType, pngWithMarker(marker)) },
   });
   expect(response.status()).toBe(201);
@@ -38,7 +38,7 @@ async function moveToBin(
   request: APIRequestContext,
   mediaId: string,
 ): Promise<void> {
-  const response = await request.delete(`/api/v1/media/${mediaId}`);
+  const response = await request.delete(`/v1/media/${mediaId}`);
   expect(response.status()).toBe(204);
 }
 
@@ -46,8 +46,8 @@ async function createNoteWithMedia(
   request: APIRequestContext,
   mediaId: string,
 ): Promise<void> {
-  const decks = await (await request.get("/api/v1/decks")).json();
-  const created = await request.post("/api/v1/notes", {
+  const decks = await (await request.get("/v1/decks")).json();
+  const created = await request.post("/v1/notes", {
     data: {
       note_type: "basic",
       deck_id: decks[0].deck_id,
@@ -136,7 +136,7 @@ test("a bin image referenced by a note is kept instead of purged", async ({
   await expect(panel.getByTestId("media-bin-purge")).toBeDisabled();
   await panel.getByTestId(`media-restore-${mediaId}`).click();
   await expect(panel.getByTestId(`media-row-${mediaId}`)).toHaveCount(0);
-  expect((await request.get(`/api/v1/media/${mediaId}`)).status()).toBe(200);
+  expect((await request.get(`/v1/media/${mediaId}`)).status()).toBe(200);
 });
 
 test("permanent delete and empty bin remove content and thumbnails", async ({
@@ -174,7 +174,7 @@ test("permanent delete and empty bin remove content and thumbnails", async ({
   await expect(purge).toContainText("cannot be undone");
   await page.getByTestId("media-purge-confirm").click();
   await expect(panel.getByTestId(`media-row-${first}`)).toHaveCount(0);
-  expect((await request.get(`/api/v1/media/${first}/content`)).status()).toBe(
+  expect((await request.get(`/v1/media/${first}/content`)).status()).toBe(
     404,
   );
 
@@ -183,7 +183,7 @@ test("permanent delete and empty bin remove content and thumbnails", async ({
   await expect(empty).toBeVisible();
   await page.getByTestId("media-empty-confirm").click();
   await expect(panel.getByTestId("media-empty")).toBeVisible();
-  expect((await request.get(`/api/v1/media/${second}/content`)).status()).toBe(
+  expect((await request.get(`/v1/media/${second}/content`)).status()).toBe(
     404,
   );
 });

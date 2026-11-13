@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
 
 import {
   openActivityPanel,
@@ -7,10 +7,9 @@ import {
   selectActivity,
 } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
-  const response = await request.get(`${API}/v1/sessions/active`);
+  const response = await request.get(`/v1/sessions/active`);
   if (!response.ok()) {
     return;
   }
@@ -18,7 +17,7 @@ async function endActiveSession(request: APIRequestContext): Promise<void> {
     session: { session_id: string };
   } | null;
   if (active) {
-    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${active.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -28,10 +27,10 @@ async function createDeck(
   request: APIRequestContext,
   name: string,
 ): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -45,7 +44,7 @@ async function createCard(
   back = "Stream answer",
   priority = 3,
 ): Promise<string> {
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
@@ -146,7 +145,7 @@ test("a multiple-choice card is served without a session", async ({
   const deckName = `Stream MC ${suffix}`;
   const prompt = `Stream MC prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "multiple_choice",
       deck_id: deckId,
@@ -185,7 +184,7 @@ test("a paused set is resumed from Session History, not Review", async ({
   const deckId = await createDeck(request, deckName);
   await createCard(request, deckId, question);
 
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [deckId], include_new: true },
       settings: { randomization_mode: "off" },
@@ -195,7 +194,7 @@ test("a paused set is resumed from Session History, not Review", async ({
   const sessionId = ((await started.json()) as {
     session: { session_id: string };
   }).session.session_id;
-  const paused = await request.post(`${API}/v1/sessions/${sessionId}/pause`);
+  const paused = await request.post(`/v1/sessions/${sessionId}/pause`);
   expect(paused.ok()).toBeTruthy();
 
   try {
@@ -215,7 +214,7 @@ test("a paused set is resumed from Session History, not Review", async ({
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(question)).toBeVisible();
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -235,7 +234,7 @@ test("Study Now pauses a running set instead of refusing", async ({
   await createCard(request, runningId, `Running question ${suffix}`);
   await createCard(request, targetId, targetFront);
 
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [runningId], include_new: true },
       settings: { randomization_mode: "off" },
@@ -256,9 +255,9 @@ test("Study Now pauses a running set instead of refusing", async ({
     await expect(review.getByText(targetFront)).toBeVisible();
     await expect(review.getByTestId("resume-session")).toHaveCount(0);
 
-    const active = await request.get(`${API}/v1/sessions/active`);
+    const active = await request.get(`/v1/sessions/active`);
     expect(await active.json()).toBeNull();
-    const list = await request.get(`${API}/v1/sessions?limit=20`);
+    const list = await request.get(`/v1/sessions?limit=20`);
     const sessions = (await list.json()) as Array<{
       session_id: string;
       status: string;
@@ -267,7 +266,7 @@ test("Study Now pauses a running set instead of refusing", async ({
       sessions.find((session) => session.session_id === sessionId)?.status,
     ).toBe("paused");
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -289,7 +288,7 @@ test("a set paused by a newer set is restarted from Session History", async ({
   await createCard(request, runningId, runningFront);
 
   async function start(deckId: string): Promise<string> {
-    const response = await request.post(`${API}/v1/sessions`, {
+    const response = await request.post(`/v1/sessions`, {
       data: {
         scope: { deck_ids: [deckId], include_new: true },
         settings: { randomization_mode: "off" },
@@ -323,10 +322,10 @@ test("a set paused by a newer set is restarted from Session History", async ({
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(pausedFront)).toBeVisible();
   } finally {
-    await request.post(`${API}/v1/sessions/${runningSessionId}/end`, {
+    await request.post(`/v1/sessions/${runningSessionId}/end`, {
       data: { reason: "manual" },
     });
-    await request.post(`${API}/v1/sessions/${pausedSessionId}/end`, {
+    await request.post(`/v1/sessions/${pausedSessionId}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -364,7 +363,7 @@ test("a type-in-the-answer card compares the typed response", async ({
   const suffix = Date.now();
   const deckName = `Typed ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic_type_in_answer",
       deck_id: deckId,

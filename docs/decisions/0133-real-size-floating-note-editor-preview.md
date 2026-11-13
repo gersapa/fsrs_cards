@@ -1,3 +1,10 @@
+---
+title: "0133 — Real-size floating Note Editor Preview"
+summary: "The Note Editor's Preview window was a modal portal capped at 60% of the workbench width and height. A fitPreviewScale layout pass measured the card and…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0133 — Real-size floating Note Editor Preview
 
 - **Status:** Accepted

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -19,8 +20,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXE_NAME = "fsrs-cards-api.exe" if os.name == "nt" else "fsrs-cards-api"
 EXE = ROOT / "apps" / "desktop" / "src-tauri" / "backend-dist" / "fsrs-cards-api" / EXE_NAME
-# Mirrors apps/api/src/fsrs_cards_api/infrastructure/database/schema.py.
-EXPECTED_SCHEMA_VERSION = 41
+# Read from the schema module so the smoke check cannot drift from the app.
+SCHEMA_SOURCE = (
+    ROOT
+    / "apps"
+    / "api"
+    / "src"
+    / "fsrs_cards_api"
+    / "infrastructure"
+    / "database"
+    / "schema.py"
+)
+_SCHEMA_MATCH = re.search(
+    r"^EXPECTED_SCHEMA_VERSION = (\d+)$",
+    SCHEMA_SOURCE.read_text(encoding="utf-8"),
+    re.MULTILINE,
+)
+assert _SCHEMA_MATCH, "EXPECTED_SCHEMA_VERSION not found in schema.py"
+EXPECTED_SCHEMA_VERSION = int(_SCHEMA_MATCH.group(1))
 TOKEN = "smoke-test-token-0123456789"
 MODEL_SOURCE = (
     ROOT

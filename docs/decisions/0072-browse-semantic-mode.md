@@ -1,3 +1,10 @@
+---
+title: "0072 — Semantic mode in the card browser"
+summary: "Browse is a card-level table over GET /v1/browser/cards; semantic retrieval returns note-level hits from POST /v1/retrieval/search. Quick Search already offers…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0072 — Semantic mode in the card browser
 
 - **Status:** Accepted; amended by ADR 0080 (configurable result count, relevance display

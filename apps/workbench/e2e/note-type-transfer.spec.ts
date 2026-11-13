@@ -1,10 +1,9 @@
 import { readFile } from "node:fs/promises";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("a note type exports to .fsznt and imports as a suffixed copy", async ({
   page,
@@ -12,7 +11,7 @@ test("a note type exports to .fsznt and imports as a suffixed copy", async ({
 }) => {
   const suffix = Date.now();
   const sourceName = `E2E note type ${suffix}`;
-  const created = await request.post(`${API}/v1/note-types`, {
+  const created = await request.post(`/v1/note-types`, {
     data: { name: sourceName, clone_from: "basic" },
   });
   expect(created.ok()).toBeTruthy();
@@ -99,12 +98,12 @@ test("a note type exports to .fsznt and imports as a suffixed copy", async ({
     ).toBeVisible();
   } finally {
     const listed = (await (
-      await request.get(`${API}/v1/note-types`)
+      await request.get(`/v1/note-types`)
     ).json()) as Array<{ note_type_id: string; name: string }>;
     for (const type of listed) {
       if (type.name.startsWith(source.name)) {
         await request.delete(
-          `${API}/v1/note-types/${type.note_type_id}`,
+          `/v1/note-types/${type.note_type_id}`,
         );
       }
     }

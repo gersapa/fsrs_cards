@@ -1,9 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 interface DeckRow {
   deck_id: string;
@@ -11,8 +10,8 @@ interface DeckRow {
 }
 
 async function createDeck(request: APIRequestContext, name: string): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as DeckRow[];
-  const created = await request.post(`${API}/v1/decks`, {
+  const decks = (await (await request.get(`/v1/decks`)).json()) as DeckRow[];
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -24,7 +23,7 @@ async function createCard(
   deckId: string,
   front: string,
 ): Promise<{ noteId: string; cardId: string }> {
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
@@ -40,7 +39,7 @@ async function createCard(
 }
 
 async function startSession(request: APIRequestContext, deckId: string): Promise<void> {
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [deckId], include_new: true },
       allow_ahead: false,
@@ -53,7 +52,7 @@ async function startSession(request: APIRequestContext, deckId: string): Promise
 }
 
 async function latestRating(request: APIRequestContext, cardId: string): Promise<number> {
-  const response = await request.get(`${API}/v1/cards/${cardId}/history`);
+  const response = await request.get(`/v1/cards/${cardId}/history`);
   expect(response.ok()).toBeTruthy();
   const logs = (await response.json()) as Array<{ rating: number }>;
   return logs[logs.length - 1]!.rating;
@@ -62,7 +61,7 @@ async function latestRating(request: APIRequestContext, cardId: string): Promise
 // A failed assertion must not leave an active session behind for the specs
 // that share this library.
 test.afterEach(async ({ request }) => {
-  const response = await request.get(`${API}/v1/sessions/active`);
+  const response = await request.get(`/v1/sessions/active`);
   if (!response.ok()) {
     return;
   }
@@ -70,7 +69,7 @@ test.afterEach(async ({ request }) => {
     session: { session_id: string };
   } | null;
   if (active) {
-    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${active.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -86,10 +85,10 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   await startSession(request, deckId);
 
   // Seed non-default keys so the panel's asynchronous load is observable.
-  const initial = (await (await request.get(`${API}/v1/settings`)).json()) as {
+  const initial = (await (await request.get(`/v1/settings`)).json()) as {
     version: number;
   };
-  const seeded = await request.patch(`${API}/v1/settings`, {
+  const seeded = await request.patch(`/v1/settings`, {
     data: {
       version: initial.version,
       rating_keys: { "1": "q", "2": "w", "3": "e", "4": "r" },
@@ -110,7 +109,7 @@ test("rating keys follow the profile settings and Space/Enter rate Good", async 
   await expect(again).toHaveValue("a");
   await settings.getByRole("button", { name: "Save review shortcuts" }).click();
   await expect(page.getByText("Review shortcut keys saved.")).toBeVisible();
-  const saved = (await (await request.get(`${API}/v1/settings`)).json()) as {
+  const saved = (await (await request.get(`/v1/settings`)).json()) as {
     rating_keys: Record<string, string>;
   };
   expect(saved.rating_keys).toEqual({ "1": "a", "2": "s", "3": "d", "4": "f" });

@@ -1,3 +1,10 @@
+---
+title: "0047 — Positional note-type conversion and editor draft retention"
+summary: "ADR 0034 mapped a note's fields onto the target type by field name and converted a saved note as soon as the Type control changed. That lost values whenever…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0047 — Positional note-type conversion and editor draft retention
 
 - **Status:** Accepted

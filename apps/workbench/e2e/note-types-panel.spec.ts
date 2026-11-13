@@ -1,23 +1,38 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
-test("the note types activity edits fields, templates, and options", async ({ page }) => {
+test("the note types activity edits fields, templates, and options", async ({
+  page,
+  request,
+}) => {
   const suffix = Date.now();
+  const baseName = `Panel base ${suffix}`;
+  const listed = (await (await request.get("/v1/note-types")).json()) as Array<{
+    key: string;
+  }>;
+  const multipleChoice = listed.find((type) => type.key === "multiple_choice");
+  expect(multipleChoice).toBeTruthy();
+  const created = await request.post("/v1/note-types", {
+    data: { name: baseName, clone_from: multipleChoice!.key },
+  });
+  expect(created.ok()).toBeTruthy();
+
   await page.goto("/");
   await openActivityPanel(page, "Note types", "Note Types");
   const panel = page.getByTestId("note-types-panel");
   await expect(panel).toBeVisible();
 
-  await panel.getByRole("button", { name: /Multiple Choice/ }).click();
-  await expect(panel.getByRole("heading", { name: "Multiple Choice", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: new RegExp(baseName) }).click();
+  await expect(
+    panel.getByRole("heading", { name: baseName, exact: true }),
+  ).toBeVisible();
 
   await panel.getByRole("tab", { name: "Options" }).click();
   await panel.getByLabel("LaTeX header").fill("\begin{document}");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(/Saved “Multiple Choice”/)).toBeVisible();
+  await expect(page.getByText(`Saved “${baseName}”`)).toBeVisible();
 
   await panel.getByRole("tab", { name: "Fields" }).click();
   await expect(panel.getByRole("list", { name: "Fields" })).toBeVisible();
@@ -42,7 +57,7 @@ test("the note types activity edits fields, templates, and options", async ({ pa
   const clone = panel.getByRole("dialog", { name: "Clone note type" });
   await expect(
     clone.getByRole("textbox", { name: "Note type name" }),
-  ).toHaveValue("Multiple Choice (copy)");
+  ).toHaveValue(`${baseName} (copy)`);
   await clone
     .getByRole("textbox", { name: "Note type name" })
     .fill(`Panel ${suffix}`);
@@ -72,7 +87,7 @@ test("a hidden default type is restored from the restore window", async ({
   page,
   request,
 }) => {
-  const listed = (await (await request.get(`${API}/v1/note-types`)).json()) as Array<{
+  const listed = (await (await request.get(`/v1/note-types`)).json()) as Array<{
     note_type_id: string;
     key: string;
     name: string;
@@ -98,7 +113,7 @@ test("a hidden default type is restored from the restore window", async ({
   // Editing fields materializes a copy and hides the shared default, which is
   // the "default was modified" case the Restore window must recover.
   const materialized = await request.put(
-    `${API}/v1/note-types/${target.note_type_id}/fields`,
+    `/v1/note-types/${target.note_type_id}/fields`,
     {
       data: {
         fields: target.fields.map((field) => ({
@@ -144,27 +159,15 @@ test("a hidden default type is restored from the restore window", async ({
 test("a type with notes cannot be deleted", async ({ page, request }) => {
   const suffix = Date.now();
   const name = `Used ${suffix}`;
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
-  // Earlier specs may have materialized/hidden the shared "basic"; use any
-  // visible type that still has front/back fields.
-  const types = (await (await request.get(`${API}/v1/note-types`)).json()) as Array<{
-    key: string;
-    fields: Array<{ name: string }>;
-  }>;
-  const source = types.find(
-    (type) =>
-      type.fields.some((field) => field.name === "front") &&
-      type.fields.some((field) => field.name === "back"),
-  );
-  expect(source).toBeTruthy();
-  const cloned = await request.post(`${API}/v1/note-types`, {
-    data: { name, clone_from: source!.key },
+  const cloned = await request.post(`/v1/note-types`, {
+    data: { name, clone_from: "basic" },
   });
   expect(cloned.ok()).toBeTruthy();
   const clone = (await cloned.json()) as { key: string };
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: clone.key,
       deck_id: decks[0]!.deck_id,

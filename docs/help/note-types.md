@@ -1,3 +1,10 @@
+---
+title: "Note types"
+summary: "A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Note types
 
 A **note** is the content you author: one value per field. Its **note type** is the

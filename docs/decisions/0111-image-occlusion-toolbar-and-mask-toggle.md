@@ -1,3 +1,10 @@
+---
+title: "0111 — Image Occlusion toolbar, mask-editor toggle, and reset"
+summary: "Users coming from Anki rely on both actions and on formatting the Header, Back Extra, and Comments fields with the ordinary toolbar."
+status: "Accepted"
+date: "2026-11-10"
+---
+
 # 0111 — Image Occlusion toolbar, mask-editor toggle, and reset
 
 - **Status:** Accepted

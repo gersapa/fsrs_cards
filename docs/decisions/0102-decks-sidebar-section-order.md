@@ -1,3 +1,10 @@
+---
+title: "0102 — Decks sidebar section order"
+summary: "The Decks sidebar renders Pinned, Decks, Tags, and Today in the fixed order held by SIDEBARSECTIONORDER. Collapse, size, and enabled state already persist per…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0102 — Decks sidebar section order
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0127 — Preview windows close on a single Escape"
+summary: "Preview surfaces are opened over the workbench: the Note editor Preview modal, the Browser and Quick Search row thumbnails, the Media hover preview, and…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0127 — Preview windows close on a single Escape
 
 - **Status:** Accepted

@@ -5,14 +5,14 @@ import {
   saveMediaLibraryPrefs,
   subscribeMediaLibraryPrefs,
   type MediaLibraryPrefs,
-} from "../media/mediaPreferences";
+} from "../../media/mediaPreferences";
 import {
   MAX_THUMBNAIL_MAX,
   MIN_THUMBNAIL_MAX,
   THUMBNAIL_SLIDER_STEP,
   clampThumbnailMax,
   clampThumbnailSize,
-} from "../media/mediaThumbnailSize";
+} from "../../media/mediaThumbnailSize";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local cap for the Media Library thumbnail grid. */

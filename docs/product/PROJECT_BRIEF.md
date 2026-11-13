@@ -1,3 +1,10 @@
+---
+title: "FSRS Cards — Product Brief"
+summary: "FSRS Cards is a local-first, card-only spaced-repetition application for one learner per library. Hosted mode supports multiple accounts over PostgreSQL. It…"
+status: "Active"
+date: "2026-10-31"
+---
+
 # FSRS Cards — Product Brief
 
 - **Status:** Canonical requirements for v1. Implemented state is tracked in

@@ -1,3 +1,10 @@
+---
+title: "0038 — Tab-free central workspace with splits and detached panes"
+summary: "Dockview grouped panels as tabs. Opening Notes, Review, and a deck summary left a growing tab strip, and the active panel was one click away rather than the…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0038 — Tab-free central workspace with splits and detached panes
 
 - **Status:** Accepted

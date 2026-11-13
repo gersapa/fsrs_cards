@@ -1,3 +1,10 @@
+---
+title: "0028 — Review card-actions menu, flags, burials, and note actions"
+summary: "Studying in Anki exposes a per-card menu for quick actions: flag, bury, reset, set due date, suspend, card info, edit, mark/bury/suspend note, create a copy,…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0028 — Review card-actions menu, flags, burials, and note actions
 
 - **Status:** Accepted

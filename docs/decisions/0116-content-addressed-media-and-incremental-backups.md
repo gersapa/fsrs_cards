@@ -1,3 +1,10 @@
+---
+title: "0116 — Content-addressed media and incremental media backups"
+summary: "ADR 0105 stored every image in library.media.sqlite as a content BLOB and paired the whole file with every backup. That is simple for a small image library,…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0116 — Content-addressed media and incremental media backups
 
 - **Status:** Accepted

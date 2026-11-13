@@ -1,3 +1,10 @@
+---
+title: "ADR 0041 — DeepSeek web search for the assistant"
+summary: "ADR 0037 fixed the assistant as a browser-only chat that calls the selected provider directly from the webview. Every provider was called as a plain…"
+status: "Accepted"
+date: "2026-11-02"
+---
+
 # ADR 0041 — DeepSeek web search for the assistant
 
 - **Status:** accepted (2026-11-02)

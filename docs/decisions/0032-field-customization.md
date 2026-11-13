@@ -1,8 +1,15 @@
-# 0032 — Editable note-type fields and copy-on-write built-ins
+---
+title: "0032 â€” Editable note-type fields and copy-on-write built-ins"
+summary: "ADR 0004 left note-type fields code-defined and read-only; the Fields window was an inspector with Add/Delete/Rename/Reposition disabled. Anki's Fields dialog…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
+# 0032 â€” Editable note-type fields and copy-on-write built-ins
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended:** 2026-11-03 � Multiple Choice choice and correct fields are structural and protected (ADR 0046).
+- **Amended:** 2026-11-03 — Multiple Choice choice and correct fields are structural and protected (ADR 0046).
 - **Vocabulary:** follows ADR 0031.
 
 ## Context
@@ -25,7 +32,7 @@ from search. The submitted order is the new ordinal order. A field absent from t
 is deleted. `sort_field_index` chooses the browser sort field.
 
 The description field is stored empty when the user leaves it alone: the per-field hint
-("Question or prompt…") appears only as an input placeholder, never as saved text.
+("Question or promptâ€¦") appears only as an input placeholder, never as saved text.
 
 Validation mirrors Anki's `fix_name`: strip surrounding whitespace and leading `#/^`,
 remove `{`, `}`, `:`, and `"`; an empty name is rejected; names are unique
@@ -78,5 +85,5 @@ are already owned and skip the copy step.
   materialized copy's key, migrates its draft values, and reloads the open note; the
   saved note's content is unchanged because the server already moved the keys.
 - Field editing stays limited to text fields; card templates remain read-only (ADR
-  0004). Adding a field does not add it to any template yet — template editing is the
+  0004). Adding a field does not add it to any template yet â€” template editing is the
   next task.

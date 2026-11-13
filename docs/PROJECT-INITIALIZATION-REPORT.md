@@ -1,3 +1,10 @@
+---
+title: "Project Initialization Report"
+summary: "FSRS Cards is a feature-complete v1, not a prototype. Slices 0–12 delivered content authoring, FSRS scheduling, every session mode with daily accounting,…"
+status: "Active"
+date: "2026-11-01"
+---
+
 # Project Initialization Report
 
 - **Status:** Baseline audit for 2026-11-01. Point-in-time and non-normative: it records

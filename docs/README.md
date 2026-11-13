@@ -1,8 +1,15 @@
+---
+title: "Documentation Index"
+summary: "CLAUDE.md is the always-on entry point. This page is the complete map of the repository documentation: read the owning document before changing a subject, and…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Documentation Index
 
 - **Status:** Complete inventory of `docs/`; kept current by
   `apps/api/tests/architecture/test_documentation.py`.
-- **Date:** 2026-11-09
+- **Date:** 2026-11-13
 
 [`CLAUDE.md`](../CLAUDE.md) is the always-on entry point. This page is the complete map of
 the repository documentation: read the owning document before changing a subject, and do
@@ -15,82 +22,84 @@ authority.
 |---|---|
 | New to the repository | [`README.md`](../README.md), [`CLAUDE.md`](../CLAUDE.md), [Architecture overview](architecture/overview.md) |
 | Changing product behavior | [Product brief](product/PROJECT_BRIEF.md), the owning architecture document, and the ADRs |
-| Planning or closing a slice | [Slice roadmap](tasks/slice-roadmap.md), [SDLC governance](SDLC-GOVERNANCE.md) |
+| Planning or closing a slice | [Slice roadmap](tasks/slice-roadmap.md), [Workstream ownership](tasks/ownership.md), [SDLC governance](SDLC-GOVERNANCE.md) |
 | Changing an API, schema, or invariant | [Database](architecture/database.md), [Synchronization](architecture/synchronization.md), [Scheduling](architecture/scheduling.md), ADRs |
 | Integrating or changing exam planning | [exam_revision integration](architecture/exam-revision-integration.md), [Scheduling](architecture/scheduling.md), ADRs 0006, 0019, 0020, 0056 |
 | Simulating workload or retention | [Simulation](architecture/simulation.md), [Scheduling](architecture/scheduling.md) |
 | Working on the frontend | [Frontend workbench](architecture/workbench.md), [Help topics](help/) |
-| Verifying work | [Testing](testing.md), [Slice roadmap §How to resume](tasks/slice-roadmap.md#how-to-resume-in-a-new-session) |
+| Verifying work | [Testing](testing.md), [Workstream ownership](tasks/ownership.md), [Slice roadmap §How to resume](tasks/slice-roadmap.md#how-to-resume-a-workstream) |
 | Hosting or deploying | [`deploy/README.md`](../deploy/README.md) |
+
+<!-- docs-index:begin -->
 
 ## Product and process
 
-- [Product brief](product/PROJECT_BRIEF.md) — canonical scope, requirements, and exclusions.
-- [SDLC governance](SDLC-GOVERNANCE.md) — process authority, quality gates, releases, risk.
-- [Project initialization report](PROJECT-INITIALIZATION-REPORT.md) — dated 2026-11-01
-  baseline audit; point-in-time and non-normative.
-- [Testing](testing.md) — test layers, local gates, per-area expectations, E2E operations.
-- [Slice roadmap](tasks/slice-roadmap.md) — current work, evidence, and handoff.
-- [AI assistant roadmap](tasks/ai-assistant-roadmap.md) — proposed capability catalog,
-  proposal/inbox and retrieval design, security model, and slice plan (2026-11-04).
+- [FSRS Cards — Product Brief](product/PROJECT_BRIEF.md) — FSRS Cards is a local-first, card-only spaced-repetition application for one learner per library. Hosted mode supports multiple accounts over PostgreSQL. It…
+- [Software Development Lifecycle Governance](SDLC-GOVERNANCE.md) — Process authority: roles, slices, quality gates, evidence, change control, releases, and risk.
+- [Project Initialization Report](PROJECT-INITIALIZATION-REPORT.md) — FSRS Cards is a feature-complete v1, not a prototype. Slices 0–12 delivered content authoring, FSRS scheduling, every session mode with daily accounting,…
+- [Testing and Verification](testing.md) — Test layers, local gates, per-area expectations, E2E operations, and reporting.
+- [Slice Roadmap and Handoff](tasks/slice-roadmap.md) — Current work, delivery log, resume instructions, and verification commands for fsrs_cards.
+- [Workstream Ownership](tasks/ownership.md) — This document is the mechanism behind SDLC governance §15. A slice is the unit of delivery. A workstream is one session working one slice with declared owned…
+- [Delivered Slice Log](tasks/delivered-log.md) — Append-only delivery records for work delivered under the workstream policy.
+- [AI Assistant Capability Plan and Roadmap](tasks/ai-assistant-roadmap.md) — The assistant is a browser-local chat with a bounded tool loop. It is not a backend service, and it has no write path.
 
 ## Architecture
 
-- [Overview](architecture/overview.md) — system context, modules, runtime, auth, siblings.
-- [Domain model](architecture/domain-model.md) — vocabulary, entities, invariants.
-- [Scheduling and planning](architecture/scheduling.md) — FSRS and `exam_revision`
-  boundaries, queues, sessions, review stream, daily accounting.
-- [exam_revision integration](architecture/exam-revision-integration.md) — the
-  app-owned integration contract: data mapping, request construction, capacity
-  precedence, persistence, plan-aware queue, workbench defaults, verification,
-  and the current gaps.
-- [Simulation and forecasting](architecture/simulation.md) — fsrs-full forecast,
-  retention, and scenario capabilities; the planned read-only Simulation area;
-  dependency and pin notes. Assessment only, not implemented.
-- [Database and persistence](architecture/database.md) — library file, schema, migrations,
-  backups, import/export storage, PostgreSQL portability.
-- [Frontend workbench](architecture/workbench.md) — shell, panels, layout, events,
-  assistant, design tokens, platform adapters.
-- [AI assistant](architecture/assistant.md) — capability broker, proposal/inbox boundary,
-  context bridge, local retrieval, external MCP bridge, and the slice traceability.
-- [Synchronization](architecture/synchronization.md) — note GUID, content hash, revision,
-  and the future master/student model.
-- [Image Occlusion](architecture/image-occlusion.md) — design assessment for the missing
-  Anki stock note type; not implemented.
+- [AI Assistant Architecture](architecture/assistant.md) — Assistant architecture: reasoning surface, capability broker, read-only tools, consent, proposals, and retrieval.
+- [Database and Persistence](architecture/database.md) — A library is a main .sqlite file plus, once media is used, a companion library.media.sqlite metadata database and a library.media/ media folder in the same…
+- [Domain Model](architecture/domain-model.md) — These five words are the vocabulary for the rest of the project. Use them exactly; do not use "card type" as a synonym for "template".
+- [exam_revision integration](architecture/exam-revision-integration.md) — The app-owned fsrs_cards side of the exam_revision integration: data mapping, capacity precedence, persistence, plan-aware queue, and verification.
+- [Image Occlusion](architecture/image-occlusion.md) — Anki's stock note types are Basic, Basic (and reversed card), Basic (optional reversed card), Basic (type in the answer), Cloze, and Image Occlusion.…
+- [Architecture Overview](architecture/overview.md) — The desktop shell is thin. It loads the same workbench the browser uses and adds no feature logic. The backend is one process; background workers are added…
+- [Scheduling and Planning](architecture/scheduling.md) — Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…
+- [Simulation and Forecasting](architecture/simulation.md) — fsrs-full commit a1c10c45d81c8fffd0272a6063997fea25e3800b adds simulation, workload forecasting, retention experiments, and synthetic histories. The…
+- [Note identity and future synchronization](architecture/synchronization.md) — This document describes the identity/versioning foundation implemented in schema 21 and the master → student synchronization model the application is prepared…
+- [Frontend Workbench](architecture/workbench.md) — Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — all accepted decisions, 0001–0134.
+- [ADR index](decisions/README.md) — 141 accepted records, numbered 0001–0141.
 
 ## Online help
 
-- [Browse](help/browse.md) — search grammar, filters, columns, embedded editor.
-- [Note editor](help/note-editor.md) — top bar, preview, fields, Multiple Choice authoring.
-- [Note types](help/note-types.md) — picker, Note Types panel, field editing.
-- [Card types](help/card-types.md) — templates, styling, generated tokens.
-- [Graphics statistics](help/graphics-statistics.md) — scope, tabs, graphs, visibility.
-- [Transfer](help/transfer.md) — import/export formats, scopes, identity rules.
-- [Media](help/media.md) — image formats, upload/paste/drop, references, and the manager.
-- [Backups](help/backups.md) — snapshots, external copies, the reminder, and restore.
-- [Profiles](help/profiles.md) — desktop profiles, switching, password lock, deletion.
-- [Simulation](help/simulation.md) — read-only workload forecasts, engines, retention
-  comparison, and warnings.
-- [Assistant](help/assistant.md) — providers, keys, library consent, current-card
-  context, and the read-only boundary.
+- [Assistant](help/assistant.md) — The assistant is an optional chat in the right-hand secondary sidebar. It helps you reason about a card, explain an answer, and think through study plans. It…
+- [Backups and external copies](help/backups.md) — The reminder nudges the active profile to make an external copy. It is on by default and weekly. It never copies anything by itself and only appears while the…
+- [Browse](help/browse.md) — Browse is the card browser: every card in the library in one sortable table, with Anki-style search and filters. Select Browse on the activity bar, then choose…
+- [Templates and card types](help/card-types.md) — A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…
+- [Graphics Statistics](help/graphics-statistics.md) — The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…
+- [Media](help/media.md) — Images, video, and audio can be uploaded into card fields and shown in the editor preview, Review, Browse hover previews, Quick Search, and the Preview window.
+- [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
+- [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
+- [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
+- [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
+- [Import and export](help/transfer.md) — Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…
 
 ## Contracts and operations
 
-- [OpenAPI snapshot](contracts/openapi.v1.json) — the committed API contract and source of
-  the generated TypeScript client. Never hand-edit.
-- [`deploy/README.md`](../deploy/README.md) — hosted deployment, environment variables,
-  and PostgreSQL operations.
+- [OpenAPI snapshot](contracts/openapi.v1.json) — the committed API contract and source of the generated TypeScript client. Never hand-edit.
+- [`deploy/README.md`](../deploy/README.md) — hosted deployment, environment variables, and PostgreSQL operations.
+
+## Slice records
+
+- [Workstream policy and guard tests](tasks/slices/2026-11-13-workstream-policy.md) — Workstream delivery policy, ownership register, scoped verification, and migration, panel-import, and ownership guards.
+- [Panel self-registration](tasks/slices/2026-11-13-panel-self-registration.md) — One definition per panel, a glob-built registry, derived panel types, and layout-schema and import-boundary guards.
+- [Integration and release gate](tasks/slices/2026-11-13-integration-release.md) — Final gates for the workstream, E2E, documentation, panel, and god-file program, including the serial-run outcome and the stale auth spec fix.
+- [God-file pilots](tasks/slices/2026-11-13-god-file-pilots.md) — Behavior-preserving extraction of the browser read model, Browse cell/tree helpers, and Note Editor draft helpers.
+- [Generated documentation](tasks/slices/2026-11-13-generated-documentation.md) — YAML front matter across docs, generated indexes and delivered log, append-only slice records, and a docs:check gate.
+- [E2E worker isolation](tasks/slices/2026-11-13-e2e-worker-isolation.md) — One API and temporary library per Playwright worker, a DEV-only browser base override, fresh request contexts, split specs, and a 281-test parallel suite.
+
+<!-- docs-index:end -->
 
 ## Maintenance
 
-- Adding, moving, or deleting a Markdown document under `docs/` requires an inline relative
-  link on this page. The documentation test fails on an unindexed file.
-- Adding an ADR requires a file in `decisions/` and a row in
-  [`decisions/README.md`](decisions/README.md).
+- Adding, moving, or deleting a Markdown document under `docs/` requires front matter and
+  then `pnpm docs:generate`; the documentation test fails on an unindexed file.
+- The region between the two `docs-index` markers and both generated indexes are not edited
+  by hand. `pnpm docs:check` fails when they are stale.
+- Adding an ADR requires a file in `decisions/` with front matter; the generator adds the
+  index row.
+- A delivered slice adds a record under `tasks/slices/YYYY-MM-DD-<slug>.md`; never edit a
+  delivered record.
 - Adding or renaming a help topic requires the `docs/help/<topic>.md` file and the matching
   `HelpTopic` value in `apps/workbench/src/shell/help.ts`.
 - `CLAUDE.md` is capped at 200 lines (target 180). Task-specific behavior belongs in the

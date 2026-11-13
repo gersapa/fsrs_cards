@@ -1,3 +1,10 @@
+---
+title: "0037 — Assistant chat layout and local conversation history"
+summary: "The secondary sidebar hosted a minimal assistant: a header with an ⋯ menu, an in-memory conversation, and a textarea. Selecting a provider and storing its API…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0037 — Assistant chat layout and local conversation history
 
 - **Status:** Accepted; amended by ADR 0042 (2026-11-02) to allow opt-in, read-only

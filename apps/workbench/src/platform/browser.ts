@@ -74,12 +74,26 @@ export interface BrowserEnv {
   VITE_API_TOKEN?: string;
 }
 
+/**
+ * The Playwright worker fixture injects this before the app loads. It is read
+ * only in development, so production keeps its normal same-origin /api base.
+ */
+function runtimeApiBase(): string | undefined {
+  const value = import.meta.env.DEV
+    ? (globalThis as { __FSRS_API_BASE__?: unknown }).__FSRS_API_BASE__
+    : undefined;
+  return typeof value === "string" &&
+    /^http:\/\/127\.0\.0\.1:\d+$/.test(value)
+    ? value
+    : undefined;
+}
+
 export function browserBackendInfo(
   env: BrowserEnv = import.meta.env as unknown as BrowserEnv,
 ): BackendInfo {
   return {
     status: "ready",
-    baseUrl: env.VITE_API_BASE_URL ?? "/api",
+    baseUrl: runtimeApiBase() ?? env.VITE_API_BASE_URL ?? "/api",
     token: env.VITE_API_TOKEN || undefined,
   };
 }

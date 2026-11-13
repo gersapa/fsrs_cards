@@ -1,3 +1,10 @@
+---
+title: "0026 — Anki-style display order as preset defaults"
+summary: "ADR 0012 fixed category order (learning → review → new), a priority/due tie-break, and seeded randomization. The user wants the richer Anki display-order…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0026 — Anki-style display order as preset defaults
 
 - **Status:** Accepted

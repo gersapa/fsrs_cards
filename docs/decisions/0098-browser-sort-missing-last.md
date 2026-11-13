@@ -1,3 +1,10 @@
+---
+title: "0098 — Browser rows with no value sort last"
+summary: "Browse sorting had no explicit no-value policy. interval, firstreview, and lastreview used raw column order, so SQLite put NULLs first ascending while…"
+status: "Accepted"
+date: "2026-11-08"
+---
+
 # 0098 — Browser rows with no value sort last
 
 - **Status:** Accepted

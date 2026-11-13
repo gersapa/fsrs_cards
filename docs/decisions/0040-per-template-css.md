@@ -1,3 +1,10 @@
+---
+title: "ADR 0040 — Per-card-type template CSS"
+summary: "ADR 0033 stores each card template as a presentation recipe (front/back text, requiresfield, answermode). Styling was previously declared out of scope: the…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # ADR 0040 — Per-card-type template CSS
 
 - **Status:** accepted (2026-11-01)

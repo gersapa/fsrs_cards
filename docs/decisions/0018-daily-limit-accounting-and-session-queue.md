@@ -1,3 +1,10 @@
+---
+title: "0018 — Daily-limit accounting and the session queue"
+summary: "fsrs-core derives daily allowances from review logs and claims slots inside ReviewService.submit. Ahead/filtered reviews must not consume the normal review or…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0018 — Daily-limit accounting and the session queue
 
 - **Status:** Accepted

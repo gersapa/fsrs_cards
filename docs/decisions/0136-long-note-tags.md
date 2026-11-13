@@ -1,3 +1,10 @@
+---
+title: "0136 — Long nested note tags"
+summary: "Note tags were capped at 64 characters in the service, the tag repository, the assistant tag proposals, and the Fast Add UI; tags.name was String(64) and…"
+status: "Accepted"
+date: "2026-11-13"
+---
+
 # 0136 — Long nested note tags
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "Assistant"
+summary: "The assistant is an optional chat in the right-hand secondary sidebar. It helps you reason about a card, explain an answer, and think through study plans. It…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Assistant
 
 The assistant is an optional chat in the right-hand secondary sidebar. It helps

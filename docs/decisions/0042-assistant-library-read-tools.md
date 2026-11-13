@@ -1,3 +1,10 @@
+---
+title: "ADR 0042 — Assistant library read tools"
+summary: "ADR 0037 fixed the assistant as a browser-local chat that never touches the library, and the 2026-11-01 brief made that a product requirement. The assistant…"
+status: "Accepted"
+date: "2026-11-02"
+---
+
 # ADR 0042 — Assistant library read tools
 
 - **Status:** accepted (2026-11-02)

@@ -1,3 +1,10 @@
+---
+title: "0113 — Tabbed note-editor card preview"
+summary: "The live preview in the Notes panel and the Browse embedded editor showed Front of the Card and Back of the Card stacked with a draggable, profile-persisted…"
+status: "Accepted"
+date: "2026-11-10"
+---
+
 # 0113 — Tabbed note-editor card preview
 
 - **Status:** Accepted

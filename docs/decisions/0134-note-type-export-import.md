@@ -1,3 +1,10 @@
+---
+title: "0134 — Standalone note type export and import"
+summary: "A note type is a content schema: ordered fields with metadata, one or more templates (front/back text, CSS, gating, typed answer, cloze and Image Occlusion…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0134 — Standalone note type export and import
 
 - **Status:** Accepted

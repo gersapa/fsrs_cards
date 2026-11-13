@@ -1,3 +1,10 @@
+---
+title: "0109 — Read-only simulation and workload forecasting"
+summary: "fsrs-full commit a1c10c45d81c8fffd0272a6063997fea25e3800b ships a read-only simulation surface: ForecastService, WorkloadForecast, retention comparison,…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0109 — Read-only simulation and workload forecasting
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0078 — Browse menu bar and detached-pane overlays"
+summary: "Anki's Browse window carries a full menu bar — Edit · View · Notes · Cards · Go · Help — built from qt/aqt/forms/browser.ui and wired in…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0078 — Browse menu bar and detached-pane overlays
 
 - **Status:** Accepted

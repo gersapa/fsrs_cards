@@ -1,3 +1,10 @@
+---
+title: "0100 — Shared card-flag button across Review and both editors"
+summary: "Flags are app-owned per card (card_flags, keyed by user and card) and are edited today only from Review's card-actions popover and the Browser's bulk actions.…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0100 — Shared card-flag button across Review and both editors
 
 - **Status:** Accepted

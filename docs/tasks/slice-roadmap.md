@@ -1,4 +1,60 @@
+---
+title: "Slice Roadmap and Handoff"
+summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
+status: "Active"
+date: "2026-11-13"
+---
+
 # Slice Roadmap and Handoff
+
+## Current work — program complete (Phase 7 delivered)
+
+- **Status:** The workstream, E2E isolation, documentation, panel self-registration, and
+  god-file program (Phases 0–7) is complete as of 2026-11-13. The final release gate passed:
+  `ci:backend` (988 passed, 7 skipped), `ci:frontend` (47 client, 859 workbench, typecheck,
+  build), migration round-trip, contract export/generate/typecheck with an empty diff, the
+  four-worker E2E suite (281/281 in 10m 18s, no retries), the 4-test smoke subset, hosted
+  auth E2E (1/1), Rust tests (21/21), `cargo check` (isolated target directory, because a
+  running dev instance held `target/debug`), the frozen backend build, and desktop smoke at
+  schema 42.
+- **Serial suite:** a one-worker full run passed 277/281 in 33m 24s. The four failures all
+  pass in isolation and at four workers: one Browse focus assertion whose snapshot showed a
+  lost search state, one transient `ECONNREFUSED` to a worker API, and two media tests that
+  hit long-run page-setup/test timeouts. The worker fixture now keeps each API's output in
+  `test-results/worker-api-<worker>-<port>.log` for the next occurrence. The four-worker
+  gate remains the release criterion.
+- **Auth spec:** `e2e-auth/auth.spec.ts` was stale (it used the former "Library" activity
+  and an ambiguous "Hosted library" text); it now opens the Note Editor shortcut and scopes
+  the badge to the banner.
+- **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
+  the existing metadata (the date may be embedded in the Status line); other documents use
+  their recognized status word or `Active`; help topics and undated documents use
+  2026-11-13. Summaries are the first substantive prose paragraph, stripped of Markdown and
+  capped at 160 characters. Line endings are preserved per file.
+- **Delivery records:** a delivered slice adds
+  `docs/tasks/slices/YYYY-MM-DD-<slug>.md` with front matter (`title`, `summary`, `status`,
+  `date`, optional `adrs` and `schema`). Records are append-only; the delivered log is
+  generated from them. `pnpm docs:check` is current.
+- **Next:** no program phase remains. Start new work as its own slice with declared owned
+  paths in [Ownership](ownership.md); run the scoped checks, not the full baseline.
+- **Resume:**
+
+  ```powershell
+  cd apps/api
+  uv run pytest tests/architecture -q
+  cd ../..
+  pnpm docs:check
+  git status --short
+  ```
+
+  Read this section, `docs/tasks/ownership.md`, and the plan file at
+  `C:\Users\gersa\.claude\plans\we-need-to-go-zany-puddle.md` for the full program.
+- **Working tree:** uncommitted; no commits, tags, or pushes were made.
+
+## Delivery log
+
+Historical delivery entries follow. New records are in
+[Delivered Slice Log](delivered-log.md); add a file under `slices/`.
 
 - **Status:** All v1 slices (0–19) are complete: v1 slices (0–9), desktop packaging
   (10), hosted identity (11), library safety (12), review stream (13), note-type integrity
@@ -6,6 +62,25 @@
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-13, E2E worker isolation and suite split — ADR 0139, no
+  schema or API change):** Playwright now starts one API process and one temporary library
+  per worker (`apps/workbench/e2e/fixtures/workerApi.ts`), with a free port, Alembic,
+  uvicorn, CORS for the Vite origin, and process-tree teardown. The browser receives the
+  worker URL through a DEV-only loopback override in `src/platform/browser.ts`, injected
+  before the app loads; the production bundle contains no `__FSRS_API_BASE__` reference.
+  Every test gets a fresh API request context against its worker, and the fixture resets the
+  Browser editor setting and active sessions before each test. All 39 specs import `test`
+  from `e2e/fixtures/test.ts`; 328 `${API}` interpolations, leftover `/api` paths, and
+  `page.request` calls were removed. The note-type specs clone their own Basic and Multiple
+  Choice types. `shell.spec.ts` and `browse.spec.ts` were split into 17 topic files; the suite
+  remains 281 tests across 54 files, with a tagged `@smoke` subset. The main config uses
+  `fullyParallel`, one API per worker, local workers `"50%"`, CI workers 4, and CI retries 1.
+  Evidence: the four-worker full suite passes **281/281 in 8m41s** and the serial gate passes
+  **281/281 in 24m40s** (about 2.8× faster at four workers); typecheck, build, the
+  browser-backend unit tests, and the documentation test pass. Traceability:
+  ADR 0139 → `e2e/fixtures/{workerApi,test}.ts`, `playwright.config.ts`,
+  `src/platform/browser.ts`, `tests/browserBackend.test.ts`, the split `e2e/*.spec.ts` files,
+  `docs/testing.md`. The hosted auth suite and desktop packaging are unchanged.
 - **Delivered — refinement (2026-11-13, Uworld Qbank exporter spec, FSZC source fill, and
   long nested tags — ADRs 0136–0137, schema 42):** the exporter documentation now specifies
   the active custom **Uworld Qbank** type (key `uworld_qbank_1ba5608f`) and all 21 fields,
@@ -3226,22 +3301,30 @@
   and `pnpm ci:frontend` passes (428 Vitest tests, both typechecks, and the build); the
   documentation integrity test passes.
 
-## How to resume in a new session
+## How to resume a workstream
 
 Read, in this order:
 
 1. `CLAUDE.md` — identity, routing table, boundaries, commands.
 2. `docs/SDLC-GOVERNANCE.md` — process authority and quality gates.
-3. `docs/PROJECT-INITIALIZATION-REPORT.md` — dated baseline audit and known gaps.
-4. This file — current slice and next steps.
-5. `docs/README.md` — complete documentation index; then the routed architecture documents
-   (`overview`, `domain-model`, `database`, `scheduling`, `synchronization`, `workbench`).
-6. `docs/decisions/0001`–`0119` — accepted decisions; do not re-litigate them (0020 settles
-   exam-vs-user priority as plan-first; 0022 settles desktop packaging; 0023 settles hosted
-   identity; 0024 settles local backups/restore). Index: `docs/decisions/README.md`.
-7. `git log --oneline` — what was actually delivered.
+3. [Workstream ownership](ownership.md) — active workstreams, owned paths, the integrator,
+   and the scoped verification matrix.
+4. This file — the current work, then `delivered-log.md` for new delivery records.
+5. `docs/README.md` — the documentation index; then only the routed architecture documents
+   and ADRs that the owned paths touch.
+6. `git log --oneline` — what was actually delivered.
 
-Then verify the baseline:
+Do not re-read the entire ADR set or run the whole baseline at session start. The
+initialization report is point-in-time; read it only when auditing the baseline.
+
+Run the scoped verification row for your owned paths from
+[ownership.md §Scoped verification matrix](ownership.md#scoped-verification-matrix). For
+documentation changes, also run `pnpm docs:check`. If the workstream is integrating, closing a
+milestone, or preparing a release, run the full baseline below instead.
+
+## Full baseline (CI, nightly, release)
+
+The following sequence is the integration and release gate, not per-session work:
 
 ```powershell
 cd apps/api
@@ -3255,6 +3338,7 @@ uv run ruff check .
 uv run mypy src
 cd ../..
 pnpm install
+pnpm docs:check
 pnpm client:typecheck
 pnpm client:test
 pnpm workbench:typecheck
@@ -3273,15 +3357,25 @@ not describe what exists or which decisions are settled.
 
 ## Documentation maintenance (every slice)
 
-- [ ] A new, moved, or deleted document under `docs/` updates `docs/README.md`; a new or
-      removed ADR updates `docs/decisions/README.md`.
+- [ ] A new, moved, or deleted document under `docs/` has front matter and is picked up by
+      `pnpm docs:generate`; `docs/README.md` must still link every document.
+- [ ] A new or removed ADR has front matter; `pnpm docs:generate` updates
+      `docs/decisions/README.md` and its count.
+- [ ] A delivered slice adds a record under `docs/tasks/slices/YYYY-MM-DD-<slug>.md`; never
+      edit a delivered record.
 - [ ] A new or renamed Help topic updates `docs/help/<topic>.md` and the `HelpTopic` union
       in `apps/workbench/src/shell/help.ts` together.
 - [ ] A contract or invariant change updates the owning `docs/architecture/*.md` and
       refreshes its `Status`/`Date` line.
+- [ ] The active workstream record in [ownership.md](ownership.md) is updated or closed.
 - [ ] `CLAUDE.md` stays at or below 200 lines; task detail goes to the owning document plus
       a routing-table row.
-- [ ] `cd apps/api && uv run pytest tests/architecture/test_documentation.py` passes.
+- [ ] `pnpm docs:check` passes, then
+      `cd apps/api && uv run pytest tests/architecture/test_documentation.py`.
+
+Generated files: `docs/decisions/README.md`, the region between the `docs-index` markers in
+`docs/README.md`, and `docs/tasks/delivered-log.md`. Never hand-edit those regions; run
+`pnpm docs:generate` instead.
 
 CI is defined at `.github/workflows/ci.yml` (PR gate) and `.github/workflows/e2e.yml`
 (nightly/manual Playwright). It requires the three GitHub repositories, the

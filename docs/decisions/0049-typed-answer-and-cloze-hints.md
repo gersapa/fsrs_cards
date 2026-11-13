@@ -1,3 +1,10 @@
+---
+title: "0049 — Typed-answer review and cloze hints"
+summary: "ADR 0030 authored answer_mode: \"typed\" and exposed it to session content, but the Review panel still used reveal-then-rate. Anki's cloze syntax also allows a…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0049 — Typed-answer review and cloze hints
 
 - **Status:** Accepted

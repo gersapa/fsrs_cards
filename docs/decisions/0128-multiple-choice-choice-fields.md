@@ -1,3 +1,10 @@
+---
+title: "0128 — Multiple Choice choices by field name (1–12)"
+summary: "Field-based Multiple Choice discovered its choices from the template's hidden choicefields marker. The Fields window only appended newly added fields matching…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0128 — Multiple Choice choices by field name (1–12)
 
 - **Status:** Accepted

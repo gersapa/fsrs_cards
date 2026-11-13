@@ -1,3 +1,10 @@
+---
+title: "0075 — Local semantic suggestions in Fast Add"
+summary: "Fast Add captures a question quickly, but tags and the deck are still manual decisions. The local retrieval index already stores one L2-normalized vector per…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0075 — Local semantic suggestions in Fast Add
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "The note editor"
+summary: "The Notes panel is a create/edit window, not a library list."
+status: "Active"
+date: "2026-11-13"
+---
+
 # The note editor
 
 The Notes panel is a create/edit window, not a library list.

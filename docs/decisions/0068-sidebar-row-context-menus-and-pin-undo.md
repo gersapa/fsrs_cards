@@ -1,3 +1,10 @@
+---
+title: "0068 — Sidebar row context menus and pin undo/redo"
+summary: "The Decks sidebar exposed deck actions through a hover-revealed cog on every deck row, while pinned rows used a right-click menu with only Open in Browser. The…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0068 — Sidebar row context menus and pin undo/redo
 
 - **Status:** Accepted

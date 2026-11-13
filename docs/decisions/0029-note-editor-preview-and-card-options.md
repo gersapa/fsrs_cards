@@ -1,3 +1,10 @@
+---
+title: "0029 — Note editor preview, card options, and note-level card defaults"
+summary: "The Notes panel was a library browser: a left pane with a deck filter and note list, and a right form. Anki's Add window instead shows a live card preview…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0029 — Note editor preview, card options, and note-level card defaults
 
 - **Status:** Accepted

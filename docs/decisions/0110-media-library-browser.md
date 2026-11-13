@@ -1,3 +1,10 @@
+---
+title: "0110 — Media Library browser"
+summary: "ADR 0105 delivered images in card fields and a simple Media panel: a flat list with a thumbnail, usage count, and delete. The owner wants a maintenance browser…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0110 — Media Library browser
 
 - **Status:** Accepted

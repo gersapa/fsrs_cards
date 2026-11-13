@@ -1,3 +1,10 @@
+---
+title: "0025 — Deck/subdeck priority weighting"
+summary: "ADR 0012 made priority a card-only value and explicitly said deck/subdeck priority is not inherited. The user wants most reviews to reflect the relative…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0025 — Deck/subdeck priority weighting
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0013 — Desired retention scopes and rescheduling"
+summary: "The app uses FSRS’s desired_retention only; “forgetting index” is a legacy term and must not appear as a stored field. Users need retention defaults at several…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0013 — Desired retention scopes and rescheduling
 
 - **Status:** Accepted

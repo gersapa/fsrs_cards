@@ -8,11 +8,11 @@ import type {
 
 import { HelpButton } from "../../shell/HelpButton";
 import type { MediaStatus } from "./mediaBinModel";
-import type { MediaView } from "./mediaPreferences";
+import type { MediaView } from "../../media/mediaPreferences";
 import {
   MIN_THUMBNAIL_SIZE,
   THUMBNAIL_SLIDER_STEP,
-} from "./mediaThumbnailSize";
+} from "../../media/mediaThumbnailSize";
 import styles from "./MediaPanel.module.css";
 
 const KIND_TABS: { id: MediaKindFilter; label: string }[] = [

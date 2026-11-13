@@ -1,16 +1,25 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openOverviewFromDecksMenu } from "./support/activity";
+import { raiseDailyLimits } from "./support/sessions";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
+let restoreLimits: (() => Promise<void>) | undefined;
+
+test.afterEach(async () => {
+  await restoreLimits?.();
+  restoreLimits = undefined;
+});
+
 
 test("the Decks overview shows the study widgets and review heatmap", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  // Earlier serial tests may have consumed the default new-card allowance.
+  restoreLimits = await raiseDailyLimits(request);
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     preset_id: string;
     name: string;
@@ -18,7 +27,7 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   const deck = decks[0];
   expect(deck).toBeTruthy();
 
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deck!.deck_id,
@@ -30,7 +39,7 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
     .cards[0]?.card_id;
   expect(cardId).toBeTruthy();
 
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: {
         deck_ids: [deck!.deck_id],
@@ -48,7 +57,7 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
     session: { session_id: string };
   }).session.session_id;
 
-  const reviewed = await request.post(`${API}/v1/reviews`, {
+  const reviewed = await request.post(`/v1/reviews`, {
     data: {
       session_id: sessionId,
       card_id: cardId,
@@ -154,7 +163,7 @@ test("the Decks overview shows the study widgets and review heatmap", async ({
   await expect(notes).toHaveCount(0);
 
   // Other specs share this library; leave no active session behind for them.
-  await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+  await request.post(`/v1/sessions/${sessionId}/end`, {
     data: { reason: "manual" },
   });
 });
@@ -163,13 +172,13 @@ test("a filtered overview's Add opens the full editor", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
   const deck = decks[0];
   expect(deck).toBeTruthy();
   const tag = `filteradd${Date.now()}`;
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deck!.deck_id,

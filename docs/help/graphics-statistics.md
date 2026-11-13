@@ -1,3 +1,10 @@
+---
+title: "Graphics Statistics"
+summary: "The Graphics Statistics window shows the same review history as Anki's graphs. Select Graphics statistics on the fixed activity bar, then choose Open Graphics…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Graphics Statistics
 
 The Graphics Statistics window shows the same review history as Anki's graphs. Select

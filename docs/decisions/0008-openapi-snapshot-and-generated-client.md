@@ -1,3 +1,10 @@
+---
+title: "0008 — OpenAPI snapshot and generated client"
+summary: "The React workbench must be typed against the backend without duplicating request and response models. Drift between backend and frontend is a common source of…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0008 — OpenAPI snapshot and generated client
 
 - **Status:** Accepted

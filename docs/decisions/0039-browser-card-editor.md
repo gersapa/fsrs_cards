@@ -1,3 +1,10 @@
+---
+title: "0039 — Embedded card editor in the browser"
+summary: "ADR 0036 gave the browser a read-only preview of the selected note and routed editing to the full Notes panel. Users asked for the same new/edit window inside…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0039 — Embedded card editor in the browser
 
 - **Status:** Accepted

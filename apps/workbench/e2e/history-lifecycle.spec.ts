@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { Page } from "./fixtures/test";
 
 import { selectActivity } from "./support/activity";
 import {

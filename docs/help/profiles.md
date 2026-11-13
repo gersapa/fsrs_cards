@@ -1,3 +1,10 @@
+---
+title: "Profiles"
+summary: "A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Profiles
 
 A **profile** is a separate learner's library on this computer. Each profile has its own

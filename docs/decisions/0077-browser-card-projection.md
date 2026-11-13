@@ -1,3 +1,10 @@
+---
+title: "0077 — One-row-per-card browser projection"
+summary: "ADR 0076 added folded note text, sort projections, and SQL compilation. At 30k cards that reduced type-ahead from ~3.2 s to 0.2–0.6 s, but at 100k a request…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0077 — One-row-per-card browser projection
 
 - **Status:** Accepted; amends ADR 0076.

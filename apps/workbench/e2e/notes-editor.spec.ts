@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./fixtures/test";
 
 import {
   expectFieldValue,
@@ -181,7 +181,9 @@ test("the note type manager adds, renames, and configures a note type", async ({
   const manager = notes.getByRole("dialog", { name: "Note Types" });
   await expect(manager).toBeVisible();
   await expect(
-    manager.getByRole("option", { name: /Basic \(optional reversed card\)/ }),
+    manager.getByRole("option", {
+      name: /^Basic \(optional reversed card\)(?! \(restored\))/,
+    }),
   ).toBeVisible();
 
   await manager.getByRole("button", { name: "Add…" }).click();

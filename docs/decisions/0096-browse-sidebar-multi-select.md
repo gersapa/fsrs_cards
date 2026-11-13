@@ -1,3 +1,10 @@
+---
+title: "0096 — Browse sidebar multi-select facets"
+summary: "The Browse filter sidebar was a single committed grammar string. A row was highlighted only when the whole string equalled that row's term, so a compound…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0096 — Browse sidebar multi-select facets
 
 - **Status:** Accepted
