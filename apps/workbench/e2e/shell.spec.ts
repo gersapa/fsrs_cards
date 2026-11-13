@@ -291,6 +291,33 @@ test("the Notes shortcut raises a detached editor", async ({ page }) => {
   await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true);
 });
 
+test("the detached Notes pane opens the Preview in its own window", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Detach pane to a window" }).click();
+  const popup = await popupPromise;
+  const notes = popup.getByTestId("notes-panel");
+  await expect(notes).toBeVisible();
+
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = popup.getByTestId("preview-window");
+  await expect(preview).toBeVisible();
+  const viewport = await popup.evaluate(() => ({
+    width: innerWidth,
+    height: innerHeight,
+  }));
+  const box = (await preview.boundingBox())!;
+  expect(Math.abs(box.width - viewport.width * 0.8)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.height - viewport.height * 0.8)).toBeLessThanOrEqual(2);
+
+  await popup.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(notes).toBeVisible();
+});
+
 test("the Notes shortcut reopens an editor after its detached window closes", async ({
   page,
 }) => {

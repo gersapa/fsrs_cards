@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -10,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 
 import {
+  clampFloatingBox,
   initialFloatingBox,
   moveFloatingBox,
   readRememberedSize,
@@ -46,6 +48,23 @@ export interface FloatingWindowProps {
   testId?: string;
   /** Persist this window's size (not position) under a device-level key. */
   rememberSizeKey?: string;
+  /** Preferred size as a fraction of the owning window's viewport. */
+  preferredWidthFraction?: number;
+  preferredHeightFraction?: number;
+  /** Hard caps, in pixels or as a fraction of the owning viewport. */
+  maxWidth?: number;
+  maxHeight?: number;
+  maxWidthFraction?: number;
+  maxHeightFraction?: number;
+  /** Extra controls shown before the close button in the title bar. */
+  headerActions?: ReactNode;
+  /** Override the layer's stacking above the workbench. */
+  layerZIndex?: number;
+  /** Persist position and size through a profile-scoped store. */
+  rememberBox?: {
+    read(): FloatingBox | null;
+    save(box: FloatingBox): void;
+  };
 }
 
 /**
@@ -71,18 +90,60 @@ export function FloatingWindow({
   minHeight = 320,
   testId,
   rememberSizeKey,
+  preferredWidthFraction,
+  preferredHeightFraction,
+  maxWidth,
+  maxHeight,
+  maxWidthFraction,
+  maxHeightFraction,
+  headerActions,
+  layerZIndex,
+  rememberBox,
 }: FloatingWindowProps) {
-  const limits: FloatingLimits = { minWidth, minHeight };
-  const remembered = rememberSizeKey
-    ? readRememberedSize(ownerWindowOf(container), rememberSizeKey)
-    : null;
-  const [box, setBox] = useState<Box>(() =>
-    initialFloatingBox(
-      viewportOfWindow(ownerWindowOf(container)),
-      remembered ?? { width: preferredWidth, height: preferredHeight },
-      limits,
-    ),
+  const limits = useMemo<FloatingLimits>(
+    () => ({
+      minWidth,
+      minHeight,
+      maxWidth,
+      maxHeight,
+      maxWidthFraction,
+      maxHeightFraction,
+    }),
+    [
+      maxHeight,
+      maxHeightFraction,
+      maxWidth,
+      maxWidthFraction,
+      minHeight,
+      minWidth,
+    ],
   );
+  const [box, setBox] = useState<Box>(() => {
+    const win = ownerWindowOf(container);
+    const viewport = viewportOfWindow(win);
+    const remembered = rememberBox?.read() ?? null;
+    if (remembered !== null) {
+      return clampFloatingBox(remembered, viewport, limits);
+    }
+    const rememberedSize = rememberSizeKey
+      ? readRememberedSize(win, rememberSizeKey)
+      : null;
+    const preferred: { width: number; height: number } = {
+      width:
+        preferredWidthFraction === undefined
+          ? preferredWidth
+          : viewport.width * preferredWidthFraction,
+      height:
+        preferredHeightFraction === undefined
+          ? preferredHeight
+          : viewport.height * preferredHeightFraction,
+    };
+    return initialFloatingBox(
+      viewport,
+      rememberedSize ?? preferred,
+      limits,
+    );
+  });
   const boxRef = useRef<Box>(box);
   const sectionRef = useRef<HTMLElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -130,6 +191,26 @@ export function FloatingWindow({
     sectionRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // A monitor change, a resized app window, or a popout can shrink the
+  // viewport under an open window. Pull it back inside the current bounds
+  // without overwriting the user's remembered geometry until the next drag.
+  useEffect(() => {
+    const win = ownerWindowOf(container);
+    const onResize = () => {
+      const next = clampFloatingBox(
+        boxRef.current,
+        viewportOfWindow(win),
+        limits,
+      );
+      boxRef.current = next;
+      setBox(next);
+    };
+    win.addEventListener("resize", onResize);
+    return () => {
+      win.removeEventListener("resize", onResize);
+    };
+  }, [container, limits]);
+
   function beginDrag(
     event: ReactPointerEvent,
     mode: "move" | "resize",
@@ -158,7 +239,9 @@ export function FloatingWindow({
       win.removeEventListener("pointermove", onMove);
       win.removeEventListener("pointerup", onUp);
       cleanupRef.current = null;
-      if (mode === "resize" && rememberSizeKey) {
+      if (rememberBox) {
+        rememberBox.save(boxRef.current);
+      } else if (mode === "resize" && rememberSizeKey) {
         saveRememberedSize(win, rememberSizeKey, boxRef.current);
       }
     };
@@ -199,7 +282,10 @@ export function FloatingWindow({
   }
 
   return createPortal(
-    <div className={`${styles.layer} ${modal ? styles.blocking : ""}`}>
+    <div
+      className={`${styles.layer} ${modal ? styles.blocking : ""}`}
+      style={layerZIndex === undefined ? undefined : { zIndex: layerZIndex }}
+    >
       <section
         ref={sectionRef}
         className={styles.window}
@@ -207,6 +293,7 @@ export function FloatingWindow({
         aria-label={ariaLabel}
         aria-modal={modal ? true : undefined}
         data-testid={testId}
+        data-floating-window="true"
         tabIndex={-1}
         style={{
           left: box.x,
@@ -224,6 +311,7 @@ export function FloatingWindow({
         >
           <span className={styles.title}>{title}</span>
           <span className={styles.spacer} />
+          {headerActions}
           <button
             type="button"
             className={styles.close}

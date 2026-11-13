@@ -3,14 +3,22 @@ import { describe, expect, it } from "vitest";
 import {
   clampFloatingBox,
   initialFloatingBox,
+  maxFloatingSize,
   moveFloatingBox,
+  readRememberedBox,
   readRememberedSize,
   resizeFloatingBox,
+  saveRememberedBox,
   saveRememberedSize,
   type FloatingLimits,
 } from "../src/shell/floatingWindowGeometry";
 
 const limits: FloatingLimits = { minWidth: 420, minHeight: 320 };
+const previewLimits: FloatingLimits = {
+  ...limits,
+  maxWidthFraction: 0.8,
+  maxHeightFraction: 0.8,
+};
 
 describe("floating window geometry", () => {
   it("centers the preferred size in the viewport", () => {
@@ -79,6 +87,68 @@ describe("floating window geometry", () => {
   });
 });
 
+describe("fractional maximum size", () => {
+  it("reports the smaller of the viewport and the fraction", () => {
+    expect(maxFloatingSize({ width: 1200, height: 800 }, previewLimits)).toEqual(
+      { width: 960, height: 640 },
+    );
+  });
+
+  it("opens at 80% of a large viewport, centered", () => {
+    expect(
+      initialFloatingBox(
+        { width: 1400, height: 900 },
+        { width: 1120, height: 720 },
+        previewLimits,
+      ),
+    ).toEqual({ x: 140, y: 90, width: 1120, height: 720 });
+  });
+
+  it("lets the 80% cap win over the minimum on a tiny viewport", () => {
+    expect(
+      initialFloatingBox(
+        { width: 480, height: 360 },
+        { width: 820, height: 660 },
+        previewLimits,
+      ),
+    ).toEqual({ x: 48, y: 36, width: 384, height: 288 });
+  });
+
+  it("stops a resize at 80%", () => {
+    expect(
+      resizeFloatingBox(
+        { x: 100, y: 100, width: 500, height: 400 },
+        5000,
+        5000,
+        { width: 1200, height: 800 },
+        previewLimits,
+      ),
+    ).toMatchObject({ width: 960, height: 640 });
+  });
+
+  it("clamps an oversized remembered box into the 80% bounds", () => {
+    expect(
+      clampFloatingBox(
+        { x: -50, y: 900, width: 2000, height: 2000 },
+        { width: 1200, height: 800 },
+        previewLimits,
+      ),
+    ).toEqual({ x: 8, y: 152, width: 960, height: 640 });
+  });
+
+  it("keeps a moved window inside the fractional width", () => {
+    expect(
+      moveFloatingBox(
+        { x: 100, y: 100, width: 960, height: 640 },
+        5000,
+        5000,
+        { width: 1200, height: 800 },
+        previewLimits,
+      ),
+    ).toMatchObject({ x: 232, y: 152 });
+  });
+});
+
 describe("remembered floating window size", () => {
   class MemoryStorage implements Storage {
     private values = new Map<string, string>();
@@ -134,5 +204,70 @@ describe("remembered floating window size", () => {
     );
     expect(box.width).toBe(420);
     expect(box.height).toBe(320);
+  });
+});
+
+describe("remembered floating window box", () => {
+  class MemoryStorage implements Storage {
+    private values = new Map<string, string>();
+    get length() {
+      return this.values.size;
+    }
+    clear() {
+      this.values.clear();
+    }
+    getItem(key: string) {
+      return this.values.get(key) ?? null;
+    }
+    key(index: number) {
+      return [...this.values.keys()][index] ?? null;
+    }
+    removeItem(key: string) {
+      this.values.delete(key);
+    }
+    setItem(key: string, value: string) {
+      this.values.set(key, value);
+    }
+  }
+
+  it("round-trips position and size with integer rounding", () => {
+    const storage = new MemoryStorage();
+    saveRememberedBox(storage, "box", {
+      x: 10.4,
+      y: 20.6,
+      width: 600.4,
+      height: 500.6,
+    });
+    expect(readRememberedBox(storage, "box")).toEqual({
+      x: 10,
+      y: 21,
+      width: 600,
+      height: 501,
+    });
+  });
+
+  it("ignores missing, malformed, and non-positive values", () => {
+    const storage = new MemoryStorage();
+    expect(readRememberedBox(storage, "box")).toBeNull();
+    expect(readRememberedBox(null, "box")).toBeNull();
+    storage.setItem("box", "not json");
+    expect(readRememberedBox(storage, "box")).toBeNull();
+    storage.setItem("box", JSON.stringify({ x: 1, y: 2, width: 0, height: 10 }));
+    expect(readRememberedBox(storage, "box")).toBeNull();
+    storage.setItem(
+      "box",
+      JSON.stringify({ x: Number.NaN, y: 2, width: 10, height: 10 }),
+    );
+    expect(readRememberedBox(storage, "box")).toBeNull();
+  });
+
+  it("keeps a saved box on-screen after a smaller viewport restore", () => {
+    expect(
+      clampFloatingBox(
+        { x: 900, y: 700, width: 800, height: 600 },
+        { width: 1000, height: 700 },
+        previewLimits,
+      ),
+    ).toEqual({ x: 192, y: 132, width: 800, height: 560 });
   });
 });

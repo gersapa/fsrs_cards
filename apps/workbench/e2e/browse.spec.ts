@@ -144,12 +144,12 @@ test("the browse panel lists, searches, and filters cards", async ({
   await expect(previewDialog).toBeVisible();
   const previewBox = (await previewDialog.boundingBox())!;
   const previewViewport = page.viewportSize()!;
-  expect(previewBox.width).toBeLessThanOrEqual(
-    previewViewport.width * 0.6 + 2,
+  expect(Math.abs(previewBox.width - previewViewport.width * 0.8)).toBeLessThanOrEqual(
+    2,
   );
-  expect(previewBox.height).toBeLessThanOrEqual(
-    previewViewport.height * 0.6 + 2,
-  );
+  expect(
+    Math.abs(previewBox.height - previewViewport.height * 0.8),
+  ).toBeLessThanOrEqual(2);
   // The preview is portaled to the whole window, not centered in the docked
   // editor pane (which sits to the right of the sidebar).
   expect(

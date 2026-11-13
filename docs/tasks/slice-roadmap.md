@@ -476,6 +476,32 @@
   2/2; `zz-note-fields` passes 6/6, all on isolated ports 8321/5321; the documentation
   test passes. The full E2E suite, the gated PostgreSQL suite, and desktop packaging were
   not rerun.
+- **Post-slice refinement (2026-11-12, real-size floating Preview — ADR 0133):** the Note
+  Editor Preview is now a non-modal `FloatingWindow`. The card renders at 100% (no
+  fit-to-window scaling); the card face scrolls while the card tabs, review bar, and Close
+  row stay fixed. The window opens at 80% of the owning viewport, is draggable and
+  corner-resizable, and is hard-capped at 80%; position and size are saved on move/resize
+  end in profile-scoped UI storage
+  (`fsrs-cards.note-editor.preview-window.geometry.v1` via `profileStorage()`) and restored
+  clamped to the current viewport, including detached panes. Floating-window geometry
+  gained fractional maximums and remembered boxes; other windows keep their device-level
+  size-only keys. The Preview uses the shared floating-window Escape stack (one topmost
+  close, then the host) and returns focus to its trigger. Fast Add and the other floating
+  windows are unchanged. Traceability: ADR 0133 →
+  `apps/workbench/src/shell/{FloatingWindow.tsx,floatingWindowGeometry.ts}`,
+  `apps/workbench/src/noteEditor/{NoteEditor.tsx,NoteEditor.module.css,previewWindowPreferences.ts}`,
+  `apps/workbench/tests/{floatingWindowGeometry,previewWindowPreferences,floatingWindowStack}.test.ts`,
+  `apps/workbench/e2e/{notes-editor,browse,shell,aa-multiple-choice-template,zz-note-fields,review-deck-options-window,media}.spec.ts`;
+  docs `decisions/{0133-*,0127-*}`, `help/note-editor.md`, `architecture/workbench.md`,
+  `product/PROJECT_BRIEF.md`, `testing.md`. Evidence (2026-11-12): `pnpm ci:frontend`
+  passes (client 47 tests, workbench 812 tests across 104 files, both typechecks, Vite
+  build); the focused geometry, preference, storage-usage, and floating-stack Vitest
+  suites pass. E2E: `notes-editor` 12/12 (80% open, real-size scroll, pinned bars,
+  drag/resize/persist/re-clamp), `media` 13/13, `aa-multiple-choice-template` 7/7,
+  `zz-note-fields` 6/6, `review-deck-options-window` 2/2, the Browser preview test, and
+  the full `shell` suite 63/63 including the detached-pane Preview; the documentation test
+  passes. `pnpm ci:backend`, the rest of the E2E suite, the gated PostgreSQL suite, and
+  desktop packaging were not rerun.
 - **Delivered — optimization (2026-11-11, desktop startup — ADR 0120):** the boot screen no
   longer waits for work that is not needed to serve the first request. The sidecar skips
   Alembic when `library_meta.schema_version == EXPECTED_SCHEMA_VERSION` **and**

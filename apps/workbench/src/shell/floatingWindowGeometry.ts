@@ -28,6 +28,10 @@ export interface FloatingLimits {
   minWidth: number;
   minHeight: number;
   margin?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  maxWidthFraction?: number;
+  maxHeightFraction?: number;
 }
 
 export const DEFAULT_FLOATING_MARGIN = 8;
@@ -42,19 +46,62 @@ export function viewportOfWindow(win: Window): FloatingViewport {
   };
 }
 
+/**
+ * The largest box a window may take. A fraction or pixel maximum can be
+ * stricter than the viewport-minus-margin bound; a maximum intentionally wins
+ * over the minimum size so a small viewport still never exceeds it.
+ */
+export function maxFloatingSize(
+  viewport: FloatingViewport,
+  limits: FloatingLimits,
+): FloatingSize {
+  const margin = limits.margin ?? DEFAULT_FLOATING_MARGIN;
+  const width = Math.min(
+    Math.max(1, viewport.width - margin * 2),
+    limits.maxWidth ?? Number.POSITIVE_INFINITY,
+    limits.maxWidthFraction === undefined
+      ? Number.POSITIVE_INFINITY
+      : viewport.width * limits.maxWidthFraction,
+  );
+  const height = Math.min(
+    Math.max(1, viewport.height - margin * 2),
+    limits.maxHeight ?? Number.POSITIVE_INFINITY,
+    limits.maxHeightFraction === undefined
+      ? Number.POSITIVE_INFINITY
+      : viewport.height * limits.maxHeightFraction,
+  );
+  return { width: Math.max(1, width), height: Math.max(1, height) };
+}
+
+function hasMaxWidth(limits: FloatingLimits): boolean {
+  return (
+    limits.maxWidth !== undefined || limits.maxWidthFraction !== undefined
+  );
+}
+
+function hasMaxHeight(limits: FloatingLimits): boolean {
+  return (
+    limits.maxHeight !== undefined || limits.maxHeightFraction !== undefined
+  );
+}
+
 export function initialFloatingBox(
   viewport: FloatingViewport,
   preferred: FloatingSize,
   limits: FloatingLimits,
 ): FloatingBox {
   const margin = limits.margin ?? DEFAULT_FLOATING_MARGIN;
-  const width = Math.min(
-    Math.max(limits.minWidth, preferred.width),
-    Math.max(limits.minWidth, viewport.width - VIEWPORT_WIDTH_INSET),
-  );
+  const max = maxFloatingSize(viewport, limits);
+  const widthCap = hasMaxWidth(limits)
+    ? max.width
+    : Math.max(limits.minWidth, viewport.width - VIEWPORT_WIDTH_INSET);
+  const heightCap = hasMaxHeight(limits)
+    ? max.height
+    : Math.max(limits.minHeight, viewport.height - VIEWPORT_HEIGHT_INSET);
+  const width = Math.min(Math.max(limits.minWidth, preferred.width), widthCap);
   const height = Math.min(
     Math.max(limits.minHeight, preferred.height),
-    Math.max(limits.minHeight, viewport.height - VIEWPORT_HEIGHT_INSET),
+    heightCap,
   );
   return {
     x: Math.max(margin, (viewport.width - width) / 2),
@@ -115,20 +162,92 @@ export function clampFloatingBox(
   limits: FloatingLimits,
 ): FloatingBox {
   const margin = limits.margin ?? DEFAULT_FLOATING_MARGIN;
-  const width = Math.min(
-    Math.max(limits.minWidth, box.width),
-    Math.max(limits.minWidth, viewport.width - margin * 2),
-  );
-  const height = Math.min(
-    Math.max(limits.minHeight, box.height),
-    Math.max(limits.minHeight, viewport.height - margin * 2),
-  );
+  const max = maxFloatingSize(viewport, limits);
+  const widthCap = hasMaxWidth(limits)
+    ? max.width
+    : Math.max(limits.minWidth, viewport.width - margin * 2);
+  const heightCap = hasMaxHeight(limits)
+    ? max.height
+    : Math.max(limits.minHeight, viewport.height - margin * 2);
+  const width = Math.min(Math.max(limits.minWidth, box.width), widthCap);
+  const height = Math.min(Math.max(limits.minHeight, box.height), heightCap);
   return {
     width,
     height,
-    x: Math.min(Math.max(margin, box.x), viewport.width - width - margin),
-    y: Math.min(Math.max(margin, box.y), viewport.height - height - margin),
+    x: Math.min(
+      Math.max(margin, box.x),
+      Math.max(margin, viewport.width - width - margin),
+    ),
+    y: Math.min(
+      Math.max(margin, box.y),
+      Math.max(margin, viewport.height - height - margin),
+    ),
   };
+}
+
+/** A profile-scoped preference store is any Storage-compatible object. */
+export interface FloatingGeometryStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Remembered position and size, profile-scoped and best effort. */
+export function readRememberedBox(
+  storage: FloatingGeometryStorage | null,
+  key: string,
+): FloatingBox | null {
+  if (storage === null) {
+    return null;
+  }
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) {
+      return null;
+    }
+    const value = JSON.parse(raw) as Partial<FloatingBox>;
+    if (
+      typeof value.x !== "number" ||
+      typeof value.y !== "number" ||
+      typeof value.width !== "number" ||
+      typeof value.height !== "number" ||
+      ![value.x, value.y, value.width, value.height].every(Number.isFinite) ||
+      value.width <= 0 ||
+      value.height <= 0
+    ) {
+      return null;
+    }
+    return {
+      x: value.x,
+      y: value.y,
+      width: value.width,
+      height: value.height,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveRememberedBox(
+  storage: FloatingGeometryStorage | null,
+  key: string,
+  box: FloatingBox,
+): void {
+  if (storage === null) {
+    return;
+  }
+  try {
+    storage.setItem(
+      key,
+      JSON.stringify({
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+      }),
+    );
+  } catch {
+    // Blocked storage simply means the next window uses its preferred box.
+  }
 }
 
 export function moveFloatingBox(

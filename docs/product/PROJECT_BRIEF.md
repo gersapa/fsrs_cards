@@ -386,7 +386,11 @@ authored on the image canvas rather than as raw text (ADR 0108).
 
 The editor carries a basic editing toolbar above the fields (ADR 0035) and previews the
 card with Front and Back tabs (ADR 0113); the Back tab shows the card as Review does after
-Show answer, and the preview applies the template CSS.
+Show answer, and the preview applies the template CSS. The **Preview** button opens a
+non-modal floating window with the card at real review size: it opens at 80% of the app
+window, can be moved and resized within an 80% hard cap, scrolls the card face while the
+tabs, review bar, and Close stay fixed, and remembers its position and size per profile
+(ADR 0133).
 Markdown formatting, safe HTML (underline, highlight/colour, alignment), lists, links,
 remote image URLs (ADR 0058), and local PNG/JPEG/WebP images (ADR 0105) work. Uploaded
 images are stored in the companion media database and referenced as `media:<uuid>`. Audio,

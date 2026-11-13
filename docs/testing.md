@@ -417,16 +417,21 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   Ctrl/Cmd+click on a rendered media link opening the viewer. Field value/selection
   assertions across the migrated editor specs use the `e2e/support/fields.ts` helpers
   (`data-field-value` and the CodeMirror view) instead of textarea APIs.
-- **Note editor Preview window:** `tests/previewScale.test.ts` covers the pure fit ratio
-  (content fits, width-limited, height-limited, both, degenerate inputs). Playwright
-  `notes-editor.spec.ts` asserts the Preview dialog is capped at 60% of the viewport in
-  both dimensions, a short card stays at scale 1, a long answer scales the card stage
-  below 1 while keeping all text in the DOM, and Escape closes the window; `browse.spec.ts`
-  asserts the embedded-editor Preview is centered on the whole window, within the same
-  cap, and closes with Escape, proving it is no longer confined to the docked editor pane.
-  `quick-search.spec.ts` and `media.spec.ts` cover Escape dismissing their hover previews
-  without requiring focus, and `tests/floatingWindowStack.test.ts` covers the topmost-only
-  rule for stacked floating windows (ADR 0127).
+- **Note editor Preview window:** `tests/floatingWindowGeometry.test.ts` covers fractional
+  80% maximums (initial, resize, off-screen restore, tiny viewports where the cap wins over
+  the minimum) and remembered position/size round-trips; `tests/previewWindowPreferences.test.ts`
+  covers the profile-scoped geometry key, profile A/B isolation, malformed values, and the
+  unscoped fallback; `tests/floatingWindowStack.test.ts` keeps the topmost-only Escape rule
+  (ADR 0127). Playwright `notes-editor.spec.ts` asserts the Preview opens at 80% of the
+  viewport, has no scale stage, keeps the real 18px answer and no transform, scrolls a long
+  card while the card tabs/review bar/Close stay fixed, drags and resizes without exceeding
+  80%, restores its position and size on reopen (profile-prefixed key), re-clamps after a
+  viewport shrink, and closes with Escape while returning focus. `browse.spec.ts` checks
+  the embedded-editor Preview uses the same 80% floating window and closes with Escape;
+  `shell.spec.ts` checks the detached Notes pane opens the Preview inside the popup at 80%
+  of the popup viewport and closes only it. `review-deck-options-window.spec.ts` and
+  `media.spec.ts` guard the shared `FloatingWindow` changes (modal focus trap, media viewer
+  size/close).
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

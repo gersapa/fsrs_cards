@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-12
+- **Amended by:** ADR 0133, which makes the Note editor Preview a
+  `FloatingWindow`. It now closes through the shared floating-window Escape stack rather
+  than `useEscapeToClose`; the topmost-only rule remains.
 
 ## Context
 

@@ -223,7 +223,7 @@ test("the note type manager adds, renames, and configures a note type", async ({
   await expect(picker).toHaveCount(0);
 });
 
-test("the preview window caps at 60% and scales a long card to fit", async ({
+test("the preview window opens at 80% and scrolls a real-size long card", async ({
   page,
 }) => {
   await page.goto("/");
@@ -237,22 +237,59 @@ test("the preview window caps at 60% and scales a long card to fit", async ({
     .fill("Long answer text. ".repeat(120));
 
   await notes.getByRole("button", { name: "Preview", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview" });
+  const preview = page.getByTestId("preview-window");
   await expect(preview).toBeVisible();
-  await preview.getByRole("button", { name: "Show answer" }).click();
 
   const viewport = page.viewportSize()!;
   const box = (await preview.boundingBox())!;
-  expect(box.width).toBeLessThanOrEqual(viewport.width * 0.6 + 2);
-  expect(box.height).toBeLessThanOrEqual(viewport.height * 0.6 + 2);
-  const stage = preview.getByTestId("preview-scale-stage");
-  await expect
-    .poll(async () => Number(await stage.getAttribute("data-scale")))
-    .toBeLessThan(0.95);
-  // The whole answer remains in the document; it is scaled, not clipped.
+  expect(Math.abs(box.width - viewport.width * 0.8)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.height - viewport.height * 0.8)).toBeLessThanOrEqual(2);
+
+  // No scaling stage: the card keeps the real review font and scrolls.
+  await expect(preview.getByTestId("preview-scale-stage")).toHaveCount(0);
+  await preview.getByRole("button", { name: "Show answer" }).click();
   await expect(preview).toContainText("Long answer text.");
+  const answerText = preview.getByText(/Long answer text\./).first();
+  await expect
+    .poll(async () => answerText.evaluate((element) => getComputedStyle(element).fontSize))
+    .toBe("18px");
+  await expect
+    .poll(async () =>
+      preview.locator("article").first().evaluate((element) =>
+        getComputedStyle(element).transform,
+      ),
+    )
+    .toBe("none");
+
+  const scroll = preview.getByTestId("preview-scroll");
+  const metrics = await scroll.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+  const footer = preview.getByTestId("preview-review-footer");
+  const closeRow = preview.getByTestId("preview-close-row");
+  const footerBefore = (await footer.boundingBox())!;
+  const closeBefore = (await closeRow.boundingBox())!;
+  await scroll.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const footerAfter = (await footer.boundingBox())!;
+  const closeAfter = (await closeRow.boundingBox())!;
+  expect(Math.abs(footerAfter.y - footerBefore.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(closeAfter.y - closeBefore.y)).toBeLessThanOrEqual(1);
+
+  // The fixed review bar still works while the card face is scrolled.
+  await preview.getByRole("button", { name: "Again" }).click();
+  await expect(preview.getByRole("button", { name: "Show answer" })).toBeVisible();
+
   await preview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(preview).toHaveCount(0);
+  // Focus returns to the Preview trigger.
+  await expect(
+    notes.getByRole("button", { name: "Preview", exact: true }),
+  ).toBeFocused();
 });
 
 test("the editor toolbar previews, collapses fields, and formats text", async ({
@@ -272,12 +309,13 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await expect(preview).toBeVisible();
   const previewBox = (await preview.boundingBox())!;
   const viewport = page.viewportSize()!;
-  expect(previewBox.width).toBeLessThanOrEqual(viewport.width * 0.6 + 2);
-  expect(previewBox.height).toBeLessThanOrEqual(viewport.height * 0.6 + 2);
-  await expect(preview.getByTestId("preview-scale-stage")).toHaveAttribute(
-    "data-scale",
-    "1",
+  expect(Math.abs(previewBox.width - viewport.width * 0.8)).toBeLessThanOrEqual(
+    2,
   );
+  expect(
+    Math.abs(previewBox.height - viewport.height * 0.8),
+  ).toBeLessThanOrEqual(2);
+  await expect(preview.getByTestId("preview-scale-stage")).toHaveCount(0);
   // The window reproduces the review card's kicker and bottom bar.
   await expect(preview.getByText(/Basic · Forward/i)).toBeVisible();
   await expect(preview.getByText("toolbar question")).toBeVisible();
@@ -310,6 +348,78 @@ test("the editor toolbar previews, collapses fields, and formats text", async ({
   await expect(notes.getByRole("textbox", { name: /front/i })).toHaveCount(0);
   await notes.getByRole("button", { name: "Toggle front field" }).click();
   await expect(notes.getByRole("textbox", { name: /front/i })).toBeVisible();
+});
+
+test("the preview window moves, resizes, remembers geometry, and stays within 80%", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("notes-shortcut").click();
+  const notes = page.getByTestId("notes-panel");
+  await notes.getByRole("textbox", { name: /front/i }).fill("Geometry card");
+  await notes.getByRole("textbox", { name: /back/i }).fill("Geometry answer");
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByTestId("preview-window");
+  await expect(preview).toBeVisible();
+  const viewport = page.viewportSize()!;
+
+  const header = preview.locator("header");
+  const headerBox = (await header.boundingBox())!;
+  const before = (await preview.boundingBox())!;
+  await page.mouse.move(
+    headerBox.x + headerBox.width / 2,
+    headerBox.y + headerBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    headerBox.x + headerBox.width / 2 + 80,
+    headerBox.y + headerBox.height / 2 + 40,
+  );
+  await page.mouse.up();
+  const moved = (await preview.boundingBox())!;
+  expect(Math.abs(moved.x - before.x)).toBeGreaterThan(20);
+  expect(Math.abs(moved.y - before.y)).toBeGreaterThan(20);
+
+  const resize = preview.getByRole("separator", {
+    name: "Resize preview window",
+  });
+  const resizeBox = (await resize.boundingBox())!;
+  await page.mouse.move(resizeBox.x + 4, resizeBox.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(viewport.width - 1, viewport.height - 1);
+  await page.mouse.up();
+  const clamped = (await preview.boundingBox())!;
+  expect(clamped.width).toBeLessThanOrEqual(viewport.width * 0.8 + 2);
+  expect(clamped.height).toBeLessThanOrEqual(viewport.height * 0.8 + 2);
+  expect(clamped.x).toBeGreaterThanOrEqual(0);
+  expect(clamped.y).toBeGreaterThanOrEqual(0);
+  expect(clamped.x + clamped.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(clamped.y + clamped.height).toBeLessThanOrEqual(viewport.height + 1);
+
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await notes.getByRole("button", { name: "Preview", exact: true }).click();
+  const reopened = page.getByTestId("preview-window");
+  await expect(reopened).toBeVisible();
+  const restored = (await reopened.boundingBox())!;
+  expect(Math.abs(restored.x - clamped.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(restored.y - clamped.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(restored.width - clamped.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(restored.height - clamped.height)).toBeLessThanOrEqual(2);
+  const stored = await page.evaluate(() =>
+    Object.keys(localStorage).some((key) =>
+      key.includes("preview-window.geometry"),
+    ),
+  );
+  expect(stored).toBe(true);
+
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expect
+    .poll(async () => (await reopened.boundingBox())!.width)
+    .toBeLessThanOrEqual(1000 * 0.8 + 2);
+  const shrunk = (await reopened.boundingBox())!;
+  expect(shrunk.height).toBeLessThanOrEqual(700 * 0.8 + 2);
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test("the editor undoes and redoes field edits", async ({ page }) => {

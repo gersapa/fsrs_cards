@@ -69,11 +69,14 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   the profile and then removes it; the picker can delete inactive unprotected profiles.
   The last profile cannot be deleted normally.
 - **Browser storage:** `shell/profileStorage.ts` prefixes profile-level keys with the local
-  `user_id`; device-level appearance/layout keys stay raw. The first migrated `Default`
-  profile receives the old unscoped values once; a new profile never inherits another
-  person's assistant keys, conversations, or saved searches. A source-usage test allows
-  raw `localStorage` only in device-level modules and the storage seam. Hosted/browser
-  mode keeps the unscoped behavior.
+  `user_id`; device-level appearance/layout keys stay raw. The Preview window's remembered
+  position and size use the profile-level key
+  `fsrs-cards.note-editor.preview-window.geometry.v1`; other floating windows keep their
+  device-level size-only keys. The first migrated `Default` profile receives the old
+  unscoped values once; a new profile never inherits another person's assistant keys,
+  conversations, or saved searches. A source-usage test allows raw `localStorage` only in
+  device-level modules and the storage seam. Hosted/browser mode keeps the unscoped
+  behavior.
 
 ## Panel catalog
 
@@ -721,14 +724,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   inherit the card's font size/family, and can be restyled through the template CSS
   (`ul`/`label`); long text wraps under itself, and a paragraph gap separates the stem from
   the list. The Preview window reveals the back without requiring a selection and applies
-  the same scoped template CSS as the live preview and the Review card. It is portaled to
-  the owning window body (so it is not confined to a docked editor pane) and capped at 60%
-  of the workbench width and height; a face taller or wider than the body is uniformly
-  scaled down (never up) so the whole card stays visible, and the header, card tabs, and
-  rating footer stay at UI size. The dialog receives focus when it opens, and the editor's
-  Escape handler is bound to the owning window document, so Escape closes the Preview in
-  the Notes panel, the Browser's docked editor, the floating editor, and detached panes
-  alike. A front
+  the same scoped template CSS as the live preview and the Review card. It is a non-modal
+  `FloatingWindow` portaled to the owning window body: the card is shown at real review
+  size (no transform/scale), text wraps to the window, and the card face scrolls inside a
+  fixed card tab row and a fixed review/Close footer. It opens at 80% of the owning
+  viewport, can be dragged by its title bar and resized from the corner, and is hard-capped
+  at 80% by `floatingWindowGeometry`'s fractional maximum. Its position and size are
+  profile-scoped (`fsrs-cards.note-editor.preview-window.geometry.v1` through
+  `profileStorage()`, implemented in `noteEditor/previewWindowPreferences.ts`) and restored
+  clamped to the current viewport, so a large-screen or popout placement cannot strand it
+  off-screen. The window uses the floating-window Escape stack: one Escape closes the
+  topmost floating window and the next reaches the host, with focus returning to the
+  Preview trigger. A front
   template without `{{choices}}` is a self-graded free-recall card: no presentation, Show
   answer reveals the template's label followed by the generated `a) text` key rows in
   authored order, and rating records no correctness.

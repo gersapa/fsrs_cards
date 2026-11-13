@@ -32,13 +32,16 @@ The Notes panel is a create/edit window, not a library list.
   the unmasked image for Image Occlusion. The pane applies the card type's template CSS.
   An empty front or back says so in place of its content.
   The **Card type** selector in the top bar switches between the cards the note generates.
-  The **Preview** button opens
-  a window that covers at most 60% of the workbench width and height — over the whole
-  window, not just the editor pane — and scales a long card down until all of it fits,
-  so the full question and answer stay visible without an inner scrollbar. It looks
-  exactly like the card during review: question, options, Show answer,
-  the answer block, and the four response buttons (They only reset the preview; nothing is
-  recorded). Card tabs and Close are included; **Esc** closes the window.
+  The **Preview** button opens a non-modal floating window over the workbench. The card is
+  shown at its real review size — it is never scaled down; text wraps to the window and
+  the card face scrolls when it is taller than the window. The window opens at 80% of the
+  app window and can be dragged by its title bar and resized from the corner, but never
+  grows past 80% of the current window. It remembers its position and size per profile, so
+  it can stay beside the editor on a large screen. The card tabs stay at the top; the four
+  rating buttons (or **Show answer**) and the window's **Close** stay fixed at the bottom
+  while the card scrolls. It looks exactly like the card during review: question, options,
+  the answer block, and ratings that only reset the preview (nothing is recorded). **Esc**,
+  ×, and Close dismiss it.
 - **Bottom actions:** Open…, New, Save, Cancel (plus Delete note when
   editing) sit at the right edge of the editor's bottom bar. Save always responds: if the
   note cannot be saved it reports what is missing (for example choose a deck, or mark a

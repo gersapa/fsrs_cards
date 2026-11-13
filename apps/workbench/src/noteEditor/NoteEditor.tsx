@@ -11,7 +11,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,9 +32,7 @@ import {
 } from "./noteTypeMapping";
 import { FieldsEditor, type FieldSaveChanges } from "../noteTypes/FieldsEditor";
 import { setEditorDirty } from "../shell/editorDirtyState";
-import { portalTargetOf } from "../shell/portalTarget";
 import { ImageOcclusionEditor } from "./ImageOcclusionEditor";
-import { fitPreviewScale } from "./previewScale";
 import { MdiIcon } from "./MdiIcon";
 import {
   choiceLetterForNumber,
@@ -80,9 +77,9 @@ import { registerThemeRoot } from "../theme/theme";
 import { ExportMenu, type ExportFormat } from "../shell/ExportMenu";
 import { FlagButton } from "../shell/FlagButton";
 import { rememberLastFlag } from "../shell/flags";
+import { FloatingWindow } from "../shell/FloatingWindow";
 import { HelpButton } from "../shell/HelpButton";
 import { ownerWindowOf } from "../shell/portalTarget";
-import { useEscapeToClose } from "../shell/useEscapeToClose";
 import {
   appendSuggestedTag,
   filterSuggestedTags,
@@ -108,6 +105,7 @@ import {
   NoteTypePickerDialog,
 } from "./NoteTypeDialogs";
 import { MediaPickerDialog } from "./MediaPickerDialog";
+import { previewWindowBoxPreference } from "./previewWindowPreferences";
 import {
   MarkdownFieldEditor,
   type FieldEditorHandle,
@@ -398,12 +396,9 @@ export function NoteEditor({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewRevealed, setPreviewRevealed] = useState(false);
   const [previewSelected, setPreviewSelected] = useState<string[]>([]);
-  const previewViewportRef = useRef<HTMLDivElement | null>(null);
-  const previewStageRef = useRef<HTMLDivElement | null>(null);
-  const previewDialogRef = useRef<HTMLDivElement | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const previewWasOpenRef = useRef(false);
-  const [previewScale, setPreviewScale] = useState(1);
   const [pendingTypeChange, setPendingTypeChange] = useState<string | null>(null);
   const [manageTypesOpen, setManageTypesOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuId>(null);
@@ -627,66 +622,15 @@ export function NoteEditor({
     );
   }, [activeCard, selectedType]);
 
-  /**
-   * The Preview window is capped at 60% of the workbench. Measure the card at
-   * the window body's width and scale it down until the whole face fits; the
-   * scale never grows past 1. Observing the body and the untouched stage (the
-   * transform does not change its layout size) keeps this out of a loop.
-   */
-  useLayoutEffect(() => {
-    if (!previewOpen) {
-      return;
-    }
-    const viewport = previewViewportRef.current;
-    const stage = previewStageRef.current;
-    if (!viewport || !stage) {
-      return;
-    }
-    const measure = () => {
-      setPreviewScale(
-        fitPreviewScale(
-          viewport.clientWidth,
-          viewport.clientHeight,
-          Math.max(stage.scrollWidth, stage.clientWidth),
-          Math.max(stage.scrollHeight, stage.clientHeight),
-        ),
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(viewport);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [
-    previewOpen,
-    previewIndex,
-    previewFace,
-    previewRevealed,
-    previewSelected,
-    previewCss,
-    preview,
-  ]);
-
-  /** Focus the open Preview window; return focus to its trigger on close. */
+  /** Focus returns to the Preview trigger when the floating window closes. */
   useEffect(() => {
-    if (previewOpen) {
-      previewDialogRef.current?.focus();
-    } else if (previewWasOpenRef.current) {
+    if (!previewOpen && previewWasOpenRef.current) {
       previewTriggerRef.current?.focus();
     }
     previewWasOpenRef.current = previewOpen;
   }, [previewOpen]);
 
   const closePreview = useCallback(() => setPreviewOpen(false), []);
-  useEscapeToClose(
-    previewOpen,
-    closePreview,
-    bodyRef.current,
-    previewDialogRef,
-  );
 
   // Delete belongs beside the pane controls in the top bar, not in the
   // Open/New/Save/Close row at the bottom.
@@ -1436,7 +1380,6 @@ export function NoteEditor({
     pendingTypeChange !== null ||
     confirmClose ||
     newDeckOpen ||
-    previewOpen ||
     openMenu !== null;
 
   // One Escape path for every editor overlay, in both the Notes panel and the
@@ -1450,7 +1393,16 @@ export function NoteEditor({
     const win = ownerWindowOf(bodyRef.current);
     const doc = win.document;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      // Floating windows own Escape through their own stack. This handler is
+      // only for the editor's custom overlays above them.
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-floating-window]")) {
         return;
       }
       // NoteTypeDialogs owns Escape for the picker, the manager, and their
@@ -1464,9 +1416,11 @@ export function NoteEditor({
       event.preventDefault();
       event.stopPropagation();
     };
-    doc.addEventListener("keydown", onKeyDown);
+    // Capture so a Fields/Cards/picker dialog above a floating Preview closes
+    // before the floating-window stack sees the same keypress.
+    doc.addEventListener("keydown", onKeyDown, true);
     return () => {
-      doc.removeEventListener("keydown", onKeyDown);
+      doc.removeEventListener("keydown", onKeyDown, true);
     };
   }, [
     editorOverlayOpen,
@@ -1478,7 +1432,6 @@ export function NoteEditor({
     pendingTypeChange,
     confirmClose,
     newDeckOpen,
-    previewOpen,
     openMenu,
   ]);
 
@@ -3961,46 +3914,35 @@ export function NoteEditor({
         </div>
       ) : null}
 
-      {previewOpen && selectedType
-        ? createPortal(
-            <div
-              className={`${styles.dialogBackdrop} ${styles.previewBackdrop}${
-                elevatedOverlays ? ` ${styles.elevatedDialog}` : ""
-              }`}
-              onPointerDown={(event) => {
-                if (event.target === event.currentTarget) {
-                  setPreviewOpen(false);
-                }
-              }}
-            >
-          <div
-            ref={previewDialogRef}
-            className={`${styles.dialog} ${styles.previewWindow}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Preview"
-            tabIndex={-1}
-          >
-            <header className={styles.dialogHeader}>
-              <h2>Preview</h2>
-              <div className={styles.dialogHeaderActions}>
-                <HelpButton
-                  topic="note-editor"
-                  hint="Preview shows the card as it will be reviewed, before saving."
-                  subject="preview"
-                />
-                <button
-                  className={styles.dialogClose}
-                  type="button"
-                  aria-label="Close preview"
-                  onClick={() => setPreviewOpen(false)}
-                >
-                  ×
-                </button>
-              </div>
-            </header>
+      {previewOpen && selectedType ? (
+        <FloatingWindow
+          title="Preview"
+          ariaLabel="Preview"
+          closeLabel="Close preview"
+          resizeLabel="Resize preview window"
+          onClose={closePreview}
+          container={bodyRef.current}
+          modal={false}
+          preferredWidthFraction={0.8}
+          preferredHeightFraction={0.8}
+          maxWidthFraction={0.8}
+          maxHeightFraction={0.8}
+          minWidth={420}
+          minHeight={320}
+          testId="preview-window"
+          rememberBox={previewWindowBoxPreference}
+          layerZIndex={elevatedOverlays ? 170 : 91}
+          headerActions={
+            <HelpButton
+              topic="note-editor"
+              hint="Preview shows the card as it will be reviewed, before saving."
+              subject="preview"
+            />
+          }
+        >
+          <div className={styles.previewLayout}>
             {cards.length > 1 ? (
-              <div className={styles.previewTabs}>
+              <div className={styles.previewTabs} data-testid="preview-tabs">
                 {cards.map((card, index) => (
                   <button
                     key={card.key}
@@ -4018,6 +3960,7 @@ export function NoteEditor({
                       // not carry the answer onto the next.
                       setPreviewRevealed(false);
                       setPreviewSelected([]);
+                      previewScrollRef.current?.scrollTo({ top: 0 });
                     }}
                   >
                     {isClozeType ? card.label : `Card ${index + 1}`}
@@ -4025,20 +3968,12 @@ export function NoteEditor({
                 ))}
               </div>
             ) : null}
-            <div
-              className={styles.previewWindowBody}
-              ref={previewViewportRef}
-            >
+            <article className={styles.previewReviewCard}>
               <div
-                className={styles.previewScaleStage}
-                ref={previewStageRef}
-                data-testid="preview-scale-stage"
-                data-scale={previewScale}
-                style={{
-                  transform: `translateX(-50%) scale(${previewScale})`,
-                }}
+                className={styles.previewScroll}
+                ref={previewScrollRef}
+                data-testid="preview-scroll"
               >
-                <article className={styles.previewReviewCard}>
                 <div
                   className={`${styles.previewReviewBody} ${styles.previewScope}`}
                 >
@@ -4108,71 +4043,77 @@ export function NoteEditor({
                   </div>
                 </div>
 
-                {/* The footer mirrors the review card: Show answer is pinned to
-                    the card's bottom edge, centered, and the ratings replace it
-                    once the answer is showing. */}
-                <div className={styles.previewReviewFooter}>
-                  {previewRevealed ? (
-                    <>
-                      <div className={styles.previewReviewRatings}>
-                        {(["Again", "Hard", "Good", "Easy"] as const).map(
-                          (label) => (
-                            <button
-                              key={label}
-                              className={styles.previewReviewRating}
-                              type="button"
-                              title="Preview only — nothing is recorded"
-                              onClick={() => {
-                                setPreviewRevealed(false);
-                                setPreviewSelected([]);
-                              }}
-                            >
-                              <span>{label}</span>
-                            </button>
-                          ),
-                        )}
-                      </div>
-                      <span className={styles.previewFooterMenu}>
-                        <PreviewMenuButton />
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span
-                        className={styles.previewFooterSpacer}
-                        aria-hidden="true"
-                      />
-                      <button
-                        className={styles.previewReviewPrimary}
-                        type="button"
-                        onClick={() => setPreviewRevealed(true)}
-                      >
-                        Show answer
-                      </button>
-                      <span className={styles.previewFooterMenuWide}>
-                        <PreviewMenuButton />
-                      </span>
-                    </>
-                  )}
-                </div>
-                </article>
               </div>
-            </div>
-            <footer className={styles.dialogActions}>
+              {/* The review bar is a fixed sibling below the scroll area, so
+                  Show answer and the ratings never move with the card face. */}
+              <div
+                className={styles.previewReviewFooter}
+                data-testid="preview-review-footer"
+              >
+                {previewRevealed ? (
+                  <>
+                    <div className={styles.previewReviewRatings}>
+                      {(["Again", "Hard", "Good", "Easy"] as const).map(
+                        (label) => (
+                          <button
+                            key={label}
+                            className={styles.previewReviewRating}
+                            type="button"
+                            title="Preview only — nothing is recorded"
+                            onClick={() => {
+                              setPreviewRevealed(false);
+                              setPreviewSelected([]);
+                              previewScrollRef.current?.scrollTo({ top: 0 });
+                            }}
+                          >
+                            <span>{label}</span>
+                          </button>
+                        ),
+                      )}
+                    </div>
+                    <span className={styles.previewFooterMenu}>
+                      <PreviewMenuButton />
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className={styles.previewFooterSpacer}
+                      aria-hidden="true"
+                    />
+                    <button
+                      className={styles.previewReviewPrimary}
+                      type="button"
+                      onClick={() => {
+                        setPreviewRevealed(true);
+                        previewScrollRef.current?.scrollTo({ top: 0 });
+                      }}
+                    >
+                      Show answer
+                    </button>
+                    <span className={styles.previewFooterMenuWide}>
+                      <PreviewMenuButton />
+                    </span>
+                  </>
+                )}
+              </div>
+            </article>
+            <footer
+              className={styles.previewCloseRow}
+              data-testid="preview-close-row"
+            >
               <span className={styles.dialogSpacer} />
               <button
                 className={styles.primary}
                 type="button"
-                onClick={() => setPreviewOpen(false)}
+                onClick={closePreview}
               >
                 Close
               </button>
             </footer>
           </div>
-            </div>,
-            portalTargetOf(bodyRef.current),
-          )
-        : null}
+        </FloatingWindow>
+      ) : null}
 
       {pendingTypeChange && selectedType ? (
         <div
