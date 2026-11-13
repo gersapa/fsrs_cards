@@ -168,7 +168,9 @@ semantic toggle. Its row count (1–20, default 10) and preview options are in S
 similarity badge as the Browser (`#1 · 87%`) to the left of its text. The panel tells you
 the exact total ("Showing 10 of 47 matches"); **Show more** expands the list to 20 when you
 want more without leaving the panel, and **Open in Browser** opens both fields in the
-Browser.
+Browser. Both lines use the Browser's clean one-line field text, so a media link appears as
+its label and an embedded image as its alt text; search and ranking still use the stored
+values.
 
 ## Filters
 
@@ -235,6 +237,14 @@ The table starts with the scheduling columns you need most: **Sort Field**, **De
 short header to see its full name and description. Every other column is available from
 the column chooser but starts unchecked. Every column, including Sort Field, can be
 removed; if none remain the table shows a **Choose columns…** empty state.
+
+Text cells — **Sort Field**, **Back**, and the optional note-field columns — show clean,
+one-line text instead of the stored source: a link displays its label, an embedded image
+displays its alt text, HTML tags and entities are removed, and runs of whitespace collapse
+to one space. A link that touches a word keeps them apart, so a sentence ending in `man`
+immediately followed by a link to media reads `man media`. Sorting, filtering, and search
+still use the stored values, so cleaning never changes which cards match or how they sort.
+Use the hover preview or the editor when you want the rendered media.
 
 Click a column header to sort ascending, again for descending, and a third time to
 return to the unsorted collection order. Rows with no value always sort below rows that

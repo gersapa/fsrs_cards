@@ -3,6 +3,8 @@ import type {
   NoteTypeOut,
 } from "@fsrs-cards/api-client";
 
+import { fieldDisplayText } from "../../noteTypes/fieldText";
+
 /** A local, structural view of a semantic retrieval hit. */
 export interface SemanticHit {
   note_id: string;
@@ -39,8 +41,8 @@ export function browserRowToResult(row: BrowserRowOut): QuickResult {
     id: row.card_id,
     cardId: row.card_id,
     noteId: row.note_id,
-    primary: row.sort_field,
-    secondary: row.answer,
+    primary: fieldDisplayText(row.sort_field),
+    secondary: fieldDisplayText(row.answer),
     row,
   };
 }
@@ -73,8 +75,10 @@ export function semanticFieldPair(
     (name) => name !== primaryName && (hit.fields[name] ?? "").trim() !== "",
   );
   return {
-    primary,
-    secondary: secondaryName ? hit.fields[secondaryName] ?? "" : "",
+    primary: fieldDisplayText(primary),
+    secondary: secondaryName
+      ? fieldDisplayText(hit.fields[secondaryName] ?? "")
+      : "",
   };
 }
 

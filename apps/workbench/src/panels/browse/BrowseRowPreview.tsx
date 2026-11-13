@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { fieldDisplayText } from "../../noteTypes/fieldText";
 import { cardCssFor, previewForRow } from "../../noteTypes/preview";
 import { OcclusionCard } from "../../noteTypes/OcclusionCard";
 import { TemplateSegments } from "../../noteTypes/TemplateSegments";
@@ -230,9 +231,13 @@ export function BrowseRowPreview({
                 )
               ) : (
                 <>
-                  <p className={styles.hoverPreviewFallback}>{row.sort_field}</p>
+                  <p className={styles.hoverPreviewFallback}>
+                    {fieldDisplayText(row.sort_field)}
+                  </p>
                   <hr className={styles.hoverPreviewRule} />
-                  <p className={styles.hoverPreviewFallback}>{row.answer}</p>
+                  <p className={styles.hoverPreviewFallback}>
+                    {fieldDisplayText(row.answer)}
+                  </p>
                 </>
               )}
             </div>

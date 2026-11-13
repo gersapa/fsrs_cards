@@ -1,5 +1,6 @@
 import type { BrowserRowOut, BrowserSort } from "@fsrs-cards/api-client";
 
+import { fieldDisplayText } from "../../noteTypes/fieldText";
 import { displayDeckPath } from "../../shell/deckPath";
 import type { DueDisplay } from "./dueDisplay";
 import type { PriorityDisplay } from "./priorityDisplay";
@@ -133,7 +134,8 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     id: "sort_field",
     heading: "Sort Field",
     label: "Sort Field",
-    description: "The note type's configured sort/front field.",
+    description:
+      "The note type's configured sort/front field, shown as plain text.",
     defaultVisible: true,
     sort: "sort_field",
     minChars: 12,
@@ -292,7 +294,7 @@ export const BROWSE_COLUMNS: readonly BrowseColumn[] = [
     id: "answer",
     heading: "Back",
     label: "Back",
-    description: "The raw answer field source.",
+    description: "The answer field source, shown as plain text.",
     defaultVisible: false,
     sort: "answer",
     minChars: 6,
@@ -409,7 +411,7 @@ export function fieldColumn(name: string): BrowseColumn {
     id: fieldColumnId(name),
     heading: name,
     label: name,
-    description: `Note field “${name}”, shown raw.`,
+    description: `Note field “${name}”, shown as plain text.`,
     defaultVisible: false,
     sort: fieldColumnId(name),
     minChars: 20,
@@ -717,13 +719,14 @@ export function cellText(
   column: BrowseColumnKey,
 ): string {
   if (isFieldColumnId(column)) {
-    return row.fields[fieldNameOf(column)] ?? "—";
+    const value = row.fields[fieldNameOf(column)];
+    return value === undefined ? "—" : fieldDisplayText(value);
   }
   switch (column) {
     case "sort_field":
-      return row.sort_field;
+      return fieldDisplayText(row.sort_field);
     case "answer":
-      return row.answer;
+      return fieldDisplayText(row.answer);
     case "card":
       return cardLabel(row);
     case "card_type":

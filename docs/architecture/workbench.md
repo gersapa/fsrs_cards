@@ -331,7 +331,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `sort=due` uses the internal due timestamp, but
   `MISSING_RULES` in `browser_sort.py` treats state 0 as missing, so new cards sort last
   in both directions. Card info uses the same rule.
-  Back renders the raw answer source; every card face renders it. Reschedule… appears in
+  Back, Sort Field, and note-field cells render through
+  `noteTypes/fieldText.ts` (`fieldDisplayText`) as one line of learner-facing text: links
+  keep their label, embedded images their alt text, HTML tags and entities are removed, and
+  whitespace collapses to one space; a replaced link or embed gains a space where it would
+  otherwise touch a word. Sorting and search keep the stored value; every card
+  face renders the field as Markdown. Reschedule… appears in
   the Review card menu, the Browser row menu, and the Cards menu (single or multiple
   selected cards): one shared dialog sets an absolute study day from a short duration or an
   inline calendar and classifies each card against its own due day as postponed, advanced,

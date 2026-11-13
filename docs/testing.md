@@ -101,7 +101,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   deck/pinned/tag/Today right-click **Open in Browser** actions, pin undo/redo from the
   row and section menus, and the retired deck cog.
 - **Quick Search:** the new `quick-search` panel type and layout acceptance, preference
-  defaults/clamps/subscription (rows 1–20, default 10), card and semantic row normalization,
+  defaults/clamps/subscription (rows 1–20, default 10), card and semantic row normalization
+  including the plain-text primary/secondary projection,
   range selection and card-id de-dupe, retrieval adapter capability/error handling,
   type-ahead Browser search, exact match totals with **Show more** expansion and the Browser
   handoff, filtered Review from selected cards, hover delay/size/0-off behavior, the
@@ -150,7 +151,10 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   mapping, note-average priority and its tooltip, width
   clamping/persistence (Sort Field fill and 12ch/3ch/4ch floors, Tags and note-field
   columns at 20ch, old-default migration), every column being removable (including zero),
-  field-column insertion and lookup, and pinned-column fallback/storage. Reschedule math
+  field-column insertion and lookup, and pinned-column fallback/storage. The plain-text
+  cell projection (`fieldDisplayText`: media-link labels, image alt text, HTML/entity
+  removal, whitespace collapse, literal `_`/`*` preserved) has its own tests.
+  Reschedule math
   tests cover the `d/w/m/y` parser, relative-due formatting, study-day label arithmetic,
   per-card postponed/advanced/unchanged classification, and priority-sorted spread.
   Backend integration covers the projection metric columns, the retention chain, review-log

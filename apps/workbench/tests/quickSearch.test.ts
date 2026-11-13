@@ -59,6 +59,29 @@ describe("quick search rows", () => {
     });
   });
 
+  it("projects stored markup to clean display lines", () => {
+    const media = "063044a2-9217-427d-92bb-fb60cebe74002";
+    const front = `A man[media](media:${media})`;
+    const back = `![x](media:${media}) <b>Back</b>`;
+    const markup = {
+      ...row,
+      sort_field: front,
+      answer: back,
+      fields: { front, back },
+    } as unknown as BrowserRowOut;
+
+    const result = browserRowToResult(markup);
+    expect(result.primary).toBe("A man media");
+    expect(result.secondary).toBe("x Back");
+
+    expect(
+      semanticFieldPair(
+        { ...hit, fields: { front, back } },
+        new Map([["basic", noteType]]),
+      ),
+    ).toEqual({ primary: "A man media", secondary: "x Back" });
+  });
+
   it("uses the note type's sort field for semantic hits", () => {
     const pair = semanticFieldPair(hit, new Map([["basic", noteType]]));
     expect(pair).toEqual({ primary: "Question", secondary: "Answer" });

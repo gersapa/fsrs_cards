@@ -466,6 +466,20 @@ describe("browse search helpers", () => {
     expect(cellText(row({ difficulty: null }), "difficulty")).toBe("—");
   });
 
+  it("projects stored field markup to plain cell text", () => {
+    const media = "063044a2-9217-427d-92bb-fb60cebe74002";
+    const markup = row({
+      sort_field: `A man[media](media:${media}) comes`,
+      answer: `![diagram](media:${media}) <b>Back</b>`,
+      fields: { front: "snake_case", back: "See [map](https://x)" },
+    });
+    expect(cellText(markup, "sort_field")).toBe("A man media comes");
+    expect(cellText(markup, "answer")).toBe("diagram Back");
+    expect(cellText(markup, "field:front")).toBe("snake_case");
+    expect(cellText(markup, "field:back")).toBe("See map");
+    expect(cellText(markup, "field:missing")).toBe("—");
+  });
+
   it("formats relative due and stability units", () => {
     expect(formatRelativeDays(0)).toBe("0 d");
     expect(formatRelativeDays(12)).toBe("12 d");
