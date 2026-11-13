@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   plainCardText,
   typedAnswerMatches,
+  typedSegmentMatches,
 } from "../src/panels/review/typedAnswer";
 
 describe("typed answers", () => {
@@ -33,5 +34,19 @@ describe("typed answers", () => {
     );
     expect(plainCardText("- one\n- two")).toBe("one\ntwo");
     expect(plainCardText("1. one\n2. two")).toBe("one\ntwo");
+  });
+
+  it("compares one template type segment case-sensitively by default", () => {
+    expect(typedSegmentMatches("Paris", "Paris", [])).toBe(true);
+    expect(typedSegmentMatches("paris", "Paris", [])).toBe(false);
+    expect(typedSegmentMatches("  the   capital ", "The capital", [])).toBe(
+      false,
+    );
+  });
+
+  it("honours ci and nc modifiers on a type segment", () => {
+    expect(typedSegmentMatches("paris", "Paris", ["ci"])).toBe(true);
+    expect(typedSegmentMatches("cafe", "café", ["nc"])).toBe(true);
+    expect(typedSegmentMatches("CAFE", "café", ["nc", "ci"])).toBe(true);
   });
 });

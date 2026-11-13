@@ -4314,12 +4314,28 @@
             "title": "Record Count",
             "type": "integer"
           },
+          "records_without_source": {
+            "default": 0,
+            "title": "Records Without Source",
+            "type": "integer"
+          },
           "samples": {
             "items": {
               "$ref": "#/components/schemas/FszcRecordSampleOut"
             },
             "title": "Samples",
             "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           },
           "warnings": {
             "items": {
@@ -7220,6 +7236,225 @@
         "title": "NoteTypeDefaultOut",
         "type": "object"
       },
+      "NoteTypeDefinitionFieldOut": {
+        "properties": {
+          "collapsed": {
+            "default": false,
+            "title": "Collapsed",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "exclude_from_search": {
+            "default": false,
+            "title": "Exclude From Search",
+            "type": "boolean"
+          },
+          "field_type": {
+            "title": "Field Type",
+            "type": "string"
+          },
+          "font_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Name"
+          },
+          "font_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font Size"
+          },
+          "html_editor": {
+            "default": false,
+            "title": "Html Editor",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "rtl": {
+            "default": false,
+            "title": "Rtl",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "field_type",
+          "required",
+          "ordinal"
+        ],
+        "title": "NoteTypeDefinitionFieldOut",
+        "type": "object"
+      },
+      "NoteTypeDefinitionOut": {
+        "properties": {
+          "allows_multiple_correct": {
+            "default": false,
+            "title": "Allows Multiple Correct",
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeDefinitionFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "latex_footer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Footer"
+          },
+          "latex_header": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latex Header"
+          },
+          "latex_svg": {
+            "default": false,
+            "title": "Latex Svg",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quick_add": {
+            "default": false,
+            "title": "Quick Add",
+            "type": "boolean"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sort_field_ordinal": {
+            "default": 0,
+            "title": "Sort Field Ordinal",
+            "type": "integer"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeDefinitionTemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "schema_version",
+          "fields",
+          "templates"
+        ],
+        "title": "NoteTypeDefinitionOut",
+        "type": "object"
+      },
+      "NoteTypeDefinitionTemplateOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "render": {
+            "additionalProperties": true,
+            "title": "Render",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "ordinal",
+          "render"
+        ],
+        "title": "NoteTypeDefinitionTemplateOut",
+        "type": "object"
+      },
+      "NoteTypeDocumentOut": {
+        "properties": {
+          "exported_at": {
+            "title": "Exported At",
+            "type": "string"
+          },
+          "format": {
+            "const": "fsrs-cards-note-type",
+            "default": "fsrs-cards-note-type",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "note_type": {
+            "$ref": "#/components/schemas/NoteTypeDefinitionOut"
+          },
+          "source": {
+            "$ref": "#/components/schemas/NoteTypeSourceOut"
+          }
+        },
+        "required": [
+          "exported_at",
+          "source",
+          "note_type"
+        ],
+        "title": "NoteTypeDocumentOut",
+        "type": "object"
+      },
       "NoteTypeFieldEditSchema": {
         "properties": {
           "collapsed": {
@@ -7393,6 +7628,59 @@
         "title": "NoteTypeFieldOut",
         "type": "object"
       },
+      "NoteTypeFieldPreviewOut": {
+        "properties": {
+          "collapsed": {
+            "default": false,
+            "title": "Collapsed",
+            "type": "boolean"
+          },
+          "exclude_from_search": {
+            "default": false,
+            "title": "Exclude From Search",
+            "type": "boolean"
+          },
+          "field_type": {
+            "title": "Field Type",
+            "type": "string"
+          },
+          "html_editor": {
+            "default": false,
+            "title": "Html Editor",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "rtl": {
+            "default": false,
+            "title": "Rtl",
+            "type": "boolean"
+          },
+          "sort_field": {
+            "title": "Sort Field",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "field_type",
+          "required",
+          "ordinal",
+          "sort_field"
+        ],
+        "title": "NoteTypeFieldPreviewOut",
+        "type": "object"
+      },
       "NoteTypeFieldsUpdateSchema": {
         "properties": {
           "fields": {
@@ -7415,6 +7703,226 @@
           "fields"
         ],
         "title": "NoteTypeFieldsUpdateSchema",
+        "type": "object"
+      },
+      "NoteTypeImportInspectOut": {
+        "properties": {
+          "can_import": {
+            "title": "Can Import",
+            "type": "boolean"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeImportIssueOut"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          },
+          "field_count": {
+            "title": "Field Count",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeFieldPreviewOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "format": {
+            "const": "note-type",
+            "default": "note-type",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "$ref": "#/components/schemas/NoteTypeOptionsPreviewOut"
+          },
+          "proposed_name": {
+            "title": "Proposed Name",
+            "type": "string"
+          },
+          "source_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Key"
+          },
+          "source_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "builtin",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
+          },
+          "template_count": {
+            "title": "Template Count",
+            "type": "integer"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeTemplatePreviewOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/NoteTypeImportIssueOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format_version",
+          "name",
+          "proposed_name",
+          "kind",
+          "field_count",
+          "template_count",
+          "options",
+          "can_import"
+        ],
+        "title": "NoteTypeImportInspectOut",
+        "type": "object"
+      },
+      "NoteTypeImportInspectSchema": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "NoteTypeImportInspectSchema",
+        "type": "object"
+      },
+      "NoteTypeImportIssueOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "NoteTypeImportIssueOut",
+        "type": "object"
+      },
+      "NoteTypeImportSchema": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "NoteTypeImportSchema",
+        "type": "object"
+      },
+      "NoteTypeOptionsPreviewOut": {
+        "properties": {
+          "allows_multiple_correct": {
+            "title": "Allows Multiple Correct",
+            "type": "boolean"
+          },
+          "has_latex_footer": {
+            "title": "Has Latex Footer",
+            "type": "boolean"
+          },
+          "has_latex_header": {
+            "title": "Has Latex Header",
+            "type": "boolean"
+          },
+          "latex_svg": {
+            "title": "Latex Svg",
+            "type": "boolean"
+          },
+          "quick_add": {
+            "title": "Quick Add",
+            "type": "boolean"
+          },
+          "sort_field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Field Name"
+          }
+        },
+        "required": [
+          "latex_svg",
+          "allows_multiple_correct",
+          "quick_add",
+          "has_latex_header",
+          "has_latex_footer",
+          "sort_field_name"
+        ],
+        "title": "NoteTypeOptionsPreviewOut",
         "type": "object"
       },
       "NoteTypeOptionsUpdateSchema": {
@@ -7566,6 +8074,38 @@
         "title": "NoteTypeOut",
         "type": "object"
       },
+      "NoteTypeSourceOut": {
+        "properties": {
+          "app": {
+            "default": "fsrs-cards",
+            "title": "App",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "builtin",
+              "custom"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "library_schema_version": {
+            "title": "Library Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "library_schema_version",
+          "kind",
+          "key"
+        ],
+        "title": "NoteTypeSourceOut",
+        "type": "object"
+      },
       "NoteTypeTemplateEditSchema": {
         "properties": {
           "answer": {
@@ -7651,6 +8191,77 @@
           "name"
         ],
         "title": "NoteTypeTemplateEditSchema",
+        "type": "object"
+      },
+      "NoteTypeTemplatePreviewOut": {
+        "properties": {
+          "answer_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Mode"
+          },
+          "choice_count": {
+            "default": 0,
+            "title": "Choice Count",
+            "type": "integer"
+          },
+          "correct_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct Field"
+          },
+          "has_css": {
+            "default": false,
+            "title": "Has Css",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "requires_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Field"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "ordinal",
+          "kind"
+        ],
+        "title": "NoteTypeTemplatePreviewOut",
         "type": "object"
       },
       "NoteTypeTemplatesUpdateSchema": {
@@ -13148,10 +13759,20 @@
             "enum": [
               "text",
               "choices",
-              "correct_answers"
+              "correct_answers",
+              "hint",
+              "type"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "modifiers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Modifiers",
+            "type": "array"
           },
           "text": {
             "default": "",
@@ -16748,6 +17369,54 @@
         ]
       }
     },
+    "/v1/export/note-type": {
+      "get": {
+        "operationId": "export_note_type_v1_export_note_type_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "note_type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeDocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Note Type",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/groups": {
       "get": {
         "operationId": "list_groups_v1_groups_get",
@@ -17267,6 +17936,98 @@
           }
         ],
         "summary": "Import Library Json",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/note-type": {
+      "post": {
+        "operationId": "import_note_type_v1_import_note_type_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeImportSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Note Type",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/note-type/inspect": {
+      "post": {
+        "operationId": "inspect_note_type_import_v1_import_note_type_inspect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteTypeImportInspectSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteTypeImportInspectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Note Type Import",
         "tags": [
           "transfer"
         ]

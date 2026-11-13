@@ -224,7 +224,14 @@ describe("Fast Add validation and payload", () => {
     expect(
       validateFastAddDraft(
         basic,
-        { ...draft, tagsText: "x".repeat(65) },
+        { ...draft, tagsText: "x".repeat(512) },
+        true,
+      ),
+    ).toBeNull();
+    expect(
+      validateFastAddDraft(
+        basic,
+        { ...draft, tagsText: "x".repeat(513) },
         true,
       ),
     ).toMatchObject({ field: "tags" });

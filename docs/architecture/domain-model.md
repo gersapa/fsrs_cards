@@ -76,6 +76,14 @@ treat
 validation follows the field flags on every create, edit, import, conversion, and
 proposal path.
 
+**Portable note type definition** — a note type can be exported as an ID-free definition
+carrying its name, every field and its metadata, every template and render document
+(including CSS, gating, typed-answer, Cloze/Image Occlusion bindings, and Multiple Choice
+markers), the sort field, LaTeX options, `allows_multiple_correct`, and `quick_add`.
+Import validates that every template reference names a field in the definition and always
+creates a profile-owned custom type; it never binds to a built-in or reuses the source key.
+A legacy option-row Multiple Choice type travels without its per-note option rows.
+
 **NoteTypeField** — ordinal, name, type (`text`, `options`), required flag, and the
 editable metadata: description, editing font name and size, the legacy HTML-editor flag,
 RTL, collapse, and exclude from search. Field values are raw Markdown text rendered with a
@@ -90,10 +98,17 @@ editable (ADR 0033): adding one creates its card type's cards for eligible notes
 one soft-deletes those cards and the template row, and renaming or reordering moves no
 cards. Tokens must name real fields; field-based Multiple Choice templates may also use the
 generated `{{choices}}`/`{{correct_answers}}` tokens described below, and the front template
-must not be empty. Each template creates one card type. The render spec is keyed by `kind`
+must not be empty. Templates also accept Anki's special fields (`{{FrontSide}}`,
+`{{Tags}}`, `{{Type}}`, `{{Deck}}`, `{{Subdeck}}`, `{{Card}}`, `{{CardFlag}}`,
+`{{CardID}}`), conditional sections (`{{#Field}}`/`{{^Field}}`, nested), and the
+`text:`, `hint:`, `type:` (`nc`/`ci`), `furigana:`, `kana:`, and `kanji:` filters
+(ADR 0135); `{{FrontSide}}` is back-only and renders the evaluated front. Unknown tokens
+render empty and are rejected when a template is saved. Each template creates one card
+type. The render spec is keyed by `kind`
 (`basic`, `cloze`, `multiple_choice`, `image_occlusion`); an optional `requires_field` makes the card type
 conditional (the reverse card type of Basic (optional reversed card) requires
-`add_reverse`), `answer_mode: "typed"` marks a typed-answer card type, and a cloze
+`add_reverse`), front conditionals gate generation the same way, `answer_mode: "typed"`
+marks a typed-answer card type unless the template uses `{{type:…}}`, and a cloze
 template's `extra_field` names the field appended below the revealed cloze on the answer
 (the built-in Cloze's `back_extra`, ADR 0106). An Image Occlusion template names its mask
 document (`field`), image (`image_field`), header (`header_field`), and answer extra
@@ -157,7 +172,10 @@ moves are rejected.
 
 **Tag** — normalized (`lower(trim(name))`), unique per user; `note_tags` is the join. Tags
 use `::` for hierarchy (e.g. `medicine::cardiology::arrhythmias`); the full path is stored
-as one tag and there is no tag parent table.
+as one tag and there is no tag parent table. A tag may be up to 512 characters; a note may
+carry at most 1,000 tags totaling 64 KiB. Anki also stores one space-separated tag string
+with `::` hierarchy and has no fixed length or count limit, but spaces separate tags there;
+prefer `::` and avoid spaces in a tag.
 
 **Media** — an image (PNG/JPEG/WebP), an MP4 video, or an audio file (MP3/WAV/M4A/AAC/
 OGG/FLAC) with metadata in the companion `library.media.sqlite` and bytes in the

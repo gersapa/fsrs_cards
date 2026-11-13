@@ -65,6 +65,18 @@ class ExportScopeError(TransferError, ValueError):
     """The requested export scope is empty, unknown, or unsupported."""
 
 
+class NoteTypeFileTooLarge(TransferError):
+    """A portable note type file exceeds the accepted size."""
+
+    def __init__(self, limit: int) -> None:
+        megabytes = limit / (1024 * 1024)
+        super().__init__(
+            "The note type file exceeds the limit of "
+            f"{limit:,} bytes ({megabytes:.0f} MiB)."
+        )
+        self.limit = limit
+
+
 class LegacyJsonFormat(TransferError, ValueError):
     """A v1 native JSON payload was supplied after the format was replaced."""
 

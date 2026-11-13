@@ -72,7 +72,17 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (41, "0.1.0")
+        assert row == (42, "0.1.0")
+        tag_columns = {
+            row[1]: row[2]
+            for row in connection.execute("pragma table_info(tags)")
+        }
+        assert tag_columns["name"] == "VARCHAR(512)"
+        assert tag_columns["name_fold"] == "TEXT"
+        tags_sql = connection.execute(
+            "select sql from sqlite_master where name = 'tags'"
+        ).fetchone()[0]
+        assert "uq_tags_user_id_name" in tags_sql
         backup_columns = {
             row[1] for row in connection.execute("pragma table_info(backup_settings)")
         }

@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi.responses import PlainTextResponse
 
+from fsrs_cards_api.modules.content.schemas import NoteTypeOut, note_type_out
 from fsrs_cards_api.modules.import_export.csv import (
     CsvImportCommand,
     CsvOptionColumn,
@@ -25,6 +26,10 @@ from fsrs_cards_api.modules.import_export.schemas import (
     ImportReportOut,
     LibraryJsonImportSchema,
     NotesJsonImportSchema,
+    NoteTypeDocumentOut,
+    NoteTypeImportInspectOut,
+    NoteTypeImportInspectSchema,
+    NoteTypeImportSchema,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
@@ -240,3 +245,42 @@ def import_library_json(
         tag_updated=tuple(payload.tag_updated),
     )
     return _report("library-json", report, mode=mode, counts=counts)
+
+
+@router.get("/export/note-type", response_model=NoteTypeDocumentOut)
+def export_note_type(
+    user: LocalUserDep,
+    service: ServiceDep,
+    note_type_id: UUID,
+) -> NoteTypeDocumentOut:
+    return service.export_note_type(user, note_type_id)
+
+
+@router.post(
+    "/import/note-type/inspect",
+    response_model=NoteTypeImportInspectOut,
+)
+def inspect_note_type_import(
+    payload: NoteTypeImportInspectSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> NoteTypeImportInspectOut:
+    return service.inspect_note_type_import(user, content=payload.content)
+
+
+@router.post(
+    "/import/note-type",
+    response_model=NoteTypeOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_note_type(
+    payload: NoteTypeImportSchema,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> NoteTypeOut:
+    note_type = service.import_note_type(
+        user,
+        content=payload.content,
+        name=payload.name,
+    )
+    return note_type_out(note_type)

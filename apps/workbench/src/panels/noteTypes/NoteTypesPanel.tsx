@@ -1,10 +1,15 @@
-import type { NoteTypeDefaultOut, NoteTypeOut } from "@fsrs-cards/api-client";
+import type {
+  NoteTypeDefaultOut,
+  NoteTypeImportInspectOut,
+  NoteTypeOut,
+} from "@fsrs-cards/api-client";
 import {
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ChangeEvent as ReactChangeEvent,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -14,8 +19,13 @@ import { FieldsEditor } from "../../noteTypes/FieldsEditor";
 import { OptionsForm } from "../../noteTypes/OptionsForm";
 import { TemplatesEditor } from "../../noteTypes/TemplatesEditor";
 import { HelpButton } from "../../shell/HelpButton";
-import { useServices } from "../../shell/PanelServicesContext";
+import { usePlatform, useServices } from "../../shell/PanelServicesContext";
 import type { PanelProps } from "../../shell/types";
+import {
+  importPreviewSummary,
+  kindLabel,
+  noteTypeExportFileName,
+} from "./noteTypeTransfer";
 import {
   MAX_NOTE_TYPE_LIST_WIDTH,
   MIN_NOTE_TYPE_LIST_WIDTH,
@@ -36,7 +46,14 @@ type Dialog =
     }
   | { kind: "rename"; name: string }
   | { kind: "delete" }
-  | { kind: "restore" };
+  | { kind: "restore" }
+  | {
+      kind: "import";
+      content: string;
+      fileName: string;
+      preview: NoteTypeImportInspectOut | null;
+      name: string;
+    };
 
 /** Keep the right editor usable while the separator is dragged. */
 const MIN_EDITOR_WIDTH = 260;
@@ -68,14 +85,9 @@ function defaultStatus(type: NoteTypeDefaultOut): string {
   return type.modified ? "Modified" : "Default";
 }
 
-const KIND_LABELS: Record<string, string> = {
-  basic: "Basic",
-  cloze: "Cloze",
-  multiple_choice: "Multiple Choice",
-};
-
 export function NoteTypesPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
+  const platform = usePlatform();
   const [noteTypes, setNoteTypes] = useState<NoteTypeOut[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -93,6 +105,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
   const listWidthRef = useRef(listWidth);
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<{ pointerId: number; left: number } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -308,6 +321,105 @@ export function NoteTypesPanel({ instance }: PanelProps) {
     void loadDefaults();
   }
 
+  async function exportSelected() {
+    if (!selected) {
+      return;
+    }
+    setMenuOpen(false);
+    resetTransient();
+    setBusy(true);
+    try {
+      const document = await client.exportNoteType(selected.note_type_id);
+      const saved = await platform.saveTextFile(
+        noteTypeExportFileName(selected.name),
+        JSON.stringify(document, null, 2),
+        {
+          mime: "application/json",
+          description: "Note type",
+          extension: "fsznt",
+        },
+      );
+      if (saved) {
+        setNotice(`Exported “${selected.name}”.`);
+      }
+    } catch (caught) {
+      setError(message(caught, "Could not export the note type."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openImport() {
+    setMenuOpen(false);
+    resetTransient();
+    fileInputRef.current?.click();
+  }
+
+  async function chooseImportFile(
+    event: ReactChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setBusy(true);
+    setDialogError(null);
+    setDialog({
+      kind: "import",
+      content: "",
+      fileName: file.name,
+      preview: null,
+      name: "",
+    });
+    try {
+      const content = await file.text();
+      const preview = await client.inspectNoteTypeImport({ content });
+      setDialog((current) =>
+        current?.kind === "import"
+          ? {
+              ...current,
+              content,
+              preview,
+              name: preview.proposed_name,
+            }
+          : current,
+      );
+    } catch (caught) {
+      setDialogError(
+        message(caught, "Could not read the note type file."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitImport() {
+    if (!dialog || dialog.kind !== "import" || !dialog.preview) {
+      return;
+    }
+    const name = dialog.name.trim();
+    if (!dialog.preview.can_import || !name) {
+      return;
+    }
+    setBusy(true);
+    setDialogError(null);
+    try {
+      const created = await client.importNoteType({
+        content: dialog.content,
+        name,
+      });
+      await refresh();
+      setSelectedId(created.note_type_id);
+      setDialog(null);
+      setNotice(`Imported “${created.name}”.`);
+    } catch (caught) {
+      setDialogError(message(caught, "Could not import the note type."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitNameDialog() {
     if (!dialog || (dialog.kind !== "clone" && dialog.kind !== "rename")) {
       return;
@@ -391,6 +503,14 @@ export function NoteTypesPanel({ instance }: PanelProps) {
 
   return (
     <section className={styles.panel} data-testid="note-types-panel" aria-label={instance.title}>
+      <input
+        ref={fileInputRef}
+        data-testid="note-type-import-input"
+        type="file"
+        accept=".fsznt,.json,application/json"
+        hidden
+        onChange={(event) => void chooseImportFile(event)}
+      />
       {!ready ? (
         <p className={styles.loading}>Loading note types…</p>
       ) : (
@@ -456,6 +576,29 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                         onClick={openDelete}
                       >
                         Delete…
+                      </button>
+                      <div
+                        className={styles.menuSeparator}
+                        role="separator"
+                        aria-orientation="horizontal"
+                      />
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy || !selected}
+                        onClick={() => void exportSelected()}
+                      >
+                        Export…
+                      </button>
+                      <button
+                        className={styles.menuItem}
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        onClick={openImport}
+                      >
+                        Import…
                       </button>
                       <div
                         className={styles.menuSeparator}
@@ -568,7 +711,7 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                     ))}
                   </div>
                   <span className={styles.editorMeta}>
-                    {KIND_LABELS[selected.kind] ?? selected.kind} ·{" "}
+                    {kindLabel(selected.kind)} ·{" "}
                     {selected.note_count} note
                     {selected.note_count === 1 ? "" : "s"}
                     {selected.is_builtin ? " · built-in" : " · custom"}
@@ -685,6 +828,150 @@ export function NoteTypesPanel({ instance }: PanelProps) {
                 </button>
               </div>
             </form>
+          ) : dialog.kind === "import" ? (
+            <div
+              className={styles.promptDialog}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Import note type"
+            >
+              <h3>Import note type</h3>
+              <p className={styles.dialogHint}>{dialog.fileName}</p>
+              {dialog.preview === null ? (
+                <p className={styles.dialogHint}>Reading the file…</p>
+              ) : (
+                <>
+                  <p className={styles.dialogText}>
+                    {importPreviewSummary(dialog.preview)}
+                  </p>
+                  <label className={styles.field}>
+                    <span>Name</span>
+                    <input
+                      autoFocus
+                      aria-label="Imported note type name"
+                      value={dialog.name}
+                      onChange={(event) => {
+                        const name = event.target.value;
+                        setDialog((current) =>
+                          current?.kind === "import"
+                            ? { ...current, name }
+                            : current,
+                        );
+                      }}
+                    />
+                  </label>
+                  <p className={styles.dialogHint}>
+                    Import creates a new custom type. If the name is taken, an
+                    “(imported)” suffix is added.
+                  </p>
+                  <div className={styles.importLists}>
+                    <div>
+                      <h4>Fields</h4>
+                      <ul>
+                        {(dialog.preview.fields ?? []).map((field) => (
+                          <li key={`${field.ordinal}-${field.name}`}>
+                            <span>{field.name}</span>
+                            <span>
+                              {field.field_type}
+                              {field.required ? " · required" : ""}
+                              {field.sort_field ? " · sort" : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div>
+                      <h4>Card types</h4>
+                      <ul>
+                        {(dialog.preview.templates ?? []).map((template) => (
+                          <li key={template.key}>
+                            <span>{template.name}</span>
+                            <span>
+                              {kindLabel(template.kind)}
+                              {template.answer_mode === "typed"
+                                ? " · typed"
+                                : ""}
+                              {template.requires_field
+                                ? ` · when ${template.requires_field}`
+                                : ""}
+                              {template.has_css ? " · CSS" : ""}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <p className={styles.dialogHint}>
+                    LaTeX header{" "}
+                    {dialog.preview.options.has_latex_header ? "yes" : "no"} ·
+                    footer{" "}
+                    {dialog.preview.options.has_latex_footer ? "yes" : "no"} ·
+                    dvisvgm{" "}
+                    {dialog.preview.options.latex_svg ? "on" : "off"} ·
+                    multi-answer{" "}
+                    {dialog.preview.options.allows_multiple_correct
+                      ? "on"
+                      : "off"}{" "}
+                    · Fast Add{" "}
+                    {dialog.preview.options.quick_add ? "on" : "off"} · sort
+                    field {dialog.preview.options.sort_field_name ?? "—"}
+                  </p>
+                  {(dialog.preview.warnings ?? []).length > 0 ? (
+                    <ul className={styles.dialogHint}>
+                      {(dialog.preview.warnings ?? []).map(
+                        (warning, index) => (
+                          <li key={`${warning.code}-${index}`}>
+                            {warning.message}
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  ) : null}
+                  {(dialog.preview.errors ?? []).length > 0 ? (
+                    <ul className={styles.dialogError}>
+                      {(dialog.preview.errors ?? []).map((error, index) => (
+                        <li key={`${error.code}-${index}`}>
+                          {error.message}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              )}
+              {dialogError ? (
+                <p className={styles.dialogError} role="alert">
+                  {dialogError}
+                </p>
+              ) : null}
+              <div className={styles.promptActions}>
+                <HelpButton
+                  topic="note-types"
+                  hint="A note type file carries fields, templates, and options; import always creates a new custom type."
+                  subject="note type import"
+                />
+                <span className={styles.spacer} />
+                <button
+                  className={styles.primary}
+                  type="button"
+                  disabled={
+                    busy ||
+                    !dialog.preview?.can_import ||
+                    !dialog.name.trim()
+                  }
+                  onClick={() => void submitImport()}
+                >
+                  {busy ? "Importing…" : "Import"}
+                </button>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           ) : dialog.kind === "delete" && selected ? (
             <div
               className={styles.promptDialog}

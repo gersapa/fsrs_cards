@@ -594,10 +594,28 @@ export function NoteEditor({
   const activeFlag = activeSavedCardId
     ? cardFlags[activeSavedCardId] ?? 0
     : 0;
-  const preview = useMemo(
-    () => renderPreview(selectedType, activeCard, fields, options),
-    [activeCard, fields, options, selectedType],
-  );
+  const preview = useMemo(() => {
+    const deck = deckById.get(deckId);
+    return renderPreview(selectedType, activeCard, fields, options, {
+      deckPath: deck ? deckPathLabel(deck, deckById) : "Deck",
+      tags: tagsText
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+      cardFlag: activeFlag,
+      cardId: activeSavedCardId ?? "0",
+    });
+  }, [
+    activeCard,
+    activeFlag,
+    activeSavedCardId,
+    deckById,
+    deckId,
+    fields,
+    options,
+    selectedType,
+    tagsText,
+  ]);
   const previewFrontChoices = useMemo(
     () => preview.choices.map((row) => ({ ...row, isCorrect: undefined })),
     [preview.choices],

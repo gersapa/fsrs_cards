@@ -18,6 +18,7 @@ const platform: PlatformAdapter = {
   }),
   chooseBackupFolder: async () => null,
   chooseBackupFile: async () => null,
+  saveTextFile: async () => true,
   listProfiles: async () => ({ activeProfileId: null, profiles: [] }),
   createProfile: async () => {
     throw new Error("not available");

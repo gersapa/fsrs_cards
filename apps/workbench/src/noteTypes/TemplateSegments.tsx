@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { CardMarkdown } from "./CardMarkdown";
 import {
@@ -21,6 +21,90 @@ export interface TemplateSegmentsProps {
   /** Normal-mode review before the presentation arrives. */
   pending?: boolean;
   className?: string;
+  /** Inline typed-answer values, keyed by `${modifiers}|${expected}`. */
+  typedValues?: Record<string, string>;
+  onTypedChange?: (key: string, value: string) => void;
+  onTypedEnter?: () => void;
+  /** Reveal typed-answer results after the back is shown. */
+  revealed?: boolean;
+  typedCorrect?: (key: string) => boolean | null;
+}
+
+export function typeSegmentKey(modifiers: string[], expected: string): string {
+  return `${modifiers.join(",")}|${expected}`;
+}
+
+function HintGroup({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (!text) {
+    return null;
+  }
+  return (
+    <div className={styles.hint}>
+      <button
+        className={styles.hintToggle}
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {open ? "Hide hint" : "Show hint"}
+      </button>
+      {open ? (
+        <div className={styles.hintText} data-testid="card-hint">
+          <CardMarkdown content={text} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TypeGroup({
+  text,
+  modifiers,
+  value = "",
+  onChange,
+  onEnter,
+  revealed = false,
+  correct,
+}: {
+  text: string;
+  modifiers: string[];
+  value?: string;
+  onChange?: (key: string, value: string) => void;
+  onEnter?: () => void;
+  revealed?: boolean;
+  correct?: boolean | null;
+}) {
+  const key = typeSegmentKey(modifiers, text);
+  const resultClass =
+    correct === true
+      ? styles.typeGood
+      : correct === false
+        ? styles.typeBad
+        : undefined;
+  return (
+    <div className={`${styles.typedAnswer} ${resultClass ?? ""}`}>
+      <input
+        className={styles.typedInput}
+        aria-label="Type the answer"
+        value={value}
+        readOnly={!onChange}
+        disabled={!onChange}
+        onChange={(event) => onChange?.(key, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && onChange) {
+            event.preventDefault();
+            onEnter?.();
+          }
+        }}
+      />
+      {revealed ? (
+        <span className={styles.typeExpected} data-testid="typed-expected">
+          {text}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 function rowClass(
@@ -51,6 +135,11 @@ export function TemplateSegments({
   correctAnswers = "",
   pending = false,
   className,
+  typedValues = {},
+  onTypedChange,
+  onTypedEnter,
+  revealed = false,
+  typedCorrect,
 }: TemplateSegmentsProps) {
   const groupName = useId();
   const selected = new Set(selectedKeys);
@@ -117,6 +206,24 @@ export function TemplateSegments({
                 );
               })}
             </div>
+          );
+        }
+        if (group.kind === "hint") {
+          return <HintGroup key={index} text={group.text} />;
+        }
+        if (group.kind === "type") {
+          const key = typeSegmentKey(group.modifiers, group.text);
+          return (
+            <TypeGroup
+              key={index}
+              text={group.text}
+              modifiers={group.modifiers}
+              value={typedValues[key] ?? ""}
+              onChange={onTypedChange}
+              onEnter={onTypedEnter}
+              revealed={revealed}
+              correct={typedCorrect?.(key) ?? null}
+            />
           );
         }
         if (pending) {

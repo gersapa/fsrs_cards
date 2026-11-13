@@ -1004,6 +1004,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/note-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Note Type */
+        get: operations["export_note_type_v1_export_note_type_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/groups": {
         parameters: {
             query?: never;
@@ -1137,6 +1154,40 @@ export interface paths {
         put?: never;
         /** Import Library Json */
         post: operations["import_library_json_v1_import_library_json_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/note-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Note Type */
+        post: operations["import_note_type_v1_import_note_type_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/note-type/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Note Type Import */
+        post: operations["inspect_note_type_import_v1_import_note_type_inspect_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4232,8 +4283,15 @@ export interface components {
             note_types?: components["schemas"]["FszcNoteTypeOut"][];
             /** Record Count */
             record_count: number;
+            /**
+             * Records Without Source
+             * @default 0
+             */
+            records_without_source: number;
             /** Samples */
             samples?: components["schemas"]["FszcRecordSampleOut"][];
+            /** Source */
+            source?: string | null;
             /** Warnings */
             warnings?: string[];
         };
@@ -5279,6 +5337,110 @@ export interface components {
              */
             note_type_id: string;
         };
+        /** NoteTypeDefinitionFieldOut */
+        NoteTypeDefinitionFieldOut: {
+            /**
+             * Collapsed
+             * @default false
+             */
+            collapsed: boolean;
+            /** Description */
+            description?: string | null;
+            /**
+             * Exclude From Search
+             * @default false
+             */
+            exclude_from_search: boolean;
+            /** Field Type */
+            field_type: string;
+            /** Font Name */
+            font_name?: string | null;
+            /** Font Size */
+            font_size?: number | null;
+            /**
+             * Html Editor
+             * @default false
+             */
+            html_editor: boolean;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Required */
+            required: boolean;
+            /**
+             * Rtl
+             * @default false
+             */
+            rtl: boolean;
+        };
+        /** NoteTypeDefinitionOut */
+        NoteTypeDefinitionOut: {
+            /**
+             * Allows Multiple Correct
+             * @default false
+             */
+            allows_multiple_correct: boolean;
+            /** Fields */
+            fields: components["schemas"]["NoteTypeDefinitionFieldOut"][];
+            /** Latex Footer */
+            latex_footer?: string | null;
+            /** Latex Header */
+            latex_header?: string | null;
+            /**
+             * Latex Svg
+             * @default false
+             */
+            latex_svg: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Quick Add
+             * @default false
+             */
+            quick_add: boolean;
+            /** Schema Version */
+            schema_version: number;
+            /**
+             * Sort Field Ordinal
+             * @default 0
+             */
+            sort_field_ordinal: number;
+            /** Templates */
+            templates: components["schemas"]["NoteTypeDefinitionTemplateOut"][];
+        };
+        /** NoteTypeDefinitionTemplateOut */
+        NoteTypeDefinitionTemplateOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Render */
+            render: {
+                [key: string]: unknown;
+            };
+        };
+        /** NoteTypeDocumentOut */
+        NoteTypeDocumentOut: {
+            /** Exported At */
+            exported_at: string;
+            /**
+             * Format
+             * @default fsrs-cards-note-type
+             * @constant
+             */
+            format: "fsrs-cards-note-type";
+            /**
+             * Format Version
+             * @default 1
+             * @constant
+             */
+            format_version: 1;
+            note_type: components["schemas"]["NoteTypeDefinitionOut"];
+            source: components["schemas"]["NoteTypeSourceOut"];
+        };
         /** NoteTypeFieldEditSchema */
         NoteTypeFieldEditSchema: {
             /**
@@ -5339,6 +5501,39 @@ export interface components {
             /** Sort Field */
             sort_field: boolean;
         };
+        /** NoteTypeFieldPreviewOut */
+        NoteTypeFieldPreviewOut: {
+            /**
+             * Collapsed
+             * @default false
+             */
+            collapsed: boolean;
+            /**
+             * Exclude From Search
+             * @default false
+             */
+            exclude_from_search: boolean;
+            /** Field Type */
+            field_type: string;
+            /**
+             * Html Editor
+             * @default false
+             */
+            html_editor: boolean;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Required */
+            required: boolean;
+            /**
+             * Rtl
+             * @default false
+             */
+            rtl: boolean;
+            /** Sort Field */
+            sort_field: boolean;
+        };
         /** NoteTypeFieldsUpdateSchema */
         NoteTypeFieldsUpdateSchema: {
             /** Fields */
@@ -5348,6 +5543,78 @@ export interface components {
              * @default 0
              */
             sort_field_index: number;
+        };
+        /** NoteTypeImportInspectOut */
+        NoteTypeImportInspectOut: {
+            /** Can Import */
+            can_import: boolean;
+            /** Errors */
+            errors?: components["schemas"]["NoteTypeImportIssueOut"][];
+            /** Exported At */
+            exported_at?: string | null;
+            /** Field Count */
+            field_count: number;
+            /** Fields */
+            fields?: components["schemas"]["NoteTypeFieldPreviewOut"][];
+            /**
+             * Format
+             * @default note-type
+             * @constant
+             */
+            format: "note-type";
+            /** Format Version */
+            format_version: number;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            options: components["schemas"]["NoteTypeOptionsPreviewOut"];
+            /** Proposed Name */
+            proposed_name: string;
+            /** Source Key */
+            source_key?: string | null;
+            /** Source Kind */
+            source_kind?: ("builtin" | "custom") | null;
+            /** Template Count */
+            template_count: number;
+            /** Templates */
+            templates?: components["schemas"]["NoteTypeTemplatePreviewOut"][];
+            /** Warnings */
+            warnings?: components["schemas"]["NoteTypeImportIssueOut"][];
+        };
+        /** NoteTypeImportInspectSchema */
+        NoteTypeImportInspectSchema: {
+            /** Content */
+            content: string;
+        };
+        /** NoteTypeImportIssueOut */
+        NoteTypeImportIssueOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** NoteTypeImportSchema */
+        NoteTypeImportSchema: {
+            /** Content */
+            content: string;
+            /** Name */
+            name?: string | null;
+        };
+        /** NoteTypeOptionsPreviewOut */
+        NoteTypeOptionsPreviewOut: {
+            /** Allows Multiple Correct */
+            allows_multiple_correct: boolean;
+            /** Has Latex Footer */
+            has_latex_footer: boolean;
+            /** Has Latex Header */
+            has_latex_header: boolean;
+            /** Latex Svg */
+            latex_svg: boolean;
+            /** Quick Add */
+            quick_add: boolean;
+            /** Sort Field Name */
+            sort_field_name: string | null;
         };
         /** NoteTypeOptionsUpdateSchema */
         NoteTypeOptionsUpdateSchema: {
@@ -5403,6 +5670,23 @@ export interface components {
             /** Templates */
             templates: components["schemas"]["CardTemplateOut"][];
         };
+        /** NoteTypeSourceOut */
+        NoteTypeSourceOut: {
+            /**
+             * App
+             * @default fsrs-cards
+             */
+            app: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "builtin" | "custom";
+            /** Library Schema Version */
+            library_schema_version: number;
+        };
         /** NoteTypeTemplateEditSchema */
         NoteTypeTemplateEditSchema: {
             /** Answer */
@@ -5417,6 +5701,33 @@ export interface components {
             original_key?: string | null;
             /** Question */
             question?: string | null;
+            /** Requires Field */
+            requires_field?: string | null;
+        };
+        /** NoteTypeTemplatePreviewOut */
+        NoteTypeTemplatePreviewOut: {
+            /** Answer Mode */
+            answer_mode?: string | null;
+            /**
+             * Choice Count
+             * @default 0
+             */
+            choice_count: number;
+            /** Correct Field */
+            correct_field?: string | null;
+            /**
+             * Has Css
+             * @default false
+             */
+            has_css: boolean;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Ordinal */
+            ordinal: number;
             /** Requires Field */
             requires_field?: string | null;
         };
@@ -7443,7 +7754,12 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "text" | "choices" | "correct_answers";
+            kind: "text" | "choices" | "correct_answers" | "hint" | "type";
+            /**
+             * Modifiers
+             * @default []
+             */
+            modifiers: string[];
             /**
              * Text
              * @default
@@ -9672,6 +9988,37 @@ export interface operations {
             };
         };
     };
+    export_note_type_v1_export_note_type_get: {
+        parameters: {
+            query: {
+                note_type_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_groups_v1_groups_get: {
         parameters: {
             query?: never;
@@ -10007,6 +10354,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_note_type_v1_import_note_type_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeImportSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_note_type_import_v1_import_note_type_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteTypeImportInspectSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteTypeImportInspectOut"];
                 };
             };
             /** @description Validation Error */

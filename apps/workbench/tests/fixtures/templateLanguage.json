@@ -1,0 +1,168 @@
+{
+  "render": [
+    {
+      "name": "fields and unknown names",
+      "template": "Hi {{front}} {{missing}}!",
+      "fields": { "front": "there" },
+      "runs": [{ "kind": "text", "text": "Hi there !" }]
+    },
+    {
+      "name": "field values are not rescanned",
+      "template": "{{front}}",
+      "fields": { "front": "{{choices}}" },
+      "runs": [{ "kind": "text", "text": "{{choices}}" }]
+    },
+    {
+      "name": "specials are escaped plain text",
+      "template": "{{Tags}}|{{Deck}}|{{CardFlag}}",
+      "fields": {},
+      "specials": { "Tags": "a & b", "Deck": "Parent::Child", "CardFlag": "flag2" },
+      "runs": [
+        { "kind": "text", "text": "a &amp; b|Parent::Child|flag2" }
+      ]
+    },
+    {
+      "name": "FrontSide is empty on the front",
+      "template": "{{FrontSide}}",
+      "fields": {},
+      "frontSide": [],
+      "runs": []
+    },
+    {
+      "name": "FrontSide splices the rendered front",
+      "template": "{{FrontSide}}<hr>{{back}}",
+      "fields": { "back": "answer" },
+      "frontSide": [{ "kind": "text", "text": "Q" }],
+      "runs": [{ "kind": "text", "text": "Q<hr>answer" }]
+    },
+    {
+      "name": "FrontSide carries generated markers",
+      "template": "{{FrontSide}}",
+      "fields": {},
+      "virtual": ["choices"],
+      "frontSide": [
+        { "kind": "text", "text": "Q" },
+        { "kind": "choices" }
+      ],
+      "runs": [
+        { "kind": "text", "text": "Q" },
+        { "kind": "choices" }
+      ]
+    },
+    {
+      "name": "positive and negative conditionals",
+      "template": "{{#extra}}yes {{extra}}{{/extra}}{{^extra}}no extra{{/extra}}",
+      "fields": { "extra": "x" },
+      "runs": [{ "kind": "text", "text": "yes x" }]
+    },
+    {
+      "name": "negative conditional branch",
+      "template": "{{#extra}}yes {{extra}}{{/extra}}{{^extra}}no extra{{/extra}}",
+      "fields": { "extra": "" },
+      "runs": [{ "kind": "text", "text": "no extra" }]
+    },
+    {
+      "name": "nested conditionals can test tags",
+      "template": "{{#front}}{{#Tags}}[{{Tags}}]{{/Tags}}{{front}}{{/front}}",
+      "fields": { "front": "Q" },
+      "specials": { "Tags": "one two" },
+      "runs": [{ "kind": "text", "text": "[one two]Q" }]
+    },
+    {
+      "name": "text filter strips markup",
+      "template": "{{text:front}}",
+      "fields": { "front": "<b>a</b><br>c &amp; d" },
+      "runs": [{ "kind": "text", "text": "a\nc &amp; d" }]
+    },
+    {
+      "name": "hint is an interactive segment",
+      "template": "{{hint:front}}",
+      "fields": { "front": "<b>clue</b>" },
+      "runs": [{ "kind": "hint", "text": "<b>clue</b>" }]
+    },
+    {
+      "name": "type carries modifiers and plain expected text",
+      "template": "{{type:nc:ci:front}}",
+      "fields": { "front": "<i>café</i>" },
+      "runs": [
+        { "kind": "type", "text": "café", "modifiers": ["nc", "ci"] }
+      ]
+    },
+    {
+      "name": "furigana renders ruby",
+      "template": "{{furigana:front}}",
+      "fields": { "front": "日本語[にほんご]" },
+      "runs": [
+        {
+          "kind": "text",
+          "text": "<ruby>日本語<rt>にほんご</rt></ruby>"
+        }
+      ]
+    },
+    {
+      "name": "kana keeps only the reading",
+      "template": "{{kana:front}}",
+      "fields": { "front": "日本語[にほんご]" },
+      "runs": [{ "kind": "text", "text": "にほんご" }]
+    },
+    {
+      "name": "kanji keeps only the base",
+      "template": "{{kanji:front}}",
+      "fields": { "front": "日本語[にほんご]" },
+      "runs": [{ "kind": "text", "text": "日本語" }]
+    },
+    {
+      "name": "ruby space rule",
+      "template": "{{furigana:front}}",
+      "fields": { "front": "世[よ]の 中[なか]" },
+      "runs": [
+        {
+          "kind": "text",
+          "text": "<ruby>世<rt>よ</rt></ruby>の <ruby>中<rt>なか</rt></ruby>"
+        }
+      ]
+    },
+    {
+      "name": "virtual markers and virtual text",
+      "template": "x{{choices}}y{{correct_answers}}",
+      "fields": {},
+      "virtual": ["choices", "correct_answers"],
+      "runs": [
+        { "kind": "text", "text": "x" },
+        { "kind": "choices" },
+        { "kind": "text", "text": "y" },
+        { "kind": "correct_answers" }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "template": "{{/front}}",
+      "message": "has no open section"
+    },
+    {
+      "template": "{{#front}}{{/back}}",
+      "message": "does not match"
+    },
+    {
+      "template": "{{#front}}x",
+      "message": "never closed"
+    },
+    {
+      "template": "{{cloze:text}}",
+      "message": "not supported yet"
+    },
+    {
+      "template": "{{tts en_US:front}}",
+      "message": "not supported yet"
+    },
+    {
+      "template": "{{text:nc:front}}",
+      "message": "does not take modifiers"
+    },
+    {
+      "template": "{{type:zz:front}}",
+      "message": "unknown template filter modifier"
+    }
+  ]
+}

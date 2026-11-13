@@ -5,6 +5,12 @@ from the template text and fields. Text runs are never rescanned, so a field
 value containing `{{choices}}` cannot inject a marker.
 */
 
+import {
+  parseTemplate,
+  renderTemplateRuns,
+  type RenderRun,
+} from "./templateLanguage";
+
 export const CHOICES_TOKEN = "choices";
 export const CORRECT_ANSWERS_TOKEN = "correct_answers";
 export const VIRTUAL_TOKENS: ReadonlySet<string> = new Set([
@@ -15,7 +21,9 @@ export const VIRTUAL_TOKENS: ReadonlySet<string> = new Set([
 export type CardSegment =
   | { kind: "text"; text: string }
   | { kind: "choices" }
-  | { kind: "correct_answers"; text: string };
+  | { kind: "correct_answers"; text: string }
+  | { kind: "hint"; text: string }
+  | { kind: "type"; text: string; modifiers: string[] };
 
 export type CardTextPart =
   | { kind: "text"; text: string }
@@ -27,7 +35,9 @@ export type CardTextPart =
  */
 export type CardSegmentGroup =
   | { kind: "markdown"; parts: CardTextPart[] }
-  | { kind: "choices" };
+  | { kind: "choices" }
+  | { kind: "hint"; text: string }
+  | { kind: "type"; text: string; modifiers: string[] };
 
 export function groupSegments(
   segments: CardSegment[],
@@ -69,9 +79,19 @@ export function groupSegments(
         kind: "correct_answers",
         text: segment.text || correctAnswers,
       });
-    } else {
+    } else if (segment.kind === "choices") {
       flush();
       groups.push({ kind: "choices" });
+    } else if (segment.kind === "hint") {
+      flush();
+      groups.push({ kind: "hint", text: segment.text });
+    } else {
+      flush();
+      groups.push({
+        kind: "type",
+        text: segment.text,
+        modifiers: segment.modifiers,
+      });
     }
   }
   flush();
@@ -90,40 +110,57 @@ export interface ChoiceRow {
 
 const TOKEN = /\{\{([^{}]+?)\}\}/g;
 
+function toRuns(segments: CardSegment[]): RenderRun[] {
+  return segments.map((segment) => {
+    if (segment.kind === "correct_answers") {
+      return { kind: "correct_answers", text: segment.text };
+    }
+    if (segment.kind === "hint") {
+      return { kind: "hint", text: segment.text };
+    }
+    if (segment.kind === "type") {
+      return { kind: "type", text: segment.text, modifiers: segment.modifiers };
+    }
+    return { kind: segment.kind, text: "text" in segment ? segment.text : "" };
+  });
+}
+
 export function renderTemplateSegments(
   template: string,
   fields: Record<string, string>,
   virtualTokens: ReadonlySet<string>,
   virtualText: Readonly<Record<string, string>> = {},
+  context: {
+    specials?: Record<string, string>;
+    frontSide?: CardSegment[];
+  } = {},
 ): CardSegment[] {
-  const segments: CardSegment[] = [];
-  let buffer = "";
-  let position = 0;
-  for (const match of template.matchAll(TOKEN)) {
-    buffer += template.slice(position, match.index);
-    const token = (match[1] ?? "").trim();
-    if (token in virtualText) {
-      buffer += virtualText[token] ?? "";
-    } else if (virtualTokens.has(token)) {
-      if (buffer) {
-        segments.push({ kind: "text", text: buffer });
-        buffer = "";
-      }
-      if (token === CORRECT_ANSWERS_TOKEN) {
-        segments.push({ kind: CORRECT_ANSWERS_TOKEN, text: "" });
-      } else {
-        segments.push({ kind: CHOICES_TOKEN });
-      }
-    } else {
-      buffer += fields[token] ?? "";
+  const runs = renderTemplateRuns(parseTemplate(template), {
+    fields,
+    specials: context.specials,
+    virtualTokens,
+    virtualText,
+    frontSide: context.frontSide ? toRuns(context.frontSide) : [],
+  });
+  return runs.map((run): CardSegment => {
+    if (run.kind === "choices") {
+      return { kind: "choices" };
     }
-    position = match.index + match[0].length;
-  }
-  buffer += template.slice(position);
-  if (buffer) {
-    segments.push({ kind: "text", text: buffer });
-  }
-  return segments;
+    if (run.kind === "correct_answers") {
+      return { kind: "correct_answers", text: run.text ?? "" };
+    }
+    if (run.kind === "hint") {
+      return { kind: "hint", text: run.text ?? "" };
+    }
+    if (run.kind === "type") {
+      return {
+        kind: "type",
+        text: run.text ?? "",
+        modifiers: run.modifiers ?? [],
+      };
+    }
+    return { kind: "text", text: run.text ?? "" };
+  });
 }
 
 export function segmentsText(segments: CardSegment[]): string {

@@ -63,5 +63,41 @@ A clone may add `choice_7` … `choice_12`. A front without
 `a) text` key rows follow on the next line. **Restore Factory Template** in the ⋯ menu
 restores the built-in Multiple Choice front/back text without touching your CSS.
 
+## Anki template fields, conditionals, and filters
+
+Templates accept Anki's special fields anywhere a note field is allowed:
+
+| Token | Renders |
+|---|---|
+| `{{FrontSide}}` | The fully rendered front. Back templates only; on a front it renders nothing. |
+| `{{Tags}}` | The note's tags, separated by spaces. |
+| `{{Type}}` | The note type's name. |
+| `{{Deck}}` | The deck's full path (`Parent::Child`). |
+| `{{Subdeck}}` | The last deck-path component. |
+| `{{Card}}` | The card type's name (for example `Forward`). |
+| `{{CardFlag}}` | `flag0` for no flag, otherwise `flag1` … `flag7`. |
+| `{{CardID}}` | The card's ID. Unlike Anki's numeric ID, this is a UUID. |
+
+Conditional sections wrap content that appears only when a field or special field has
+text: `{{#Back}}…{{/Back}}` shows the block when Back is not empty, and
+`{{^Back}}…{{/Back}}` shows it when Back is empty. Sections nest and must close in
+order. On the front they also decide whether that card type creates a card.
+
+Filters transform the field they name:
+
+- `{{text:Field}}` strips HTML, for dictionary and search links.
+- `{{hint:Field}}` hides the field behind a **Show hint** link.
+- `{{type:Field}}` puts a typed-answer box in the card and compares that field;
+  `type:nc:` ignores accents, and `type:ci:` ignores case. Only one typed box is
+  allowed per card type, and the answer is still rated by hand. When a template uses
+  `{{type:…}}`, it takes over from the **Type the answer** switch.
+- `{{furigana:Field}}` renders `Text[Reading]` as ruby; `{{kana:Field}}` shows only the
+  reading and `{{kanji:Field}}` shows only the base text.
+
+`{{FrontSide}}` is the rendered front, not just the front fields, so it includes the
+front's text, filters, and conditionals. It does not replay media. TTS (`{{tts}}`) and
+the `{{cloze:…}}` filter are not supported: use the dedicated Cloze note type for cloze
+cards. Unknown tokens render nothing and are rejected when you save a template.
+
 Editing a built-in note type copies it into your profile the first time, and your notes
 move with the copy.

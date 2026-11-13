@@ -66,6 +66,10 @@ class ImportReport:
     errors: tuple[ImportIssue, ...] = ()
     warnings: tuple[ImportIssue, ...] = ()
     errors_total: int = 0
+    source_filled: int = 0
+    source_replaced: int = 0
+    source_kept: int = 0
+    source_missing: int = 0
 
     @property
     def errors_truncated(self) -> bool:
@@ -85,6 +89,10 @@ class ImportReport:
             errors=errors,
             warnings=warnings,
             errors_total=self.errors_total + other.errors_total,
+            source_filled=self.source_filled + other.source_filled,
+            source_replaced=self.source_replaced + other.source_replaced,
+            source_kept=self.source_kept + other.source_kept,
+            source_missing=self.source_missing + other.source_missing,
         )
 
 
@@ -111,6 +119,8 @@ class NoteImportOptions:
     tag_updated: tuple[str, ...] = ()
     default_priority: int = 3
     default_retention: float | None = None
+    source_default: str | None = None
+    replace_existing_source: bool = False
 
 
 @dataclass(slots=True)
@@ -125,6 +135,10 @@ class _ReportBuilder:
     errors: list[ImportIssue] = field(default_factory=list)
     warnings: list[ImportIssue] = field(default_factory=list)
     errors_total: int = 0
+    source_filled: int = 0
+    source_replaced: int = 0
+    source_kept: int = 0
+    source_missing: int = 0
 
     def error(
         self,
@@ -170,6 +184,10 @@ class _ReportBuilder:
             errors=tuple(self.errors),
             warnings=tuple(self.warnings),
             errors_total=self.errors_total,
+            source_filled=self.source_filled,
+            source_replaced=self.source_replaced,
+            source_kept=self.source_kept,
+            source_missing=self.source_missing,
         )
 
 
@@ -265,6 +283,13 @@ def import_notes(
         raise InvalidNote("the note type has no fields")
     first_field = note_type.fields[0].name
     legacy_options = note_type.supports_options and choice_spec(note_type) is None
+    source_default = (options.source_default or "").strip() or None
+    if source_default is not None and len(source_default) > 200:
+        raise InvalidImportRequest("source must be at most 200 characters")
+    if source_default is not None and "source" not in note_type.field_names:
+        source_default = None
+    if source_default != options.source_default:
+        options = replace(options, source_default=source_default)
 
     deck_ids = None
     if options.match_scope == "notetype_and_deck":
@@ -416,6 +441,19 @@ def _create_note(
     )
     _validate_priority(priority)
     _validate_retention(retention)
+    incoming = dict(incoming)
+    source_default = options.source_default
+    has_source = "source" in note_type.field_names
+    if source_default is not None:
+        supplied_source = (incoming.get("source") or "").strip()
+        if options.replace_existing_source or not supplied_source:
+            if supplied_source != source_default:
+                report.source_filled += 1
+            incoming["source"] = source_default
+        else:
+            report.source_kept += 1
+    elif has_source and not (incoming.get("source") or "").strip():
+        report.source_missing += 1
     command = CreateNoteCommand(
         note_type_key=note_type.key,
         deck_id=options.deck_id,
@@ -456,6 +494,24 @@ def _update_note(
         return
 
     merged = {**candidate.fields, **incoming}
+    has_source = "source" in note_type.field_names
+    source_default = options.source_default
+    if source_default is not None:
+        supplied_source = "source" in incoming
+        existing_source = (candidate.fields.get("source") or "").strip()
+        if options.replace_existing_source:
+            if (merged.get("source") or "").strip() != source_default:
+                merged["source"] = source_default
+                report.source_replaced += 1
+            else:
+                report.source_kept += 1
+        elif supplied_source or existing_source:
+            report.source_kept += 1
+        else:
+            merged["source"] = source_default
+            report.source_filled += 1
+    elif has_source and not (merged.get("source") or "").strip():
+        report.source_missing += 1
     merged = _complete_fields(note_type, merged)
     if not merged.get(first_field, "").strip():
         report.error(

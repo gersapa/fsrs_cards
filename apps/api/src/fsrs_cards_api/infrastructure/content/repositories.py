@@ -50,6 +50,7 @@ from fsrs_cards_api.modules.content.models import (
     TagSummary,
     WeightProfile,
 )
+from fsrs_cards_api.modules.content.note_tags import MAX_TAG_LENGTH
 from fsrs_cards_api.modules.content.ports import Cursor
 from fsrs_cards_api.modules.content.search import SearchExpression
 from fsrs_cards_api.modules.content.search_projection import (
@@ -707,6 +708,9 @@ class SqlDeckRepository:
                 .where(decks.c.user_id == user_id, decks.c.deck_id == deck.id)
                 .values(path_text=path, path_fold=path.casefold())
             )
+        # {{Deck}}/{{Subdeck}} render from the path, so cached card content
+        # must refresh when a deck is added, renamed, or moved.
+        bump_retrieval_generation()
 
     def list_ancestors(self, user_id: UserId, deck_id: UUID) -> Sequence[Deck]:
         chain: list[Deck] = []
@@ -1398,8 +1402,10 @@ class SqlTagRepository:
             name = raw.strip().lower()
             if not name:
                 raise InvalidNote("tags must not be empty")
-            if len(name) > 64:
-                raise InvalidNote("tags must be at most 64 characters")
+            if len(name) > MAX_TAG_LENGTH:
+                raise InvalidNote(
+                    f"tags must be at most {MAX_TAG_LENGTH} characters"
+                )
             if name in seen:
                 continue
             seen.add(name)
@@ -1480,6 +1486,8 @@ class SqlTagRepository:
             .values(tags_text=project_tags([str(name) for name in known]))
         )
         mark_note_dirty(self._session, user_id, note_id)
+        # {{Tags}} renders into card content; refresh it when tags change.
+        bump_retrieval_generation()
 
     def rebuild_name_folds(self, user_id: UserId) -> None:
         rows = self._session.execute(
@@ -2508,6 +2516,19 @@ class SqlCardFlagRepository:
         ).scalar_one_or_none()
         return int(value) if value is not None else 0
 
+    def get_many(self, user_id: UserId, card_ids: Sequence[UUID]) -> dict[UUID, int]:
+        """Flags for a batch of cards; unflagged cards are absent."""
+        ids = list(dict.fromkeys(card_ids))
+        if not ids:
+            return {}
+        rows = self._session.execute(
+            select(card_flags.c.card_id, card_flags.c.flag).where(
+                card_flags.c.user_id == user_id,
+                card_flags.c.card_id.in_(ids),
+            )
+        ).all()
+        return {card_id: int(flag) for card_id, flag in rows}
+
     def set(
         self,
         user_id: UserId,
@@ -2526,6 +2547,7 @@ class SqlCardFlagRepository:
         )
         if flag == 0:
             mark_card_dirty(self._session, user_id, card_id)
+            bump_retrieval_generation()
             return
         self._session.execute(
             insert(card_flags).values(
@@ -2536,6 +2558,8 @@ class SqlCardFlagRepository:
             )
         )
         mark_card_dirty(self._session, user_id, card_id)
+        # {{CardFlag}} renders into card content.
+        bump_retrieval_generation()
 
 
 class SqlCardBurialRepository:

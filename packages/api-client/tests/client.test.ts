@@ -1959,3 +1959,101 @@ describe("profile methods", () => {
       expect.objectContaining({ signal: controller.signal }),
     );
   });
+
+  it("exports, inspects, and imports a note type file", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/export/note-type")) {
+        return new Response(
+          JSON.stringify({
+            format: "fsrs-cards-note-type",
+            format_version: 1,
+            exported_at: "2026-11-12T10:00:00+00:00",
+            source: {
+              app: "fsrs-cards",
+              library_schema_version: 41,
+              kind: "custom",
+              key: "custom",
+            },
+            note_type: {
+              name: "Custom",
+              schema_version: 1,
+              fields: [],
+              templates: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/v1/import/note-type/inspect")) {
+        return new Response(
+          JSON.stringify({
+            format: "note-type",
+            format_version: 1,
+            name: "Custom",
+            proposed_name: "Custom (imported)",
+            kind: "basic",
+            field_count: 1,
+            template_count: 1,
+            can_import: true,
+            options: {
+              latex_svg: false,
+              allows_multiple_correct: false,
+              quick_add: false,
+              has_latex_header: false,
+              has_latex_footer: false,
+              sort_field_name: null,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          note_type_id: "nt-1",
+          key: "custom_import",
+          name: "Custom (imported)",
+          kind: "basic",
+          is_builtin: false,
+          note_count: 0,
+          latex_header: null,
+          latex_footer: null,
+          latex_svg: false,
+          allows_multiple_correct: false,
+          quick_add: false,
+          fields: [],
+          templates: [],
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const document = await client.exportNoteType("nt-1");
+    const preview = await client.inspectNoteTypeImport({ content: "{}" });
+    const imported = await client.importNoteType({ content: "{}" });
+
+    expect(document.note_type.name).toBe("Custom");
+    expect(preview.proposed_name).toBe("Custom (imported)");
+    expect(imported.note_type_id).toBe("nt-1");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://127.0.0.1:8000/v1/export/note-type?note_type_id=nt-1",
+      expect.objectContaining({
+        headers: { Accept: "application/json" },
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:8000/v1/import/note-type/inspect",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "http://127.0.0.1:8000/v1/import/note-type",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -194,6 +194,8 @@ class FszcInspectOut(BaseModel):
     media_count: int
     media_bytes: int
     container_size: int
+    source: str | None = None
+    records_without_source: int = 0
     field_names: list[str]
     note_types: list[FszcNoteTypeOut] = Field(default_factory=list)
     samples: list[FszcRecordSampleOut] = Field(default_factory=list)
@@ -210,6 +212,8 @@ class FszcImportOptionsSchema(BaseModel):
     tag_updated: list[str] = Field(default_factory=list)
     default_priority: int = Field(default=3, ge=1, le=5)
     default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
+    source: str | None = Field(default=None, max_length=200)
+    replace_existing_source: bool = False
 
 
 class ImportIssueOut(BaseModel):
@@ -234,3 +238,121 @@ class ImportReportOut(BaseModel):
     errors_total: int = 0
     errors_truncated: bool = False
     warnings: list[ImportIssueOut] = Field(default_factory=list)
+
+
+# -- portable note type files ------------------------------------------------
+
+
+class NoteTypeSourceOut(BaseModel):
+    app: str = "fsrs-cards"
+    library_schema_version: int
+    kind: Literal["builtin", "custom"]
+    key: str
+
+
+class NoteTypeDefinitionFieldOut(BaseModel):
+    name: str
+    field_type: str
+    required: bool
+    ordinal: int
+    description: str | None = None
+    font_name: str | None = None
+    font_size: int | None = None
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+class NoteTypeDefinitionTemplateOut(BaseModel):
+    key: str
+    name: str
+    ordinal: int
+    render: dict[str, Any]
+
+
+class NoteTypeDefinitionOut(BaseModel):
+    name: str
+    schema_version: int
+    latex_header: str | None = None
+    latex_footer: str | None = None
+    latex_svg: bool = False
+    sort_field_ordinal: int = 0
+    allows_multiple_correct: bool = False
+    quick_add: bool = False
+    fields: list[NoteTypeDefinitionFieldOut]
+    templates: list[NoteTypeDefinitionTemplateOut]
+
+
+class NoteTypeDocumentOut(BaseModel):
+    format: Literal["fsrs-cards-note-type"] = "fsrs-cards-note-type"
+    format_version: Literal[1] = 1
+    exported_at: str
+    source: NoteTypeSourceOut
+    note_type: NoteTypeDefinitionOut
+
+
+class NoteTypeImportInspectSchema(BaseModel):
+    content: str
+
+
+class NoteTypeImportSchema(BaseModel):
+    content: str
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class NoteTypeImportIssueOut(BaseModel):
+    code: str
+    message: str
+
+
+class NoteTypeFieldPreviewOut(BaseModel):
+    name: str
+    field_type: str
+    required: bool
+    ordinal: int
+    sort_field: bool
+    html_editor: bool = False
+    rtl: bool = False
+    collapsed: bool = False
+    exclude_from_search: bool = False
+
+
+class NoteTypeTemplatePreviewOut(BaseModel):
+    key: str
+    name: str
+    ordinal: int
+    kind: str
+    answer_mode: str | None = None
+    requires_field: str | None = None
+    has_css: bool = False
+    choice_count: int = 0
+    correct_field: str | None = None
+
+
+class NoteTypeOptionsPreviewOut(BaseModel):
+    latex_svg: bool
+    allows_multiple_correct: bool
+    quick_add: bool
+    has_latex_header: bool
+    has_latex_footer: bool
+    sort_field_name: str | None
+
+
+class NoteTypeImportInspectOut(BaseModel):
+    format: Literal["note-type"] = "note-type"
+    format_version: int
+    exported_at: str | None = None
+    source_kind: Literal["builtin", "custom"] | None = None
+    source_key: str | None = None
+    name: str
+    proposed_name: str
+    kind: str
+    field_count: int
+    template_count: int
+    fields: list[NoteTypeFieldPreviewOut] = Field(default_factory=list)
+    templates: list[NoteTypeTemplatePreviewOut] = Field(default_factory=list)
+    options: NoteTypeOptionsPreviewOut
+    can_import: bool
+    warnings: list[NoteTypeImportIssueOut] = Field(default_factory=list)
+    errors: list[NoteTypeImportIssueOut] = Field(default_factory=list)

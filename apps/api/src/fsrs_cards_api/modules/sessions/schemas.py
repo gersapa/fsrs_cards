@@ -105,8 +105,9 @@ class TemplateSegmentOut(BaseModel):
     the template text with field tokens already substituted.
     """
 
-    kind: Literal["text", "choices", "correct_answers"]
+    kind: Literal["text", "choices", "correct_answers", "hint", "type"]
     text: str = ""
+    modifiers: list[str] = []
 
 
 class OcclusionShapeOut(BaseModel):
@@ -208,14 +209,22 @@ class ReviewStreamOut(BaseModel):
 
 
 def _segment_out(segment: TemplateSegment) -> TemplateSegmentOut:
-    kind: Literal["text", "choices", "correct_answers"]
+    kind: Literal["text", "choices", "correct_answers", "hint", "type"]
     if segment.kind == "choices":
         kind = "choices"
     elif segment.kind == "correct_answers":
         kind = "correct_answers"
+    elif segment.kind == "hint":
+        kind = "hint"
+    elif segment.kind == "type":
+        kind = "type"
     else:
         kind = "text"
-    return TemplateSegmentOut(kind=kind, text=segment.text)
+    return TemplateSegmentOut(
+        kind=kind,
+        text=segment.text,
+        modifiers=list(segment.modifiers),
+    )
 
 
 def card_content_out(content: CardContent) -> SessionCardContentOut:

@@ -23,7 +23,8 @@ type. It is the same editing surface as the dialogs in the Notes panel. The list
 when it is long, and the divider beside it can be dragged to make the list wider; the width
 is remembered in this browser.
 
-The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, and **Restore…**.
+The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, **Export…**, **Import…**,
+another divider, and **Restore…**.
 
 - **Clone…** copies the selected type and opens a name window prefilled with
   `<Name> (copy)`. Fields and card templates are copied; notes are not.
@@ -36,6 +37,27 @@ The ☰ menu holds **Clone…**, **Rename…**, **Delete…**, a divider, and **
   Default status. Restoring a default makes it visible again and resets your name, LaTeX,
   multi-answer, and Fast Add overrides. Customized copies and their notes are not changed;
   if a copy already uses the name, the restored type is named `<Name> (restored)`.
+
+## Export and import a note type
+
+**Export…** writes the selected note type to one `.fsznt` file (JSON text; `.json` is also
+accepted on import). The desktop app opens a Save As dialog so you choose the folder and
+file name; Chromium browsers show the same picker, and other browsers use their normal
+download flow with the note type name as the suggested file name. The file carries the
+fields and their settings, every card type
+(front/back, styling CSS, generate-when field, typed answer, Cloze and Image Occlusion
+bindings, Multiple Choice correct field), the sort field, the LaTeX options, and the
+Multiple Choice and Fast Add flags. It carries no notes, cards, decks, media, or review
+history. Exporting a built-in writes your profile's effective name and options.
+
+**Import…** reads a file and shows a preview before anything is written. Import always
+creates a new custom note type and never changes an existing type. If the name is already
+in use, the imported type is named `<Name> (imported)`, then `(imported 2)`, and so on; you
+can edit the name in the preview. The definition must be self-contained: every field a card
+type references must be present, and Cloze and Image Occlusion types keep their single card
+type. Warnings (unknown keys, a legacy option-row Multiple Choice type, or a newer schema
+version) do not block the import; an error does. Importing a built-in snapshot therefore
+creates a custom copy beside the built-in.
 
 ## Manage note types
 

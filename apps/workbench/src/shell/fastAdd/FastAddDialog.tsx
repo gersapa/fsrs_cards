@@ -40,6 +40,7 @@ import {
   fastAddKeyAction,
   humanizeFieldName,
   isEmptyFastAddDraft,
+  MAX_TAG_LENGTH,
   mergeFastAddTags,
   parseFastAddTags,
   questionField,
@@ -557,10 +558,10 @@ export function FastAddDialog({
         includeSuggestions,
       );
       for (const tag of tags) {
-        if (tag.length > 64) {
+        if (tag.length > MAX_TAG_LENGTH) {
           setError({
             field: "tags",
-            message: "Tags must be at most 64 characters.",
+            message: `Tags must be at most ${MAX_TAG_LENGTH} characters.`,
           });
           focusField("tags");
           return;

@@ -5,7 +5,12 @@ The format is deliberately small and reproducible:
     uworld-sample.fszc
     ├── manifest.json
     ├── records/0001.json
-    └── media/stem.png
+    └── media/
+        ├── stem.png
+        └── explanation.png
+
+The sample targets the 21-field “Uworld Qbank” note type, carries a long
+nested tag, and omits its per-record source so the manifest source fills it.
 
 Run from the repository root:
 
@@ -29,7 +34,7 @@ PNG_STEM = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mO4tJYBAAPUAYA1CLRRAAAAAElFTkSuQmCC"
 )
 
-DATE_TIME = (2026, 11, 12, 0, 0, 0)
+DATE_TIME = (2026, 11, 13, 0, 0, 0)
 
 
 def _write(archive: zipfile.ZipFile, name: str, data: bytes, *, stored: bool) -> None:
@@ -44,8 +49,9 @@ def build(destination: Path) -> None:
     manifest = {
         "format": "fsrs-cards-container",
         "format_version": 1,
-        "note_type": "Uworld tests",
-        "created_at": "2026-11-12T00:00:00Z",
+        "note_type": "Uworld Qbank",
+        "source": "UWorld Step 1",
+        "created_at": "2026-11-13T00:00:00Z",
         "record_count": 1,
         "media": [
             {
@@ -53,21 +59,33 @@ def build(destination: Path) -> None:
                 "sha256": sha256,
                 "byte_size": len(PNG_STEM),
                 "mime_type": "image/png",
-            }
+            },
+            {
+                "path": "media/explanation.png",
+                "sha256": sha256,
+                "byte_size": len(PNG_STEM),
+                "mime_type": "image/png",
+            },
         ],
         "generator": "make_fszc_sample.py",
     }
     record = {
-        "source_id": "uw-1",
+        "source_id": "12345",
         "fields": {
-            "front": "Which enzyme is deficient? ![stem](asset:media/stem.png)",
+            "front": "Which enzyme is deficient in von Gierke disease?",
+            "stem_media": "![stem](asset:media/stem.png)",
             "choice_1": "a) Hexokinase",
             "choice_2": "b) Glucose-6-phosphatase",
             "choice_3": "c) Pyruvate kinase",
             "correct": "(b)",
             "explanation": "Von Gierke disease lacks glucose-6-phosphatase.",
+            "explanation_media": "![explanation](asset:media/explanation.png)",
+            "question_id": "12345",
         },
-        "tags": ["uworld::biochemistry"],
+        "tags": [
+            "uworld::step1::biochemistry::metabolism::"
+            "glycogen-storage-diseases::von-gierke"
+        ],
     }
     destination.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(destination, "w") as archive:
@@ -84,6 +102,7 @@ def build(destination: Path) -> None:
             stored=False,
         )
         _write(archive, "media/stem.png", PNG_STEM, stored=True)
+        _write(archive, "media/explanation.png", PNG_STEM, stored=True)
     print(f"wrote {destination}")
 
 

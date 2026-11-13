@@ -1,3 +1,4 @@
+import { downloadText } from "./download";
 import { browserStorage, loadSessionToken, saveSessionToken } from "./session";
 import type {
   BackendInfo,
@@ -6,7 +7,67 @@ import type {
   ProfilesList,
   RestoreOptions,
   RestoreOutcome,
+  SaveTextFileOptions,
 } from "./types";
+
+interface SaveFileHandle {
+  createWritable(): Promise<{
+    write(data: string): Promise<void>;
+    close(): Promise<void>;
+  }>;
+}
+
+type ShowSaveFilePicker = (options: {
+  suggestedName?: string;
+  types?: Array<{ description: string; accept: Record<string, string[]> }>;
+}) => Promise<SaveFileHandle>;
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
+/**
+ * Chromium browsers can prompt for a folder and file name. Returns true when
+ * saved, false when the user canceled, and null when the API is unavailable so
+ * the caller can fall back to a normal download.
+ */
+async function saveWithFilePicker(
+  suggestedName: string,
+  text: string,
+  options: SaveTextFileOptions,
+): Promise<boolean | null> {
+  const picker = (
+    window as unknown as { showSaveFilePicker?: ShowSaveFilePicker }
+  ).showSaveFilePicker;
+  if (typeof picker !== "function") {
+    return null;
+  }
+  try {
+    const handle = await picker({
+      suggestedName,
+      types: [
+        {
+          description: options.description,
+          accept: { [options.mime]: [`.${options.extension}`] },
+        },
+      ],
+    });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    return true;
+  } catch (error) {
+    if (isAbortError(error)) {
+      return false;
+    }
+    return null;
+  }
+}
 
 export interface BrowserEnv {
   VITE_API_BASE_URL?: string;
@@ -42,6 +103,18 @@ export const browserPlatform: PlatformAdapter = {
   },
   async chooseBackupFile(): Promise<string | null> {
     return null;
+  },
+  async saveTextFile(
+    suggestedName: string,
+    text: string,
+    options: SaveTextFileOptions,
+  ): Promise<boolean> {
+    const saved = await saveWithFilePicker(suggestedName, text, options);
+    if (saved !== null) {
+      return saved;
+    }
+    downloadText(suggestedName, text, options.mime);
+    return true;
   },
   async listProfiles(): Promise<ProfilesList> {
     return { activeProfileId: null, profiles: [] };

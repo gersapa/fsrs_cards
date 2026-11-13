@@ -29,3 +29,31 @@ export function typedAnswerMatches(input: string, expected: string): boolean {
     normalizeTypedAnswer(input) === normalizeTypedAnswer(plainCardText(expected))
   );
 }
+
+function stripDiacritics(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC");
+}
+
+/**
+ * Compare one `{{type:Field}}` segment. Unlike the legacy whole-answer toggle,
+ * the comparison is case-sensitive unless the token carries `ci`.
+ */
+export function typedSegmentMatches(
+  input: string,
+  expected: string,
+  modifiers: readonly string[],
+): boolean {
+  let actual = plainCardText(input);
+  let wanted = plainCardText(expected);
+  if (modifiers.includes("nc")) {
+    actual = stripDiacritics(actual);
+    wanted = stripDiacritics(wanted);
+  }
+  if (modifiers.includes("ci")) {
+    actual = actual.toLowerCase();
+    wanted = wanted.toLowerCase();
+  }
+  return (
+    actual.trim().replace(/\s+/g, " ") === wanted.trim().replace(/\s+/g, " ")
+  );
+}

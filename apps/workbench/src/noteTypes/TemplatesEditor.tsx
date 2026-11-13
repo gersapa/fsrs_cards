@@ -22,6 +22,26 @@ import { scopedCss } from "./scopedCss";
 import styles from "./editors.module.css";
 
 const TEMPLATE_TOKEN = /\{\{([^{}]+?)\}\}/g;
+const SPECIAL_TOKENS = [
+  "FrontSide",
+  "Tags",
+  "Type",
+  "Deck",
+  "Subdeck",
+  "Card",
+  "CardFlag",
+  "CardID",
+] as const;
+const FILTER_TOKENS = [
+  "text",
+  "hint",
+  "type",
+  "type:nc",
+  "type:ci",
+  "furigana",
+  "kana",
+  "kanji",
+] as const;
 const MC_FACTORY_QUESTION = "{{front}}\n{{choices}}";
 const MC_FACTORY_ANSWER =
   "{{front}}\n{{choices}}\nCorrect answer(s): {{correct_answers}}\n{{explanation}}";
@@ -120,6 +140,7 @@ export function TemplatesEditor({
   const [insertFieldName, setInsertFieldName] = useState(
     noteType.fields[0]?.name ?? "",
   );
+  const [insertFilter, setInsertFilter] = useState("");
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const splitDraggingRef = useRef(false);
 
@@ -137,6 +158,7 @@ export function TemplatesEditor({
     setPaneMode("both");
     setSplit(55);
     setInsertFieldName(noteType.fields[0]?.name ?? "");
+    setInsertFilter("");
   }, [noteType]);
 
   const selected = drafts[index];
@@ -320,7 +342,8 @@ export function TemplatesEditor({
       tab === "front" && insertFieldName === "correct_answers"
         ? "choices"
         : insertFieldName;
-    const token = `{{${name}}}`;
+    const wrapped = insertFilter ? `{{${insertFilter}:${name}}}` : null;
+    const token = wrapped ?? `{{${name}}}`;
     if (tab === "front") {
       update(index, { question: `${selected.question}${token}` });
     } else if (tab === "back") {
@@ -677,6 +700,26 @@ export function TemplatesEditor({
                   correct_answers (generated)
                 </option>
               ) : null}
+              <optgroup label="Special fields">
+                {SPECIAL_TOKENS.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <select
+              aria-label="Insert filter"
+              title="Wrap the inserted field in an Anki template filter"
+              value={insertFilter}
+              onChange={(event) => setInsertFilter(event.target.value)}
+            >
+              <option value="">No filter</option>
+              {FILTER_TOKENS.map((name) => (
+                <option key={name} value={name}>
+                  {name}:
+                </option>
+              ))}
             </select>
             <button
               className={styles.insButton}

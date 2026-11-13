@@ -65,6 +65,24 @@ export const tauriPlatform: PlatformAdapter = {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<string | null>("choose_backup_file");
   },
+  async saveTextFile(
+    suggestedName: string,
+    text: string,
+    options: {
+      mime: string;
+      description: string;
+      extension: string;
+    },
+  ): Promise<boolean> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const path = await invoke<string | null>("save_text_file", {
+      suggestedName,
+      contents: text,
+      filterName: options.description,
+      extension: options.extension,
+    });
+    return path !== null;
+  },
   async listProfiles(): Promise<ProfilesList> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<ProfilesList>("profiles_list");

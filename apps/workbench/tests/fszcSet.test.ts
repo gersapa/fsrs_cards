@@ -60,6 +60,7 @@ function preview(overrides: Partial<FszcInspectOut> = {}): FszcInspectOut {
     media_count: 1,
     media_bytes: 50,
     note_type_hint: "Uworld tests",
+    records_without_source: 0,
     field_names: ["front", "choice_1"],
     note_types: [
       {

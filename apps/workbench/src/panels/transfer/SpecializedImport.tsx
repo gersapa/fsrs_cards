@@ -29,6 +29,13 @@ import {
   type FszcSelection,
 } from "./fszcSet";
 import { parseRetention, splitTags } from "./importMapping";
+import {
+  MAX_SOURCE_LENGTH,
+  loadTransferSources,
+  rememberTransferSource,
+  sourceSuggestions,
+  type TransferSources,
+} from "./transferSources";
 import styles from "./TransferPanel.module.css";
 
 type ExistingNotes = "update" | "ignore" | "duplicate";
@@ -80,6 +87,12 @@ export function SpecializedImport({
   const [tagAll, setTagAll] = useState("");
   const [defaultPriority, setDefaultPriority] = useState("3");
   const [defaultRetention, setDefaultRetention] = useState("");
+  const [sources, setSources] = useState<TransferSources>(
+    () => loadTransferSources(),
+  );
+  const [source, setSource] = useState(() => sources.last);
+  const [replaceSource, setReplaceSource] = useState(false);
+  const sourceTouchedRef = useRef(false);
   const inspectGeneration = useRef(0);
 
   const setManifest =
@@ -170,6 +183,12 @@ export function SpecializedImport({
       return;
     }
     const aggregate = aggregateInspects(entries);
+    if (!sourceTouchedRef.current && !source.trim()) {
+      const nextSource = aggregate.preview.source ?? sources.last;
+      if (nextSource) {
+        setSource(nextSource);
+      }
+    }
     const anySucceeded = entries.some((entry) => "preview" in entry);
     setPreview(anySucceeded ? aggregate.preview : null);
     setPartStatuses(aggregate.parts);
@@ -216,6 +235,10 @@ export function SpecializedImport({
       setError("Choose the destination deck.");
       return;
     }
+    const hasSource =
+      multipleChoice
+        .find((type) => type.key === noteTypeKey)
+        ?.fields.some((field) => field.name === "source") ?? false;
     const options = {
       note_type: noteTypeKey,
       deck_id: deckId,
@@ -225,6 +248,8 @@ export function SpecializedImport({
       tag_updated: [] as string[],
       default_priority: Number(defaultPriority) || 3,
       default_retention: parseRetention(defaultRetention),
+      source: hasSource ? source : undefined,
+      replace_existing_source: hasSource ? replaceSource : false,
     };
     setBusy(true);
     setError(null);
@@ -247,6 +272,9 @@ export function SpecializedImport({
       setProgress({ done: index + 1, total: orderedFiles.length });
     }
     setBusy(false);
+    if (hasSource && source.trim()) {
+      setSources(rememberTransferSource(source));
+    }
     onImported(importedNoteCount(aggregate));
   }
 
@@ -257,6 +285,27 @@ export function SpecializedImport({
   const previewErrors = preview?.errors ?? [];
   const previewSamples = preview?.samples ?? [];
   const selectedType = multipleChoice.find((type) => type.key === noteTypeKey);
+  const hasSourceField =
+    selectedType?.fields.some((field) => field.name === "source") ?? false;
+  const sourceOptions = useMemo(() => {
+    const values = new Set<string>();
+    if (preview?.source) {
+      values.add(preview.source);
+    }
+    for (const option of sourceSuggestions(sources)) {
+      values.add(option);
+    }
+    return [...values];
+  }, [preview?.source, sources]);
+  const batchTag = useMemo(() => {
+    const name = selectedType?.name ?? preview?.note_type_hint ?? "uworld";
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "uworld";
+    return `import::${slug}::${new Date().toISOString().slice(0, 10)}`;
+  }, [selectedType?.name, preview?.note_type_hint]);
   const unknownFields =
     selectedType && preview
       ? preview.field_names.filter(
@@ -272,6 +321,16 @@ export function SpecializedImport({
           )
           .map((field) => field.name)
       : [];
+
+  function appendBatchTag() {
+    setTagAll((current) => {
+      const tags = splitTags(current);
+      if (tags.includes(batchTag)) {
+        return current;
+      }
+      return [...tags, batchTag].join("; ");
+    });
+  }
 
   return (
     <div data-testid="fszc-specialized">
@@ -442,6 +501,12 @@ export function SpecializedImport({
                 ? ` (${Math.ceil(preview.media_bytes / 1024)} KB)`
                 : ""}{" "}
               · target hint <strong>{preview.note_type_hint}</strong>
+              {preview.source ? (
+                <>
+                  {" "}
+                  · source <strong>{preview.source}</strong>
+                </>
+              ) : null}
             </p>
             <p className={styles.hint}>
               Fields: {preview.field_names.join(", ") || "none"}
@@ -608,6 +673,67 @@ export function SpecializedImport({
             />
           </label>
         </div>
+        {hasSourceField ? (
+          <>
+            <div className={styles.row}>
+              <label>
+                Source
+                <input
+                  data-testid="fszc-source"
+                  list="fszc-source-options"
+                  maxLength={MAX_SOURCE_LENGTH}
+                  placeholder="UWorld Step 1"
+                  value={source}
+                  onChange={(event) => {
+                    setSource(event.target.value);
+                    sourceTouchedRef.current = true;
+                  }}
+                />
+                <datalist id="fszc-source-options">
+                  {sourceOptions.map((option) => (
+                    <option key={option} value={option} />
+                  ))}
+                </datalist>
+              </label>
+              <label className={styles.checkboxLabel}>
+                <input
+                  data-testid="fszc-replace-source"
+                  type="checkbox"
+                  checked={replaceSource}
+                  onChange={(event) => setReplaceSource(event.target.checked)}
+                />
+                Replace existing source values
+              </label>
+            </div>
+            <p className={styles.hint}>
+              Fills empty source fields only; a value already in a record or
+              note wins. Leave it empty to import without a source.
+            </p>
+            {preview &&
+            (preview.records_without_source ?? 0) > 0 &&
+            !source.trim() ? (
+              <div
+                className={styles.warning}
+                data-testid="fszc-source-warning"
+              >
+                <p>
+                  {preview.records_without_source} record
+                  {preview.records_without_source === 1 ? " has" : "s have"} no
+                  source. Enter one above, or tag this import to find them
+                  later.
+                </p>
+                <button
+                  className={styles.ghost}
+                  data-testid="fszc-use-batch-tag"
+                  type="button"
+                  onClick={appendBatchTag}
+                >
+                  Use batch tag {batchTag}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <div className={styles.actions}>
           <button
             className={styles.primary}
@@ -667,6 +793,12 @@ export function SpecializedImport({
             {report.counts?.media_reused ?? 0} reused,{" "}
             {report.counts?.media_restored ?? 0} restored,{" "}
             {report.counts?.media_invalid ?? 0} unusable.
+          </p>
+          <p className={styles.hint} data-testid="fszc-source-report">
+            Source: {report.counts?.source_filled ?? 0} filled,{" "}
+            {report.counts?.source_replaced ?? 0} replaced,{" "}
+            {report.counts?.source_kept ?? 0} kept,{" "}
+            {report.counts?.source_missing ?? 0} missing.
           </p>
           {errors.length > 0 ? (
             <details className={styles.issues} open>

@@ -16,6 +16,11 @@ import {
 } from "./cardSegments";
 import { scopedCss } from "./scopedCss";
 import {
+  parseTemplate,
+  renderTemplateRuns,
+  walkNodes,
+} from "./templateLanguage";
+import {
   occlusionCardGroups,
   occlusionSpecOf,
   occlusionViewFromFields,
@@ -367,8 +372,16 @@ export function previewCards(
   return noteType.templates
     .filter((template) => {
       const requires = template.render.requires_field;
-      return (
-        typeof requires !== "string" || (fields[requires] ?? "").trim() !== ""
+      if (
+        typeof requires === "string" &&
+        (fields[requires] ?? "").trim() === ""
+      ) {
+        return false;
+      }
+      return frontConditionalsPass(
+        template,
+        fields,
+        previewSpecials(noteType, template.name, {}),
       );
     })
     .map((template) => ({
@@ -446,11 +459,69 @@ export function cardCssFor(
   }
 }
 
+export interface PreviewContext {
+  deckPath?: string;
+  tags?: string[];
+  cardFlag?: number;
+  cardId?: string;
+}
+
+function previewSpecials(
+  noteType: NoteTypeOut,
+  templateName: string | undefined,
+  context: PreviewContext,
+): Record<string, string> {
+  const deck = context.deckPath || "Deck";
+  return {
+    Tags: (context.tags ?? ["tag1", "tag2"]).join(" "),
+    Type: noteType.name,
+    Deck: deck,
+    Subdeck: deck.split("::").slice(-1)[0] ?? deck,
+    Card: templateName ?? "",
+    CardFlag: `flag${context.cardFlag ?? 1}`,
+    CardID: context.cardId ?? "0",
+  };
+}
+
+function frontConditionalsPass(
+  template: NonNullable<NoteTypeOut["templates"][number]>,
+  fields: Record<string, string>,
+  specials: Record<string, string>,
+): boolean {
+  const nodes = parseTemplate(String(template.render.question ?? ""));
+  if (!walkNodes(nodes).some((node) => node.kind === "conditional")) {
+    return true;
+  }
+  const runs = renderTemplateRuns(nodes, {
+    fields,
+    specials,
+    virtualTokens: VIRTUAL_TOKENS,
+  });
+  return runs.some(
+    (run) => run.kind !== "text" || (run.text ?? "").trim() !== "",
+  );
+}
+
+function firstChoices(segments: CardSegment[]): CardSegment[] {
+  let seen = false;
+  return segments.filter((segment) => {
+    if (segment.kind !== "choices") {
+      return true;
+    }
+    if (seen) {
+      return false;
+    }
+    seen = true;
+    return true;
+  });
+}
+
 export function renderPreview(
   noteType: NoteTypeOut | undefined,
   card: PreviewCard | undefined,
   fields: Record<string, string>,
   options: Array<{ text: string; is_correct: boolean }>,
+  context: PreviewContext = {},
 ): PreviewContent {
   if (!noteType || !card) {
     return EMPTY_PREVIEW;
@@ -523,6 +594,7 @@ export function renderPreview(
         isCorrect: option.is_correct,
       }));
   const correct = rows.filter((row) => row.isCorrect).map((row) => row.text);
+  const specials = previewSpecials(noteType, template?.name, context);
 
   if (noteType.kind === "multiple_choice") {
     if (spec) {
@@ -530,6 +602,8 @@ export function renderPreview(
         renderedQuestion,
         fields,
         new Set([CHOICES_TOKEN]),
+        {},
+        { specials },
       );
       const freeRecall = !hasChoicesSegment(front);
       let back: CardSegment[];
@@ -546,14 +620,18 @@ export function renderPreview(
             [CHOICES_TOKEN]: "",
             [CORRECT_ANSWERS_TOKEN]: key,
           },
+          { specials, frontSide: front },
         );
       } else {
         back = renderTemplateSegments(
           renderedAnswer,
           fields,
           VIRTUAL_TOKENS,
+          {},
+          { specials, frontSide: front },
         );
       }
+      back = firstChoices(back);
       return {
         question:
           segmentsText(front).trim() ||
@@ -576,11 +654,15 @@ export function renderPreview(
       renderedQuestion,
       fields,
       new Set(),
+      {},
+      { specials },
     );
     const renderedBack = renderTemplateSegments(
       renderedAnswer,
       fields,
       new Set(),
+      {},
+      { specials, frontSide: renderedFront },
     );
     const question =
       segmentsText(renderedFront).trim() ||
@@ -610,8 +692,22 @@ export function renderPreview(
       freeRecall: false,
     };
   }
-  const front = renderTemplateSegments(renderedQuestion, fields, new Set());
-  const back = renderTemplateSegments(renderedAnswer, fields, new Set());
+  const front = renderTemplateSegments(
+    renderedQuestion,
+    fields,
+    new Set(),
+    {},
+    { specials },
+  );
+  const back = firstChoices(
+    renderTemplateSegments(
+      renderedAnswer,
+      fields,
+      new Set(),
+      {},
+      { specials, frontSide: front },
+    ),
+  );
   const question =
     segmentsText(front).trim() || fields.front || fields.prompt || "";
   const answer = segmentsText(back).trim();

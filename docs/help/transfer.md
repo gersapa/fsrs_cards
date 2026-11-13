@@ -68,24 +68,27 @@ written. An import result reports added, updated, unchanged, ignored, skipped, a
 ## Specialized: UWorld `.fszc` containers
 
 A `.fszc` (“FSRS card zipped container”) is a ZIP with a manifest, JSON records, and the
-images those records use. One container can hold one record or thousands; the same format
-covers both.
+media those records use (PNG/JPEG/WebP images, MP4 video, or supported audio). One
+container can hold one record or thousands; the same format covers both.
 
 ```text
 uworld-block-1.fszc
 ├── manifest.json
 ├── records/0001.json
-└── media/stem.png
+└── media/
+    ├── stem.png
+    └── explanation.png
 ```
 
-`manifest.json` declares the format and version, a target note-type hint, the record count,
-and the media list:
+`manifest.json` declares the format and version, a target note-type hint, an optional
+collection source, the record count, and the media list:
 
 ```json
 {
   "format": "fsrs-cards-container",
   "format_version": 1,
-  "note_type": "Uworld tests",
+  "note_type": "Uworld Qbank",
+  "source": "UWorld Step 1",
   "record_count": 1,
   "media": [
     {
@@ -98,33 +101,82 @@ and the media list:
 }
 ```
 
-Each record names fields that must already exist on the target Multiple Choice note type
-(usually the user's “Uworld tests” clone):
+Each record names fields that must already exist on the target Multiple Choice note type.
+The current UWorld format is the custom **Uworld Qbank** type:
 
 ```json
 {
-  "source_id": "uw-12345",
+  "source_id": "12345",
   "fields": {
-    "front": "Question stem\n\n![stem](asset:media/stem.png)",
-    "choice_1": "a) ...",
-    "choice_2": "b) ...",
+    "front": "Which enzyme is deficient in von Gierke disease?",
+    "stem_media": "![stem](asset:media/stem.png)",
+    "choice_1": "a) Hexokinase",
+    "choice_2": "b) Glucose-6-phosphatase",
+    "choice_3": "c) Pyruvate kinase",
     "correct": "(b)",
-    "explanation": "..."
+    "explanation": "Von Gierke disease lacks glucose-6-phosphatase.",
+    "explanation_media": "![explanation](asset:media/explanation.png)",
+    "question_id": "12345"
   },
-  "tags": ["uworld::cardiology"]
+  "tags": [
+    "uworld::step1::biochemistry::metabolism::glycogen-storage-diseases::von-gierke"
+  ]
 }
 ```
+
+The 21 fields, in ordinal order:
+
+| # | Field | Required | Role |
+|---|---|---|---|
+| 0 | `front` | yes | question stem; first field for matching |
+| 1 | `stem_media` | no | stem images or video |
+| 2 | `choice_1` | yes | choice a |
+| 3 | `choice_2` | yes | choice b |
+| 4 | `choice_3` | no | choice c |
+| 5 | `choice_4` | no | choice d |
+| 6 | `choice_5` | no | choice e |
+| 7 | `choice_6` | no | choice f |
+| 8 | `correct` | no | answer key; collapsed and excluded from search |
+| 9 | `explanation` | no | explanation text |
+| 10 | `explanation_media` | no | explanation images or video |
+| 11 | `user_notes` | no | user notes |
+| 12 | `agent_notes` | no | assistant notes |
+| 13 | `source` | no | collection provenance |
+| 14 | `question_id` | no | UWorld question id |
+| 15 | `choice_7` | no | choice g |
+| 16 | `choice_8` | no | choice h |
+| 17 | `choice_9` | no | choice i |
+| 18 | `choice_10` | no | choice j |
+| 19 | `choice_11` | no | choice k |
+| 20 | `choice_12` | no | choice l |
+
+`correct` is `(a)`–`(l)` for this single-answer type, and at least two choices must be
+non-empty. Choices are the fields named `choice_1`…`choice_12`; they are discovered by field
+name, not by the template's legacy marker. The old hidden “Uworld Tests” type is retired; use
+“Uworld Qbank”.
 
 - `asset:<path>` refers to a media entry in the container. Import uploads the bytes and
   rewrites the placeholder to the library's `media:<uuid>` reference. Do not put a filename
   in a `media:` reference; that namespace belongs to library UUIDs.
 - An explicit `guid` wins. Otherwise `source_id` becomes `uworld:<source_id>`, so importing
   the same record again updates it instead of creating a duplicate. Without either, the
-  normal first-field matching applies.
+  normal first-field matching applies. Use the UWorld QID for both `source_id` and the
+  `question_id` field so identity and display agree.
 - Multiple Choice values use the canonical form: letter-prefixed `choice_1`…`choice_12`
-  (`choice_10` uses `j)`), `correct` as `(b)` or `(b)(c)` up to `(l)`, and an optional
-  `explanation`. The built-in type ships six choice fields; use a 12-choice clone as the
-  target for files that carry `choice_7`/`choice_8`.
+  (`choice_10` uses `j)`, `choice_12` uses `l)`), `correct` as `(b)` for this single-answer
+  type, and optional `explanation`/`explanation_media` fields.
+- **Source:** the manifest may carry one collection `source`, and the Specialized import
+  asks for one (prefilled from the manifest or the last source used). It fills only empty
+  `source` fields; a record's own value and an existing note value win. **Replace existing
+  source values** is off by default. If the source is still unknown, import proceeds, the
+  report counts the missing records, and the preview suggests a batch tag such as
+  `import::uworld-qbank::2026-11-13` so the notes can be found and corrected later. On
+  Update, an omitted `source` preserves the existing value; an explicit empty string clears
+  it.
+- **Tags:** each tag may be up to 512 characters; a note may carry up to 1,000 tags totaling
+  at most 64 KiB. Nested tags use `::` and count as one tag. Anki itself has no fixed
+  tag-length or count limit (`notes.tags` is one space-separated `TEXT` column), but spaces
+  are tag separators there, so prefer `::` and avoid spaces.
 - Media is deduplicated by SHA-256 in the Media Library. Re-importing the same bytes
   reuses the existing item (or restores it from the Recycle Bin). The ZIP itself is not
   stored.
@@ -230,6 +282,9 @@ Simple CSV omits them.
 
 - Tags split on `;`; `medicine::cardiology` stays one tag. **Tag all notes** applies to every
   processed note; **Tag updated notes** applies only when an update actually changed the note.
+- Each tag may be up to 512 characters; a note may carry up to 1,000 tags totaling 64 KiB.
+  Nested tags use `::` and count as one tag. Anki has no fixed tag-length or count limit, but
+  spaces separate tags there, so prefer `::` and avoid spaces.
 - Priority is 1–5. Retention is `0.80`–`0.97` or a percentage such as `90%`; leave it empty to
   inherit the deck/preset value.
 - The default priority and retention apply to new notes. An update changes them only when the
@@ -301,12 +356,14 @@ default mapping and in CSV export; leave it empty when a note has no explanation
 
 ## Not imported
 
+A single note type is transferred outside this panel: the Note Types panel's ☰ menu has
+**Export…** and **Import…** for a self-contained `.fsznt` note type file.
 `.apkg`/`.colpkg`, media bytes in standard CSV/JSON exports, math, per-row deck or note-type
 columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
 subset arrive as ordinary field text; `https://` image links and `media:` references travel
 as text, but standard CSV or JSON export does not include uploaded image bytes. The
-specialized `.fszc` import is the exception: it carries PNG/JPEG/WebP images and imports them
-into the Media Library. Native JSON is
+specialized `.fszc` import is the exception: it carries PNG/JPEG/WebP images, MP4 video, and
+supported audio and imports them into the Media Library. Native JSON is
 content transfer, not a backup; use Settings → Data & backups for library snapshots,
 **Save a backup folder…** for a self-contained copy outside the backups folder, and
 **Restore from file…** or **Restore from folder…** to restore one.

@@ -61,7 +61,9 @@ The Notes panel is a create/edit window, not a library list.
   of `+` chips appears below the Tags input; clicking one appends it, and tags already in
   the input (including saved tags) are hidden. The row is capped at about two lines and
   scrolls. Turn the chips off in Settings → Assistant & automation → **Note editor tag
-  suggestions**. Typed-answer cards show their input in Review; cloze
+  suggestions**. Separate tags with commas; each tag may be up to 512 characters, and a note
+  may carry at most 1,000 tags totaling 64 KiB. Use `::` for nested tags. Typed-answer cards
+  show their input in Review; cloze
   `{{c1::text::hint}}` shows `[hint]` on the question. A filled **back_extra** field
   follows the revealed cloze on the answer; the Cloze toolbar only inserts deletions into
   the cloze text field, because deletions elsewhere never generate cards.

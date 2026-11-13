@@ -542,6 +542,12 @@ class CardFlagRepository(Protocol):
         """Return the card's flag (1-7), or 0 when it is unflagged."""
         ...
 
+    def get_many(
+        self, user_id: UserId, card_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """Flags for a batch of cards; unflagged cards are absent."""
+        ...
+
     def set(
         self,
         user_id: UserId,
