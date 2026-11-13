@@ -51,12 +51,16 @@ local gate, backend, frontend, migration, and contract checks were already green
 - The next run exposed a platform-dependent test fixture: `test_fszc.py` used `..\evil`,
   which `zipfile` normalizes to `../evil` only on Windows, so Linux reached the backslash
   check instead of the unsafe-path check. The fixture now uses portable `../evil`.
-- Final `ci.yml` run on `463901a`: Backend (SQLite) pass, Backend (PostgreSQL) pass,
-  Frontend pass.
-  - https://github.com/gersapa/fsrs_cards/actions/runs/43508650820
-- The E2E workflow was dispatched on the branch to exercise Playwright local + auth on
-  Ubuntu, including the POSIX process-group teardown:
+- Final `ci.yml` run on `e38c3e9`: Backend (SQLite) pass (8m 07s), Backend (PostgreSQL)
+  pass (1m 27s), Frontend pass (1m 14s).
+  - https://github.com/gersapa/fsrs_cards/actions/runs/43510053299
+- The E2E workflow was dispatched on the branch and passed on Ubuntu:
   - https://github.com/gersapa/fsrs_cards/actions/runs/43509663097
+  - Local mode: 280 passed, 1 flaky in 10.8m. The flaky test was
+    `browse-interaction.spec.ts:722` (hover preview not visible within 1.5s); it passed on
+    the CI retry and is a timing flake, not a product failure.
+  - Hosted auth: 1 passed in 10.7s.
+  - This run also exercised the POSIX `process.kill(-pid, "SIGTERM")` teardown path.
 
 ## Documentation
 

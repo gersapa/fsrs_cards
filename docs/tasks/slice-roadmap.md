@@ -33,7 +33,9 @@ date: "2026-11-13"
   and kept the library). App data was backed up and restored byte-identically. The first
   real `ci.yml` runs are green (SQLite, PostgreSQL, Frontend) after updating the stale
   `FSRS_FULL_REF` to `6c2670a` (fsrs-full 0.3.0) and fixing the platform-dependent `..\\evil`
-  FSZC fixture; the E2E workflow was dispatched on the branch. Details:
+  FSZC fixture. The dispatched Ubuntu E2E workflow passed: local mode 280 passed plus one
+  timing flake that passed on retry (`browse-interaction.spec.ts:722`), and hosted auth
+  1/1. Details:
   [Release environment verification](slices/2026-11-13-release-environment-verification.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
