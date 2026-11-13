@@ -507,6 +507,28 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   per-profile persistence and the keyboard arrows, and verifies the table keeps its room.
 - The packaged restore drill uses WebView2 debugging.
 
+### Packaged WebView2 restore drill
+
+This is the release-only check for the installed app; the browser and Playwright suites
+cannot install an NSIS package.
+
+1. Close the desktop app. Back up `%LOCALAPPDATA%\app.fsrscards.workbench` because the
+   installed app uses the active profile, and record the installer hash.
+2. Build with `pnpm desktop:bundle` and install the per-user NSIS package (silent `/S` is
+   supported). Launch twice to check the single-instance guard, then close and confirm the
+   sidecar exits and the WAL is checkpointed. Relaunch, kill the process tree, and confirm
+   no orphan `fsrs-cards-api.exe` remains.
+3. Enable WebView2 remote debugging before launch:
+   `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"`. Confirm
+   `http://127.0.0.1:9222/json` lists `http://tauri.localhost/`, then drive the UI with
+   Playwright `chromium.connectOverCDP("http://127.0.0.1:9222")`.
+4. In Settings → Data & backups: take a snapshot, create a note after it, restore the
+   snapshot, and assert the later note is gone and a `Before restore` backup exists.
+5. Click a snapshot's Restore while the file is valid, wait for the confirmation dialog,
+   then corrupt the backup file on disk and confirm. The restore must fail, the app must
+   offer `Reload app`, and the current library must remain searchable.
+6. Restore the app-data backup byte for byte and verify the file count and hashes.
+
 ## Reporting
 
 Report exactly what was tested and what remains unimplemented. The governance completion

@@ -82,6 +82,7 @@ authority.
 ## Slice records
 
 - [Workstream policy and guard tests](tasks/slices/2026-11-13-workstream-policy.md) — Workstream delivery policy, ownership register, scoped verification, and migration, panel-import, and ownership guards.
+- [Release environment verification](tasks/slices/2026-11-13-release-environment-verification.md) — Installer and WebView2 restore drill results, the first real GitHub Actions runs, and the two platform defects they exposed and fixed.
 - [Panel self-registration](tasks/slices/2026-11-13-panel-self-registration.md) — One definition per panel, a glob-built registry, derived panel types, and layout-schema and import-boundary guards.
 - [Integration and release gate](tasks/slices/2026-11-13-integration-release.md) — Final gates for the workstream, E2E, documentation, panel, and god-file program, including the serial-run outcome and the stale auth spec fix.
 - [God-file pilots](tasks/slices/2026-11-13-god-file-pilots.md) — Behavior-preserving extraction of the browser read model, Browse cell/tree helpers, and Note Editor draft helpers.

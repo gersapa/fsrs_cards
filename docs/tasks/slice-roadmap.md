@@ -26,6 +26,15 @@ date: "2026-11-13"
 - **Auth spec:** `e2e-auth/auth.spec.ts` was stale (it used the former "Library" activity
   and an ambiguous "Hosted library" text); it now opens the Note Editor shortcut and scopes
   the badge to the banner.
+- **Release environment (2026-11-13):** the NSIS installer was rebuilt
+  (44.59 MiB, SHA-256 `f052566a…`), clean-installed, launched twice, force-killed, and
+  uninstalled; the packaged WebView2 drill passed (snapshot restore removed the later note
+  and produced a `Before restore` backup; a corrupted restore failed, offered `Reload app`,
+  and kept the library). App data was backed up and restored byte-identically. The first
+  real `ci.yml` runs are green (SQLite, PostgreSQL, Frontend) after updating the stale
+  `FSRS_FULL_REF` to `6c2670a` (fsrs-full 0.3.0) and fixing the platform-dependent `..\\evil`
+  FSZC fixture; the E2E workflow was dispatched on the branch. Details:
+  [Release environment verification](slices/2026-11-13-release-environment-verification.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use
