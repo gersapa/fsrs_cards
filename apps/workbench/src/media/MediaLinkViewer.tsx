@@ -1,5 +1,7 @@
 import { FloatingWindow } from "../shell/FloatingWindow";
 import { MediaEmbed } from "./MediaEmbed";
+import { ZoomableImage } from "./ZoomableImage";
+import { useMediaAsset } from "./useMediaAsset";
 import styles from "./MediaLinkViewer.module.css";
 
 export interface MediaLinkViewerProps {
@@ -22,6 +24,7 @@ export function MediaLinkViewer({
   onClose,
 }: MediaLinkViewerProps) {
   const title = label.trim() || "Linked media";
+  const { url, kind } = useMediaAsset(mediaId);
   return (
     <FloatingWindow
       title={title}
@@ -38,12 +41,22 @@ export function MediaLinkViewer({
       rememberSizeKey="fsrs-cards.media-link-viewer.size.v1"
     >
       <div className={styles.body}>
-        <MediaEmbed
-          mediaId={mediaId}
-          alt={title}
-          className={styles.image}
-          fallbackClassName={styles.missing}
-        />
+        {url !== null && kind === "image" ? (
+          <ZoomableImage
+            src={url}
+            mediaId={mediaId}
+            alt={title}
+            title={title}
+            className={styles.viewer}
+          />
+        ) : (
+          <MediaEmbed
+            mediaId={mediaId}
+            alt={title}
+            className={styles.image}
+            fallbackClassName={styles.missing}
+          />
+        )}
       </div>
     </FloatingWindow>
   );

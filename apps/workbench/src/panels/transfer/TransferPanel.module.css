@@ -180,6 +180,7 @@ textarea:focus {
   max-height: 260px;
   margin: 10px 0;
   overflow: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
@@ -193,7 +194,6 @@ textarea:focus {
 
 .preview th,
 .preview td {
-  max-width: 260px;
   padding: 6px 10px;
   overflow: hidden;
   text-align: left;
@@ -212,15 +212,36 @@ textarea:focus {
   background: var(--surface-2);
 }
 
+.columnHeader {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 4ch;
+  max-width: 32ch;
+}
+
 .columnNumber {
-  display: inline-block;
+  flex: none;
   min-width: 20px;
-  margin-right: 6px;
   color: var(--text-muted);
 }
 
 .columnLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-primary);
+}
+
+.cellText {
+  display: inline-block;
+  min-width: 4ch;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .summary {
@@ -263,4 +284,177 @@ textarea:focus {
   padding-left: 18px;
   overflow: auto;
   font-size: 12px;
+}
+
+/* Specialized import progress box beside the Import button. */
+.importProgress {
+  display: flex;
+  flex: 1 1 350px;
+  flex-direction: column;
+  gap: 5px;
+  align-self: center;
+  min-width: 200px;
+  max-width: 500px;
+  padding: 7px 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.progressTop,
+.progressMeta,
+.progressRow,
+.progressFoot {
+  display: flex;
+  align-items: center;
+}
+
+.progressTop {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.progressTitle {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progressMeta {
+  flex: none;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.progressCancel {
+  padding: 1px 6px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.progressCancel:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-3);
+}
+
+.progressCancel:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.progressRow {
+  gap: 8px;
+}
+
+.progressTrack {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 60px;
+  height: 10px;
+  overflow: hidden;
+  background-color: var(--surface-3);
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--border-strong) 0 4px,
+    transparent 4px 8px
+  );
+  border-radius: 999px;
+}
+
+.progressFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--progress-color, var(--accent)) 0 4px,
+    transparent 4px 8px
+  );
+  transition: width 180ms linear;
+}
+
+.progressPercent {
+  flex: none;
+  min-width: 3.5ch;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.progressFoot {
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.progressCount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressTicker {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progressRate {
+  flex: none;
+}
+
+.progressActive {
+  --progress-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.progressSuccess {
+  --progress-color: var(--success);
+  color: var(--success);
+}
+
+.progressWarning {
+  --progress-color: var(--warning);
+  color: var(--warning);
+}
+
+.progressDanger {
+  --progress-color: var(--danger);
+  color: var(--danger);
+}
+
+.progressIndeterminate .progressFill {
+  animation: progress-march 1.2s ease-in-out infinite;
+}
+
+@keyframes progress-march {
+  0% {
+    transform: translateX(-120%);
+  }
+
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill {
+    transition: none;
+  }
+
+  .progressIndeterminate .progressFill {
+    animation: none;
+    transform: none;
+  }
 }

@@ -27,6 +27,7 @@ export interface MediaDetailsPaneProps {
   onRename(): void;
   onEditTags(): void;
   onOpenNote(noteId: string): void;
+  onOpenImage(mediaId: string, label: string): void;
   onCopyReference(mediaId: string): void;
   onDelete(): void;
   onRestore(): void;
@@ -46,6 +47,7 @@ export function MediaDetailsPane({
   onRename,
   onEditTags,
   onOpenNote,
+  onOpenImage,
   onCopyReference,
   onDelete,
   onRestore,
@@ -171,9 +173,22 @@ export function MediaDetailsPane({
           {tab === "info" ? (
             <>
               <div className={styles.detailsPreview}>
-                {detail.kind === "image" ||
-                detail.kind === "video" ||
-                detail.kind === "audio" ? (
+                {detail.kind === "image" ? (
+                  <button
+                    type="button"
+                    className={styles.detailsImageButton}
+                    onClick={() =>
+                      onOpenImage(detail.media_id, detail.original_name)
+                    }
+                    aria-label={`Open ${detail.original_name} in the image viewer`}
+                  >
+                    <MediaEmbed
+                      mediaId={detail.media_id}
+                      alt={detail.original_name}
+                      className={styles.detailsImage}
+                    />
+                  </button>
+                ) : detail.kind === "video" || detail.kind === "audio" ? (
                   <MediaEmbed
                     mediaId={detail.media_id}
                     alt={detail.original_name}

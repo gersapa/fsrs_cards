@@ -21,6 +21,7 @@ import {
 } from "react";
 
 import { mediaUrl } from "../../media/mediaSource";
+import { MediaLinkViewer } from "../../media/MediaLinkViewer";
 import { ContextMenu, type ContextMenuItem } from "../../shell/ContextMenu";
 import {
   claimHoverPreviewOwner,
@@ -159,6 +160,10 @@ export function MediaPanel() {
   const [detail, setDetail] = useState<MediaDetailOut | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [imageViewer, setImageViewer] = useState<{
+    mediaId: string;
+    label: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [hover, setHover] = useState<HoverState | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -1619,6 +1624,9 @@ export function MediaPanel() {
             onOpenNote={(noteId) =>
               events.emit("note.editRequested", { noteId })
             }
+            onOpenImage={(mediaId, label) =>
+              setImageViewer({ mediaId, label })
+            }
             onCopyReference={(mediaId) =>
               void copyText(mediaUrl(mediaId), "Reference")
             }
@@ -1794,6 +1802,15 @@ export function MediaPanel() {
           container={panelRef.current}
           onCancel={() => setConfirmState(null)}
           onConfirm={runConfirmed}
+        />
+      ) : null}
+
+      {imageViewer !== null ? (
+        <MediaLinkViewer
+          mediaId={imageViewer.mediaId}
+          label={imageViewer.label}
+          container={panelRef.current}
+          onClose={() => setImageViewer(null)}
         />
       ) : null}
 

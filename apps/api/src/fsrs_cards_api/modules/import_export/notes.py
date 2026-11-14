@@ -6,6 +6,8 @@ values and run through the same matching, merge, and report rules.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from uuid import UUID
 
@@ -70,6 +72,7 @@ class ImportReport:
     source_replaced: int = 0
     source_kept: int = 0
     source_missing: int = 0
+    cancelled: bool = False
 
     @property
     def errors_truncated(self) -> bool:
@@ -93,6 +96,7 @@ class ImportReport:
             source_replaced=self.source_replaced + other.source_replaced,
             source_kept=self.source_kept + other.source_kept,
             source_missing=self.source_missing + other.source_missing,
+            cancelled=self.cancelled or other.cancelled,
         )
 
 
@@ -139,6 +143,7 @@ class _ReportBuilder:
     source_replaced: int = 0
     source_kept: int = 0
     source_missing: int = 0
+    cancelled: bool = False
 
     def error(
         self,
@@ -188,6 +193,7 @@ class _ReportBuilder:
             source_replaced=self.source_replaced,
             source_kept=self.source_kept,
             source_missing=self.source_missing,
+            cancelled=self.cancelled,
         )
 
 
@@ -197,6 +203,19 @@ def _normalize_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
         for tag in tags
         if tag.strip()
     )
+
+
+_HTML_TAGS = re.compile(r"<[^>]*>")
+_WHITESPACE = re.compile(r"\s+")
+_PROGRESS_LABEL_LIMIT = 120
+
+
+def _progress_label(fields: dict[str, str], first_field: str) -> str | None:
+    raw = (fields.get("question_id") or fields.get(first_field) or "").strip()
+    if not raw:
+        return None
+    text = _WHITESPACE.sub(" ", _HTML_TAGS.sub(" ", raw)).strip()
+    return text[:_PROGRESS_LABEL_LIMIT] or None
 
 
 def _validate_priority(value: int | None) -> None:
@@ -268,6 +287,8 @@ def import_notes(
     items: list[IncomingNote],
     *,
     skipped: int = 0,
+    on_progress: Callable[[int, str | None], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> ImportReport:
     if options.existing_notes not in {"update", "ignore", "duplicate"}:
         raise InvalidImportRequest("invalid existing-notes mode")
@@ -313,11 +334,21 @@ def import_notes(
     tag_all = _normalize_tags(options.tag_all)
     tag_updated = _normalize_tags(options.tag_updated)
 
+    handled = 0
+    cancelled = False
     for start in range(0, len(items), _IMPORT_CHUNK):
         chunk = items[start : start + _IMPORT_CHUNK]
         with content_service.unit_of_work() as uow:
             for item in chunk:
+                if should_cancel is not None and should_cancel():
+                    cancelled = True
+                    break
                 row = item.row
+                label = (
+                    _progress_label(item.fields, first_field)
+                    if on_progress is not None
+                    else None
+                )
                 try:
                     with uow.savepoint():
                         guid = (item.guid or "").strip() or None
@@ -393,7 +424,14 @@ def import_notes(
                     report.error("invalid_note", str(exc), row=row)
                 except Exception as exc:  # noqa: BLE001 - row-level report
                     report.error("import_error", str(exc), row=row)
+                finally:
+                    handled += 1
+                    if on_progress is not None:
+                        on_progress(handled, label)
             uow.commit()
+        if cancelled:
+            report.cancelled = True
+            break
     return report.build()
 
 

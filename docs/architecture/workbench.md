@@ -695,7 +695,12 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   page size/details-open under `fsrs-cards.media.v1`. `CardMarkdown` delegates `media:`
   embeds to `MediaEmbed`, which resolves the blob and renders `MediaImage`, a video
   player, or an audio player; it resolves `media:` link targets into the floating
-  `MediaLinkViewer` and keeps the existing path for external HTTPS images. A media link's
+  `MediaLinkViewer` and keeps the existing path for external HTTPS images. An image in that
+  viewer renders through `ZoomableImage` (`src/media/imageZoom.ts`): fitted on open,
+  fit-relative 1–8×, clamped pan, Ctrl/Cmd+wheel and Ctrl/Cmd +/−/0 zoom, pointer pinch,
+  drag-to-pan when zoomed, and a −/percentage/+/Fit toolbar; video/audio and inline card
+  images keep `MediaEmbed`, and `FloatingWindow` still owns Escape (ADR 0149). The Media
+  Library details image preview opens the same viewer. A media link's
   text is the visible card text; its reference still counts as media usage because usage
   scans every `media:<uuid>` occurrence in the field text (ADR 0121). The Review panel's
   window keydown guard treats `audio` and `video` as typing targets, so Space and the
@@ -1589,7 +1594,17 @@ size-mismatched parts, inspects every part, and shows a set summary plus a per-p
 (`fszcSet.ts`, ADR 0132). Without a manifest, multiple selected containers are independent.
 It imports one file per request, aggregates per-container reports with
 `mergeImportReports`, shows a part counter, and emits `library.changed` and
-`review.requested` like the standard flow. The preview preselects a Multiple Choice type
+`review.requested` like the standard flow. While a part is importing, the panel sends a
+per-part `progress_id` and polls `GET /v1/import/fszc/progress/{id}` every 250 ms
+(`fszcProgress.ts`, ADR 0148). The progress box beside the Import button shows a dotted
+bar with `n / N` records and a percentage, the current record (question id or stripped
+first field), a rolling throughput and ETA, and a Cancel button that posts to the cancel
+route. Records already handled in a cancelled import stay committed; the box reports the
+partial count and the report says the import was cancelled. The progress registry is
+process-local, so a missing snapshot leaves the bar indeterminate without affecting the
+import. Before the first snapshot the box shows the upload stage; inspection supplies the
+overall record total, and finished parts contribute their record counts so the bar spans a
+set. The preview preselects a Multiple Choice type
 whose key or name matches the manifest hint; the request sends the resolved key. When the
 selected type has a `source` field, the Specialized options also show a Source field
 prefilled from the manifest or the last used source; a profile-local recent-source list

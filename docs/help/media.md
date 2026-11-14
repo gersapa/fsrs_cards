@@ -52,7 +52,11 @@ The selection becomes `[the diagram](media:<uuid>)`. A double-click often includ
 space after the word; the link replaces only the words and leaves that space in place. In
 the live preview and during review, click the words to open the media in a floating
 window; drag its title bar to move it, drag the corner to resize it, and press Escape or
-click × to close it. The media loads only when the link is clicked, which keeps long
+click × to close it. An image opens fitted; zoom with the −/+ toolbar, Ctrl/Cmd+wheel, or
+Ctrl/Cmd + plus/minus, reset with **Fit** or Ctrl/Cmd+0, drag to pan when zoomed, and
+double-click to toggle fit/2×. Two-finger pinch works on a touch screen. The Media Library
+details preview opens the same viewer when clicked. The media loads only when the link is
+clicked, which keeps long
 explanations compact. The insertion is one undo step (see
 [the note editor](note-editor.md#undo-and-redo)). The picker shows the same media
 collection as the Media Library; it does not upload or delete anything.

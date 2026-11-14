@@ -47,6 +47,7 @@ from .notes import (
     NoteImportOptions,
     import_notes,
 )
+from .progress import ProgressReporter
 
 FSZC_FORMAT = "fsrs-cards-container"
 FSZC_FORMAT_VERSION = 1
@@ -595,9 +596,12 @@ def import_container(
     media_service: MediaService,
     user_id: UserId,
     options: NoteImportOptions,
+    progress: ProgressReporter | None = None,
 ) -> tuple[ImportReport, dict[str, int]]:
     """Validate the container, ingest its media, then run the note engine."""
     container = parse_container(fileobj)
+    if progress is not None:
+        progress.phase("reading", total=container.record_count)
     if options.source_default is None and container.source is not None:
         options = replace(options, source_default=container.source)
     note_type = content_service.get_note_type_by_key(
@@ -651,51 +655,76 @@ def import_container(
         needed,
         media_service=media_service,
         user_id=user_id,
+        progress=progress,
     )
 
-    items: list[IncomingNote] = []
-    for record, fields in valid:
-        missing = [
-            path for path in record.asset_paths if path not in path_to_media
-        ]
-        if missing:
-            skipped += 1
-            pre_errors.append(
-                ImportIssue(
-                    code="invalid_asset",
-                    message=(
-                        f"{record.filename}: unusable media "
-                        f"{', '.join(missing[:3])}"
-                    ),
+    cancelled = progress is not None and progress.cancelled
+    if cancelled:
+        # Media was interrupted: no record can be written, but the already
+        # ingested assets stay in the library.
+        if progress is not None:
+            progress.phase(
+                "notes", total=container.record_count, processed=skipped
+            )
+        engine_report = ImportReport(cancelled=True)
+    else:
+        items: list[IncomingNote] = []
+        for record, fields in valid:
+            missing = [
+                path for path in record.asset_paths if path not in path_to_media
+            ]
+            if missing:
+                skipped += 1
+                pre_errors.append(
+                    ImportIssue(
+                        code="invalid_asset",
+                        message=(
+                            f"{record.filename}: unusable media "
+                            f"{', '.join(missing[:3])}"
+                        ),
+                        row=record.index,
+                    )
+                )
+                continue
+            rewritten = {
+                name: _ASSET_PATTERN.sub(
+                    lambda match: path_to_media[match.group(1)], value
+                )
+                for name, value in fields.items()
+            }
+            items.append(
+                IncomingNote(
+                    fields=rewritten,
+                    guid=_record_guid(record),
+                    tags=record.tags,
+                    priority=record.priority,
+                    retention=record.retention,
+                    revision=record.revision,
+                    content_hash=record.content_hash,
                     row=record.index,
                 )
             )
-            continue
-        rewritten = {
-            name: _ASSET_PATTERN.sub(
-                lambda match: path_to_media[match.group(1)], value
-            )
-            for name, value in fields.items()
-        }
-        items.append(
-            IncomingNote(
-                fields=rewritten,
-                guid=_record_guid(record),
-                tags=record.tags,
-                priority=record.priority,
-                retention=record.retention,
-                revision=record.revision,
-                content_hash=record.content_hash,
-                row=record.index,
-            )
-        )
 
-    engine_report = import_notes(
-        content_service,
-        user_id,
-        options,
-        items,
-    )
+        if progress is not None:
+            progress.phase(
+                "notes", total=container.record_count, processed=skipped
+            )
+        engine_report = import_notes(
+            content_service,
+            user_id,
+            options,
+            items,
+            on_progress=(
+                None
+                if progress is None
+                else lambda handled, label: progress.advance(
+                    skipped + handled, label
+                )
+            ),
+            should_cancel=(
+                None if progress is None else lambda: progress.cancelled
+            ),
+        )
     warnings = (
         tuple(
             ImportIssue(code="container_warning", message=warning)
@@ -730,6 +759,7 @@ def import_container(
         source_replaced=engine_report.source_replaced,
         source_kept=engine_report.source_kept,
         source_missing=engine_report.source_missing,
+        cancelled=engine_report.cancelled,
     )
     counts = {
         "records": container.record_count,
@@ -761,6 +791,7 @@ def _ingest_media(
     *,
     media_service: MediaService,
     user_id: UserId,
+    progress: ProgressReporter | None = None,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, int]]:
     path_to_media: dict[str, str] = {}
     invalid: dict[str, str] = {}
@@ -773,25 +804,41 @@ def _ingest_media(
     if not needed:
         return path_to_media, invalid, counts
 
+    done = 0
+
+    def report(path: str) -> None:
+        nonlocal done
+        done += 1
+        if progress is not None:
+            progress.advance(done, PurePosixPath(path).name)
+
+    if progress is not None:
+        progress.phase("media", total=len(needed), processed=0)
+
     media_by_path = {entry.path: entry for entry in container.media}
     fileobj.seek(0)
     with zipfile.ZipFile(fileobj) as archive:
         batch: list[tuple[str, bytes]] = []
         batch_bytes = 0
         for path in needed:
+            if progress is not None and progress.cancelled:
+                break
             entry = media_by_path[path]
             info = archive.getinfo(f"{container.root_prefix}{path}")
             if info.file_size > MAX_UPLOAD_BYTES:
                 invalid[path] = "larger than the 250 MB media limit"
+                report(path)
                 continue
             data = archive.read(info)
             if hashlib.sha256(data).hexdigest() != entry.sha256:
                 invalid[path] = "SHA-256 does not match the manifest"
+                report(path)
                 continue
             try:
                 probed = probe_media(data)
             except (InvalidMedia, UnsupportedMediaType):
                 invalid[path] = "not a supported image, video, or audio file"
+                report(path)
                 continue
             limit = size_limit_for(probed.mime_type)
             if len(data) > limit:
@@ -799,6 +846,7 @@ def _ingest_media(
                 invalid[path] = (
                     f"larger than the {limit // (1024 * 1024)} MB {kind} limit"
                 )
+                report(path)
                 continue
             if batch and (
                 len(batch) >= MEDIA_BATCH_COUNT
@@ -827,6 +875,7 @@ def _ingest_media(
                 )
                 batch = []
                 batch_bytes = 0
+            report(path)
         if batch:
             _flush_media_batch(
                 batch,

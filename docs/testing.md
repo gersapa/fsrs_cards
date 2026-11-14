@@ -388,7 +388,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   keys; resizable-column normalization; canonical
   media tags and global rename/merge/delete; later-snapshot-wins media metadata merging
   (including duration); selection, grid navigation, and mixed-selection deletion; the media
-  link grammar and policy, the picker's selection insertion, and the floating link viewer;
+  link grammar and policy, the picker's selection insertion, the floating link viewer, the
+  pure fit/zoom/pan/pinch model, and the viewer toolbar/gestures;
   soft delete hiding active rows while keeping content readable; restore, purge, Empty
   Recycle Bin, in-use purge refusal, frozen tags, upload-dedupe restore, `deleted_at` in the
   backup index/merge; media tag mentions, the title/note/co-occurrence/semantic precedence
@@ -402,7 +403,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   column/thumbnail resizing, F2 rename with the used-by impact list, tag selector/drag/
   global rename, confirmed delete cancel/confirm, the Delete key, video/audio upload and
   inline players, bin restore/purge/empty,
-  and editor linking and review-link opening in `e2e/media.spec.ts`,
+  and editor linking, review-link opening, viewer zoom/pan/reset, and the Media Library
+  image-preview entry in `e2e/media.spec.ts`,
   `e2e/media-maintenance.spec.ts`, and `e2e/media-recycle-bin.spec.ts`. The companion
   schema-1→2 and v2–v4→5 upgrades are covered with hash, identity, and interrupted-recovery
   cases.
@@ -438,6 +440,12 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   profile-local source memory, and the Fast Add test covers 512/513. Playwright
   `e2e/transfer-fszc.spec.ts` builds the 21-field “Uworld Qbank” type, imports the fixture,
   and checks the note fields, deduplicated media, source fill, and re-import.
+  Import progress is covered by `tests/unit/import_export/test_progress_registry.py`
+  (advance/finish/fail, cancel, user scoping, id validation, retention, eviction) and
+  `tests/integration/transfer/test_fszc_progress.py` (done snapshot, unknown ids, phase and
+  record callbacks, cancellation stopping the engine). Vitest `fszcProgress.test.ts` covers
+  the view model, multi-part aggregation, throughput/ETA, and the poller; both FSZC
+  Playwright specs assert the progress box reaches `n / N` and 100%.
 - **Note type files:** `tests/unit/import_export/test_note_type.py` covers the envelope,
   serializer, unknown-key warnings, ordinal defaults, name suffixing, and every definition
   validation rule (including legacy option-row Multiple Choice).
@@ -476,7 +484,7 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `shell.spec.ts` checks the detached Notes pane opens the Preview inside the popup at 80%
   of the popup viewport and closes only it. `review-deck-options-window.spec.ts` and
   `media.spec.ts` guard the shared `FloatingWindow` changes (modal focus trap, media viewer
-  size/close).
+  size/close/zoom/pan).
 - **Simulation:** the scoped read-only unit of work (active/suspended/buried/soft-deleted
   filtering, deck subtree and Browser query scope, pagination across base pages, nearest
   deck retention projection, card writes refused), request bounds, deterministic

@@ -1,6 +1,7 @@
 import type {
   DeckOut,
   FszcInspectOut,
+  FszcProgress,
   ImportReport,
   NoteTypeOut,
 } from "@fsrs-cards/api-client";
@@ -20,6 +21,16 @@ import {
   mergeImportReports,
   truncateText,
 } from "./fszcImport";
+import {
+  buildProgressView,
+  formatEta,
+  importProgressId,
+  overallProcessed,
+  startProgressPolling,
+  throughput,
+  type FszcProgressState,
+  type ProgressSample,
+} from "./fszcProgress";
 import {
   aggregateInspects,
   detectFszcSelection,
@@ -74,10 +85,11 @@ export function SpecializedImport({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
-  const [progress, setProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
+  const [importProgress, setImportProgress] =
+    useState<FszcProgressState | null>(null);
+  const pollerRef = useRef<(() => void) | null>(null);
+  const progressIdRef = useRef<string | null>(null);
+  const samplesRef = useRef<ProgressSample[]>([]);
   const [noteTypeKey, setNoteTypeKey] = useState("");
   const [deckId, setDeckId] = useState(defaultDeckId ?? "");
   const [existingNotes, setExistingNotes] =
@@ -147,6 +159,13 @@ export function SpecializedImport({
     }
   }, [deckId, defaultDeckId, decks]);
 
+  useEffect(() => () => stopPolling(), []);
+
+  function stopPolling() {
+    pollerRef.current?.();
+    pollerRef.current = null;
+  }
+
   async function inspectAll(files: readonly File[]) {
     const generation = ++inspectGeneration.current;
     setInspecting(true);
@@ -208,7 +227,9 @@ export function SpecializedImport({
     setReport(null);
     setError(null);
     setImportErrors([]);
-    setProgress(null);
+    stopPolling();
+    samplesRef.current = [];
+    setImportProgress(null);
     setPartStatuses([]);
     setInspectErrors([]);
     const files = next.kind === "set" ? next.parts : next.files;
@@ -255,27 +276,172 @@ export function SpecializedImport({
     setError(null);
     setReport(null);
     setImportErrors([]);
-    setProgress({ done: 0, total: orderedFiles.length });
+    const partRecords = orderedFiles.map(
+      (_, index) => partStatuses[index]?.recordCount ?? 0,
+    );
+    const overallTotal =
+      preview?.record_count ??
+      setManifest?.total_records ??
+      partRecords.reduce((total, count) => total + count, 0);
+    const partCount = orderedFiles.length;
+    let base = 0;
+    let cancelled = false;
     let aggregate: ImportReport | null = null;
     const failures: string[] = [];
     for (const [index, file] of orderedFiles.entries()) {
+      const partTotal = partRecords[index] ?? 0;
+      const partBase = base;
+      const progressId = importProgressId();
+      progressIdRef.current = progressId;
+      samplesRef.current = [];
+      setImportProgress({
+        partIndex: index,
+        partCount,
+        baseProcessed: partBase,
+        overallTotal,
+        snapshot: null,
+        cancelling: false,
+        failure: null,
+      });
+      stopPolling();
+      pollerRef.current = startProgressPolling(
+        (id) => client.getFszcProgress(id),
+        progressId,
+        (snapshot: FszcProgress) => {
+          setImportProgress((current) =>
+            current === null ? current : { ...current, snapshot },
+          );
+          if (snapshot.phase === "notes" && snapshot.total > 0) {
+            const now = Date.now();
+            const overall = Math.min(
+              overallTotal,
+              partBase + snapshot.processed,
+            );
+            samplesRef.current = [
+              ...samplesRef.current.filter(
+                (sample) => now - sample.at <= 6_000,
+              ),
+              { at: now, processed: overall },
+            ];
+          }
+        },
+      );
       try {
-        const result = await client.importFszc(file, options);
+        const result = await client.importFszc(
+          file,
+          options,
+          progressId,
+        );
         aggregate = mergeImportReports(aggregate, result);
         setReport(aggregate);
-      } catch (caught) {
-        failures.push(
-          `${file.name}: ${errorMessage(caught, "could not be imported.")}`,
+        cancelled = result.cancelled === true;
+        base = Math.min(
+          overallTotal,
+          base + (partTotal || result.total_rows || 0),
         );
+        const processedFallback =
+          (result.added ?? 0) +
+          (result.updated ?? 0) +
+          (result.unchanged ?? 0) +
+          (result.ignored ?? 0) +
+          (result.skipped ?? 0);
+        setImportProgress((current) => {
+          if (current === null) {
+            return current;
+          }
+          const snapshot = current.snapshot;
+          if (cancelled) {
+            return {
+              ...current,
+              baseProcessed: base,
+              cancelling: false,
+              snapshot: {
+                phase: "cancelled",
+                processed: snapshot?.processed ?? processedFallback,
+                total: snapshot?.total || partTotal,
+                current: null,
+                done: true,
+                cancelled: true,
+                message: null,
+              },
+            };
+          }
+          if (snapshot === null) {
+            return {
+              ...current,
+              baseProcessed: base,
+              snapshot: {
+                phase: "done",
+                processed: partTotal,
+                total: partTotal,
+                current: null,
+                done: true,
+                cancelled: false,
+                message: null,
+              },
+            };
+          }
+          return {
+            ...current,
+            baseProcessed: base,
+            snapshot: {
+              ...snapshot,
+              phase: "done",
+              processed: snapshot.total || partTotal,
+              total: snapshot.total || partTotal,
+              done: true,
+              cancelled: false,
+            },
+          };
+        });
+      } catch (caught) {
+        const message = errorMessage(caught, "could not be imported.");
+        failures.push(`${file.name}: ${message}`);
         setImportErrors([...failures]);
+        base = Math.min(overallTotal, base + partTotal);
+        setImportProgress((current) =>
+          current === null
+            ? current
+            : { ...current, baseProcessed: base, failure: message },
+        );
+      } finally {
+        stopPolling();
+        progressIdRef.current = null;
       }
-      setProgress({ done: index + 1, total: orderedFiles.length });
+      if (cancelled) {
+        break;
+      }
     }
     setBusy(false);
     if (hasSource && source.trim()) {
       setSources(rememberTransferSource(source));
     }
     onImported(importedNoteCount(aggregate));
+  }
+
+  async function cancelImport() {
+    const progressId = progressIdRef.current;
+    if (progressId === null || !busy) {
+      return;
+    }
+    setImportProgress((current) =>
+      current === null ? current : { ...current, cancelling: true },
+    );
+    try {
+      const snapshot = await client.cancelFszcProgress(progressId);
+      setImportProgress((current) => {
+        if (current === null) {
+          return current;
+        }
+        return {
+          ...current,
+          cancelling: true,
+          snapshot: snapshot.done ? snapshot : current.snapshot,
+        };
+      });
+    } catch {
+      // The import may already be finishing; the request result is final.
+    }
   }
 
   const errors = report?.errors ?? [];
@@ -321,6 +487,38 @@ export function SpecializedImport({
           )
           .map((field) => field.name)
       : [];
+  const progressView = importProgress
+    ? buildProgressView(importProgress)
+    : null;
+  const progressRate =
+    importProgress &&
+    progressView &&
+    importProgress.snapshot?.phase === "notes" &&
+    !progressView.indeterminate
+      ? throughput(
+          samplesRef.current,
+          Date.now(),
+          importProgress.overallTotal,
+          overallProcessed(importProgress),
+        )
+      : null;
+  const partLabel =
+    importProgress && importProgress.partCount > 1
+      ? `Part ${importProgress.partIndex + 1} of ${importProgress.partCount}`
+      : null;
+  const canCancel =
+    busy &&
+    importProgress !== null &&
+    importProgress.snapshot !== null &&
+    progressView?.tone === "active";
+  const toneClass =
+    progressView?.tone === "success"
+      ? styles.progressSuccess
+      : progressView?.tone === "warning"
+        ? styles.progressWarning
+        : progressView?.tone === "danger"
+          ? styles.progressDanger
+          : styles.progressActive;
 
   function appendBatchTag() {
     setTagAll((current) => {
@@ -754,11 +952,96 @@ export function SpecializedImport({
                       orderedFiles.length === 1 ? "" : "s"
                     }`}
           </button>
-          {progress ? (
-            <span className={styles.hint} data-testid="fszc-progress">
-              Importing {Math.min(progress.done + (busy ? 1 : 0), progress.total)} of{" "}
-              {progress.total}…
-            </span>
+          {progressView && importProgress ? (
+            <div
+              className={styles.importProgress}
+              data-testid="fszc-progress"
+            >
+              <div className={styles.progressTop}>
+                <span className={styles.progressTitle}>
+                  {progressView.title}
+                </span>
+                <span className={styles.progressMeta}>
+                  {partLabel ? <span>{partLabel}</span> : null}
+                  {canCancel ? (
+                    <button
+                      className={styles.progressCancel}
+                      data-testid="fszc-cancel"
+                      disabled={importProgress.cancelling}
+                      type="button"
+                      onClick={() => void cancelImport()}
+                    >
+                      {importProgress.cancelling
+                        ? "Cancelling…"
+                        : "Cancel"}
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+              <div className={styles.progressRow}>
+                <div
+                  className={`${styles.progressTrack}${
+                    progressView.indeterminate
+                      ? ` ${styles.progressIndeterminate}`
+                      : ""
+                  }`}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.max(
+                    importProgress.overallTotal,
+                    overallProcessed(importProgress),
+                  )}
+                  aria-valuenow={overallProcessed(importProgress)}
+                  aria-valuetext={`${progressView.count}, ${
+                    progressView.percent ?? 0
+                  } percent`}
+                  data-testid="fszc-progress-bar"
+                >
+                  <span
+                    className={`${styles.progressFill} ${toneClass}`}
+                    style={{
+                      width: progressView.indeterminate
+                        ? "35%"
+                        : `${progressView.percent ?? 0}%`,
+                    }}
+                  />
+                </div>
+                <span
+                  className={`${styles.progressPercent} ${toneClass}`}
+                  data-testid="fszc-progress-percent"
+                >
+                  {progressView.percent === null
+                    ? "—"
+                    : `${progressView.percent}%`}
+                </span>
+              </div>
+              <div className={styles.progressFoot}>
+                <span
+                  className={styles.progressCount}
+                  data-testid="fszc-progress-count"
+                >
+                  {progressView.count}
+                </span>
+                {progressView.ticker ? (
+                  <span
+                    className={styles.progressTicker}
+                    title={progressView.ticker}
+                  >
+                    {progressView.ticker}
+                  </span>
+                ) : null}
+                {progressRate ? (
+                  <span className={styles.progressRate}>
+                    {Math.round(progressRate.perSecond)} rec/s
+                    {progressRate.remainingSeconds === null
+                      ? ""
+                      : ` · ${formatEta(
+                          progressRate.remainingSeconds,
+                        )} left`}
+                  </span>
+                ) : null}
+              </div>
+            </div>
           ) : null}
         </div>
         {error ? (
@@ -782,6 +1065,13 @@ export function SpecializedImport({
       {report ? (
         <section className={styles.block} data-testid="fszc-report">
           <h2>Import result</h2>
+          {report.cancelled ? (
+            <p className={styles.warning} data-testid="fszc-cancelled">
+              Import cancelled. Notes already committed remain in the
+              library; records after the cancellation point were not
+              processed.
+            </p>
+          ) : null}
           <p className={styles.message}>
             {report.added ?? 0} added, {report.updated ?? 0} updated,{" "}
             {report.unchanged ?? 0} unchanged, {report.ignored ?? 0} ignored,{" "}

@@ -85,3 +85,7 @@ class LegacyJsonFormat(TransferError, ValueError):
             "Native JSON format version 1 is no longer supported; re-export "
             "from this version."
         )
+
+
+class ImportProgressNotFound(TransferError):
+    """The import progress id is unknown or has expired."""

@@ -132,8 +132,11 @@ field, click the media-link button (next to **Insert link**), search the picker,
 item, and click **Link**. The selection becomes `[your words](media:<uuid>)`; this is one
 undoable edit.
 In the live preview and in Review, clicking that text opens the image in a floating window
-that you can move and resize; Escape or × closes it. The image is not downloaded or shown
-until the link is clicked, so the explanation stays compact.
+that you can move and resize; Escape or × closes it. An image opens fitted; use the −/+
+toolbar, Ctrl/Cmd+wheel, or Ctrl/Cmd + plus/minus to zoom, reset with **Fit** or Ctrl/Cmd+0,
+drag to pan when zoomed, and double-click to toggle fit/2×; pinch works on a touch screen.
+The image is not downloaded or shown until the link is clicked, so the explanation stays
+compact.
 
 ## Rendered links
 

@@ -205,6 +205,37 @@ Choose one or more containers, check the preview, pick the destination deck and 
 then **Import**. The report aggregates every file and lists skipped records with their
 record number.
 
+### Import progress and cancel
+
+A progress box appears beside the Import button while a container is processed. It shows
+the records handled so far out of the selection's total (`n / N`), a dotted bar, the
+percentage at the bar's end, and a ticker with the current question id or first field.
+After a few seconds it adds a smoothed records-per-second rate and a rough remaining time.
+The count includes every record handled — added, updated, unchanged, ignored, skipped, or
+reported as an error. For a set, the count and percentage cover all parts, and the box
+names the current part.
+
+The stages are visible because media is prepared before notes are written:
+
+- **Uploading container…** — the file is still being sent; a browser upload cannot report
+  bytes, so the bar animates.
+- **Reading container…** — the ZIP manifest and records are being validated.
+- **Preparing media** — images, video, and audio are being stored; the count is media
+  assets.
+- **Importing records** — notes are being written; the count is records.
+- **Import complete** — 100%, with the final count.
+- **Import cancelled** or **Import failed** — the bar changes color and reports where it
+  stopped.
+
+**Cancel** stops the import between records (or between media assets). It is a partial
+import, not a rollback: notes already written and media already stored stay in the library,
+and the report shows what happened. A cancelled import emits `library.changed` like any
+other import.
+
+The progress channel is local to the running backend process. If a poll cannot reach it
+(for example, a multi-worker hosted deployment), the box stays animated and the import
+still completes; cancel is best-effort in that case.
+
 ## Splitting a large container
 
 A container over 4 GB, or one that must travel as files under 4 GB, can be split into
@@ -250,6 +281,9 @@ numbers, not names.
 - The field separator is guessed from the start of the file (comma, tab, semicolon, pipe, colon,
   or space). Change it if the preview splits the wrong way; **Custom…** accepts one character.
 - Turn off **First row contains column names** when the file has no header.
+- The preview scrolls horizontally across every field. An empty field keeps a minimum
+  four-character width, and a field is capped at 32 characters with an ellipsis; hover a
+  cell to see the full value.
 - Blank lines are skipped. Row numbers in the result count records, not physical lines.
 
 Fields are imported and exported as raw text. Markdown and the safe HTML subset are

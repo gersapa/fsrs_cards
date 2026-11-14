@@ -109,3 +109,98 @@ test("deck export opens the Transfer panel at the deck JSON scope", async ({
     /"include_subdecks": true/,
   );
 });
+
+test("the import preview scrolls horizontally and caps field widths", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Import / export", exact: true })
+    .click();
+  const panel = page.getByTestId("transfer-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByTestId("import-tab").click();
+
+  const headers = [
+    "front",
+    "a-very-long-column-name-that-needs-truncating",
+    "empty",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+  ];
+  const longValue = "L".repeat(120);
+  const values = [
+    longValue,
+    "short",
+    "",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+  ];
+  await panel.getByTestId("csv-file-input").setInputFiles({
+    name: "wide.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`${headers.join(",")}\n${values.join(",")}\n`),
+  });
+
+  const preview = panel.getByTestId("import-preview");
+  await expect(preview).toBeVisible();
+  const wrap = panel.getByTestId("import-preview-wrap");
+  expect(
+    await wrap.evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+
+  const firstRow = preview.locator("tbody tr").first();
+  const longCell = firstRow.locator("td").first().locator("span");
+  expect(
+    await longCell.evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+  expect(
+    await longCell.evaluate(
+      (element) => getComputedStyle(element).textOverflow,
+    ),
+  ).toBe("ellipsis");
+  await expect(firstRow.locator("td").first()).toHaveAttribute("title", longValue);
+
+  const emptyCell = firstRow.locator("td").nth(2);
+  await expect(emptyCell).toHaveText("—");
+  const emptySpan = emptyCell.locator("span");
+  expect(
+    await emptySpan.evaluate(
+      (element) => getComputedStyle(element).minWidth !== "0px",
+    ),
+  ).toBe(true);
+  expect(
+    await emptySpan.evaluate(
+      (element) => element.getBoundingClientRect().width,
+    ),
+  ).toBeGreaterThan(0);
+
+  const longHeader = preview.locator("thead th").nth(1).locator("span span").last();
+  expect(
+    await longHeader.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+});

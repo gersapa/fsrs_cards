@@ -32,6 +32,7 @@ export function mergeImportReports(
     ignored: (current.ignored ?? 0) + (next.ignored ?? 0),
     skipped: (current.skipped ?? 0) + (next.skipped ?? 0),
     total_rows: (current.total_rows ?? 0) + (next.total_rows ?? 0),
+    cancelled: Boolean(current.cancelled || next.cancelled),
     counts,
     errors,
     warnings,

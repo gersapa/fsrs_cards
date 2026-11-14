@@ -216,6 +216,18 @@ class FszcImportOptionsSchema(BaseModel):
     replace_existing_source: bool = False
 
 
+class FszcProgressOut(BaseModel):
+    phase: Literal[
+        "reading", "media", "notes", "done", "cancelled", "failed"
+    ]
+    processed: int = 0
+    total: int = 0
+    current: str | None = None
+    done: bool = False
+    cancelled: bool = False
+    message: str | None = None
+
+
 class ImportIssueOut(BaseModel):
     code: str
     message: str
@@ -233,6 +245,7 @@ class ImportReportOut(BaseModel):
     ignored: int = 0
     skipped: int = 0
     total_rows: int = 0
+    cancelled: bool = False
     counts: dict[str, int] = Field(default_factory=dict)
     errors: list[ImportIssueOut] = Field(default_factory=list)
     errors_total: int = 0

@@ -1126,6 +1126,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/fszc/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fszc Progress */
+        get: operations["fszc_progress_v1_import_fszc_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fszc/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Fszc Progress */
+        post: operations["cancel_fszc_progress_v1_import_fszc_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import/inspect": {
         parameters: {
             query?: never;
@@ -3008,6 +3042,8 @@ export interface components {
              * @description JSON import options
              */
             options: string;
+            /** Progress Id */
+            progress_id?: string | null;
         };
         /** Body_inspect_fszc_v1_import_fszc_inspect_post */
         Body_inspect_fszc_v1_import_fszc_inspect_post: {
@@ -4311,6 +4347,38 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** FszcProgressOut */
+        FszcProgressOut: {
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
+            /** Current */
+            current?: string | null;
+            /**
+             * Done
+             * @default false
+             */
+            done: boolean;
+            /** Message */
+            message?: string | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "reading" | "media" | "notes" | "done" | "cancelled" | "failed";
+            /**
+             * Processed
+             * @default 0
+             */
+            processed: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** FszcRecordIssueOut */
         FszcRecordIssueOut: {
             /** Code */
@@ -4576,6 +4644,11 @@ export interface components {
              * @default 0
              */
             added: number;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
             /** Counts */
             counts?: {
                 [key: string]: number;
@@ -10288,6 +10361,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FszcInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fszc_progress_v1_import_fszc_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_fszc_progress_v1_import_fszc_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
                 };
             };
             /** @description Validation Error */
