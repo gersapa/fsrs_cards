@@ -139,9 +139,12 @@ Historical delivery entries follow. New records are in
 - **Delivered — refinement (2026-11-12, standalone note type export/import — ADR 0134, no
   schema change):** the Note Types panel ☰ menu gains **Export…** and **Import…**. Export
   writes the selected type, including a built-in's effective profile name and options, as
-  one ID-free `.fsznt` JSON document; the desktop app and Chromium browsers prompt for the
-  file name and folder, while other browsers use their download flow. The document carries
-  every field and field setting, every
+  one ID-free `.fsznt` JSON document. The suggested name is
+  `YYYYMMDD_<note type>_<profile>.fsznt` (for example
+  `20261112_Uworld Qbank_Default.fsznt`); the desktop app and Chromium browsers prompt for
+  the folder and name, while other browsers use their download flow. After saving, the
+  status line reports the folder on the desktop and the saved file name elsewhere. The
+  document carries every field and field setting, every
   template and render document (front/back, CSS, gating, typed answer, Cloze/Image
   Occlusion bindings, Multiple Choice markers), the sort field, LaTeX header/footer,
   dvisvgm, multi-answer, and Fast Add. Import inspects the file, previews its name, fields,
@@ -165,12 +168,13 @@ Historical delivery entries follow. New records are in
   `apps/workbench/e2e/note-type-transfer.spec.ts`; docs
   `decisions/{README.md,0134-*}`, `help/{note-types,transfer}.md`,
   `testing.md`, `architecture/{domain-model,database,workbench}.md`, `CLAUDE.md`.
-  Evidence (2026-11-12): `pnpm ci:backend` passes **914** with 7 PostgreSQL tests skipped
-  (ruff and strict mypy clean); the focused `test_note_type.py` (20 tests) and
-  `test_note_type_transfer.py` (6 tests) pass; `pnpm ci:frontend` passes (client 47 tests,
-  workbench 838 tests across 106 files, both typechecks, Vite build); the focused
-  `e2e/note-type-transfer.spec.ts` + `e2e/zz-note-types-panel.spec.ts` run passes **6/6**
-  on isolated ports 8332/5332; the documentation and OpenAPI snapshot tests pass 6/6.
+  Evidence (2026-11-13): `pnpm ci:backend` passes **988** with 7 PostgreSQL tests skipped
+  (ruff and strict mypy clean); the focused note type unit/integration, documentation, and
+  OpenAPI snapshot tests pass 39; `pnpm ci:frontend` passes (client 47 tests, workbench
+  **860** tests across 111 files, both typechecks, Vite build); the focused
+  `e2e/note-type-transfer.spec.ts` and `e2e/note-types-panel.spec.ts` run passes **6/6** on
+  isolated ports; the desktop shell's `save_text_file` command passes `cargo check` in an
+  isolated target directory (the shared target was held by a running dev instance).
 - **Delivered — refinement (2026-11-12, FSZC multi-volume sets — ADR 0132, no schema
   change):** a `.fszc` that is too large for one 4 GB file can now be delivered as
   `fs01.fszc`, `fs02.fszc`, … plus a `<base>.fszc-set.json` manifest. Each part is a normal

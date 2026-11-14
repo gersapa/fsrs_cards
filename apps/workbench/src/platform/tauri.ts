@@ -5,6 +5,7 @@ import type {
   ProfilesList,
   RestoreOptions,
   RestoreOutcome,
+  SaveTextFileResult,
 } from "./types";
 
 const POLL_INTERVAL_MS = 75;
@@ -73,7 +74,7 @@ export const tauriPlatform: PlatformAdapter = {
       description: string;
       extension: string;
     },
-  ): Promise<boolean> {
+  ): Promise<SaveTextFileResult> {
     const { invoke } = await import("@tauri-apps/api/core");
     const path = await invoke<string | null>("save_text_file", {
       suggestedName,
@@ -81,7 +82,14 @@ export const tauriPlatform: PlatformAdapter = {
       filterName: options.description,
       extension: options.extension,
     });
-    return path !== null;
+    if (path === null) {
+      return { saved: false, fileName: suggestedName };
+    }
+    return {
+      saved: true,
+      fileName: path.split(/[\\/]/).pop() || suggestedName,
+      path,
+    };
   },
   async listProfiles(): Promise<ProfilesList> {
     const { invoke } = await import("@tauri-apps/api/core");

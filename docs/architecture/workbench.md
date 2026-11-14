@@ -140,9 +140,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   and Restore… beside Fields/Templates/Options tabs (the selected type's kind/note-count
   summary sits at the tab bar's right in the theme's blue), sharing `src/noteTypes/`
   editors with the Notes panel dialogs. Clone copies the selected type and prefills
-  `<Name> (copy)`; the panel has no New action. Export writes the selected type as
-  `<safe name>.fsznt` through a native Save As prompt on the desktop (and the File System
-  Access picker in Chromium browsers; other browsers download) (ADR 0134). Import reads a
+  `<Name> (copy)`; the panel has no New action. Export suggests
+  `<YYYYMMDD>_<note type>_<profile>.fsznt` and writes it through a native Save As prompt on
+  the desktop (and the File System Access picker in Chromium browsers; other browsers
+  download) (ADR 0134); the status line reports the folder when the platform exposes it,
+  otherwise the saved file name. Import reads a
   `.fsznt`/`.json` file, shows a preview of
   its fields, card types, options, warnings, and errors, lets the user adjust the name, and
   creates a new custom type; a taken name gets an `(imported)` suffix. Delete warns first and is refused while any saved note still uses

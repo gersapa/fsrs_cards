@@ -77,11 +77,13 @@ single JSON document is sufficient; a ZIP container would add complexity for no 
 - `POST /v1/import/note-type` takes `{content, name?}` and returns 201 with the created
   `NoteTypeOut`. Envelope failures use the existing transfer error envelope; the new
   oversize case is `413 note_type_file_too_large`.
-- The Note Types panel's ☰ menu gains **Export…** and **Import…**. Export writes
-  `<safe name>.fsznt` through a Save As prompt in the desktop app and in Chromium browsers
-  (File System Access API); other browsers use their normal download flow. Import reads a
-  file, shows the preview, lets the user adjust the name, and creates the type. The Notes
-  panel's Manage Note Types window is unchanged.
+- The Note Types panel's ☰ menu gains **Export…** and **Import…**. Export suggests
+  `<YYYYMMDD>_<note type>_<profile>.fsznt` and writes it through a Save As prompt in the
+  desktop app and in Chromium browsers (File System Access API); other browsers use their
+  normal download flow. After saving, the panel reports the folder when the platform
+  exposes it (desktop) and otherwise the file name and the browser's download location.
+  Import reads a file, shows the preview, lets the user adjust the name, and creates the
+  type. The Notes panel's Manage Note Types window is unchanged.
 - All routes use the local user, matching the other transfer endpoints.
 - No main-schema or media-companion schema change; main schema stays 41.
 

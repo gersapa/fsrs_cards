@@ -429,9 +429,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `tests/integration/transfer/test_note_type_transfer.py` covers built-in snapshots with
   effective profile options, custom/MC/cloze/Image Occlusion round trips, repeated-import
   suffixing, inspect `can_import`/errors, unknown and hidden export IDs, and the API
-  contract. Vitest `noteTypeTransfer.test.ts` covers the filename and preview-summary
-  helpers; Playwright `e2e/note-type-transfer.spec.ts` exports a `.fsznt`, imports it, and
-  imports it again for `(imported 2)`.
+  contract. Vitest `noteTypeTransfer.test.ts` covers the dated filename, folder, and
+  preview-summary helpers; Playwright `e2e/note-type-transfer.spec.ts` exports a `.fsznt`
+  through the download fallback, imports it, and imports it again for `(imported 2)`.
 - **Note editor history and inline whitespace:** `FieldHistory` typing coalescing, pause
   and toolbar boundaries, `breakRun`, the 100-step cap, undo/redo at both ends, redo
   clearing, `commonPrefixLength`/`restorePointFor` caret placement, and

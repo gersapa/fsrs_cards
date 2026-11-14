@@ -44,7 +44,9 @@ test("a note type exports to .fsznt and imports as a suffixed copy", async ({
       page.waitForEvent("download"),
       panel.getByRole("menuitem", { name: "Export…" }).click(),
     ]);
-    expect(download.suggestedFilename()).toMatch(/\.fsznt$/);
+    const suggested = download.suggestedFilename();
+    expect(suggested).toMatch(/^\d{8}_.+_default\.fsznt$/);
+    expect(suggested).toContain(source.name);
     const path = await download.path();
     expect(path).not.toBeNull();
     const content = await readFile(path as string, "utf8");

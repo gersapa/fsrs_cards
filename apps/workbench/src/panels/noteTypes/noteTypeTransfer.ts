@@ -13,8 +13,30 @@ export function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind;
 }
 
-export function noteTypeExportFileName(name: string): string {
-  return `${safeFileBase(name)}.fsznt`;
+function dateStamp(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}${month}${day}`;
+}
+
+export function noteTypeExportFileName(
+  name: string,
+  profileName = "default",
+  date = new Date(),
+): string {
+  return (
+    `${dateStamp(date)}_${safeFileBase(name)}_` +
+    `${safeFileBase(profileName.trim() || "default")}.fsznt`
+  );
+}
+
+/** The folder part of a desktop save path, or "" when there is no separator. */
+export function parentFolder(path: string): string {
+  const index = Math.max(
+    path.lastIndexOf("\\"),
+    path.lastIndexOf("/"),
+  );
+  return index > 0 ? path.slice(0, index) : "";
 }
 
 export function importPreviewSummary(
