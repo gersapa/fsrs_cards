@@ -271,8 +271,9 @@ not visible within 1.5s, which passed on the CI retry.
   120 MB installed; the app-data directory can reach multiple GB with media and WebView2
   cache.
 - **GPU.** No effect on E2E, backend tests, migrations, or the desktop shell. Semantic
-  retrieval now prefers a GPU execution provider when available and falls back to CPU
-  (ADR 0143), so model-specific benchmarks can use it. Keep the E2E workers on CPU cores
+  retrieval measures CPU vs GPU once per hardware fingerprint: queries use the faster
+  provider (normally CPU), batched indexing uses the faster provider (normally GPU)
+  (ADR 0145), so model-specific benchmarks can use it. Keep the E2E workers on CPU cores
   and do not raise worker counts just because a GPU exists; E2E uses the deterministic
   hashing embedder and the ONNX quality tests pin CPU.
 - **Slower machines / CI.** Keep retries at 1 in CI, treat the serial run as diagnostic, use

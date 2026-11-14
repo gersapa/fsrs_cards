@@ -40,6 +40,9 @@ from fsrs_cards_api.infrastructure.media.unit_of_work import (
 )
 from fsrs_cards_api.infrastructure.planning.reader import SqlPlanningReader
 from fsrs_cards_api.infrastructure.planning.repositories import SqlPlanRepository
+from fsrs_cards_api.infrastructure.retrieval.adaptive import (
+    AdaptiveOnnxTextEmbedder,
+)
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
 from fsrs_cards_api.infrastructure.retrieval.media_tag_suggestions import (
     RetrievalMediaSemantic,
@@ -183,11 +186,7 @@ def _select_embedder(
         return HashingTextEmbedder()
     model_dir = _embedding_model_dir(library_file)
     try:
-        from fsrs_cards_api.infrastructure.retrieval.onnx import (
-            LazyOnnxTextEmbedder,
-        )
-
-        return LazyOnnxTextEmbedder(model_dir)
+        return AdaptiveOnnxTextEmbedder(model_dir)
     except FileNotFoundError:
         logger.info(
             "Local embedding model not available at %s; retrieval is off.",

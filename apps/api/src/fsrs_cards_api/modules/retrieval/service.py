@@ -166,7 +166,8 @@ class RetrievalService:
         docs = [documents[note_id] for note_id in batch_ids if note_id in documents]
         if docs:
             embeddings = embedder.embed(
-                [_document_text(doc) for doc in docs]
+                [_document_text(doc) for doc in docs],
+                purpose="index",
             )
             if any(
                 len(vector) != embedder.dimension for vector in embeddings
@@ -251,10 +252,17 @@ class RetrievalService:
                     doc = self._content.get_index_document(user_id, note_id)
                 except ContentError as exc:
                     raise RetrievalError("the source note was not found") from exc
-                query_vector = _normalize(embedder.embed([_document_text(doc)])[0])
+                query_vector = _normalize(
+                    embedder.embed(
+                        [_document_text(doc)],
+                        purpose="query",
+                    )[0]
+                )
         else:
             assert query is not None
-            query_vector = _normalize(embedder.embed([query])[0])
+            query_vector = _normalize(
+                embedder.embed([query], purpose="query")[0]
+            )
         ranked = _rank(query_vector, vectors, candidate_ids)
         if min_score is not None:
             ranked = [row for row in ranked if row[0] >= min_score]
@@ -328,7 +336,9 @@ class RetrievalService:
                 tags=(), decks=(), indexed=indexed, total=total, coverage=coverage
             )
         draft = _compose_document(note_type_key, fields.items())
-        query_vector = _normalize(embedder.embed([draft])[0])
+        query_vector = _normalize(
+            embedder.embed([draft], purpose="query")[0]
+        )
         if query_vector.shape[0] != embedder.dimension:
             raise RetrievalError(
                 "the local embedding model returned an unexpected "

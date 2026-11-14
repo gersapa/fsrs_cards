@@ -113,6 +113,42 @@ release sequence remain the integration baseline.
 Archive closed records here, newest first, and remove their active claims. Do not leave a
 stale active record.
 
+### WS-2026-11-14-adaptive-embedding
+
+- **Slice:** Adaptive embedding provider policy (ADR 0145)
+- **Owner:** Claude Code (adaptive-embedding)
+- **Status:** closed
+- **Integrator:** Claude Code (adaptive-embedding)
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/retrieval/`
+  - `apps/api/tests/unit/retrieval/`
+  - `apps/api/tests/integration/retrieval/`
+  - `apps/api/scripts/benchmark_embedding.py`
+  - `apps/api/scripts/simulate_semantic_searches.py`
+  - `apps/api/src/fsrs_cards_api/modules/retrieval/ports.py`
+  - `apps/api/src/fsrs_cards_api/modules/retrieval/service.py`
+  - `apps/api/src/fsrs_cards_api/composition.py`
+  - `docs/decisions/0145-adaptive-embedding-provider-policy.md`
+  - `docs/tasks/slices/2026-11-14-adaptive-embedding-policy.md`
+  - `docs/architecture/assistant.md`
+  - `deploy/README.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: Claude Code (adaptive-embedding)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (adaptive-embedding)
+  - `docs/testing.md` — integrator: Claude Code (adaptive-embedding)
+  - `docs/README.md` — integrator: Claude Code (adaptive-embedding)
+  - `docs/decisions/README.md` — integrator: Claude Code (adaptive-embedding)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (adaptive-embedding)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/retrieval tests/integration/retrieval -q`
+  - `cd apps/api && uv run pytest tests/unit/retrieval/test_policy.py -q`
+  - `cd apps/api && uv run ruff check .`
+  - `cd apps/api && uv run mypy src`
+  - `pnpm docs:check`
+- **Integration request:** Delivered 2026-11-14; evidence in
+  `docs/tasks/slices/2026-11-14-adaptive-embedding-policy.md`. No schema, migration,
+  OpenAPI, or workbench change.
+
 ### WS-2026-11-13-gpu-embedding
 
 - **Slice:** GPU embedding execution provider (ADR 0143)
