@@ -889,7 +889,7 @@ does not need to be rebuilt.
 | R-AI-01 | Prompt injection through note content causes a harmful proposal. | High | No write tools; human approval with exact diff; no destructive operations; injection fixtures. |
 | R-AI-02 | A draft targets the wrong deck/type and changes scheduling. | High | Explicit targets; schema validation; rendered preview; preset warning; ask when ambiguous. |
 | R-AI-03 | Partial batch writes corrupt the library. | High | Validate first; one transaction per batch; idempotency; CAS; revalidation. |
-| R-AI-04 | ONNX/model packaging breaks the frozen desktop backend or bloats the installer. | Medium | Packaging spike first; download-on-demand; checksum; fallback to feature-off. |
+| R-AI-04 | ONNX/model packaging breaks the frozen desktop backend or bloats the installer. | Medium | Packaging spike first; download-on-demand; checksum; CPU fallback; the Windows GPU runtime is asserted in the frozen build and smoke; measure installer growth (ADR 0143). |
 | R-AI-05 | The semantic index is stale or incomplete. | Medium | Content-hash staleness; coverage status; bounded indexing; rebuild. |
 | R-AI-06 | Note content leaks to a provider. | High | Per-provider read/propose consent; local indexing; receipts; egress matrix. |
 | R-AI-07 | Runaway loops create cost. | Medium | 8-round bound; batch caps; per-hour caps; no auto-send; estimated calls. |

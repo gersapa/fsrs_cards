@@ -270,10 +270,11 @@ not visible within 1.5s, which passed on the CI retry.
   PyInstaller build far more than CPU does beyond four workers. The backend payload is about
   120 MB installed; the app-data directory can reach multiple GB with media and WebView2
   cache.
-- **GPU.** No effect on E2E, backend tests, migrations, or the desktop shell. Only semantic
-  retrieval/model work could benefit, and the current ONNX model runs on CPU. If a GPU is
-  available, keep the E2E workers on CPU cores and run model-specific benchmarks separately;
-  do not raise worker counts just because a GPU exists.
+- **GPU.** No effect on E2E, backend tests, migrations, or the desktop shell. Semantic
+  retrieval now prefers a GPU execution provider when available and falls back to CPU
+  (ADR 0143), so model-specific benchmarks can use it. Keep the E2E workers on CPU cores
+  and do not raise worker counts just because a GPU exists; E2E uses the deterministic
+  hashing embedder and the ONNX quality tests pin CPU.
 - **Slower machines / CI.** Keep retries at 1 in CI, treat the serial run as diagnostic, use
   the smoke subset for fast feedback, and avoid raising global timeouts; give heavy specs
   their own timeout.

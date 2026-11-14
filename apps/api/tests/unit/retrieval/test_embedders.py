@@ -10,7 +10,13 @@ import pytest
 
 from fsrs_cards_api.composition import DEFAULT_EMBEDDING_MODEL_DIR
 from fsrs_cards_api.infrastructure.retrieval.hashing import HashingTextEmbedder
-from fsrs_cards_api.infrastructure.retrieval.onnx import OnnxTextEmbedder
+from fsrs_cards_api.infrastructure.retrieval.onnx import (
+    CPU_PROVIDER,
+    OnnxTextEmbedder,
+    open_session_with_cpu_fallback,
+    resolve_provider_preference,
+    select_execution_providers,
+)
 
 MODEL_DIR = Path("data/models") / DEFAULT_EMBEDDING_MODEL_DIR
 MODEL_PRESENT = (MODEL_DIR / "model.onnx").is_file() and (
@@ -24,7 +30,8 @@ requires_model = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def embedder() -> Iterator[OnnxTextEmbedder]:
-    yield OnnxTextEmbedder(MODEL_DIR)
+    # Pin CPU so quality assertions and timings never depend on the host GPU.
+    yield OnnxTextEmbedder(MODEL_DIR, provider_preference="cpu")
 
 
 def _dot(left: list[float], right: list[float]) -> float:
@@ -48,6 +55,113 @@ def test_onnx_model_identity_matches_the_default_directory() -> None:
         == f"{DEFAULT_EMBEDDING_MODEL_DIR}-onnx-v1"
     )
     assert OnnxTextEmbedder.dimension == 384
+
+
+def test_provider_selection_prefers_the_gpu_and_keeps_cpu_fallback() -> None:
+    assert select_execution_providers(
+        ["DmlExecutionProvider", CPU_PROVIDER], "auto"
+    ) == ["DmlExecutionProvider", CPU_PROVIDER]
+
+
+def test_provider_selection_prefers_cuda_over_directml() -> None:
+    assert select_execution_providers(
+        ["DmlExecutionProvider", "CUDAExecutionProvider", CPU_PROVIDER],
+        "auto",
+    ) == ["CUDAExecutionProvider", "DmlExecutionProvider", CPU_PROVIDER]
+
+
+def test_provider_selection_without_a_gpu_uses_cpu() -> None:
+    assert select_execution_providers([CPU_PROVIDER], "auto") == [CPU_PROVIDER]
+
+
+def test_cpu_preference_ignores_available_gpus() -> None:
+    assert select_execution_providers(
+        ["DmlExecutionProvider", CPU_PROVIDER], "cpu"
+    ) == [CPU_PROVIDER]
+
+
+def test_provider_preference_rejects_unknown_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FSRS_EMBEDDING_PROVIDER", "gpu")
+    assert resolve_provider_preference() == "auto"
+    assert resolve_provider_preference("CPU") == "cpu"
+    monkeypatch.setenv("FSRS_EMBEDDING_PROVIDER", "cpu")
+    assert resolve_provider_preference() == "cpu"
+
+
+def test_session_creation_retries_on_cpu() -> None:
+    calls: list[list[str]] = []
+    sentinel = object()
+
+    def factory(providers: list[str]) -> object:
+        calls.append(providers)
+        if providers != [CPU_PROVIDER]:
+            raise RuntimeError("the GPU is unavailable")
+        return sentinel
+
+    session = open_session_with_cpu_fallback(
+        factory,
+        ["DmlExecutionProvider", CPU_PROVIDER],
+    )
+
+    assert session is sentinel
+    assert calls == [
+        ["DmlExecutionProvider", CPU_PROVIDER],
+        [CPU_PROVIDER],
+    ]
+
+
+def test_cpu_session_creation_failure_is_not_retried() -> None:
+    def factory(providers: list[str]) -> object:
+        raise RuntimeError("broken model")
+
+    with pytest.raises(RuntimeError):
+        open_session_with_cpu_fallback(factory, [CPU_PROVIDER])
+
+
+class _FakeSession:
+    def __init__(self, *, fail: bool) -> None:
+        self.fail = fail
+        self.calls = 0
+
+    def run(
+        self,
+        output: list[str],
+        feeds: dict[str, object],
+    ) -> list[object]:
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("the GPU device was lost")
+        return [
+            np.ones(
+                (1, 2, OnnxTextEmbedder.dimension),
+                dtype=np.float32,
+            )
+        ]
+
+
+def test_inference_retries_on_cpu_after_a_gpu_failure() -> None:
+    gpu = _FakeSession(fail=True)
+    cpu = _FakeSession(fail=False)
+
+    def cpu_session() -> _FakeSession:
+        return cpu
+
+    embedder = OnnxTextEmbedder.__new__(OnnxTextEmbedder)
+    embedder._session = gpu
+    embedder._output = "last_hidden_state"
+    embedder._cpu_only = False
+    embedder._cpu_session = cpu_session  # type: ignore[method-assign]
+
+    output = embedder._run(
+        {"input_ids": np.zeros((1, 2), dtype=np.int64)}
+    )
+
+    assert output.shape == (1, 2, OnnxTextEmbedder.dimension)
+    assert embedder._session is cpu
+    assert embedder._cpu_only is True
+    assert gpu.calls == 1
 
 
 @requires_model

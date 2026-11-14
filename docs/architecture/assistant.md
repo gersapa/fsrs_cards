@@ -176,6 +176,9 @@ index hash, so affected vectors show as stale until re-indexed. Tests inject a
 deterministic hashing embedder; production loads the multilingual ONNX model from
 `<library-dir>/models/paraphrase-multilingual-MiniLM-L12-v2` (or
 `FSRS_EMBEDDING_MODEL_DIR`) and reports retrieval unavailable when it is absent.
+Inference prefers a GPU execution provider when the installed ONNX Runtime exposes one,
+falls back to CPU on session or run failure, and can be forced to CPU with
+`FSRS_EMBEDDING_PROVIDER=cpu` (ADR 0143).
 
 ### 3.5 AI Inbox (client)
 
@@ -308,6 +311,11 @@ Note types are user-editable schemas (ADR 0032/0033). Therefore:
   new-model batch the service prunes rows from older model ids; the legacy English
   model is ignored. If no model is installed, retrieval reports unavailable and the
   assistant's `find_related` tool returns an error rather than guessing.
+- **Execution provider.** The Windows desktop build installs
+  `onnxruntime-windowsml` and prefers `DmlExecutionProvider`, falling back to
+  `CPUExecutionProvider` when the GPU session cannot start or a batch fails; Linux and
+  hosted use the CPU wheel. `FSRS_EMBEDDING_PROVIDER=cpu` forces CPU. Provider choice does
+  not change `model_id`, vectors, or the index (ADR 0143).
 - **Storage.** Desktop uses a derived, rebuildable sidecar next to the library
   (`<library>.assistant-index.sqlite`). Hosted uses a user-scoped `retrieval_documents`
   table with a portable `LargeBinary` vector. `pgvector`, `sqlite-vec`, and database FTS
