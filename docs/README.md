@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 142 accepted records, numbered 0001–0143.
+- [ADR index](decisions/README.md) — 144 accepted records, numbered 0001–0144.
 
 ## Online help
 
@@ -83,6 +83,9 @@ authority.
 ## Slice records
 
 - [Workstream policy and guard tests](tasks/slices/2026-11-13-workstream-policy.md) — Workstream delivery policy, ownership register, scoped verification, and migration, panel-import, and ownership guards.
+- [Review-log identifier BLOBs](tasks/slices/2026-11-13-review-log-id-blob.md) — Store review-log identifiers as 16-byte SQLite BLOBs across the three connected tables, with exact migration, downgrade, and ordering checks.
+- [Review-log compact storage](tasks/slices/2026-11-13-review-log-compact.md) — Epoch-microsecond timestamps, integer study days and retention codes, and a merged daily-statistics index for review logs, with a lossless migration and downgrade.
+- [Review-log benchmark harness](tasks/slices/2026-11-13-review-log-benchmark.md) — Deterministic review-log fixture, dbstat storage measurement, query-plan and p95 benchmark, compare gates, and UUID-closure report.
 - [Release environment verification](tasks/slices/2026-11-13-release-environment-verification.md) — Installer and WebView2 restore drill results, the first real GitHub Actions runs, and the two platform defects they exposed and fixed.
 - [Panel self-registration](tasks/slices/2026-11-13-panel-self-registration.md) — One definition per panel, a glob-built registry, derived panel types, and layout-schema and import-boundary guards.
 - [Integration and release gate](tasks/slices/2026-11-13-integration-release.md) — Final gates for the workstream, E2E, documentation, panel, and god-file program, including the serial-run outcome and the stale auth spec fix.

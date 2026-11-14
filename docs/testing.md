@@ -307,6 +307,15 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `scripts/benchmark_browser_search.py` records p50/p95 at 30k/100k for Browse and
   counts and is not part of the gate. Match case covers raw/folded text, wildcards, and
   the client query parameter.
+- **Review-log storage:** `scripts/benchmark_review_logs.py` builds a deterministic
+  146,000-log fixture at an explicit Alembic revision, reports `dbstat` bytes for the
+  table and every index, captures query plans and p50/p95 for the daily, retention,
+  history, 30-day user-window, and 500-card browser paths, and compares baseline and
+  candidate reports. Schema 42 measures 848.12 B/log and 123.83 MB/year at 400
+  reviews/day; schema 43 measures 676.06 B/log and 98.71 MB/year; schema 44 measures
+  619.79 B/log and 90.49 MB/year. The harness is the gate for review-log compaction
+  (ADRs 0142 and 0144); it opens the fixture read-only and never touches the repository
+  library.
 - **Backups and import:** WAL-inclusive online backups, integrity/schema, naming and
   listing, the 30-minute automatic interval, GFS recent/daily/weekly/monthly selection
   (date, ISO week/year, month, gaps, ties, legacy `daily`), the configured folder, foreign

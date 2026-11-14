@@ -12,7 +12,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
-    Date,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -25,6 +24,12 @@ from sqlalchemy import (
 )
 
 from fsrs_cards_api.infrastructure.database.base import UtcDateTime, metadata
+from fsrs_cards_api.infrastructure.fsrs_adapter.types import (
+    RetentionSourceCode,
+    StudyDayInt,
+    UtcDateTimeMicros,
+    UuidBlob,
+)
 
 presets = Table(
     "presets",
@@ -134,7 +139,7 @@ Index(
 review_logs = Table(
     "review_logs",
     metadata,
-    Column("log_id", Uuid(as_uuid=True), primary_key=True),
+    Column("log_id", UuidBlob(), primary_key=True),
     Column(
         "user_id",
         Uuid(as_uuid=True),
@@ -149,15 +154,15 @@ review_logs = Table(
     Column("sequence", Integer, nullable=False),
     Column("parameters_hash", String(64), nullable=False),
     Column("rating", Integer, nullable=False),
-    Column("review_time", UtcDateTime(), nullable=False),
-    Column("study_day", Date, nullable=False),
+    Column("review_time", UtcDateTimeMicros(), nullable=False),
+    Column("study_day", StudyDayInt(), nullable=False),
     Column("timezone", String(64), nullable=False),
     Column("day_start_hour", Integer, nullable=False),
     Column("utc_offset_minutes", Integer, nullable=False),
     Column("elapsed_study_days", Integer, nullable=False),
     Column("elapsed_engine_days", Integer, nullable=False),
     Column("effective_desired_retention", Float, nullable=False),
-    Column("retention_source", String(16), nullable=False),
+    Column("retention_source", RetentionSourceCode(), nullable=False),
     Column("state_before", Integer, nullable=False),
     Column("step_before", Integer, nullable=True),
     Column("stability_before", Float, nullable=True),
@@ -169,7 +174,7 @@ review_logs = Table(
     Column("scheduled_interval_days", Integer, nullable=False),
     Column("scheduled_interval_seconds", Integer, nullable=False),
     Column("duration_ms", Integer, nullable=True),
-    Column("created_at", UtcDateTime(), nullable=False),
+    Column("created_at", UtcDateTimeMicros(), nullable=False),
     ForeignKeyConstraint(
         ["user_id", "card_id"],
         ["cards.user_id", "cards.card_id"],
@@ -215,7 +220,7 @@ review_logs = Table(
     CheckConstraint("preset_version >= 0", name="ck_review_logs_preset_version"),
     CheckConstraint("sequence >= 0", name="ck_review_logs_sequence"),
     CheckConstraint(
-        "retention_source IN ('card', 'deck', 'preset')",
+        "retention_source IN (0, 1, 2)",
         name="ck_review_logs_retention_source",
     ),
 )
@@ -227,17 +232,11 @@ Index(
     review_logs.c.review_time,
 )
 Index(
-    "ix_review_logs_user_id_preset_id_study_day_state_before",
+    "ix_review_logs_user_id_preset_id_study_day_state_before_rating",
     review_logs.c.user_id,
     review_logs.c.preset_id,
     review_logs.c.study_day,
     review_logs.c.state_before,
-)
-Index(
-    "ix_review_logs_user_id_preset_id_study_day_rating",
-    review_logs.c.user_id,
-    review_logs.c.preset_id,
-    review_logs.c.study_day,
     review_logs.c.rating,
 )
 

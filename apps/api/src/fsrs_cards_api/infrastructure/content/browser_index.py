@@ -264,9 +264,18 @@ class SqlBrowserIndexRepository:
         rows = self._session.execute(
             select(
                 review_logs.c.card_id,
-                func.min(review_logs.c.review_time).label("first_review"),
-                func.min(review_logs.c.study_day).label("first_review_day"),
-                func.max(review_logs.c.study_day).label("last_review_day"),
+                func.min(
+                    review_logs.c.review_time,
+                    type_=review_logs.c.review_time.type,
+                ).label("first_review"),
+                func.min(
+                    review_logs.c.study_day,
+                    type_=review_logs.c.study_day.type,
+                ).label("first_review_day"),
+                func.max(
+                    review_logs.c.study_day,
+                    type_=review_logs.c.study_day.type,
+                ).label("last_review_day"),
                 func.count(
                     case((review_logs.c.state_before.in_((2, 3)), 1))
                 ).label("review_count"),

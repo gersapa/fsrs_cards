@@ -53,8 +53,9 @@ date: "2026-11-13"
   `docs/tasks/slices/YYYY-MM-DD-<slug>.md` with front matter (`title`, `summary`, `status`,
   `date`, optional `adrs` and `schema`). Records are append-only; the delivered log is
   generated from them. `pnpm docs:check` is current.
-- **Next:** no program phase remains. Start new work as its own slice with declared owned
-  paths in [Ownership](ownership.md); run the scoped checks, not the full baseline.
+- **Next:** review-log storage compaction is planned as slices 22–24 (ADR 0142), with an
+  owner approval gate after each slice. Start with the read-only benchmark harness. Declare
+  owned paths in [Ownership](ownership.md) and run the scoped checks, not the full baseline.
 - **Resume:**
 
   ```powershell
@@ -3863,6 +3864,105 @@ The desktop packaging verification (2026-10-31):
   `docs/help/mercy.md`; `docs/testing.md`; this roadmap. No further migration.
 - Evidence: none yet.
 - Status: Planned.
+
+## Planned slices 22–24 — Review-log storage compaction (ADR 0142)
+
+- **Status:** Slices 22–24 delivered 2026-11-13. The owner approved the program on
+  2026-11-13 with an explicit approval gate after each slice. Final migration
+  `0046_review_log_id_blob`, schema 44; ADRs 0142 and 0144.
+- **Requirement IDs:** proposed `REQ-STORAGE-001` (lossless compaction), `REQ-STORAGE-002`
+  (size target), `REQ-STORAGE-003` (no query regression), `REQ-STORAGE-004`
+  (backup/rollback and exact downgrade).
+
+### Slice 22 — Review-log benchmark harness (delivered 2026-11-13)
+
+- Objective: make the review-log size and query gates reproducible before any schema change.
+- Requirement IDs / ADRs: REQ-STORAGE-001, REQ-STORAGE-003; ADR 0142 (program).
+- Dependencies: schema 42, Alembic head `0044_long_note_tags`.
+- Affected modules/interfaces: new `apps/api/scripts/benchmark_review_logs.py`; new
+  `apps/api/tests/integration/test_review_log_benchmark.py`; roadmap and ownership.
+- In scope: deterministic 146,000-log fixture at an explicit Alembic revision; `dbstat`
+  per-table/index measurement with a logical fallback; query plans and p50/p95 for daily
+  counts, retention grouping, card history, a 30-day user window, and the 500-card browser
+  aggregate; `compare` and `uuid-closure` reports. Read-only measurement.
+- Out of scope: production code, schema, API, or migration changes.
+- Acceptance criteria: three builds reproduce the baseline within 1%; the measured baseline
+  is ~848 B/log and ~123.8 MB/year; query plans and p95 are captured; `measure` leaves the
+  database byte-identical; the UUID closure is reported.
+- Tests: integration — deterministic build, read-only measure, query plans, compare gates,
+  UUID closure.
+- Verification commands: `cd apps/api && uv run ruff check . && uv run mypy src`; `uv run
+  pytest tests/integration/test_review_log_benchmark.py -q`; `pnpm docs:check`.
+- Documentation/migration updates: this roadmap, ownership, and a delivered slice record.
+  No ADR or migration.
+- Evidence: `848.12 B/log`, `123.83 MB/year`, three identical 146k builds (0.0% spread);
+  query and UUID-closure evidence in
+  [the slice record](slices/2026-11-13-review-log-benchmark.md).
+- Status: Delivered 2026-11-13.
+
+### Slice 23 — Lossless local encodings and merged index (delivered 2026-11-13)
+
+- Objective: reduce `review_logs` to ~672 B/log (~98 MB/year) without changing a logical
+  value or external response.
+- Requirement IDs / ADRs: REQ-STORAGE-001, REQ-STORAGE-002, REQ-STORAGE-003,
+  REQ-STORAGE-004; ADR 0142.
+- Dependencies: slice 22; measured baseline and approved size/query gates.
+- Affected modules/interfaces: `infrastructure/fsrs_adapter/{types,models,mappers}.py`;
+  `infrastructure/content/browser_index.py`; `infrastructure/database/schema.py`; migration
+  `0045_review_log_compact`; store, migration, desktop, maintenance, transfer, and PostgreSQL
+  tests; `docs/architecture/database.md`; `docs/testing.md`.
+- In scope: `UtcDateTimeMicros`, `StudyDayInt`, and `RetentionSourceCode`; epoch-microsecond
+  timestamps and integer study days; integer retention source; merged
+  `(user, preset, study_day, state_before, rating)` index; SQLite copy-swap migration with
+  exact row equality; PostgreSQL in-place retention-type/index changes; historical-migration
+  compatibility; schema 43.
+- Out of scope: UUID storage changes; dropping the history index; float32 or retention
+  quantization; `VACUUM`.
+- Acceptance criteria: every logical value identical before/after and after downgrade;
+  `foreign_key_check` empty; size ≤679 B/log, table ≤285 B/log, annual ≤99 MB, ≥20% below
+  baseline; query p95 within the approved ceilings and ≤1.2× baseline; migration ≤30 s on
+  146k rows; OpenAPI snapshot unchanged; pre-migration backup and restore drill pass.
+- Tests: migration `0045` row-for-row equality and downgrade; SQLite store edge cases;
+  PostgreSQL store; current-reader compatibility against schema-42 storage; schema-version
+  updates.
+- Verification commands: `pnpm ci:backend`, `pnpm ci:frontend`, `pnpm docs:check`,
+  `pnpm openapi:export` with an empty generated diff, `pnpm ci:postgres` when configured;
+  focused migration and store pytest commands from the program plan.
+- Documentation/migration updates: ADR 0142; `docs/architecture/database.md`;
+  `docs/testing.md`; schema 43; delivered slice record.
+- Evidence: 146k fixture measured 676.06 B/log and 98.71 MB/year (20.3% below the 848.12
+  B/log schema-42 baseline); all approved query gates pass; pre-migration backup and restore
+  drill preserved 178/178 logs. Details in
+  [the slice record](slices/2026-11-13-review-log-compact.md).
+- Status: Delivered 2026-11-13.
+
+### Slice 24 — `log_id` as a 16-byte BLOB (delivered 2026-11-13)
+
+- Objective: recover the remaining ~7% by storing log identity as raw bytes on SQLite
+  across the three tables that carry it.
+- Requirement IDs / ADRs: REQ-STORAGE-001, REQ-STORAGE-002, REQ-STORAGE-003,
+  REQ-STORAGE-004; ADR 0142.
+- Dependencies: slice 23.
+- Affected modules/interfaces: `review_logs.log_id`, `review_session_items.log_id`,
+  `card_presentations.review_log_id`; new `UuidBlob` type; migration
+  `0046_review_log_id_blob`; schema 44; session/presentation and PostgreSQL tests.
+- In scope: `LargeBinary(16)` on SQLite and native UUID on PostgreSQL; three-table copy-swap
+  migration; canonical-hex audit; NULL preservation; ordering proof; schema 44.
+- Out of scope: `user_id`, `card_id`, `preset_id` or other UUID columns; library-wide UUID
+  conversion; index drops.
+- Acceptance criteria: ≤630 B/log and ≥6% additional reduction vs slice 23; annual ≤92 MB;
+  ≥25% cumulative; exact downgrade; both child FKs enforced; cursor order identical; all
+  slice 23 gates still pass.
+- Tests: migration `0046` equality and downgrade; 10k-UUID ordering property; session and
+  presentation link round trips; PostgreSQL suite.
+- Verification commands: the slice 23 matrix plus focused session/presentation tests.
+- Documentation/migration updates: ADR 0144; `docs/architecture/database.md`; schema 44;
+  delivered slice record.
+- Evidence: 146k fixture measured 619.79 B/log and 90.49 MB/year (26.9% below the 848.12
+  B/log schema-42 baseline, 8.3% below Slice 1); all query gates pass; the pre-migration
+  drill preserved 178/178 logs. Details in
+  [the slice record](slices/2026-11-13-review-log-id-blob.md).
+- Status: Delivered 2026-11-13.
 
 ## Deferred to later slices
 
