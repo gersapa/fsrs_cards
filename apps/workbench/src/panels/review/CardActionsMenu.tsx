@@ -91,6 +91,7 @@ export function CardActionsMenu(props: CardActionsMenuProps) {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
       }
     };

@@ -151,6 +151,7 @@ export function RescheduleDialog({
     const doc = ownerDocumentOf(element);
     const handle = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         onClose();
       }
     };

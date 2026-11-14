@@ -10,6 +10,7 @@ import {
   openActivityPanel,
   openOverviewFromDecksMenu,
 } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 import { expectFieldValue } from "./support/fields";
 import { PNG_1X1, TALL_PNG } from "./support/media";
 import { setBrowserEditorOpen } from "./support/settings";
@@ -59,6 +60,7 @@ async function openDeckReview(page: Page, deckName: string): Promise<void> {
     .getByRole("button", { name: deckName, exact: true })
     .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
 }
 
 async function chooseNoteType(notes: Locator, name: string) {

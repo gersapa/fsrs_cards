@@ -796,6 +796,18 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (or “Nothing is due in <deck>”). Stream submissions send `session_id: null` and a stable
   client-generated `review_log_id` so retries are idempotent; card actions that remove the
   card refetch the queue. The Start Session launcher remains the explicit set entry point.
+- **Review summary and Escape (ADR 0146):** every Review flow opens on a pre-flight
+  summary: the stream, an explicit set, filtered/weighted sets, a resumed set, and a newly
+  started set. It shows the scope/criteria, counts, available daily counts, session limits,
+  target/weighted coverage, and the Overview workload estimate when one deck/query scope
+  can answer it; card-selection sets read “N cards selected.” The stream summary is
+  read-only and creates no session. **Next card** opens the first front directly. Escape
+  walks `card front → Next card gate → summary`; Escape on the summary does nothing, the
+  answer side keeps the key, and Escape on the front abandons the repetition with no review
+  log, scheduling change, or allowance claim, leaving the same card pending behind a
+  one-off gate that works even when the Settings → Next card preference is off. Menus,
+  dialogs, and the floating windows consume Escape first. The summary reappears whenever
+  the pane is opened or becomes active; session completion keeps the stream fallback.
 - **Set progress and reconciliation (Slice 15):** a session header reports **remaining**
   first (plus reviewed and dropped counts), never an in-session reviewed count as
   completion. On open and resume the server reconciles planned items against current card
@@ -834,7 +846,9 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   statistics only when **Next card** is pressed. The per-card timer and question-side auto
   advance start when the card opens, so the ready wait never enters `duration_ms`, and
   recognition presentations are served only after the card opens. Closing the floating
-  Deck Options window returns to the gate.
+  Deck Options window returns to the gate. Escape on the card front arms this gate as a
+  one-off even when the preference is off, and Escape on the gate returns to the summary
+  (ADR 0146).
 - **Card actions:** a three-dot button sits in the card's bottom bar and opens a tabbed
   dialog — **Card**, **Note**, **Deck**, and **Media** — with a fixed tab strip and one
   scrolling panel (ADR 0104). **Card** carries flag, bury, reset, reschedule, suspend,

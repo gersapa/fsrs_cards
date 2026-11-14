@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 145 accepted records, numbered 0001–0145.
+- [ADR index](decisions/README.md) — 147 accepted records, numbered 0001–0147.
 
 ## Online help
 
@@ -82,6 +82,7 @@ authority.
 
 ## Slice records
 
+- [FSZC record and entry caps](tasks/slices/2026-11-14-fszc-record-cap.md) — Raise the per-container FSZC limits to 20,000 entries and 10,000 records, with mirrored splitter and exporter checks.
 - [Adaptive embedding provider policy](tasks/slices/2026-11-14-adaptive-embedding-policy.md) — Measure CPU vs GPU once per hardware fingerprint, use CPU for queries and GPU for indexing when faster, and cache the result.
 - [Workstream policy and guard tests](tasks/slices/2026-11-13-workstream-policy.md) — Workstream delivery policy, ownership register, scoped verification, and migration, panel-import, and ownership guards.
 - [Review-log identifier BLOBs](tasks/slices/2026-11-13-review-log-id-blob.md) — Store review-log identifiers as 16-byte SQLite BLOBs across the three connected tables, with exact migration, downgrade, and ordering checks.

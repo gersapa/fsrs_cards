@@ -7,6 +7,7 @@ import {
   selectActivity,
 } from "./support/activity";
 import { expectFieldValue } from "./support/fields";
+import { dismissReviewSummary } from "./support/review";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
 
@@ -85,6 +86,7 @@ test("clicking a deck scopes the overview and Study Now reviews it", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
+  await dismissReviewSummary(page);
   await expect(review.getByText(front)).toBeVisible();
   // Space reveals the answer from the question side, like the Show answer button.
   await expect(
@@ -144,8 +146,9 @@ test("a scoped session can be started and reviewed", { tag: "@smoke" }, async ({
   await browserPanel.getByLabel("Randomization mode").selectOption("off");
   await browserPanel.getByRole("button", { name: "Start set" }).click();
 
-  // Starting a session moves the central pane to Review.
+  // Starting a session moves the central pane to Review and shows its summary.
   await expect(page.getByTestId("review-panel")).toBeVisible();
+  await dismissReviewSummary(page);
   await expect(page.getByText(question)).toBeVisible();
   const reviewPanel = page.getByTestId("review-panel");
   const statsToggle = reviewPanel.getByRole("button", { name: "Stats" });
@@ -218,6 +221,7 @@ test("a multiple-choice card is shuffled, answered, and rated", async ({ page })
 
   const reviewPanel = page.getByTestId("review-panel");
   await expect(reviewPanel).toBeVisible();
+  await dismissReviewSummary(page);
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
   await reviewPanel.getByRole("radio", { name: /Correct answer/ }).check();
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
@@ -302,6 +306,7 @@ test("a filtered session includes new cards and can be reviewed", async ({
 
   const reviewPanel = page.getByTestId("review-panel");
   await expect(reviewPanel).toBeVisible();
+  await dismissReviewSummary(page);
   await expect(reviewPanel.getByText(prompt)).toBeVisible();
   await reviewPanel.getByRole("button", { name: "Show answer" }).click();
   await expect(reviewPanel.getByText("Filtered answer")).toBeVisible();

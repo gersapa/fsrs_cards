@@ -188,9 +188,14 @@ name, not by the template's legacy marker. The old hidden “Uworld Tests” typ
   reuses the existing item (or restores it from the Recycle Bin). The ZIP itself is not
   stored.
 - The target must be a Multiple Choice note type. The preview shows the hint match and the
-  container's field names; a renamed field skips the affected records with an error.
-- Limits per container: 4,000,000,000 bytes archive, 6 GiB uncompressed, 10,000 entries,
-  5,000 records, 1 MiB per JSON file, 10 MB per image, 250 MB per video (MP4 only), and
+  container's field names; a renamed field skips the affected records with an error. Hints
+  match a type by key or display name; a copy imported from `.fsznt` can have a different key
+  (and a suffixed name), so choose the intended type in Import options if the preview
+  preselects the wrong one. An `.fszc` import never creates a note type: if your library
+  does not have the Uworld Qbank type yet, import its `.fsznt` file first from the Note Types
+  panel (see [Note types](note-types.md)).
+- Limits per container: 4,000,000,000 bytes archive, 6 GiB uncompressed, 20,000 entries,
+  10,000 records, 1 MiB per JSON file, 10 MB per image, 250 MB per video (MP4 only), and
   80 MB per audio file (MP3, WAV, M4A, AAC, OGG, or FLAC). Paths may not be absolute,
   contain `..` or backslashes, be duplicated, or be encrypted.
 - Import is one-way. Use Settings → Data & backups for full-library copies; a `.fszc` is

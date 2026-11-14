@@ -6,6 +6,7 @@ import {
   openOverviewFromDecksMenu,
   selectActivity,
 } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
@@ -66,6 +67,7 @@ async function openDeckReview(page: Page, deckName: string): Promise<void> {
     .getByRole("button", { name: deckName, exact: true })
     .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
 }
 
 async function openSessionHistory(page: Page): Promise<void> {
@@ -210,6 +212,7 @@ test("a paused set is resumed from Session History, not Review", async ({
     await expect(row).toContainText(`Deck: ${deckName}`);
     await row.click();
     await page.getByTestId("history-resume").click();
+    await dismissReviewSummary(page);
 
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(question)).toBeVisible();
@@ -318,6 +321,7 @@ test("a set paused by a newer set is restarted from Session History", async ({
     await expect(row).toContainText(`Deck: ${pausedDeck}`);
     await row.click();
     await page.getByTestId("history-resume").click();
+    await dismissReviewSummary(page);
 
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(pausedFront)).toBeVisible();

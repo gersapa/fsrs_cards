@@ -1,0 +1,134 @@
+.wrap {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0;
+  overflow: auto;
+}
+
+.card {
+  width: min(100%, 560px);
+  padding: 18px 20px 20px;
+  margin: 0 auto;
+  align-self: flex-start;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 14px;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.origin {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.section {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.row dt {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.row dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.toneDue {
+  color: var(--state-due);
+}
+
+.toneLearning {
+  color: var(--state-learning);
+}
+
+.toneReview {
+  color: var(--state-review);
+}
+
+.toneNew {
+  color: var(--state-new);
+}
+
+.note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.empty {
+  padding: 12px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: center;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.nextButton {
+  width: 100%;
+  padding: 10px 16px;
+  margin-top: 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--on-accent);
+  cursor: pointer;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.nextButton:hover {
+  background: var(--accent-hover);
+}
+
+.nextButton:disabled {
+  cursor: default;
+  opacity: 0.55;
+}

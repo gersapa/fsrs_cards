@@ -7,13 +7,14 @@ date: "2026-11-14"
 
 # Delivered Slice Log
 
-- **Status:** 12 delivery records; newest first.
+- **Status:** 13 delivery records; newest first.
 - **Date:** 2026-11-14
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-14 | [FSZC record and entry caps](slices/2026-11-14-fszc-record-cap.md) | Delivered | 0147 | — |
 | 2026-11-14 | [Adaptive embedding provider policy](slices/2026-11-14-adaptive-embedding-policy.md) | Delivered | 0145 | 44 |
 | 2026-11-13 | [Workstream policy and guard tests](slices/2026-11-13-workstream-policy.md) | Delivered | 0138 | 42 |
 | 2026-11-13 | [Review-log identifier BLOBs](slices/2026-11-13-review-log-id-blob.md) | Delivered | 0144 | 44 |

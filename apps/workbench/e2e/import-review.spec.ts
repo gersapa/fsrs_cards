@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
+import { dismissReviewSummary } from "./support/review";
+
 
 test("imported CSV questions refresh the library and can be reviewed", async ({
   page,
@@ -59,6 +61,7 @@ test("imported CSV questions refresh the library and can be reviewed", async ({
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
+  await dismissReviewSummary(page);
   for (let index = 0; index < 4; index += 1) {
     await expect(review.getByRole("button", { name: "Show answer" })).toBeVisible();
     await review.getByRole("button", { name: "Show answer" }).click();

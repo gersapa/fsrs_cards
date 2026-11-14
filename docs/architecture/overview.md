@@ -101,7 +101,8 @@ another module's tables.
 
 ## Frontend
 
-- One panel registry maps panel types to components.
+- One derived panel registry maps panel types to lazily loaded components; each panel
+  declares its own type and config in `src/panels/<dir>/definition.ts` (ADR 0140).
 - Panels receive `{instance}` and shared services; they never import another panel, the
   registry, Dockview, or Tauri APIs.
 - Cross-panel communication uses a typed event bus carrying IDs, not objects.

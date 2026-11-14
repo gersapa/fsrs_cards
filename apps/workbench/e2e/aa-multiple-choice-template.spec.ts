@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
@@ -50,6 +51,8 @@ async function startDeckSession(page: Page, deckName: string): Promise<void> {
     .check();
   await browserPanel.getByLabel("Include new cards").check();
   await browserPanel.getByRole("button", { name: "Start set" }).click();
+  await expect(page.getByTestId("review-panel")).toBeVisible();
+  await dismissReviewSummary(page);
 }
 
 test("a multiple-choice card reveals the template back with letters", async ({

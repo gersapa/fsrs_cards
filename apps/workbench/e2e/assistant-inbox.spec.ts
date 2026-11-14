@@ -7,6 +7,7 @@ import {
   selectActivity,
 } from "./support/activity";
 import { expectFieldValue } from "./support/fields";
+import { dismissReviewSummary } from "./support/review";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
 
@@ -146,6 +147,7 @@ test("the assistant rewrites a card through the AI Inbox", async ({
     .getByTestId("overview-panel")
     .getByRole("button", { name: "Study Now" })
     .click();
+  await dismissReviewSummary(page);
 
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();
@@ -579,6 +581,7 @@ test("Explain attaches nothing while library access is off", async ({
   const sidebar = page.getByTestId("contextual-sidebar");
   await sidebar.getByRole("button", { name: deckName, exact: true }).click();
   await page.getByTestId("overview-panel").getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
 
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();

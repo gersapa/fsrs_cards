@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
+import { dismissReviewSummary } from "./review";
+
 /**
  * Selects an activity without accidentally collapsing its sidebar when it is
  * already active. Activity icons only manage the sidebar; they never open the
@@ -38,9 +40,13 @@ export async function openActivityPanel(
   page: Page,
   activityLabel: string,
   panelTitle: string,
+  options: { keepSummary?: boolean } = {},
 ): Promise<void> {
   await selectActivity(page, activityLabel);
   await openPanelFromSidebar(page, panelTitle);
+  if (panelTitle === "Review" && !options.keepSummary) {
+    await dismissReviewSummary(page);
+  }
 }
 
 /** Opens Overview from the Decks sidebar's ⋯ menu without changing its scope. */
