@@ -5,6 +5,7 @@ import {
   openOverviewFromDecksMenu,
   selectActivity,
 } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 
 
 async function endAllSessions(request: APIRequestContext): Promise<void> {
@@ -121,6 +122,7 @@ async function openDeckReview(page: Page, deckName: string): Promise<void> {
     .getByRole("button", { name: deckName, exact: true })
     .click();
   await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
 }
 
 test("a paused set drops a member reviewed in the stream on resume", async ({
@@ -179,6 +181,7 @@ test("a paused set drops a member reviewed in the stream on resume", async ({
     await expect(row).toBeVisible();
     await row.click();
     await page.getByTestId("history-resume").click();
+    await dismissReviewSummary(page);
 
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(/1 remaining/)).toBeVisible();
@@ -223,6 +226,7 @@ test("a filtered weighted set is composed from the Start Session launcher", asyn
     // Starting a set focuses Review and replaces the launcher pane.
     const review = page.getByTestId("review-panel");
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
+    await dismissReviewSummary(page);
     await expect(review.getByText(/2 remaining/)).toBeVisible();
 
     const active = await request.get(`/v1/sessions/active`);

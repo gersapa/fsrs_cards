@@ -161,8 +161,9 @@ The shared React workbench is the only UI implementation (browser and Tauri).
 - Information architecture: activity bar, contextual sidebar, single-pane Dockview
   workspace with explicit splits and detached panes, status bar, and `Ctrl/Cmd+K` command
   palette.
-- Panels are registered in `PANEL_REGISTRY`; opening a panel whose type is already active
-  focuses the existing instance rather than duplicating it.
+- Panels declare themselves in their own `src/panels/<dir>/definition.ts`; the
+  `PANEL_REGISTRY` is derived from those definitions (ADR 0140). Opening a panel whose type
+  is already active focuses the existing instance rather than duplicating it.
 - Panels receive `{instance}` and use `useServices()`/`usePlatform()`. They never import
   another panel, the registry, Dockview, or Tauri APIs.
 - Cross-panel communication uses the typed event bus with IDs, not whole objects.

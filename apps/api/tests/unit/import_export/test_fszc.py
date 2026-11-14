@@ -186,6 +186,25 @@ def test_container_size_caps_are_4gb_and_6gib() -> None:
     assert fszc_module.MAX_UNCOMPRESSED_BYTES > fszc_module.MAX_CONTAINER_BYTES
 
 
+def test_container_caps_are_20000_entries_and_10000_records() -> None:
+    # The entry cap must leave room for every record plus the manifest and media.
+    assert fszc_module.MAX_RECORDS == 10_000
+    assert fszc_module.MAX_ENTRIES == 20_000
+
+
+def test_rejects_a_container_over_the_entry_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fszc_module, "MAX_ENTRIES", 1)
+    with pytest.raises(ContainerFormatError, match="entries"):
+        parse_container(_basic())
+
+
+def test_rejects_a_manifest_record_count_over_the_cap() -> None:
+    with pytest.raises(ContainerFormatError, match="record_count"):
+        parse_container(_basic(record_count=10_001))
+
+
 class _SizedFile(io.BytesIO):
     """A seekable stream that reports an arbitrary size without allocating it."""
 

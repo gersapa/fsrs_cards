@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/test";
 import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 import {
   createCard,
   createDeck,
@@ -20,8 +21,11 @@ async function enableGate(page: Page): Promise<void> {
   await expect(toggle).toBeChecked();
 }
 
-async function openReview(page: Page): Promise<ReturnType<Page["getByTestId"]>> {
-  await openActivityPanel(page, "Review", "Review");
+async function openReview(
+  page: Page,
+  options: { keepSummary?: boolean } = {},
+): Promise<ReturnType<Page["getByTestId"]>> {
+  await openActivityPanel(page, "Review", "Review", options);
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
   return review;
@@ -100,13 +104,18 @@ test("the Settings checkbox applies to an open Review pane", async ({
   await expect(review.getByTestId("review-next")).toBeVisible();
   await expect(review.getByText(front)).toHaveCount(0);
 
-  // Turning it off opens the current card again.
+  // Turning it off opens the current card again (or its summary if the pane
+  // became active again, in which case Next card opens the same front).
   await toggle.uncheck();
+  await dismissReviewSummary(page);
   await expect(review.getByText(front)).toBeVisible();
   await expect(review.getByTestId("review-next")).toHaveCount(0);
 });
 
-test("Study Now streams the deck behind the gate", async ({ page, request }) => {
+test("Study Now summarizes the deck, then gates after a rating", async ({
+  page,
+  request,
+}) => {
   await endAllSessions(request);
   await raiseDailyLimits(request);
   const suffix = Date.now();
@@ -133,10 +142,12 @@ test("Study Now streams the deck behind the gate", async ({ page, request }) => 
 
   const review = page.getByTestId("review-panel");
   await expect(review).toBeVisible();
-  await expect(review.getByTestId("review-next")).toBeVisible();
+  // The summary is the first screen; its Next card opens the first front
+  // directly, bypassing the one-off gate.
+  await expect(review.getByTestId("review-summary")).toBeVisible();
   await expect(review.getByText(first)).toHaveCount(0);
   await expect(review.getByText(second)).toHaveCount(0);
-  await review.getByTestId("review-next").click();
+  await review.getByTestId("review-summary-next").click();
 
   await expect
     .poll(
@@ -174,6 +185,9 @@ test("the Stats pane keeps describing the card just graded while the gate waits"
   await enableGate(page);
   const review = await openReview(page);
   await review.getByRole("button", { name: "Stats", exact: true }).click();
+  // Escape on the first front returns to the one-off gate.
+  await page.keyboard.press("Escape");
+  await expect(review.getByTestId("review-next")).toBeVisible();
   await review.getByTestId("review-next").click();
   // Both cards are new, so the first one has no history yet.
   await expect(review.getByText("No previous reviews.")).toBeVisible();
@@ -208,7 +222,8 @@ test("the gate hides each front until Next card, and survives a reload", async (
   await enableGate(page);
   const review = await openReview(page);
 
-  // The first card is gated: no front, no answer control, actions still there.
+  // The summary opened the first card; Escape arms the one-off gate.
+  await page.keyboard.press("Escape");
   await expect(review.getByTestId("review-next-gate")).toBeVisible();
   await expect(review.getByText(first)).toHaveCount(0);
   await expect(review.getByRole("button", { name: "Show answer" })).toHaveCount(0);
@@ -233,6 +248,7 @@ test("the gate hides each front until Next card, and survives a reload", async (
   // The preference is profile-local and survives a reload.
   await page.reload();
   const reloaded = await openReview(page);
+  await page.keyboard.press("Escape");
   await expect(reloaded.getByTestId("review-next")).toBeVisible();
   await expect(reloaded.getByText(second)).toHaveCount(0);
   await reloaded.getByTestId("review-next").click();
@@ -254,6 +270,7 @@ test("Space and Enter open the card as well as revealing and rating it", async (
   await enableGate(page);
   const review = await openReview(page);
 
+  await page.keyboard.press("Escape");
   await expect(review.getByTestId("review-next")).toBeVisible();
   await page.keyboard.press("Space");
   await expect(review.getByText(`Space card ${suffix}`)).toBeVisible();
@@ -284,6 +301,7 @@ test("the ready wait is not counted as study time", async ({ page, request }) =>
   await page.goto("/");
   await enableGate(page);
   const review = await openReview(page);
+  await page.keyboard.press("Escape");
   await expect(review.getByTestId("review-next")).toBeVisible();
 
   // Wait on the ready screen, then open and rate quickly.
@@ -336,12 +354,12 @@ test("multiple-choice options are served only after the card opens", async ({
 
   await page.goto("/");
   await enableGate(page);
-  const review = await openReview(page);
-  await expect(review.getByTestId("review-next")).toBeVisible();
+  const review = await openReview(page, { keepSummary: true });
+  await expect(review.getByTestId("review-summary")).toBeVisible();
   await page.waitForTimeout(400);
   expect(serves).toBe(0);
 
-  await review.getByTestId("review-next").click();
+  await review.getByTestId("review-summary-next").click();
   await expect(review.getByText(`${prompt} correct`)).toBeVisible();
   await expect.poll(() => serves).toBeGreaterThan(0);
 });
@@ -360,7 +378,6 @@ test("closing the floating Deck Options window returns to the gate", async ({
   await page.goto("/");
   await enableGate(page);
   const review = await openReview(page);
-  await review.getByTestId("review-next").click();
   await expect(review.getByText(front)).toBeVisible();
 
   await review

@@ -7,6 +7,7 @@ import {
   selectActivity,
 } from "./support/activity";
 import { expectFieldValue } from "./support/fields";
+import { dismissReviewSummary } from "./support/review";
 import { raiseDailyLimits } from "./support/sessions";
 import { setBrowserEditorOpen } from "./support/settings";
 
@@ -575,6 +576,7 @@ test("the review card opens the assistant with its context", async ({
   const overview = page.getByTestId("overview-panel");
   await expect(overview).toBeVisible();
   await overview.getByRole("button", { name: "Study Now" }).click();
+  await dismissReviewSummary(page);
 
   const review = page.getByTestId("review-panel");
   await expect(review.getByText(front)).toBeVisible();

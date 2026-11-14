@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
+import { dismissReviewSummary } from "./support/review";
 import { reviewCard, startSession } from "./support/sessions";
 
 
@@ -219,9 +220,10 @@ test("Review set now studies the selection as a filtered set", async ({
     await expect(selectionText(page)).toContainText("2 of 4");
     await menu.getByRole("menuitem", { name: "Review set now" }).click();
 
-    // Starting the set focuses Review and serves the two selected cards.
+    // Starting the set focuses Review and shows its summary first.
     const review = page.getByTestId("review-panel");
     await expect(review).toBeVisible();
+    await dismissReviewSummary(page);
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(/2 remaining/)).toBeVisible();
     await expect(

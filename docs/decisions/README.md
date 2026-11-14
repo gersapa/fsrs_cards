@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0145."
+summary: "Index of every architecture decision record, numbered 0001–0147."
 status: "Active"
 date: "2026-11-14"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 145 accepted records, numbered 0001–0145; this page indexes every ADR.
+- **Status:** 147 accepted records, numbered 0001–0147; this page indexes every ADR.
 - **Date:** 2026-11-14
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -163,6 +163,8 @@ authority for its decision, status, and supersession history.
 | 0143 | [GPU embedding execution provider](0143-gpu-embedding-execution-provider.md) |
 | 0144 | [Review-log identifier BLOBs](0144-review-log-id-blob.md) |
 | 0145 | [Adaptive embedding provider policy](0145-adaptive-embedding-provider-policy.md) |
+| 0146 | [Review summary page and layered Escape](0146-review-summary-and-layered-escape.md) |
+| 0147 | [Raise the FSZC record and entry caps](0147-fszc-record-and-entry-caps.md) |
 
 ## Adding a decision
 
