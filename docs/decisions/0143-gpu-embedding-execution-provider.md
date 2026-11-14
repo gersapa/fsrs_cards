@@ -7,7 +7,8 @@ date: "2026-11-13"
 
 # 0143 — GPU embedding execution provider
 
-- **Status:** Accepted
+- **Status:** Accepted (2026-11-13); the automatic GPU-first selection is superseded by
+  [ADR 0145](0145-adaptive-embedding-provider-policy.md).
 - **Date:** 2026-11-13
 - **Related:** ADR 0061 (local semantic retrieval), ADR 0070 (multilingual embedding model),
   ADR 0011 (shared desktop backend), `NFR-ASSIST-003`.

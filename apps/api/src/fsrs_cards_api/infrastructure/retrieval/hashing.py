@@ -13,6 +13,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from fsrs_cards_api.modules.retrieval.ports import EmbeddingPurpose
+
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 
@@ -20,7 +22,12 @@ class HashingTextEmbedder:
     model_id = "fsrs-test-hash-384-v1"
     dimension = 384
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        purpose: EmbeddingPurpose = "query",
+    ) -> list[list[float]]:
         return [self._embed_one(text) for text in texts]
 
     def _embed_one(self, text: str) -> list[float]:

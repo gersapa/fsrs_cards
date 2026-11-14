@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
 from .models import StoredVector
+
+EmbeddingPurpose = Literal["query", "index"]
 
 
 class TextEmbedder(Protocol):
@@ -21,7 +23,12 @@ class TextEmbedder(Protocol):
     model_id: str
     dimension: int
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        purpose: EmbeddingPurpose = "query",
+    ) -> list[list[float]]: ...
 
 
 class RetrievalStore(Protocol):

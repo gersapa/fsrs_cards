@@ -289,10 +289,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   bulk-job cursor, sizing, persistence, and cancellation boundaries; and Playwright flows
   for Explain, Ask assistant, Related, rewrite → approve, deck proposal → approve, and a
   multi-batch bulk job. `scripts/benchmark_retrieval.py` records ranking latency at 10k and
-  50k notes; it is not part of the gate. Provider selection and the CPU fallback are
-  unit-tested with a fake session factory, and the ONNX-gated quality tests pin
-  `FSRS_EMBEDDING_PROVIDER=cpu`; `scripts/benchmark_embedding.py` reports the active
-  execution provider and per-text latency on the host and is not part of the gate.
+  50k notes; it is not part of the gate. The adaptive policy is covered by
+  `tests/unit/retrieval/test_policy.py`: provider margins, hardware-fingerprint changes,
+  cache round-trip/corruption/version refusal, calibration budgets and GPU failure,
+  once-only calibration, per-role routing, fallback, and env overrides. The ONNX-gated
+  quality tests pin `FSRS_EMBEDDING_PROVIDER=cpu`; `scripts/benchmark_embedding.py` reports
+  the active provider and per-text latency, and `scripts/simulate_semantic_searches.py`
+  runs the 10,000-search workload; neither is part of the gate.
 - **Browser search:** the shared corpus in
   `tests/integration/content/search_corpus.py` runs the SQL and Python paths side by
   side (every query, sort, direction, and paging offset) and compares totals, ordered

@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0144."
+summary: "Index of every architecture decision record, numbered 0001–0145."
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-14"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 144 accepted records, numbered 0001–0144; this page indexes every ADR.
-- **Date:** 2026-11-13
+- **Status:** 145 accepted records, numbered 0001–0145; this page indexes every ADR.
+- **Date:** 2026-11-14
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -162,6 +162,7 @@ authority for its decision, status, and supersession history.
 | 0142 | [Review-log storage compaction](0142-review-log-compaction.md) |
 | 0143 | [GPU embedding execution provider](0143-gpu-embedding-execution-provider.md) |
 | 0144 | [Review-log identifier BLOBs](0144-review-log-id-blob.md) |
+| 0145 | [Adaptive embedding provider policy](0145-adaptive-embedding-provider-policy.md) |
 
 ## Adding a decision
 

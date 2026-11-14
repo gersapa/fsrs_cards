@@ -11,6 +11,8 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from fsrs_cards_api.modules.retrieval.ports import EmbeddingPurpose
+
 MAX_TOKENS = 256
 BATCH_SIZE = 16
 MIN_MULTILINGUAL_VOCAB = 200_000
@@ -185,7 +187,12 @@ class OnnxTextEmbedder:
             )
         return str(selected.name)
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        purpose: EmbeddingPurpose = "query",
+    ) -> list[list[float]]:
         if not texts:
             return []
         vectors: list[list[float]] = []
@@ -301,5 +308,10 @@ class LazyOnnxTextEmbedder:
                     )
         return self._embedder
 
-    def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        return self._load().embed(texts)
+    def embed(
+        self,
+        texts: Sequence[str],
+        *,
+        purpose: EmbeddingPurpose = "query",
+    ) -> list[list[float]]:
+        return self._load().embed(texts, purpose=purpose)
