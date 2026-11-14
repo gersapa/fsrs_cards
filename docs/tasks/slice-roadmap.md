@@ -87,6 +87,33 @@ Historical delivery entries follow. New records are in
   importer (16), note identity/versioning (17), the export layer (18), and scoped export
   levels (19). PostgreSQL, email/password accounts with expiring tokens, an unsigned Windows
   installer, automatic local backups, and the gated PostgreSQL suite are implemented.
+- **Delivered — refinement (2026-11-14, FSZC per-record import progress and cancel —
+  ADR 0148, no schema change):** the Specialized import now shows a progress box beside the
+  Import button: a dotted bar, `n / N` records, the percentage at the bar's end, the current
+  record (`question_id` or a stripped first field), a rolling records-per-second rate and
+  ETA, and a Cancel button. The client sends a per-part `progress_id` with the existing
+  multipart import; an in-process, user-scoped registry is updated from callbacks in
+  `import_container`/`import_notes` (reading, media, notes, done/cancelled/failed), and the
+  panel polls `GET /v1/import/fszc/progress/{id}` every 250 ms. `n` counts every record
+  handled, including records skipped before the note engine, so it ends at the inspected
+  total; finished parts contribute their counts for a set. Cancel is cooperative: the note
+  engine checks between rows and media between assets, committed chunks and stored media
+  stay, and `ImportReportOut.cancelled` marks the partial report. No new schema or job
+  queue. Traceability: `decisions/0148-*`,
+  `modules/import_export/{progress,notes,fszc,service,schemas,api,errors}.py`,
+  `shared/errors.py`, `composition.py`,
+  `packages/api-client/src/{client,generated/schema}.ts`,
+  `panels/transfer/{SpecializedImport,fszcProgress,fszcImport}.*`,
+  `TransferPanel.module.css`, `e2e/transfer-fszc{,-set}.spec.ts`,
+  `tests/unit/import_export/test_progress_registry.py`,
+  `tests/integration/transfer/test_fszc_progress.py`,
+  `tests/fszcProgress.test.ts`; docs `help/transfer.md`, `architecture/workbench.md`,
+  `testing.md`, `CLAUDE.md`. Evidence (2026-11-14): `pnpm ci:backend` passes **1034**
+  with 7 PostgreSQL tests skipped (ruff and strict mypy clean); `pnpm ci:frontend` passes
+  (client 47, workbench 887 across 114 files, both typechecks, Vite build);
+  `e2e/transfer-fszc*.spec.ts` passes 4/4 on isolated ports 8326/5326 (two worker
+  temp-directory teardown EPERMs on Windows did not fail a test); the progress unit and
+  integration suites, the OpenAPI snapshot, and the documentation test pass.
 - **Delivered — refinement (2026-11-13, E2E worker isolation and suite split — ADR 0139, no
   schema or API change):** Playwright now starts one API process and one temporary library
   per worker (`apps/workbench/e2e/fixtures/workerApi.ts`), with a free port, Alembic,

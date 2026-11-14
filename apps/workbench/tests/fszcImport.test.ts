@@ -17,6 +17,7 @@ function report(overrides: Partial<ImportReport> = {}): ImportReport {
     ignored: 0,
     skipped: 0,
     total_rows: 0,
+    cancelled: false,
     counts: {},
     errors: [],
     warnings: [],
@@ -63,6 +64,15 @@ describe("fszc import aggregation", () => {
     expect(merged.errors_total).toBe(1);
     expect(merged.warnings).toHaveLength(1);
     expect(importedNoteCount(merged)).toBe(3);
+  });
+
+  it("keeps a cancellation from any part", () => {
+    expect(
+      mergeImportReports(report(), report({ cancelled: true })).cancelled,
+    ).toBe(true);
+    expect(
+      mergeImportReports(report({ cancelled: true }), report()).cancelled,
+    ).toBe(true);
   });
 
   it("caps accumulated issues at one hundred", () => {

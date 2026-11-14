@@ -890,6 +890,18 @@
             "description": "JSON import options",
             "title": "Options",
             "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
           }
         },
         "required": [
@@ -4393,6 +4405,69 @@
         "title": "FszcNoteTypeOut",
         "type": "object"
       },
+      "FszcProgressOut": {
+        "properties": {
+          "cancelled": {
+            "default": false,
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "done": {
+            "default": false,
+            "title": "Done",
+            "type": "boolean"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "phase": {
+            "enum": [
+              "reading",
+              "media",
+              "notes",
+              "done",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "processed": {
+            "default": 0,
+            "title": "Processed",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase"
+        ],
+        "title": "FszcProgressOut",
+        "type": "object"
+      },
       "FszcRecordIssueOut": {
         "properties": {
           "code": {
@@ -5181,6 +5256,11 @@
             "default": 0,
             "title": "Added",
             "type": "integer"
+          },
+          "cancelled": {
+            "default": false,
+            "title": "Cancelled",
+            "type": "boolean"
           },
           "counts": {
             "additionalProperties": {
@@ -17825,6 +17905,106 @@
           }
         ],
         "summary": "Inspect Fszc",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszc/progress/{progress_id}": {
+      "get": {
+        "operationId": "fszc_progress_v1_import_fszc_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Fszc Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fszc/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_fszc_progress_v1_import_fszc_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Fszc Progress",
         "tags": [
           "transfer"
         ]

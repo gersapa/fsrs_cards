@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Path, UploadFile, status
 from fastapi.responses import PlainTextResponse
 
 from fsrs_cards_api.modules.content.schemas import NoteTypeOut, note_type_out
@@ -14,12 +14,14 @@ from fsrs_cards_api.modules.import_export.csv import (
     CsvOptionColumn,
 )
 from fsrs_cards_api.modules.import_export.notes import ImportIssue, ImportReport
+from fsrs_cards_api.modules.import_export.progress import ProgressSnapshot
 from fsrs_cards_api.modules.import_export.schemas import (
     CsvImportSchema,
     ExportCsvRequest,
     ExportJsonRequest,
     FszcImportOptionsSchema,
     FszcInspectOut,
+    FszcProgressOut,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
@@ -70,6 +72,7 @@ def _report(
         ignored=report.ignored,
         skipped=report.skipped,
         total_rows=report.total_rows,
+        cancelled=report.cancelled,
         counts=counts
         or {
             "notes": report.added + report.updated,
@@ -223,10 +226,53 @@ def import_fszc(
     service: ServiceDep,
     file: Annotated[UploadFile, File(description="FSZC container")],
     options: Annotated[str, Form(description="JSON import options")],
+    progress_id: Annotated[str | None, Form(max_length=64)] = None,
 ) -> ImportReportOut:
     parsed = FszcImportOptionsSchema.model_validate_json(options)
-    report, counts = service.import_fszc(user, file.file, options=parsed)
+    report, counts = service.import_fszc(
+        user, file.file, options=parsed, progress_id=progress_id
+    )
     return _report("fszc", report, counts=counts)
+
+
+ProgressId = Annotated[
+    str, Path(pattern=r"^[A-Za-z0-9_-]{8,64}$", description="Import progress id")
+]
+
+
+def _progress(snapshot: ProgressSnapshot) -> FszcProgressOut:
+    return FszcProgressOut(
+        phase=snapshot.phase,  # type: ignore[arg-type]
+        processed=snapshot.processed,
+        total=snapshot.total,
+        current=snapshot.current,
+        done=snapshot.done,
+        cancelled=snapshot.cancelled,
+        message=snapshot.message,
+    )
+
+
+@router.get(
+    "/import/fszc/progress/{progress_id}", response_model=FszcProgressOut
+)
+def fszc_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fszc_progress(user, progress_id))
+
+
+@router.post(
+    "/import/fszc/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_fszc_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fszc_import(user, progress_id))
 
 
 @router.post("/import/library-json", response_model=ImportReportOut)

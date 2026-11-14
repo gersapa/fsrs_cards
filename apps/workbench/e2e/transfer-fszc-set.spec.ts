@@ -73,6 +73,14 @@ test("a split .fszc set previews and imports as one group", async ({
   await expect(transfer.getByTestId("fszc-report")).toContainText(
     "Media: 2 added, 1 reused",
   );
+  const progress = transfer.getByTestId("fszc-progress");
+  await expect(progress).toContainText("3 / 3 records");
+  await expect(progress).toContainText("100%");
+  await expect(progress).toContainText("Part 3 of 3");
+  await expect(progress.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuemax",
+    "3",
+  );
 
   const notes = (await (await request.get(`/v1/notes`)).json()) as {
     items: Array<{

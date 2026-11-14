@@ -110,6 +110,13 @@ test("specialized .fszc import adds a UWorld Qbank note, media, and source", asy
   await expect(
     transfer.getByTestId("fszc-source-report"),
   ).toContainText("1 filled");
+  const progress = transfer.getByTestId("fszc-progress");
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText("1 / 1 records");
+  await expect(progress).toContainText("100%");
+  await expect(
+    progress.getByRole("progressbar"),
+  ).toHaveAttribute("aria-valuemax", "1");
 
   const notes = (await (await request.get(`/v1/notes`)).json()) as {
     items: Array<{

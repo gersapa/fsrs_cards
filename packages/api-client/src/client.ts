@@ -185,6 +185,7 @@ export type CsvImport = Schemas["CsvImportSchema"];
 export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
+export type FszcProgress = Schemas["FszcProgressOut"];
 export type FszcImportOptions = {
   note_type: string;
   deck_id: string;
@@ -642,7 +643,13 @@ export interface FsrsCardsClient {
   importNotesJson(body: NotesJsonImport): Promise<ImportReport>;
   importLibraryJson(body: LibraryJsonImport): Promise<ImportReport>;
   inspectFszc(file: File): Promise<FszcInspectOut>;
-  importFszc(file: File, options: FszcImportOptions): Promise<ImportReport>;
+  importFszc(
+    file: File,
+    options: FszcImportOptions,
+    progressId?: string,
+  ): Promise<ImportReport>;
+  getFszcProgress(progressId: string): Promise<FszcProgress>;
+  cancelFszcProgress(progressId: string): Promise<FszcProgress>;
 }
 
 export interface ClientOptions {
@@ -1489,14 +1496,26 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
         body: form,
       });
     },
-    importFszc: (file, options) => {
+    importFszc: (file, options, progressId) => {
       const form = new FormData();
       form.append("file", file, file.name || "container.fszc");
       form.append("options", JSON.stringify(options));
+      if (progressId) {
+        form.append("progress_id", progressId);
+      }
       return call<ImportReport>("/v1/import/fszc", {
         method: "POST",
         body: form,
       });
     },
+    getFszcProgress: (progressId) =>
+      call<FszcProgress>(
+        `/v1/import/fszc/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszcProgress: (progressId) =>
+      call<FszcProgress>(
+        `/v1/import/fszc/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
   };
 }

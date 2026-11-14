@@ -64,6 +64,7 @@ from fsrs_cards_api.modules.assistant.service import ProposalService
 from fsrs_cards_api.modules.content.media_usage import ContentMediaUsageService
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.identity.service import IdentityService, IdentitySettings
+from fsrs_cards_api.modules.import_export.progress import ImportProgressRegistry
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.modules.maintenance.service import MaintenanceService
 from fsrs_cards_api.modules.media.service import MediaService
@@ -388,6 +389,7 @@ def create_app_context(
         content_service,
         app_clock,
         media_service,
+        ImportProgressRegistry(),
     )
     statistics_service = GraphicsStatisticsService(
         content_service,

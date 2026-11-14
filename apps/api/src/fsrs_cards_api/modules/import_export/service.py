@@ -26,7 +26,11 @@ from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
 from .csv import CsvImportCommand, import_csv
-from .errors import ExportScopeError, ImportValidationError
+from .errors import (
+    ExportScopeError,
+    ImportProgressNotFound,
+    ImportValidationError,
+)
 from .fszc import FSZC_FORMAT_VERSION, import_container, parse_container
 from .inspect import inspect_import
 from .library_json import (
@@ -43,6 +47,7 @@ from .note_type import (
 )
 from .notes import ImportReport, NoteImportOptions
 from .notes_json import import_notes_json
+from .progress import ImportProgressRegistry, ProgressSnapshot
 from .schemas import (
     CollectionScope,
     DeckScope,
@@ -232,11 +237,13 @@ class TransferService:
         content: ContentService,
         clock: Clock,
         media: MediaService,
+        progress: ImportProgressRegistry | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._content = content
         self._clock = clock
         self._media = media
+        self._progress = progress or ImportProgressRegistry()
 
     def export_json(
         self,
@@ -539,25 +546,60 @@ class TransferService:
         fileobj: BinaryIO,
         *,
         options: FszcImportOptionsSchema,
+        progress_id: str | None = None,
     ) -> tuple[ImportReport, dict[str, int]]:
-        return import_container(
-            fileobj,
-            content_service=self._content,
-            media_service=self._media,
-            user_id=user_id,
-            options=NoteImportOptions(
-                note_type_key=options.note_type,
-                deck_id=options.deck_id,
-                existing_notes=options.existing_notes,
-                match_scope=options.match_scope,
-                tag_all=tuple(options.tag_all),
-                tag_updated=tuple(options.tag_updated),
-                default_priority=options.default_priority,
-                default_retention=options.default_retention,
-                source_default=options.source,
-                replace_existing_source=options.replace_existing_source,
-            ),
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
         )
+        try:
+            report, counts = import_container(
+                fileobj,
+                content_service=self._content,
+                media_service=self._media,
+                user_id=user_id,
+                options=NoteImportOptions(
+                    note_type_key=options.note_type,
+                    deck_id=options.deck_id,
+                    existing_notes=options.existing_notes,
+                    match_scope=options.match_scope,
+                    tag_all=tuple(options.tag_all),
+                    tag_updated=tuple(options.tag_updated),
+                    default_priority=options.default_priority,
+                    default_retention=options.default_retention,
+                    source_default=options.source,
+                    replace_existing_source=options.replace_existing_source,
+                ),
+                progress=reporter,
+            )
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The import failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        return report, counts
+
+    def fszc_progress(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.snapshot(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the import progress id is unknown or expired"
+            )
+        return snapshot
+
+    def cancel_fszc_import(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.cancel(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the import progress id is unknown or expired"
+            )
+        return snapshot
 
     def import_csv(
         self,

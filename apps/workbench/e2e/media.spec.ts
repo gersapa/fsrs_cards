@@ -621,3 +621,136 @@ test("a media link opens a floating image during review", async ({
   await viewer.getByRole("button", { name: "Close linked media" }).click();
   await expect(viewer).toHaveCount(0);
 });
+
+test("the media link viewer zooms, pans, and resets", async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const mediaId = await uploadThroughApi(
+    request,
+    `zoom-${stamp}.png`,
+    "image/png",
+    solidPng(1000, 800, [40, 90, 160]),
+  );
+  const deckId = await createDeck(request, `Zoom viewer deck ${stamp}`);
+  const created = await request.post("/v1/notes", {
+    data: {
+      note_type: "basic",
+      deck_id: deckId,
+      fields: {
+        front: `Zoom viewer card ${stamp}`,
+        back: `See [the zoom image](media:${mediaId}).`,
+      },
+    },
+  });
+  expect(created.status()).toBe(201);
+  await startSession(request, deckId);
+
+  await page.goto("/");
+  await openActivityPanel(page, "Review", "Review");
+  const review = page.getByTestId("review-panel");
+  await expect(review.getByText(`Zoom viewer card ${stamp}`)).toBeVisible();
+  await review.getByRole("button", { name: "Show answer" }).click();
+  await review.getByRole("link", { name: "the zoom image" }).click();
+
+  const viewer = page.getByTestId("media-link-viewer");
+  await expect(viewer).toBeVisible();
+  const zoomable = viewer.getByTestId("zoomable-image");
+  const level = viewer.getByTestId("zoom-level");
+  await expect(zoomable).toBeVisible();
+  await expect(level).toHaveText("100%");
+
+  // Toolbar zoom and reset.
+  await viewer.getByRole("button", { name: "Zoom in" }).click();
+  await expect(level).toHaveText("125%");
+  await viewer.getByRole("button", { name: "Zoom out" }).click();
+  await expect(level).toHaveText("100%");
+  await expect(
+    viewer.getByRole("button", { name: "Reset zoom" }),
+  ).toBeDisabled();
+
+  // Ctrl/Cmd+plus/minus/zero keyboard zoom.
+  await zoomable.click();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("=");
+  await page.keyboard.up("Control");
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBeGreaterThan(1);
+  await page.keyboard.down("Control");
+  await page.keyboard.press("0");
+  await page.keyboard.up("Control");
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBe(1);
+
+  // Ctrl/Cmd+wheel zooms at the pointer; a plain wheel pans.
+  const box = await zoomable.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -240);
+  await page.keyboard.up("Control");
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBeGreaterThan(1);
+
+  const panBefore = Number(await zoomable.getAttribute("data-pan-y"));
+  await page.mouse.wheel(0, 120);
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-pan-y")))
+    .not.toBe(panBefore);
+
+  // Drag-to-pan, then double-click back to fit.
+  const panStart = Number(await zoomable.getAttribute("data-pan-x"));
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2 + 80, box!.y + box!.height / 2 + 40);
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-pan-x")))
+    .not.toBe(panStart);
+
+  await zoomable.dblclick();
+  await expect
+    .poll(async () => Number(await zoomable.getAttribute("data-zoom")))
+    .toBe(1);
+
+  // Escape is owned by the floating window.
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+});
+
+test("the media library image preview opens the zoomable viewer", async ({
+  page,
+  request,
+}) => {
+  const mediaId = await uploadThroughApi(
+    request,
+    `details-${Date.now()}.png`,
+    "image/png",
+    solidPng(1000, 800, [30, 80, 140]),
+  );
+
+  await page.goto("/");
+  const panel = await openMediaPanel(page);
+  const row = panel.getByTestId(`media-row-${mediaId}`);
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  const menu = page.getByTestId("media-row-menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Show details" }).click();
+  const details = panel.getByRole("complementary", { name: "Media details" });
+  await expect(details).toBeVisible();
+  await details
+    .getByRole("button", { name: /in the image viewer/ })
+    .click();
+
+  const viewer = page.getByTestId("media-link-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("zoomable-image")).toBeVisible();
+  await expect(viewer.getByTestId("zoom-level")).toHaveText("100%");
+  await viewer.getByRole("button", { name: "Close linked media" }).click();
+  await expect(viewer).toHaveCount(0);
+});
