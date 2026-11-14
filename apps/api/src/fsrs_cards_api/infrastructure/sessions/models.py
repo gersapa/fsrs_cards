@@ -25,6 +25,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (  # noqa: F401
     cards,
     review_logs,
 )
+from fsrs_cards_api.infrastructure.fsrs_adapter.types import UuidBlob
 
 review_sessions = Table(
     "review_sessions",
@@ -107,7 +108,7 @@ review_session_items = Table(
     Column("card_id", Uuid(as_uuid=True), nullable=False),
     Column("source_kind", String(16), nullable=False),
     Column("status", String(16), nullable=False),
-    Column("log_id", Uuid(as_uuid=True), nullable=True),
+    Column("log_id", UuidBlob(), nullable=True),
     Column("ordinal", Integer, nullable=False),
     Column("original_due", UtcDateTime(), nullable=False),
     Column("study_day", Date, nullable=False),

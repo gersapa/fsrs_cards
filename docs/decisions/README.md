@@ -1,13 +1,13 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0143."
+summary: "Index of every architecture decision record, numbered 0001–0144."
 status: "Active"
 date: "2026-11-13"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 142 accepted records, numbered 0001–0143; this page indexes every ADR.
+- **Status:** 144 accepted records, numbered 0001–0144; this page indexes every ADR.
 - **Date:** 2026-11-13
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
@@ -159,7 +159,9 @@ authority for its decision, status, and supersession history.
 | 0139 | [E2E worker isolation](0139-e2e-worker-isolation.md) |
 | 0140 | [Panel self-registration](0140-panel-self-registration.md) |
 | 0141 | [Generated documentation](0141-generated-documentation.md) |
+| 0142 | [Review-log storage compaction](0142-review-log-compaction.md) |
 | 0143 | [GPU embedding execution provider](0143-gpu-embedding-execution-provider.md) |
+| 0144 | [Review-log identifier BLOBs](0144-review-log-id-blob.md) |
 
 ## Adding a decision
 

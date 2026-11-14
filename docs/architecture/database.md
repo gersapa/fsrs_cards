@@ -236,7 +236,7 @@ Migration `0002_fsrs_store` adds the fsrs-full persistence contract
 |---|---|
 | `presets` | FSRS parameters as a 21-element JSON array, retention, step lists as JSON arrays of whole seconds, max interval, fuzzing, daily limits, `version`. Unique `(user_id, preset_id)` supports the composite card FK. |
 | `cards` | One row per scheduling unit: state/step/memory values, `due`, `last_review`, `reps`, `lapses`, optional `retention_override`, `version`. Composite FK `(user_id, preset_id)` prevents cross-user preset references. |
-| `review_logs` | Append-only; every `fsrs_core.domain.ReviewLog` field. Stored `study_day` is a plain date, never recomputed in SQL. Unique `log_id` and `(user_id, card_id, sequence)`. `preset_id` is indexed but not a foreign key so history survives preset deletion; the composite `(user_id, card_id)` FK protects card ownership. |
+| `review_logs` | Append-only; every `fsrs_core.domain.ReviewLog` field. Stored `study_day` is a plain date, never recomputed in SQL. Schema 43 stores `review_time`/`created_at` as SQLite epoch microseconds, `study_day` as epoch days, and `retention_source` as a one-byte code; `parameters_hash` stays text and floats stay 64-bit. Unique `log_id` and `(user_id, card_id, sequence)`. Indexes: history `(user_id, card_id, review_time)` and the merged daily-statistics `(user_id, preset_id, study_day, state_before, rating)`. `preset_id` is indexed but not a foreign key so history survives preset deletion; the composite `(user_id, card_id)` FK protects card ownership. |
 | `user_settings` | `timezone`, `day_start_hour`, optional `default_preset_id`, `version`; PK is `user_id`. |
 
 Daily-slot accounting deliberately has **no counter table**. `claim_daily_slot` counts
@@ -255,19 +255,33 @@ library, so a fresh checkout can start the server before running migrations.
 
 - `snake_case`, plural table names, stable names (the schema is a public contract).
 - UUID primary keys generated in the application, stored with SQLAlchemy `Uuid`
-  (32-character hex on SQLite, native `uuid` on PostgreSQL).
+  (32-character hex on SQLite, native `uuid` on PostgreSQL). `review_logs.log_id`,
+  `review_session_items.log_id`, and `card_presentations.review_log_id` are the deliberate
+  exception: SQLite stores those three as 16-byte BLOBs (schema 44); PostgreSQL keeps native
+  `uuid`.
 - Every user-owned table has indexed `user_id` and a foreign key to `users`.
 - Timestamps are UTC-aware in the application and stored as canonical UTC. SQLite has no
   timezone type; `UtcDateTime` normalizes on write/read and rejects naive values.
+  `review_logs` deliberately stores `review_time`/`created_at` as epoch microseconds and
+  `study_day` as epoch days on SQLite to keep the append-only history small; PostgreSQL
+  keeps native timestamp and date types.
 - Date labels (study days) are stored separately from instants and never recomputed in
   SQL.
 - Flexible payloads use SQLAlchemy `JSON` (not `JSONB`) and carry `schema_version` when
   they can evolve.
-- Enums are short `text` with `CHECK` constraints.
+- Enums are short `text` with `CHECK` constraints. `review_logs.retention_source` is the
+  deliberate exception: it is a one-byte code (`0=card`, `1=deck`, `2=preset`) with a
+  matching check, and the mapper exposes the original strings.
 - Content tables add `deleted_at` for soft deletion. `media_files` in the companion uses
   the same shape: a row is soft-deleted to the Recycle Bin and hard-deleted only by an
   explicit purge or empty, after re-checking that no live note references it (ADR 0124).
-- `review_logs` are append-only and immutable.
+- `review_logs` are append-only and immutable. Migration `0045_review_log_compact`
+  (schema 43) gives them the compact SQLite layout described above and replaces the two
+  daily-statistics indexes with one `(user_id, preset_id, study_day, state_before, rating)`
+  index; the history index remains. Migration `0046_review_log_id_blob` (schema 44) stores
+  `review_logs.log_id`, `review_session_items.log_id`, and
+  `card_presentations.review_log_id` as 16-byte BLOBs on SQLite; PostgreSQL keeps native
+  UUIDs and only bumps the schema version.
 - Composite `(user_id, target_id)` foreign keys prevent cross-user references. The
   companion cannot use a cross-database FK, so media ownership is enforced by every query
   and by the content service's reference check.
@@ -359,7 +373,7 @@ weighted, ahead, and filtered modes later.
 | Table | Notes |
 |---|---|
 | `review_sessions` | `session_id`, `user_id`, `mode`, `allow_ahead`, versioned `scope_json` and `settings_json`, `seed`, `target_count`, `coverage_json`, `queue_as_of`, `status` (`active`/`paused`/`ended`/`abandoned`), `ended_reason`, timestamps, and nullable `deleted_at` for the recycle bin. Partial unique index `uq_review_sessions_active_user` on `(user_id) WHERE status = 'active'`; `ix_review_sessions_user_id_deleted_at` serves the bin list. Deleted sessions keep their item rows and logs (ADR 0081). |
-| `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id`, `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
+| `review_session_items` | `item_id`, `session_id`, `card_id`, `source_kind`, `status` (`planned`/`reviewed`/`skipped`), nullable `log_id` (16-byte BLOB on SQLite, native UUID on PostgreSQL), `ordinal`, `original_due`, stored `study_day`, timestamps. Unique `(session_id, ordinal)`, `(session_id, card_id)`, and `(user_id, log_id)`. |
 
 Rules enforced by the module:
 
@@ -397,7 +411,7 @@ Migration `0005_presentations` adds:
 
 | Table | Notes |
 |---|---|
-| `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
+| `card_presentations` | `presentation_id`, `user_id`, `card_id`, nullable pre-generated `review_log_id` (16-byte BLOB on SQLite, native UUID on PostgreSQL; unique per user when present), `created_at`, `served_at`, `answered_at`, `selected_option_id`, `is_correct`. |
 | `card_presentation_options` | Display order and an audit snapshot: `presentation_id`, `option_id`, `display_position`, `text`, `is_correct`, `selected`. Unique `(presentation_id, option_id)` and `(presentation_id, display_position)`; display position 0–11. `selected` records the learner's set for multi-answer Multiple Choice. |
 
 Rules:
@@ -592,7 +606,7 @@ whole collection) and the content-only simple CSV.
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 42).
+  decks, or review history travel, and there is no schema change (main schema 44).
 - Plans are not part of Library JSON; the planning history remains in the originating library.
   The schema itself stays directly readable by other applications.
 
@@ -715,11 +729,15 @@ interval and four GFS counts and bumps to **39** (ADR 0117).
 and bumps to **40** (ADR 0119). `0043_mc_twelve_choices` trims the built-in Multiple
 Choice type to six choice fields, cleans its notes and option mirror, raises the
 `note_options`/`card_presentation_options` position checks to 0–11, and bumps to **41**
-(ADR 0128). Each downgrade reverses its changes and
+(ADR 0128). `0044_long_note_tags` widens tag names and bumps to **42**. `0045_review_log_compact`
+gives `review_logs` its compact SQLite layout, merges the daily-statistics indexes, and
+bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
+identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). Each downgrade reverses
+its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 40);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 44);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

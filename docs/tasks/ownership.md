@@ -56,8 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None. The workstream policy slice is serial and closes when ADR 0138 is integrated. Add one
-record per concurrent workstream before it starts.
+None. Slices 22–24 closed on 2026-11-13. The review-log compaction program is complete.
 
 ## Shared files and the integrator
 
@@ -155,3 +154,107 @@ stale active record.
   `docs/tasks/slices/2026-11-13-gpu-embedding.md`. No schema, migration, or OpenAPI
   change. `pnpm ci:backend` passed (1,003 passed, 7 skipped) with the concurrently
   delivered review-log slices in the same tree.
+
+### WS-2026-11-13-review-log-id-blob
+
+- **Slice:** Slice 24 — `log_id` as a 16-byte BLOB (ADR 0144)
+- **Owner:** Claude Code (review-log compaction)
+- **Status:** closed
+- **Integrator:** Claude Code (review-log compaction)
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/types.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/models.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/sessions/models.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/reviews/models.py`
+  - `apps/api/migrations/versions/0046_review_log_id_blob.py`
+  - `apps/api/tests/integration/test_migration_0046.py`
+  - `apps/api/tests/integration/test_migrations.py`
+  - `apps/api/tests/integration/test_desktop_entry.py`
+  - `apps/api/tests/integration/maintenance/test_maintenance_api.py`
+  - `apps/api/tests/integration/transfer/test_transfer.py`
+  - `apps/api/tests/unit/backup/test_backup_service.py`
+  - `docs/architecture/database.md`
+  - `docs/testing.md`
+  - `docs/decisions/0144-review-log-id-blob.md`
+- **Shared files needed (no write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/ownership.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/slices/` — integrator: Claude Code (review-log compaction)
+  - `docs/README.md` — integrator: Claude Code (review-log compaction)
+  - `docs/decisions/README.md` — integrator: Claude Code (review-log compaction)
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check .`
+  - `cd apps/api && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/architecture tests/integration/test_migrations.py tests/integration/test_migration_0046.py tests/integration/fsrs_store tests/integration/test_desktop_entry.py tests/integration/maintenance tests/integration/transfer tests/unit/backup -q`
+  - `pnpm docs:check`
+  - `pnpm openapi:export` with an empty generated diff
+  - `pnpm ci:postgres` when `TEST_POSTGRES_URL` is set
+- **Integration request:** Delivered 2026-11-13; evidence in
+  `docs/tasks/slices/2026-11-13-review-log-id-blob.md`. The compaction program is complete.
+
+### WS-2026-11-13-review-log-compact
+
+- **Slice:** Slice 23 — Lossless local encodings and merged index (ADR 0142)
+- **Owner:** Claude Code (review-log compaction)
+- **Status:** closed
+- **Integrator:** Claude Code (review-log compaction)
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/fsrs_adapter/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/content/browser_index.py`
+  - `apps/api/migrations/versions/0045_review_log_compact.py`
+  - `apps/api/tests/integration/test_migration_0045.py`
+  - `apps/api/tests/integration/test_migrations.py`
+  - `apps/api/tests/integration/fsrs_store/`
+  - `apps/api/tests/integration/postgres/test_postgres_store.py`
+  - `apps/api/tests/integration/test_desktop_entry.py`
+  - `apps/api/tests/integration/maintenance/test_maintenance_api.py`
+  - `apps/api/tests/integration/transfer/test_transfer.py`
+  - `apps/api/tests/unit/backup/test_backup_service.py`
+  - `apps/api/tests/integration/content/search_corpus.py`
+  - `docs/architecture/database.md`
+  - `docs/testing.md`
+  - `docs/decisions/0142-review-log-compaction.md`
+- **Shared files needed (no write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/ownership.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/slices/` — integrator: Claude Code (review-log compaction)
+  - `docs/README.md` — integrator: Claude Code (review-log compaction)
+  - `docs/decisions/README.md` — integrator: Claude Code (review-log compaction)
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check .`
+  - `cd apps/api && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/architecture tests/integration/test_migrations.py tests/integration/test_migration_0045.py tests/integration/fsrs_store tests/integration/test_desktop_entry.py tests/integration/maintenance tests/integration/transfer tests/unit/backup -q`
+  - `pnpm docs:check`
+  - `pnpm openapi:export` with an empty generated diff
+  - `pnpm ci:postgres` when `TEST_POSTGRES_URL` is set
+- **Integration request:** Delivered 2026-11-13; evidence in
+  `docs/tasks/slices/2026-11-13-review-log-compact.md`. Slice 24 is not started.
+
+### WS-2026-11-13-review-log-benchmark
+
+- **Slice:** Slice 22 — Review-log benchmark harness (ADR 0142 program)
+- **Owner:** Claude Code (review-log compaction)
+- **Status:** closed
+- **Integrator:** Claude Code (review-log compaction)
+- **Owned paths (write):**
+  - `apps/api/scripts/benchmark_review_logs.py`
+  - `apps/api/tests/integration/test_review_log_benchmark.py`
+- **Shared files needed (no write):**
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/ownership.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (review-log compaction)
+  - `docs/tasks/slices/` — integrator: Claude Code (review-log compaction)
+  - `docs/README.md` — integrator: Claude Code (review-log compaction)
+  - `docs/testing.md` — integrator: Claude Code (review-log compaction)
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check scripts/benchmark_review_logs.py tests/integration/test_review_log_benchmark.py`
+  - `cd apps/api && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/integration/test_review_log_benchmark.py -q`
+  - `cd apps/api && uv run pytest tests/architecture/test_ownership.py -q`
+  - `pnpm docs:check`
+- **Integration request:** Delivered 2026-11-13; evidence in
+  `docs/tasks/slices/2026-11-13-review-log-benchmark.md`. Slice 23 is not started.
