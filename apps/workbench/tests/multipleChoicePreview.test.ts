@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   choiceOptionsFromFields,
   choiceSpecOf,
+  previewCards,
   renderPreview,
   stripChoicePrefix,
 } from "../src/noteTypes/preview";
@@ -267,5 +268,84 @@ describe("field-based multiple choice preview", () => {
         text: "Capital of France?\n\nCorrect answer(s): \na) Paris\n",
       },
     ]);
+  });
+});
+
+function basicNoteType(question = "{{front}} {{Tags}}"): NoteTypeOut {
+  return {
+    note_type_id: "00000000-0000-4000-8000-000000000001",
+    key: "basic",
+    name: "Basic",
+    kind: "basic",
+    is_builtin: true,
+    note_count: 1,
+    latex_header: null,
+    latex_footer: null,
+    latex_svg: false,
+    allows_multiple_correct: false,
+    quick_add: false,
+    fields: ["front", "back"].map((name, ordinal) => ({
+      name,
+      field_type: "text",
+      required: name === "front",
+      description: null,
+      font_name: null,
+      font_size: null,
+      html_editor: false,
+      rtl: false,
+      collapsed: false,
+      exclude_from_search: false,
+      sort_field: ordinal === 0,
+      ordinal,
+    })),
+    templates: [
+      {
+        template_id: "00000000-0000-4000-8000-000000001401",
+        key: "forward",
+        name: "Forward",
+        ordinal: 0,
+        render: {
+          kind: "basic",
+          question,
+          answer: "{{FrontSide}}<hr>{{back}} {{Deck}}",
+        },
+      },
+    ],
+  };
+}
+
+describe("Anki special fields in previews", () => {
+  it("renders FrontSide, Tags, and Deck with the supplied context", () => {
+    const preview = renderPreview(
+      basicNoteType(),
+      {
+        key: "forward-0",
+        label: "Forward",
+        templateKey: "forward",
+        ordinal: 0,
+      },
+      { front: "Question", back: "Answer" },
+      [],
+      { deckPath: "Parent::Child", tags: ["alpha"], cardFlag: 2 },
+    );
+    expect(preview.front).toEqual([
+      { kind: "text", text: "Question alpha" },
+    ]);
+    expect(
+      preview.back
+        .filter((segment) => segment.kind === "text")
+        .map((segment) => segment.text)
+        .join(""),
+    ).toBe("Question alpha<hr>Answer Parent::Child");
+  });
+
+  it("hides a preview card when its front conditional is false", () => {
+    const type = basicNoteType("{{#back}}{{front}}{{/back}}");
+    expect(
+      previewCards(type, { front: "Question", back: "" }),
+    ).toEqual([]);
+    expect(
+      previewCards(type, { front: "Question", back: "Answer" }),
+    ).toHaveLength(1);
   });
 });
