@@ -30,6 +30,25 @@ def executable_path() -> Path:
     return DIST / "fsrs-cards-api" / name
 
 
+def verify_gpu_runtime(exe: Path) -> None:
+    """Fail fast when the frozen Windows build lacks the DirectML payload."""
+    if os.name != "nt":
+        return
+    dlls = {
+        path.name.lower()
+        for path in exe.parent.rglob("*.dll")
+        if path.is_file()
+    }
+    if "directml.dll" not in dlls:
+        raise SystemExit(
+            "frozen backend is missing DirectML.dll; expected "
+            "onnxruntime-windowsml in apps/api (found: "
+            + ", ".join(sorted(dlls)[:20])
+            + ")"
+        )
+    print("desktop backend GPU runtime: DirectML.dll present")
+
+
 def main() -> int:
     for sibling in SIBLINGS:
         if not sibling.is_dir():
@@ -57,6 +76,7 @@ def main() -> int:
     exe = executable_path()
     if not exe.is_file():
         raise SystemExit(f"PyInstaller did not produce {exe}")
+    verify_gpu_runtime(exe)
     print(f"desktop backend: {exe}")
     return 0
 

@@ -40,6 +40,10 @@ date: "2026-11-13"
 - **Program report:** the workflow status, problems and diagnoses, plan, results,
   benchmarks, hardware scaling, and a reusable ten-step playbook are collected in
   [Parallel delivery program report](parallel-delivery-program-report.md).
+- **GPU embedding (2026-11-13):** local semantic retrieval selects a GPU ONNX execution
+  provider when one is available and falls back to CPU automatically; the Windows desktop
+  backend ships `onnxruntime-windowsml` (ADR 0143). Evidence is in the
+  [slice record](slices/2026-11-13-gpu-embedding.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use

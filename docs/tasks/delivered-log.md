@@ -7,7 +7,7 @@ date: "2026-11-13"
 
 # Delivered Slice Log
 
-- **Status:** 7 delivery records; newest first.
+- **Status:** 8 delivery records; newest first.
 - **Date:** 2026-11-13
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
@@ -18,6 +18,7 @@ Append-only: add a new file under `tasks/slices/`; never edit a delivered record
 | 2026-11-13 | [Release environment verification](slices/2026-11-13-release-environment-verification.md) | Delivered | — | 42 |
 | 2026-11-13 | [Panel self-registration](slices/2026-11-13-panel-self-registration.md) | Delivered | 0140 | 42 |
 | 2026-11-13 | [Integration and release gate](slices/2026-11-13-integration-release.md) | Delivered | — | 42 |
+| 2026-11-13 | [GPU embedding execution provider](slices/2026-11-13-gpu-embedding.md) | Delivered | 0143 | 43 |
 | 2026-11-13 | [God-file pilots](slices/2026-11-13-god-file-pilots.md) | Delivered | — | 42 |
 | 2026-11-13 | [Generated documentation](slices/2026-11-13-generated-documentation.md) | Delivered | 0141 | 42 |
 | 2026-11-13 | [E2E worker isolation](slices/2026-11-13-e2e-worker-isolation.md) | Delivered | 0139 | 42 |

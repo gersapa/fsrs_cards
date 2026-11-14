@@ -70,7 +70,7 @@ def test_multilingual_golden_set_meets_recall_and_mrr(
     context = create_app_context(
         database_url=database_url,
         environment="test",
-        embedder=OnnxTextEmbedder(MODEL_DIR),
+        embedder=OnnxTextEmbedder(MODEL_DIR, provider_preference="cpu"),
     )
     try:
         client = TestClient(create_app(context), raise_server_exceptions=False)

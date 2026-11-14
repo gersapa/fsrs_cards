@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 141 accepted records, numbered 0001–0141.
+- [ADR index](decisions/README.md) — 142 accepted records, numbered 0001–0143.
 
 ## Online help
 
@@ -86,6 +86,7 @@ authority.
 - [Release environment verification](tasks/slices/2026-11-13-release-environment-verification.md) — Installer and WebView2 restore drill results, the first real GitHub Actions runs, and the two platform defects they exposed and fixed.
 - [Panel self-registration](tasks/slices/2026-11-13-panel-self-registration.md) — One definition per panel, a glob-built registry, derived panel types, and layout-schema and import-boundary guards.
 - [Integration and release gate](tasks/slices/2026-11-13-integration-release.md) — Final gates for the workstream, E2E, documentation, panel, and god-file program, including the serial-run outcome and the stale auth spec fix.
+- [GPU embedding execution provider](tasks/slices/2026-11-13-gpu-embedding.md) — Semantic retrieval prefers a GPU ONNX provider and falls back to CPU; the Windows desktop backend ships the Windows ML runtime.
 - [God-file pilots](tasks/slices/2026-11-13-god-file-pilots.md) — Behavior-preserving extraction of the browser read model, Browse cell/tree helpers, and Note Editor draft helpers.
 - [Generated documentation](tasks/slices/2026-11-13-generated-documentation.md) — YAML front matter across docs, generated indexes and delivered log, append-only slice records, and a docs:check gate.
 - [E2E worker isolation](tasks/slices/2026-11-13-e2e-worker-isolation.md) — One API and temporary library per Playwright worker, a DEV-only browser base override, fresh request contexts, split specs, and a 281-test parallel suite.

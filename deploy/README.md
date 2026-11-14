@@ -97,6 +97,7 @@ service is deferred.
 | `LIBRARY_PATH` | SQLite library path when no `DATABASE_URL` is set. |
 | `MEDIA_DATABASE_URL` | Optional media store URL. SQLite derives `<library-stem>.media.sqlite`; PostgreSQL uses `DATABASE_URL` when unset. |
 | `FSRS_EMBEDDING_MODEL_DIR` | Directory containing `model.onnx` and `tokenizer.json`; default `<library-dir>/models/paraphrase-multilingual-MiniLM-L12-v2`. Without it, semantic retrieval reports unavailable. |
+| `FSRS_EMBEDDING_PROVIDER` | `auto` (default; GPU when available, CPU otherwise) or `cpu` to force CPU inference. Windows packages the Windows ML runtime; Linux uses the CPU runtime. |
 | `REGISTRATION_ENABLED` | `1` to allow self-service signup; code default is `0`. |
 | `AUTH_TOKEN_TTL_HOURS` | Login token lifetime (default 720). |
 | `PASSWORD_MIN_LENGTH` | Minimum password length (default 12, minimum 8). |

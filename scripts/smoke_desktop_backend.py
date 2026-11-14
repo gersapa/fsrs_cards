@@ -182,6 +182,19 @@ def main() -> int:
                     ), retrieval
                     assert retrieval["dimension"] == 384, retrieval
 
+                    # Status alone never creates an ONNX session. Run one
+                    # embedding so the frozen runtime and its execution
+                    # provider are exercised.
+                    status, body = post_json(
+                        f"{base}/v1/retrieval/search",
+                        {"query": "cardiac physiology", "limit": 5},
+                        TOKEN,
+                    )
+                    assert status == 200, (status, body)
+                    search = json.loads(body)
+                    assert search["items"] == [], search
+                    assert search["total"] == 0, search
+
                 status, body = request(f"{base}/v1/maintenance/backups", TOKEN)
                 assert status == 200, (status, body)
                 assert json.loads(body)["supported"] is True

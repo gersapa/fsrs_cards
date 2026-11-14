@@ -97,6 +97,8 @@ release gate, not a per-session requirement.
 | `apps/api/migrations/**` or `infrastructure/database/schema.py` | `uv run pytest tests/architecture/test_migration_heads.py tests/integration/test_migrations.py -q`; disposable Alembic round-trip; `uv run mypy src` |
 | `apps/api/src/fsrs_cards_api/modules/content/**` | `uv run pytest tests/integration/content tests/unit/content -q`; `uv run ruff check .`; `uv run mypy src` |
 | `apps/api/src/fsrs_cards_api/infrastructure/content/**` | `uv run pytest tests/integration/content -q`; ruff; mypy |
+| `apps/api/src/fsrs_cards_api/modules/retrieval/**` or `infrastructure/retrieval/**` | `uv run pytest tests/unit/retrieval tests/integration/retrieval -q`; `uv run ruff check .`; `uv run mypy src` |
+| `apps/api/scripts/**` | `uv run ruff check .`; run the script directly when it has a safe invocation |
 | `apps/workbench/src/panels/**` | `pnpm workbench:typecheck`; targeted Vitest files; `pnpm workbench:build` |
 | Central workbench shell files | `pnpm workbench:typecheck`; `tests/registry.test.ts` and `tests/panelImports.test.ts`; `pnpm workbench:build` |
 | `apps/workbench/e2e/**` | Targeted `playwright test <files>`; the full E2E suite at integration until ADR 0139 lands |
@@ -111,3 +113,45 @@ release sequence remain the integration baseline.
 
 Archive closed records here, newest first, and remove their active claims. Do not leave a
 stale active record.
+
+### WS-2026-11-13-gpu-embedding
+
+- **Slice:** GPU embedding execution provider (ADR 0143)
+- **Owner:** Claude Code (gpu-embedding)
+- **Status:** closed
+- **Integrator:** Claude Code (gpu-embedding)
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/infrastructure/retrieval/`
+  - `apps/api/tests/unit/retrieval/`
+  - `apps/api/tests/integration/retrieval/`
+  - `apps/api/scripts/benchmark_embedding.py`
+  - `apps/api/pyproject.toml`
+  - `apps/api/uv.lock`
+  - `apps/desktop/backend/fsrs_cards_api.spec`
+  - `scripts/build_desktop_backend.py`
+  - `scripts/smoke_desktop_backend.py`
+  - `docs/decisions/0143-gpu-embedding-execution-provider.md`
+  - `docs/tasks/slices/2026-11-13-gpu-embedding.md`
+  - `docs/architecture/assistant.md`
+  - `deploy/README.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: Claude Code (gpu-embedding)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (gpu-embedding)
+  - `docs/testing.md` — integrator: Claude Code (gpu-embedding)
+  - `docs/README.md` — integrator: Claude Code (gpu-embedding)
+  - `docs/decisions/README.md` — integrator: Claude Code (gpu-embedding)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (gpu-embedding)
+- **Scoped verification:**
+  - `cd apps/api && uv run pytest tests/unit/retrieval tests/integration/retrieval -q`
+  - `cd apps/api && uv run pytest tests/unit -q`
+  - `pnpm ci:backend`
+  - `cd apps/api && uv run ruff check .`
+  - `cd apps/api && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/architecture tests/test_openapi_snapshot.py -q`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+  - `pnpm docs:check`
+  - `pnpm desktop:backend:build`; `pnpm desktop:smoke`; `pnpm desktop:bundle`
+- **Integration request:** Delivered 2026-11-13; evidence in
+  `docs/tasks/slices/2026-11-13-gpu-embedding.md`. No schema, migration, or OpenAPI
+  change. `pnpm ci:backend` passed (1,003 passed, 7 skipped) with the concurrently
+  delivered review-log slices in the same tree.
