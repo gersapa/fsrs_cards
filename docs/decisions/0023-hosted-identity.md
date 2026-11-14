@@ -1,3 +1,10 @@
+---
+title: "0023 — Hosted email/password identity"
+summary: "ADR 0021 deferred registration, password login, and token expiry; v1 used only management-issued bearer tokens. The hosted webapp needs self-service accounts,…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0023 — Hosted email/password identity
 
 - **Status:** Accepted

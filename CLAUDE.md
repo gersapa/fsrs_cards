@@ -15,18 +15,18 @@ backend is a FastAPI modular monolith over a portable SQLite library pair (Postg
 This is a fresh repository: do not import or copy code from the sibling `learning-app`;
 reuse its proven patterns only. Current state: v1 slices 0–19, desktop packaging, hosted
 identity, library safety, refinements, browser search, the browser column/metric/
-thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin, context-aware tag suggestions with advanced settings), the specialized `.fszc` UWorld container import (including multi-volume sets), standalone note type export/import as a single `.fsznt` file, video/audio media, the 21-field Uworld Qbank exporter spec with source fill, and 512-character nested note tags are complete; main schema 42, media companion schema 5; ADRs 0001–0137; [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
+thumbnail/reschedule slices, image media, the Image Occlusion note type, read-only simulation, the Media Library browser, content-addressed media, tiered automatic backups, desktop local profiles, external backup reminders, Media Library maintenance (resizable columns/thumbnails, rename, Zotero-style tags, name+tag search, confirmed delete, Recycle Bin, context-aware tag suggestions with advanced settings), the specialized `.fszc` UWorld container import (including multi-volume sets), standalone note type export/import as a single `.fsznt` file, video/audio media, the 21-field Uworld Qbank exporter spec with source fill, and 512-character nested note tags are complete. Active schema versions are in [Database](docs/architecture/database.md); the decision history is in the [ADR index](docs/decisions/README.md); [roadmap](docs/tasks/slice-roadmap.md) is the handoff.
 
 ## Read before you work
 
 Every substantial session reads this file, [docs/SDLC-GOVERNANCE.md](docs/SDLC-GOVERNANCE.md),
-and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by task:
+[docs/tasks/ownership.md](docs/tasks/ownership.md), and [docs/tasks/slice-roadmap.md](docs/tasks/slice-roadmap.md). Then route by task:
 
 | Task area | Read first | Key ADRs |
 |---|---|---|
 | Requirements and scope | [Product brief](docs/product/PROJECT_BRIEF.md) | — |
 | Process, gates, releases | [SDLC governance](docs/SDLC-GOVERNANCE.md) | — |
-| Current slice and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md) | — |
+| Current slice, workstreams, and handoff | [Slice roadmap](docs/tasks/slice-roadmap.md), [Ownership](docs/tasks/ownership.md) | 0138 |
 | System context, modules, runtime, auth, desktop profiles | [Overview](docs/architecture/overview.md), [Profiles help](docs/help/profiles.md) | 0001, 0005, 0006, 0021–0024, 0118 |
 | Notes, note types, templates | [Domain model](docs/architecture/domain-model.md) | 0004, 0030–0033, 0046, 0047, 0050, 0058, 0106, 0108, 0128 |
 | Scheduling, queues, sessions, planning | [Scheduling](docs/architecture/scheduling.md), [Simulation](docs/architecture/simulation.md), [exam_revision integration](docs/architecture/exam-revision-integration.md) | 0005, 0006, 0012–0020, 0045 |
@@ -145,7 +145,7 @@ apps/api/          FastAPI backend
                        planning/import_export/assistant/retrieval; identity; backups
     modules/           health, identity, maintenance, content, sessions, reviews,
                        statistics, planning, simulation, import_export, assistant, retrieval, bridge
-  migrations/          Alembic (0001–0043)
+  migrations/          Alembic migrations
   scripts/             OpenAPI export, admin, embedding model, MCP bridge, deploy
   tests/               unit/integration/architecture/postgres
 apps/workbench/    React/Vite/Dockview workbench
@@ -176,12 +176,12 @@ token; no scheduling or content logic moves into Rust. Details:
 
 ## Verification gate
 
-`pnpm ci:backend` and `pnpm ci:frontend` are the local gate (`pnpm ci:postgres` with a
-database). The full release sequence — migration round-trip, desktop build/smoke/bundle,
-both E2E suites, Rust tests — is in [Slice roadmap](docs/tasks/slice-roadmap.md). After
-documentation or help-topic changes run `uv run pytest
-tests/architecture/test_documentation.py -q` from `apps/api`. Report what was tested and
-what remains unimplemented.
+A workstream runs the scoped checks for its owned paths
+([Ownership](docs/tasks/ownership.md#scoped-verification-matrix)). `pnpm ci:backend` and
+`pnpm ci:frontend` are the integration gate; the full release sequence — migration round-trip,
+desktop build/smoke/bundle, both E2E suites, Rust tests — is in [Slice roadmap](docs/tasks/slice-roadmap.md).
+After documentation changes run `uv run pytest tests/architecture/test_documentation.py -q`
+from `apps/api`. Report what was tested and what remains unimplemented.
 
 ## Documentation and repository practice
 
@@ -190,10 +190,10 @@ what remains unimplemented.
   not re-litigated; a correction is a new ADR.
 - This file is capped at 200 lines. Task-specific behavior belongs in the owning
   `docs/architecture/*.md` plus a routing row. Adding, moving, or deleting a document
-  requires a link in [docs/README.md](docs/README.md); a new ADR requires a row in
-  [docs/decisions/README.md](docs/decisions/README.md). Update architecture docs when a
-  contract or invariant changes, and the roadmap every slice. The documentation test
-  enforces index coverage, links, this budget, and help-topic parity.
+  requires front matter and `pnpm docs:generate`; a new ADR is picked up by the generator.
+  Update architecture docs when a contract or invariant changes, and the roadmap every
+  slice. The documentation test enforces generated-output currency, index coverage, links,
+  this budget, and help-topic parity.
 - Dialogs carry no Help button: use `HelpButton` (`?`), which emits `status.hint` and opens
   `docs/help/<topic>.md`.
 - Runtime artifacts (`__pycache__`, `.venv`, `node_modules`, `dist`, caches, `data/`) are

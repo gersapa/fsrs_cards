@@ -1,9 +1,16 @@
+---
+title: "Frontend Workbench"
+summary: "Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters."
+status: "Active"
+date: "2026-11-13"
+---
+
 # Frontend Workbench
 
 - **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
   events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
   and refinement state lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-11
+- **Date:** 2026-11-13
 
 ## Regions
 
@@ -103,7 +110,21 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 
 ## Panel contracts
 
-- `PANEL_REGISTRY` maps every panel type to a title, default config, and component.
+- `shell/panelTypes.ts` holds empty `PanelTypeMap` and `PanelConfigMap` interfaces;
+  `PanelType`, `PanelInstance`, `PanelProps`, and `PanelDefinition` are derived from them.
+- Every `src/panels/<dir>/definition.ts` augments those maps with its own config and exports
+  one `definition` (`type`, `title`, `defaultConfig`, lazy `component`). The definition lives
+  beside the panel it declares.
+- `panelRegistry.ts` builds `PANEL_REGISTRY` from
+  `import.meta.glob("../panels/*/definition.ts", { eager: true })`, rejects duplicate or
+  missing definitions, and derives `PANEL_TYPES`. There is no central panel list. Definition
+  modules are eager and small; panel components stay behind `lazyPanel`.
+- The persisted layout schema (`shell/layout/schema.ts`) remains a separate contract.
+  `tests/registry.test.ts` checks every panel directory has exactly one definition, every
+  definition has a matching type, and the layout schema covers the same types.
+  `tests/panelImports.test.ts` enforces the import boundary.
+- Adding a panel touches its own directory and `layout/schema.ts`; it does not edit a
+  central type union or registry list.
 - `createPanelInstance` returns a typed instance with a stable ID; the workspace focuses an
   existing instance of the same type instead of opening a duplicate.
 - `PanelHost` wraps every lazy panel in `PanelErrorBoundary`; a render error shows the panel
@@ -119,9 +140,11 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   and Restore… beside Fields/Templates/Options tabs (the selected type's kind/note-count
   summary sits at the tab bar's right in the theme's blue), sharing `src/noteTypes/`
   editors with the Notes panel dialogs. Clone copies the selected type and prefills
-  `<Name> (copy)`; the panel has no New action. Export writes the selected type as
-  `<safe name>.fsznt` through a native Save As prompt on the desktop (and the File System
-  Access picker in Chromium browsers; other browsers download) (ADR 0134). Import reads a
+  `<Name> (copy)`; the panel has no New action. Export suggests
+  `<YYYYMMDD>_<note type>_<profile>.fsznt` and writes it through a native Save As prompt on
+  the desktop (and the File System Access picker in Chromium browsers; other browsers
+  download) (ADR 0134); the status line reports the folder when the platform exposes it,
+  otherwise the saved file name. Import reads a
   `.fsznt`/`.json` file, shows a preview of
   its fields, card types, options, warnings, and errors, lets the user adjust the name, and
   creates a new custom type; a taken name gets an `(imported)` suffix. Delete warns first and is refused while any saved note still uses
@@ -437,8 +460,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   window, and the row menu, floating editor window, and shared context menu portal to the
   owning document (`shell/portalTarget.ts`) so they also stay in a detached window.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
-- Panels never import another panel, the registry, Dockview, or Tauri APIs. An
-  architecture test enforces this.
+- Each panel's `definition.ts` is its only registry coupling. It imports shared shell
+  services, never another panel or the registry.
+- Panels never import another panel, the registry, Dockview, or Tauri APIs.
+  `tests/panelImports.test.ts` enforces this.
 - Dialogs carry a `?` icon instead of a Help button: hovering or focusing it writes a
   one-line hint to the status bar (`status.hint` on the event bus) and clicking opens the
   matching page under `docs/help/` through `platform.openExternal`.

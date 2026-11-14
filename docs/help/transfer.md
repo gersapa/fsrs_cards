@@ -1,3 +1,10 @@
+---
+title: "Import and export"
+summary: "Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Import and export
 
 The Transfer panel has two modes:

@@ -1,3 +1,10 @@
+---
+title: "0092 — Per-user Browser editor default"
+summary: "The embedded card editor pane in the Browser remembered its open/closed state in browser-local storage under fsrs-cards.browse.editor-pane.v1, defaulting to…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0092 — Per-user Browser editor default
 
 - **Status:** Accepted

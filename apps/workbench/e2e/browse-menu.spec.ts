@@ -1,8 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 interface SeededNote {
   noteId: string;
@@ -12,11 +11,11 @@ interface SeededNote {
 async function seed(
   request: import("@playwright/test").APIRequestContext,
 ): Promise<{ deckName: string; notes: SeededNote[] }> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const deckName = `Menu-${Date.now()}`;
-  const deckResponse = await request.post(`${API}/v1/decks`, {
+  const deckResponse = await request.post(`/v1/decks`, {
     data: { name: deckName, preset_id: decks[0]?.preset_id },
   });
   expect(deckResponse.ok()).toBeTruthy();
@@ -24,7 +23,7 @@ async function seed(
 
   const notes: SeededNote[] = [];
   for (const letter of ["A", "B", "C", "D"]) {
-    const response = await request.post(`${API}/v1/notes`, {
+    const response = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deckId,
@@ -170,7 +169,7 @@ test("Notes adds tags, marks, and shows planned actions as soon", async ({
   await tagsDialog.getByRole("button", { name: "Add tags", exact: true }).click();
   await expect(page.getByText("Added 2 tags to 1 note.")).toBeVisible();
   const tagged = (await (
-    await request.get(`${API}/v1/notes/${notes[0]!.noteId}`)
+    await request.get(`/v1/notes/${notes[0]!.noteId}`)
   ).json()) as { tags: string[] };
   expect(tagged.tags).toContain("menu-check");
   expect(tagged.tags).toContain("exam::2026");
@@ -182,7 +181,7 @@ test("Notes adds tags, marks, and shows planned actions as soon", async ({
   await removeDialog.getByRole("button", { name: "Remove tags", exact: true }).click();
   await expect(page.getByText("Removed 1 tag from 1 note.")).toBeVisible();
   const untagged = (await (
-    await request.get(`${API}/v1/notes/${notes[0]!.noteId}`)
+    await request.get(`/v1/notes/${notes[0]!.noteId}`)
   ).json()) as { tags: string[] };
   expect(untagged.tags).not.toContain("menu-check");
 
@@ -202,13 +201,13 @@ test("Cards changes deck, sets a flag, and shows card info", async ({
   request,
 }) => {
   const { deckName, notes } = await seed(request);
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   // Move into a throwaway deck so the shared Default deck keeps its contents.
   // Create it before the panel mounts so its deck list already includes it.
   const targetName = `MenuTarget-${Date.now()}`;
-  const targetResponse = await request.post(`${API}/v1/decks`, {
+  const targetResponse = await request.post(`/v1/decks`, {
     data: { name: targetName, preset_id: decks[0]?.preset_id },
   });
   expect(targetResponse.ok()).toBeTruthy();
@@ -225,7 +224,7 @@ test("Cards changes deck, sets a flag, and shows card info", async ({
   await deckDialog.getByRole("button", { name: "Move" }).click();
   await expect(page.getByText("Moved 1 note.")).toBeVisible();
   const moved = (await (
-    await request.get(`${API}/v1/notes/${notes[0]!.noteId}`)
+    await request.get(`/v1/notes/${notes[0]!.noteId}`)
   ).json()) as { deck_id: string };
   expect(moved.deck_id).toBe(target.deck_id);
 
@@ -238,7 +237,7 @@ test("Cards changes deck, sets a flag, and shows card info", async ({
   await browse.getByRole("menuitemradio", { name: "Blue" }).click();
   await expect(page.getByText("Flag set on 1 card.")).toBeVisible();
   const remaining = (await (
-    await request.get(`${API}/v1/browser/cards?query=${encodeURIComponent(
+    await request.get(`/v1/browser/cards?query=${encodeURIComponent(
       `deck:${deckName}`,
     )}`)
   ).json()) as { items: Array<{ card_id: string; flag: number }> };

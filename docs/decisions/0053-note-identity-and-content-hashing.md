@@ -1,3 +1,10 @@
+---
+title: "0053 — Note identity, revisions, and canonical content hashing"
+summary: "AI-assisted curation without full-collection access. A user wants to hand an AI one or a few records, let it review or enrich them, and re-import them. The app…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0053 — Note identity, revisions, and canonical content hashing
 
 - **Status:** Accepted

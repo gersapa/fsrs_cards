@@ -1,3 +1,10 @@
+---
+title: "0130 — Media tag suggestions from image and note context"
+summary: "The Media Library's MediaTagsDialog shows every existing media tag in a single flat chip row. With a large vocabulary that is a memory and scanning task: the…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0130 — Media tag suggestions from image and note context
 
 - **Status:** Accepted

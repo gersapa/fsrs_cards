@@ -1,3 +1,10 @@
+---
+title: "Simulation and Forecasting"
+summary: "fsrs-full commit a1c10c45d81c8fffd0272a6063997fea25e3800b adds simulation, workload forecasting, retention experiments, and synthetic histories. The…"
+status: "Active"
+date: "2026-11-09"
+---
+
 # Simulation and Forecasting
 
 - **Status:** Read-only **Simulation** area implemented (ADR 0109): two endpoints, a

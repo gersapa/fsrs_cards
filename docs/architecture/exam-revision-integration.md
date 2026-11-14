@@ -1,3 +1,10 @@
+---
+title: "exam_revision integration"
+summary: "The app-owned fsrs_cards side of the exam_revision integration: data mapping, capacity precedence, persistence, plan-aware queue, and verification."
+status: "Active"
+date: "2026-11-07"
+---
+
 # exam_revision integration
 
 - **Status:** Active integration guide for this repository. Governed by

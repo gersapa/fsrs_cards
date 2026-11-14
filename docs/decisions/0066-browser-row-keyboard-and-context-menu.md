@@ -1,3 +1,10 @@
+---
+title: "0066 — Browser row keyboard navigation and context menu"
+summary: "The Browse table accepted click, Ctrl-click, and Shift-click, plus two keys on a focused row: Enter and Space. Every row carried tabIndex={0}, so Tab walked…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0066 — Browser row keyboard navigation and context menu
 
 - **Status:** Accepted

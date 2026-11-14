@@ -1,3 +1,10 @@
+---
+title: "Note identity and future synchronization"
+summary: "This document describes the identity/versioning foundation implemented in schema 21 and the master → student synchronization model the application is prepared…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Note identity and future synchronization
 
 This document describes the identity/versioning foundation implemented in schema 21 and the

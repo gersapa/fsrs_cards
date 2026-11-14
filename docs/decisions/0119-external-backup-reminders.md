@@ -1,3 +1,10 @@
+---
+title: "0119 — External backup reminders"
+summary: "Desktop snapshots are automatic and local: they recover from a bad restore, accidental change, or schema upgrade, but they share the disk with the live…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0119 — External backup reminders
 
 - **Status:** Accepted

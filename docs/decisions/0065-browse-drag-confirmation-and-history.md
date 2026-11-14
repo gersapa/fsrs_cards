@@ -1,3 +1,10 @@
+---
+title: "0065 — Browse drag confirmation, undo, and redo"
+summary: "ADR 0063 made a drop apply immediately: a deck drop moves every affected note, a tag drop edits every affected note, and a flag drop changes every card. The…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0065 — Browse drag confirmation, undo, and redo
 
 - **Status:** Accepted

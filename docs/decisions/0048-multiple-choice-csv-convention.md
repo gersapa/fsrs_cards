@@ -1,3 +1,10 @@
+---
+title: "0048 — Multiple Choice CSV column convention"
+summary: "Field-based Multiple Choice (ADR 0046) exposes one note field per choice, so CSV import can map choices like ordinary fields instead of the legacy per-column…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0048 — Multiple Choice CSV column convention
 
 - **Status:** Accepted

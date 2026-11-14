@@ -67,7 +67,7 @@ import {
   saveMediaLibraryPrefs,
   subscribeMediaLibraryPrefs,
   type MediaView,
-} from "./mediaPreferences";
+} from "../../media/mediaPreferences";
 import {
   deleteConfirmation,
   emptyConfirmation,
@@ -81,7 +81,7 @@ import {
   clampThumbnailSize,
   resetThumbnailSize,
   stepThumbnailSize,
-} from "./mediaThumbnailSize";
+} from "../../media/mediaThumbnailSize";
 import styles from "./MediaPanel.module.css";
 
 interface HoverState {

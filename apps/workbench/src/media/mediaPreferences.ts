@@ -10,7 +10,7 @@ import type {
   SortDirection,
 } from "@fsrs-cards/api-client";
 
-import { profileStorage } from "../../shell/profileStorage";
+import { profileStorage } from "../shell/profileStorage";
 import {
   DEFAULT_THUMBNAIL_MAX,
   DEFAULT_THUMBNAIL_SIZE,

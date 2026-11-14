@@ -1,3 +1,10 @@
+---
+title: "Simulation"
+summary: "The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Simulation
 
 The Simulation panel forecasts how much reviewing your current cards will cost and compares

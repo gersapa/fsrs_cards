@@ -1,3 +1,10 @@
+---
+title: "0035 — Editor toolbar and stacked card preview"
+summary: "The Notes editor offered only Fields…, Cards…, Cloze, and Clear field above the fields, and its preview showed one side at a time behind Front/Back buttons.…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0035 — Editor toolbar and stacked card preview
 
 - **Status:** Accepted

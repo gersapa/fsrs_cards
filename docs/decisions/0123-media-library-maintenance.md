@@ -1,3 +1,10 @@
+---
+title: "0123 — Media Library maintenance: columns, thumbnails, rename, tags, and search"
+summary: "The Media Library is a maintenance browser for the companion image store. Its list columns were fixed, grid thumbnails had one size, records could only keep…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0123 — Media Library maintenance: columns, thumbnails, rename, tags, and search
 
 - **Status:** Accepted

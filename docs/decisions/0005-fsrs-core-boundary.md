@@ -1,3 +1,10 @@
+---
+title: "0005 — fsrs-core boundary"
+summary: "fsrs-core is the authoritative FSRS-6 implementation for the Kuremo workspace. It exposes persistence ports rather than a database, and its contract must be…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0005 — fsrs-core boundary
 
 - **Status:** Accepted

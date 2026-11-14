@@ -1,3 +1,10 @@
+---
+title: "0117 — Tiered automatic backups"
+summary: "The first backup refinement kept a fixed number of daily snapshots and relied on the launch to create them. A long session could lose hours of work, and a flat…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0117 — Tiered automatic backups
 
 - **Status:** Accepted

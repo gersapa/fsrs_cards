@@ -1,3 +1,10 @@
+---
+title: "0099 — Browse search layers: grammar and meaning fields"
+summary: "Browse used one text box for two jobs: the keyword/grammar query in normal mode and the natural-language description in semantic mode. Semantic mode also made…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0099 — Browse search layers: grammar and meaning fields
 
 - **Status:** Accepted; amends ADR 0072, ADR 0080, and ADR 0089.

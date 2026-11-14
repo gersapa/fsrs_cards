@@ -1,3 +1,10 @@
+---
+title: "0011 — Import/export scope"
+summary: "Users need to move content in and out and other applications must be able to read the library. Anki's .apkg format is the largest migration source but includes…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0011 — Import/export scope
 
 - **Status:** Accepted

@@ -12,7 +12,7 @@ import {
   writeTransferExportDelimiter,
   writeTransferImportDelimiter,
   type TransferDelimiter,
-} from "../src/panels/transfer/transferPreferences";
+} from "../src/transfer/transferPreferences";
 
 function fakeStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

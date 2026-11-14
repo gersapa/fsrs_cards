@@ -1,8 +1,15 @@
-# 0030 — Note-type management, default types, and dialog help
+---
+title: "0030 â€” Note-type management, default types, and dialog help"
+summary: "ADR 0004 made note types, fields, and templates table-backed but left them code-defined and read-only; the Notes panel could not add, rename, or delete a note…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
+# 0030 â€” Note-type management, default types, and dialog help
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended:** 2026-11-03 � the Multiple Choice default fields, single/multi-answer flag, and typed-answer review are updated by ADRs 0046 and 0049.
+- **Amended:** 2026-11-03 — the Multiple Choice default fields, single/multi-answer flag, and typed-answer review are updated by ADRs 0046 and 0049.
 - **Vocabulary:** note, note type, template, card type, and card follow ADR 0031.
 
 ## Context
@@ -17,7 +24,7 @@ reversed card), Basic (optional reversed card), Basic (type in the answer), and 
 this product adds Multiple Choice.
 
 Anki implements these behaviours in its note-type templates: an optional reverse card
-lives in a `{{#Add Reverse}}…{{/Add Reverse}}` conditional, and a typed answer uses
+lives in a `{{#Add Reverse}}â€¦{{/Add Reverse}}` conditional, and a typed answer uses
 `{{type:Back}}`. A template produces a card only if it can render from the note's
 non-empty fields. Anki's note-type dialogs also carry a Help button; this product
 rejects Help buttons in favour of contextual help.
@@ -59,11 +66,11 @@ separate product decision. The product brief is revised to match this table.
   Fields and templates are copied with new template IDs. Editing fields and templates
   remains deferred to the template-language decision (ADR 0004).
 - **Rename** changes the display name only; the `key` is stable.
-- **Delete** is refused while any note references the type — including soft-deleted
+- **Delete** is refused while any note references the type â€” including soft-deleted
   notes, because purge is still deferred. Deleting a built-in hides it for that user;
   deleting a custom type removes its rows.
 - **Options** stores a LaTeX header, footer, and dvisvgm flag per note type. The
-  defaults are Anki's `\documentclass[12pt]{article}…` header and `\end{document}`
+  defaults are Anki's `\documentclass[12pt]{article}â€¦` header and `\end{document}`
   footer. Cards do not render math yet; these values are metadata for a later math
   decision.
 
@@ -81,9 +88,9 @@ note-type name.
 ### Windows and help
 
 - **Choose Note Type** opens from the Type control (new notes only; a saved note keeps
-  its type). It has a Filter box, the note-type list, and Choose / Manage… / Cancel.
-- **Note Types** lists each type with its note count and offers Add…, Rename…,
-  Delete, Options…, and Close. Add and Rename use a small name window.
+  its type). It has a Filter box, the note-type list, and Choose / Manageâ€¦ / Cancel.
+- **Note Types** lists each type with its note count and offers Addâ€¦, Renameâ€¦,
+  Delete, Optionsâ€¦, and Close. Add and Rename use a small name window.
 - **Options for {type}** holds the LaTeX header, footer, and dvisvgm switch with
   Save and Cancel.
 - All three float over the panel, center themselves, and are resizable from the

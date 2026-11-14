@@ -1,8 +1,15 @@
-# 0007 — Multiple-choice storage and presentation
+---
+title: "0007 â€” Multiple-choice storage and presentation"
+summary: "Multiple-choice cards must show options in a different position on every repetition. No option may remain in the same position as in the immediately previous…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
+# 0007 â€” Multiple-choice storage and presentation
 
 - **Status:** Accepted
 - **Date:** 2026-10-31
-- **Amended:** 2026-11-03 � field storage/authoring and the single-selection model are superseded by ADR 0046; the two-phase review, no-fixed-point shuffle, and manual rating remain.
+- **Amended:** 2026-11-03 — field storage/authoring and the single-selection model are superseded by ADR 0046; the two-phase review, no-fixed-point shuffle, and manual rating remain.
 
 ## Context
 
@@ -16,7 +23,7 @@ path to future review modes such as one-by-one.
 - The `multiple_choice` note type stores `prompt` in note fields and options in a
   normalized `note_options` table: `option_id`, `user_id`, `note_id`, `position`, `text`,
   `is_correct`, `deleted_at`.
-- Normal authoring allows 2–5 options; the absolute hard cap is 8. A check constraint on
+- Normal authoring allows 2â€“5 options; the absolute hard cap is 8. A check constraint on
   presentation positions allows `0..7`.
 - Authoring `position` is immutable ordering metadata and is never changed by reviews.
 - `card_presentations` records each serving: presentation ID, user, card, optional
@@ -43,7 +50,7 @@ path to future review modes such as one-by-one.
 ## Consequences
 
 - Presentation rows are review metadata, not scheduling state; they never affect FSRS.
-- The shuffle rule is testable: two options always reverse; 3–5 options never keep a
+- The shuffle rule is testable: two options always reverse; 3â€“5 options never keep a
   carried option in place; added/removed options only constrain shared IDs.
 - Storage grows one presentation row per served multiple-choice card; a retention policy
   is a later decision.

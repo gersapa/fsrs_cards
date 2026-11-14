@@ -1,3 +1,10 @@
+---
+title: "0087 — Review cards are due for their whole study day"
+summary: "fsrscore's due policy keeps a REVIEW card's original time of day inside the target study day: reviewing at 14:00 with a one-day interval makes the card due at…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0087 — Review cards are due for their whole study day
 
 - **Status:** Accepted

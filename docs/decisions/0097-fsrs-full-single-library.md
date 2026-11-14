@@ -1,3 +1,10 @@
+---
+title: "0097 — Use fsrs-full for scheduling and preset optimization"
+summary: "The scheduler came from fsrs-core (a py-fsrs wrapper) and the preset optimizer from an application-owned adapter over fsrs-rs-python. The two implementations…"
+status: "Accepted"
+date: "2026-11-07"
+---
+
 # 0097 — Use fsrs-full for scheduling and preset optimization
 
 - **Status:** Accepted

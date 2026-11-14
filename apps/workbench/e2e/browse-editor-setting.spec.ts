@@ -1,9 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import { setBrowserEditorOpen } from "./support/settings";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("the Browser editor follows the user's account setting", async ({
   page,
@@ -41,7 +40,7 @@ test("the Browser editor follows the user's account setting", async ({
     await expect
       .poll(async () => {
         const settings = (await (
-          await request.get(`${API}/v1/settings`)
+          await request.get(`/v1/settings`)
         ).json()) as { browser: { editor_open: boolean } };
         return settings.browser.editor_open;
       })

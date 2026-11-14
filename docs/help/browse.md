@@ -1,3 +1,10 @@
+---
+title: "Browse"
+summary: "Browse is the card browser: every card in the library in one sortable table, with Anki-style search and filters. Select Browse on the activity bar, then choose…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Browse
 
 **Browse** is the card browser: every card in the library in one sortable table, with

@@ -1,20 +1,19 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import { endAllSessions } from "./support/sessions";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function createDeck(
   request: APIRequestContext,
   name: string,
   presetId?: string,
 ): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: presetId ?? decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -25,7 +24,7 @@ async function startSession(
   request: APIRequestContext,
   deckId: string,
 ): Promise<string> {
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [deckId], include_new: true },
       allow_ahead: false,
@@ -56,7 +55,7 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
 }) => {
   await endAllSessions(request);
   const suffix = Date.now();
-  const presetResponse = await request.post(`${API}/v1/presets`, {
+  const presetResponse = await request.post(`/v1/presets`, {
     data: {
       name: `Timer preset ${suffix}`,
       new_per_day: 200,
@@ -67,19 +66,19 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
   const presetId = ((await presetResponse.json()) as { preset_id: string })
     .preset_id;
   const optionsResponse = await request.get(
-    `${API}/v1/presets/${presetId}/options`,
+    `/v1/presets/${presetId}/options`,
   );
   expect(optionsResponse.ok()).toBeTruthy();
   const options = (await optionsResponse.json()) as { version: number };
   const patched = await request.patch(
-    `${API}/v1/presets/${presetId}/options`,
+    `/v1/presets/${presetId}/options`,
     { data: { version: options.version, show_timer: true } },
   );
   expect(patched.ok()).toBeTruthy();
 
   const deckId = await createDeck(request, `Floating options ${suffix}`, presetId);
   const front = `Floating options card ${suffix}`;
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
@@ -161,7 +160,7 @@ test("Deck Options floats over Review and restarts the repetition on close", asy
     await expect(dialog).toHaveCount(0);
     await expect(review.getByText(/Time: [0-1]\.\d/)).toBeVisible();
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -173,7 +172,7 @@ test("an answered multiple-choice card is re-served after the options window clo
 }) => {
   await endAllSessions(request);
   const suffix = Date.now();
-  const presetResponse = await request.post(`${API}/v1/presets`, {
+  const presetResponse = await request.post(`/v1/presets`, {
     data: {
       name: `MC preset ${suffix}`,
       new_per_day: 200,
@@ -186,7 +185,7 @@ test("an answered multiple-choice card is re-served after the options window clo
   const deckName = `Floating MC ${suffix}`;
   const prompt = `Floating MC prompt ${suffix}`;
   const deckId = await createDeck(request, deckName, presetId);
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: "multiple_choice",
       deck_id: deckId,
@@ -231,7 +230,7 @@ test("an answered multiple-choice card is re-served after the options window clo
     await review.getByRole("button", { name: "Show answer" }).click();
     await expect(review.getByText("Correct", { exact: true })).toBeVisible();
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }

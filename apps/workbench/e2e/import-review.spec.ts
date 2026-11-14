@@ -1,16 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("imported CSV questions refresh the library and can be reviewed", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const name = `Imported ${Date.now()}`;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]?.preset_id },
   });
   expect(created.ok()).toBeTruthy();

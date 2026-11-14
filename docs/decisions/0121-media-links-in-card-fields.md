@@ -1,3 +1,10 @@
+---
+title: "0121 — Media links in card fields and the floating image viewer"
+summary: "Images in a field are inline alt references (ADR 0105, ADR 0116). That is right for a diagram the card tests, but wrong for an explanation: a large image…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0121 — Media links in card fields and the floating image viewer
 
 - **Status:** Accepted

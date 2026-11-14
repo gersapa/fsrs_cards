@@ -1,3 +1,10 @@
+---
+title: "0101 — Editor tag suggestions as click-to-add chips"
+summary: "Fast Add shows semantic tag suggestions as chips, backed by POST /v1/retrieval/suggest, but the shared NoteEditor used by the Notes panel and the Browser's…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0101 — Editor tag suggestions as click-to-add chips
 
 - **Status:** Accepted

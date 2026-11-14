@@ -1,7 +1,14 @@
+---
+title: "Architecture Decision Records"
+summary: "Index of every architecture decision record, numbered 0001–0141."
+status: "Active"
+date: "2026-11-13"
+---
+
 # Architecture Decision Records
 
-- **Status:** 134 accepted records, numbered 0001–0134; this page indexes every ADR.
-- **Date:** 2026-11-12
+- **Status:** 141 accepted records, numbered 0001–0141; this page indexes every ADR.
+- **Date:** 2026-11-13
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -17,7 +24,7 @@ authority for its decision, status, and supersession history.
 | 0004 | [Notes, cards, and built-in note types](0004-notes-cards-and-note-types.md) |
 | 0005 | [fsrs-core boundary](0005-fsrs-core-boundary.md) |
 | 0006 | [exam_revision boundary and persistence](0006-exam-revision-boundary.md) |
-| 0007 | [Multiple-choice storage and presentation](0007-multiple-choice-storage-and-presentation.md) |
+| 0007 | [0007 â€” Multiple-choice storage and presentation](0007-multiple-choice-storage-and-presentation.md) |
 | 0008 | [OpenAPI snapshot and generated client](0008-openapi-snapshot-and-generated-client.md) |
 | 0009 | [Dockview workbench shell and versioned layout](0009-workbench-shell.md) |
 | 0010 | [Tauri dev shell and deferred packaging](0010-tauri-dev-shell.md) |
@@ -40,11 +47,11 @@ authority for its decision, status, and supersession history.
 | 0027 | [Leeches, suspension, timers, and auto advance](0027-leeches-suspension-timers.md) |
 | 0028 | [Review card-actions menu, flags, burials, and note actions](0028-review-card-actions.md) |
 | 0029 | [Note editor preview, card options, and note-level card defaults](0029-note-editor-preview-and-card-options.md) |
-| 0030 | [Note-type management, default types, and dialog help](0030-note-type-management.md) |
+| 0030 | [0030 â€” Note-type management, default types, and dialog help](0030-note-type-management.md) |
 | 0031 | [Terminology: note, note type, template, card type, card](0031-terminology-note-type-template-card.md) |
-| 0032 | [Editable note-type fields and copy-on-write built-ins](0032-field-customization.md) |
-| 0033 | [Editable card templates (card types)](0033-template-editing.md) |
-| 0034 | [Changing a saved note's type, and the Note Types panel](0034-change-note-type.md) |
+| 0032 | [0032 â€” Editable note-type fields and copy-on-write built-ins](0032-field-customization.md) |
+| 0033 | [0033 â€” Editable card templates (card types)](0033-template-editing.md) |
+| 0034 | [0034 â€” Changing a saved note's type, and the Note Types panel](0034-change-note-type.md) |
 | 0035 | [Editor toolbar and stacked card preview](0035-editor-toolbar-and-stacked-preview.md) |
 | 0036 | [Card browser and its search syntax](0036-card-browser.md) |
 | 0037 | [Assistant chat layout and local conversation history](0037-assistant-chat-layout.md) |
@@ -95,7 +102,7 @@ authority for its decision, status, and supersession history.
 | 0082 | [Quick note types and cloze capture in Fast Add](0082-quick-note-types-and-cloze-capture.md) |
 | 0083 | [Exclude-from-search fields are excluded from semantic indexing](0083-exclude-from-search-semantic.md) |
 | 0084 | [Quick Search totals and expansion; semantic default 40](0084-quick-search-totals-and-expansion.md) |
-| 0085 | [Ctrl/Cmd+N opens Fast Add (superseded by 0086)](0085-ctrl-n-fast-add.md) |
+| 0085 | [Ctrl/Cmd+N opens Fast Add](0085-ctrl-n-fast-add.md) |
 | 0086 | [Fast Add uses Ctrl/Cmd+Alt+N](0086-fast-add-shortcut.md) |
 | 0087 | [Review cards are due for their whole study day](0087-review-due-for-whole-study-day.md) |
 | 0088 | [Suggestion neighbourhood, seven tags, and the advisory deck hint](0088-suggestion-neighbourhood-and-diagnostics.md) |
@@ -148,11 +155,15 @@ authority for its decision, status, and supersession history.
 | 0135 | [Anki template special fields, conditionals, and filters](0135-anki-template-special-fields.md) |
 | 0136 | [Long nested note tags](0136-long-note-tags.md) |
 | 0137 | [FSZC source fill and omitted-field preservation](0137-fszc-source-fill.md) |
+| 0138 | [Workstream parallel delivery](0138-workstream-parallel-delivery.md) |
+| 0139 | [E2E worker isolation](0139-e2e-worker-isolation.md) |
+| 0140 | [Panel self-registration](0140-panel-self-registration.md) |
+| 0141 | [Generated documentation](0141-generated-documentation.md) |
 
 ## Adding a decision
 
-1. Copy the structure of a recent ADR: H1 `# NNNN — Title`, `**Status:**`, `**Date:**`, then
-   `## Context`, `## Decision`, and `## Consequences`.
+1. Copy the structure of a recent ADR: H1 `# NNNN — Title`, `**Status:**`, `**Date:**`,
+   then `## Context`, `## Decision`, and `## Consequences`, with the same front matter.
 2. Use the next four-digit number and a kebab-case filename.
-3. Add a row to the table above.
+3. Run `pnpm docs:generate` to add the index row.
 4. Run `cd apps/api && uv run pytest tests/architecture/test_documentation.py`.

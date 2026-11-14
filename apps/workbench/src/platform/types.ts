@@ -25,6 +25,15 @@ export interface SaveTextFileOptions {
   extension: string;
 }
 
+export interface SaveTextFileResult {
+  saved: boolean;
+  fileName: string;
+  /** Full path when the platform reports it (desktop Save As). */
+  path?: string;
+  /** True when a native/File System Access picker chose the location. */
+  usedPicker?: boolean;
+}
+
 export interface BackendInfo extends BackendConfig {
   status: BackendStatus;
   error?: string;
@@ -63,12 +72,12 @@ export interface PlatformAdapter {
   ): Promise<RestoreOutcome>;
   chooseBackupFolder(): Promise<string | null>;
   chooseBackupFile(): Promise<string | null>;
-  /** Save text through a name/folder prompt; resolves false when canceled. */
+  /** Save text through a name/folder prompt; `saved` is false when canceled. */
   saveTextFile(
     suggestedName: string,
     text: string,
     options: SaveTextFileOptions,
-  ): Promise<boolean>;
+  ): Promise<SaveTextFileResult>;
   listProfiles(): Promise<ProfilesList>;
   createProfile(name: string): Promise<ProfileSummary>;
   switchProfile(profileId: string): Promise<void>;

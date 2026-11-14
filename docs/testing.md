@@ -1,3 +1,10 @@
+---
+title: "Testing and Verification"
+summary: "Test layers, local gates, per-area expectations, E2E operations, and reporting."
+status: "Operational"
+date: "2026-11-12"
+---
+
 # Testing and Verification
 
 - **Status:** Operational test map: layers, local gates, per-area expectations, and E2E
@@ -15,15 +22,19 @@
 - **Contract gate:** the `fsrs_core.testing.contracts.run_store_contract()` suite from
   `fsrs-full` is the gate for the persistence adapter, alongside SQLite-specific concurrency
   and round-trip tests.
-- **Architecture gates:** import boundaries (`tests/architecture/test_import_boundaries.py`)
-  and documentation integrity (`tests/architecture/test_documentation.py`).
+- **Architecture gates:** import boundaries (`test_import_boundaries.py`), documentation
+  integrity and generated-output currency (`test_documentation.py`, `pnpm docs:check`), a
+  single migration head (`test_migration_heads.py`), the workstream ownership register
+  (`test_ownership.py`), the workbench panel-import boundary
+  (`apps/workbench/tests/panelImports.test.ts`), and panel registry completeness/layout
+  parity (`apps/workbench/tests/registry.test.ts`).
 - **Frontend:** Vitest for layout, registry, events, commands, backend config, auth
   precedence, session storage, CSV headers, statistics visibility, scoped export helpers,
   shared selection/intent modules, client token/backup plumbing, theme choice/storage,
   WCAG AA contrast for every theme token pair (`tests/themeTokens.test.ts`), and Browse
   filter-pane width normalization/storage (`tests/filterPane.test.ts`).
-- **End-to-end:** Playwright local-mode flows (`pnpm workbench:e2e`) and hosted
-  register/login (`pnpm workbench:e2e:auth`).
+- **End-to-end:** Playwright local-mode flows (`pnpm workbench:e2e`) with one API process
+  and temporary library per worker, plus hosted register/login (`pnpm workbench:e2e:auth`).
 - **Desktop:** `cargo check` / `cargo test`, `pnpm desktop:smoke`, and manual WebView2
   checks; `pnpm desktop:bundle` builds the unsigned installer.
 
@@ -33,6 +44,7 @@
 pnpm ci:backend     # ruff + mypy + pytest
 pnpm ci:frontend    # client/workbench typecheck + tests + build
 pnpm ci:postgres    # gated PostgreSQL suite; needs TEST_POSTGRES_URL
+pnpm docs:check     # generated indexes and delivered log are current
 cd apps/api; uv run python scripts/benchmark_retrieval.py --notes 10000 --queries 20
 ```
 
@@ -417,9 +429,9 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `tests/integration/transfer/test_note_type_transfer.py` covers built-in snapshots with
   effective profile options, custom/MC/cloze/Image Occlusion round trips, repeated-import
   suffixing, inspect `can_import`/errors, unknown and hidden export IDs, and the API
-  contract. Vitest `noteTypeTransfer.test.ts` covers the filename and preview-summary
-  helpers; Playwright `e2e/note-type-transfer.spec.ts` exports a `.fsznt`, imports it, and
-  imports it again for `(imported 2)`.
+  contract. Vitest `noteTypeTransfer.test.ts` covers the dated filename, folder, and
+  preview-summary helpers; Playwright `e2e/note-type-transfer.spec.ts` exports a `.fsznt`
+  through the download fallback, imports it, and imports it again for `(imported 2)`.
 - **Note editor history and inline whitespace:** `FieldHistory` typing coalescing, pause
   and toolbar boundaries, `breakRun`, the 100-step cap, undo/redo at both ends, redo
   clearing, `commonPrefixLength`/`restorePointFor` caret placement, and
@@ -464,12 +476,25 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
 
 - Install Chromium once:
   `pnpm --filter @fsrs-cards/workbench exec playwright install chromium`.
-- The local E2E API uses a temporary `DATABASE_URL`/`LIBRARY_PATH` with
-  `reuseExistingServer: false`, so it never writes a real library. Stop a running dev API
-  first, or set `E2E_API_PORT` and `E2E_WEB_PORT` (for example `8010`/`5180`) to run
-  alongside it; the Vite proxy follows the alternate API port.
-- Playwright is pinned to one worker because the suite shares one local profile and
-  library. The hosted auth suite uses its own temporary database.
+- Each Playwright worker starts its own API process and temporary
+  `DATABASE_URL`/`LIBRARY_PATH` from `e2e/fixtures/workerApi.ts`. The app receives that
+  worker's URL through a DEV-only runtime override in `src/platform/browser.ts`; the API
+  enables CORS for the Vite origin. A running dev API is never reused, and parallel workers
+  do not share a library.
+- The Vite dev server is shared. Set `E2E_WEB_PORT` to move it. Workers default to `"50%"`
+  locally and 4 in CI; set `E2E_WORKERS` to override. Targeted runs use
+  `pnpm workbench:e2e e2e/<spec>.spec.ts` or `--grep`.
+- A four-worker full run takes about 9 minutes; the one-worker serial gate takes about
+  25–30 minutes. Use four workers for iteration and the serial gate before a release.
+- The fixture resets the Browser editor setting and ends active sessions before every test,
+  so specs must not depend on file order. Specs seed their own decks, notes, and settings
+  through the worker API.
+- Each worker API writes its stdout, stderr, and exit status to
+  `test-results/worker-api-<worker>-<port>.log`; the run prints the URL and log path. Read
+  that tail first when a test reports `ECONNREFUSED` against a worker.
+- `pnpm workbench:e2e:smoke` runs the `@smoke` subset for fast feedback; the full suite
+  remains the integration gate.
+- The hosted auth suite uses its own temporary database and remains one worker.
 - `e2e/theme.spec.ts` covers theme application, reload persistence, and the System
   preference. `e2e/theme-contrast.spec.ts` computes effective text/background contrast for
   the shell, every activity sidebar, the main panels, menus, card-info/reschedule/Fast Add
@@ -481,6 +506,28 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   `e2e/browse-filter-resize.spec.ts` drags the Browse filter separator, checks the
   per-profile persistence and the keyboard arrows, and verifies the table keeps its room.
 - The packaged restore drill uses WebView2 debugging.
+
+### Packaged WebView2 restore drill
+
+This is the release-only check for the installed app; the browser and Playwright suites
+cannot install an NSIS package.
+
+1. Close the desktop app. Back up `%LOCALAPPDATA%\app.fsrscards.workbench` because the
+   installed app uses the active profile, and record the installer hash.
+2. Build with `pnpm desktop:bundle` and install the per-user NSIS package (silent `/S` is
+   supported). Launch twice to check the single-instance guard, then close and confirm the
+   sidecar exits and the WAL is checkpointed. Relaunch, kill the process tree, and confirm
+   no orphan `fsrs-cards-api.exe` remains.
+3. Enable WebView2 remote debugging before launch:
+   `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"`. Confirm
+   `http://127.0.0.1:9222/json` lists `http://tauri.localhost/`, then drive the UI with
+   Playwright `chromium.connectOverCDP("http://127.0.0.1:9222")`.
+4. In Settings → Data & backups: take a snapshot, create a note after it, restore the
+   snapshot, and assert the later note is gone and a `Before restore` backup exists.
+5. Click a snapshot's Restore while the file is valid, wait for the confirmation dialog,
+   then corrupt the backup file on disk and confirm. The restore must fail, the app must
+   offer `Reload app`, and the current library must remain searchable.
+6. Restore the app-data backup byte for byte and verify the file count and hashes.
 
 ## Reporting
 

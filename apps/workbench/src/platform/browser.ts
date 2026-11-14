@@ -8,9 +8,11 @@ import type {
   RestoreOptions,
   RestoreOutcome,
   SaveTextFileOptions,
+  SaveTextFileResult,
 } from "./types";
 
 interface SaveFileHandle {
+  name: string;
   createWritable(): Promise<{
     write(data: string): Promise<void>;
     close(): Promise<void>;
@@ -32,15 +34,14 @@ function isAbortError(error: unknown): boolean {
 }
 
 /**
- * Chromium browsers can prompt for a folder and file name. Returns true when
- * saved, false when the user canceled, and null when the API is unavailable so
- * the caller can fall back to a normal download.
+ * Chromium browsers can prompt for a folder and file name. Returns null when
+ * the API is unavailable so the caller can fall back to a normal download.
  */
 async function saveWithFilePicker(
   suggestedName: string,
   text: string,
   options: SaveTextFileOptions,
-): Promise<boolean | null> {
+): Promise<SaveTextFileResult | null> {
   const picker = (
     window as unknown as { showSaveFilePicker?: ShowSaveFilePicker }
   ).showSaveFilePicker;
@@ -60,10 +61,14 @@ async function saveWithFilePicker(
     const writable = await handle.createWritable();
     await writable.write(text);
     await writable.close();
-    return true;
+    return {
+      saved: true,
+      fileName: handle.name || suggestedName,
+      usedPicker: true,
+    };
   } catch (error) {
     if (isAbortError(error)) {
-      return false;
+      return { saved: false, fileName: suggestedName, usedPicker: true };
     }
     return null;
   }
@@ -74,12 +79,26 @@ export interface BrowserEnv {
   VITE_API_TOKEN?: string;
 }
 
+/**
+ * The Playwright worker fixture injects this before the app loads. It is read
+ * only in development, so production keeps its normal same-origin /api base.
+ */
+function runtimeApiBase(): string | undefined {
+  const value = import.meta.env.DEV
+    ? (globalThis as { __FSRS_API_BASE__?: unknown }).__FSRS_API_BASE__
+    : undefined;
+  return typeof value === "string" &&
+    /^http:\/\/127\.0\.0\.1:\d+$/.test(value)
+    ? value
+    : undefined;
+}
+
 export function browserBackendInfo(
   env: BrowserEnv = import.meta.env as unknown as BrowserEnv,
 ): BackendInfo {
   return {
     status: "ready",
-    baseUrl: env.VITE_API_BASE_URL ?? "/api",
+    baseUrl: runtimeApiBase() ?? env.VITE_API_BASE_URL ?? "/api",
     token: env.VITE_API_TOKEN || undefined,
   };
 }
@@ -108,13 +127,13 @@ export const browserPlatform: PlatformAdapter = {
     suggestedName: string,
     text: string,
     options: SaveTextFileOptions,
-  ): Promise<boolean> {
-    const saved = await saveWithFilePicker(suggestedName, text, options);
-    if (saved !== null) {
-      return saved;
+  ): Promise<SaveTextFileResult> {
+    const picked = await saveWithFilePicker(suggestedName, text, options);
+    if (picked !== null) {
+      return picked;
     }
     downloadText(suggestedName, text, options.mime);
-    return true;
+    return { saved: true, fileName: suggestedName };
   },
   async listProfiles(): Promise<ProfilesList> {
     return { activeProfileId: null, profiles: [] };

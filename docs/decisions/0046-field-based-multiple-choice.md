@@ -1,3 +1,10 @@
+---
+title: "0046 — Field-based Multiple Choice and multi-select presentations"
+summary: "ADR 0007 put Multiple Choice options in a normalized noteoptions table and stored only prompt in note fields. The requested authoring model treats the choices…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0046 — Field-based Multiple Choice and multi-select presentations
 
 - **Status:** Accepted

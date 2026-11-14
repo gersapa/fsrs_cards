@@ -1,3 +1,10 @@
+---
+title: "0051 — Deck options entry and audio placeholders in the review menu"
+summary: "ADR 0028 deliberately left deck options and audio actions out of the reviewer's card-actions menu: deck options were considered a separate concept already…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0051 — Deck options entry and audio placeholders in the review menu
 
 - **Status:** Accepted

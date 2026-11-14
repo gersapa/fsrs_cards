@@ -1,3 +1,10 @@
+---
+title: "0132 — FSZC multi-volume sets"
+summary: "A .fszc is one ZIP container. Large UWorld sets can exceed what a FAT32 drive or an upload service accepts per file, and the user wants every file under 4 GB…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0132 — FSZC multi-volume sets
 
 - **Status:** Accepted

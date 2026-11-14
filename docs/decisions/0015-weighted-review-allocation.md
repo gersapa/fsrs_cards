@@ -1,3 +1,10 @@
+---
+title: "0015 — Weighted review allocation"
+summary: "A weighted review session lets the learner allocate a limited session across decks by relative importance or exam blueprint frequency (e.g., cardiology 50,…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0015 — Weighted review allocation
 
 - **Status:** Accepted

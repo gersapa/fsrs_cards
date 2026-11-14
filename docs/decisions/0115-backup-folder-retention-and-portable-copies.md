@@ -1,3 +1,10 @@
+---
+title: "0115 — Backup folder, retention, and portable copies"
+summary: "ADR 0024 delivered integrity-checked online snapshots beside the library and an in-app restore with rollback. The folder and the ten-daily retention were…"
+status: "Accepted"
+date: "2026-11-10"
+---
+
 # 0115 — Backup folder, retention, and portable copies
 
 - **Status:** Accepted

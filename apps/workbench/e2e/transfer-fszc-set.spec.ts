@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 const FIXTURE_DIR = "e2e/fixtures/uworld-sample-set";
 const MANIFEST = `${FIXTURE_DIR}/uworld-sample-set.fszc-set.json`;
 const PARTS = ["fs01.fszc", "fs02.fszc", "fs03.fszc"].map(
@@ -27,7 +26,7 @@ test("a split .fszc set previews and imports as one group", async ({
   page,
   request,
 }) => {
-  const noteType = await request.post(`${API}/v1/note-types`, {
+  const noteType = await request.post(`/v1/note-types`, {
     data: {
       name: `Uworld set ${Date.now()}`,
       clone_from: "multiple_choice",
@@ -35,11 +34,11 @@ test("a split .fszc set previews and imports as one group", async ({
   });
   expect(noteType.ok()).toBeTruthy();
   const noteTypeKey = ((await noteType.json()) as { key: string }).key;
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const deckName = `UWorld set ${Date.now()}`;
-  const deck = await request.post(`${API}/v1/decks`, {
+  const deck = await request.post(`/v1/decks`, {
     data: { name: deckName, preset_id: decks[0]?.preset_id },
   });
   expect(deck.ok()).toBeTruthy();
@@ -75,7 +74,7 @@ test("a split .fszc set previews and imports as one group", async ({
     "Media: 2 added, 1 reused",
   );
 
-  const notes = (await (await request.get(`${API}/v1/notes`)).json()) as {
+  const notes = (await (await request.get(`/v1/notes`)).json()) as {
     items: Array<{
       guid: string;
       fields: Record<string, string>;

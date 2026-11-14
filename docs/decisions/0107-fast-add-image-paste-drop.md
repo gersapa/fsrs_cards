@@ -1,3 +1,10 @@
+---
+title: "0107 — Image paste and drop in Fast Add"
+summary: "ADR 0105 added the image media store and scoped paste/drop insertion to the Note Editor. Fast Add (ADR 0073) is the capture-first dialog used by the…"
+status: "Accepted"
+date: "2026-11-09"
+---
+
 # 0107 — Image paste and drop in Fast Add
 
 - **Status:** Accepted

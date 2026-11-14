@@ -10,7 +10,7 @@ import {
   clampThumbnailSize,
   resetThumbnailSize,
   stepThumbnailSize,
-} from "../src/panels/media/mediaThumbnailSize";
+} from "../src/media/mediaThumbnailSize";
 
 describe("media thumbnail size", () => {
   it("clamps the maximum into the allowed range", () => {

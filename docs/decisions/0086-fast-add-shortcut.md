@@ -1,3 +1,10 @@
+---
+title: "0086 — Fast Add uses Ctrl/Cmd+Alt+N"
+summary: "ADR 0085 made Ctrl/Cmd+N the primary Fast Add shortcut with Ctrl/Cmd+Alt+N as a fallback. Browsers reserve Ctrl/Cmd+N for a new window, and the user prefers…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0086 — Fast Add uses Ctrl/Cmd+Alt+N
 
 - **Status:** Accepted

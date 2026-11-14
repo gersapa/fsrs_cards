@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function openDecks(page: import("@playwright/test").Page) {
   await page.goto("/");
@@ -14,7 +13,7 @@ async function openDecks(page: import("@playwright/test").Page) {
 }
 
 async function endActiveSession(request: import("@playwright/test").APIRequestContext) {
-  const active = await request.get(`${API}/v1/sessions/active`);
+  const active = await request.get(`/v1/sessions/active`);
   if (!active.ok()) {
     return;
   }
@@ -22,7 +21,7 @@ async function endActiveSession(request: import("@playwright/test").APIRequestCo
     session?: { session_id: string; status: string };
   } | null;
   if (state?.session?.status === "active") {
-    await request.post(`${API}/v1/sessions/${state.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${state.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -138,11 +137,11 @@ test("the decks sidebar exposes Study Mode and its action list", async ({
   await expect(sidebar.getByTestId("decks-action-more")).toBeDisabled();
 
   // The Study Mode menu never changes queues; it is a stored preference.
-  await request.get(`${API}/v1/plans/latest`);
+  await request.get(`/v1/plans/latest`);
 });
 
 test("Study Mode enables Exam once a plan exists", async ({ page, request }) => {
-  const latest = await request.get(`${API}/v1/plans/latest`);
+  const latest = await request.get(`/v1/plans/latest`);
   const existing = (await latest.json()) as unknown | null;
 
   const sidebar = await openDecks(page);
@@ -155,11 +154,11 @@ test("Study Mode enables Exam once a plan exists", async ({ page, request }) => 
       "Set a study plan in Planner to enable",
     );
 
-    const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+    const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
       deck_id: string;
     }>;
     const deck = decks[0]!;
-    const create = await request.post(`${API}/v1/plans`, {
+    const create = await request.post(`/v1/plans`, {
       data: {
         target_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
         target_timezone: "UTC",
@@ -369,7 +368,7 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     preset_id: string;
   }>;
@@ -383,7 +382,7 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
     { front: `Other ${suffix}`, tags: [`other-${suffix}`] },
   ];
   for (const note of notes) {
-    const created = await request.post(`${API}/v1/notes`, {
+    const created = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deck.deck_id,
@@ -440,7 +439,7 @@ test("a tag opens a filtered summary and Study Now starts a filtered session", a
   ).toBeVisible();
   await overview.getByRole("button", { name: "Study Now" }).click();
   await expect.poll(async () => {
-    const active = await request.get(`${API}/v1/sessions/active`);
+    const active = await request.get(`/v1/sessions/active`);
     if (!active.ok()) {
       return null;
     }
@@ -471,12 +470,12 @@ test("Today rows open a filtered summary and review", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
   }>;
   const suffix = Date.now();
   const front = `Today card ${suffix}`;
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: decks[0]!.deck_id,
@@ -517,7 +516,7 @@ test("Today rows open a filtered summary and review", async ({
   await overview.getByRole("button", { name: "Study Now" }).click();
   await expect
     .poll(async () => {
-      const active = await request.get(`${API}/v1/sessions/active`);
+      const active = await request.get(`/v1/sessions/active`);
       if (!active.ok()) {
         return null;
       }
@@ -550,12 +549,12 @@ test("deck and pinned row menus open the Browser on the deck", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
   const suffix = Date.now();
   const deckName = `DeckBrowser${suffix}`;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name: deckName, preset_id: decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();

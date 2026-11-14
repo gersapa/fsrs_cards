@@ -1,3 +1,10 @@
+---
+title: "0079 — Today due buckets partition active cards by study day"
+summary: "The Today section listed Due (is:due) and Overdue (prop:due<0) as separate buckets. They overlapped and used different card sets: is:due means available now…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0079 — Today due buckets partition active cards by study day
 
 - **Status:** Accepted

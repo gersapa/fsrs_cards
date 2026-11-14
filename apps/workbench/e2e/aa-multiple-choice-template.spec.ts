@@ -1,12 +1,11 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
-  const response = await request.get(`${API}/v1/sessions/active`);
+  const response = await request.get(`/v1/sessions/active`);
   if (!response.ok()) {
     return;
   }
@@ -14,7 +13,7 @@ async function endActiveSession(request: APIRequestContext): Promise<void> {
     session: { session_id: string };
   } | null;
   if (active) {
-    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${active.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -24,10 +23,10 @@ async function createDeck(
   request: APIRequestContext,
   name: string,
 ): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -62,7 +61,7 @@ test("a multiple-choice card reveals the template back with letters", async ({
   const deckName = `MC template deck ${suffix}`;
   const prompt = `MC template prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "multiple_choice",
       deck_id: deckId,
@@ -105,7 +104,7 @@ test("removing choices from the front produces a free-recall answer key", async 
   await endActiveSession(request);
   const suffix = Date.now();
   // Work on a clone so the shared built-in type keeps its normal template.
-  const cloned = await request.post(`${API}/v1/note-types`, {
+  const cloned = await request.post(`/v1/note-types`, {
     data: { name: `MC recall type ${suffix}`, clone_from: "multiple_choice" },
   });
   expect(cloned.ok()).toBeTruthy();
@@ -115,7 +114,7 @@ test("removing choices from the front produces a free-recall answer key", async 
     templates: Array<{ key: string }>;
   };
   const saved = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/templates`,
+    `/v1/note-types/${clone.note_type_id}/templates`,
     {
       data: {
         templates: [
@@ -137,7 +136,7 @@ test("removing choices from the front produces a free-recall answer key", async 
   const deckName = `MC recall deck ${suffix}`;
   const prompt = `MC recall prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: noteType.key,
       deck_id: deckId,
@@ -216,7 +215,7 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
 }) => {
   await endActiveSession(request);
   const suffix = Date.now();
-  const cloned = await request.post(`${API}/v1/note-types`, {
+  const cloned = await request.post(`/v1/note-types`, {
     data: { name: `MC multi type ${suffix}`, clone_from: "multiple_choice" },
   });
   expect(cloned.ok()).toBeTruthy();
@@ -225,7 +224,7 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
     templates: Array<{ key: string }>;
   };
   const restored = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/templates`,
+    `/v1/note-types/${clone.note_type_id}/templates`,
     {
       data: {
         templates: [
@@ -243,7 +242,7 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
   );
   expect(restored.ok()).toBeTruthy();
   const enabled = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/options`,
+    `/v1/note-types/${clone.note_type_id}/options`,
     { data: { allows_multiple_correct: true } },
   );
   expect(enabled.ok()).toBeTruthy();
@@ -252,7 +251,7 @@ test("a multi-answer card uses checkboxes and exact-set letters", async ({
   const deckName = `MC multi deck ${suffix}`;
   const prompt = `MC multi prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: noteType.key,
       deck_id: deckId,
@@ -296,13 +295,13 @@ test("a one-answer note on a multi-capable type uses radios", async ({
 }) => {
   await endActiveSession(request);
   const suffix = Date.now();
-  const cloned = await request.post(`${API}/v1/note-types`, {
+  const cloned = await request.post(`/v1/note-types`, {
     data: { name: `MC one-answer type ${suffix}`, clone_from: "multiple_choice" },
   });
   expect(cloned.ok()).toBeTruthy();
   const clone = (await cloned.json()) as { note_type_id: string; key: string };
   const enabled = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/options`,
+    `/v1/note-types/${clone.note_type_id}/options`,
     { data: { allows_multiple_correct: true } },
   );
   expect(enabled.ok()).toBeTruthy();
@@ -310,7 +309,7 @@ test("a one-answer note on a multi-capable type uses radios", async ({
   const deckName = `MC one-answer deck ${suffix}`;
   const prompt = `MC one-answer prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: clone.key,
       deck_id: deckId,
@@ -348,7 +347,7 @@ test("the preview window lays choices inline and reveals the back", async ({
   const deckName = `MC preview deck ${suffix}`;
   const prompt = `MC preview prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "multiple_choice",
       deck_id: deckId,
@@ -411,7 +410,7 @@ test("a clone can use choice_1 through choice_12", async ({
 }) => {
   await endActiveSession(request);
   const suffix = Date.now();
-  const cloned = await request.post(`${API}/v1/note-types`, {
+  const cloned = await request.post(`/v1/note-types`, {
     data: { name: `MC twelve type ${suffix}`, clone_from: "multiple_choice" },
   });
   expect(cloned.ok()).toBeTruthy();
@@ -457,12 +456,12 @@ test("a clone can use choice_1 through choice_12", async ({
     clone.fields.findIndex((field) => field.sort_field),
   );
   const updated = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/fields`,
+    `/v1/note-types/${clone.note_type_id}/fields`,
     { data: { fields, sort_field_index: sortIndex } },
   );
   expect(updated.ok()).toBeTruthy();
   const enabled = await request.put(
-    `${API}/v1/note-types/${clone.note_type_id}/options`,
+    `/v1/note-types/${clone.note_type_id}/options`,
     { data: { allows_multiple_correct: true } },
   );
   expect(enabled.ok()).toBeTruthy();
@@ -470,7 +469,7 @@ test("a clone can use choice_1 through choice_12", async ({
   const deckName = `MC twelve deck ${suffix}`;
   const prompt = `MC twelve prompt ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const note = await request.post(`${API}/v1/notes`, {
+  const note = await request.post(`/v1/notes`, {
     data: {
       note_type: clone.key,
       deck_id: deckId,

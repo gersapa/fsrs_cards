@@ -1,3 +1,10 @@
+---
+title: "0129 — Video and audio media types"
+summary: "ADR 0105 made PNG, JPEG, and WebP images first-class card content and deferred audio and video. ADR 0110 gave the Media Library derived image/audio/video kinds…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0129 — Video and audio media types
 
 - **Status:** Accepted

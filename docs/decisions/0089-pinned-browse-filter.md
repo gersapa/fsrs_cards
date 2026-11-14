@@ -1,3 +1,10 @@
+---
+title: "0089 — Pinned live Browse filter and unified semantic scope"
+summary: "Browse keeps its sidebar filter inside the search query: a deck, tag, or Today click rewrites the search box, and Clear removes both the text and the filter.…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0089 — Pinned live Browse filter and unified semantic scope
 
 - **Status:** Accepted; amended by ADR 0099 (the pin holds the full grammar + meaning

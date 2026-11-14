@@ -1,3 +1,10 @@
+---
+title: "0014 — Sessions, scopes, and persistence"
+summary: "A review session is not a deck. It is a scope (deck/subdeck, tag, saved filter, explicit selection) plus settings and an ordered working set. Sessions must…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0014 — Sessions, scopes, and persistence
 
 - **Status:** Accepted

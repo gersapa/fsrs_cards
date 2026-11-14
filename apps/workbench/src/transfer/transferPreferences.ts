@@ -6,7 +6,7 @@
  * a schema migration and lets each desktop profile choose its own.
  */
 
-import { profileStorage } from "../../shell/profileStorage";
+import { profileStorage } from "../shell/profileStorage";
 
 export const TRANSFER_IMPORT_DELIMITER_KEY =
   "fsrs-cards.transfer.default-import-delimiter.v1";

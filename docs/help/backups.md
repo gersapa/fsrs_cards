@@ -1,3 +1,10 @@
+---
+title: "Backups and external copies"
+summary: "The reminder nudges the active profile to make an external copy. It is on by default and weekly. It never copies anything by itself and only appears while the…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Backups and external copies
 
 FSRS Cards keeps two kinds of copy:

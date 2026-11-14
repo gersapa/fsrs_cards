@@ -1,21 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 test("review card-actions menu flags, marks, shows info, and buries", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     preset_id: string;
   }>;
   const deck = decks[0];
   expect(deck).toBeTruthy();
   const name = `Actions ${Date.now()}`;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: deck!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -23,7 +22,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
 
   const noteIds: string[] = [];
   for (const front of ["First action card?", "Second action card?"]) {
-    const note = await request.post(`${API}/v1/notes`, {
+    const note = await request.post(`/v1/notes`, {
       data: {
         note_type: "basic",
         deck_id: deckId,
@@ -34,7 +33,7 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     noteIds.push(((await note.json()) as { note_id: string }).note_id);
   }
 
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [deckId], include_new: true },
       allow_ahead: false,
@@ -140,10 +139,10 @@ test("review card-actions menu flags, marks, shows info, and buries", async ({
     ).toHaveCount(0);
     // The deleted card was its note's only card, so the note went with it; the
     // note behind the buried card is untouched.
-    expect((await request.get(`${API}/v1/notes/${noteIds[1]}`)).status()).toBe(404);
-    expect((await request.get(`${API}/v1/notes/${noteIds[0]}`)).status()).toBe(200);
+    expect((await request.get(`/v1/notes/${noteIds[1]}`)).status()).toBe(404);
+    expect((await request.get(`/v1/notes/${noteIds[0]}`)).status()).toBe(200);
   } finally {
-    await request.post(`${API}/v1/sessions/${sessionId}/end`, {
+    await request.post(`/v1/sessions/${sessionId}/end`, {
       data: { reason: "manual" },
     });
   }

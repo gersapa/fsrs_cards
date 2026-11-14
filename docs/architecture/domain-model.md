@@ -1,3 +1,10 @@
+---
+title: "Domain Model"
+summary: "These five words are the vocabulary for the rest of the project. Use them exactly; do not use \"card type\" as a synonym for \"template\"."
+status: "Active"
+date: "2026-11-09"
+---
+
 # Domain Model
 
 - **Status:** Architecture of record for terminology, entities, relationships, and

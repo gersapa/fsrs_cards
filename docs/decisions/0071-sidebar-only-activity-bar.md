@@ -1,3 +1,10 @@
+---
+title: "0071 — Activity icons toggle the sidebar only"
+summary: "The fixed activity rail used each icon for two jobs: selecting the contextual sidebar and opening/focusing/replacing that activity's dockview panel. It also…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0071 — Activity icons toggle the sidebar only
 
 - **Status:** Accepted

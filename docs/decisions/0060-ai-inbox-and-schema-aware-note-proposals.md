@@ -1,3 +1,10 @@
+---
+title: "0060 — AI Inbox and schema-aware note proposals"
+summary: "Note types are user-editable. Built-in keys can be materialized into a user-owned copy with a new key, fields can be renamed or reordered, and Cloze/Multiple…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0060 — AI Inbox and schema-aware note proposals
 
 - **Status:** Accepted (2026-11-04); implementation follows slices A2–A7.

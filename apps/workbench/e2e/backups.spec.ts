@@ -2,7 +2,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "./fixtures/test";
 
 async function openSettings(page: Page): Promise<void> {
   await page.goto("/");
@@ -14,12 +19,12 @@ async function openSettings(page: Page): Promise<void> {
   await expect(page.getByTestId("settings-backups")).toBeVisible();
 }
 
-async function resetReminder(page: Page): Promise<void> {
+async function resetReminder(request: APIRequestContext): Promise<void> {
   // Disabling clears a pending snooze; re-enabling restores the default cadence.
-  await page.request.patch("/api/v1/maintenance/backups/reminder", {
+  await request.patch("/v1/maintenance/backups/reminder", {
     data: { enabled: false },
   });
-  await page.request.patch("/api/v1/maintenance/backups/reminder", {
+  await request.patch("/v1/maintenance/backups/reminder", {
     data: {
       enabled: true,
       amount: 1,
@@ -94,9 +99,9 @@ test("settings keep the tier counts and hide desktop-only file actions", async (
   await expect(page.getByTestId("backup-monthly")).toHaveValue("8");
 });
 
-test.afterEach(async ({ page }) => {
+test.afterEach(async ({ request }) => {
   try {
-    await resetReminder(page);
+    await resetReminder(request);
   } catch {
     // A failed assertion may leave the page or backend unavailable; cleanup is best-effort.
   }
@@ -148,7 +153,7 @@ test("a due banner can be snoozed", async ({ page }) => {
   await expect(banner).toBeHidden();
 });
 
-test("a due banner can turn reminders off", async ({ page }) => {
+test("a due banner can turn reminders off", async ({ page, request }) => {
   let serveDue = true;
   await page.route("**/v1/maintenance/backups/reminder", async (route) => {
     if (route.request().method() === "GET" && serveDue) {
@@ -168,9 +173,7 @@ test("a due banner can turn reminders off", async ({ page }) => {
 
   await page.getByTestId("external-backup-banner-off").click();
   await expect(banner).toBeHidden();
-  const status = await page.request.get(
-    "/api/v1/maintenance/backups/reminder",
-  );
+  const status = await request.get("/v1/maintenance/backups/reminder");
   expect((await status.json()).settings.enabled).toBe(false);
 });
 
@@ -202,9 +205,10 @@ test("Back up now opens Data and backups when no default location is set", async
 
 test("Back up now writes a dated folder under the default location", async ({
   page,
+  request,
 }) => {
   const parent = mkdtempSync(join(tmpdir(), "fsrs-e2e-external-"));
-  await page.request.patch("/api/v1/maintenance/backups/reminder", {
+  await request.patch("/v1/maintenance/backups/reminder", {
     data: {
       enabled: true,
       amount: 1,

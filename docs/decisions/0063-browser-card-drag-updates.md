@@ -1,3 +1,10 @@
+---
+title: "0063 — Browser card drag updates for flags, decks, and tags"
+summary: "The Browser can already select many card rows and act on them with the action bar (suspend, bury, flag, delete), but organizing a selection still means using…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0063 — Browser card drag updates for flags, decks, and tags
 
 - **Status:** Accepted; amended by ADR 0065 (confirmation, undo, and redo).

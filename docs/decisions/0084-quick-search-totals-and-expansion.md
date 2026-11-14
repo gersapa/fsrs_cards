@@ -1,3 +1,10 @@
+---
+title: "0084 — Quick Search totals and expansion; semantic default 40"
+summary: "Quick Search showed a fixed row count with an \"extra row\" probe and a generic \"more results are available\" line. The user could not tell how many matches…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0084 — Quick Search totals and expansion; semantic default 40
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0095 — Mercy capacity rebalancing"
+summary: "Unified Reschedule (ADR 0093) deferred mercy: a per-card relative delay based on each card's own due day. The clarified concept is larger. A user can be…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0095 — Mercy capacity rebalancing
 
 - **Status:** Accepted

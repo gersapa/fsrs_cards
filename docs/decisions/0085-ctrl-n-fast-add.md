@@ -1,3 +1,10 @@
+---
+title: "0085 — Ctrl/Cmd+N opens Fast Add"
+summary: "Fast Add opened with Ctrl/Cmd+Alt+N. The user asked for Ctrl/Cmd+N as the application's general shortcut for a quick note. Browsers reserve Ctrl/Cmd+N for…"
+status: "Superseded"
+date: "2026-11-05"
+---
+
 # 0085 — Ctrl/Cmd+N opens Fast Add
 
 - **Status:** Superseded by ADR 0086

@@ -1,3 +1,10 @@
+---
+title: "0061 — Local semantic retrieval"
+summary: "The learner wants to ask \"find what in my collection is closest to this concept\" and get ranked notes, not only exact-term matches. The browser already has one…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0061 — Local semantic retrieval
 
 - **Status:** Accepted (2026-11-04); implementation follows slice A3. The

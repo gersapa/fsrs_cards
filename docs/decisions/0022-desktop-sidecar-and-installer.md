@@ -1,3 +1,10 @@
+---
+title: "0022 — Desktop backend sidecar and Windows installer"
+summary: "ADR 0010 is provisional and defers installers, production transport, and the backend packaging decision. A packaged Tauri build has no Vite proxy, so it cannot…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0022 — Desktop backend sidecar and Windows installer
 
 - **Status:** Accepted

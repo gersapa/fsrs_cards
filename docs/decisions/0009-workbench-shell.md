@@ -1,3 +1,10 @@
+---
+title: "0009 — Dockview workbench shell and versioned layout"
+summary: "The UI must resemble VS Code: activity bar, contextual sidebar, tabs, splittable and dockable panels, and a command palette. A panel-centric architecture is…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0009 — Dockview workbench shell and versioned layout
 
 - **Status:** Accepted

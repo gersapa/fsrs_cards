@@ -1,3 +1,10 @@
+---
+title: "0080 — Search settings, semantic ranking display, and scope"
+summary: "The search limits were fixed in code: Quick Search showed 1–4 rows with no route to the full result set, Browse always requested 30 semantic notes, its typed…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0080 — Search settings, semantic ranking display, and scope
 
 - **Status:** Accepted; amended by ADR 0084 (Quick Search rows 1–20 with exact totals and

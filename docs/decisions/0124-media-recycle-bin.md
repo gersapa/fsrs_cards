@@ -1,3 +1,10 @@
+---
+title: "0124 — Media delete confirmation, keyboard delete, and the Recycle Bin"
+summary: "The Media Library deleted images permanently after window.confirm. In the desktop WebView that native prompt does not reliably gate the action: the warning…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0124 — Media delete confirmation, keyboard delete, and the Recycle Bin
 
 - **Status:** Accepted

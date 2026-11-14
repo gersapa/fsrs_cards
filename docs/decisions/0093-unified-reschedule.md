@@ -1,3 +1,10 @@
+---
+title: "0093 — Unified Reschedule action"
+summary: "The workbench had two overlapping scheduling actions. Set due date allowed any target, including today or a past day, and recorded nothing. Postpone required a…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0093 — Unified Reschedule action
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "Image Occlusion"
+summary: "Anki's stock note types are Basic, Basic (and reversed card), Basic (optional reversed card), Basic (type in the answer), Cloze, and Image Occlusion.…"
+status: "Active"
+date: "2026-11-09"
+---
+
 # Image Occlusion
 
 - **Status:** **Implemented** (ADR 0108, schema 37): the note type, mask document, card

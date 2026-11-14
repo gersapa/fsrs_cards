@@ -1,15 +1,14 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Locator, Page } from "./fixtures/test";
 
 import {
   openOverviewFromDecksMenu,
   selectActivity,
 } from "./support/activity";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function endAllSessions(request: APIRequestContext): Promise<void> {
-  const response = await request.get(`${API}/v1/sessions?limit=200`);
+  const response = await request.get(`/v1/sessions?limit=200`);
   if (!response.ok()) {
     return;
   }
@@ -19,7 +18,7 @@ async function endAllSessions(request: APIRequestContext): Promise<void> {
   }>;
   for (const session of sessions) {
     if (session.status === "active" || session.status === "paused") {
-      await request.post(`${API}/v1/sessions/${session.session_id}/end`, {
+      await request.post(`/v1/sessions/${session.session_id}/end`, {
         data: { reason: "manual" },
       });
     }
@@ -34,20 +33,20 @@ async function endAllSessions(request: APIRequestContext): Promise<void> {
 async function raiseDailyLimits(
   request: APIRequestContext,
 ): Promise<() => Promise<void>> {
-  const presets = (await (await request.get(`${API}/v1/presets`)).json()) as Array<{
+  const presets = (await (await request.get(`/v1/presets`)).json()) as Array<{
     preset_id: string;
     version: number;
     new_per_day: number;
     reviews_per_day: number;
   }>;
   const preset = presets[0]!;
-  const updated = await request.patch(`${API}/v1/presets/${preset.preset_id}`, {
+  const updated = await request.patch(`/v1/presets/${preset.preset_id}`, {
     data: { version: preset.version, new_per_day: 1000, reviews_per_day: 1000 },
   });
   expect(updated.ok()).toBeTruthy();
   const version = ((await updated.json()) as { version: number }).version;
   return async () => {
-    await request.patch(`${API}/v1/presets/${preset.preset_id}`, {
+    await request.patch(`/v1/presets/${preset.preset_id}`, {
       data: {
         version,
         new_per_day: preset.new_per_day,
@@ -62,10 +61,10 @@ async function createDeck(
   name: string,
   parentId?: string,
 ): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]!.preset_id, parent_id: parentId ?? null },
   });
   expect(created.ok()).toBeTruthy();
@@ -77,7 +76,7 @@ async function createCard(
   deckId: string,
   front: string,
 ): Promise<string> {
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "basic",
       deck_id: deckId,
@@ -94,7 +93,7 @@ async function reviewOutsideSession(
   cardId: string,
   rating = 4,
 ): Promise<void> {
-  const reviewed = await request.post(`${API}/v1/reviews`, {
+  const reviewed = await request.post(`/v1/reviews`, {
     data: { card_id: cardId, rating },
   });
   expect(reviewed.ok()).toBeTruthy();
@@ -138,7 +137,7 @@ test("a paused set drops a member reviewed in the stream on resume", async ({
   await createCard(request, deckId, firstFront);
   await createCard(request, deckId, secondFront);
 
-  const started = await request.post(`${API}/v1/sessions`, {
+  const started = await request.post(`/v1/sessions`, {
     data: {
       scope: { deck_ids: [deckId], include_new: true },
       settings: { randomization_mode: "off" },
@@ -149,7 +148,7 @@ test("a paused set drops a member reviewed in the stream on resume", async ({
   const sessionId = ((await started.json()) as {
     session: { session_id: string };
   }).session.session_id;
-  const paused = await request.post(`${API}/v1/sessions/${sessionId}/pause`);
+  const paused = await request.post(`/v1/sessions/${sessionId}/pause`);
   expect(paused.ok()).toBeTruthy();
 
   try {
@@ -226,7 +225,7 @@ test("a filtered weighted set is composed from the Start Session launcher", asyn
     await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
     await expect(review.getByText(/2 remaining/)).toBeVisible();
 
-    const active = await request.get(`${API}/v1/sessions/active`);
+    const active = await request.get(`/v1/sessions/active`);
     expect(active.ok()).toBeTruthy();
     const state = (await active.json()) as {
       items: Array<{ source_kind: string }>;

@@ -1,3 +1,10 @@
+---
+title: "Software Development Lifecycle Governance"
+summary: "Process authority: roles, slices, quality gates, evidence, change control, releases, and risk."
+status: "Active"
+date: "2026-11-01"
+---
+
 # Software Development Lifecycle Governance
 
 - **Status:** Active process authority for this repository; adopted 2026-11-01. Changes to
@@ -30,7 +37,7 @@ Authority is layered, not duplicated:
 | Layer | Authority | How it changes |
 |---|---|---|
 | Product scope | `docs/product/PROJECT_BRIEF.md` | Explicit brief revision; architectural effects need an ADR |
-| Technical decisions | `docs/decisions/0001`–`0055` | New ADR; accepted ADRs are not re-litigated |
+| Technical decisions | `docs/decisions/` (index: `docs/decisions/README.md`) | New ADR; accepted ADRs are not re-litigated |
 | Current technical description | `docs/architecture/` | Update whenever a contract or invariant changes |
 | Current work | `docs/tasks/slice-roadmap.md` | Update at the end of every slice |
 | Process | this document | Owner approval |
@@ -229,7 +236,10 @@ Product → Milestone → Epic → Slice → Task → Subtask
 ```
 
 Use **vertical slices** that deliver usable behavior through UI, logic, persistence, and
-tests. Prefer one bounded slice at a time.
+tests. A slice is the unit of delivery; a workstream is one session working one slice with
+declared owned paths. Multiple workstreams may run concurrently under §15 and
+[ADR 0138](decisions/0138-workstream-parallel-delivery.md). Prefer one bounded slice per
+workstream at a time.
 
 Every slice records:
 
@@ -277,9 +287,12 @@ Mandatory rules:
 - Ask for a decision when alternatives materially change product behavior, architecture,
   compatibility, security, or cost. For minor reversible choices, follow project
   conventions and record the assumption.
-- One bounded slice at a time. At the end of a slice, report evidence and pause for owner
-  review. The established practice is a short pause (about two minutes) and then continue
-  unless the owner objects; do not block indefinitely on minor uncertainty.
+- One bounded slice at a time per workstream. Concurrent workstreams declare their slice,
+  owned paths, shared-file needs, and named integrator in
+  [ownership.md](tasks/ownership.md) (ADR 0138); overlapping owned write paths are invalid.
+  At the end of a slice, report evidence and pause for owner review. The established
+  practice is a short pause (about two minutes) and then continue unless the owner objects;
+  do not block indefinitely on minor uncertainty.
 
 ## 8. Testing and quality assurance
 
@@ -598,8 +611,12 @@ At the end of the session, report:
 - Recommended next task.
 
 Record durable state in repository-managed documents, not only in conversation. For
-concurrent agents, assign explicit file/module ownership, minimize overlapping writes, and
-integrate independently reviewed changes through version control.
+concurrent agents, use the workstream model in
+[ownership.md](tasks/ownership.md) (ADR 0138): every active workstream records its slice,
+owned path prefixes, shared files it needs, and the named integrator. A workstream that
+needs a shared file requests the integrator rather than editing it. The integrator batches
+shared-file edits and integrates at the declared cadence. Scoped verification is the
+workstream gate; the full baseline runs in CI, nightly, and release.
 
 Review cadence: evidence per slice, an audit per milestone, and periodic dependency/security
 reviews. A release review is mandatory before publishing any artifact.
@@ -613,7 +630,7 @@ reviews. A release review is mandatory before publishing any artifact.
 | C — Specify | **Open.** Requirement IDs/NFRs, design docs, and formal release criteria are gap items (G-003–G-005). |
 | D — Plan | **Seeded.** Milestones M0–M5 and Slice 13/Slice 15 are recommended; the owner prioritizes. |
 | E — Validate | **Partially proven.** The architecture is validated by slices 0–12; CI is the next end-to-end proof. |
-| F — Execute | **Ready.** Begin one bounded slice at a time after owner approval; preserve working behavior. |
+| F — Execute | **Ready.** Begin one bounded slice per workstream after owner approval; serialize shared files through their integrator (ADR 0138); preserve working behavior. |
 
 Do not stop all work for minor uncertainty. Proceed on low-risk, reversible assumptions when
 appropriate; request a decision for consequential ambiguity.
@@ -652,6 +669,11 @@ Slice NN — <name>
 - Tests (unit/integration/contract/e2e):
 - Verification commands:
 - Documentation/migration updates:
+- Workstream:
+- Owned paths:
+- Shared files / integrator:
+- Scoped verification:
+- Full-baseline deferral:
 - Evidence:
 - Status:
 ```

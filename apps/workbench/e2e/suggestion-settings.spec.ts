@@ -1,8 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures/test";
 
 import { imagePayload, pngWithMarker } from "./support/media";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function openSettings(page: Page) {
   await page.goto("/");
@@ -11,10 +10,10 @@ async function openSettings(page: Page) {
 }
 
 async function resetSuggestionSettings(request: APIRequestContext) {
-  const settings = (await (await request.get(`${API}/v1/settings`)).json()) as {
+  const settings = (await (await request.get(`/v1/settings`)).json()) as {
     version: number;
   };
-  const response = await request.patch(`${API}/v1/settings`, {
+  const response = await request.patch(`/v1/settings`, {
     data: {
       version: settings.version,
       suggestions: {
@@ -57,7 +56,7 @@ test("the settings panel configures Fast Add suggestion caps", async ({
   await expect(reloaded.getByTestId("suggestion-max-decks")).toHaveValue("6");
   await expect(reloaded.getByTestId("suggestion-deck-min")).toHaveValue("55");
 
-  const settings = (await (await request.get(`${API}/v1/settings`)).json()) as {
+  const settings = (await (await request.get(`/v1/settings`)).json()) as {
     suggestions: Record<string, number>;
   };
   expect(settings.suggestions).toEqual({
@@ -74,7 +73,7 @@ test("Fast Add shows the returned deck hints without applying one", async ({
   page,
   request,
 }) => {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     deck_id: string;
     preset_id: string;
   }>;
@@ -83,14 +82,14 @@ test("Fast Add shows the returned deck hints without applying one", async ({
   const suffix = Date.now();
   const created: Array<{ deck_id: string; name: string }> = [];
   for (const name of [`Hint A ${suffix}`, `Hint B ${suffix}`]) {
-    const response = await request.post(`${API}/v1/decks`, {
+    const response = await request.post(`/v1/decks`, {
       data: { name, preset_id: presetId },
     });
     expect(response.ok()).toBeTruthy();
     created.push((await response.json()) as { deck_id: string; name: string });
   }
 
-  await page.route("**/api/v1/retrieval/suggest", async (route) => {
+  await page.route("**/v1/retrieval/suggest", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -191,7 +190,7 @@ test("disabling media suggestions prevents the dialog request", async ({
   request,
 }) => {
   const token = `suggest-off-${Date.now()}`;
-  const uploaded = await request.post("/api/v1/media", {
+  const uploaded = await request.post("/v1/media", {
     multipart: {
       file: imagePayload(
         `${token}.png`,
@@ -203,7 +202,7 @@ test("disabling media suggestions prevents the dialog request", async ({
   expect(uploaded.status()).toBe(201);
   const mediaId = (await uploaded.json()).media_id as string;
   let requests = 0;
-  await page.route("**/api/v1/media/*/tag-suggestions*", async (route) => {
+  await page.route("**/v1/media/*/tag-suggestions*", async (route) => {
     requests += 1;
     await route.fulfill({
       status: 200,

@@ -1,3 +1,10 @@
+---
+title: "0059 — Assistant capability broker and proposal approval boundary"
+summary: "ADR 0037 made the assistant a browser-local chat. ADR 0042 added five read-only tools behind a per-provider consent and explicitly deferred writes to a later…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0059 — Assistant capability broker and proposal approval boundary
 
 - **Status:** Accepted (2026-11-04); implementation follows slices A1–A9.

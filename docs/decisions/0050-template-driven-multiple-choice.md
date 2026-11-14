@@ -1,3 +1,10 @@
+---
+title: "0050 — Template-driven Multiple Choice virtual fields"
+summary: "Field-based Multiple Choice (ADR 0046) still special-cased the card outside the template system. The built-in template carried only question: \"{{front}}\" plus…"
+status: "Accepted"
+date: "2026-11-03"
+---
+
 # 0050 — Template-driven Multiple Choice virtual fields
 
 - **Status:** Accepted

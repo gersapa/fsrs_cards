@@ -1,3 +1,10 @@
+---
+title: "0044 — Assistant web search across providers"
+summary: "It kept deepseek-flash as the DeepSeek default. DeepSeek's reference states that web_search is honoured only by deepseek-v4-pro; Flash silently ignores the…"
+status: "Accepted"
+date: "2026-11-02"
+---
+
 # 0044 — Assistant web search across providers
 
 - **Status:** Accepted

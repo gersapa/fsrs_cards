@@ -36,10 +36,6 @@ import {
 } from "../../shell/matchCase";
 import { LiveIcon, SparkleIcon } from "../../shell/searchIcons";
 import {
-  formatSemanticMatch,
-  semanticMatchTitle,
-} from "../../shell/semanticMatch";
-import {
   getSchedulingTools,
   subscribeSchedulingTools,
   type SchedulingToolsPreferences,
@@ -86,7 +82,6 @@ import {
   cellText,
   combineFilters,
   deckSearch,
-  dueCellTone,
   fieldColumnId,
   fieldNameOf,
   flagColor,
@@ -111,6 +106,13 @@ import {
 import { BrowseMenuBar } from "./BrowseMenuBar";
 import { BrowseDeckDialog, BrowseTagsDialog } from "./BrowseMenuDialogs";
 import { BrowseRowPreview } from "./BrowseRowPreview";
+import { buildDeckTree, type DeckTreeNode } from "./browseDeckTree";
+import {
+  SemanticMatchCell,
+  countSuffix,
+  dueCellClass,
+  semanticRankMap,
+} from "./SemanticMatchCell";
 import type { PreviewPoint } from "../../shell/previewPosition";
 import {
   loadDueDisplay,
@@ -316,61 +318,6 @@ const CARD_STATES: Array<{
     dot: "var(--border-strong)",
   },
 ];
-
-/** ` (12)` when a count is known, nothing while the counts request is in flight. */
-function countSuffix(count: number | undefined): string {
-  return count === undefined ? "" : ` (${count})`;
-}
-
-/** The color class for a Due cell, following the card-state legend. */
-function dueCellClass(row: BrowserRowOut): string | undefined {
-  switch (dueCellTone(row)) {
-    case "due":
-      return styles.dueCell;
-    case "overdue":
-      return styles.overdueDueCell;
-    case "learning":
-      return styles.learningDueCell;
-    case "relearning":
-      return styles.relearningDueCell;
-    default:
-      return undefined;
-  }
-}
-
-/** 1-based semantic rank and cosine similarity per note, in hit order. */
-function semanticRankMap(
-  hits: readonly RetrievalHitOut[],
-): Map<string, { rank: number; score: number }> {
-  const ranks = new Map<string, { rank: number; score: number }>();
-  for (const hit of hits) {
-    if (!ranks.has(hit.note_id)) {
-      ranks.set(hit.note_id, {
-        rank: ranks.size + 1,
-        score: hit.score,
-      });
-    }
-  }
-  return ranks;
-}
-
-function semanticMatchLabel(
-  match: { rank: number; score: number } | undefined,
-): string {
-  return match ? formatSemanticMatch(match.rank, match.score) : "—";
-}
-
-function SemanticMatchCell({
-  match,
-}: {
-  match?: { rank: number; score: number };
-}) {
-  return (
-    <span title={match ? semanticMatchTitle(match.score) : undefined}>
-      {semanticMatchLabel(match)}
-    </span>
-  );
-}
 
 const FLAG_SEARCHES: Array<{ label: string; query: string }> = [
   { label: "No flag", query: "flag:0" },
@@ -6067,32 +6014,6 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
       ) : null}
     </section>
   );
-}
-
-interface DeckTreeNode {
-  segment: string;
-  path: string;
-  children: DeckTreeNode[];
-}
-
-/** Build a `Parent::Child` tree from deck paths. */
-function buildDeckTree(paths: string[]): DeckTreeNode[] {
-  const roots: DeckTreeNode[] = [];
-  for (const path of paths) {
-    let level = roots;
-    let prefix = "";
-    path.split("::").forEach((segment, index) => {
-      prefix = index === 0 ? segment : `${prefix}::${segment}`;
-      let node = level.find((candidate) => candidate.segment === segment);
-      if (!node) {
-        node = { segment, path: prefix, children: [] };
-        level.push(node);
-        level.sort((left, right) => left.segment.localeCompare(right.segment));
-      }
-      level = node.children;
-    });
-  }
-  return roots;
 }
 
 interface SectionDrag {

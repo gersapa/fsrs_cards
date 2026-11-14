@@ -1,3 +1,10 @@
+---
+title: "0122 — Field-text undo/redo in the note editor"
+summary: "The note editor's toolbar inserts Markdown and media references by replacing a textarea's selected range. Browser-native textarea undo covers typing, but it…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0122 — Field-text undo/redo in the note editor
 
 - **Status:** Accepted

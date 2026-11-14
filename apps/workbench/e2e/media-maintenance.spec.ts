@@ -3,7 +3,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
-} from "@playwright/test";
+} from "./fixtures/test";
 
 import {
   imagePayload,
@@ -29,7 +29,7 @@ async function uploadThroughApi(
   name: string,
   buffer: Buffer,
 ): Promise<string> {
-  const response = await request.post("/api/v1/media", {
+  const response = await request.post("/v1/media", {
     multipart: { file: imagePayload(name, "image/png", buffer) },
   });
   expect(response.status()).toBe(201);
@@ -41,8 +41,8 @@ async function createNoteWithMedia(
   mediaId: string,
   title: string,
 ): Promise<string> {
-  const decks = await (await request.get("/api/v1/decks")).json();
-  const created = await request.post("/api/v1/notes", {
+  const decks = await (await request.get("/v1/decks")).json();
+  const created = await request.post("/v1/notes", {
     data: {
       note_type: "basic",
       deck_id: decks[0].deck_id,
@@ -182,17 +182,28 @@ test.describe("media library maintenance", () => {
       .getByRole("button", { name: "Rename", exact: true })
       .click();
     await expect(dialog).toBeHidden();
+    // The rename stops matching the old search; look the row up by its new name.
+    await search.fill("renamed-by-e2e.png");
+    await search.press("Enter");
+    await expect(row).toBeVisible();
     await expect(row).toContainText("renamed-by-e2e.png");
 
     const note = await (
-      await request.get(`/api/v1/notes/${noteId}`)
+      await request.get(`/v1/notes/${noteId}`)
     ).json();
     expect(note.fields.back).toBe(`![image](media:${mediaId})`);
     expect(
-      (await request.get(`/api/v1/media/${mediaId}/content`)).status(),
+      (await request.get(`/v1/media/${mediaId}/content`)).status(),
     ).toBe(200);
 
-    await row.click({ button: "right" });
+    // The rename re-renders the row; dispatch the context menu directly so the
+    // assertion does not race the row's replacement.
+    await expect(row).toBeVisible();
+    await row.dispatchEvent("contextmenu", {
+      bubbles: true,
+      button: 2,
+      cancelable: true,
+    });
     const menu = page.getByTestId("media-row-menu");
     await expect(menu).toBeVisible();
     await expect(menu.getByText("Rename…")).toBeVisible();
@@ -274,7 +285,7 @@ test.describe("media library maintenance", () => {
     await expect
       .poll(async () => {
         const detail = await (
-          await request.get(`/api/v1/media/${ids[1]!}`)
+          await request.get(`/v1/media/${ids[1]!}`)
         ).json();
         return detail.tags as string[];
       })
@@ -311,7 +322,7 @@ test("the single-image tag dialog suggests existing media tags", async ({
     `${token}-vocabulary.png`,
     solidPng(32, 22, [20, 60, 90]),
   );
-  const tagged = await request.patch(`/api/v1/media/${vocabulary}`, {
+  const tagged = await request.patch(`/v1/media/${vocabulary}`, {
     data: { tags: [tag] },
   });
   expect(tagged.status()).toBe(200);
@@ -344,7 +355,7 @@ test("the single-image tag dialog suggests existing media tags", async ({
 
   await expect
     .poll(async () => {
-      const detail = await (await request.get(`/api/v1/media/${target}`)).json();
+      const detail = await (await request.get(`/v1/media/${target}`)).json();
       return detail.tags as string[];
     })
     .toContain(tag);

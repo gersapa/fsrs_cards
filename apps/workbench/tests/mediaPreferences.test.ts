@@ -7,7 +7,7 @@ import {
   normalizeMediaLibraryPrefs,
   saveMediaLibraryPrefs,
   subscribeMediaLibraryPrefs,
-} from "../src/panels/media/mediaPreferences";
+} from "../src/media/mediaPreferences";
 
 function fakeStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

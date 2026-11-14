@@ -8,7 +8,7 @@ import {
   writeTransferExportDelimiter,
   writeTransferImportDelimiter,
   type TransferDelimiter,
-} from "../transfer/transferPreferences";
+} from "../../transfer/transferPreferences";
 import styles from "./SettingsPanel.module.css";
 
 /** Profile-local defaults for standard CSV/TSV transfers. */

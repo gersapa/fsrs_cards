@@ -1,3 +1,10 @@
+---
+title: "0001 — Repository, stack, and monorepo layout"
+summary: "fsrs_cards is a greenfield, PC-first application that must share a React workbench with a future webapp and integrate two Python sibling libraries. The proven…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0001 — Repository, stack, and monorepo layout
 
 - **Status:** Accepted

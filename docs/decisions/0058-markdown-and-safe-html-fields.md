@@ -1,3 +1,10 @@
+---
+title: "0058 — Markdown and a safe HTML subset for card fields"
+summary: "Anki stores every field as HTML: the normal editor is rich text, each field has an HTML source toggle, templates and per-note-type CSS are HTML, and media…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0058 — Markdown and a safe HTML subset for card fields
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "Templates and card types"
+summary: "A note type presents a note's content through one or more templates. Each template creates one card type — the presentation shape you review, such as Forward,…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Templates and card types
 
 A **note type** presents a note's content through one or more **templates**. Each

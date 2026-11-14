@@ -1,3 +1,10 @@
+---
+title: "0031 — Terminology: note, note type, template, card type, card"
+summary: "The words \"card\", \"card type\", \"template\", and \"note type\" drifted across the brief, architecture documents, ADRs, code, and UI. \"Card type\" sometimes meant a…"
+status: "Accepted"
+date: "2026-11-01"
+---
+
 # 0031 — Terminology: note, note type, template, card type, card
 
 - **Status:** Accepted

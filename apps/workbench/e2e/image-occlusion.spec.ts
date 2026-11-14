@@ -4,7 +4,7 @@ import {
   type APIRequestContext,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "./fixtures/test";
 
 import {
   openActivityPanel,
@@ -14,7 +14,6 @@ import { expectFieldValue } from "./support/fields";
 import { PNG_1X1, TALL_PNG } from "./support/media";
 import { setBrowserEditorOpen } from "./support/settings";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 // Opening the Browser editor pane persists an account setting. Restore it so
 // later specs still see the selection bar in a closed-pane Browser.
@@ -23,7 +22,7 @@ test.afterEach(async ({ request }) => {
 });
 
 async function endActiveSession(request: APIRequestContext): Promise<void> {
-  const response = await request.get(`${API}/v1/sessions/active`);
+  const response = await request.get(`/v1/sessions/active`);
   if (!response.ok()) {
     return;
   }
@@ -31,7 +30,7 @@ async function endActiveSession(request: APIRequestContext): Promise<void> {
     session: { session_id: string };
   } | null;
   if (active) {
-    await request.post(`${API}/v1/sessions/${active.session.session_id}/end`, {
+    await request.post(`/v1/sessions/${active.session.session_id}/end`, {
       data: { reason: "manual" },
     });
   }
@@ -41,10 +40,10 @@ async function createDeck(
   request: APIRequestContext,
   name: string,
 ): Promise<string> {
-  const decks = (await (await request.get(`${API}/v1/decks`)).json()) as Array<{
+  const decks = (await (await request.get(`/v1/decks`)).json()) as Array<{
     preset_id: string;
   }>;
-  const created = await request.post(`${API}/v1/decks`, {
+  const created = await request.post(`/v1/decks`, {
     data: { name, preset_id: decks[0]!.preset_id },
   });
   expect(created.ok()).toBeTruthy();
@@ -951,7 +950,7 @@ test("an Image Occlusion card renders its image in Review", async ({
   const suffix = Date.now();
   const deckName = `IO review ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const uploaded = await request.post(`${API}/v1/media`, {
+  const uploaded = await request.post(`/v1/media`, {
     multipart: {
       file: {
         name: "io-review.png",
@@ -983,7 +982,7 @@ test("an Image Occlusion card renders its image in Review", async ({
       },
     ],
   });
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "image_occlusion",
       deck_id: deckId,
@@ -1024,7 +1023,7 @@ test("an Image Occlusion note shows its image in the Browser editor", async ({
   const suffix = Date.now();
   const deckName = `IO browser ${suffix}`;
   const deckId = await createDeck(request, deckName);
-  const uploaded = await request.post(`${API}/v1/media`, {
+  const uploaded = await request.post(`/v1/media`, {
     multipart: {
       file: {
         name: "io-browser.png",
@@ -1038,7 +1037,7 @@ test("an Image Occlusion note shows its image in the Browser editor", async ({
     media_id: string;
   };
   const header = `IO browser ${suffix}`;
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "image_occlusion",
       deck_id: deckId,
@@ -1109,7 +1108,7 @@ test("a saved Image Occlusion note explains a refused type change", async ({
 }) => {
   const suffix = Date.now();
   const deckId = await createDeck(request, `IO type change ${suffix}`);
-  const uploaded = await request.post(`${API}/v1/media`, {
+  const uploaded = await request.post(`/v1/media`, {
     multipart: {
       file: {
         name: "io-type-change.png",
@@ -1123,7 +1122,7 @@ test("a saved Image Occlusion note explains a refused type change", async ({
     media_id: string;
   };
   const tag = `io-type-change-${suffix}`;
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "image_occlusion",
       deck_id: deckId,

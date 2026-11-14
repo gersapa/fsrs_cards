@@ -1,3 +1,10 @@
+---
+title: "0070 — Multilingual local embedding model"
+summary: "ADR 0061 shipped an English-only all-MiniLM-L6-v2 ONNX embedder. It cannot rank Spanish or Portuguese notes by meaning, and it handles paraphrased queries…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0070 — Multilingual local embedding model
 
 - **Status:** Accepted (2026-11-05)

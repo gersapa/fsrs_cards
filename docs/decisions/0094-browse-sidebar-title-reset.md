@@ -1,3 +1,10 @@
+---
+title: "0094 — Browse sidebar section-title reset and Untagged filter"
+summary: "The Browse filter sidebar had no direct way back to the whole collection from the tree. The toolbar Clear removes only the typed text, and a pinned scope has…"
+status: "Accepted"
+date: "2026-11-06"
+---
+
 # 0094 — Browse sidebar section-title reset and Untagged filter
 
 - **Status:** Accepted

@@ -18,7 +18,7 @@ const platform: PlatformAdapter = {
   }),
   chooseBackupFolder: async () => null,
   chooseBackupFile: async () => null,
-  saveTextFile: async () => true,
+  saveTextFile: async () => ({ saved: true, fileName: "export.fsznt" }),
   listProfiles: async () => ({ activeProfileId: null, profiles: [] }),
   createProfile: async () => {
     throw new Error("not available");

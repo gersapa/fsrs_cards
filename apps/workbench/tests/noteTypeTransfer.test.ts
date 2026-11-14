@@ -4,17 +4,32 @@ import {
   importPreviewSummary,
   kindLabel,
   noteTypeExportFileName,
+  parentFolder,
 } from "../src/panels/noteTypes/noteTypeTransfer";
 
 describe("noteTypeTransfer", () => {
-  it("builds a safe .fsznt filename", () => {
-    expect(noteTypeExportFileName("Cardiology: custom")).toBe(
-      "Cardiology- custom.fsznt",
+  const day = new Date(2026, 10, 12);
+
+  it("builds a dated, safe .fsznt filename", () => {
+    expect(
+      noteTypeExportFileName("Cardiology: custom", "Default", day),
+    ).toBe("20261112_Cardiology- custom_Default.fsznt");
+    expect(
+      noteTypeExportFileName('a\\b/c:d*e?f"g<h>i|j', "A/B", day),
+    ).toBe("20261112_a-b-c-d-e-f-g-h-i-j_A-B.fsznt");
+    expect(noteTypeExportFileName("   ", "", day)).toBe(
+      "20261112_export_default.fsznt",
     );
-    expect(noteTypeExportFileName('a\\b/c:d*e?f"g<h>i|j')).toBe(
-      "a-b-c-d-e-f-g-h-i-j.fsznt",
+  });
+
+  it("extracts the folder from a desktop save path", () => {
+    expect(
+      parentFolder("C:\\Users\\me\\Downloads\\note.fsznt"),
+    ).toBe("C:\\Users\\me\\Downloads");
+    expect(parentFolder("/home/me/Downloads/note.fsznt")).toBe(
+      "/home/me/Downloads",
     );
-    expect(noteTypeExportFileName("   ")).toBe("export.fsznt");
+    expect(parentFolder("note.fsznt")).toBe("");
   });
 
   it("summarizes known and unknown kinds", () => {

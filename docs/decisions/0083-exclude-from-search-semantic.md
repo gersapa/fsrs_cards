@@ -1,3 +1,10 @@
+---
+title: "0083 — Exclude-from-search fields are excluded from semantic indexing"
+summary: "ADR 0061 said semantic indexing \"sees every note field.\" Meanwhile, the Browser's keyword grammar already honors each note type field's exclude from search…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0083 — Exclude-from-search fields are excluded from semantic indexing
 
 - **Status:** Accepted

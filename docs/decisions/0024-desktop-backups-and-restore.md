@@ -1,3 +1,10 @@
+---
+title: "0024 — Desktop library backups and in-app restore"
+summary: "The desktop library is a single SQLite file with WAL sidecars. The repository documented \"checkpoint or copy all three files\" but had no backup implementation,…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0024 — Desktop library backups and in-app restore
 
 - **Status:** Accepted

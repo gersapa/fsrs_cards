@@ -1,3 +1,10 @@
+---
+title: "0120 — Desktop startup ordering and the schema fast path"
+summary: "The desktop window shows Starting your library… until the bundled sidecar announces ready. That announcement used to wait for work that does not need to finish…"
+status: "Accepted"
+date: "2026-11-11"
+---
+
 # 0120 — Desktop startup ordering and the schema fast path
 
 - **Status:** Accepted

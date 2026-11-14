@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 
@@ -6,8 +6,8 @@ async function seedCard(
   request: APIRequestContext,
   front: string,
 ): Promise<void> {
-  const decks = await (await request.get("/api/v1/decks")).json();
-  const created = await request.post("/api/v1/notes", {
+  const decks = await (await request.get("/v1/decks")).json();
+  const created = await request.post("/v1/notes", {
     data: {
       note_type: "basic",
       deck_id: decks[0].deck_id,

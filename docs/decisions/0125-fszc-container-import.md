@@ -1,3 +1,10 @@
+---
+title: "0125 — FSZC container import for the UWorld note type"
+summary: "The standard import formats (CSV/TSV, Notes JSON, Library JSON) deliberately carry no media bytes: an image is a media: reference, and a file without the…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0125 — FSZC container import for the UWorld note type
 
 - **Status:** Accepted

@@ -1,3 +1,10 @@
+---
+title: "0069 — Quick Search hover preview overlays the result rows"
+summary: "The Quick Search hover thumbnail opened to the right of the hovered row (or flipped to its left near the viewport edge). That read as a separate floating card…"
+status: "Accepted"
+date: "2026-11-05"
+---
+
 # 0069 — Quick Search hover preview overlays the result rows
 
 - **Status:** Accepted

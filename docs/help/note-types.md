@@ -1,3 +1,10 @@
+---
+title: "Note types"
+summary: "A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…"
+status: "Active"
+date: "2026-11-13"
+---
+
 # Note types
 
 A **note** is the content you author: one value per field. Its **note type** is the
@@ -41,10 +48,14 @@ another divider, and **Restore…**.
 ## Export and import a note type
 
 **Export…** writes the selected note type to one `.fsznt` file (JSON text; `.json` is also
-accepted on import). The desktop app opens a Save As dialog so you choose the folder and
-file name; Chromium browsers show the same picker, and other browsers use their normal
-download flow with the note type name as the suggested file name. The file carries the
-fields and their settings, every card type
+accepted on import). The suggested file name is
+`YYYYMMDD_<note type>_<profile>.fsznt`, for example
+`20261112_Uworld Qbank_Default.fsznt`; the profile segment is the active local profile
+(or `default` in a browser). The desktop app opens a Save As dialog so you choose the folder
+and can change the file name; Chromium browsers show the same picker; other browsers use
+their normal download flow. After saving, the status bar reports the folder when the app
+knows it (desktop), otherwise the saved file name and your browser's download location.
+The file carries the fields and their settings, every card type
 (front/back, styling CSS, generate-when field, typed answer, Cloze and Image Occlusion
 bindings, Multiple Choice correct field), the sort field, the LaTeX options, and the
 Multiple Choice and Fast Add flags. It carries no notes, cards, decks, media, or review

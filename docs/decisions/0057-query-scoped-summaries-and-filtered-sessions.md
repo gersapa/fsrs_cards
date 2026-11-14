@@ -1,3 +1,10 @@
+---
+title: "0057 — Query-scoped summaries and filtered sessions"
+summary: "The Decks sidebar's Tags section needs to behave like a deck: clicking a tag shows a filtered summary in the Overview panel and its Study Now begins repetition…"
+status: "Accepted"
+date: "2026-11-04"
+---
+
 # 0057 — Query-scoped summaries and filtered sessions
 
 - **Status:** Accepted

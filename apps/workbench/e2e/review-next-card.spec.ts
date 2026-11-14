@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, test } from "./fixtures/test";
+import type { APIRequestContext, Page } from "./fixtures/test";
 
 import { openActivityPanel } from "./support/activity";
 import {
@@ -10,7 +10,6 @@ import {
   startSession,
 } from "./support/sessions";
 
-const API = `http://127.0.0.1:${process.env.E2E_API_PORT ?? "8000"}`;
 
 async function enableGate(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -33,7 +32,7 @@ async function createMultipleChoiceCard(
   deckId: string,
   front: string,
 ): Promise<void> {
-  const created = await request.post(`${API}/v1/notes`, {
+  const created = await request.post(`/v1/notes`, {
     data: {
       note_type: "multiple_choice",
       deck_id: deckId,
@@ -298,14 +297,14 @@ test("the ready wait is not counted as study time", async ({ page, request }) =>
   await expect
     .poll(async () => {
       const response = await request.get(
-        `${API}/v1/cards/${cardId}/history`,
+        `/v1/cards/${cardId}/history`,
       );
       const logs = (await response.json()) as unknown[];
       return logs.length;
     })
     .toBeGreaterThan(0);
 
-  const response = await request.get(`${API}/v1/cards/${cardId}/history`);
+  const response = await request.get(`/v1/cards/${cardId}/history`);
   expect(response.ok()).toBeTruthy();
   const logs = (await response.json()) as Array<{ duration_ms: number }>;
   const latest = logs[logs.length - 1];

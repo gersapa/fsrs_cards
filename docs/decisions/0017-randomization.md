@@ -1,3 +1,10 @@
+---
+title: "0017 — Session randomization"
+summary: "Strict priority ordering can make sessions predictable and starve low-priority cards. The learner wants a configurable randomization layer, but it must not…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0017 — Session randomization
 
 - **Status:** Accepted; the priority-weighted-random curve is deferred

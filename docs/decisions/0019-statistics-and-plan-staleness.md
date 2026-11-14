@@ -1,3 +1,10 @@
+---
+title: "0019 — Statistics, plan staleness, and notifications"
+summary: "Ahead and filtered reviews are real work and belong in statistics, but the learner also needs to see them separately. An active exam plan can be invalidated by…"
+status: "Accepted"
+date: "2026-10-31"
+---
+
 # 0019 — Statistics, plan staleness, and notifications
 
 - **Status:** Accepted

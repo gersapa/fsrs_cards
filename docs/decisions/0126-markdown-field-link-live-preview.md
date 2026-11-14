@@ -1,3 +1,10 @@
+---
+title: "0126 — Markdown field editor with live-preview links"
+summary: "Fields are edited as raw Markdown in a , so a media link reads as A 27-year-old man comes. The link text is buried in syntax and the UUID is noise; selecting…"
+status: "Accepted"
+date: "2026-11-12"
+---
+
 # 0126 — Markdown field editor with live-preview links
 
 - **Status:** Accepted
