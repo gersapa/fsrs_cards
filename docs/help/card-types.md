@@ -61,7 +61,9 @@ the hidden `choice_fields` list is informational. Adding or renaming a field to 
 or higher is refused. The template can also use two generated tokens: `{{choices}}`
 renders the choice list and `{{correct_answers}}` the correct letters (`c)`, `c), d)`).
 The insert (+) menu offers both, and a **Generated** chip row beneath the editor inserts or
-removes them and marks the ones in use; `{{correct_answers}}` is back-only. The word that
+removes them and marks the ones in use; the **?** beside the Front/Back/Styling tabs
+opens a legend of fields, special fields, conditionals, and filters, and stays available
+on every tab; `{{correct_answers}}` is back-only. The word that
 introduces the letters is ordinary template text — the built-in back reads
 `Correct answer(s): {{correct_answers}}` — so you can translate or delete it. The built-in
 type ships six choice fields and an optional `explanation` field rendered below that line.

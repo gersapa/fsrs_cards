@@ -19,6 +19,7 @@ import {
   type TemplateDraft,
 } from "./preview";
 import { scopedCss } from "./scopedCss";
+import { TemplateTokenLegend } from "./TemplateTokenLegend";
 import styles from "./editors.module.css";
 
 const TEMPLATE_TOKEN = /\{\{([^{}]+?)\}\}/g;
@@ -678,6 +679,7 @@ export function TemplatesEditor({
             </button>
           ))}
         </div>
+        <TemplateTokenLegend />
         {selected?.kind !== "cloze" &&
         selected?.kind !== "image_occlusion" &&
         tab !== "styling" ? (
