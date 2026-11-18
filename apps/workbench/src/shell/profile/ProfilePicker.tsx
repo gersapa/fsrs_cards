@@ -106,6 +106,10 @@ export function ProfilePicker({
     setError(null);
     try {
       await platform.deleteProfile(pendingDelete.id, null);
+      if (mode === "full") {
+        window.location.reload();
+        return;
+      }
       setPendingDelete(null);
       await refresh();
     } catch (caught) {
@@ -123,6 +127,10 @@ export function ProfilePicker({
     setError(null);
     try {
       await platform.forgetProfile(pendingForget.id);
+      if (mode === "full") {
+        window.location.reload();
+        return;
+      }
       setPendingForget(null);
       await refresh();
     } catch (caught) {
@@ -210,7 +218,7 @@ export function ProfilePicker({
             role="alertdialog"
             aria-label="Confirm profile deletion"
           >
-            <p>{profileDeleteWarning(pendingDelete)}</p>
+            <p>{profileDeleteWarning(pendingDelete, profiles.length <= 1)}</p>
             <div className={styles.actions}>
               <button
                 type="button"
@@ -324,12 +332,7 @@ export function ProfilePicker({
                     <button
                       type="button"
                       className={styles.danger}
-                      disabled={busy || profiles.length <= 1}
-                      title={
-                        profiles.length <= 1
-                          ? "Create another profile before deleting the last one."
-                          : undefined
-                      }
+                      disabled={busy}
                       onClick={() => setPendingDelete(profile)}
                     >
                       Delete

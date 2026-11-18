@@ -65,11 +65,17 @@ export function profileSwitchWarning(
   hasDirtyEditors = false,
 ): string {
   if (hasDirtyEditors) {
-    return `Switching to “${profile.name}” restarts the app. Unsaved editor changes will be discarded, and an in-progress review will be paused first.`;
+    return `Switching to “${profile.name}” restarts the library backend and reloads the workbench. Unsaved editor changes will be discarded, and an in-progress review will be paused first.`;
   }
-  return `Switching to “${profile.name}” restarts the app. An in-progress review will be paused first.`;
+  return `Switching to “${profile.name}” restarts the library backend and reloads the workbench. An in-progress review will be paused first.`;
 }
 
-export function profileDeleteWarning(profile: ProfileSummary): string {
-  return `Delete “${profile.name}”? A final backup is written to the profile archive folder first. Backups stored inside the profile folder are then removed; external backups remain.`;
+export function profileDeleteWarning(
+  profile: ProfileSummary,
+  isLast = false,
+): string {
+  const warning = `Delete “${profile.name}”? A final backup is written to the profile archive folder first. Backups stored inside the profile folder are then removed; external backups remain.`;
+  return isLast
+    ? `${warning} This is the last profile, so a new empty Default profile is created and opened.`
+    : warning;
 }

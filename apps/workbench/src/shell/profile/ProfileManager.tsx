@@ -179,10 +179,6 @@ export function ProfileManager({
     setError(null);
     setMessage(null);
     setDeleteBackup(null);
-    if (profiles.length <= 1) {
-      setError("Create another profile before deleting the last one.");
-      return;
-    }
     if (!profile.active && profile.locked) {
       setError("Open and unlock this profile before deleting it.");
       return;
@@ -204,6 +200,7 @@ export function ProfileManager({
     setBusy(true);
     setError(null);
     setMessage(null);
+    const wasLast = profiles.length <= 1;
     try {
       if (target.active) {
         const prepared = await client.prepareProfileDelete({
@@ -214,6 +211,10 @@ export function ProfileManager({
         window.location.reload();
       } else {
         const backup = await platform.deleteProfile(target.id, null);
+        if (wasLast) {
+          window.location.reload();
+          return;
+        }
         setDeleteTarget(null);
         setMessage(
           backup
@@ -236,8 +237,13 @@ export function ProfileManager({
     setBusy(true);
     setError(null);
     setMessage(null);
+    const wasLast = profiles.length <= 1;
     try {
       await platform.forgetProfile(forgetTarget.id);
+      if (wasLast) {
+        window.location.reload();
+        return;
+      }
       setForgetTarget(null);
       setMessage("Profile removed from the list.");
       await refresh();
@@ -366,7 +372,7 @@ export function ProfileManager({
             role="alertdialog"
             aria-label="Confirm profile deletion"
           >
-            <p>{profileDeleteWarning(deleteTarget)}</p>
+            <p>{profileDeleteWarning(deleteTarget, profiles.length <= 1)}</p>
             <label className={styles.field}>
               Type “{deleteTarget.name}” to confirm
               <input
@@ -613,16 +619,12 @@ export function ProfileManager({
                           className={styles.danger}
                           onClick={() => beginDelete(profile)}
                           disabled={
-                            busy ||
-                            profiles.length <= 1 ||
-                            (!isActive && profile.locked)
+                            busy || (!isActive && profile.locked)
                           }
                           title={
-                            profiles.length <= 1
-                              ? "Create another profile before deleting the last one."
-                              : !isActive && profile.locked
-                                ? "Open and unlock this profile first."
-                                : undefined
+                            !isActive && profile.locked
+                              ? "Open and unlock this profile first."
+                              : undefined
                           }
                         >
                           Delete

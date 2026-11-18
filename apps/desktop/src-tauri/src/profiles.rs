@@ -540,25 +540,71 @@ pub fn initialize(data: &Path, admin: &dyn ProfileAdmin) -> Result<Registry, Str
     create_default(data)
 }
 
+pub fn default_entry(id: String, now: u64) -> ProfileEntry {
+    ProfileEntry {
+        id,
+        name: DEFAULT_PROFILE_NAME.to_string(),
+        created_at: now,
+        last_used_at: now,
+        password_protected: false,
+        legacy_default: false,
+    }
+}
+
 pub fn create_default(data: &Path) -> Result<Registry, String> {
     let id = Uuid::new_v4().to_string();
     fs::create_dir_all(profile_dir(data, &id))
         .map_err(|error| format!("cannot create the profile folder: {error}"))?;
-    let now = now_unix();
     let registry = Registry {
         version: REGISTRY_VERSION,
         active_profile_id: Some(id.clone()),
-        profiles: vec![ProfileEntry {
-            id,
-            name: DEFAULT_PROFILE_NAME.to_string(),
-            created_at: now,
-            last_used_at: now,
-            password_protected: false,
-            legacy_default: false,
-        }],
+        profiles: vec![default_entry(id, now_unix())],
     };
     save(data, &registry)?;
     Ok(registry)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovalPlan {
+    pub registry: Registry,
+    pub removed_was_active: bool,
+    pub replacement: Option<ProfileEntry>,
+}
+
+/// Remove one profile entry and keep the registry usable.
+///
+/// When the removed entry was the last one, a new `Default` entry is inserted and
+/// made active. The caller creates the replacement folder before saving so a failed
+/// folder removal cannot leave the registry empty on disk.
+pub fn plan_removal(
+    mut registry: Registry,
+    removed_id: &str,
+    replacement_id: String,
+    now: u64,
+) -> Result<RemovalPlan, String> {
+    if registry.find(removed_id).is_none() {
+        return Err("That profile does not exist.".to_string());
+    }
+    let removed_was_active = registry.active_profile_id.as_deref() == Some(removed_id);
+    registry.profiles.retain(|profile| profile.id != removed_id);
+    let replacement = if registry.profiles.is_empty() {
+        let replacement = default_entry(replacement_id, now);
+        registry.profiles.push(replacement.clone());
+        registry.active_profile_id = Some(replacement.id.clone());
+        Some(replacement)
+    } else {
+        if removed_was_active {
+            registry.active_profile_id =
+                registry.profiles.first().map(|profile| profile.id.clone());
+        }
+        None
+    };
+    registry.validate()?;
+    Ok(RemovalPlan {
+        registry,
+        removed_was_active,
+        replacement,
+    })
 }
 
 fn migrate_legacy(
@@ -912,6 +958,131 @@ mod tests {
         assert_eq!(registry.profiles[0].name, "Default");
         assert!(profile_dir(temp.path(), &registry.profiles[0].id).is_dir());
         assert!(!registry.profiles[0].legacy_default);
+    }
+
+    #[test]
+    fn removal_of_the_last_profile_creates_an_active_default() {
+        let old_id = Uuid::new_v4().to_string();
+        let new_id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: Some(old_id.clone()),
+            profiles: vec![entry("Old", &old_id)],
+        };
+        let plan = plan_removal(registry, &old_id, new_id.clone(), 7).unwrap();
+        assert!(plan.removed_was_active);
+        let replacement = plan.replacement.expect("replacement");
+        assert_eq!(replacement.id, new_id);
+        assert_eq!(replacement.name, DEFAULT_PROFILE_NAME);
+        assert_eq!(replacement.created_at, 7);
+        assert_eq!(replacement.last_used_at, 7);
+        assert!(!replacement.password_protected);
+        assert!(!replacement.legacy_default);
+        assert_eq!(plan.registry.profiles.len(), 1);
+        assert_eq!(
+            plan.registry.active_profile_id.as_deref(),
+            Some(new_id.as_str())
+        );
+        plan.registry.validate().unwrap();
+    }
+
+    #[test]
+    fn removal_of_the_last_profile_named_default_does_not_duplicate_the_name() {
+        let old_id = Uuid::new_v4().to_string();
+        let new_id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: Some(old_id.clone()),
+            profiles: vec![entry(DEFAULT_PROFILE_NAME, &old_id)],
+        };
+        let plan = plan_removal(registry, &old_id, new_id, 7).unwrap();
+        assert_eq!(plan.registry.profiles.len(), 1);
+        assert_eq!(plan.registry.profiles[0].name, DEFAULT_PROFILE_NAME);
+        plan.registry.validate().unwrap();
+    }
+
+    #[test]
+    fn removal_of_an_active_profile_activates_the_first_remaining() {
+        let first_id = Uuid::new_v4().to_string();
+        let second_id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: Some(first_id.clone()),
+            profiles: vec![entry("A", &first_id), entry("B", &second_id)],
+        };
+        let plan = plan_removal(registry, &first_id, Uuid::new_v4().to_string(), 7).unwrap();
+        assert!(plan.removed_was_active);
+        assert!(plan.replacement.is_none());
+        assert_eq!(plan.registry.profiles.len(), 1);
+        assert_eq!(
+            plan.registry.active_profile_id.as_deref(),
+            Some(second_id.as_str())
+        );
+    }
+
+    #[test]
+    fn removal_of_an_inactive_profile_keeps_the_current_active() {
+        let active_id = Uuid::new_v4().to_string();
+        let other_id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: Some(active_id.clone()),
+            profiles: vec![entry("A", &active_id), entry("B", &other_id)],
+        };
+        let plan = plan_removal(registry, &other_id, Uuid::new_v4().to_string(), 7).unwrap();
+        assert!(!plan.removed_was_active);
+        assert!(plan.replacement.is_none());
+        assert_eq!(
+            plan.registry.active_profile_id.as_deref(),
+            Some(active_id.as_str())
+        );
+    }
+
+    #[test]
+    fn removal_of_an_inactive_profile_without_an_active_leaves_none_active() {
+        let first_id = Uuid::new_v4().to_string();
+        let second_id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: None,
+            profiles: vec![entry("A", &first_id), entry("B", &second_id)],
+        };
+        let plan = plan_removal(registry, &second_id, Uuid::new_v4().to_string(), 7).unwrap();
+        assert!(!plan.removed_was_active);
+        assert!(plan.replacement.is_none());
+        assert!(plan.registry.active_profile_id.is_none());
+    }
+
+    #[test]
+    fn removal_of_an_unknown_profile_is_an_error() {
+        let id = Uuid::new_v4().to_string();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: Some(id.clone()),
+            profiles: vec![entry("A", &id)],
+        };
+        assert!(plan_removal(
+            registry,
+            &Uuid::new_v4().to_string(),
+            Uuid::new_v4().to_string(),
+            7
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn initialize_replaces_an_empty_registry_with_a_default() {
+        let temp = TempDir::new();
+        let registry = Registry {
+            version: REGISTRY_VERSION,
+            active_profile_id: None,
+            profiles: vec![],
+        };
+        save(temp.path(), &registry).unwrap();
+        let initialized = initialize(temp.path(), &FakeAdmin::default()).unwrap();
+        assert_eq!(initialized.profiles.len(), 1);
+        assert_eq!(initialized.profiles[0].name, DEFAULT_PROFILE_NAME);
+        assert!(profile_dir(temp.path(), &initialized.profiles[0].id).is_dir());
     }
 
     #[test]

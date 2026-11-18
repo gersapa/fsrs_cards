@@ -160,7 +160,8 @@ export function ProfileLockScreen({
                 <p>
                   Erasing removes this profile and the backups stored inside its
                   folder. Backups in an external or shared folder are the only
-                  recovery.
+                  recovery. If this is the last profile, a new empty Default
+                  profile is created and opened.
                 </p>
                 <input
                   className={styles.input}

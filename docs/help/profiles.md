@@ -19,8 +19,9 @@ beside the workbench; close it with `Esc` or `✕`. The window lists every profi
 initial avatar, name, last-used time, and badges for **Current**, **Password**, **Default**,
 and **Folder missing**.
 
-- **Switch** — shown on other profiles. It restarts the app; an active review is paused
-  first and unsaved editor drafts are discarded after confirmation.
+- **Switch** — shown on other profiles. It restarts the library backend and reloads the
+  workbench; an active review is paused first and unsaved editor drafts are discarded
+  after confirmation.
 - **Rename** — the current profile renames inline; a current password is required when one
   is set. Another profile without a password can also be renamed from the window. A
   password-protected profile that is not open must be opened and unlocked first.
@@ -28,7 +29,7 @@ and **Folder missing**.
   password. The minimum is 8 characters.
 - **Delete** — asks you to type the profile name and, for a protected active profile, the
   current password. It writes a final portable backup outside the profile before removing
-  it. The last profile cannot be deleted.
+  it. Deleting the last profile creates and opens a new empty **Default** profile.
 - **Remove** — for a profile whose folder is missing; removes only the list entry, because
   there is no data left to delete.
 - **+ New profile** — creates an empty profile with the normal defaults. It does not switch
@@ -40,7 +41,7 @@ active profile name, for example `Local library · Alice`.
 ## Switching profiles
 
 Open the command palette (`Ctrl/Cmd+K`) and choose **Switch profile…**, or use
-**Settings → Profile**. A switch restarts the app.
+**Settings → Profile**. A switch restarts the library backend and reloads the workbench.
 
 - An active review is paused first; you can resume it from Session History after
   switching back.
@@ -79,8 +80,11 @@ portable backup outside the profile folder, then removes the profile. Backups st
 the folder are deleted; external/shared-folder backups remain. You must type the profile
 name and provide the current password when one is set.
 
-The last remaining profile cannot be deleted normally. Create another profile first, or
-use the lock screen's erase path if the password is lost.
+The last remaining profile can be deleted. Because the app always needs one profile, it
+then creates and opens a new empty **Default** profile with the normal defaults. The final
+archive of the removed profile is kept, but the new Default is a different library with a
+new identity, so that archive cannot be restored into it. Keep external backups if you
+may want the old data back.
 
 Inactive profiles that have no password can also be deleted from the profile picker.
 Inactive profiles with a password must be opened and unlocked first.
@@ -96,8 +100,13 @@ cadence, last-export time, and snooze state.
 On Windows the app keeps:
 
 - `%LOCALAPPDATA%\app.fsrscards.workbench\profiles.json` — the profile list.
-- `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\` — one profile's library,
-  media, index, and default backups.
+- `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\` — one profile's
+  `library.sqlite` and its `-wal`/`-shm` sidecars, `library.media.sqlite` and the
+  `library.media\` image folder, the assistant index, and default backups under
+  `backups\`.
+- `%LOCALAPPDATA%\app.fsrscards.workbench\models\` — the shared embedding model.
+- `%LOCALAPPDATA%\app.fsrscards.workbench\logs\api.log` — the backend log shared by
+  profiles.
 - `%LOCALAPPDATA%\app.fsrscards.workbench\profile-archives\` — final backups written
   before a profile is deleted.
 

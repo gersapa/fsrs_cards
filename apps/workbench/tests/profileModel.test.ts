@@ -111,9 +111,10 @@ describe("profileSwitchWarning", () => {
     );
   });
 
-  it("always explains the restart and review pause", () => {
+  it("always explains the backend restart and review pause", () => {
     const warning = profileSwitchWarning(profile("a", "Ana"));
-    expect(warning).toContain("restarts the app");
+    expect(warning).toContain("restarts the library backend");
+    expect(warning).toContain("reloads the workbench");
     expect(warning).toContain("review will be paused");
   });
 });
@@ -124,5 +125,12 @@ describe("profileDeleteWarning", () => {
     expect(warning).toContain("final backup");
     expect(warning).toContain("Backups stored inside the profile");
     expect(warning).toContain("external backups remain");
+    expect(warning).not.toContain("last profile");
+  });
+
+  it("warns that the last profile is replaced by a new Default", () => {
+    const warning = profileDeleteWarning(profile("a", "Ana"), true);
+    expect(warning).toContain("last profile");
+    expect(warning).toContain("new empty Default profile");
   });
 });
