@@ -14,6 +14,7 @@ from fsrs_core.kernel.clock import SystemClock
 from fsrs_cards_api.composition import create_app_context
 from fsrs_cards_api.infrastructure.media.blobs import MediaBlobStore
 from fsrs_cards_api.infrastructure.media.store import (
+    MEDIA_SCHEMA_VERSION,
     MediaStoreError,
     media_blob_root_for,
     migrate_companion_if_needed,
@@ -109,7 +110,7 @@ def test_v1_companion_migrates_to_friendly_blob_files(tmp_path: Path) -> None:
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (5,)
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
         assert "deleted_at" in {
             column[1]
             for column in connection.execute("PRAGMA table_info(media_files)")
@@ -521,7 +522,7 @@ def test_v2_companion_upgrades_to_schema_four_additively(
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (5,)
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
         tables = {
             row[0]
             for row in connection.execute(
@@ -573,7 +574,7 @@ def test_v3_companion_gains_the_deleted_at_column_additively(
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (5,)
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
         assert "deleted_at" in {
             column[1]
             for column in connection.execute("PRAGMA table_info(media_files)")
@@ -656,7 +657,7 @@ def test_v4_companion_rebuilds_for_video_and_audio(tmp_path: Path) -> None:
     try:
         assert connection.execute(
             "SELECT schema_version FROM media_meta"
-        ).fetchone() == (5,)
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
         columns = {
             row[1]: row
             for row in connection.execute("PRAGMA table_info(media_files)")
@@ -705,5 +706,78 @@ def test_v4_companion_rebuilds_for_video_and_audio(tmp_path: Path) -> None:
                 (uuid4().hex, uuid4().hex, "c" * 64, NOW),
             )
         connection.commit()
+    finally:
+        connection.close()
+
+
+def _v5_companion(media_path: Path, library_id: str) -> None:
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "CREATE TABLE media_meta (id INTEGER PRIMARY KEY, "
+            "schema_version INTEGER NOT NULL, library_id TEXT, created_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO media_meta VALUES (1, 5, ?, ?)",
+            (library_id, NOW),
+        )
+        connection.execute(
+            "CREATE TABLE media_files ("
+            "media_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, "
+            "sha256 TEXT NOT NULL, mime_type TEXT NOT NULL, "
+            "original_name TEXT NOT NULL, byte_size INTEGER NOT NULL, "
+            "width INTEGER, height INTEGER, duration_ms INTEGER, "
+            "content BLOB, storage_name TEXT, created_at TEXT NOT NULL, "
+            "deleted_at TEXT, "
+            "UNIQUE (user_id, sha256), "
+            "CHECK (byte_size > 0)"
+            ")"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def test_v5_companion_gains_description_additively(tmp_path: Path) -> None:
+    _library_path, library_id = _library(tmp_path)
+    media_path = tmp_path / "library.media.sqlite"
+    _v5_companion(media_path, library_id)
+    media_id = uuid4().hex
+    connection = sqlite3.connect(media_path)
+    try:
+        connection.execute(
+            "INSERT INTO media_files (media_id, user_id, sha256, mime_type, "
+            "original_name, byte_size, width, height, duration_ms, content, "
+            "storage_name, created_at, deleted_at) VALUES (?, ?, ?, "
+            "'image/png', 'pixel.png', 1, 1, 1, NULL, NULL, "
+            "'2026/11/20261110-pixel.png', ?, NULL)",
+            (media_id, uuid4().hex, "a" * 64, NOW),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    blob_store = MediaBlobStore(media_blob_root_for(media_path))
+    migrate_companion_if_needed(
+        media_path,
+        blob_store,
+        SystemClock(),
+        library_id=None,
+    )
+
+    connection = sqlite3.connect(media_path)
+    try:
+        assert connection.execute(
+            "SELECT schema_version FROM media_meta"
+        ).fetchone() == (MEDIA_SCHEMA_VERSION,)
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(media_files)")
+        }
+        assert "description" in columns
+        row = connection.execute(
+            "SELECT original_name, description FROM media_files"
+        ).fetchone()
+        assert row == ("pixel.png", None)
     finally:
         connection.close()

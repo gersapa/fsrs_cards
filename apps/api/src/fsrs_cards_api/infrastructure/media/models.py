@@ -17,6 +17,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    Text,
     UniqueConstraint,
     Uuid,
 )
@@ -44,6 +45,7 @@ media_files = Table(
     Column("sha256", String(64), nullable=False),
     Column("mime_type", String(32), nullable=False),
     Column("original_name", String(255), nullable=False),
+    Column("description", Text(), nullable=True),
     Column("byte_size", Integer, nullable=False),
     # Images and video have dimensions; audio rows keep both NULL.
     Column("width", Integer, nullable=True),

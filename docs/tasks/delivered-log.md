@@ -2,18 +2,20 @@
 title: "Delivered Slice Log"
 summary: "Append-only delivery records for work delivered under the workstream policy."
 status: "Active"
-date: "2026-11-14"
+date: "2026-11-17"
 ---
 
 # Delivered Slice Log
 
-- **Status:** 13 delivery records; newest first.
-- **Date:** 2026-11-14
+- **Status:** 15 delivery records; newest first.
+- **Date:** 2026-11-17
 
 Append-only: add a new file under `tasks/slices/`; never edit a delivered record.
 
 | Date | Slice | Status | ADRs | Schema |
 |---|---|---|---|---|
+| 2026-11-17 | [Last-profile lifecycle and never-empty registry](slices/2026-11-17-last-profile-lifecycle.md) | Delivered | 0150 | 44 |
+| 2026-11-17 | [Full collection export/import (.fsz)](slices/2026-11-17-full-collection-export.md) | Delivered | 0151 | 44 |
 | 2026-11-14 | [FSZC record and entry caps](slices/2026-11-14-fszc-record-cap.md) | Delivered | 0147 | — |
 | 2026-11-14 | [Adaptive embedding provider policy](slices/2026-11-14-adaptive-embedding-policy.md) | Delivered | 0145 | 44 |
 | 2026-11-13 | [Workstream policy and guard tests](slices/2026-11-13-workstream-policy.md) | Delivered | 0138 | 42 |

@@ -166,10 +166,6 @@ export function ProfileSettingsSection({
         setDeleteError("The active profile is not in the registry.");
         return;
       }
-      if (profiles.profiles.length <= 1) {
-        setDeleteError("Create another profile before deleting the last one.");
-        return;
-      }
       setDeleteProfileId(active.id);
       setDeleteOpen(true);
     } catch (caught) {
@@ -298,7 +294,8 @@ export function ProfileSettingsSection({
         <p className={styles.hint}>
           A final portable backup is written outside the profile, then the
           profile folder and any backups stored inside it are removed. External
-          or shared-folder backups remain.
+          or shared-folder backups remain. If this is the last profile, a new
+          empty Default profile is created and opened.
         </p>
         {deleteOpen ? (
           <>

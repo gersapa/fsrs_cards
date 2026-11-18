@@ -83,7 +83,7 @@ Modules are created only when a slice uses them:
 | `statistics` | Read-only Anki-style graphics report over active cards, deck/search scope, review logs, maturity, and FSRS memory state; the collection overview endpoint behind the Decks Overview panel (implemented). |
 | `simulation` | Read-only workload forecasts and retention comparisons through the app-owned scoped fsrs unit of work; Schedule/Upstream engines, deck/query scope, and the Simulation panel (implemented, ADR 0109). |
 | `planning` | `exam_revision` ports, plans, versions, adjustments, capacity observations, staleness (implemented). |
-| `import_export` | Positional CSV/TSV, Notes JSON, and Library JSON import (preview, GUID identity) plus scoped Library JSON/CSV export (note, search/selection, deck/subtree, collection; full or simple CSV) over the documented schema (implemented). |
+| `import_export` | Positional CSV/TSV, Notes JSON, Library JSON, and media-inclusive `.fsz` archive import (preview, GUID identity, restore/merge, progress/cancel) plus scoped Library JSON/CSV and full/fresh `.fsz` export over the documented schema (implemented). |
 | `assistant` | Durable proposal batches/items/events: validate note drafts against the target note type, group the AI Inbox by deck, and apply an approved batch through the content service in one transaction (implemented, slice A2). |
 | `retrieval` | Local multilingual ONNX embeddings, a derived vector index (SQLite sidecar or hosted table), cosine search with browser-grammar filters, and bounded index/status/rebuild endpoints (implemented, slice A3; multilingual model since ADR 0070). |
 | `bridge` | Scoped automation-token surface for an external MCP assistant: read tools plus proposal creation and inbox counts, with no approval or destructive endpoint (implemented, slice A8). |
@@ -126,11 +126,16 @@ See `deploy/README.md` and ADR 0021.
 
 The desktop manages **multiple local profiles**, each a complete library pair under
 `%LOCALAPPDATA%\app.fsrscards.workbench\profiles\<id>\`. An app-level `profiles.json`
-registry lists them and records the active profile; it stores no card content. One profile
-is active per running backend. A switch stops the sidecar, updates the registry, launches
-the new `LIBRARY_PATH`, and reloads. The old single `library/` folder migrates once into a
-profile named **Default**. Profile-level browser preferences are namespaced by the local
-`user_id`; theme and layout stay device-level. See ADR 0118 and
+registry lists them and records the active profile; it stores no card content. The
+registry is versioned JSON with atomic writes, a `.bak` copy, quarantine, and rebuild
+from profile folders; it stays JSON because it is a tiny single-writer index the shell
+needs before the Python backend starts, and the shell has no SQLite dependency (ADR 0150).
+One profile is active per running backend. A switch stops the sidecar, updates the
+registry, launches the new `LIBRARY_PATH`, and reloads. Removing the last profile is
+allowed: the shell creates a new empty **Default**, makes it active, and starts its
+backend, so the registry is never empty. The old single `library/` folder migrates once
+into a profile named **Default**. Profile-level browser preferences are namespaced by the
+local `user_id`; theme and layout stay device-level. See ADR 0118, ADR 0150, and
 [Profiles help](../help/profiles.md).
 
 Local profiles may set an optional password. The backend holds a process-level unlocked
@@ -139,8 +144,9 @@ and switch restart. Business endpoints return `423 profile_locked` until
 `POST /v1/profiles/unlock` succeeds; the lock screen appears before `/v1/auth/me`. The
 password is app access only, not file encryption, and there is no recovery: the lock screen
 can erase the profile after a typed-name confirmation. Deletion prepares a portable
-archive outside the profile and then removes the folder. Hosted accounts are unchanged and
-still use email/password login.
+archive outside the profile and then removes the folder; erase and forget follow the same
+removal transition. If the removed profile was the last one, a new empty Default is created
+and opened. Hosted accounts are unchanged and still use email/password login.
 
 Hosted users register with a unique normalized email and an Argon2id password
 (`REGISTRATION_ENABLED`), then log in to receive an opaque bearer token with an expiry

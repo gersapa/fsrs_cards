@@ -50,6 +50,16 @@ date: "2026-11-13"
   is cached beside the model and re-measured after RAM/storage/CPU/GPU upgrades (ADR 0145).
   Evidence is in the
   [slice record](slices/2026-11-14-adaptive-embedding-policy.md).
+- **Profile lifecycle (2026-11-17):** deleting, erasing, or forgetting the last desktop
+  profile now creates and opens a new empty Default instead of dead-ending the picker; the
+  registry stays `profiles.json`, and switching still restarts the backend and reloads the
+  workbench (ADR 0150). Evidence is in the
+  [slice record](slices/2026-11-17-last-profile-lifecycle.md).
+- **Full collection archive (2026-11-17):** Slice 31 adds a media-inclusive,
+  section-based `.fsz` archive with full and fresh modes, restore/merge import, streamed
+  saving, and progress/cancel (ADR 0151), plus an editable media description in companion
+  schema 6. Evidence is in the
+  [slice record](slices/2026-11-17-full-collection-export.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use

@@ -64,7 +64,11 @@ export function overallProcessed(state: FszcProgressState): number {
   return Math.min(Math.max(0, state.overallTotal), processed);
 }
 
-export function buildProgressView(state: FszcProgressState): ProgressView {
+export function buildProgressView(
+  state: FszcProgressState,
+  kind: "import" | "export" = "import",
+): ProgressView {
+  const noun = kind === "export" ? "Export" : "Import";
   const snapshot = state.snapshot;
   const total = Math.max(0, state.overallTotal);
   const processed = overallProcessed(state);
@@ -72,7 +76,7 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
 
   if (state.failure) {
     return {
-      title: "Import failed",
+      title: `${noun} failed`,
       count: countLabel(processed, total, "records"),
       percent: hasTotal ? progressPercent(processed, total) : null,
       ticker: state.failure,
@@ -89,9 +93,11 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
   if (phase === "uploading" || phase === "reading") {
     return {
       title:
-        phase === "uploading"
-          ? "Uploading container…"
-          : "Reading container…",
+        kind === "export"
+          ? "Preparing archive…"
+          : phase === "uploading"
+            ? "Uploading container…"
+            : "Reading container…",
       count: countLabel(processed, total, "records"),
       percent: null,
       ticker: null,
@@ -118,7 +124,7 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
 
   if (phase === "done") {
     return {
-      title: "Import complete",
+      title: `${noun} complete`,
       count: countLabel(total, total, "records"),
       percent: 100,
       ticker: null,
@@ -129,7 +135,7 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
 
   if (phase === "cancelled") {
     return {
-      title: state.cancelling ? "Cancelling…" : "Import cancelled",
+      title: state.cancelling ? "Cancelling…" : `${noun} cancelled`,
       count: countLabel(processed, total, "records"),
       percent: hasTotal ? progressPercent(processed, total) : null,
       ticker: null,
@@ -140,7 +146,7 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
 
   if (phase === "failed") {
     return {
-      title: "Import failed",
+      title: `${noun} failed`,
       count: countLabel(processed, total, "records"),
       percent: hasTotal ? progressPercent(processed, total) : null,
       ticker: snapshot?.message ?? null,
@@ -150,7 +156,11 @@ export function buildProgressView(state: FszcProgressState): ProgressView {
   }
 
   return {
-    title: state.cancelling ? "Cancelling…" : "Importing records",
+    title: state.cancelling
+      ? "Cancelling…"
+      : kind === "export"
+        ? "Writing archive"
+        : "Importing records",
     count: countLabel(processed, total, "records"),
     percent: hasTotal ? progressPercent(processed, total) : null,
     ticker: snapshot?.current ?? null,

@@ -114,13 +114,21 @@ pane-layout button to detach it into its own window.
   is capped by the window and never upscales past the real pixels.
 - **Details** (double-click, Enter, or the toolbar/menu action) has **Info**, **Tags**, and
   **Used by** tabs. Info shows the media with a player for video and audio, its metadata
-  (including dimensions and duration), **Rename**, **Edit tags**, **Copy reference**, and
-  **Move to Recycle Bin…**; Used by lists the notes with **Open note**. A multi-selection
-  shows the selected count and size instead. In the Recycle Bin the pane is read-only,
-  shows the deleted date, and offers **Restore** and **Delete permanently…**.
+  (including dimensions, duration, tags, and description), **Rename**, **Edit tags**,
+  **Edit description**, **Copy reference**, and **Move to Recycle Bin…**; Used by lists the
+  notes with **Open note**. A multi-selection shows the selected count and size instead. In
+  the Recycle Bin the pane is read-only, shows the deleted date, and offers **Restore** and
+  **Delete permanently…**.
 
 Other containers, transcoding, server-generated thumbnails, and progressive streaming are
 not available.
+
+## Descriptions
+
+**Edit description** in the Details pane stores up to 2,000 characters of free text about
+the media. The description is not the note's alt text and does not change any reference;
+it travels with the media in a full collection (`.fsz`) archive and is restored with it.
+**Clear** removes it.
 
 ## Renaming media
 

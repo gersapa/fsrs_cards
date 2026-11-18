@@ -59,6 +59,11 @@ date: "2026-10-31"
   and durations, and video/audio assets in `.fszc` containers. Other containers,
   transcoding, server thumbnails, progressive streaming, waveforms, SVG, `.apkg` media,
   semantic media search, and media bytes in JSON/CSV export remain out of scope.
+- **Revision:** 2026-11-17 — a full collection `.fsz` archive adds a media-inclusive,
+  section-based transfer format with full and fresh modes, restore/merge import, streamed
+  saving, and progress/cancel (REQ-TRANSFER-001, ADR 0151). Media gains an editable
+  description in companion schema 6, carried by the archive. `.apkg` stays out of scope;
+  media bytes remain out of CSV, Notes JSON, and Library JSON.
 
 ## 1. Product
 
@@ -613,9 +618,24 @@ the official `optimal_retention` action, and tag/group/saved-search scopes.
   and otherwise the normalized first field, so re-importing changed content updates the note
   instead of duplicating it; a stale base revision with different content is refused. This is the
   foundation for future master/student synchronization (ADR 0053).
+- A **full collection archive** (`.fsz`) is the media-inclusive, portable transfer format
+  (ADR 0151). One ZIP carries a manifest, one JSON table per user-owned section, and
+  content-addressed media bytes. **Full collection** preserves notes, cards, FSRS state and
+  due dates, review logs, note types, decks, tags, presets, settings, groups, sessions,
+  priorities, card actions, presentations, revision plans, assistant proposal history,
+  referenced media, media tags, and media descriptions, including soft-deleted notes and
+  cards. **Shareable copy (fresh)** strips repetition data (review logs, FSRS memory state,
+  due dates, sessions, presentations, plans, assistant proposals, priorities, groups,
+  weight profiles, flags, suspensions, burials) and resets presets, FSRS parameters, and
+  settings to defaults while keeping notes, note types, decks, tags, media bytes, media
+  tags, and descriptions; cards become new. Import supports restore into an empty library
+  (full fidelity, internal IDs and media UUIDs preserved) or content-only merge (fresh
+  cards, SHA-256 media dedupe and UUID remap). Media inclusion is optional at export. The
+  archive is unencrypted and is not a substitute for the SQLite backup.
 - CSV and JSON carry `media:<uuid>` reference text like any other field text. Image bytes
   are not included in CSV, Notes JSON, or Library JSON export; `.apkg` remains out of
-  scope. Desktop backups include the paired media database.
+  scope. `.fsz` is the explicit media-inclusive exception. Desktop backups include the
+  paired media database.
 - Session tags and session metadata are carried by a Library JSON restore so imported logs
   preserve daily-limit and statistics semantics.
 - The SQLite schema is documented and directly readable by other applications.

@@ -62,6 +62,7 @@ class MediaMetadata:
     created_at: datetime
     duration_ms: int | None = field(default=None, kw_only=True)
     deleted_at: datetime | None = field(default=None, kw_only=True)
+    description: str | None = field(default=None, kw_only=True)
 
     @property
     def kind(self) -> MediaKind:
@@ -151,6 +152,10 @@ class MediaIngestItem:
 
     data: bytes
     original_name: str | None = None
+    media_id: UUID | None = None
+    description: str | None = None
+    tags: tuple[str, ...] = ()
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +166,7 @@ class MediaIngestResult:
     sha256: str
     created: bool
     restored: bool
+    requested_media_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

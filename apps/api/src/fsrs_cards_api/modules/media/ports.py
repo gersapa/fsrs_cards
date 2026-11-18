@@ -62,6 +62,14 @@ class MediaRepository(Protocol):
 
     def rename(self, user_id: UserId, media_id: UUID, name: str) -> bool: ...
 
+    def set_description(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        description: str | None,
+    ) -> bool: ...
+
+
     def list_tags(
         self,
         user_id: UserId,

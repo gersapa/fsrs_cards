@@ -353,7 +353,7 @@ def _convert_decks(
                 "preset_id": str(data.get("preset_id") or default_preset_id),
                 "retention_override": data.get("retention_override"),
                 "position": int(data.get("position", 0)),
-                "deleted_at": None,
+                "deleted_at": data.get("deleted_at"),
                 "created_at": _stamp(payload, data.get("created_at")),
                 "updated_at": _stamp(payload, data.get("updated_at")),
             }
@@ -417,7 +417,7 @@ def _convert_library_to_v1(
         guid = str(data.get("guid") or uuid4().hex)
         if guid in note_ids:
             raise ImportValidationError(f"duplicate note GUID {guid!r}")
-        note_id = str(uuid4())
+        note_id = str(data.get("note_id") or uuid4())
         note_ids[guid] = note_id
         original_type = str(data.get("note_type"))
         mapped_type = type_mapping.get(original_type)
@@ -465,7 +465,7 @@ def _convert_library_to_v1(
             for position, option in enumerate(options):
                 v1_options.append(
                     {
-                        "option_id": str(uuid4()),
+                        "option_id": str(option.get("option_id") or uuid4()),
                         "note_id": note_id,
                         "position": position,
                         "text": str(option.get("text", "")),
@@ -513,7 +513,7 @@ def _convert_library_to_v1(
                     "template_id": template_id,
                     "fsrs_card_id": card_id,
                     "ordinal": ordinal,
-                    "deleted_at": None,
+                    "deleted_at": card.get("deleted_at"),
                     "created_at": card_created,
                     "updated_at": card_updated,
                 }
@@ -791,6 +791,7 @@ def merge_library_json(
                 match_scope=match_scope,
                 tag_all=tag_all,
                 tag_updated=tag_updated,
+                stored_choices=True,
             ),
             items,
         )

@@ -125,6 +125,9 @@ class NoteImportOptions:
     default_retention: float | None = None
     source_default: str | None = None
     replace_existing_source: bool = False
+    # Library JSON and `.fsz` carry stored (already normalized) choice text;
+    # CSV, Notes JSON and `.fszc` carry authoring prefixes that must be checked.
+    stored_choices: bool = False
 
 
 @dataclass(slots=True)
@@ -359,8 +362,12 @@ def import_notes(
                                 row=row,
                             )
                             continue
-                        incoming = _normalize_incoming_choices(
-                            note_type, dict(item.fields)
+                        incoming = (
+                            dict(item.fields)
+                            if options.stored_choices
+                            else _normalize_incoming_choices(
+                                note_type, dict(item.fields)
+                            )
                         )
                         match = index.match(
                             guid=guid,

@@ -94,6 +94,7 @@ def _media_out(
     return MediaOut(
         media_id=record.media_id,
         original_name=record.original_name,
+        description=record.description,
         mime_type=cast(MediaMimeType, record.mime_type),
         kind=record.kind,
         byte_size=record.byte_size,
@@ -260,6 +261,8 @@ def update_media(
             media_id,
             original_name=payload.original_name,
             tags=payload.tags,
+            description=payload.description,
+            description_set="description" in payload.model_fields_set,
         )
     )
 

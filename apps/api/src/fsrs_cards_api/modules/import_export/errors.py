@@ -89,3 +89,39 @@ class LegacyJsonFormat(TransferError, ValueError):
 
 class ImportProgressNotFound(TransferError):
     """The import progress id is unknown or has expired."""
+
+
+class ArchiveFormatError(TransferError, ValueError):
+    """The .fsz archive is malformed or violates the format rules."""
+
+
+class UnsupportedArchiveVersion(TransferError, ValueError):
+    def __init__(self, version: str | None) -> None:
+        super().__init__(f"Unsupported archive format version: {version}")
+        self.version = version
+
+
+class ArchiveValidationError(TransferError, ValueError):
+    """The archive contents are inconsistent or fail validation."""
+
+
+class ArchiveMediaError(TransferError, ValueError):
+    """An archive media entry is missing, oversized, or does not match."""
+
+
+class ArchiveTooLarge(TransferError):
+    def __init__(self, limit: int) -> None:
+        gigabytes = limit / 1_000_000_000
+        super().__init__(
+            "The archive or its contents exceed the limit of "
+            f"{limit:,} bytes ({gigabytes:.1f} GB)."
+        )
+        self.limit = limit
+
+
+class ArchiveCancelled(TransferError):
+    """The export or import was cancelled by the user."""
+
+
+class ArchiveProgressNotFound(TransferError):
+    """The archive progress id is unknown or has expired."""

@@ -1097,6 +1097,107 @@ pub fn sync_profile_identity(
     profiles::save(&data, &registry)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct RemovalOutcome {
+    archive_path: Option<String>,
+    removed_was_active: bool,
+    replacement_created: bool,
+}
+
+fn apply_profile_removal<P, R, S>(
+    data: &Path,
+    registry: profiles::Registry,
+    removed_id: &str,
+    directory: Option<&Path>,
+    prepare: P,
+    remove: R,
+    save_registry: S,
+) -> Result<RemovalOutcome, String>
+where
+    P: FnOnce() -> Result<Option<String>, String>,
+    R: FnOnce(&Path) -> Result<(), String>,
+    S: Fn(&Path, &profiles::Registry) -> Result<(), String>,
+{
+    let archive_path = prepare()?;
+    let plan = profiles::plan_removal(
+        registry,
+        removed_id,
+        Uuid::new_v4().to_string(),
+        profiles::now_unix(),
+    )?;
+    let replacement_dir = plan
+        .replacement
+        .as_ref()
+        .map(|replacement| profiles::profile_dir(data, &replacement.id));
+    if let Some(path) = replacement_dir.as_deref() {
+        fs::create_dir_all(path)
+            .map_err(|error| format!("cannot create the replacement profile folder: {error}"))?;
+    }
+    if let Some(directory) = directory {
+        if let Err(message) = remove(directory) {
+            if let Some(path) = replacement_dir.as_deref() {
+                let _ = fs::remove_dir_all(path);
+            }
+            return Err(message);
+        }
+    }
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match save_registry(data, &plan.registry) {
+            Ok(()) => {
+                return Ok(RemovalOutcome {
+                    archive_path,
+                    removed_was_active: plan.removed_was_active,
+                    replacement_created: plan.replacement.is_some(),
+                });
+            }
+            Err(error) => {
+                last_error = Some(error);
+                if attempt == 0 {
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            }
+        }
+    }
+    if let Some(path) = replacement_dir.as_deref() {
+        let _ = fs::remove_dir_all(path);
+    }
+    Err(last_error.unwrap_or_else(|| "cannot save the profile registry".to_string()))
+}
+
+fn finish_profile_removal<P>(
+    app: &AppHandle,
+    data: &Path,
+    registry: profiles::Registry,
+    removed_id: &str,
+    directory: Option<&Path>,
+    prepare: P,
+) -> Result<RemovalOutcome, String>
+where
+    P: FnOnce() -> Result<Option<String>, String>,
+{
+    let removed_was_active = registry.active_profile_id.as_deref() == Some(removed_id);
+    let outcome = apply_profile_removal(
+        data,
+        registry,
+        removed_id,
+        directory,
+        prepare,
+        profiles::remove_profile_dir,
+        profiles::save,
+    );
+    match &outcome {
+        Ok(outcome) if outcome.removed_was_active || outcome.replacement_created => {
+            start_async(app.clone());
+        }
+        Err(_) if removed_was_active && directory.is_some() => {
+            start_async(app.clone());
+        }
+        _ => {}
+    }
+    outcome
+}
+
 pub fn delete_profile(
     app: &AppHandle,
     profile_id: &str,
@@ -1131,9 +1232,6 @@ fn delete_profile_inner(
         .find(profile_id)
         .cloned()
         .ok_or_else(|| "That profile does not exist.".to_string())?;
-    if registry.profiles.len() <= 1 {
-        return Err("Create another profile before deleting the last one.".into());
-    }
     let directory = profiles::profile_dir(&data, &entry.id);
     let library = profiles::library_path(&data, &entry.id);
     let active = registry.active_profile_id.as_deref() == Some(profile_id);
@@ -1147,41 +1245,50 @@ fn delete_profile_inner(
         profiles::validate_delete_authorization(&authorization, token, &directory)?;
         archive_path = Some(authorization.archive_path);
         stop(state);
-    } else {
-        if !directory.is_dir() {
-            return Err(format!(
-                "The profile folder is missing: {}",
-                directory.display()
-            ));
-        }
-        let archive_dir = profiles::archive_dir(&data);
-        if library.is_file() {
-            let admin = CommandProfileAdmin::new(resolve_backend_exe(app)?);
-            if admin
-                .lock_state(&library)
-                .map_err(|message| format!("cannot check the profile password: {message}"))?
-            {
-                return Err("Open and unlock this profile before deleting it.".into());
-            }
-            fs::create_dir_all(&archive_dir)
-                .map_err(|error| format!("cannot create {}: {error}", archive_dir.display()))?;
-            let destination =
-                archive_dir.join(format!("profile-{}-{}", entry.id, profiles::now_unix()));
-            admin
-                .export(&library, &destination)
-                .map_err(|message| format!("cannot write the final backup: {message}"))?;
-            archive_path = Some(destination.display().to_string());
-        }
     }
 
-    if let Err(message) = profiles::remove_profile_dir(&directory) {
+    let prepare_app = app.clone();
+    let prepare_data = data.clone();
+    let prepare_directory = directory.clone();
+    let prepare_library = library.clone();
+    let prepare_entry_id = entry.id.clone();
+    let prepare = move || {
         if active {
-            start_async(app.clone());
+            return Ok(archive_path.clone());
         }
-        return Err(message);
-    }
-    finish_profile_removal(app, state, &data, registry, profile_id)?;
-    Ok(archive_path)
+        if !prepare_directory.is_dir() {
+            return Err(format!(
+                "The profile folder is missing: {}",
+                prepare_directory.display()
+            ));
+        }
+        let archive_dir = profiles::archive_dir(&prepare_data);
+        if !prepare_library.is_file() {
+            return Ok(None);
+        }
+        let admin = CommandProfileAdmin::new(resolve_backend_exe(&prepare_app)?);
+        if admin
+            .lock_state(&prepare_library)
+            .map_err(|message| format!("cannot check the profile password: {message}"))?
+        {
+            return Err("Open and unlock this profile before deleting it.".into());
+        }
+        fs::create_dir_all(&archive_dir)
+            .map_err(|error| format!("cannot create {}: {error}", archive_dir.display()))?;
+        let destination = archive_dir.join(format!(
+            "profile-{}-{}",
+            prepare_entry_id,
+            profiles::now_unix()
+        ));
+        admin
+            .export(&prepare_library, &destination)
+            .map_err(|message| format!("cannot write the final backup: {message}"))?;
+        Ok(Some(destination.display().to_string()))
+    };
+
+    let outcome =
+        finish_profile_removal(app, &data, registry, profile_id, Some(&directory), prepare)?;
+    Ok(outcome.archive_path)
 }
 
 pub fn erase_profile(app: &AppHandle, profile_id: &str, confirm_name: &str) -> Result<(), String> {
@@ -1222,37 +1329,9 @@ fn erase_profile_inner(
     if active {
         stop(state);
     }
-    if let Err(message) = profiles::remove_profile_dir(&directory) {
-        if active {
-            start_async(app.clone());
-        }
-        return Err(message);
-    }
-    finish_profile_removal(app, state, &data, registry, profile_id)
-}
-
-fn finish_profile_removal(
-    app: &AppHandle,
-    state: &BackendState,
-    data: &Path,
-    mut registry: profiles::Registry,
-    removed_id: &str,
-) -> Result<(), String> {
-    let was_active = registry.active_profile_id.as_deref() == Some(removed_id);
-    registry.profiles.retain(|profile| profile.id != removed_id);
-    if was_active {
-        registry.active_profile_id = registry.profiles.first().map(|profile| profile.id.clone());
-    }
-    profiles::save(data, &registry)?;
-    if was_active {
-        if registry.active_profile_id.is_some() {
-            start_async(app.clone());
-        } else {
-            state.replace_info(BackendInfo::profiles(
-                "Create a profile to continue.".into(),
-            ));
-        }
-    }
+    finish_profile_removal(app, &data, registry, profile_id, Some(&directory), || {
+        Ok(None)
+    })?;
     Ok(())
 }
 
@@ -1317,16 +1396,12 @@ pub fn forget_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
     if state.switching.swap(true, Ordering::SeqCst) {
         return Err("A profile change is already in progress.".into());
     }
-    let result = forget_profile_inner(app, &state, profile_id);
+    let result = forget_profile_inner(app, profile_id);
     state.switching.store(false, Ordering::SeqCst);
     result
 }
 
-fn forget_profile_inner(
-    app: &AppHandle,
-    state: &BackendState,
-    profile_id: &str,
-) -> Result<(), String> {
+fn forget_profile_inner(app: &AppHandle, profile_id: &str) -> Result<(), String> {
     let data = app_data_dir(app)?;
     let registry =
         profiles::load(&data)?.ok_or_else(|| "The profile registry is missing.".to_string())?;
@@ -1338,7 +1413,8 @@ fn forget_profile_inner(
     if directory.is_dir() {
         return Err("The profile folder still exists; open it to delete the profile.".into());
     }
-    finish_profile_removal(app, state, &data, registry, profile_id)
+    finish_profile_removal(app, &data, registry, profile_id, None, || Ok(None))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1371,6 +1447,232 @@ mod tests {
             std::env::temp_dir().join(format!("fsrs-backend-test-{}", Uuid::new_v4().simple()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn profile_entry(name: &str, id: &str) -> ProfileEntry {
+        ProfileEntry {
+            id: id.to_string(),
+            name: name.to_string(),
+            created_at: 1,
+            last_used_at: 1,
+            password_protected: false,
+            legacy_default: false,
+        }
+    }
+
+    fn registry_with(profiles: Vec<ProfileEntry>, active: Option<&str>) -> profiles::Registry {
+        profiles::Registry {
+            version: profiles::REGISTRY_VERSION,
+            active_profile_id: active.map(str::to_string),
+            profiles,
+        }
+    }
+
+    #[test]
+    fn completing_a_removal_that_empties_the_registry_creates_an_active_default() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let directory = profiles::profile_dir(&data, &id);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("library.sqlite"), b"old").unwrap();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+
+        let outcome = apply_profile_removal(
+            &data,
+            registry,
+            &id,
+            Some(&directory),
+            || Ok(Some("archive".into())),
+            profiles::remove_profile_dir,
+            profiles::save,
+        )
+        .unwrap();
+
+        assert_eq!(outcome.archive_path.as_deref(), Some("archive"));
+        assert!(outcome.removed_was_active);
+        assert!(outcome.replacement_created);
+        assert!(!directory.exists());
+        let loaded = profiles::load(&data).unwrap().unwrap();
+        assert_eq!(loaded.profiles.len(), 1);
+        assert_eq!(loaded.profiles[0].name, "Default");
+        assert_eq!(
+            loaded.active_profile_id.as_deref(),
+            Some(loaded.profiles[0].id.as_str())
+        );
+        assert!(profiles::profile_dir(&data, &loaded.profiles[0].id).is_dir());
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn forgetting_the_last_profile_creates_a_default_without_removing_a_folder() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+
+        let outcome = apply_profile_removal(
+            &data,
+            registry,
+            &id,
+            None,
+            || Ok(None),
+            |_: &Path| -> Result<(), String> { panic!("no folder to remove") },
+            profiles::save,
+        )
+        .unwrap();
+
+        assert!(outcome.replacement_created);
+        let loaded = profiles::load(&data).unwrap().unwrap();
+        assert_eq!(loaded.profiles.len(), 1);
+        assert_eq!(loaded.profiles[0].name, "Default");
+        assert!(profiles::profile_dir(&data, &loaded.profiles[0].id).is_dir());
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn removal_of_one_of_several_keeps_the_registry_and_folders() {
+        let data = temp_dir();
+        let active = Uuid::new_v4().to_string();
+        let removed = Uuid::new_v4().to_string();
+        fs::create_dir_all(profiles::profile_dir(&data, &active)).unwrap();
+        fs::create_dir_all(profiles::profile_dir(&data, &removed)).unwrap();
+        let registry = registry_with(
+            vec![
+                profile_entry("Active", &active),
+                profile_entry("Removed", &removed),
+            ],
+            Some(&active),
+        );
+        profiles::save(&data, &registry).unwrap();
+
+        let outcome = apply_profile_removal(
+            &data,
+            registry,
+            &removed,
+            Some(&profiles::profile_dir(&data, &removed)),
+            || Ok(None),
+            profiles::remove_profile_dir,
+            profiles::save,
+        )
+        .unwrap();
+
+        assert!(!outcome.removed_was_active);
+        assert!(!outcome.replacement_created);
+        assert!(profiles::profile_dir(&data, &active).is_dir());
+        assert!(!profiles::profile_dir(&data, &removed).exists());
+        let loaded = profiles::load(&data).unwrap().unwrap();
+        assert_eq!(loaded.profiles.len(), 1);
+        assert_eq!(loaded.active_profile_id.as_deref(), Some(active.as_str()));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn archive_failure_leaves_the_folder_and_registry_untouched() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let directory = profiles::profile_dir(&data, &id);
+        fs::create_dir_all(&directory).unwrap();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+
+        let result = apply_profile_removal(
+            &data,
+            registry.clone(),
+            &id,
+            Some(&directory),
+            || Err("archive failed".into()),
+            |_: &Path| -> Result<(), String> { panic!("must not remove") },
+            |_: &Path, _: &profiles::Registry| -> Result<(), String> { panic!("must not save") },
+        );
+
+        assert!(result.is_err());
+        assert!(directory.is_dir());
+        assert_eq!(profiles::load(&data).unwrap().unwrap(), registry);
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn folder_removal_failure_keeps_the_registry_entry() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let directory = profiles::profile_dir(&data, &id);
+        fs::create_dir_all(&directory).unwrap();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+
+        let result = apply_profile_removal(
+            &data,
+            registry.clone(),
+            &id,
+            Some(&directory),
+            || Ok(None),
+            |_: &Path| -> Result<(), String> { Err("folder is busy".into()) },
+            profiles::save,
+        );
+
+        assert!(result.is_err());
+        assert!(directory.is_dir());
+        assert_eq!(profiles::load(&data).unwrap().unwrap(), registry);
+        assert_eq!(
+            fs::read_dir(profiles::profiles_root(&data))
+                .unwrap()
+                .count(),
+            1
+        );
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn replacement_folder_creation_failure_keeps_the_registry_entry() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+        fs::write(profiles::profiles_root(&data), b"not a directory").unwrap();
+
+        let result = apply_profile_removal(
+            &data,
+            registry.clone(),
+            &id,
+            None,
+            || Ok(None),
+            |_: &Path| -> Result<(), String> { panic!("must not remove") },
+            |_: &Path, _: &profiles::Registry| -> Result<(), String> { panic!("must not save") },
+        );
+
+        assert!(result.is_err());
+        assert_eq!(profiles::load(&data).unwrap().unwrap(), registry);
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn removal_save_failure_retries_once_and_reports() {
+        let data = temp_dir();
+        let id = Uuid::new_v4().to_string();
+        let directory = profiles::profile_dir(&data, &id);
+        fs::create_dir_all(&directory).unwrap();
+        let registry = registry_with(vec![profile_entry("Old", &id)], Some(&id));
+        profiles::save(&data, &registry).unwrap();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+
+        let result = apply_profile_removal(
+            &data,
+            registry.clone(),
+            &id,
+            Some(&directory),
+            || Ok(None),
+            profiles::remove_profile_dir,
+            |_: &Path, _: &profiles::Registry| -> Result<(), String> {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err("disk is read-only".into())
+            },
+        );
+
+        assert!(result.is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert_eq!(profiles::load(&data).unwrap().unwrap(), registry);
+        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

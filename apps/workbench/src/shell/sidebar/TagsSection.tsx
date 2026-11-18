@@ -124,7 +124,11 @@ export function TagsSection() {
                   className={`${styles.treeName} ${
                     active ? styles.treeNameActive : ""
                   }`}
-                  title={node.path}
+                  title={`${node.path} — ${node.total} tag assignments${
+                    hasChildren
+                      ? " (a note can appear under several child tags)"
+                      : ""
+                  }`}
                   aria-current={active ? "true" : undefined}
                   data-tag-path={node.path}
                   onClick={() => openTag(node)}

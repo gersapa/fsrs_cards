@@ -20,6 +20,7 @@ import {
 
 const ITEM = {
   original_name: "pixel.png",
+  description: null as string | null,
   mime_type: "image/png" as const,
   kind: "image" as const,
   byte_size: 100,

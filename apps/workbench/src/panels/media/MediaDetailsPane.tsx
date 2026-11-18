@@ -26,6 +26,7 @@ export interface MediaDetailsPaneProps {
   onClose(): void;
   onRename(): void;
   onEditTags(): void;
+  onEditDescription(): void;
   onOpenNote(noteId: string): void;
   onOpenImage(mediaId: string, label: string): void;
   onCopyReference(mediaId: string): void;
@@ -46,6 +47,7 @@ export function MediaDetailsPane({
   onClose,
   onRename,
   onEditTags,
+  onEditDescription,
   onOpenNote,
   onOpenImage,
   onCopyReference,
@@ -236,6 +238,8 @@ export function MediaDetailsPane({
                 <dd>{mediaUsageLabel(detail.usage_count)}</dd>
                 <dt>Tags</dt>
                 <dd>{(detail.tags ?? []).length === 0 ? "—" : (detail.tags ?? []).join(", ")}</dd>
+                <dt>Description</dt>
+                <dd>{detail.description ? detail.description : "—"}</dd>
               </dl>
               <div className={styles.detailsActions}>
                 {!recycled ? (
@@ -253,6 +257,13 @@ export function MediaDetailsPane({
                       onClick={onEditTags}
                     >
                       Edit tags
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      onClick={onEditDescription}
+                    >
+                      Edit description
                     </button>
                   </>
                 ) : null}

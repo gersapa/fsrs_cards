@@ -54,7 +54,9 @@ optional password hash. Nothing is shared between profiles at the data level.
 - **Registry:** `profiles.json` (version 1) beside `profiles\`. Profile UUIDs derive the
   folder path; no user-editable path is stored. Writes are atomic with a `profiles.json.bak`
   copy. A corrupt registry is quarantined and rebuilt from `profiles\<uuid>` folders; a
-  newer registry version is refused, never overwritten.
+  newer registry version is refused, never overwritten. JSON is retained because the
+  registry is a tiny single-writer index read before the backend starts; SQLite is
+  reconsidered only for concurrent writers or substantially richer shell state (ADR 0150).
 - **One active profile:** the Tauri shell stops the sidecar, updates the registry, and
   launches the sidecar with that profile's `LIBRARY_PATH`. The backend process serves one
   profile at a time.
@@ -67,26 +69,28 @@ optional password hash. Nothing is shared between profiles at the data level.
   `backups\` folder. A shared folder remains safe because listings/pruning filter by
   `library_meta.library_id`.
 - **Final archives:** deleting a profile writes a self-contained portable folder under
-  `profile-archives\<...>` outside the profile, then removes the profile folder. The
-  last profile cannot be deleted normally; the lock screen's erase escape hatch is the
-  recovery path for a forgotten password.
+  `profile-archives\<...>` outside the profile, then removes the profile folder. Erase
+  (forgotten password) and forget (missing folder) share the removal transition. Removing
+  the last profile creates a new empty `Default` with a new UUID and library identity, so
+  the registry is never empty; the old final archive is retained but is a foreign library
+  and is refused by the restore guard (ADR 0150).
 - **Restore safety:** restore targets the active profile. A backup from another profile is
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
 - **Schema:** profiles add no tables and no migration; the main schema remains **44** and
-  the media companion schema is **5**.
+  the media companion schema is **6**.
 
 ## Companion media store
 
 `library.media.sqlite` is owned by the media module and has its own versioned schema
-(`media_meta.schema_version = 5`), created idempotently at startup. Desktop media bytes live
+(`media_meta.schema_version = 6`), created idempotently at startup. Desktop media bytes live
 in a content-addressed blob root, `<library stem>.media/`, not in the database:
 
 | Table / area | Contract notes |
 |---|---|
 | `media_meta` | One row: `schema_version`, the owning main `library_id`, `created_at`. A newer schema or a companion from another library is refused. |
-| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (the ten canonical types: `image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/aac`, `audio/ogg`, `audio/flac`), `original_name`, `byte_size`, nullable `width`/`height` (both set for images and video, both NULL for audio), nullable `duration_ms`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Dimension and duration checks reject partial/zero values. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
+| `media_files` | `media_id` (UUID PK), `user_id` (no cross-database FK), `sha256`, `mime_type` (the ten canonical types: `image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/aac`, `audio/ogg`, `audio/flac`), `original_name`, `description` (nullable free text), `byte_size`, nullable `width`/`height` (both set for images and video, both NULL for audio), nullable `duration_ms`, nullable `content` BLOB, nullable `storage_name`, `created_at`, nullable `deleted_at`. Dimension and duration checks reject partial/zero values. Unique `(user_id, sha256)` deduplicates identical bytes per user, including a row in the Recycle Bin. Desktop rows have a storage name and NULL content; hosted rows have content and no storage name. `original_name` is a display label; `storage_name` is the immutable blob path. `(user_id, deleted_at)` is indexed. |
 | `media_tags` | `user_id`, `media_id`, canonical `tag` (`String(64)`), `created_at`; primary key `(user_id, media_id, tag)` plus `(user_id, tag)` and `media_id` indexes. No cross-database FK; purging media removes its rows explicitly. Tags are NFC, whitespace-collapsed, casefolded, and capped at 32 per media. Tags on a recycled row are frozen until restore. |
 | Blob root | Desktop files are `YYYY/MM/YYYYMMDD-<sanitized-name>[-N].<ext>` under the blob root, with `.png`/`.jpg`/`.webp`/`.mp4`/`.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` chosen from the canonical MIME type. The storage name is authoritative; the SHA-256 is the integrity/dedupe key. `media-index.csv` lists date, original name, storage name, hash, size, dimensions (empty for audio), media id, and deleted state. |
 
@@ -544,10 +548,27 @@ whole collection) and the content-only simple CSV.
   revision with different content is a row error. See ADR 0053 and
   `docs/architecture/synchronization.md`.
 - **Media:** field text carries `media:<uuid>` references in CSV, Notes JSON, and Library
-  JSON. Media bytes are not part of any standard import or export document, so a restored
+  JSON. Media bytes are not part of those standard import/export documents, so a restored
   reference without its companion store renders the alt-text fallback. Desktop snapshots
-  pair the companion (see [Backups and restore](#backups-and-restore)). The one exception
-  is the specialized `.fszc` import below (ADR 0125).
+  pair the companion (see [Backups and restore](#backups-and-restore)). The exceptions are
+  the specialized `.fszc` import and the full collection `.fsz` archive below (ADR 0125 and
+  ADR 0151).
+- **Full collection archive (`.fsz`, ADR 0151):** a ZIP with `manifest.json`, a
+  `sections/` folder holding one JSON array per user-owned table (large tables chunked),
+  and a content-addressed `media/<sha256>.<ext>` folder. `full` mode carries every
+  non-secret table: the Library JSON content plus card flags/suspensions/burials/schedule
+  changes, preset options and optimization history, retention/rating/browser/suggestion
+  preferences, presentations, revision plans, and assistant proposal history. It keeps
+  soft-deleted notes, cards, and decks. `fresh` mode carries note types, decks, tags, active notes,
+  cards as new, and referenced media, with presets/settings reset to `fsrs_core` defaults.
+  `users`, `api_tokens`, `automation_tokens`, `library_meta`, `media_meta`,
+  `backup_settings`, and derived search/browser/retrieval tables are never written. Import
+  validates the manifest, section allowlist, sizes, checksums, duplicate IDs, and paths
+  before writing; `restore` requires an empty library, preserves internal IDs and media
+  UUIDs, and is one main-library transaction; `merge` is content-only and remaps colliding
+  media UUIDs by SHA-256. Media bytes travel in the archive and keep their tags and
+  descriptions; media ingestion commits in the companion store before the main restore
+  transaction.
 - **Specialized UWorld container (`.fszc`, ADR 0125):** a ZIP with
   `manifest.json`, `records/*.json`, and `media/*`; N records per container, where N is
   1–10,000. Each record carries a `fields` object whose names must match an existing Multiple
@@ -573,7 +594,7 @@ whole collection) and the content-only simple CSV.
   existing source values is chosen. An omitted source preserves the existing value on
   Update; an explicit empty string clears it. Import is one-way, uses the shared
   `import_notes` engine with record-level savepoints, and itself changes no schema; the main
-  schema is 44 and the media companion schema is 5.
+  schema is 44 and the media companion schema is 6.
   Standard CSV/TSV/Notes JSON/Library JSON exports remain media-free, and a `.fszc` is not
   a backup format.
 - Imported cards are NEW and have no review history beyond the cards generated by content
@@ -745,7 +766,9 @@ schema version (ADR 0120).
 
 The media companion is deliberately outside this chain: its schema is created,
 migrated, and version-checked by `infrastructure/media/store.py`
-(`media_meta.schema_version = 3`), so it consumes no Alembic revision.
+(`media_meta.schema_version = 6`), so it consumes no Alembic revision. Schema 6 adds
+`media_files.description` (nullable text) with an additive `ALTER TABLE` migration;
+versions 2–4 still rebuild the table.
 
 ## PostgreSQL portability
 

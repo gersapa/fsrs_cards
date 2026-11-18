@@ -37,7 +37,7 @@ from .models import media_files, media_meta, media_metadata
 
 logger = logging.getLogger(__name__)
 
-MEDIA_SCHEMA_VERSION = 5
+MEDIA_SCHEMA_VERSION = 6
 # Version 2 introduced the file-backed blob store; backup format detection must
 # treat it (and later versions) as blob-backed rather than as the legacy v1 BLOB.
 MEDIA_BLOB_SCHEMA_VERSION = 2
@@ -198,6 +198,17 @@ def _ensure_deleted_at_column(engine: Engine) -> None:
         )
 
 
+def _ensure_description_column(engine: Engine) -> None:
+    """Add the free-text media description to a pre-existing media table."""
+    columns = {column["name"] for column in inspect(engine).get_columns("media_files")}
+    if "description" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE media_files ADD COLUMN description TEXT")
+        )
+
+
 def _sqlite_media_table_sql(engine: Engine) -> str:
     with engine.connect() as connection:
         row = connection.execute(
@@ -293,6 +304,7 @@ def ensure_media_schema(
     if blob_store is None:
         _ensure_storage_name_column(engine)
     _ensure_deleted_at_column(engine)
+    _ensure_description_column(engine)
 
     with session_factory() as session:
         row = session.execute(select(media_meta)).mappings().first()
@@ -786,10 +798,40 @@ def migrate_companion_if_needed(
     if version == 1:
         _migrate_v1(path, blob_store, clock, library_id)
         return
+    if version == 5:
+        _migrate_v5_to_v6(path)
+        return
     # Versions 2-4 need a table rebuild: SQLite cannot relax NOT NULL or
     # replace a CHECK constraint in place, and version 5 adds duration_ms and
     # the video/audio MIME types.
     _rebuild_media_files_to_v5(path, library_id)
+
+
+def _migrate_v5_to_v6(path: Path) -> None:
+    """Add the media description column; no table rebuild is needed."""
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(str(path), timeout=10)
+        columns = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(media_files)")
+        }
+        if "description" not in columns:
+            connection.execute(
+                "ALTER TABLE media_files ADD COLUMN description TEXT"
+            )
+        connection.execute(
+            "UPDATE media_meta SET schema_version = ?",
+            (MEDIA_SCHEMA_VERSION,),
+        )
+        connection.commit()
+    except sqlite3.Error as exc:  # pragma: no cover - defensive
+        raise MediaStoreError(
+            f"The media library could not be upgraded: {exc}"
+        ) from exc
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _has_image_files(blob_store: MediaBlobStore) -> bool:
