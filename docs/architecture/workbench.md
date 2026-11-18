@@ -2,7 +2,7 @@
 title: "Frontend Workbench"
 summary: "Workbench shell, self-registering panel contracts, layout, events, assistant, design tokens, and platform adapters."
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-18"
 ---
 
 # Frontend Workbench
@@ -10,7 +10,7 @@ date: "2026-11-13"
 - **Status:** Architecture of record for the implemented workbench: shell, panels, layout,
   events, assistant, import/backup UI, design tokens, and platform adapters. Current slice
   and refinement state lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-13
+- **Date:** 2026-11-18
 
 ## Regions
 
@@ -96,6 +96,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Browse | Anki-style card browser: search syntax, filter sidebar, sortable columns, semantic search, selection, card actions, and an embedded card editor docked bottom or right | implemented |
 | Quick Search | Compact middle-pane Browser search without the filter tree: grammar + meaning fields, as-you-type main/back results, row/block selection, Review, and a delayed front-card preview | implemented |
 | Media Library | Companion media store browser: type/usage/name filters, sortable list and thumbnail grid, paging, hover previews, used-by details, confirmed soft delete, and a Recycle Bin with restore, purge, and empty | implemented |
+| Recycle Bin | Separate activity for deleted notes and cards: All/Notes/Cards counts, search, paging, blocked-restore reasons, batch restore, confirmed permanent delete with review-history erasure, and empty | implemented |
 | Start Session | scope selection, ordering/randomization settings, normal/filtered start, ahead options | implemented |
 | Review | queue, reveal, ratings with interval previews, skip, pause/end, history, MC shuffle, ahead prompt, card-actions menu, card info | implemented |
 | Session History | History / Recycle bin views with row selection and keyboard navigation, pause/resume/end, soft delete, restore, and confirmed permanent delete, status, kinds and planned/reviewed/skipped counts | implemented |
@@ -385,7 +386,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   (`role="grid"`, `aria-multiselectable`, `role="row"`/`gridcell`/`columnheader`) with a
   roving tab stop: one row is focusable, Arrow/Home/End/Page move focus and select, Shift
   extends from the anchor, Ctrl/Cmd moves focus only, Space toggles, Enter opens the editor,
-  Escape clears, Ctrl/Cmd+A selects the page, Delete deletes, and Shift+F10 or the Menu key
+  Escape clears, Ctrl/Cmd+A selects the page, Delete moves the selected notes to the Recycle Bin, and Shift+F10 or the Menu key
   opens the row menu. Keyboard selection delays the embedded editor swap by 250 ms so
   arrow browsing does not remount it per key, and a modifier-click never starts a drag.
   Right-click opens a portaled, viewport-clamped row menu whose roving focus supports
@@ -458,9 +459,10 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   disabled with a `soon` hint. Chords the browser reserves are unbound and the rest moved
   to Alt-safe equivalents (flags Ctrl+Alt+1–6, mark Ctrl+Alt+K, tags Ctrl+Alt+T/Shift+T,
   deck Ctrl+Alt+D, suspend Ctrl+Alt+J, bury Ctrl+Alt+B, card info Ctrl+Alt+I, help
-  Ctrl+Alt+H); the help topic lists the full map. Danger confirmations use the owning
-  window, and the row menu, floating editor window, and shared context menu portal to the
-  owning document (`shell/portalTarget.ts`) so they also stay in a detached window.
+  Ctrl+Alt+H); the help topic lists the full map. Panels use in-panel confirmation
+  dialogs rather than native window prompts, and the row menu, floating editor window, and
+  shared context menu portal to the owning document (`shell/portalTarget.ts`) so they also
+  stay in a detached window.
 - Panels receive `PanelProps` (`instance`) and use `useServices()` / `usePlatform()`.
 - Each panel's `definition.ts` is its only registry coupling. It imports shared shell
   services, never another panel or the registry.
@@ -1005,6 +1007,8 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 - `resource.focused` — a panel focused a resource.
 - `cards.changed` — card content changed; consumers invalidate caches.
 - `note.saved` / `note.deleted` — the Notes panel created, edited, or deleted a note.
+- `recycleBin.changed` — the content Recycle Bin restored or permanently deleted one or
+  more notes or cards; consumers reload lists and counts.
 - `note.addRequested` — a panel (the Overview's **Add** button) asked for the Notes editor
   on a new note; the shell focuses the existing Notes panel or opens one, preselecting the
   requested deck. `note.add` carries the same request to an already-mounted editor.
@@ -1134,6 +1138,8 @@ land. Event payloads carry IDs; panels fetch through their services.
   carries the accent left border and `aria-pressed="true"` while the Notes pane is the
   active one. A Media Library shortcut beside it does the same for the `media` pane
   (open when absent, focus when present, no duplicate), with the same active styling.
+  **Recycle Bin** is a regular activity (trash icon) whose contextual sidebar opens the
+  `recycle-bin` pane; it is otherwise independent of the current activity.
 - Central workspace: one panel per group, no tab strip (ADR 0038). Opening any panel
   replaces the active one; same-type panels are focused instead. A slim bar at the top
   right of the workspace splits the active pane vertically (side-by-side) or horizontally

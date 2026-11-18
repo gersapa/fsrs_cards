@@ -2,7 +2,7 @@
 title: "Scheduling and Planning"
 summary: "Memory scheduling and parameter optimization — fsrs-full (import package fsrscore). Decides when a card is due and owns stability, difficulty, state, reps,…"
 status: "Active"
-date: "2026-11-08"
+date: "2026-11-18"
 ---
 
 # Scheduling and Planning
@@ -11,7 +11,7 @@ date: "2026-11-08"
   sessionless review stream, composable sets, weighted/ahead/filtered review, and daily
   accounting. Current slice state lives in `docs/tasks/slice-roadmap.md`. Group/session
   retention precedence and plan-aware daily session shaping remain pending (G-002).
-- **Date:** 2026-11-08
+- **Date:** 2026-11-18
 
 ## Three separate responsibilities
 
@@ -57,7 +57,9 @@ Rules the app must not break:
 - Learning/relearning reviews bypass daily limits; learning grace keeps same-day steps at
   engine elapsed 0.
 - Review logs are append-only and carry `sequence`, preset version, parameter hash, and
-  before/after state.
+  before/after state. The only exception is the user-confirmed **Delete permanently**
+  action in the content Recycle Bin, which erases the selected cards' logs and related
+  rows in one transaction (ADR 0152).
 - Do not call `fsrs_core._native`, py-fsrs, `Card.to_dict`/`from_dict`, or
   `Scheduler.reschedule_card`. `PyFsrsEngine` (now the Rust engine) and `RustOptimizer`
   live inside `fsrs-full`; the app receives them through ports.

@@ -81,6 +81,8 @@ def note_to_values(note: Note) -> dict[str, Any]:
         "revision": note.revision,
         "fields": fields_envelope(note.fields),
         "deleted_at": note.deleted_at,
+        "deleted_reason": note.deleted_reason,
+        "deletion_batch_id": note.deletion_batch_id,
         "created_at": note.created_at,
         "updated_at": note.updated_at,
     }
@@ -100,6 +102,8 @@ def note_from_row(row: Row, note_type_key: str) -> Note:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         deleted_at=row["deleted_at"],
+        deleted_reason=row["deleted_reason"],
+        deletion_batch_id=row["deletion_batch_id"],
     )
 
 
@@ -140,6 +144,8 @@ def card_definition_to_values(definition: CardDefinition) -> dict[str, Any]:
         "fsrs_card_id": definition.fsrs_card_id,
         "ordinal": definition.ordinal,
         "deleted_at": definition.deleted_at,
+        "deleted_reason": definition.deleted_reason,
+        "deletion_batch_id": definition.deletion_batch_id,
         "created_at": definition.created_at,
         "updated_at": definition.updated_at,
     }
@@ -157,6 +163,8 @@ def card_definition_from_row(row: Row, template_key: str) -> CardDefinition:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         deleted_at=row["deleted_at"],
+        deleted_reason=row["deleted_reason"],
+        deletion_batch_id=row["deletion_batch_id"],
     )
 
 

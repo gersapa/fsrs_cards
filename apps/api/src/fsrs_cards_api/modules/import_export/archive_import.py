@@ -554,6 +554,10 @@ def _build_payload(
                     "template": definition.get("template_key"),
                     "ordinal": definition.get("ordinal", 0),
                     "deleted_at": definition.get("deleted_at"),
+                    "deleted_reason": definition.get("deleted_reason"),
+                    "deletion_batch_id": definition.get(
+                        "deletion_batch_id"
+                    ),
                     "priority": priorities.get(card_id, 3),
                     "fsrs": fsrs,
                     "review_logs": logs_by_card.get(card_id, []),
@@ -578,6 +582,8 @@ def _build_payload(
                 "revision": note.get("revision", 1),
                 "content_hash": note.get("content_hash", ""),
                 "deleted_at": note.get("deleted_at"),
+                "deleted_reason": note.get("deleted_reason"),
+                "deletion_batch_id": note.get("deletion_batch_id"),
                 "created_at": note.get("created_at"),
                 "updated_at": note.get("updated_at"),
                 "cards": nested_cards,

@@ -187,6 +187,7 @@ const dockviewComponents: Record<PanelType, typeof PanelHost> = {
   "quick-search": PanelHost,
   media: PanelHost,
   simulation: PanelHost,
+  "recycle-bin": PanelHost,
 };
 
 /**
@@ -1669,6 +1670,12 @@ export function Workbench({
         label: "Open Media Library panel",
         group: "Panels",
         run: () => openPanelOfType("media"),
+      },
+      {
+        id: "panel.add.recycle-bin",
+        label: "Open Recycle Bin panel",
+        group: "Panels",
+        run: () => openPanelOfType("recycle-bin"),
       },
       ...panels.map((panel) => ({
         id: `panel.focus.${panel.id}`,

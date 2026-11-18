@@ -8,6 +8,12 @@ export interface WorkbenchEventMap {
   "resource.focused": { panelId: string; resourceId: string | null };
   "cards.changed": Record<string, never>;
   "media.changed": { mediaIds: string[]; deleted: boolean };
+  // A content recycle-bin action restored or permanently deleted entries.
+  "recycleBin.changed": {
+    kind: "note" | "card";
+    ids: string[];
+    action: "restored" | "purged";
+  };
   "note.saved": { noteId: string };
   "note.deleted": { noteId: string };
   "note.editRequested": { noteId: string };

@@ -644,10 +644,9 @@ test("deleting the hovered card removes its thumbnail immediately", async ({
   await page.mouse.move(pointer.x, pointer.y);
   await expect(preview).toBeVisible({ timeout: 2000 });
 
-  page.once("dialog", (dialog) => {
-    void dialog.accept();
-  });
   await page.keyboard.press("Delete");
+  await expect(page.getByTestId("browse-delete-dialog")).toBeVisible();
+  await page.getByTestId("browse-delete-confirm").click();
   // The row disappears under a stationary pointer; the preview must not wait
   // for the asynchronous page refetch.
   await expect(preview).toHaveCount(0, { timeout: 500 });

@@ -117,6 +117,7 @@ from fsrs_cards_api.modules.planning.errors import (
     PlanRequestInvalid,
     PlanStaleResolutionInvalid,
 )
+from fsrs_cards_api.modules.recycle_bin.errors import RecycleBinConflict
 from fsrs_cards_api.modules.retrieval.errors import (
     RetrievalError,
     RetrievalUnavailable,
@@ -252,6 +253,7 @@ def install_error_handlers(app: FastAPI) -> None:
         (InvalidScope, 422, "validation_error"),
         (InvalidSessionSettings, 422, "validation_error"),
         (SessionError, 422, "session_error"),
+        (RecycleBinConflict, 409, "recycle_bin_conflict"),
         (PresentationNotFound, 404, "not_found"),
         (PresentationStale, 409, "presentation_stale"),
         (PresentationNotAnswered, 409, "presentation_not_answered"),

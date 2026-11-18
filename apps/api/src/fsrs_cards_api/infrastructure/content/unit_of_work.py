@@ -23,6 +23,9 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.repositories import (
     SqlReviewLogRepository,
     SqlUserSettingsRepository,
 )
+from fsrs_cards_api.infrastructure.recycle_bin.repository import (
+    SqlRecycleBinRepository,
+)
 from fsrs_cards_api.modules.content.ports import (
     BrowserRepository,
     BrowserSettingsRepository,
@@ -121,6 +124,7 @@ class SqlContentUnitOfWork:
         self.presets: PresetRepository = SqlPresetRepository(self._session)
         self.settings: UserSettingsRepository = SqlUserSettingsRepository(self._session)
         self.review_logs: ReviewLogRepository = SqlReviewLogRepository(self._session)
+        self.recycle_bin = SqlRecycleBinRepository(self._session)
 
     def __enter__(self) -> Self:
         return self

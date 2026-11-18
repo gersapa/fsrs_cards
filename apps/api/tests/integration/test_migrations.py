@@ -72,7 +72,7 @@ def test_migrations_create_and_drop_schema(tmp_path: Path) -> None:
             "backup_settings",
         } <= tables
         row = connection.execute("select schema_version, app_version from library_meta").fetchone()
-        assert row == (44, "0.1.0")
+        assert row == (45, "0.1.0")
         tag_columns = {
             row[1]: row[2]
             for row in connection.execute("pragma table_info(tags)")

@@ -1451,6 +1451,116 @@ describe("media methods", () => {
     );
   });
 
+  it("lists and acts on the content recycle bin", async () => {
+    const noteId = "11111111-1111-4111-8111-111111111111";
+    const definitionId = "22222222-2222-4222-8222-222222222222";
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/notes/restore") || url.endsWith("/cards/restore")) {
+        return new Response(
+          JSON.stringify({
+            restored: [noteId],
+            blocked: [],
+            missing: [],
+            restored_cards: 1,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/notes/purge") || url.endsWith("/cards/purge")) {
+        return new Response(
+          JSON.stringify({
+            purged: [noteId],
+            blocked: [],
+            missing: [],
+            purged_cards: 1,
+            review_logs_deleted: 3,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/empty")) {
+        return new Response(
+          JSON.stringify({
+            notes_purged: 1,
+            cards_purged: 2,
+            review_logs_deleted: 4,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          entries: [
+            {
+              kind: "note",
+              id: noteId,
+              note_id: noteId,
+              card_id: null,
+              card_definition_id: null,
+              title: "Deleted note",
+              deck_id: "33333333-3333-4333-8333-333333333333",
+              deck_path: "Default",
+              note_type_name: "Basic",
+              template_name: null,
+              card_count: 1,
+              deleted_at: "2026-11-18T10:00:00Z",
+              blocked_reason: null,
+            },
+          ],
+          total: 1,
+          counts: { notes: 1, cards: 0, total: 1 },
+          limit: 50,
+          offset: 0,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const page = await client.listRecycleBin({ kind: "notes", q: "deleted" });
+    expect(page.counts.total).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/recycle-bin?kind=notes&q=deleted",
+      expect.anything(),
+    );
+
+    await expect(client.restoreRecycleNotes([noteId])).resolves.toMatchObject({
+      restored: [noteId],
+      restored_cards: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/recycle-bin/notes/restore",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ note_ids: [noteId] }),
+      }),
+    );
+
+    await expect(
+      client.purgeRecycleCards([definitionId]),
+    ).resolves.toMatchObject({ purged_cards: 1, review_logs_deleted: 3 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/recycle-bin/cards/purge",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ card_definition_ids: [definitionId] }),
+      }),
+    );
+
+    await expect(client.emptyRecycleBin()).resolves.toMatchObject({
+      notes_purged: 1,
+      cards_purged: 2,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/v1/recycle-bin/empty",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("requests recycled details explicitly", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(

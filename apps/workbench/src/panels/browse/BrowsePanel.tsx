@@ -49,6 +49,7 @@ import {
   takePendingBrowseSearchIntent,
   type BrowseSearchIntent,
 } from "../../shell/browseSearchIntent";
+import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import { ExportMenu, type ExportFormat } from "../../shell/ExportMenu";
 import { HelpButton } from "../../shell/HelpButton";
 import { RescheduleDialog } from "../../shell/reschedule/RescheduleDialog";
@@ -439,6 +440,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
   historyRef.current = history;
   const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [deleteConfirm, setDeleteConfirm] = useState<string[] | null>(null);
   const anchorRef = useRef<string | null>(null);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
@@ -2491,7 +2493,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     if (event.key === "Delete") {
       if (selected.length > 0 && !busy) {
         event.preventDefault();
-        void deleteNotes();
+        void requestDeleteNotes();
       }
       return;
     }
@@ -3751,7 +3753,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         void exportSelection("csv_simple");
         return;
       case "notes-delete":
-        void deleteNotes();
+        void requestDeleteNotes();
         return;
       case "review-set":
         void reviewSelection();
@@ -3874,7 +3876,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         requestAssistant();
         return;
       case "delete":
-        void deleteNotes();
+        void requestDeleteNotes();
         return;
       case "back":
       case "flags":
@@ -4272,18 +4274,15 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
     }
   }
 
-  async function deleteNotes() {
+  function requestDeleteNotes() {
     const noteIds = [...new Set(selectedRows.map((row) => row.note_id))];
     if (noteIds.length === 0) {
       return;
     }
-    if (
-      !ownerWindowOf(panelRef.current).confirm(
-        `Delete ${noteIds.length} note${noteIds.length === 1 ? "" : "s"} and all of their cards?`,
-      )
-    ) {
-      return;
-    }
+    setDeleteConfirm(noteIds);
+  }
+
+  async function deleteNotes(noteIds: string[]) {
     // The hovered row disappears without a pointerleave; stop the preview (and
     // any pending reveal) before the asynchronous refetch.
     clearRowPreview();
@@ -4296,7 +4295,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
         events.emit("note.deleted", { noteId });
       });
       showMessage(
-        `${noteIds.length} note${noteIds.length === 1 ? "" : "s"} deleted.`,
+        `${noteIds.length} note${noteIds.length === 1 ? "" : "s"} moved to the Recycle Bin.`,
       );
       setSelected([]);
       anchorRef.current = null;
@@ -5769,7 +5768,7 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
               type="button"
               className={styles.danger}
               disabled={selectedRows.length === 0 || busy}
-              onClick={() => void deleteNotes()}
+              onClick={() => void requestDeleteNotes()}
             >
               Delete
             </button>
@@ -6011,6 +6010,28 @@ export function BrowsePanel({ instance, active = true }: PanelProps) {
             </div>
           </div>
         </div>
+      ) : null}
+      {deleteConfirm !== null ? (
+        <ConfirmDialog
+          confirmation={{
+            title: "Move to Recycle Bin?",
+            message:
+              `Move ${deleteConfirm.length} note${deleteConfirm.length === 1 ? "" : "s"} ` +
+              "and all of their cards to the Recycle Bin? You can restore them later.",
+            confirmLabel: "Move to Recycle Bin",
+          }}
+          busy={busy}
+          testIdPrefix="browse-delete"
+          container={panelRef.current}
+          onCancel={() => setDeleteConfirm(null)}
+          onConfirm={() => {
+            const noteIds = deleteConfirm;
+            setDeleteConfirm(null);
+            if (noteIds !== null) {
+              void deleteNotes(noteIds);
+            }
+          }}
+        />
       ) : null}
     </section>
   );

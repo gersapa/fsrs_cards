@@ -73,6 +73,7 @@ from .browser_settings import (
     merge_browser_settings,
 )
 from .browser_sort import sort_browser_rows
+from .deletion import SYSTEM, USER, new_deletion_batch
 from .errors import (
     CardDefinitionNotFound,
     ContentEditConflict,
@@ -2316,18 +2317,45 @@ class ContentService:
         note_id: UUID,
         *,
         now: datetime | None = None,
+        reason: str = USER,
+        batch_id: UUID | None = None,
     ) -> None:
-        """Soft-delete a note and its cards without committing."""
+        """Soft-delete a note and its cards without committing.
+
+        Only ``reason=USER`` deletes appear in the content Recycle Bin. The
+        caller may pass one batch id so a note and the cards deleted with it can
+        be restored together.
+        """
         stamp = now or self._clock.now_utc()
+        batch = (
+            batch_id
+            if reason == USER and batch_id is not None
+            else (new_deletion_batch() if reason == USER else None)
+        )
         note = uow.notes.get(user_id, note_id)
         if note is None:
             raise NoteNotFound(note_id)
         for definition in uow.card_definitions.list_active_for_note(user_id, note_id):
             uow.card_definitions.save(
                 user_id,
-                replace(definition, deleted_at=stamp, updated_at=stamp),
+                replace(
+                    definition,
+                    deleted_at=stamp,
+                    deleted_reason=reason,
+                    deletion_batch_id=batch,
+                    updated_at=stamp,
+                ),
             )
-        uow.notes.save(user_id, replace(note, deleted_at=stamp, updated_at=stamp))
+        uow.notes.save(
+            user_id,
+            replace(
+                note,
+                deleted_at=stamp,
+                deleted_reason=reason,
+                deletion_batch_id=batch,
+                updated_at=stamp,
+            ),
+        )
 
     def _clear_options(
         self,
@@ -2532,7 +2560,13 @@ class ContentService:
             if definition.id not in kept:
                 uow.card_definitions.save(
                     user_id,
-                    replace(definition, deleted_at=now, updated_at=now),
+                    replace(
+                        definition,
+                        deleted_at=now,
+                        deleted_reason=SYSTEM,
+                        deletion_batch_id=None,
+                        updated_at=now,
+                    ),
                 )
 
     def _validate_type_change(self, source: NoteType, target: NoteType) -> None:
@@ -2699,7 +2733,14 @@ class ContentService:
         specs = self._generation_specs(target, values, tags=tags)
         for definition in definitions:
             uow.card_definitions.save(
-                user_id, replace(definition, deleted_at=now, updated_at=now)
+                user_id,
+                replace(
+                    definition,
+                    deleted_at=now,
+                    deleted_reason=SYSTEM,
+                    deletion_batch_id=None,
+                    updated_at=now,
+                ),
             )
         for template_key, ordinal in specs:
             self._create_generated_card(
@@ -3630,11 +3671,54 @@ class ContentService:
             self.delete_note_in_uow(uow, user_id, note_id)
             uow.commit()
 
+    def _soft_delete_definition(
+        self,
+        uow: ContentUnitOfWork,
+        user_id: UserId,
+        definition: CardDefinition,
+        *,
+        now: datetime,
+        batch_id: UUID,
+    ) -> None:
+        """Soft-delete one card binding, and its note when it was the last card."""
+        uow.card_definitions.save(
+            user_id,
+            replace(
+                definition,
+                deleted_at=now,
+                deleted_reason=USER,
+                deletion_batch_id=batch_id,
+                updated_at=now,
+            ),
+        )
+        siblings = [
+            other
+            for other in uow.card_definitions.list_active_for_note(
+                user_id,
+                definition.note_id,
+            )
+            if other.id != definition.id
+        ]
+        if not siblings:
+            note = uow.notes.get(user_id, definition.note_id)
+            if note is not None and note.deleted_at is None:
+                uow.notes.save(
+                    user_id,
+                    replace(
+                        note,
+                        deleted_at=now,
+                        deleted_reason=USER,
+                        deletion_batch_id=batch_id,
+                        updated_at=now,
+                    ),
+                )
+
     def delete_card(self, user_id: UserId, card_id: UUID) -> None:
         """Soft-delete one card, and the note when it was the last card.
 
         A note with other remaining cards keeps them; review history stays
-        append-only in both cases.
+        append-only in both cases. The card and the note it takes with it share
+        one recycle-bin batch so restore can bring back the pair.
         """
         now = self._clock.now_utc()
         with self._uow() as uow:
@@ -3644,25 +3728,13 @@ class ContentService:
             )
             if definition is None:
                 raise CardDefinitionNotFound(card_id)
-            uow.card_definitions.save(
+            self._soft_delete_definition(
+                uow,
                 user_id,
-                replace(definition, deleted_at=now, updated_at=now),
+                definition,
+                now=now,
+                batch_id=new_deletion_batch(),
             )
-            siblings = [
-                other
-                for other in uow.card_definitions.list_active_for_note(
-                    user_id,
-                    definition.note_id,
-                )
-                if other.id != definition.id
-            ]
-            if not siblings:
-                note = uow.notes.get(user_id, definition.note_id)
-                if note is not None and note.deleted_at is None:
-                    uow.notes.save(
-                        user_id,
-                        replace(note, deleted_at=now, updated_at=now),
-                    )
             uow.commit()
 
     def delete_card_definition(self, user_id: UserId, card_definition_id: UUID) -> None:
@@ -3671,9 +3743,12 @@ class ContentService:
             definition = uow.card_definitions.get(user_id, card_definition_id)
             if definition is None or definition.deleted_at is not None:
                 raise CardDefinitionNotFound(card_definition_id)
-            uow.card_definitions.save(
+            self._soft_delete_definition(
+                uow,
                 user_id,
-                replace(definition, deleted_at=now, updated_at=now),
+                definition,
+                now=now,
+                batch_id=new_deletion_batch(),
             )
             uow.commit()
 

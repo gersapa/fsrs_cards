@@ -12,6 +12,7 @@ export const ACTIVITY_PANEL: Partial<Record<ActivityId, PanelType>> = {
   planner: "planner",
   simulation: "simulation",
   noteTypes: "note-types",
+  recycleBin: "recycle-bin",
 };
 
 /** Headings used by the contextual sidebar. */
@@ -25,4 +26,5 @@ export const ACTIVITY_TITLE: Record<ActivityId, string> = {
   planner: "Planner",
   simulation: "Simulation",
   noteTypes: "Note types",
+  recycleBin: "Recycle Bin",
 };

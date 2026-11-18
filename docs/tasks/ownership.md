@@ -56,7 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None. The full-collection-export workstream closed on 2026-11-18.
+None. The content-recycle-bin workstream closed on 2026-11-18.
 
 ## Shared files and the integrator
 
@@ -109,6 +109,73 @@ release gate, not a per-session requirement.
 release sequence remain the integration baseline.
 
 ## Closed workstreams
+
+### WS-2026-11-18-content-recycle-bin
+
+- **Slice:** Slice 32 — Cards and notes Recycle Bin (ADR 0152)
+- **Owner:** fsrs-cards-1a
+- **Status:** closed
+- **Integrator:** fsrs-cards-1a
+- **Owned paths (write):**
+  - `apps/api/migrations/versions/0047_content_recycle_bin.py`
+  - `apps/api/src/fsrs_cards_api/modules/recycle_bin/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/recycle_bin/`
+  - `apps/api/src/fsrs_cards_api/modules/content/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/content/`
+  - `apps/api/src/fsrs_cards_api/modules/retrieval/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/retrieval/`
+  - `apps/api/src/fsrs_cards_api/modules/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/src/fsrs_cards_api/modules/assistant/service.py`
+  - `apps/api/src/fsrs_cards_api/infrastructure/database/schema.py`
+  - `apps/api/src/fsrs_cards_api/app_factory.py`
+  - `apps/api/src/fsrs_cards_api/composition.py`
+  - `apps/api/src/fsrs_cards_api/shared/errors.py`
+  - `apps/api/tests/integration/recycle_bin/`
+  - `apps/api/tests/integration/test_migration_0047.py`
+  - `apps/workbench/src/panels/recycle-bin/`
+  - `apps/workbench/src/shell/ConfirmDialog.tsx`
+  - `apps/workbench/src/shell/ConfirmDialog.module.css`
+  - `apps/workbench/src/shell/layout/schema.ts`
+  - `apps/workbench/src/shell/activities.ts`
+  - `apps/workbench/src/shell/ActivityBar.tsx`
+  - `apps/workbench/src/shell/Workbench.tsx`
+  - `apps/workbench/src/shell/events.ts`
+  - `apps/workbench/src/shell/help.ts`
+  - `apps/workbench/src/panels/browse/BrowsePanel.tsx`
+  - `apps/workbench/tests/recycleBinModel.test.ts`
+  - `apps/workbench/e2e/recycle-bin.spec.ts`
+  - `apps/workbench/e2e/browse-interaction.spec.ts`
+  - `packages/api-client/src/client.ts`
+  - `packages/api-client/tests/client.test.ts`
+  - `docs/decisions/0152-content-recycle-bin.md`
+  - `docs/tasks/slices/2026-11-18-content-recycle-bin.md`
+  - `docs/help/recycle-bin.md`
+  - `docs/help/browse.md`
+  - `docs/help/note-editor.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/domain-model.md`
+  - `docs/architecture/workbench.md`
+  - `docs/architecture/overview.md`
+  - `docs/architecture/scheduling.md`
+  - `docs/product/PROJECT_BRIEF.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-1a
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-1a
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-1a
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-1a
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-1a
+  - `docs/README.md` — integrator: fsrs-cards-1a
+  - `docs/decisions/README.md` — integrator: fsrs-cards-1a
+  - `apps/api/tests/architecture/` — integrator: fsrs-cards-1a
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/integration/recycle_bin tests/integration/content tests/integration/sessions tests/integration/transfer tests/integration/maintenance tests/integration/test_migration_0047.py tests/integration/test_migrations.py tests/architecture tests/test_openapi_snapshot.py -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm workbench:e2e -- recycle-bin.spec.ts browse-interaction.spec.ts`
+  - `pnpm docs:generate && pnpm docs:check`
+- **Integration request:** Delivered in the working tree on 2026-11-18. Backend ruff/mypy, the scoped integration suites, 904 workbench tests, the recycle-bin and Browse Playwright specs, and the documentation checks passed.
 
 Archive closed records here, newest first, and remove their active claims. Do not leave a
 stale active record.

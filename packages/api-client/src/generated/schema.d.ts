@@ -2384,6 +2384,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recycle-bin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recycle Bin */
+        get: operations["list_recycle_bin_v1_recycle_bin_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/cards/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purge Cards */
+        post: operations["purge_cards_v1_recycle_bin_cards_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/cards/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Cards */
+        post: operations["restore_cards_v1_recycle_bin_cards_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Empty Recycle Bin */
+        post: operations["empty_recycle_bin_v1_recycle_bin_empty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/notes/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purge Notes */
+        post: operations["purge_notes_v1_recycle_bin_notes_purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recycle-bin/notes/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Notes */
+        post: operations["restore_notes_v1_recycle_bin_notes_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/retrieval/index": {
         parameters: {
             query?: never;
@@ -6981,6 +7083,127 @@ export interface components {
             validation: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** RecycleBinBlockedOut */
+        RecycleBinBlockedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "deck_deleted" | "template_removed" | "note_deleted";
+        };
+        /** RecycleBinCardDefinitionIdsSchema */
+        RecycleBinCardDefinitionIdsSchema: {
+            /** Card Definition Ids */
+            card_definition_ids: string[];
+        };
+        /** RecycleBinCountsOut */
+        RecycleBinCountsOut: {
+            /** Cards */
+            cards: number;
+            /** Notes */
+            notes: number;
+            /** Total */
+            total: number;
+        };
+        /** RecycleBinEmptyOut */
+        RecycleBinEmptyOut: {
+            /** Cards Purged */
+            cards_purged: number;
+            /** Notes Purged */
+            notes_purged: number;
+            /** Review Logs Deleted */
+            review_logs_deleted: number;
+        };
+        /** RecycleBinEntryOut */
+        RecycleBinEntryOut: {
+            /** Blocked Reason */
+            blocked_reason: ("deck_deleted" | "template_removed" | "note_deleted") | null;
+            /** Card Count */
+            card_count: number;
+            /** Card Definition Id */
+            card_definition_id: string | null;
+            /** Card Id */
+            card_id: string | null;
+            /**
+             * Deck Id
+             * Format: uuid
+             */
+            deck_id: string;
+            /** Deck Path */
+            deck_path: string;
+            /**
+             * Deleted At
+             * Format: date-time
+             */
+            deleted_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "note" | "card";
+            /**
+             * Note Id
+             * Format: uuid
+             */
+            note_id: string;
+            /** Note Type Name */
+            note_type_name: string;
+            /** Template Name */
+            template_name: string | null;
+            /** Title */
+            title: string;
+        };
+        /** RecycleBinNoteIdsSchema */
+        RecycleBinNoteIdsSchema: {
+            /** Note Ids */
+            note_ids: string[];
+        };
+        /** RecycleBinPageOut */
+        RecycleBinPageOut: {
+            counts: components["schemas"]["RecycleBinCountsOut"];
+            /** Entries */
+            entries: components["schemas"]["RecycleBinEntryOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** RecycleBinPurgeOut */
+        RecycleBinPurgeOut: {
+            /** Blocked */
+            blocked: components["schemas"]["RecycleBinBlockedOut"][];
+            /** Missing */
+            missing: string[];
+            /** Purged */
+            purged: string[];
+            /** Purged Cards */
+            purged_cards: number;
+            /** Review Logs Deleted */
+            review_logs_deleted: number;
+        };
+        /** RecycleBinRestoreOut */
+        RecycleBinRestoreOut: {
+            /** Blocked */
+            blocked: components["schemas"]["RecycleBinBlockedOut"][];
+            /** Missing */
+            missing: string[];
+            /** Restored */
+            restored: string[];
+            /** Restored Cards */
+            restored_cards: number;
         };
         /** RegisterSchema */
         RegisterSchema: {
@@ -13391,6 +13614,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recycle_bin_v1_recycle_bin_get: {
+        parameters: {
+            query?: {
+                kind?: "all" | "notes" | "cards";
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purge_cards_v1_recycle_bin_cards_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinCardDefinitionIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinPurgeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_cards_v1_recycle_bin_cards_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinCardDefinitionIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinRestoreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    empty_recycle_bin_v1_recycle_bin_empty_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinEmptyOut"];
+                };
+            };
+        };
+    };
+    purge_notes_v1_recycle_bin_notes_purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinNoteIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinPurgeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_notes_v1_recycle_bin_notes_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecycleBinNoteIdsSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecycleBinRestoreOut"];
                 };
             };
             /** @description Validation Error */

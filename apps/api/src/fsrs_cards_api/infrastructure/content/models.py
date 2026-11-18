@@ -216,6 +216,8 @@ notes = Table(
     Column("answer_text", Text, nullable=False, server_default=""),
     Column("tags_text", Text, nullable=False, server_default=""),
     Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("deleted_reason", String(16), nullable=True),
+    Column("deletion_batch_id", Uuid(as_uuid=True), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
@@ -235,6 +237,7 @@ Index(
     notes.c.created_at,
 )
 Index("ix_notes_user_id_note_type_id", notes.c.user_id, notes.c.note_type_id)
+Index("ix_notes_user_id_deleted_at", notes.c.user_id, notes.c.deleted_at)
 
 note_search_fields = Table(
     "note_search_fields",
@@ -439,6 +442,8 @@ card_definitions = Table(
     # 0 unless the note type generates several cards per template (cloze).
     Column("ordinal", Integer, nullable=False),
     Column("deleted_at", UtcDateTime(), nullable=True),
+    Column("deleted_reason", String(16), nullable=True),
+    Column("deletion_batch_id", Uuid(as_uuid=True), nullable=True),
     Column("created_at", UtcDateTime(), nullable=False),
     Column("updated_at", UtcDateTime(), nullable=False),
     ForeignKeyConstraint(
@@ -472,6 +477,11 @@ Index(
     "ix_card_definitions_user_id_note_id",
     card_definitions.c.user_id,
     card_definitions.c.note_id,
+)
+Index(
+    "ix_card_definitions_user_id_deleted_at",
+    card_definitions.c.user_id,
+    card_definitions.c.deleted_at,
 )
 
 tags = Table(

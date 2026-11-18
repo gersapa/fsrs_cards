@@ -2,7 +2,7 @@
 title: "Database and Persistence"
 summary: "A library is a main .sqlite file plus, once media is used, a companion library.media.sqlite metadata database and a library.media/ media folder in the same…"
 status: "Active"
-date: "2026-11-11"
+date: "2026-11-18"
 ---
 
 # Database and Persistence
@@ -10,7 +10,7 @@ date: "2026-11-11"
 - **Status:** Architecture of record for the library file, schema, migrations, backups,
   import/export storage, and PostgreSQL portability. Current slice and refinement state
   lives in `docs/tasks/slice-roadmap.md`.
-- **Date:** 2026-11-11
+- **Date:** 2026-11-18
 
 ## Library files
 
@@ -78,8 +78,8 @@ optional password hash. Nothing is shared between profiles at the data level.
   refused by `library_meta.library_id`, and a backup whose library identity cannot be
   proven is not accepted. Copying a profile folder duplicates its library identity and is
   unsupported.
-- **Schema:** profiles add no tables and no migration; the main schema remains **44** and
-  the media companion schema is **6**.
+- **Schema:** profiles add no tables and no migration; the main schema is **45** (after
+  the content Recycle Bin migration) and the media companion schema is **6**.
 
 ## Companion media store
 
@@ -110,7 +110,7 @@ The content endpoint reads the blob file (or the hosted BLOB) and serves its can
 content type with an ETag, `private` caching, and `nosniff`; metadata queries select only
 metadata columns. It deliberately serves recycled rows until they are purged so the
 Recycle Bin can render them. `Range`/`206` is not implemented: the workbench plays the whole
-blob from a local object URL. The main DB schema is unchanged by media (currently 44) and
+blob from a local object URL. The main DB schema is unchanged by media (currently 45) and
 has no media table. On PostgreSQL the same metadata table lives in the main database (or
 `MEDIA_DATABASE_URL`) with BLOB content; `pg_dump` covers it. Desktop backup/restore media
 placement assumes the default companion layout beside the library; `MEDIA_DATABASE_URL` is
@@ -276,10 +276,15 @@ library, so a fresh checkout can start the server before running migrations.
 - Enums are short `text` with `CHECK` constraints. `review_logs.retention_source` is the
   deliberate exception: it is a one-byte code (`0=card`, `1=deck`, `2=preset`) with a
   matching check, and the mapper exposes the original strings.
-- Content tables add `deleted_at` for soft deletion. `media_files` in the companion uses
-  the same shape: a row is soft-deleted to the Recycle Bin and hard-deleted only by an
-  explicit purge or empty, after re-checking that no live note references it (ADR 0124).
-- `review_logs` are append-only and immutable. Migration `0045_review_log_compact`
+- Content tables add `deleted_at` for soft deletion. `notes` and `card_definitions` also
+  carry `deleted_reason` (`user`/`template`/`system`/`undo`) and a `deletion_batch_id`; only
+  `user` rows are listed in the content Recycle Bin. `media_files` in the companion uses the
+  same soft-delete shape: a row is hard-deleted only by an explicit purge or empty, after
+  re-checking that no live note references it (ADR 0124). Content rows are hard-deleted only
+  by the user-confirmed Recycle Bin purge (ADR 0152), which also erases the matching review
+  history.
+- `review_logs` are append-only and immutable, except for the user-confirmed content
+  Recycle Bin purge (ADR 0152). Migration `0045_review_log_compact`
   (schema 43) gives them the compact SQLite layout described above and replaces the two
   daily-statistics indexes with one `(user_id, preset_id, study_day, state_before, rating)`
   index; the history index remains. Migration `0046_review_log_id_blob` (schema 44) stores
@@ -319,7 +324,7 @@ custom note types are `note_types` rows owned by one profile (ADR 0030).
 | Fast Add suggestions | `suggestion_settings` (one row per user; `max_tags` 4–10 default 7, `tag_min_similarity` 0.20–1.00 default 0.30, `max_decks` 2–8 default 4, `deck_min_similarity` 0.20–1.00 default 0.30). Missing rows use service defaults; not exported. |
 | Browser panel | `browser_settings` (one row per user; `editor_open` default false). Missing rows use the service default; not exported. Dock and size stay browser-local. |
 | Note types | `note_types` (`user_id` NULL for built-ins, `sort_field_ordinal`, `allows_multiple_correct`, `quick_add`), `note_type_fields` (name, type, required, description, font, size, and the five field flags), `card_templates` (render spec JSON, soft-deletable templates), `note_type_user_prefs` (per-user name/LaTeX overrides, hidden flag, multi-answer and quick-add overrides). |
-| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
+| Authoring | `notes` (versioned `fields` JSON; a stable `guid` unique per user — UUID v7 for new notes; a canonical SHA-256 `content_hash` and master `revision`; Multiple Choice uses `front`, `choice_1…choice_12`, `correct`), `note_options` (a synchronized mirror for Multiple Choice, one row per non-empty choice field with an immutable number-based position), `card_definitions` (the card's content binding: note + template + ordinal, linked to its FSRS card; `notes` and `card_definitions` carry nullable `deleted_reason` and `deletion_batch_id` for the content Recycle Bin, and both have a `(user_id, deleted_at)` index), `tags` (normalized full names; `::` encodes tag hierarchy; `name` is `String(512)` and `name_fold` is `Text`; a tag is at most 512 characters, a note at most 1,000 tags and 64 KiB of tags), `note_tags`. Migration `0044_long_note_tags` (schema 42) widened both tag columns. |
 | Taxonomy | `decks` (self-referencing hierarchy via `parent_id`, single-segment `name`, `position` for sibling order, preset, nullable retention override, deck priority weight 0–100 default 50, soft delete). Notes always point at a real deck; the tree root is grouping only. The UI resolves `Parent::Child` input paths into parent rows. |
 | Priority | `card_priorities` (1–5, default 3), `priority_labels`. |
 | Retention scopes | `groups` (versioned filter JSON, kind `dynamic`/`snapshot`, retention override), `group_members`. |
@@ -347,9 +352,14 @@ Rules enforced by the module:
   group (or one card for Hide All/Reveal All), reconciling by template ordinal; text and
   arrow annotations are skipped, and the `image` field must contain a `media:<uuid>`
   reference (ADR 0108).
-- Notes and their card bindings (`card_definitions`) use soft deletion (`deleted_at`). The FSRS card rows remain
-  so review logs stay append-only; session composition filters through active card
-  definitions in the session slice.
+- Notes and their card bindings (`card_definitions`) use soft deletion (`deleted_at`).
+  A user delete also stamps `deleted_reason='user'` and one `deletion_batch_id` on the note
+  and the cards deleted with it; template removal, automatic reconciliation, and assistant
+  undo use their own reasons and never appear in the bin. The FSRS card rows remain so
+  review logs stay append-only; session composition filters through active card
+  definitions. A user-confirmed purge from the Recycle Bin (ADR 0152) is the single
+  exception: it removes the content, definitions, FSRS cards, review logs, presentations,
+  session items, planned-review rows, and card-side state in one transaction.
 - Retention resolution is card > nearest deck/subdeck override > preset
   (`EffectiveConfigResolver`). Group and temporary-session overrides arrive with sessions.
 - Field-based Multiple Choice authors `front`, `choice_1…choice_12`, `correct`, and an
@@ -527,9 +537,11 @@ whole collection) and the content-only simple CSV.
   retention.
 - **Library JSON** (`format: "fsrs-cards"`, `format_version: 2`) is the full portable document:
   note types by key, note-type prefs, decks by path, notes by GUID, cards and review logs with
-  per-card priority/retention, groups, weight profiles, sessions, and settings. **Restore**
-  requires an empty content library, preserves scheduling and history, validates notes against
-  their note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
+  per-card priority/retention, groups, weight profiles, sessions, and settings. Notes and card
+  definitions also carry optional `deleted_reason` and `deletion_batch_id`, so a restore keeps
+  content Recycle Bin membership; older payloads without those fields import them as NULL.
+  **Restore** requires an empty content library, preserves scheduling and history, validates
+  notes against their note types and cards/logs against `fsrs_core`, and is one transaction. **Merge** creates
   missing custom note types and deck paths, generates fresh cards, and ignores scheduling,
   history, sessions, groups, profiles, settings, and presets with a warning. The old
   `format_version: 1` payload is rejected.
@@ -559,7 +571,8 @@ whole collection) and the content-only simple CSV.
   non-secret table: the Library JSON content plus card flags/suspensions/burials/schedule
   changes, preset options and optimization history, retention/rating/browser/suggestion
   preferences, presentations, revision plans, and assistant proposal history. It keeps
-  soft-deleted notes, cards, and decks. `fresh` mode carries note types, decks, tags, active notes,
+  soft-deleted notes, cards, and decks, including the Recycle Bin
+  `deleted_reason`/`deletion_batch_id` fields. `fresh` mode carries note types, decks, tags, active notes,
   cards as new, and referenced media, with presets/settings reset to `fsrs_core` defaults.
   `users`, `api_tokens`, `automation_tokens`, `library_meta`, `media_meta`,
   `backup_settings`, and derived search/browser/retrieval tables are never written. Import
@@ -594,7 +607,7 @@ whole collection) and the content-only simple CSV.
   existing source values is chosen. An omitted source preserves the existing value on
   Update; an explicit empty string clears it. Import is one-way, uses the shared
   `import_notes` engine with record-level savepoints, and itself changes no schema; the main
-  schema is 44 and the media companion schema is 6.
+  schema is 45 and the media companion schema is 6.
   Standard CSV/TSV/Notes JSON/Library JSON exports remain media-free, and a `.fszc` is not
   a backup format.
 - Imported cards are NEW and have no review history beyond the cards generated by content
@@ -627,7 +640,7 @@ whole collection) and the content-only simple CSV.
   `note_type_fields` and active `card_templates` in one unit of work. It always creates a
   custom type, never changes an existing row, and resolves a taken name with an
   `(imported)` suffix. Soft-deleted templates are not exported. No notes, cards, media,
-  decks, or review history travel, and there is no schema change (main schema 44).
+  decks, or review history travel, and there is no schema change (main schema 45).
 - Plans are not part of Library JSON; the planning history remains in the originating library.
   The schema itself stays directly readable by other applications.
 
@@ -753,12 +766,12 @@ Choice type to six choice fields, cleans its notes and option mirror, raises the
 (ADR 0128). `0044_long_note_tags` widens tag names and bumps to **42**. `0045_review_log_compact`
 gives `review_logs` its compact SQLite layout, merges the daily-statistics indexes, and
 bumps to **43** (ADR 0142). `0046_review_log_id_blob` stores the three connected review-log
-identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). Each downgrade reverses
+identifiers as 16-byte SQLite BLOBs and bumps to **44** (ADR 0144). `0047_content_recycle_bin` adds `deleted_reason` and `deletion_batch_id` to `notes` and `card_definitions`, indexes `(user_id, deleted_at)`, and bumps to **45** (ADR 0152). Each downgrade reverses
 its changes and
 restores the previous version. All
 revisions round-trip through `upgrade head → downgrade base → upgrade head`
 in tests and against the development library. The packaged desktop sidecar also migrates on
-startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 44);
+startup and refuses a library newer than the shared `EXPECTED_SCHEMA_VERSION` (currently 45);
 that constant must be bumped with each schema version. The desktop fast path additionally
 compares `alembic_version.version_num` with `EXPECTED_ALEMBIC_REVISION`, so that constant
 must be bumped with **every** revision, including data-only ones that do not change the

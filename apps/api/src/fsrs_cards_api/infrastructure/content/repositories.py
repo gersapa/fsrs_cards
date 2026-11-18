@@ -20,6 +20,7 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.errors import (
 )
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import cards, review_logs
 from fsrs_cards_api.modules.content.browser_settings import BrowserSettings
+from fsrs_cards_api.modules.content.deletion import TEMPLATE
 from fsrs_cards_api.modules.content.errors import (
     ContentError,
     DuplicateName,
@@ -1610,7 +1611,12 @@ class SqlCardDefinitionRepository:
                 card_definitions.c.template_id == template_id,
                 card_definitions.c.deleted_at.is_(None),
             )
-            .values(deleted_at=now, updated_at=now)
+            .values(
+                deleted_at=now,
+                deleted_reason=TEMPLATE,
+                deletion_batch_id=None,
+                updated_at=now,
+            )
         )
         for note_id in note_ids:
             mark_note_dirty(self._session, user_id, note_id)

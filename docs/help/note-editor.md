@@ -74,6 +74,7 @@ The Notes panel is a create/edit window, not a library list.
   `{{c1::text::hint}}` shows `[hint]` on the question. A filled **back_extra** field
   follows the revealed cloze on the answer; the Cloze toolbar only inserts deletions into
   the cloze text field, because deletions elsewhere never generate cards.
+  Deleting a note moves it to the Recycle Bin instead of removing it; use the Recycle Bin activity to restore or permanently delete it.
 
 Multiple Choice templates can place the generated `{{choices}}` and `{{correct_answers}}`
 tokens. The text before the letters is template text, so the built-in back shows

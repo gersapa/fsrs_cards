@@ -232,6 +232,8 @@ class Note:
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+    deleted_reason: str | None = None
+    deletion_batch_id: UUID | None = None
     tags: tuple[str, ...] = ()
 
 
@@ -247,6 +249,8 @@ class CardDefinition:
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None = None
+    deleted_reason: str | None = None
+    deletion_batch_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if self.ordinal < 0:
