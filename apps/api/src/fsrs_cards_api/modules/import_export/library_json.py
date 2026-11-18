@@ -456,6 +456,8 @@ def _convert_library_to_v1(
                 ),
                 "revision": int(data.get("revision", 1)),
                 "deleted_at": data.get("deleted_at"),
+                "deleted_reason": data.get("deleted_reason"),
+                "deletion_batch_id": data.get("deletion_batch_id"),
                 "created_at": _stamp(payload, data.get("created_at")),
                 "updated_at": _stamp(payload, data.get("updated_at")),
             }
@@ -514,6 +516,8 @@ def _convert_library_to_v1(
                     "fsrs_card_id": card_id,
                     "ordinal": ordinal,
                     "deleted_at": card.get("deleted_at"),
+                    "deleted_reason": card.get("deleted_reason"),
+                    "deletion_batch_id": card.get("deletion_batch_id"),
                     "created_at": card_created,
                     "updated_at": card_updated,
                 }

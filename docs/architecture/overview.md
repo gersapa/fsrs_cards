@@ -2,7 +2,7 @@
 title: "Architecture Overview"
 summary: "The desktop shell is thin. It loads the same workbench the browser uses and adds no feature logic. The backend is one process; background workers are added…"
 status: "Active"
-date: "2026-11-11"
+date: "2026-11-18"
 ---
 
 # Architecture Overview
@@ -11,7 +11,7 @@ date: "2026-11-11"
   workbench, thin desktop shell, hosted mode, and library safety. Current slice and
   refinement state lives in `docs/tasks/slice-roadmap.md`; this document describes the
   design that exists, not a delivery log.
-- **Date:** 2026-11-11
+- **Date:** 2026-11-18
 
 ## System context
 
@@ -77,6 +77,7 @@ Modules are created only when a slice uses them:
 | `health` | Liveness plus dependency/database versions (implemented). |
 | `fsrs_store` (infrastructure) | SQLite implementation of the `fsrs_core` persistence ports (implemented). |
 | `content` | Note types, notes, card bindings (`card_definitions`), decks, priorities, groups, retention overrides, weight profiles (implemented). |
+| `recycle_bin` | Content Recycle Bin over soft-deleted notes and cards: filtered/paged listing, batch restore by deletion batch, and the user-confirmed permanent purge that also erases review history (implemented, ADR 0152). |
 | `media` | `library.media.sqlite` metadata plus the content-addressed `library.media/` blob folder: image/video/audio signature validation and metadata probing, per-user SHA-256 dedupe, friendly storage names and index, authenticated content bytes, note usage and used-by references via the content service, filtered/sorted/paged library listing, and unused-only deletion (implemented, ADRs 0105/0110/0116/0129). |
 | `sessions` | Session scopes, modes, ordering, randomization, weighted allocation, ahead/filtered composition, the read-only review stream (`stream_queue`), and `SessionQueueService` (implemented). |
 | `reviews` | Review submission (session or sessionless stream), previews, statistics, daily-limit accounting, session tagging, and multiple-choice presentations (implemented). |

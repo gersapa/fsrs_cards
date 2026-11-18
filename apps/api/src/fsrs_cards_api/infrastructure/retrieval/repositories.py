@@ -88,6 +88,23 @@ class SqlRetrievalStore:
             )
             session.commit()
 
+    def delete_notes(self, user_id: UserId, note_ids: Sequence[UUID]) -> int:
+        if not note_ids:
+            return 0
+        deleted = 0
+        with self._session_factory() as session:
+            for start in range(0, len(note_ids), 500):
+                chunk = note_ids[start : start + 500]
+                result = session.execute(
+                    delete(retrieval_documents).where(
+                        retrieval_documents.c.user_id == user_id,
+                        retrieval_documents.c.note_id.in_(chunk),
+                    )
+                )
+                deleted += int(getattr(result, "rowcount", 0) or 0)
+            session.commit()
+        return deleted
+
     def prune_other_models(self, user_id: UserId, keep_model_id: str) -> int:
         with self._session_factory() as session:
             result = session.execute(

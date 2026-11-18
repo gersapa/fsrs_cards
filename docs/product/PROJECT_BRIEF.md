@@ -64,6 +64,10 @@ date: "2026-10-31"
   saving, and progress/cancel (REQ-TRANSFER-001, ADR 0151). Media gains an editable
   description in companion schema 6, carried by the archive. `.apkg` stays out of scope;
   media bytes remain out of CSV, Notes JSON, and Library JSON.
+- **Revision:** 2026-11-18 — deleted notes and cards move to a separate Recycle Bin with
+  search, kind counts, batch restore by deletion batch, and a user-confirmed permanent
+  delete that also erases their review history (REQ-CONTENT-006, schema 45, ADR 0152).
+  There is no automatic expiry; restoring a note whose deck was deleted is blocked.
 
 ## 1. Product
 
@@ -340,6 +344,20 @@ plain textareas in this scope. Acceptance: a link shows only its label; editing 
 leaves the target hidden; deleting the label removes the link; the `<>` toggle shows the
 raw Markdown without changing the value; a media link opens its viewer on Ctrl/Cmd+click;
 toolbar insertion and undo/redo still work; and a detached Notes pane keeps the behavior.
+
+**REQ-CONTENT-006 — Content Recycle Bin.** Deleting a note or card moves it to a separate
+Recycle Bin activity instead of removing it. The bin lists only user deletions, shows
+All/Notes/Cards totals and note/card type, deck, card count, and deletion time, and supports
+search and paging. Restoring a note returns the note and the cards deleted in the same
+operation; a card deleted earlier stays in the bin. Restoring is blocked with a clear
+reason when the deck was deleted, the card type was removed, or the parent note is still in
+the bin. Permanent delete is confirmed, erases the content, FSRS cards, and the entire
+review history in one transaction, and reports what it removed; Empty does the same for
+every entry. System and automatic deletions never appear, there is no automatic expiry, and
+cross-user ids never act or leak. Acceptance: delete → bin → restore round-trips for notes
+and cards; a last-card note returns with its card; permanent delete removes the note,
+definition, card, logs, session items, and presentations; blocked entries stay purgeable;
+the confirmation warns about review history; and the full checks pass.
 
 **Preset** — the FSRS-6 parameters, desired retention, learning/relearning steps, maximum
 interval, fuzz, and daily limits. Presets are owned by `fsrs-full`.

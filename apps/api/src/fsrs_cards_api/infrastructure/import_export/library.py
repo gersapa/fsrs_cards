@@ -111,6 +111,10 @@ def _uuid(value: str) -> UUID:
     return UUID(value)
 
 
+def _uuid_or_none(value: object) -> UUID | None:
+    return None if value is None else _uuid(str(value))
+
+
 def _preset_dict(preset: SchedulingPreset) -> dict[str, Any]:
     return {
         "preset_id": str(preset.id),
@@ -327,6 +331,10 @@ def _note_dict(
         "fields": dict(note.fields),
         "tags": list(tags_for_note),
         "deleted_at": _instant(note.deleted_at),
+        "deleted_reason": note.deleted_reason,
+        "deletion_batch_id": (
+            str(note.deletion_batch_id) if note.deletion_batch_id else None
+        ),
         "created_at": _instant(note.created_at),
         "updated_at": _instant(note.updated_at),
     }
@@ -589,6 +597,12 @@ def export_library(session: Session, user_id: UserId) -> dict[str, Any]:
                 "fsrs_card_id": str(value.fsrs_card_id),
                 "ordinal": value.ordinal,
                 "deleted_at": _instant(value.deleted_at),
+                "deleted_reason": value.deleted_reason,
+                "deletion_batch_id": (
+                    str(value.deletion_batch_id)
+                    if value.deletion_batch_id
+                    else None
+                ),
                 "created_at": _instant(value.created_at),
                 "updated_at": _instant(value.updated_at),
             }
@@ -1017,6 +1031,10 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                         "values": fields,
                     },
                     deleted_at=_parse_instant(data.get("deleted_at")),
+                    deleted_reason=data.get("deleted_reason"),
+                    deletion_batch_id=_uuid_or_none(
+                        data.get("deletion_batch_id")
+                    ),
                     created_at=_parse_instant(data["created_at"]),
                     updated_at=_parse_instant(data["updated_at"]),
                 )
@@ -1066,6 +1084,10 @@ def import_library(session: Session, user_id: UserId, payload: Mapping[str, Any]
                     fsrs_card_id=_uuid(data["fsrs_card_id"]),
                     ordinal=int(data["ordinal"]),
                     deleted_at=_parse_instant(data.get("deleted_at")),
+                    deleted_reason=data.get("deleted_reason"),
+                    deletion_batch_id=_uuid_or_none(
+                        data.get("deletion_batch_id")
+                    ),
                     created_at=_parse_instant(data["created_at"]),
                     updated_at=_parse_instant(data["updated_at"]),
                 )

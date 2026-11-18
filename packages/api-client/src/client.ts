@@ -251,6 +251,19 @@ export type MediaTagDeleteOut = Schemas["MediaTagDeleteOut"];
 export type MediaRestoreOut = Schemas["MediaRestoreOut"];
 export type MediaPurgeOut = Schemas["MediaPurgeOut"];
 export type MediaEmptyRecycleOut = Schemas["MediaEmptyRecycleOut"];
+export type RecycleBinEntryOut = Schemas["RecycleBinEntryOut"];
+export type RecycleBinPageOut = Schemas["RecycleBinPageOut"];
+export type RecycleBinRestoreOut = Schemas["RecycleBinRestoreOut"];
+export type RecycleBinPurgeOut = Schemas["RecycleBinPurgeOut"];
+export type RecycleBinEmptyOut = Schemas["RecycleBinEmptyOut"];
+export type RecycleBinKind = "all" | "notes" | "cards";
+
+export interface RecycleBinListOptions {
+  kind?: RecycleBinKind;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
 
 export interface MediaDeleteUnusedOptions {
   kind?: MediaKindFilter;
@@ -434,6 +447,19 @@ export interface FsrsCardsClient {
   restoreMedia(mediaIds: string[]): Promise<MediaRestoreOut>;
   purgeMedia(mediaIds: string[]): Promise<MediaPurgeOut>;
   emptyMediaRecycle(): Promise<MediaEmptyRecycleOut>;
+  listRecycleBin(
+    options?: RecycleBinListOptions,
+    request?: { signal?: AbortSignal },
+  ): Promise<RecycleBinPageOut>;
+  restoreRecycleNotes(noteIds: string[]): Promise<RecycleBinRestoreOut>;
+  purgeRecycleNotes(noteIds: string[]): Promise<RecycleBinPurgeOut>;
+  restoreRecycleCards(
+    cardDefinitionIds: string[],
+  ): Promise<RecycleBinRestoreOut>;
+  purgeRecycleCards(
+    cardDefinitionIds: string[],
+  ): Promise<RecycleBinPurgeOut>;
+  emptyRecycleBin(): Promise<RecycleBinEmptyOut>;
   deleteUnusedMedia(
     input?: MediaDeleteUnusedOptions,
   ): Promise<MediaBulkDeleteOut>;
@@ -982,6 +1008,50 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       ),
     emptyMediaRecycle: () =>
       call<MediaEmptyRecycleOut>("/v1/media/recycle/empty", {
+        method: "POST",
+      }),
+    listRecycleBin: (options = {}, request) => {
+      const params = new URLSearchParams();
+      if (options.kind && options.kind !== "all") {
+        params.set("kind", options.kind);
+      }
+      if (options.q) {
+        params.set("q", options.q);
+      }
+      if (options.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      if (options.offset !== undefined) {
+        params.set("offset", String(options.offset));
+      }
+      const query = params.toString();
+      return call<RecycleBinPageOut>(
+        `/v1/recycle-bin${query ? `?${query}` : ""}`,
+        { signal: request?.signal },
+      );
+    },
+    restoreRecycleNotes: (noteIds) =>
+      call<RecycleBinRestoreOut>(
+        "/v1/recycle-bin/notes/restore",
+        jsonBody("POST", { note_ids: noteIds }),
+      ),
+    purgeRecycleNotes: (noteIds) =>
+      call<RecycleBinPurgeOut>(
+        "/v1/recycle-bin/notes/purge",
+        jsonBody("POST", { note_ids: noteIds }),
+      ),
+    restoreRecycleCards: (cardDefinitionIds) =>
+      call<RecycleBinRestoreOut>(
+        "/v1/recycle-bin/cards/restore",
+        jsonBody("POST", { card_definition_ids: cardDefinitionIds }),
+      ),
+    purgeRecycleCards: (cardDefinitionIds) =>
+      call<RecycleBinPurgeOut>(
+        "/v1/recycle-bin/cards/purge",
+        jsonBody("POST", { card_definition_ids: cardDefinitionIds }),
+      ),
+    emptyRecycleBin: () =>
+      call<RecycleBinEmptyOut>("/v1/recycle-bin/empty", {
         method: "POST",
       }),
     deleteUnusedMedia: (input = {}) =>

@@ -61,6 +61,7 @@ export const ACTIVITY_IDS = [
   "planner",
   "simulation",
   "noteTypes",
+  "recycleBin",
 ] as const;
 export const activitySchema = z.enum(ACTIVITY_IDS);
 export type ActivityId = z.infer<typeof activitySchema>;
@@ -154,6 +155,10 @@ const mediaPanelConfigSchema = z.strictObject({
 
 const simulationPanelConfigSchema = z.strictObject({
   kind: z.literal("simulation").optional(),
+});
+
+const recycleBinPanelConfigSchema = z.strictObject({
+  kind: z.literal("recycle-bin").optional(),
 });
 
 const panelBase = {
@@ -266,6 +271,11 @@ export const panelInstanceSchema = z.discriminatedUnion("type", [
     ...panelBase,
     type: z.literal("simulation"),
     config: simulationPanelConfigSchema,
+  }),
+  z.strictObject({
+    ...panelBase,
+    type: z.literal("recycle-bin"),
+    config: recycleBinPanelConfigSchema,
   }),
 ]);
 

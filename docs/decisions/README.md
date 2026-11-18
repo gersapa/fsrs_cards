@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0151."
+summary: "Index of every architecture decision record, numbered 0001–0152."
 status: "Active"
-date: "2026-11-17"
+date: "2026-11-18"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 151 accepted records, numbered 0001–0151; this page indexes every ADR.
-- **Date:** 2026-11-17
+- **Status:** 152 accepted records, numbered 0001–0152; this page indexes every ADR.
+- **Date:** 2026-11-18
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -169,6 +169,7 @@ authority for its decision, status, and supersession history.
 | 0149 | [Zoomable image viewer](0149-image-zoom-and-pan.md) |
 | 0150 | [Never-empty profile registry](0150-never-empty-profile-registry.md) |
 | 0151 | [Full collection archive (.fsz)](0151-full-collection-archive.md) |
+| 0152 | [Cards and notes recycle bin with user-initiated history purge](0152-content-recycle-bin.md) |
 
 ## Adding a decision
 

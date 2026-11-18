@@ -98,6 +98,22 @@ class SqliteSidecarStore:
                 (str(user_id),),
             )
 
+    def delete_notes(self, user_id: UserId, note_ids: Sequence[UUID]) -> int:
+        if not note_ids:
+            return 0
+        deleted = 0
+        with self._connect() as connection:
+            for start in range(0, len(note_ids), 500):
+                chunk = note_ids[start : start + 500]
+                placeholders = ", ".join("?" for _ in chunk)
+                cursor = connection.execute(
+                    "DELETE FROM retrieval_documents "
+                    f"WHERE user_id = ? AND note_id IN ({placeholders})",
+                    (str(user_id), *(str(note_id) for note_id in chunk)),
+                )
+                deleted += int(cursor.rowcount or 0)
+        return deleted
+
     def prune_other_models(self, user_id: UserId, keep_model_id: str) -> int:
         with self._connect() as connection:
             cursor = connection.execute(

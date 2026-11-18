@@ -16,6 +16,7 @@ from uuid import UUID, uuid4, uuid5
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import PresetId, UserId
 
+from fsrs_cards_api.modules.content.deletion import UNDO
 from fsrs_cards_api.modules.content.errors import ContentError, InvalidNote
 from fsrs_cards_api.modules.content.models import CreateNoteCommand, Deck
 from fsrs_cards_api.modules.content.note_tags import normalize_note_tags
@@ -1377,6 +1378,7 @@ class ProposalService:
                         user_id,
                         item.target_note_id,
                         now=now,
+                        reason=UNDO,
                     )
                 uow.proposals.save_item(
                     user_id,

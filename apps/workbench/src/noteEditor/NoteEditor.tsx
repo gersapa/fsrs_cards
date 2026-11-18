@@ -1514,7 +1514,16 @@ export function NoteEditor({
     try {
       await client.deleteCardDefinition(cardDefinitionId);
       if (selectedNote) {
-        setSelectedNote(await client.getNote(selectedNote.note_id));
+        try {
+          setSelectedNote(await client.getNote(selectedNote.note_id));
+        } catch {
+          // Removing the last card also moves the empty note to the bin.
+          const deletedId = selectedNote.note_id;
+          events.emit("note.deleted", { noteId: deletedId });
+          await refreshReferenceData().then(({ types, deckList }) => {
+            beginNew(types, deckList, undefined, deckId);
+          });
+        }
       }
       events.emit("cards.changed", {});
     } catch (caught) {

@@ -72,6 +72,7 @@ from fsrs_cards_api.modules.media.tag_suggestions import (
     MediaTagSuggestionService,
 )
 from fsrs_cards_api.modules.planning.service import PlanningService
+from fsrs_cards_api.modules.recycle_bin.service import RecycleBinService
 from fsrs_cards_api.modules.retrieval.ports import RetrievalStore, TextEmbedder
 from fsrs_cards_api.modules.retrieval.service import RetrievalService
 from fsrs_cards_api.modules.reviews.presentation_service import PresentationService
@@ -118,6 +119,7 @@ class AppContext:
     local_profile_lock: LocalProfileLock
     uow_factory: UnitOfWorkFactory
     content_service: ContentService
+    recycle_bin_service: RecycleBinService
     proposal_service: ProposalService
     retrieval_service: RetrievalService
     automation_token_service: AutomationTokenService
@@ -353,6 +355,11 @@ def create_app_context(
         selected_embedder,
         app_clock,
     )
+    recycle_bin_service = RecycleBinService(
+        content_uow_factory,
+        app_clock,
+        retrieval_store,
+    )
     media_tag_suggestion_service = MediaTagSuggestionService(
         media_uow_factory,
         media_usage,
@@ -418,6 +425,7 @@ def create_app_context(
         local_profile_lock=local_profile_lock,
         uow_factory=fsrs_uow_factory,
         content_service=content_service,
+        recycle_bin_service=recycle_bin_service,
         proposal_service=proposal_service,
         retrieval_service=retrieval_service,
         automation_token_service=automation_token_service,

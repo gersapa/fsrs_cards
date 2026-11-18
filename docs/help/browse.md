@@ -20,7 +20,7 @@ with a **‹ Back** row. The menu works the same in a detached window, and the r
 right-click menu also stays in that window.
 
 - **Edit** — undo/redo a drag update, select all or none, invert the selection, clear it,
-  save the current search, delete the selected notes, close the pane.
+  save the current search, move the selected notes to the Recycle Bin, close the pane.
 - **View** — filter sidebar, Live search, Match case, Semantic search and index, saved
   searches, sort direction and column, columns, editor layout (bottom/right), show the
   editor, open it in a window, detach it to a Notes pane, cards/notes mode (soon), full
@@ -366,7 +366,7 @@ arrow keys move from there.
 | Enter | Open the focused row in the card editor pane |
 | Escape | Clear the selection (focus stays) |
 | Ctrl+A / Cmd+A | Select every card on the page |
-| Delete | Delete the selected notes, after confirmation |
+| Delete | Move the selected notes and their cards to the Recycle Bin, after confirmation |
 | Shift+F10 or the Menu key | Open the row menu for the focused row |
 
 Moving past the last row of a page stops there; use the pager to change pages.
@@ -391,7 +391,7 @@ the whole selection. Sections:
   (read-only facts for one card; its Due fact reads New for an unstudied card).
 - **Mark notes** / **Unmark notes** and **Create copy** (one note).
 - **Export** (JSON, CSV full, CSV simple), **Find related notes**, and **Ask assistant**.
-- **Delete notes…**, which asks first.
+- **Delete notes…**, which moves them to the Recycle Bin after an in-panel confirmation.
 
 The menu also opens from the keyboard with Shift+F10 or the Menu key, and arrow keys,
 Enter, Left, and Right navigate it. Escape, or running an action, returns focus to the row;
@@ -453,7 +453,7 @@ pane is open and returns when the pane is hidden:
 - **Suspend** and **Unsuspend** remove a card from every queue and bring it back.
 - **Bury** hides a card until tomorrow.
 - **Flag…** sets one of the six flags (or No flag).
-- **Delete** deletes the selected notes and all of their cards, after confirmation.
+- **Delete** moves the selected notes and all of their cards to the Recycle Bin, after confirmation. Restore or purge them from the Recycle Bin activity.
 
 The card editor below or beside the table edits the first selected card's note, including
 its fields, tags, preview, type, deck, retention, and priority.

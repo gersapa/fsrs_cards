@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 151 accepted records, numbered 0001–0151.
+- [ADR index](decisions/README.md) — 152 accepted records, numbered 0001–0152.
 
 ## Online help
 
@@ -72,6 +72,7 @@ authority.
 - [The note editor](help/note-editor.md) — The Notes panel is a create/edit window, not a library list.
 - [Note types](help/note-types.md) — A note is the content you author: one value per field. Its note type is the schema — the fields and one or more templates. Each template creates one card type…
 - [Profiles](help/profiles.md) — A profile is a separate learner's library on this computer. Each profile has its own cards, notes, decks, review history, statistics, settings, media, and…
+- [Recycle Bin](help/recycle-bin.md) — Deleted notes and cards wait in a separate Recycle Bin panel, where they can be restored or permanently erased with their review history.
 - [Simulation](help/simulation.md) — The Simulation panel forecasts how much reviewing your current cards will cost and compares retention choices. It is read-only: it never schedules a card,…
 - [Import and export](help/transfer.md) — Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…
 
@@ -82,6 +83,7 @@ authority.
 
 ## Slice records
 
+- [Cards and notes Recycle Bin](tasks/slices/2026-11-18-content-recycle-bin.md) — Add a separate Recycle Bin panel for deleted notes and cards, batch restore, and user-confirmed permanent delete that erases review history (schema 45).
 - [Last-profile lifecycle and never-empty registry](tasks/slices/2026-11-17-last-profile-lifecycle.md) — Deleting, erasing, or forgetting the last desktop profile now creates and opens a new empty Default, and the registry remains profiles.json.
 - [Full collection export/import (.fsz)](tasks/slices/2026-11-17-full-collection-export.md) — Add a media-inclusive section-based .fsz collection archive with full and fresh modes, restore/merge import, and media descriptions.
 - [FSZC record and entry caps](tasks/slices/2026-11-14-fszc-record-cap.md) — Raise the per-container FSZC limits to 20,000 entries and 10,000 records, with mirrored splitter and exporter checks.

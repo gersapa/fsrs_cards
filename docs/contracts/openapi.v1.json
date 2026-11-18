@@ -11318,6 +11318,348 @@
         "title": "ProposalItemOut",
         "type": "object"
       },
+      "RecycleBinBlockedOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "deck_deleted",
+              "template_removed",
+              "note_deleted"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "RecycleBinBlockedOut",
+        "type": "object"
+      },
+      "RecycleBinCardDefinitionIdsSchema": {
+        "properties": {
+          "card_definition_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Card Definition Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "card_definition_ids"
+        ],
+        "title": "RecycleBinCardDefinitionIdsSchema",
+        "type": "object"
+      },
+      "RecycleBinCountsOut": {
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes",
+          "cards",
+          "total"
+        ],
+        "title": "RecycleBinCountsOut",
+        "type": "object"
+      },
+      "RecycleBinEmptyOut": {
+        "properties": {
+          "cards_purged": {
+            "title": "Cards Purged",
+            "type": "integer"
+          },
+          "notes_purged": {
+            "title": "Notes Purged",
+            "type": "integer"
+          },
+          "review_logs_deleted": {
+            "title": "Review Logs Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes_purged",
+          "cards_purged",
+          "review_logs_deleted"
+        ],
+        "title": "RecycleBinEmptyOut",
+        "type": "object"
+      },
+      "RecycleBinEntryOut": {
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "deck_deleted",
+                  "template_removed",
+                  "note_deleted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "card_count": {
+            "title": "Card Count",
+            "type": "integer"
+          },
+          "card_definition_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Definition Id"
+          },
+          "card_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
+          },
+          "deck_id": {
+            "format": "uuid",
+            "title": "Deck Id",
+            "type": "string"
+          },
+          "deck_path": {
+            "title": "Deck Path",
+            "type": "string"
+          },
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "note",
+              "card"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note_id": {
+            "format": "uuid",
+            "title": "Note Id",
+            "type": "string"
+          },
+          "note_type_name": {
+            "title": "Note Type Name",
+            "type": "string"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "note_id",
+          "card_id",
+          "card_definition_id",
+          "title",
+          "deck_id",
+          "deck_path",
+          "note_type_name",
+          "template_name",
+          "card_count",
+          "deleted_at",
+          "blocked_reason"
+        ],
+        "title": "RecycleBinEntryOut",
+        "type": "object"
+      },
+      "RecycleBinNoteIdsSchema": {
+        "properties": {
+          "note_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Note Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "note_ids"
+        ],
+        "title": "RecycleBinNoteIdsSchema",
+        "type": "object"
+      },
+      "RecycleBinPageOut": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RecycleBinCountsOut"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/RecycleBinEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "total",
+          "counts",
+          "limit",
+          "offset"
+        ],
+        "title": "RecycleBinPageOut",
+        "type": "object"
+      },
+      "RecycleBinPurgeOut": {
+        "properties": {
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/RecycleBinBlockedOut"
+            },
+            "title": "Blocked",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "purged": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Purged",
+            "type": "array"
+          },
+          "purged_cards": {
+            "title": "Purged Cards",
+            "type": "integer"
+          },
+          "review_logs_deleted": {
+            "title": "Review Logs Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purged",
+          "blocked",
+          "missing",
+          "purged_cards",
+          "review_logs_deleted"
+        ],
+        "title": "RecycleBinPurgeOut",
+        "type": "object"
+      },
+      "RecycleBinRestoreOut": {
+        "properties": {
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/RecycleBinBlockedOut"
+            },
+            "title": "Blocked",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "restored": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Restored",
+            "type": "array"
+          },
+          "restored_cards": {
+            "title": "Restored Cards",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "restored",
+          "blocked",
+          "missing",
+          "restored_cards"
+        ],
+        "title": "RecycleBinRestoreOut",
+        "type": "object"
+      },
       "RegisterSchema": {
         "properties": {
           "display_name": {
@@ -22445,6 +22787,309 @@
         "summary": "Unlock Profile",
         "tags": [
           "profiles"
+        ]
+      }
+    },
+    "/v1/recycle-bin": {
+      "get": {
+        "operationId": "list_recycle_bin_v1_recycle_bin_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "notes",
+                "cards"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List Recycle Bin",
+        "tags": [
+          "recycle-bin"
+        ]
+      }
+    },
+    "/v1/recycle-bin/cards/purge": {
+      "post": {
+        "operationId": "purge_cards_v1_recycle_bin_cards_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecycleBinCardDefinitionIdsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinPurgeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Purge Cards",
+        "tags": [
+          "recycle-bin"
+        ]
+      }
+    },
+    "/v1/recycle-bin/cards/restore": {
+      "post": {
+        "operationId": "restore_cards_v1_recycle_bin_cards_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecycleBinCardDefinitionIdsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Cards",
+        "tags": [
+          "recycle-bin"
+        ]
+      }
+    },
+    "/v1/recycle-bin/empty": {
+      "post": {
+        "operationId": "empty_recycle_bin_v1_recycle_bin_empty_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinEmptyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Empty Recycle Bin",
+        "tags": [
+          "recycle-bin"
+        ]
+      }
+    },
+    "/v1/recycle-bin/notes/purge": {
+      "post": {
+        "operationId": "purge_notes_v1_recycle_bin_notes_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecycleBinNoteIdsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinPurgeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Purge Notes",
+        "tags": [
+          "recycle-bin"
+        ]
+      }
+    },
+    "/v1/recycle-bin/notes/restore": {
+      "post": {
+        "operationId": "restore_notes_v1_recycle_bin_notes_restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecycleBinNoteIdsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecycleBinRestoreOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Restore Notes",
+        "tags": [
+          "recycle-bin"
         ]
       }
     },

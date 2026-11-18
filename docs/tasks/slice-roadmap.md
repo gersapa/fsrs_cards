@@ -2,7 +2,7 @@
 title: "Slice Roadmap and Handoff"
 summary: "Current work, delivery log, resume instructions, and verification commands for fsrs_cards."
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-18"
 ---
 
 # Slice Roadmap and Handoff
@@ -60,6 +60,10 @@ date: "2026-11-13"
   saving, and progress/cancel (ADR 0151), plus an editable media description in companion
   schema 6. Evidence is in the
   [slice record](slices/2026-11-17-full-collection-export.md).
+- **Content Recycle Bin (2026-11-18):** Slice 32 adds a separate Recycle Bin activity for
+  deleted notes and cards, exact batch restore, blocked-restore reasons, and a confirmed
+  permanent delete that erases review history (schema 45, ADR 0152). Evidence is in the
+  [slice record](slices/2026-11-18-content-recycle-bin.md).
 - **Front-matter rules:** values are JSON-quoted flat YAML. ADR status and date come from
   the existing metadata (the date may be embedded in the Status line); other documents use
   their recognized status word or `Active`; help topics and undated documents use
@@ -4067,7 +4071,6 @@ The desktop packaging verification (2026-10-31):
 - Presentation-row retention for multiple choice.
 - ~~PyInstaller sidecar vs bundled Python~~ — resolved by ADR 0022 (PyInstaller one-dir
   shipped as a Tauri bundle resource).
-- Purge strategy for soft-deleted content and its review history.
 - CSV duplicate handling/idempotency and whether JSON import should ignore soft-deleted rows.
 - Backup encryption, offsite copies, scheduled snapshots while the app runs, and hosted
   PostgreSQL automation (backup folder and daily retention are delivered by ADR 0115).

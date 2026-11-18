@@ -48,6 +48,10 @@ class RetrievalStore(Protocol):
 
     def clear(self, user_id: UserId) -> None: ...
 
+    def delete_notes(self, user_id: UserId, note_ids: Sequence[UUID]) -> int:
+        """Drop a permanently deleted note's derived vectors."""
+        ...
+
     def count(self, user_id: UserId, model_id: str) -> int: ...
 
     def prune_other_models(

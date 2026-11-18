@@ -2,7 +2,7 @@
 title: "Domain Model"
 summary: "These five words are the vocabulary for the rest of the project. Use them exactly; do not use \"card type\" as a synonym for \"template\"."
 status: "Active"
-date: "2026-11-09"
+date: "2026-11-18"
 ---
 
 # Domain Model
@@ -11,7 +11,7 @@ date: "2026-11-09"
   invariants across content, sessions, scheduling, presentation, and planning. Current
   slice state lives in `docs/tasks/slice-roadmap.md`. Group and session retention
   overrides are stored but not yet applied (initialization report G-002).
-- **Date:** 2026-11-09
+- **Date:** 2026-11-18
 
 ## Terminology
 
@@ -142,9 +142,11 @@ while `allows_multiple_correct` remains the type-level authoring permission.
 **Note** — `note_type_id`, a stable `guid` (unique per user, UUID v7 for new notes; the identity
 imports match before falling back to the first field), a canonical SHA-256 `content_hash` and
 master `revision` (incremented only when the hash changes), `fields` JSON validated against the
-note type (carrying a `schema_version`), `deck_id`, soft-delete timestamp, timestamps. Notes never
-store FSRS state. Deck moves, priority, retention, and scheduling do not change the revision. See
-ADR 0053 and `synchronization.md`.
+note type (carrying a `schema_version`), `deck_id`, soft-delete timestamp, a
+`deleted_reason` (`user`/`template`/`system`/`undo`), a `deletion_batch_id` shared with the
+cards deleted in the same operation, timestamps. Only `user` deletions appear in the Recycle
+Bin. Notes never store FSRS state. Deck moves, priority, retention, and scheduling do not
+change the revision. See ADR 0053 and `synchronization.md`.
 
 **NoteOption** — a multiple-choice option: `option_id`, `user_id`, `note_id`, immutable
 authoring `position`, `text`, `is_correct`, soft-delete timestamp. Options are normalized
@@ -157,8 +159,9 @@ directly.
 **Card** — one repetition unit, stored as two linked rows:
 
 - `card_definitions` (this section's entity in the schema) binds `note_id`,
-  `template_id`, `ordinal`, and `fsrs_card_id`, with a soft-delete timestamp. This is the
-  content binding that makes the card an instance of a card type.
+  `template_id`, `ordinal`, and `fsrs_card_id`, with a soft-delete timestamp,
+  `deleted_reason`, and `deletion_batch_id`. This is the content binding that makes the
+  card an instance of a card type.
 - `cards` (see Scheduling) owns the repetition data: FSRS state, stability, difficulty,
   due, reps, lapses, retention override, and version.
 - Priority, flags, burial, and suspension live in their own app-owned tables keyed by
@@ -345,11 +348,15 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
    `fsrs_card_id` is unique per user.
 2. No module stores stability, difficulty, due, reps, lapses, or FSRS version outside
    `cards`.
-3. Review logs are append-only; corrections are new rows.
-4. Notes and cards are separate; deleting a card never deletes its note.
+3. Review logs are append-only; corrections are new rows. The sole exception is the
+   user-confirmed **Delete permanently** action in the content Recycle Bin, which erases the
+   selected content's history in one transaction (ADR 0152).
+4. Notes and cards are separate; deleting a card never deletes the note's content. When it
+   is the note's last active card, the empty note moves to the same Recycle Bin batch.
 5. Deleting a note removes every card generated from it.
-6. v1 deletion is soft deletion for notes and card bindings; the card leaves queues,
-   reviews, and statistics. Physical purge is deferred.
+6. Normal v1 deletion is soft deletion for notes and card bindings; the card leaves queues,
+   reviews, search, and statistics. Permanent purge is available only through the content
+   Recycle Bin, never automatically, and removes content, FSRS cards, and review history.
 7. Every user-owned query filters by `user_id`.
 8. Flexible JSON carries a `schema_version` when it can evolve.
 9. Presentation rows never influence FSRS state.
@@ -385,7 +392,8 @@ Plan ─► PlanVersion ─► PlanDay ─► PlannedReview ──(card_id, stud
     template references in the same transaction.
 22. Media are per-user, SHA-256-deduplicated rows in the companion store, referenced from
     field text only as `media:<uuid>`. A media row is hard-deleted only when no live note
-    references it; this is the sole v1 hard-delete exception, and soft-deleted notes do not
-    protect media. Media bytes never participate in `content_hash`; the `media:` reference
-    text does. A bulk delete removes only the unused selection or the unused rows matching
-    a type/name scope; it never cascades from a reference edit or a note deletion.
+    references it; media and the content Recycle Bin are the v1 hard-delete exceptions, and
+    soft-deleted notes do not protect media. Media bytes never participate in
+    `content_hash`; the `media:` reference text does. A bulk delete removes only the unused
+    selection or the unused rows matching a type/name scope; it never cascades from a
+    reference edit or a note deletion.
