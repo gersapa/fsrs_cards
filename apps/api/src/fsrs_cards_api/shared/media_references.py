@@ -43,6 +43,38 @@ def media_ids_in_fields(fields: object) -> set[UUID]:
     return found
 
 
+def rewrite_media_refs(text: str, mapping: Mapping[UUID, UUID]) -> str:
+    """Replace archived media UUIDs inside ``media:<uuid>`` references."""
+
+    def replace(match: re.Match[str]) -> str:
+        try:
+            original = UUID(match.group(1))
+        except ValueError:
+            return match.group(0)
+        replacement = mapping.get(original)
+        return f"media:{replacement}" if replacement is not None else match.group(0)
+
+    return MEDIA_REF_PATTERN.sub(replace, text)
+
+
+def rewrite_media_fields(
+    fields: Mapping[str, object],
+    mapping: Mapping[UUID, UUID],
+) -> dict[str, object]:
+    """Rewrite media references in a bare or enveloped field mapping."""
+    if not mapping:
+        return dict(fields)
+    values = fields.get("values")
+    if isinstance(values, Mapping):
+        rewritten = {str(key): _rewrite_value(value, mapping) for key, value in values.items()}
+        return {**fields, "values": rewritten}
+    return {str(key): _rewrite_value(value, mapping) for key, value in fields.items()}
+
+
+def _rewrite_value(value: object, mapping: Mapping[UUID, UUID]) -> object:
+    return rewrite_media_refs(value, mapping) if isinstance(value, str) else value
+
+
 @dataclass(frozen=True, slots=True)
 class MediaMention:
     """One human-written hint around a media reference."""

@@ -38,6 +38,7 @@ SortDirection = Literal["asc", "desc"]
 class MediaOut(BaseModel):
     media_id: UUID
     original_name: str
+    description: str | None
     mime_type: MediaMimeType
     kind: MediaKind
     byte_size: int
@@ -109,12 +110,15 @@ class MediaBulkDeleteOut(BaseModel):
 class MediaUpdateSchema(BaseModel):
     original_name: str | None = Field(default=None, max_length=255)
     tags: list[str] | None = Field(default=None, max_length=32)
+    description: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _require_a_field(self) -> Self:
         supplied = self.model_fields_set
         if not supplied:
-            raise ValueError("At least one of original_name or tags is required.")
+            raise ValueError(
+                "At least one of original_name, tags or description is required."
+            )
         if "original_name" in supplied and self.original_name is None:
             raise ValueError("original_name cannot be null.")
         if "tags" in supplied and self.tags is None:

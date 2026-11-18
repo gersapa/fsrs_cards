@@ -66,15 +66,17 @@ profile control is hidden otherwise. The hosted login path is unchanged.
   `fsrs-cards.profile-manager.size.v1`. The workbench header and status bar show the active
   profile name (`Local library · <name>`).
 - **Switching:** the picker warns, checks for dirty editors and an active review, pauses
-  the review, calls `profile_switch`, and reloads. The reload resets module-level
-  preference caches; the next boot re-establishes the storage scope.
+  the review, calls `profile_switch`, and reloads. The switch stops and restarts the
+  backend against the selected library; the reload resets module-level preference caches,
+  and the next boot re-establishes the storage scope.
 - **Lock:** Flow A. A protected profile locks on every start/restart/switch. The lock
   screen unlocks, offers **Choose another profile**, and exposes the typed-name **Erase**
   escape for a forgotten password. Erasing is destructive and profile-local backups are
-  removed with the folder.
+  removed with the folder; erasing the last profile creates and opens a new empty Default.
 - **Deletion:** Settings → Profile prepares the backend's final portable archive outside
   the profile and then removes it; the picker can delete inactive unprotected profiles.
-  The last profile cannot be deleted normally.
+  Deleting the last profile creates and opens a new empty Default; the confirmation says
+  so, and the picker reloads when that happens.
 - **Browser storage:** `shell/profileStorage.ts` prefixes profile-level keys with the local
   `user_id`; device-level appearance/layout keys stay raw. The Preview window's remembered
   position and size use the profile-level key
@@ -102,7 +104,7 @@ profile control is hidden otherwise. The hosted login path is unchanged.
 | Graphics Statistics | Six-tab Anki-style graph window (Calendar, Workload, Collection, Retention, Card Memory, Review Habits) with per-tab drag reordering: Today, Future Due, Calendar, Reviews, Card Counts, Review Intervals, Card Stability, Card Difficulty, Card Retrievability, Retention, Hourly Breakdown, Answer Buttons, Added | implemented |
 | Simulation | Read-only workload forecast and retention comparison with scope/horizon/outcome/engine controls, a new/learning/review chart with static-due overlay, totals/mean/peak/time, overloaded and truncation/backlog warnings, and a budget recommendation; never writes scheduling state | implemented |
 | Settings | category navigation, color themes, study days, presets, daily limits, priority labels, randomization defaults, Fast Add suggestion caps and minimum similarity, the note-editor tag-suggestion toggle, the Media Library tag-suggestion controls, the Browser editor's default open state, and the desktop-local Profile section (name, password, delete) | implemented |
-| Import / Export | Standard CSV/TSV, Notes JSON, and Library JSON import with preview and positional mapping, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection) and full/simple one-row-per-note CSV export with download | implemented |
+| Import / Export | Standard CSV/TSV, Notes JSON, Library JSON, and full collection `.fsz` import with preview and options, plus specialized UWorld `.fszc` container import (media included); scoped Library JSON v2 (note, search/selection/saved search/GUID list, deck or subtree, collection), full/simple one-row-per-note CSV, and media-inclusive `.fsz` export with download/stream and progress | implemented |
 | Weighted Review Start | target count, deck weights/profile, ordering/randomization, allocation report | implemented |
 | Deck Summary | per-deck counts, maturity, learned/unseen, done estimate, Study Now | implemented |
 | Overview | Decks activity companion: header row aligned with the summary border, a 420px-content **All Decks** summary card spanning the calendar-width column, and study-speed and review-heatmap widgets in the same column | implemented |
@@ -1636,6 +1638,18 @@ the added/updated/unchanged/ignored/skipped counts with collapsible errors and w
 offers "Review these cards" (`review.requested`); the shell focuses or adds Review.
 `transfer.deckRequested` switches to Import and preselects the deck. Imported cards are NEW
 unless a Library JSON restore carried explicit scheduling state.
+
+The Export tab also has a **Full collection (.fsz)** block (`FullCollectionExport.tsx`): a
+mode selector (Full collection / Shareable copy (fresh)), an Include referenced media
+checkbox, and a live summary from `GET /v1/export/fsz/summary`. Export posts
+`/v1/export/fsz` with a progress id, polls `/v1/export/fsz/progress/{id}`, writes the
+response body in chunks to the file picked with the File System Access API
+(`platform/saveStream.ts`; a Blob download is the fallback), and reuses the `.fszc` progress
+bar with Cancel. A fresh copy shows a warning listing what is removed. The Import tab's
+`.fsz` block inspects the file (`POST /v1/import/fsz/inspect`), shows mode/schema/section
+counts/media/`can_restore`, offers Auto/Restore/Merge plus Existing notes/Match scope/tag
+options, and imports with the same progress/cancel bar; a successful import emits
+`library.changed`. A `.fsz` is never treated as a text import.
 
 Settings includes a "Data & backups" section backed by `/v1/maintenance/backups`: it lists
 snapshots (reason, time, size, schema, image count/size, and Recent/Daily/Weekly/Monthly

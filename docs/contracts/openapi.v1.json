@@ -878,6 +878,39 @@
         "title": "BackupValidationOut",
         "type": "object"
       },
+      "Body_import_fsz_v1_import_fsz_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZ archive",
+            "title": "File",
+            "type": "string"
+          },
+          "options": {
+            "description": "JSON import options",
+            "title": "Options",
+            "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          }
+        },
+        "required": [
+          "file",
+          "options"
+        ],
+        "title": "Body_import_fsz_v1_import_fsz_post",
+        "type": "object"
+      },
       "Body_import_fszc_v1_import_fszc_post": {
         "properties": {
           "file": {
@@ -909,6 +942,21 @@
           "options"
         ],
         "title": "Body_import_fszc_v1_import_fszc_post",
+        "type": "object"
+      },
+      "Body_inspect_fsz_v1_import_fsz_inspect_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "FSZ archive",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_fsz_v1_import_fsz_inspect_post",
         "type": "object"
       },
       "Body_inspect_fszc_v1_import_fszc_inspect_post": {
@@ -4273,6 +4321,195 @@
         "title": "ForecastOut",
         "type": "object"
       },
+      "FszExportRequest": {
+        "properties": {
+          "include_media": {
+            "default": true,
+            "title": "Include Media",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "full",
+            "enum": [
+              "full",
+              "fresh"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          }
+        },
+        "title": "FszExportRequest",
+        "type": "object"
+      },
+      "FszInspectOut": {
+        "properties": {
+          "can_restore": {
+            "title": "Can Restore",
+            "type": "boolean"
+          },
+          "container_size": {
+            "title": "Container Size",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "exported_at": {
+            "title": "Exported At",
+            "type": "string"
+          },
+          "format": {
+            "const": "fsz",
+            "default": "fsz",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "media_bytes": {
+            "title": "Media Bytes",
+            "type": "integer"
+          },
+          "media_count": {
+            "title": "Media Count",
+            "type": "integer"
+          },
+          "media_included": {
+            "title": "Media Included",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "full",
+              "fresh"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "notes_preview": {
+            "items": {
+              "$ref": "#/components/schemas/InspectNotePreviewOut"
+            },
+            "title": "Notes Preview",
+            "type": "array"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/FszSectionOut"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "format_version",
+          "schema_version",
+          "exported_at",
+          "mode",
+          "media_included",
+          "media_count",
+          "media_bytes",
+          "container_size",
+          "can_restore"
+        ],
+        "title": "FszInspectOut",
+        "type": "object"
+      },
+      "FszSectionOut": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "part": {
+            "title": "Part",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          },
+          "records": {
+            "title": "Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "part",
+          "parts",
+          "records",
+          "bytes"
+        ],
+        "title": "FszSectionOut",
+        "type": "object"
+      },
+      "FszSummaryOut": {
+        "properties": {
+          "cards": {
+            "title": "Cards",
+            "type": "integer"
+          },
+          "media": {
+            "title": "Media",
+            "type": "integer"
+          },
+          "media_bytes": {
+            "title": "Media Bytes",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "integer"
+          },
+          "review_logs": {
+            "title": "Review Logs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "notes",
+          "cards",
+          "review_logs",
+          "media",
+          "media_bytes"
+        ],
+        "title": "FszSummaryOut",
+        "type": "object"
+      },
       "FszcInspectOut": {
         "properties": {
           "container_size": {
@@ -5291,7 +5528,8 @@
               "csv",
               "notes-json",
               "library-json",
-              "fszc"
+              "fszc",
+              "fsz"
             ],
             "title": "Format",
             "type": "string"
@@ -5951,6 +6189,17 @@
             ],
             "title": "Deleted At"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -6045,6 +6294,7 @@
         "required": [
           "media_id",
           "original_name",
+          "description",
           "mime_type",
           "kind",
           "byte_size",
@@ -6138,6 +6388,17 @@
             ],
             "title": "Deleted At"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -6221,6 +6482,7 @@
         "required": [
           "media_id",
           "original_name",
+          "description",
           "mime_type",
           "kind",
           "byte_size",
@@ -6316,6 +6578,17 @@
             ],
             "title": "Deleted At"
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -6395,6 +6668,7 @@
         "required": [
           "media_id",
           "original_name",
+          "description",
           "mime_type",
           "kind",
           "byte_size",
@@ -6637,6 +6911,18 @@
       },
       "MediaUpdateSchema": {
         "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "original_name": {
             "anyOf": [
               {
@@ -17375,6 +17661,198 @@
         ]
       }
     },
+    "/v1/export/fsz": {
+      "post": {
+        "operationId": "export_fsz_v1_export_fsz_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FszExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fsz",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fsz/progress/{progress_id}": {
+      "get": {
+        "operationId": "export_fsz_progress_v1_export_fsz_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fsz Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fsz/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_export_fsz_v1_export_fsz_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Export Fsz",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fsz/summary": {
+      "get": {
+        "operationId": "fsz_summary_v1_export_fsz_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "full",
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Fsz Summary",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/export/json": {
       "get": {
         "operationId": "export_json_v1_export_json_get",
@@ -17813,6 +18291,198 @@
           }
         ],
         "summary": "Import Csv",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fsz": {
+      "post": {
+        "operationId": "import_fsz_v1_import_fsz_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_fsz_v1_import_fsz_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Fsz",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fsz/inspect": {
+      "post": {
+        "operationId": "inspect_fsz_v1_import_fsz_inspect_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_fsz_v1_import_fsz_inspect_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszInspectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Inspect Fsz",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fsz/progress/{progress_id}": {
+      "get": {
+        "operationId": "import_fsz_progress_v1_import_fsz_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Import Fsz Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/fsz/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_import_fsz_v1_import_fsz_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Import Fsz",
         "tags": [
           "transfer"
         ]

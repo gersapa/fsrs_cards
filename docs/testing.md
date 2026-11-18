@@ -78,9 +78,13 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   unprotected prepare, authorization contents), launch-token enforcement, and hosted-mode
   route absence. `profiles.rs` covers the registry round-trip, duplicate/unknown-version
   rejection, `.bak` recovery, orphan-folder rebuild, legacy migration and snapshot
-  failure, interrupted-migration recovery, and delete-authorization token/expiry/path
-  checks. Workbench Vitest covers profile name validation, active/last-used sorting,
-  avatar initials/colour, switch/delete warning text, profile-scoped storage
+  failure, interrupted-migration recovery, delete-authorization token/expiry/path
+  checks, and the never-empty removal plan (last-profile replacement, active/inactive
+  transitions, unknown profile, empty-registry startup). `backend.rs` covers the removal
+  orchestration: archive failure, folder-removal failure, replacement-folder creation
+  failure, save retry, and the replacement Default for delete/forget. Workbench Vitest
+  covers profile name validation, active/last-used sorting, avatar initials/colour,
+  switch/delete warning text (including last-profile replacement), profile-scoped storage
   prefix/isolation/clear, the one-time legacy migration, Fast Add key folding, floating-
   window remembered-size parsing, and a source-usage guard that allows raw `localStorage`
   only in device-level modules and the storage seam. Admin `rename` is covered for an
@@ -90,7 +94,8 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   hides profile controls, so those paths require the packaged manual drill (Home →
   Profiles, upgrade with legacy data, create/switch, set password, restart/lock, wrong
   password, unlock, rename active and inactive, delete with archive, remove a missing
-  folder, erase, last-profile rule). A Playwright Tauri IPC shim remains future work.
+  folder, erase, delete/erase/forget the last profile and verify a new Default opens). A
+  Playwright Tauri IPC shim remains future work.
 - **Activity bar and sidebar:** every icon selects/switches or collapses/expands only the
   contextual sidebar; the middle pane and scopes are unchanged by icon clicks; the active
   icon stays current while collapsed; a collapsed state and activity survive reload; the
@@ -446,6 +451,19 @@ hand-edit `packages/api-client/src/generated/schema.d.ts`.
   record callbacks, cancellation stopping the engine). Vitest `fszcProgress.test.ts` covers
   the view model, multi-part aggregation, throughput/ETA, and the poller; both FSZC
   Playwright specs assert the progress box reaches `n / N` and 100%.
+- **Full collection archives:** `tests/unit/import_export/test_archive.py` covers the
+  manifest format/version/schema gate, unknown sections, chunked section writing,
+  checksum mismatch, value codec, path traversal, and the private-table exclusion list.
+  `tests/integration/transfer/test_fsz_round_trip.py` covers full export/inspect/restore
+  with media UUIDs, tags and descriptions intact, fresh export/restore with new cards and
+  default settings, merge with fresh cards, stored field-based Multiple Choice choices,
+  soft-deleted deck preservation, media-excluded archives, and the HTTP stream/inspect
+  routes. Media companion schema 6 is covered by
+  `tests/integration/media/test_media_migration.py` (v5→v6 additive description column),
+  and media ingest by `tests/integration/media/test_media_bulk_import.py`.
+  Workbench helpers and the transfer panel are covered by Vitest and
+  `e2e/transfer-fsz.spec.ts` when the suite runs.
+
 - **Note type files:** `tests/unit/import_export/test_note_type.py` covers the envelope,
   serializer, unknown-key warnings, ordinal defaults, name suffixing, and every definition
   validation rule (including legacy option-row Multiple Choice).

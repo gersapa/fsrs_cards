@@ -66,3 +66,8 @@ A portable backup folder contains `library.sqlite`, `library.media.sqlite`, a me
 manifest and index, and the friendly-named images. **Restore from folder…** validates the
 copy before replacing the current library. Do not edit files inside a backup folder or the
 live `library.media` folder; their names and hashes are managed by the app.
+
+A full collection `.fsz` archive in the Transfer panel is a different tool: it is a
+portable, media-inclusive copy you can restore or merge, but it is not a database snapshot.
+Use backups for recovery on this install, and `.fsz` to move or hand off a collection. A
+`.fsz` is unencrypted, so treat it like the notes themselves.

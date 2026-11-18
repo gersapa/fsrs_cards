@@ -56,7 +56,7 @@ name a different integrator for that file.
 
 ## Active workstreams
 
-None. Slices 22–24 closed on 2026-11-13. The review-log compaction program is complete.
+None. The full-collection-export workstream closed on 2026-11-18.
 
 ## Shared files and the integrator
 
@@ -112,6 +112,98 @@ release sequence remain the integration baseline.
 
 Archive closed records here, newest first, and remove their active claims. Do not leave a
 stale active record.
+
+### WS-2026-11-17-full-collection-export
+
+- **Slice:** Slice 31 — Full collection export/import (`.fsz`), ADR 0151
+- **Owner:** fsrs-cards-62
+- **Status:** closed
+- **Integrator:** fsrs-cards-62
+- **Owned paths (write):**
+  - `apps/api/src/fsrs_cards_api/modules/import_export/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/import_export/`
+  - `apps/api/src/fsrs_cards_api/modules/media/`
+  - `apps/api/src/fsrs_cards_api/infrastructure/media/`
+  - `apps/api/src/fsrs_cards_api/shared/media_references.py`
+  - `apps/api/tests/unit/import_export/`
+  - `apps/api/tests/integration/transfer/`
+  - `apps/api/tests/integration/media/`
+  - `apps/workbench/src/panels/transfer/`
+  - `apps/workbench/src/panels/media/`
+  - `apps/workbench/src/platform/saveStream.ts`
+  - `apps/workbench/src/platform/download.ts`
+  - `apps/workbench/tests/`
+  - `apps/workbench/e2e/transfer-fsz.spec.ts`
+  - `docs/decisions/0151-full-collection-archive.md`
+  - `docs/tasks/slices/2026-11-17-full-collection-export.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/workbench.md`
+  - `docs/architecture/overview.md`
+  - `docs/help/transfer.md`
+  - `docs/help/media.md`
+  - `docs/help/backups.md`
+  - `docs/product/PROJECT_BRIEF.md`
+- **Shared files needed (no write):**
+  - `docs/contracts/openapi.v1.json` — integrator: fsrs-cards-62
+  - `packages/api-client/src/generated/schema.d.ts` — integrator: fsrs-cards-62
+  - `packages/api-client/src/client.ts` — integrator: fsrs-cards-62
+  - `docs/tasks/ownership.md` — integrator: fsrs-cards-62
+  - `docs/tasks/slice-roadmap.md` — integrator: fsrs-cards-62
+  - `docs/tasks/delivered-log.md` — integrator: fsrs-cards-62
+  - `docs/README.md` — integrator: fsrs-cards-62
+  - `docs/decisions/README.md` — integrator: fsrs-cards-62
+  - `docs/testing.md` — integrator: fsrs-cards-62
+- **Scoped verification:**
+  - `cd apps/api && uv run ruff check . && uv run mypy src`
+  - `cd apps/api && uv run pytest tests/unit/import_export tests/integration/transfer tests/integration/media -q`
+  - `pnpm openapi:export && pnpm client:generate && pnpm client:typecheck && pnpm client:test`
+  - `pnpm workbench:typecheck && pnpm workbench:test && pnpm workbench:build`
+  - `pnpm docs:generate && pnpm docs:check`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py -q`
+- **Integration request:** integrated in the working tree on 2026-11-18. Backend full suite,
+  scoped suites, ruff, mypy, OpenAPI/client regeneration, workbench typecheck/tests/build,
+  the `.fsz` Playwright spec, and documentation checks passed. Evidence:
+  `docs/tasks/slices/2026-11-17-full-collection-export.md`.
+
+### WS-2026-11-17-profile-lifecycle
+
+- **Slice:** Profile lifecycle — never-empty registry and last-profile replacement (ADR 0150)
+- **Owner:** Claude Code (profile-lifecycle)
+- **Status:** closed
+- **Integrator:** Claude Code (profile-lifecycle)
+- **Owned paths (write):**
+  - `apps/desktop/src-tauri/src/profiles.rs`
+  - `apps/desktop/src-tauri/src/backend.rs`
+  - `apps/workbench/src/shell/profile/`
+  - `apps/workbench/src/panels/settings/ProfileSettingsSection.tsx`
+  - `apps/workbench/tests/profileModel.test.ts`
+  - `docs/decisions/0150-never-empty-profile-registry.md`
+  - `docs/architecture/overview.md`
+  - `docs/architecture/database.md`
+  - `docs/architecture/workbench.md`
+  - `docs/help/profiles.md`
+- **Shared files needed (no write):**
+  - `docs/tasks/ownership.md` — integrator: Claude Code (profile-lifecycle)
+  - `docs/tasks/slice-roadmap.md` — integrator: Claude Code (profile-lifecycle)
+  - `docs/tasks/slices/` — integrator: Claude Code (profile-lifecycle)
+  - `docs/tasks/delivered-log.md` — integrator: Claude Code (profile-lifecycle)
+  - `docs/testing.md` — integrator: Claude Code (profile-lifecycle)
+  - `docs/README.md` — integrator: Claude Code (profile-lifecycle)
+  - `docs/decisions/README.md` — integrator: Claude Code (profile-lifecycle)
+- **Scoped verification:**
+  - `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check`
+  - `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml`
+  - `pnpm desktop:check`
+  - `pnpm workbench:typecheck`
+  - `pnpm --filter @fsrs-cards/workbench exec vitest run tests/profileModel.test.ts`
+  - `pnpm workbench:build`
+  - `cd apps/api && uv run pytest tests/integration/profiles -q`
+  - `cd apps/api && uv run pytest tests/architecture/test_documentation.py tests/architecture/test_ownership.py -q`
+  - `pnpm docs:check`
+- **Integration request:** Delivered 2026-11-17; evidence in
+  `docs/tasks/slices/2026-11-17-last-profile-lifecycle.md`. `cargo test` 35 passed,
+  profileModel Vitest 13 passed, `tests/integration/profiles` 10 passed, workbench
+  typecheck/build and `desktop:check` passed. Packaged desktop drill not run.
 
 ### WS-2026-11-14-adaptive-embedding
 

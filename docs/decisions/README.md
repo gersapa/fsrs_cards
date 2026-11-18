@@ -1,14 +1,14 @@
 ---
 title: "Architecture Decision Records"
-summary: "Index of every architecture decision record, numbered 0001–0149."
+summary: "Index of every architecture decision record, numbered 0001–0151."
 status: "Active"
-date: "2026-11-14"
+date: "2026-11-17"
 ---
 
 # Architecture Decision Records
 
-- **Status:** 149 accepted records, numbered 0001–0149; this page indexes every ADR.
-- **Date:** 2026-11-14
+- **Status:** 151 accepted records, numbered 0001–0151; this page indexes every ADR.
+- **Date:** 2026-11-17
 
 Accepted ADRs are historical. Do not edit an accepted record to change its meaning; write a
 new ADR that supersedes or amends it, and update this index. The record itself remains the
@@ -167,6 +167,8 @@ authority for its decision, status, and supersession history.
 | 0147 | [Raise the FSZC record and entry caps](0147-fszc-record-and-entry-caps.md) |
 | 0148 | [FSZC import progress and cooperative cancel](0148-fszc-import-progress.md) |
 | 0149 | [Zoomable image viewer](0149-image-zoom-and-pan.md) |
+| 0150 | [Never-empty profile registry](0150-never-empty-profile-registry.md) |
+| 0151 | [Full collection archive (.fsz)](0151-full-collection-archive.md) |
 
 ## Adding a decision
 

@@ -29,6 +29,7 @@ _METADATA_COLUMNS = (
     media_files.c.sha256,
     media_files.c.mime_type,
     media_files.c.original_name,
+    media_files.c.description,
     media_files.c.byte_size,
     media_files.c.width,
     media_files.c.height,
@@ -45,6 +46,7 @@ def _metadata(mapping: RowMapping) -> MediaMetadata:
         sha256=mapping["sha256"],
         mime_type=mapping["mime_type"],
         original_name=mapping["original_name"],
+        description=mapping["description"],
         byte_size=mapping["byte_size"],
         width=mapping["width"],
         height=mapping["height"],
@@ -281,6 +283,22 @@ class SqlMediaRepository:
         )
         return bool(cast(CursorResult[Any], result).rowcount)
 
+    def set_description(
+        self,
+        user_id: UserId,
+        media_id: UUID,
+        description: str | None,
+    ) -> bool:
+        result = self._session.execute(
+            media_files.update()
+            .where(
+                media_files.c.user_id == user_id,
+                media_files.c.media_id == media_id,
+            )
+            .values(description=description)
+        )
+        return bool(cast(CursorResult[Any], result).rowcount)
+
     def list_tags(
         self,
         user_id: UserId,
@@ -488,6 +506,7 @@ class SqlMediaRepository:
             sha256=metadata.sha256,
             mime_type=metadata.mime_type,
             original_name=metadata.original_name,
+            description=metadata.description,
             byte_size=metadata.byte_size,
             width=metadata.width,
             height=metadata.height,

@@ -82,6 +82,7 @@ def _list_item(
         sha256=metadata.sha256,
         mime_type=metadata.mime_type,
         original_name=metadata.original_name,
+        description=metadata.description,
         byte_size=metadata.byte_size,
         width=metadata.width,
         height=metadata.height,
@@ -250,6 +251,7 @@ class MediaService:
         restore: list[UUID] = []
         new_records: list[MediaFile] = []
         results: dict[str, MediaIngestResult] = {}
+        used_preferred: set[UUID] = set()
         for sha, item in unique.items():
             found = existing[sha]
             if found is not None:
@@ -261,20 +263,33 @@ class MediaService:
                     sha256=sha,
                     created=False,
                     restored=found.deleted_at is not None,
+                    requested_media_id=item.media_id,
                 )
                 continue
             info = parsed[sha]
+            preferred = item.media_id
+            if preferred is not None and (
+                preferred in used_preferred
+                or uow.media.get_metadata(
+                    user_id, preferred, include_deleted=True
+                )
+                is not None
+            ):
+                preferred = None
+            if preferred is not None:
+                used_preferred.add(preferred)
             record = MediaFile(
-                media_id=uuid4(),
+                media_id=preferred or uuid4(),
                 user_id=user_id,
                 sha256=sha,
                 mime_type=info.mime_type,
                 original_name=_clean_name(item.original_name),
+                description=item.description,
                 byte_size=len(item.data),
                 width=info.width,
                 height=info.height,
                 duration_ms=info.duration_ms,
-                created_at=now,
+                created_at=item.created_at or now,
                 content=item.data,
             )
             new_records.append(record)
@@ -283,6 +298,7 @@ class MediaService:
                 sha256=sha,
                 created=True,
                 restored=False,
+                requested_media_id=item.media_id,
             )
         if restore:
             uow.media.set_deleted(user_id, restore, None)
@@ -366,6 +382,95 @@ class MediaService:
             raise MediaNotFound(media_id)
         return record
 
+    def list_archive_media(
+        self,
+        user_id: UserId,
+    ) -> tuple[tuple[MediaMetadata, tuple[str, ...]], ...]:
+        """Return every media row and its tags, including the Recycle Bin."""
+        with self._uow() as uow:
+            rows = list(uow.media.list_metadata(user_id, deleted=False))
+            rows.extend(uow.media.list_metadata(user_id, deleted=True))
+            tags = dict(uow.media.list_tags(user_id, deleted=False))
+            tags.update(uow.media.list_tags(user_id, deleted=True))
+        return tuple(
+            (row, tags.get(row.media_id, ())) for row in rows
+        )
+
+    def import_archive_media(
+        self,
+        user_id: UserId,
+        items: Sequence[MediaIngestItem],
+        *,
+        preserve_ids: bool,
+        metadata_scope: str = "all",
+    ) -> tuple[dict[UUID, UUID], dict[str, int]]:
+        """Ingest archive media and return the requested→actual id mapping.
+
+        Restore preserves archived UUIDs when they are free so `media:<uuid>`
+        references and note content hashes stay valid. Merge lets the store
+        dedupe by SHA-256 and reports every UUID it had to change.
+        """
+        if metadata_scope not in ("all", "created", "none"):
+            raise ValueError("metadata_scope must be all, created, or none")
+        prepared = [
+            MediaIngestItem(
+                data=item.data,
+                original_name=item.original_name,
+                media_id=item.media_id if preserve_ids else None,
+                description=item.description,
+                tags=item.tags,
+                created_at=item.created_at,
+            )
+            for item in items
+        ]
+        requested = {
+            hashlib.sha256(item.data).hexdigest(): item.media_id
+            for item in items
+            if item.media_id is not None
+        }
+        results = self.import_many(user_id, prepared)
+        remap: dict[UUID, UUID] = {}
+        counts = {"created": 0, "reused": 0, "restored": 0, "remapped": 0}
+        by_sha = {
+            hashlib.sha256(item.data).hexdigest(): item for item in prepared
+        }
+        pending: dict[UUID, MediaIngestItem] = {}
+        for sha, result in results.items():
+            if result.created:
+                counts["created"] += 1
+            elif result.restored:
+                counts["restored"] += 1
+            else:
+                counts["reused"] += 1
+            archived_id = requested.get(sha)
+            if archived_id is not None:
+                remap[archived_id] = result.media_id
+                if result.media_id != archived_id:
+                    counts["remapped"] += 1
+            item = by_sha.get(sha)
+            if item is not None and (
+                metadata_scope == "all"
+                or (metadata_scope == "created" and result.created)
+            ):
+                pending[result.media_id] = item
+        if pending:
+            now = self._clock.now_utc()
+            with self._uow() as uow:
+                for media_id, item in pending.items():
+                    if item.description is not None:
+                        uow.media.set_description(
+                            user_id, media_id, item.description
+                        )
+                    if item.tags:
+                        uow.media.set_tags(
+                            user_id,
+                            media_id,
+                            normalize_tags(item.tags),
+                            now,
+                        )
+                uow.commit()
+        return remap, counts
+
     def update_media(
         self,
         user_id: UserId,
@@ -373,10 +478,13 @@ class MediaService:
         *,
         original_name: str | None = None,
         tags: Sequence[str] | None = None,
+        description: str | None = None,
+        description_set: bool = False,
     ) -> MediaDetail:
         name = _rename_name(original_name) if original_name is not None else None
         normalized = normalize_tags(tags) if tags is not None else None
         renamed = False
+        described = False
         lock = self._lock() if name is not None else nullcontext()
         with lock:
             with self._uow() as uow:
@@ -387,6 +495,10 @@ class MediaService:
                     if not uow.media.rename(user_id, media_id, name):
                         raise MediaNotFound(media_id)
                     renamed = True
+                if description_set and description != existing.description:
+                    if not uow.media.set_description(user_id, media_id, description):
+                        raise MediaNotFound(media_id)
+                    described = True
                 if normalized is not None:
                     uow.media.set_tags(
                         user_id,
@@ -395,7 +507,7 @@ class MediaService:
                         self._clock.now_utc(),
                     )
                 uow.commit()
-            if renamed:
+            if renamed or described:
                 self._refresh_index(user_id)
         return self.get_detail(user_id, media_id)
 

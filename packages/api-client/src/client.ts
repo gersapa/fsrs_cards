@@ -186,6 +186,17 @@ export type NotesJsonImport = Schemas["NotesJsonImportSchema"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
 export type FszcProgress = Schemas["FszcProgressOut"];
+export type FszExportMode = "full" | "fresh";
+export type FszSummary = Schemas["FszSummaryOut"];
+export type FszInspectOut = Schemas["FszInspectOut"];
+export type FszImportOptions = {
+  mode?: "auto" | "restore" | "merge";
+  existing_notes?: "update" | "ignore" | "duplicate";
+  match_scope?: "notetype" | "notetype_and_deck";
+  tag_all?: string[];
+  tag_updated?: string[];
+};
+export type FszProgress = Schemas["FszcProgressOut"];
 export type FszcImportOptions = {
   note_type: string;
   deck_id: string;
@@ -650,6 +661,25 @@ export interface FsrsCardsClient {
   ): Promise<ImportReport>;
   getFszcProgress(progressId: string): Promise<FszcProgress>;
   cancelFszcProgress(progressId: string): Promise<FszcProgress>;
+  fszSummary(mode?: FszExportMode): Promise<FszSummary>;
+  exportFsz(
+    options: {
+      mode: FszExportMode;
+      includeMedia: boolean;
+      progressId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response>;
+  getFszProgress(progressId: string): Promise<FszProgress>;
+  cancelFszExport(progressId: string): Promise<FszProgress>;
+  inspectFsz(file: File): Promise<FszInspectOut>;
+  importFsz(
+    file: File,
+    options: FszImportOptions,
+    progressId?: string,
+  ): Promise<ImportReport>;
+  getFszImportProgress(progressId: string): Promise<FszProgress>;
+  cancelFszImport(progressId: string): Promise<FszProgress>;
 }
 
 export interface ClientOptions {
@@ -1515,6 +1545,70 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
     cancelFszcProgress: (progressId) =>
       call<FszcProgress>(
         `/v1/import/fszc/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    fszSummary: (mode = "full") =>
+      call<FszSummary>(
+        `/v1/export/fsz/summary?mode=${encodeURIComponent(mode)}`,
+      ),
+    exportFsz: async (options, signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/export/fsz`, {
+        method: "POST",
+        headers: {
+          Accept: "application/zip",
+          "Content-Type": "application/json",
+          ...authorization,
+        },
+        body: JSON.stringify({
+          mode: options.mode,
+          include_media: options.includeMedia,
+          progress_id: options.progressId ?? null,
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      return response;
+    },
+    getFszProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fsz/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszExport: (progressId) =>
+      call<FszProgress>(
+        `/v1/export/fsz/progress/${encodeURIComponent(progressId)}/cancel`,
+        { method: "POST" },
+      ),
+    inspectFsz: (file) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "collection.fsz");
+      return call<FszInspectOut>("/v1/import/fsz/inspect", {
+        method: "POST",
+        body: form,
+      });
+    },
+    importFsz: (file, options, progressId) => {
+      const form = new FormData();
+      form.append("file", file, file.name || "collection.fsz");
+      form.append("options", JSON.stringify(options));
+      if (progressId) {
+        form.append("progress_id", progressId);
+      }
+      return call<ImportReport>("/v1/import/fsz", {
+        method: "POST",
+        body: form,
+      });
+    },
+    getFszImportProgress: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fsz/progress/${encodeURIComponent(progressId)}`,
+      ),
+    cancelFszImport: (progressId) =>
+      call<FszProgress>(
+        `/v1/import/fsz/progress/${encodeURIComponent(progressId)}/cancel`,
         { method: "POST" },
       ),
   };

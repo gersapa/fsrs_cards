@@ -8,7 +8,6 @@ identical bytes are deduplicated per user.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import zipfile
 from collections.abc import Mapping, Sequence
@@ -34,6 +33,7 @@ from fsrs_cards_api.modules.media.probe import (
 )
 from fsrs_cards_api.modules.media.service import MediaService
 
+from . import zip_guard
 from .errors import (
     ContainerFormatError,
     ContainerTooLarge,
@@ -65,9 +65,7 @@ MEDIA_BATCH_COUNT = 100
 
 _ASSET_PATTERN = re.compile(r"asset:([A-Za-z0-9._/-]+)")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_PATH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
 _SOURCE_PATTERN = re.compile(r"^[A-Za-z0-9._:-]+$")
-_ALLOWED_COMPRESSION = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,71 +117,26 @@ class ParsedContainer:
 
 def parse_container(fileobj: BinaryIO) -> ParsedContainer:
     """Read and validate the container structure without writing anything."""
-    fileobj.seek(0, 2)
-    size = fileobj.tell()
-    fileobj.seek(0)
-    if size == 0:
-        raise ContainerFormatError("The container is empty.")
-    if size > MAX_CONTAINER_BYTES:
-        raise ContainerTooLarge(MAX_CONTAINER_BYTES)
-
-    try:
-        archive = zipfile.ZipFile(fileobj)
-    except zipfile.BadZipFile as exc:
-        raise ContainerFormatError(
-            "The file is not a valid FSZC ZIP container."
-        ) from exc
-
+    archive, size = zip_guard.open_zip(
+        fileobj,
+        size_limit=MAX_CONTAINER_BYTES,
+        fail=ContainerFormatError,
+        too_large=ContainerTooLarge,
+    )
     with archive:
         return _parse_archive(archive, size)
 
 
 def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
-    infos: dict[str, zipfile.ZipInfo] = {}
-    uncompressed = 0
-    entries = 0
-    for info in archive.infolist():
-        if info.is_dir():
-            continue
-        entries += 1
-        if entries > MAX_ENTRIES:
-            raise ContainerFormatError(
-                f"The container has more than {MAX_ENTRIES} entries."
-            )
-        name = info.filename
-        if "\\" in name or "\x00" in name:
-            raise ContainerFormatError(f"Invalid entry name: {name!r}.")
-        if _ignored_name(name):
-            continue
-        if _unsafe_entry(name):
-            raise ContainerFormatError(f"Unsafe entry name: {name!r}.")
-        if info.flag_bits & (0x1 | 0x40):
-            raise ContainerFormatError(f"Encrypted entry is not supported: {name!r}.")
-        if info.compress_type not in _ALLOWED_COMPRESSION:
-            raise ContainerFormatError(
-                f"Unsupported compression for {name!r}; use store or deflate."
-            )
-        if info.file_size < 0 or info.compress_size < 0:
-            raise ContainerFormatError(f"Invalid entry size for {name!r}.")
-        uncompressed += info.file_size
-        if uncompressed > MAX_UNCOMPRESSED_BYTES:
-            raise ContainerTooLarge(MAX_UNCOMPRESSED_BYTES)
-        if (
-            info.compress_size > 0
-            and info.file_size > 1024 * 1024
-            and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO
-        ):
-            raise ContainerFormatError(
-                f"Suspicious compression ratio for {name!r}."
-            )
-        if name in infos:
-            raise ContainerFormatError(f"Duplicate entry name: {name!r}.")
-        infos[name] = info
+    infos = zip_guard.collect_entries(
+        archive,
+        max_entries=MAX_ENTRIES,
+        max_uncompressed=MAX_UNCOMPRESSED_BYTES,
+        max_ratio=MAX_COMPRESSION_RATIO,
+        fail=ContainerFormatError,
+    )
 
-    if not infos:
-        raise ContainerFormatError("The container has no files.")
-
-    root = _root_prefix(infos)
+    root = zip_guard.root_prefix(infos, fail=ContainerFormatError)
     relative = {
         name[len(root) :]: info for name, info in infos.items()
     }
@@ -206,7 +159,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
     if manifest_info is None:
         raise ContainerFormatError("The container has no manifest.json.")
     try:
-        manifest = _read_json(archive, manifest_info, MAX_MANIFEST_BYTES)
+        manifest = zip_guard.read_json(archive, manifest_info, MAX_MANIFEST_BYTES)
     except ValueError as exc:
         raise ContainerFormatError(str(exc)) from exc
     (
@@ -253,7 +206,7 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
     record_errors: list[ContainerRecordError] = []
     for index, name in enumerate(record_names, start=1):
         try:
-            payload = _read_json(
+            payload = zip_guard.read_json(
                 archive, relative[name], MAX_RECORD_JSON_BYTES
             )
             records.append(_record(index, name, payload, media_by_path))
@@ -297,72 +250,18 @@ def _parse_archive(archive: zipfile.ZipFile, size: int) -> ParsedContainer:
     )
 
 
-def _root_prefix(infos: Mapping[str, zipfile.ZipInfo]) -> str:
-    if "manifest.json" in infos:
-        return ""
-    candidates = [
-        name
-        for name in infos
-        if name.endswith("/manifest.json") and name.count("/") == 1
-    ]
-    if len(candidates) != 1:
-        raise ContainerFormatError(
-            "The container must contain manifest.json at its root or inside one "
-            "top-level folder."
-        )
-    prefix = candidates[0][: -len("manifest.json")]
-    if any(not name.startswith(prefix) for name in infos):
-        raise ContainerFormatError(
-            "The container mixes entries from different top-level folders."
-        )
-    return prefix
-
-
-def _ignored_name(name: str) -> bool:
-    return "__MACOSX/" in name or name.endswith(".DS_Store")
-
-
-def _unsafe_entry(name: str) -> bool:
-    if name.startswith("/") or ":" in name:
-        return True
-    return any(part in ("", ".", "..") for part in name.split("/"))
-
-
 def _is_record_name(name: str) -> bool:
     if not name.startswith("records/") or not name.endswith(".json"):
         return False
     inner = name[len("records/") : -len(".json")]
-    return "/" not in inner and _safe_relative(inner)
+    return "/" not in inner and zip_guard.safe_relative(inner)
 
 
 def _is_media_name(name: str) -> bool:
     if not name.startswith("media/"):
         return False
     inner = name[len("media/") :]
-    return "/" not in inner and _safe_relative(inner)
-
-
-def _safe_relative(value: str) -> bool:
-    if not value or not _PATH_PATTERN.match(value):
-        return False
-    if any(part in ("", ".", "..") for part in value.split("/")):
-        return False
-    return True
-
-
-def _read_json(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> Any:
-    if info.file_size > limit:
-        raise ValueError(
-            f"{info.filename!r} is larger than the {limit}-byte limit."
-        )
-    try:
-        data = archive.read(info)
-    except (zipfile.BadZipFile, RuntimeError) as exc:
-        raise ValueError(f"{info.filename!r} could not be read: {exc}") from exc
-    try:
-        return json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{info.filename!r} is not valid UTF-8 JSON.") from exc
+    return "/" not in inner and zip_guard.safe_relative(inner)
 
 
 def _manifest(

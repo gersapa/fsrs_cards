@@ -39,6 +39,7 @@ import {
   toggleId,
 } from "../../shell/rowSelection";
 import { MediaConfirmDialog } from "./MediaConfirmDialog";
+import { MediaDescriptionDialog } from "./MediaDescriptionDialog";
 import { MediaDetailsPane } from "./MediaDetailsPane";
 import { MediaHoverPreview } from "./MediaHoverPreview";
 import { MediaLibraryGrid } from "./MediaLibraryGrid";
@@ -136,6 +137,8 @@ export function MediaPanel() {
   const [renameTarget, setRenameTarget] = useState<MediaListItemOut | null>(
     null,
   );
+  const [descriptionTarget, setDescriptionTarget] =
+    useState<MediaListItemOut | null>(null);
   const [tagsTarget, setTagsTarget] = useState<MediaListItemOut[] | null>(
     null,
   );
@@ -1621,6 +1624,14 @@ export function MediaPanel() {
               }
             }}
             onEditTags={openDetailsTags}
+            onEditDescription={() => {
+              const item = detail
+                ? pageItems.find((entry) => entry.media_id === detail.media_id)
+                : undefined;
+              if (item) {
+                setDescriptionTarget(item);
+              }
+            }}
             onOpenNote={(noteId) =>
               events.emit("note.editRequested", { noteId })
             }
@@ -1702,6 +1713,37 @@ export function MediaPanel() {
               deleted: false,
             });
             hint(`Renamed to “${updated.original_name}”.`);
+          }}
+        />
+      ) : null}
+
+      {descriptionTarget !== null ? (
+        <MediaDescriptionDialog
+          client={client}
+          item={descriptionTarget}
+          detail={detail}
+          container={panelRef.current}
+          onClose={() => setDescriptionTarget(null)}
+          onSaved={(updated) => {
+            setPage((current) =>
+              current === null
+                ? current
+                : {
+                    ...current,
+                    items: current.items.map((item) =>
+                      item.media_id === updated.media_id
+                        ? { ...item, description: updated.description }
+                        : item,
+                    ),
+                  },
+            );
+            setDetail(updated);
+            setDescriptionTarget(null);
+            events.emit("media.changed", {
+              mediaIds: [updated.media_id],
+              deleted: false,
+            });
+            hint("Description saved.");
           }}
         />
       ) : null}

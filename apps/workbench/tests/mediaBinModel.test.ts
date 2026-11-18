@@ -18,6 +18,7 @@ function item(
   return {
     media_id: id,
     original_name: `${id}.png`,
+    description: null,
     mime_type: "image/png",
     kind: "image",
     byte_size: 100,

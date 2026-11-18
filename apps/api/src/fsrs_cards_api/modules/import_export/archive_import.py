@@ -1,0 +1,784 @@
+"""`.fsz` archive import: inspect, restore, and merge."""
+
+from __future__ import annotations
+
+import zipfile
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from fsrs_core.kernel.ids import UserId
+from sqlalchemy import delete, insert, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from fsrs_cards_api.infrastructure.assistant.models import (
+    assistant_proposal_batches,
+    assistant_proposal_events,
+    assistant_proposal_items,
+)
+from fsrs_cards_api.infrastructure.content.models import (
+    browser_settings,
+    card_burials,
+    card_flags,
+    card_priorities,
+    card_schedule_changes,
+    card_suspensions,
+    note_options,
+    preset_optimizations,
+    preset_options,
+    priority_labels,
+    retention_options,
+    review_rating_keys,
+    suggestion_settings,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
+    cards,
+    presets,
+    review_logs,
+    user_settings,
+)
+from fsrs_cards_api.infrastructure.import_export.export_v2 import (
+    _is_field_based_mc,
+)
+from fsrs_cards_api.infrastructure.import_export.library import import_library
+from fsrs_cards_api.infrastructure.planning.models import (
+    revision_capacity_observations,
+    revision_plan_adjustments,
+    revision_plan_days,
+    revision_plan_versions,
+    revision_planned_reviews,
+    revision_plans,
+)
+from fsrs_cards_api.infrastructure.reviews.models import (
+    card_presentation_options,
+    card_presentations,
+)
+from fsrs_cards_api.infrastructure.sessions.models import (
+    review_session_items,
+    review_sessions,
+)
+from fsrs_cards_api.modules.content.service import ContentService
+from fsrs_cards_api.modules.media.service import MediaService
+from fsrs_cards_api.shared.media_references import rewrite_media_fields
+
+from . import archive as fmt
+from . import zip_guard
+from .archive_media import ingest_archive_media
+from .errors import (
+    ArchiveCancelled,
+    ArchiveFormatError,
+    ArchiveTooLarge,
+    ArchiveValidationError,
+    LibraryNotEmpty,
+)
+from .library_json import (
+    _convert_library_to_v1,
+    library_is_empty,
+    merge_library_json,
+)
+from .notes import ImportIssue, ImportReport
+from .progress import ProgressReporter
+
+
+@dataclass
+class LoadedArchive:
+    archive: zipfile.ZipFile
+    manifest: fmt.ParsedManifest
+    infos: dict[str, zipfile.ZipInfo]
+    root_prefix: str
+
+    def close(self) -> None:
+        self.archive.close()
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveInspection:
+    manifest: fmt.ParsedManifest
+    container_size: int
+    can_restore: bool
+    sections: tuple[fmt.SectionMeta, ...]
+    media_count: int
+    media_bytes: int
+    notes_preview: tuple[dict[str, Any], ...]
+    warnings: tuple[str, ...]
+
+
+_SECTION_TABLES = {
+    "presets": presets,
+    "preset_options": preset_options,
+    "preset_optimizations": preset_optimizations,
+    "user_settings": user_settings,
+    "cards": cards,
+    "review_logs": review_logs,
+    "note_options": note_options,
+    "card_priorities": card_priorities,
+    "priority_labels": priority_labels,
+    "card_flags": card_flags,
+    "card_suspensions": card_suspensions,
+    "card_burials": card_burials,
+    "card_schedule_changes": card_schedule_changes,
+    "review_sessions": review_sessions,
+    "review_session_items": review_session_items,
+    "card_presentations": card_presentations,
+    "card_presentation_options": card_presentation_options,
+    "revision_plans": revision_plans,
+    "revision_plan_versions": revision_plan_versions,
+    "revision_plan_days": revision_plan_days,
+    "revision_planned_reviews": revision_planned_reviews,
+    "revision_capacity_observations": revision_capacity_observations,
+    "revision_plan_adjustments": revision_plan_adjustments,
+    "assistant_proposal_batches": assistant_proposal_batches,
+    "assistant_proposal_items": assistant_proposal_items,
+    "assistant_proposal_events": assistant_proposal_events,
+    "retention_options": retention_options,
+    "review_rating_keys": review_rating_keys,
+    "browser_settings": browser_settings,
+    "suggestion_settings": suggestion_settings,
+}
+
+_EXTRA_SECTIONS = (
+    "preset_options",
+    "preset_optimizations",
+    "card_flags",
+    "card_suspensions",
+    "card_burials",
+    "card_schedule_changes",
+    "card_presentations",
+    "card_presentation_options",
+    "revision_plans",
+    "revision_plan_versions",
+    "revision_plan_days",
+    "revision_planned_reviews",
+    "revision_capacity_observations",
+    "revision_plan_adjustments",
+    "assistant_proposal_batches",
+    "assistant_proposal_items",
+    "assistant_proposal_events",
+    "retention_options",
+    "review_rating_keys",
+    "browser_settings",
+    "suggestion_settings",
+)
+
+
+def load_archive(fileobj: Any) -> LoadedArchive:
+    """Open and validate the archive structure without writing anything."""
+    archive, size = zip_guard.open_zip(
+        fileobj,
+        size_limit=fmt.MAX_ARCHIVE_BYTES,
+        fail=ArchiveFormatError,
+        too_large=ArchiveTooLarge,
+    )
+    try:
+        infos = zip_guard.collect_entries(
+            archive,
+            max_entries=fmt.MAX_ARCHIVE_ENTRIES,
+            max_uncompressed=fmt.MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+            max_ratio=fmt.MAX_COMPRESSION_RATIO,
+            fail=ArchiveFormatError,
+        )
+        root = zip_guard.root_prefix(infos, fail=ArchiveFormatError)
+        relative = {name[len(root):]: info for name, info in infos.items()}
+        manifest_info = relative.get("manifest.json")
+        if manifest_info is None:
+            raise ArchiveFormatError("The archive has no manifest.json.")
+        try:
+            payload = zip_guard.read_json(
+                archive, manifest_info, fmt.MAX_MANIFEST_BYTES
+            )
+            manifest = fmt.parse_manifest(
+                payload, supported_schema=_library_schema_version()
+            )
+        except (ValueError, TypeError) as exc:
+            raise ArchiveFormatError(str(exc)) from exc
+        declared = {meta.path for meta in manifest.sections}
+        for meta in manifest.sections:
+            if not zip_guard.safe_relative(meta.path):
+                raise ArchiveFormatError(
+                    f"Unsafe section path {meta.path!r}."
+                )
+            if meta.path not in relative:
+                raise ArchiveFormatError(
+                    f"Section {meta.name!r} part {meta.part} is missing."
+                )
+        for entry in manifest.media:
+            if entry.path is None:
+                continue
+            if not zip_guard.safe_relative(entry.path):
+                raise ArchiveFormatError(
+                    f"Unsafe media path {entry.path!r}."
+                )
+            if entry.path not in relative:
+                raise ArchiveFormatError(
+                    f"Media entry {entry.path!r} is listed but missing."
+                )
+        ignored = [
+            name
+            for name in relative
+            if name != "manifest.json"
+            and name not in declared
+            and not name.startswith("media/")
+        ]
+        warnings = list(manifest.warnings)
+        warnings.extend(f"Ignored unknown archive entry {name!r}." for name in ignored)
+        manifest = fmt.ParsedManifest(
+            format_version=manifest.format_version,
+            schema_version=manifest.schema_version,
+            exported_at=manifest.exported_at,
+            mode=manifest.mode,
+            media_included=manifest.media_included,
+            sections=manifest.sections,
+            media=manifest.media,
+            counts=manifest.counts,
+            warnings=tuple(warnings),
+        )
+        return LoadedArchive(
+            archive=archive,
+            manifest=manifest,
+            infos=relative,
+            root_prefix=root,
+        )
+    except BaseException:
+        archive.close()
+        raise
+
+
+def inspect_archive(
+    loaded: LoadedArchive,
+    session_factory: sessionmaker[Session],
+    user_id: UserId,
+) -> ArchiveInspection:
+    manifest = loaded.manifest
+    with session_factory() as session:
+        can_restore = library_is_empty(session, user_id)
+    preview: list[dict[str, Any]] = []
+    first_notes = sorted(
+        (item for item in manifest.sections if item.name == "notes"),
+        key=lambda item: item.part,
+    )[:1]
+    for meta in first_notes:
+        try:
+            rows = fmt.read_section(
+                loaded.archive, meta, prefix=loaded.root_prefix
+            )
+        except ValueError as exc:
+            raise ArchiveValidationError(str(exc)) from exc
+        for row in rows[:5]:
+            fields = row.get("fields") or {}
+            values = fields.get("values") if isinstance(fields, Mapping) else None
+            if isinstance(values, Mapping):
+                fields = values
+            first_field = next(
+                (str(value) for value in fields.values() if value), ""
+            ) if isinstance(fields, Mapping) else ""
+            preview.append(
+                {
+                    "note_type": row.get("note_type_key"),
+                    "deck": row.get("deck_path"),
+                    "first_field": first_field[:200],
+                    "tags": list(row.get("tags") or [])[:10],
+                }
+            )
+    return ArchiveInspection(
+        manifest=manifest,
+        container_size=_container_size(loaded),
+        can_restore=can_restore,
+        sections=manifest.sections,
+        media_count=len(manifest.media),
+        media_bytes=sum(entry.byte_size for entry in manifest.media if entry.path),
+        notes_preview=tuple(preview),
+        warnings=manifest.warnings,
+    )
+
+
+def restore_archive(
+    session_factory: sessionmaker[Session],
+    content_service: ContentService,
+    media_service: MediaService,
+    user_id: UserId,
+    loaded: LoadedArchive,
+    *,
+    reporter: ProgressReporter | None = None,
+) -> tuple[ImportReport, dict[str, int]]:
+    sections = _read_sections(loaded, reporter)
+    media_map = ingest_archive_media(
+        loaded.archive,
+        loaded.manifest.media,
+        media_service=media_service,
+        user_id=user_id,
+        preserve_ids=True,
+        strict=True,
+        reporter=reporter,
+        root_prefix=loaded.root_prefix,
+    )
+    payload = _build_payload(loaded, sections, media_map.remap)
+    current_types = content_service.list_note_types(user_id, include_hidden=True)
+    default_preset = _default_preset_id(payload)
+    v1, warnings = _convert_library_to_v1(
+        payload,
+        current_types=current_types,
+        default_preset_id=str(default_preset),
+    )
+    if reporter is not None:
+        reporter.phase(
+            "notes", total=len(payload.get("notes", [])), processed=0
+        )
+    with session_factory() as session:
+        if not library_is_empty(session, user_id):
+            raise LibraryNotEmpty()
+        _delete_extras(session, user_id)
+        counts = import_library(session, user_id, v1)
+        _insert_extras(session, user_id, sections)
+        session.commit()
+    if reporter is not None:
+        reporter.advance(len(payload.get("notes", [])))
+    report = ImportReport(
+        added=int(counts.get("notes", 0)),
+        cards_added=int(counts.get("cards", 0)),
+        total_rows=len(payload.get("notes", [])),
+        warnings=tuple(
+            ImportIssue(code="note_type_drift", message=message)
+            for message in warnings
+        ),
+    )
+    counts = {
+        **counts,
+        "media_created": media_map.counts.get("created", 0),
+        "media_reused": media_map.counts.get("reused", 0),
+        "media_remapped": media_map.counts.get("remapped", 0),
+    }
+    return report, counts
+
+
+def merge_archive(
+    session_factory: sessionmaker[Session],
+    content_service: ContentService,
+    media_service: MediaService,
+    user_id: UserId,
+    loaded: LoadedArchive,
+    *,
+    existing_notes: str,
+    match_scope: str,
+    tag_all: tuple[str, ...],
+    tag_updated: tuple[str, ...],
+    reporter: ProgressReporter | None = None,
+) -> tuple[ImportReport, dict[str, int]]:
+    sections = _read_sections(loaded, reporter)
+    media_map = ingest_archive_media(
+        loaded.archive,
+        loaded.manifest.media,
+        media_service=media_service,
+        user_id=user_id,
+        preserve_ids=False,
+        strict=False,
+        reporter=reporter,
+        root_prefix=loaded.root_prefix,
+    )
+    payload = _build_payload(loaded, sections, media_map.remap)
+    field_mc_types = {
+        str(row.get("key"))
+        for row in payload.get("note_types", [])
+        if _is_field_based_mc(row)
+    }
+    all_notes = payload.get("notes", [])
+    deleted_notes = sum(
+        1 for note in all_notes if note.get("deleted_at") is not None
+    )
+    payload["notes"] = [
+        {
+            **note,
+            "options": (
+                []
+                if note.get("note_type") in field_mc_types
+                else note.get("options") or []
+            ),
+        }
+        for note in all_notes
+        if note.get("deleted_at") is None
+    ]
+    if reporter is not None:
+        reporter.phase(
+            "notes", total=len(payload["notes"]), processed=0
+        )
+    report, counts = merge_library_json(
+        session_factory,
+        content_service,
+        user_id,
+        payload,
+        existing_notes=existing_notes,
+        match_scope=match_scope,
+        tag_all=tag_all,
+        tag_updated=tag_updated,
+    )
+    if reporter is not None:
+        reporter.advance(len(payload["notes"]))
+    warnings = list(report.warnings)
+    if deleted_notes:
+        warnings.append(
+            ImportIssue(
+                code="merge_deleted_skipped",
+                message=(
+                    f"{deleted_notes} soft-deleted notes were not merged; "
+                    "restore the archive into an empty library to keep them."
+                ),
+            )
+        )
+    for path, reason in media_map.invalid:
+        warnings.append(
+            ImportIssue(code="invalid_media", message=f"{path}: {reason}", field=path)
+        )
+    for media_id in (
+        media_map.missing if loaded.manifest.media_included else ()
+    ):
+        warnings.append(
+            ImportIssue(
+                code="media_missing",
+                message=f"Media {media_id} has no bytes in this archive.",
+                field=str(media_id),
+            )
+        )
+    counts = {
+        **counts,
+        "media_created": media_map.counts.get("created", 0),
+        "media_reused": media_map.counts.get("reused", 0),
+        "media_remapped": media_map.counts.get("remapped", 0),
+    }
+    from dataclasses import replace
+
+    return replace(report, warnings=tuple(warnings)), counts
+
+
+def _read_sections(
+    loaded: LoadedArchive,
+    reporter: ProgressReporter | None,
+) -> dict[str, list[dict[str, Any]]]:
+    names = sorted({meta.name for meta in loaded.manifest.sections})
+    if reporter is not None:
+        reporter.phase("reading", total=len(names), processed=0)
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for index, name in enumerate(names, start=1):
+        if reporter is not None and reporter.cancelled:
+            raise ArchiveCancelled()
+        try:
+            rows: list[dict[str, Any]] = []
+            for meta in sorted(
+                (item for item in loaded.manifest.sections if item.name == name),
+                key=lambda item: item.part,
+            ):
+                rows.extend(
+                    fmt.read_section(
+                        loaded.archive, meta, prefix=loaded.root_prefix
+                    )
+                )
+        except ValueError as exc:
+            raise ArchiveValidationError(str(exc)) from exc
+        sections[name] = rows
+        if reporter is not None:
+            reporter.advance(index, current=name)
+    return sections
+
+
+def _dropped_card_ids(
+    sections: Mapping[str, list[dict[str, Any]]],
+) -> set[str]:
+    definitions = [
+        _decode("card_definitions", row)
+        for row in sections.get("card_definitions", [])
+    ]
+    kept = {
+        str(item.get("fsrs_card_id"))
+        for item in _unique_definitions(definitions)
+    }
+    return {
+        str(item.get("fsrs_card_id"))
+        for item in definitions
+        if str(item.get("fsrs_card_id")) not in kept
+    }
+
+
+def _build_payload(
+    loaded: LoadedArchive,
+    sections: Mapping[str, list[dict[str, Any]]],
+    media_remap: Mapping[UUID, UUID],
+) -> dict[str, Any]:
+    manifest = loaded.manifest
+    notes = [_decode("notes", row) for row in sections.get("notes", [])]
+    cards = [_decode("cards", row) for row in sections.get("cards", [])]
+    definitions = [
+        _decode("card_definitions", row)
+        for row in sections.get("card_definitions", [])
+    ]
+    logs = [_decode("review_logs", row) for row in sections.get("review_logs", [])]
+    options = [_decode("note_options", row) for row in sections.get("note_options", [])]
+    priorities = {
+        str(row["card_id"]): int(row.get("priority", 3))
+        for row in (_decode("card_priorities", item) for item in sections.get("card_priorities", []))
+    }
+    logs_by_card: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for log in logs:
+        logs_by_card[str(log["card_id"])].append(log)
+    cards_by_id = {str(card["card_id"]): card for card in cards}
+    options_by_note: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for option in options:
+        if option.get("deleted_at") is None:
+            options_by_note[str(option["note_id"])].append(option)
+    definitions_by_note: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for definition in _unique_definitions(definitions):
+        definitions_by_note[str(definition["note_id"])].append(definition)
+
+    payload_notes: list[dict[str, Any]] = []
+    for note in notes:
+        note_id = str(note["note_id"])
+        fields = note.get("fields") or {}
+        if media_remap:
+            fields = rewrite_media_fields(
+                fields if isinstance(fields, Mapping) else {},
+                media_remap,
+            )
+        nested_cards: list[dict[str, Any]] = []
+        for definition in definitions_by_note.get(note_id, []):
+            card_id = str(definition["fsrs_card_id"])
+            card = cards_by_id.get(card_id)
+            if card is None:
+                continue
+            fsrs = {
+                key: value
+                for key, value in card.items()
+                if key not in ("card_id", "user_id")
+            }
+            nested_cards.append(
+                {
+                    "card_id": card_id,
+                    "template": definition.get("template_key"),
+                    "ordinal": definition.get("ordinal", 0),
+                    "deleted_at": definition.get("deleted_at"),
+                    "priority": priorities.get(card_id, 3),
+                    "fsrs": fsrs,
+                    "review_logs": logs_by_card.get(card_id, []),
+                }
+            )
+        payload_notes.append(
+            {
+                "note_id": note_id,
+                "guid": note["guid"],
+                "note_type": note.get("note_type_key"),
+                "deck": note.get("deck_path") or "",
+                "fields": fields,
+                "tags": note.get("tags") or [],
+                "options": [
+                    {
+                        "option_id": option["option_id"],
+                        "text": option.get("text", ""),
+                        "is_correct": bool(option.get("is_correct")),
+                    }
+                    for option in options_by_note.get(note_id, [])
+                ],
+                "revision": note.get("revision", 1),
+                "content_hash": note.get("content_hash", ""),
+                "deleted_at": note.get("deleted_at"),
+                "created_at": note.get("created_at"),
+                "updated_at": note.get("updated_at"),
+                "cards": nested_cards,
+            }
+        )
+
+    sessions: list[dict[str, Any]] = []
+    items_by_session: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    dropped = _dropped_card_ids(sections)
+    for item in sections.get("review_session_items", []):
+        decoded = _decode("review_session_items", item)
+        if str(decoded.get("card_id")) in dropped:
+            continue
+        items_by_session[str(decoded["session_id"])].append(decoded)
+    for row in sections.get("review_sessions", []):
+        session = _decode("review_sessions", row)
+        sessions.append(
+            {
+                **session,
+                "items": items_by_session.get(str(session["session_id"]), []),
+            }
+        )
+
+    payload: dict[str, Any] = {
+        "format": "fsrs-cards",
+        "format_version": 2,
+        "schema_version": manifest.schema_version,
+        "exported_at": manifest.exported_at,
+        "note_types": [
+            _decode("note_types", row) for row in sections.get("note_types", [])
+        ],
+        "note_type_prefs": [
+            _decode("note_type_prefs", row)
+            for row in sections.get("note_type_prefs", [])
+        ],
+        "presets": [
+            _decode("presets", row) for row in sections.get("presets", [])
+        ],
+        "settings": (
+            _decode("user_settings", sections["user_settings"][0])
+            if sections.get("user_settings")
+            else {}
+        ),
+        "decks": [
+            _decode("decks", row) for row in sections.get("decks", [])
+        ],
+        "notes": payload_notes,
+        "groups": [
+            _decode("groups", row) for row in sections.get("groups", [])
+        ],
+        "weight_profiles": [
+            _decode("weight_profiles", row)
+            for row in sections.get("weight_profiles", [])
+        ],
+        "priority_labels": [
+            _decode("priority_labels", row)
+            for row in sections.get("priority_labels", [])
+        ],
+        "sessions": sessions,
+    }
+    return payload
+
+
+def _decode(section: str, row: Mapping[str, Any]) -> dict[str, Any]:
+    """Payload rows keep ISO strings; the Library JSON converters parse them."""
+    return dict(row)
+
+
+def _decode_extra(section: str, row: Mapping[str, Any]) -> dict[str, Any]:
+    table = _SECTION_TABLES.get(section)
+    if table is None:
+        return dict(row)
+    return fmt.decode_row(table, row)
+
+
+def _unique_definitions(
+    definitions: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Keep one definition per (note, template key, ordinal).
+
+    A library can hold several definitions for the same note/template/ordinal
+    when a template was edited: the old rows are soft-deleted and still point at
+    the old template id. Restoring remaps all of them to one target template, so
+    the storage unique key would collide. Prefer the active definition, then the
+    newest, and drop the superseded rows with their cards and logs.
+    """
+    groups: dict[tuple[str, str, int], list[dict[str, Any]]] = defaultdict(list)
+    for definition in definitions:
+        groups[
+            (
+                str(definition.get("note_id")),
+                str(definition.get("template_key") or ""),
+                int(definition.get("ordinal", 0)),
+            )
+        ].append(definition)
+    chosen: list[dict[str, Any]] = []
+    for items in groups.values():
+        active = [item for item in items if item.get("deleted_at") is None]
+        pool = active or items
+        chosen.append(
+            max(
+                pool,
+                key=lambda item: (
+                    str(item.get("created_at") or ""),
+                    str(item.get("card_definition_id") or ""),
+                ),
+            )
+        )
+    return chosen
+
+
+def _default_preset_id(payload: Mapping[str, Any]) -> str:
+    settings = payload.get("settings")
+    if isinstance(settings, Mapping) and settings.get("default_preset_id"):
+        return str(settings["default_preset_id"])
+    presets = payload.get("presets") or []
+    if presets:
+        return str(presets[0]["preset_id"])
+    raise ArchiveValidationError("The archive has no scheduling preset.")
+
+
+def _delete_extras(session: Session, user_id: UserId) -> None:
+    session.execute(
+        delete(card_presentation_options).where(
+            card_presentation_options.c.presentation_id.in_(
+                select(card_presentations.c.presentation_id).where(
+                    card_presentations.c.user_id == user_id
+                )
+            )
+        )
+    )
+    for table in (
+        assistant_proposal_events,
+        assistant_proposal_items,
+        assistant_proposal_batches,
+        revision_plan_adjustments,
+        revision_planned_reviews,
+        revision_plan_days,
+        revision_plan_versions,
+        revision_plans,
+        revision_capacity_observations,
+        card_presentation_options,
+        card_presentations,
+        card_schedule_changes,
+        card_burials,
+        card_suspensions,
+        card_flags,
+        preset_optimizations,
+        preset_options,
+        retention_options,
+        review_rating_keys,
+        browser_settings,
+        suggestion_settings,
+    ):
+        if "user_id" in table.c:
+            session.execute(delete(table).where(table.c.user_id == user_id))
+
+
+def _insert_extras(
+    session: Session,
+    user_id: UserId,
+    sections: Mapping[str, list[dict[str, Any]]],
+) -> None:
+    dropped = _dropped_card_ids(sections)
+    kept_presentations = {
+        str(row.get("presentation_id"))
+        for row in sections.get("card_presentations", [])
+        if str(row.get("card_id")) not in dropped
+    }
+    for name in _EXTRA_SECTIONS:
+        rows = sections.get(name) or []
+        if not rows:
+            continue
+        table = _SECTION_TABLES[name]
+        values: list[dict[str, Any]] = []
+        for row in rows:
+            data = _decode_extra(name, row)
+            if str(data.get("card_id")) in dropped:
+                continue
+            if (
+                name == "card_presentation_options"
+                and str(data.get("presentation_id")) not in kept_presentations
+            ):
+                continue
+            if "user_id" in table.c:
+                data["user_id"] = user_id
+            values.append(
+                {key: value for key, value in data.items() if key in table.c}
+            )
+        if values:
+            session.execute(insert(table), values)
+
+
+def _container_size(loaded: LoadedArchive) -> int:
+    infos = loaded.infos.values()
+    return sum(info.file_size for info in infos)
+
+
+def _library_schema_version() -> int:
+    from fsrs_cards_api.infrastructure.database.schema import (
+        EXPECTED_SCHEMA_VERSION,
+    )
+
+    return EXPECTED_SCHEMA_VERSION

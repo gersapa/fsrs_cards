@@ -8,8 +8,21 @@ from uuid import UUID
 
 from fsrs_core.kernel.clock import Clock
 from fsrs_core.kernel.ids import UserId
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from fsrs_cards_api.infrastructure.content.models import (
+    card_definitions,
+)
+from fsrs_cards_api.infrastructure.content.models import (
+    notes as notes_table,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
+    cards as cards_table,
+)
+from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
+    review_logs,
+)
 from fsrs_cards_api.infrastructure.import_export.csv_export import export_csv
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
@@ -25,8 +38,16 @@ from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
 
+from .archive_export import ArchiveExportBundle, export_archive
+from .archive_import import (
+    inspect_archive,
+    load_archive,
+    merge_archive,
+    restore_archive,
+)
 from .csv import CsvImportCommand, import_csv
 from .errors import (
+    ArchiveCancelled,
     ExportScopeError,
     ImportProgressNotFound,
     ImportValidationError,
@@ -301,6 +322,198 @@ class TransferService:
             note_type,
             exported_at=self._clock.now_utc(),
         )
+
+    def export_fsz(
+        self,
+        user_id: UserId,
+        *,
+        mode: str,
+        include_media: bool,
+        progress_id: str | None = None,
+    ) -> ArchiveExportBundle:
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        try:
+            bundle = export_archive(
+                self._session_factory,
+                user_id,
+                mode=mode,
+                include_media=include_media,
+                media_service=self._media,
+                now=self._clock.now_utc(),
+                reporter=reporter,
+            )
+        except ArchiveCancelled:
+            if reporter is not None:
+                reporter.finish()
+            raise
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The export failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        return bundle
+
+    def fsz_summary(
+        self,
+        user_id: UserId,
+        *,
+        mode: str,
+    ) -> dict[str, int]:
+        active_only = mode == "fresh"
+        with self._session_factory() as session:
+            notes_query = select(func.count()).select_from(notes_table).where(
+                notes_table.c.user_id == user_id
+            )
+            if active_only:
+                notes_query = notes_query.where(
+                    notes_table.c.deleted_at.is_(None)
+                )
+            notes_count = int(session.execute(notes_query).scalar_one())
+            if active_only:
+                cards_count = int(
+                    session.execute(
+                        select(func.count())
+                        .select_from(card_definitions)
+                        .join(
+                            notes_table,
+                            notes_table.c.note_id == card_definitions.c.note_id,
+                        )
+                        .where(
+                            card_definitions.c.user_id == user_id,
+                            card_definitions.c.deleted_at.is_(None),
+                            notes_table.c.deleted_at.is_(None),
+                        )
+                    ).scalar_one()
+                )
+            else:
+                cards_count = int(
+                    session.execute(
+                        select(func.count())
+                        .select_from(cards_table)
+                        .where(cards_table.c.user_id == user_id)
+                    ).scalar_one()
+                )
+            logs_count = (
+                0
+                if active_only
+                else int(
+                    session.execute(
+                        select(func.count())
+                        .select_from(review_logs)
+                        .where(review_logs.c.user_id == user_id)
+                    ).scalar_one()
+                )
+            )
+        media = self._media.list_archive_media(user_id)
+        return {
+            "notes": notes_count,
+            "cards": cards_count,
+            "review_logs": logs_count,
+            "media": len(media),
+            "media_bytes": sum(item.byte_size for item, _tags in media),
+        }
+
+    def inspect_fsz(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+    ) -> Any:
+        loaded = load_archive(fileobj)
+        try:
+            return inspect_archive(loaded, self._session_factory, user_id)
+        finally:
+            loaded.close()
+
+    def import_fsz(
+        self,
+        user_id: UserId,
+        fileobj: BinaryIO,
+        *,
+        mode: str,
+        existing_notes: str,
+        match_scope: str,
+        tag_all: tuple[str, ...],
+        tag_updated: tuple[str, ...],
+        progress_id: str | None = None,
+    ) -> tuple[str, ImportReport, dict[str, int]]:
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        loaded = None
+        resolved = mode
+        try:
+            loaded = load_archive(fileobj)
+            if resolved == "auto":
+                with self._session_factory() as session:
+                    resolved = (
+                        "restore"
+                        if library_is_empty(session, user_id)
+                        else "merge"
+                    )
+            if resolved == "restore":
+                report, counts = restore_archive(
+                    self._session_factory,
+                    self._content,
+                    self._media,
+                    user_id,
+                    loaded,
+                    reporter=reporter,
+                )
+            else:
+                report, counts = merge_archive(
+                    self._session_factory,
+                    self._content,
+                    self._media,
+                    user_id,
+                    loaded,
+                    existing_notes=existing_notes,
+                    match_scope=match_scope,
+                    tag_all=tag_all,
+                    tag_updated=tag_updated,
+                    reporter=reporter,
+                )
+        except ArchiveCancelled:
+            if reporter is not None:
+                reporter.finish()
+            return resolved, ImportReport(cancelled=True), {}
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The import failed.")
+            raise
+        finally:
+            if loaded is not None:
+                loaded.close()
+        if reporter is not None:
+            reporter.finish()
+        bump_retrieval_generation()
+        return resolved, report, counts
+
+    def fsz_progress(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.snapshot(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the archive progress id is unknown or expired"
+            )
+        return snapshot
+
+    def cancel_fsz(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.cancel(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the archive progress id is unknown or expired"
+            )
+        return snapshot
 
     def inspect_note_type_import(
         self,

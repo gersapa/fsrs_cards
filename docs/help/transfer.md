@@ -2,7 +2,7 @@
 title: "Import and export"
 summary: "Export writes Library JSON v2 (a restorable document) and a CSV file with one row per note. Use Download JSON or Download CSV to save the result. Standard…"
 status: "Active"
-date: "2026-11-13"
+date: "2026-11-17"
 ---
 
 # Import and export
@@ -16,8 +16,9 @@ The Transfer panel has two modes:
 - **Specialized** — a one-way UWorld `.fszc` container import. It is described below.
 
 Export writes **Library JSON v2** (a restorable document) and a **CSV** file with one row per
-note. Use **Download JSON** or **Download CSV** to save the result. Standard exports never
-include image bytes.
+note. Use **Download JSON** or **Download CSV** to save the result. Standard JSON and CSV
+exports never include image bytes; the **full collection (.fsz)** archive described below is
+the media-inclusive format.
 
 ## Export levels
 
@@ -59,7 +60,37 @@ and whole-collection scopes are JSON-only; an empty search matches all notes.
   first-field matching with the note type and deck chosen in Import; Multiple Choice simple values
   are raw and external-format only, so use Full for an MC round-trip.
 
-Scheduling state is exported only in Library JSON.
+Scheduling state is exported only in Library JSON and the full collection archive.
+
+## Full collection archive (.fsz)
+
+A `.fsz` is a ZIP with `manifest.json`, a `sections/` folder of JSON tables, and a
+`media/` folder keyed by SHA-256. It is the media-inclusive, full-fidelity transfer format
+and the easiest way to move a collection to another install.
+
+- **Full collection** carries notes, cards, FSRS state and due dates, review logs, note
+  types, decks, tags, presets, settings, groups, sessions, priorities, card actions,
+  presentations, revision plans, assistant proposal history, and referenced media bytes,
+  media tags, and descriptions. Soft-deleted notes, cards, and decks travel too, so the
+  Recycle Bin and the deck tree survive a restore.
+- **Shareable copy (fresh)** strips repetition data for handing content to someone else:
+  no review logs, FSRS memory state, due dates, sessions, presentations, plans, assistant
+  proposals, priorities, groups, weight profiles, flags, suspensions, or burials. Presets,
+  FSRS parameters, and settings return to defaults, and every card is new. Notes, note
+  types, decks, tags, and referenced media with their tags and descriptions survive.
+- **Include referenced media** is on by default. Turning it off leaves notes referencing
+  `media:<uuid>` without bytes; those notes show the alt-text fallback until the media is
+  added separately.
+- **Export** asks where to save the file and writes it in the background with a progress
+  bar and Cancel. Large archives are written in chunks, not held in memory.
+- **Import** previews the archive and offers **Auto** (restore an empty library, otherwise
+  merge), **Restore** (empty library; keeps scheduling, history, and internal identity), or
+  **Merge** (content only; fresh cards; media deduplicated by SHA-256; soft-deleted notes
+  and cards are not merged). The same progress bar and Cancel apply. A failed restore can
+  leave unused media in the Media Library; the normal unused-media purge removes it.
+- The archive is unencrypted. Anyone who receives the file can read its notes, media, and
+  history. It is a transfer archive, not a substitute for the SQLite backup and restore in
+  **Settings → Data & backups**.
 
 ## Import formats
 
@@ -68,6 +99,7 @@ Scheduling state is exported only in Library JSON.
 | CSV / TSV / delimited text | Rows of fields plus optional GUID, tags, priority, and retention | One note type and one deck per file |
 | Notes JSON (`fsrs-cards-notes`) | The same note-level content as a CSV | One note type and one deck per file |
 | Library JSON (`fsrs-cards` v2) | Note types, decks, notes, cards, review history, sessions | Restore an empty library or merge content |
+| Full collection (`.fsz`) | Every non-secret table plus referenced media bytes, tags, and descriptions | Restore an empty library or merge content |
 
 Open a file with **Choose file**. The panel reads it and shows a preview before anything is
 written. An import result reports added, updated, unchanged, ignored, skipped, and row errors.
@@ -408,8 +440,9 @@ A single note type is transferred outside this panel: the Note Types panel's ☰
 columns, and Anki `#key:value` metadata headers are out of scope. Markdown and the safe HTML
 subset arrive as ordinary field text; `https://` image links and `media:` references travel
 as text, but standard CSV or JSON export does not include uploaded image bytes. The
-specialized `.fszc` import is the exception: it carries PNG/JPEG/WebP images, MP4 video, and
-supported audio and imports them into the Media Library. Native JSON is
-content transfer, not a backup; use Settings → Data & backups for library snapshots,
-**Save a backup folder…** for a self-contained copy outside the backups folder, and
-**Restore from file…** or **Restore from folder…** to restore one.
+specialized `.fszc` import and the full collection `.fsz` archive are the exceptions: they
+carry PNG/JPEG/WebP images, MP4 video, and supported audio and import them into the Media
+Library. Native JSON and `.fsz` are content transfer, not a backup; use
+Settings → Data & backups for library snapshots, **Save a backup folder…** for a
+self-contained copy outside the backups folder, and **Restore from file…** or
+**Restore from folder…** to restore one.

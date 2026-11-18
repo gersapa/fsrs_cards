@@ -237,7 +237,7 @@ class ImportIssueOut(BaseModel):
 
 
 class ImportReportOut(BaseModel):
-    format: Literal["csv", "notes-json", "library-json", "fszc"]
+    format: Literal["csv", "notes-json", "library-json", "fszc", "fsz"]
     mode: str | None = None
     added: int = 0
     updated: int = 0
@@ -251,6 +251,56 @@ class ImportReportOut(BaseModel):
     errors_total: int = 0
     errors_truncated: bool = False
     warnings: list[ImportIssueOut] = Field(default_factory=list)
+
+
+# -- full collection archive (.fsz) ------------------------------------------
+
+
+class FszExportRequest(BaseModel):
+    mode: Literal["full", "fresh"] = "full"
+    include_media: bool = True
+    progress_id: str | None = Field(default=None, max_length=64)
+
+
+class FszSummaryOut(BaseModel):
+    notes: int
+    cards: int
+    review_logs: int
+    media: int
+    media_bytes: int
+
+
+class FszSectionOut(BaseModel):
+    name: str
+    part: int
+    parts: int
+    records: int
+    bytes: int
+
+
+class FszInspectOut(BaseModel):
+    format: Literal["fsz"] = "fsz"
+    format_version: int
+    schema_version: int
+    exported_at: str
+    mode: Literal["full", "fresh"]
+    counts: dict[str, int] = Field(default_factory=dict)
+    media_included: bool
+    media_count: int
+    media_bytes: int
+    container_size: int
+    can_restore: bool
+    sections: list[FszSectionOut] = Field(default_factory=list)
+    notes_preview: list[InspectNotePreviewOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class FszImportOptionsSchema(BaseModel):
+    mode: Literal["auto", "restore", "merge"] = "auto"
+    existing_notes: ExistingNotes = "update"
+    match_scope: MatchScope = "notetype"
+    tag_all: list[str] = Field(default_factory=list)
+    tag_updated: list[str] = Field(default_factory=list)
 
 
 # -- portable note type files ------------------------------------------------

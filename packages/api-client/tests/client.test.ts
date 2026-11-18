@@ -2057,3 +2057,92 @@ describe("profile methods", () => {
       expect.objectContaining({ method: "POST" }),
     );
   });
+
+  it("posts the .fsz export options and returns the response stream", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(new Uint8Array([80, 75]), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": 'attachment; filename="collection.fsz"',
+        },
+      }),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const response = await client.exportFsz({
+      mode: "fresh",
+      includeMedia: false,
+      progressId: "progress-1",
+    });
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ Accept: "application/zip" });
+    expect(JSON.parse(String(init.body))).toEqual({
+      mode: "fresh",
+      include_media: false,
+      progress_id: "progress-1",
+    });
+    expect(response.headers.get("content-disposition")).toContain("collection.fsz");
+  });
+
+  it("inspects and imports a .fsz with multipart options", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(
+        JSON.stringify({
+          format: "fsz",
+          format_version: 1,
+          schema_version: 44,
+          exported_at: "2026-11-17T10:00:00+00:00",
+          mode: "full",
+          counts: { notes: 1 },
+          media_included: false,
+          media_count: 0,
+          media_bytes: 0,
+          container_size: 100,
+          can_restore: true,
+          sections: [],
+          notes_preview: [],
+          warnings: [],
+          mode_label: undefined,
+          added: 1,
+          updated: 0,
+          unchanged: 0,
+          ignored: 0,
+          skipped: 0,
+          total_rows: 1,
+          cancelled: false,
+          errors: [],
+          errors_total: 0,
+          errors_truncated: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = createFsrsCardsClient({
+      baseUrl: "http://127.0.0.1:8000",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+    const file = new File([new Uint8Array([80, 75])], "collection.fsz");
+
+    await client.inspectFsz(file);
+    await client.importFsz(
+      file,
+      { mode: "auto", existing_notes: "update" },
+      "progress-2",
+    );
+
+    const inspectInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(inspectInit.body).toBeInstanceOf(FormData);
+    const importInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    const form = importInit.body as FormData;
+    expect(form.get("progress_id")).toBe("progress-2");
+    expect(JSON.parse(String(form.get("options")))).toMatchObject({
+      mode: "auto",
+      existing_notes: "update",
+    });
+  });

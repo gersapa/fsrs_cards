@@ -986,6 +986,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/fsz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Fsz */
+        post: operations["export_fsz_v1_export_fsz_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fsz/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Fsz Progress */
+        get: operations["export_fsz_progress_v1_export_fsz_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fsz/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Export Fsz */
+        post: operations["cancel_export_fsz_v1_export_fsz_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fsz/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fsz Summary */
+        get: operations["fsz_summary_v1_export_fsz_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/json": {
         parameters: {
             query?: never;
@@ -1086,6 +1154,74 @@ export interface paths {
         put?: never;
         /** Import Csv */
         post: operations["import_csv_v1_import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fsz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Fsz */
+        post: operations["import_fsz_v1_import_fsz_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fsz/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Fsz */
+        post: operations["inspect_fsz_v1_import_fsz_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fsz/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Fsz Progress */
+        get: operations["import_fsz_progress_v1_import_fsz_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/fsz/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Import Fsz */
+        post: operations["cancel_import_fsz_v1_import_fsz_progress__progress_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3030,6 +3166,21 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** Body_import_fsz_v1_import_fsz_post */
+        Body_import_fsz_v1_import_fsz_post: {
+            /**
+             * File
+             * @description FSZ archive
+             */
+            file: string;
+            /**
+             * Options
+             * @description JSON import options
+             */
+            options: string;
+            /** Progress Id */
+            progress_id?: string | null;
+        };
         /** Body_import_fszc_v1_import_fszc_post */
         Body_import_fszc_v1_import_fszc_post: {
             /**
@@ -3044,6 +3195,14 @@ export interface components {
             options: string;
             /** Progress Id */
             progress_id?: string | null;
+        };
+        /** Body_inspect_fsz_v1_import_fsz_inspect_post */
+        Body_inspect_fsz_v1_import_fsz_inspect_post: {
+            /**
+             * File
+             * @description FSZ archive
+             */
+            file: string;
         };
         /** Body_inspect_fszc_v1_import_fszc_inspect_post */
         Body_inspect_fszc_v1_import_fszc_inspect_post: {
@@ -4293,6 +4452,88 @@ export interface components {
             /** Weighted */
             weighted: boolean;
         };
+        /** FszExportRequest */
+        FszExportRequest: {
+            /**
+             * Include Media
+             * @default true
+             */
+            include_media: boolean;
+            /**
+             * Mode
+             * @default full
+             * @enum {string}
+             */
+            mode: "full" | "fresh";
+            /** Progress Id */
+            progress_id?: string | null;
+        };
+        /** FszInspectOut */
+        FszInspectOut: {
+            /** Can Restore */
+            can_restore: boolean;
+            /** Container Size */
+            container_size: number;
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            };
+            /** Exported At */
+            exported_at: string;
+            /**
+             * Format
+             * @default fsz
+             * @constant
+             */
+            format: "fsz";
+            /** Format Version */
+            format_version: number;
+            /** Media Bytes */
+            media_bytes: number;
+            /** Media Count */
+            media_count: number;
+            /** Media Included */
+            media_included: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "full" | "fresh";
+            /** Notes Preview */
+            notes_preview?: components["schemas"]["InspectNotePreviewOut"][];
+            /** Schema Version */
+            schema_version: number;
+            /** Sections */
+            sections?: components["schemas"]["FszSectionOut"][];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** FszSectionOut */
+        FszSectionOut: {
+            /** Bytes */
+            bytes: number;
+            /** Name */
+            name: string;
+            /** Part */
+            part: number;
+            /** Parts */
+            parts: number;
+            /** Records */
+            records: number;
+        };
+        /** FszSummaryOut */
+        FszSummaryOut: {
+            /** Cards */
+            cards: number;
+            /** Media */
+            media: number;
+            /** Media Bytes */
+            media_bytes: number;
+            /** Notes */
+            notes: number;
+            /** Review Logs */
+            review_logs: number;
+        };
         /** FszcInspectOut */
         FszcInspectOut: {
             /** Container Size */
@@ -4669,7 +4910,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "csv" | "notes-json" | "library-json" | "fszc";
+            format: "csv" | "notes-json" | "library-json" | "fszc" | "fsz";
             /**
              * Ignored
              * @default 0
@@ -4917,6 +5158,8 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Description */
+            description: string | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** Height */
@@ -4978,6 +5221,8 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Description */
+            description: string | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** Height */
@@ -5037,6 +5282,8 @@ export interface components {
             created_at: string;
             /** Deleted At */
             deleted_at: string | null;
+            /** Description */
+            description: string | null;
             /** Duration Ms */
             duration_ms: number | null;
             /** Height */
@@ -5145,6 +5392,8 @@ export interface components {
         };
         /** MediaUpdateSchema */
         MediaUpdateSchema: {
+            /** Description */
+            description?: string | null;
             /** Original Name */
             original_name?: string | null;
             /** Tags */
@@ -10004,6 +10253,134 @@ export interface operations {
             };
         };
     };
+    export_fsz_v1_export_fsz_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fsz_progress_v1_export_fsz_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_export_fsz_v1_export_fsz_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fsz_summary_v1_export_fsz_summary_get: {
+        parameters: {
+            query?: {
+                mode?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_json_v1_export_json_get: {
         parameters: {
             query?: never;
@@ -10295,6 +10672,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_fsz_v1_import_fsz_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_fsz_v1_import_fsz_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_fsz_v1_import_fsz_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_fsz_v1_import_fsz_inspect_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszInspectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_fsz_progress_v1_import_fsz_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_import_fsz_v1_import_fsz_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
                 };
             };
             /** @description Validation Error */

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Path, UploadFile, status
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
 from fsrs_cards_api.modules.content.schemas import NoteTypeOut, note_type_out
+from fsrs_cards_api.modules.import_export.archive_import import ArchiveInspection
 from fsrs_cards_api.modules.import_export.csv import (
     CsvImportCommand,
     CsvOptionColumn,
@@ -22,10 +24,16 @@ from fsrs_cards_api.modules.import_export.schemas import (
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcProgressOut,
+    FszExportRequest,
+    FszImportOptionsSchema,
+    FszInspectOut,
+    FszSectionOut,
+    FszSummaryOut,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
     ImportReportOut,
+    InspectNotePreviewOut,
     LibraryJsonImportSchema,
     NotesJsonImportSchema,
     NoteTypeDocumentOut,
@@ -330,3 +338,166 @@ def import_note_type(
         name=payload.name,
     )
     return note_type_out(note_type)
+
+
+# -- full collection archive (.fsz) ------------------------------------------
+
+
+@router.get("/export/fsz/summary", response_model=FszSummaryOut)
+def fsz_summary(
+    user: LocalUserDep,
+    service: ServiceDep,
+    mode: str = "full",
+) -> FszSummaryOut:
+    return FszSummaryOut(**service.fsz_summary(user, mode=mode))
+
+
+@router.post("/export/fsz")
+def export_fsz(
+    payload: FszExportRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> StreamingResponse:
+    bundle = service.export_fsz(
+        user,
+        mode=payload.mode,
+        include_media=payload.include_media,
+        progress_id=payload.progress_id,
+    )
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            while True:
+                chunk = bundle.fileobj.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            bundle.close()
+
+    return StreamingResponse(
+        chunks(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{bundle.filename}"'
+            ),
+            "Content-Length": str(bundle.size),
+            "X-Fsz-Mode": payload.mode,
+            "X-Fsz-Media": "included" if bundle.media_included else "excluded",
+            "X-Fsz-Media-Count": str(bundle.media_count),
+        },
+    )
+
+
+@router.get(
+    "/export/fsz/progress/{progress_id}", response_model=FszcProgressOut
+)
+def export_fsz_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fsz_progress(user, progress_id))
+
+
+@router.post(
+    "/export/fsz/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_export_fsz(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fsz(user, progress_id))
+
+
+def _archive_inspect_out(inspection: ArchiveInspection) -> FszInspectOut:
+    manifest = inspection.manifest
+    return FszInspectOut(
+        format_version=manifest.format_version,
+        schema_version=manifest.schema_version,
+        exported_at=manifest.exported_at,
+        mode=manifest.mode,
+        counts=dict(manifest.counts),
+        media_included=manifest.media_included,
+        media_count=inspection.media_count,
+        media_bytes=inspection.media_bytes,
+        container_size=inspection.container_size,
+        can_restore=inspection.can_restore,
+        sections=[
+            FszSectionOut(
+                name=meta.name,
+                part=meta.part,
+                parts=meta.parts,
+                records=meta.records,
+                bytes=meta.bytes,
+            )
+            for meta in inspection.sections
+        ],
+        notes_preview=[
+            InspectNotePreviewOut(
+                note_type=item.get("note_type"),
+                deck=item.get("deck"),
+                first_field=item.get("first_field", ""),
+                tags=list(item.get("tags") or []),
+            )
+            for item in inspection.notes_preview
+        ],
+        warnings=list(inspection.warnings),
+    )
+
+
+@router.post("/import/fsz/inspect", response_model=FszInspectOut)
+def inspect_fsz(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZ archive")],
+) -> FszInspectOut:
+    return _archive_inspect_out(service.inspect_fsz(user, file.file))
+
+
+@router.post("/import/fsz", response_model=ImportReportOut)
+def import_fsz(
+    user: LocalUserDep,
+    service: ServiceDep,
+    file: Annotated[UploadFile, File(description="FSZ archive")],
+    options: Annotated[str, Form(description="JSON import options")],
+    progress_id: Annotated[str | None, Form(max_length=64)] = None,
+) -> ImportReportOut:
+    parsed = FszImportOptionsSchema.model_validate_json(options)
+    mode, report, counts = service.import_fsz(
+        user,
+        file.file,
+        mode=parsed.mode,
+        existing_notes=parsed.existing_notes,
+        match_scope=parsed.match_scope,
+        tag_all=tuple(parsed.tag_all),
+        tag_updated=tuple(parsed.tag_updated),
+        progress_id=progress_id,
+    )
+    return _report("fsz", report, mode=mode, counts=counts)
+
+
+@router.get(
+    "/import/fsz/progress/{progress_id}", response_model=FszcProgressOut
+)
+def import_fsz_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.fsz_progress(user, progress_id))
+
+
+@router.post(
+    "/import/fsz/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_import_fsz(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_fsz(user, progress_id))

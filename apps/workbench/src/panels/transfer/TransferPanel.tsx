@@ -36,6 +36,8 @@ import {
 import type { PanelProps } from "../../shell/types";
 import { deckPathLabel } from "../../shell/deckPath";
 import { PreviewTable } from "./PreviewTable";
+import { FullCollectionExport } from "./FullCollectionExport";
+import { FullCollectionImport } from "./FullCollectionImport";
 import { SpecializedImport } from "./SpecializedImport";
 import {
   countCsvRows,
@@ -1298,6 +1300,7 @@ export function TransferPanel({ instance }: PanelProps) {
               ) : null}
             </section>
           ) : null}
+          <FullCollectionImport />
         </>
       ) : (
         <>
@@ -1526,6 +1529,7 @@ export function TransferPanel({ instance }: PanelProps) {
               onChange={(event) => setCsvText(event.target.value)}
             />
           </section>
+          <FullCollectionExport />
         </>
       )}
       </div>

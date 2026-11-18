@@ -59,7 +59,7 @@ authority.
 
 ## Decisions
 
-- [ADR index](decisions/README.md) — 149 accepted records, numbered 0001–0149.
+- [ADR index](decisions/README.md) — 151 accepted records, numbered 0001–0151.
 
 ## Online help
 
@@ -82,6 +82,8 @@ authority.
 
 ## Slice records
 
+- [Last-profile lifecycle and never-empty registry](tasks/slices/2026-11-17-last-profile-lifecycle.md) — Deleting, erasing, or forgetting the last desktop profile now creates and opens a new empty Default, and the registry remains profiles.json.
+- [Full collection export/import (.fsz)](tasks/slices/2026-11-17-full-collection-export.md) — Add a media-inclusive section-based .fsz collection archive with full and fresh modes, restore/merge import, and media descriptions.
 - [FSZC record and entry caps](tasks/slices/2026-11-14-fszc-record-cap.md) — Raise the per-container FSZC limits to 20,000 entries and 10,000 records, with mirrored splitter and exporter checks.
 - [Adaptive embedding provider policy](tasks/slices/2026-11-14-adaptive-embedding-policy.md) — Measure CPU vs GPU once per hardware fingerprint, use CPU for queries and GPU for indexing when faster, and cache the result.
 - [Workstream policy and guard tests](tasks/slices/2026-11-13-workstream-policy.md) — Workstream delivery policy, ownership register, scoped verification, and migration, panel-import, and ownership guards.
