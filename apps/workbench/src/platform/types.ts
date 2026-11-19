@@ -34,6 +34,24 @@ export interface SaveTextFileResult {
   usedPicker?: boolean;
 }
 
+export interface SaveBinaryOptions {
+  mime: string;
+  description: string;
+  extension: string;
+}
+
+export interface SaveBinaryResult {
+  saved: boolean;
+  fileName: string;
+  path?: string;
+  usedPicker?: boolean;
+}
+
+export interface ArchiveSetFiles {
+  parent: File;
+  parts: File[];
+}
+
 export interface BackendInfo extends BackendConfig {
   status: BackendStatus;
   error?: string;
@@ -78,6 +96,22 @@ export interface PlatformAdapter {
     text: string,
     options: SaveTextFileOptions,
   ): Promise<SaveTextFileResult>;
+  /** Save a response body as a binary file, cleaning up a partial write. */
+  saveBinaryResponse(
+    response: Response,
+    suggestedName: string,
+    options: SaveBinaryOptions,
+    onProgress?: (bytes: number) => void,
+  ): Promise<SaveBinaryResult>;
+  /**
+   * Resolve sibling split-set files. The caller supplies the expected part
+   * names from the parent's manifest; the platform asks for the folder
+   * (browser) or resolves siblings (desktop).
+   */
+  resolveArchiveSet(
+    parent: File,
+    expectedNames: string[],
+  ): Promise<ArchiveSetFiles | null>;
   listProfiles(): Promise<ProfilesList>;
   createProfile(name: string): Promise<ProfileSummary>;
   switchProfile(profileId: string): Promise<void>;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createPanelServices } from "../src/app/services";
 import type { PlatformAdapter } from "../src/platform";
 import { browserBackendInfo } from "../src/platform/browser";
+import { pickArchiveSetFiles } from "../src/platform/saveStream";
 
 const platform: PlatformAdapter = {
   canLogin: true,
@@ -19,6 +20,11 @@ const platform: PlatformAdapter = {
   chooseBackupFolder: async () => null,
   chooseBackupFile: async () => null,
   saveTextFile: async () => ({ saved: true, fileName: "export.fsznt" }),
+  saveBinaryResponse: async () => ({
+    saved: true,
+    fileName: "export.fsz",
+  }),
+  resolveArchiveSet: async () => null,
   listProfiles: async () => ({ activeProfileId: null, profiles: [] }),
   createProfile: async () => {
     throw new Error("not available");
@@ -84,5 +90,85 @@ describe("createPanelServices", () => {
     expect(services.platform).toBe(platform);
     expect(typeof services.client.listDecks).toBe("function");
     expect(services.events).toBeDefined();
+  });
+});
+
+describe("split-set folder resolution", () => {
+  it("matches and orders the expected part names", async () => {
+    const files = [
+      new File(["2"], "cardiology.part02.fszd"),
+      new File(["1"], "cardiology.part01.fszd"),
+      new File(["x"], "unrelated.txt"),
+    ];
+    const original = (
+      globalThis as unknown as { showDirectoryPicker?: unknown }
+    ).showDirectoryPicker;
+    (
+      globalThis as unknown as {
+        showDirectoryPicker: () => Promise<unknown>;
+      }
+    ).showDirectoryPicker = async () => ({
+      async *values() {
+        for (const file of files) {
+          yield { getFile: async () => file };
+        }
+      },
+    });
+    try {
+      const resolved = await pickArchiveSetFiles([
+        "cardiology.part01.fszd",
+        "cardiology.part02.fszd",
+      ]);
+      expect(resolved?.map((file) => file.name)).toEqual([
+        "cardiology.part01.fszd",
+        "cardiology.part02.fszd",
+      ]);
+    } finally {
+      if (original === undefined) {
+        delete (
+          globalThis as unknown as { showDirectoryPicker?: unknown }
+        ).showDirectoryPicker;
+      } else {
+        (
+          globalThis as unknown as { showDirectoryPicker: unknown }
+        ).showDirectoryPicker = original;
+      }
+    }
+  });
+
+  it("returns null when a part is missing", async () => {
+    const original = (
+      globalThis as unknown as { showDirectoryPicker?: unknown }
+    ).showDirectoryPicker;
+    (
+      globalThis as unknown as {
+        showDirectoryPicker: () => Promise<unknown>;
+      }
+    ).showDirectoryPicker = async () => ({
+      async *values() {
+        yield {
+          getFile: async () =>
+            new File(["1"], "cardiology.part01.fszd"),
+        };
+      },
+    });
+    try {
+      expect(
+        await pickArchiveSetFiles([
+          "cardiology.part01.fszd",
+          "cardiology.part02.fszd",
+        ]),
+      ).toBeNull();
+    } finally {
+      if (original === undefined) {
+        delete (
+          globalThis as unknown as { showDirectoryPicker?: unknown }
+        ).showDirectoryPicker;
+      } else {
+        (
+          globalThis as unknown as { showDirectoryPicker: unknown }
+        ).showDirectoryPicker = original;
+      }
+    }
   });
 });
