@@ -1,14 +1,16 @@
 import type {
-  CsvExportScope,
   DeckOut,
-  ExportScope,
+  FszcExportSummary,
+  FszSummary,
   NoteTypeOut,
+  TableSummary,
 } from "@fsrs-cards/api-client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { exportedFileNotice } from "../../platform/saveLocation";
+import type { SaveBinaryOptions } from "../../platform/types";
 import { getBrowseSelection } from "../../shell/browseSelection";
-import { HelpButton } from "../../shell/HelpButton";
+import { deckPathLabel } from "../../shell/deckPath";
 import { usePlatform, useServices } from "../../shell/PanelServicesContext";
 import {
   grammarSavedSearches,
@@ -19,37 +21,43 @@ import {
   takePendingExportIntent,
   type TransferExportIntent,
 } from "../../shell/transferExport";
-import { deckPathLabel } from "../../shell/deckPath";
-import { DeckArchiveExport } from "./DeckArchiveExport";
-import { FullCollectionExport } from "./FullCollectionExport";
-import {
-  countCsvRows,
-  noteGuidsFromList,
-  safeFileBase,
-} from "./exportScopes";
 import {
   readTransferExportDelimiter,
-  subscribeTransferDelimiters,
+  writeTransferExportDelimiter,
 } from "../../transfer/transferPreferences";
+import { ArchiveProgressBar } from "./ArchiveProgressBar";
+import { ExportOptionsSection } from "./export/ExportOptionsSection";
+import { ExportResult, type ExportResultState } from "./export/ExportResult";
+import { ExportSummary } from "./export/ExportSummary";
+import {
+  buildCardsTableRequest,
+  buildNotesTableRequest,
+  countNotesRequest,
+  defaultExportOptions,
+  exportBlockingReason,
+  exportFileName,
+  exportScopeLabel,
+  exportStateFromIntent,
+  fszcAvailability,
+  filenameFromDisposition,
+  formatOption,
+  normalizeScopeKind,
+  outcomeDetail,
+  resolveExportScope,
+  type ExportFormatId,
+  type ExportOptionsState,
+  type ExportScopeKind,
+  type ExportSummaryData,
+  type ResolvedExportScope,
+} from "./export/exportModel";
+import { FormatSelector } from "./export/FormatSelector";
+import { ScopeSection } from "./export/ScopeSection";
+import {
+  importProgressId,
+  startProgressPolling,
+  type FszcProgressState,
+} from "./fszcProgress";
 import styles from "./TransferPanel.module.css";
-
-type JsonScopeKind =
-  | "collection"
-  | "deck"
-  | "deck_subtrees"
-  | "search"
-  | "browser_selection"
-  | "saved_search"
-  | "notes";
-type CsvSourceKind =
-  | "collection"
-  | "deck"
-  | "deck_subtrees"
-  | "search"
-  | "browser_selection"
-  | "saved_search"
-  | "notes";
-type CsvFormat = "qa" | "simple";
 
 interface ExportScreenProps {
   decks: DeckOut[];
@@ -60,9 +68,50 @@ interface ExportScreenProps {
   hidden?: boolean;
 }
 
+const BINARY_SAVE_OPTIONS: Record<
+  "fsz" | "fszd" | "fszc",
+  SaveBinaryOptions
+> = {
+  fsz: {
+    mime: "application/zip",
+    description: "FSRS Cards collection archive",
+    extension: "fsz",
+  },
+  fszd: {
+    mime: "application/zip",
+    description: "FSRS Cards deck archive",
+    extension: "fszd",
+  },
+  fszc: {
+    mime: "application/zip",
+    description: "FSRS Cards UWorld container",
+    extension: "fszc",
+  },
+};
+
+function messageOf(caught: unknown, fallback: string): string {
+  return caught instanceof Error && caught.message ? caught.message : fallback;
+}
+
+function quotedLabel(format: ExportFormatId): string {
+  return `“${formatOption(format).label.toLowerCase()}”`;
+}
+
+function initialProgress(): FszcProgressState {
+  return {
+    partIndex: 0,
+    partCount: 1,
+    baseProcessed: 0,
+    overallTotal: 0,
+    snapshot: null,
+    cancelling: false,
+    failure: null,
+  };
+}
+
 /**
- * Export surface. Slice 10 replaces these three blocks with the unified
- * five-format export screen; for now the existing export flows are preserved.
+ * The unified Export surface: five formats over one shared scope control, a
+ * live summary, a single save path, and one result banner.
  */
 export function ExportScreen({
   decks,
@@ -72,74 +121,179 @@ export function ExportScreen({
   intentNonce,
   hidden = false,
 }: ExportScreenProps) {
-  const { client } = useServices();
+  const { client, events } = useServices();
   const platform = usePlatform();
-  const [exportDeckId, setExportDeckId] = useState(initialDeckId);
-  const [exportNoteType, setExportNoteType] = useState("");
-  const [exportDelimiter, setExportDelimiter] = useState<string>(
-    () => readTransferExportDelimiter() || ",",
-  );
-  const [exportJsonScope, setExportJsonScope] =
-    useState<JsonScopeKind>("collection");
-  const [exportCsvSource, setExportCsvSource] =
-    useState<CsvSourceKind>("search");
-  const [exportCsvFormat, setExportCsvFormat] = useState<CsvFormat>("qa");
-  const [exportIncludeGuid, setExportIncludeGuid] = useState(true);
-  const [exportSearch, setExportSearch] = useState("");
-  const [exportSavedSearch, setExportSavedSearch] = useState("");
-  const [exportNoteList, setExportNoteList] = useState("");
-  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+
+  const [format, setFormat] = useState<ExportFormatId>("fszd");
+  const [scopeKind, setScopeKind] = useState<ExportScopeKind>("deck");
+  const [deckId, setDeckId] = useState(initialDeckId || decks[0]?.deck_id || "");
+  const [search, setSearch] = useState("");
+  const [savedSearchName, setSavedSearchName] = useState("");
+  const [noteList, setNoteList] = useState("");
   const [browseNoteIds, setBrowseNoteIds] = useState<string[]>(() =>
     getBrowseSelection(),
   );
-  const [exportJsonCount, setExportJsonCount] = useState<number | null>(null);
-  const [exportCsvRows, setExportCsvRows] = useState<number | null>(null);
-  const [jsonDownloadName, setJsonDownloadName] = useState(
-    "fsrs-cards-library.json",
+  const [savedSearches] = useState<SavedSearch[]>(() => loadSavedSearches());
+  const [options, setOptions] = useState<ExportOptionsState>(() =>
+    defaultExportOptions(readTransferExportDelimiter()),
   );
-  const [csvDownloadName, setCsvDownloadName] = useState("fsrs-cards.csv");
-  const [jsonText, setJsonText] = useState("");
-  const [csvText, setCsvText] = useState("");
-  const [jsonNotice, setJsonNotice] = useState<string | null>(null);
-  const [csvNotice, setCsvNotice] = useState<string | null>(null);
+
+  const [fsz, setFsz] = useState<FszSummary | null>(null);
+  const [deckNotes, setDeckNotes] = useState<number | null>(null);
+  const [notes, setNotes] = useState<TableSummary | null>(null);
+  const [cards, setCards] = useState<TableSummary | null>(null);
+  const [fszc, setFszc] = useState<FszcExportSummary | null>(null);
+
+  const [fszLoading, setFszLoading] = useState(false);
+  const [deckNotesLoading, setDeckNotesLoading] = useState(false);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [cardsLoading, setCardsLoading] = useState(false);
+  const [fszcLoading, setFszcLoading] = useState(false);
+
+  const [fszError, setFszError] = useState<string | null>(null);
+  const [deckNotesError, setDeckNotesError] = useState<string | null>(null);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const [cardsError, setCardsError] = useState<string | null>(null);
+  const [fszcError, setFszcError] = useState<string | null>(null);
+
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<FszcProgressState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ExportResultState | null>(null);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const progressIdRef = useRef<string | null>(null);
+  const stopPollingRef = useRef<(() => void) | null>(null);
 
   const deckById = useMemo(
     () => new Map(decks.map((deck) => [deck.deck_id, deck])),
     [decks],
   );
+  const exportableSavedSearches = useMemo(
+    () => grammarSavedSearches(savedSearches),
+    [savedSearches],
+  );
+  const selectedSavedSearch = useMemo(
+    () =>
+      exportableSavedSearches.find(
+        (saved) => saved.name === savedSearchName,
+      ) ?? null,
+    [exportableSavedSearches, savedSearchName],
+  );
+
+  const scope = useMemo<ResolvedExportScope | null>(
+    () =>
+      resolveExportScope({
+        kind: scopeKind,
+        deckId,
+        search,
+        savedSearchQuery: selectedSavedSearch?.query ?? null,
+        browseNoteIds,
+        noteList,
+      }),
+    [
+      browseNoteIds,
+      deckId,
+      noteList,
+      scopeKind,
+      search,
+      selectedSavedSearch,
+    ],
+  );
+
+  const selectedDeck = deckId ? deckById.get(deckId) : undefined;
+  const scopeLabel = exportScopeLabel({
+    kind: scopeKind,
+    deckLabel: selectedDeck
+      ? deckPathLabel(selectedDeck, deckById)
+      : null,
+    savedSearchName: selectedSavedSearch?.name ?? null,
+  });
+
+  const availability = useMemo(
+    () => fszcAvailability(fszc, noteTypes),
+    [fszc, noteTypes],
+  );
+
+  const blocked = exportBlockingReason({
+    format,
+    scope,
+    scopeKind,
+    options,
+    fszc,
+    noteTypes,
+  });
+
+  const summaryData: ExportSummaryData = {
+    fsz,
+    deckNotes,
+    notes,
+    cards,
+    fszc,
+    mode: options.mode,
+  };
+
+  const summaryLoading =
+    format === "fsz"
+      ? fszLoading
+      : format === "fszd"
+        ? deckNotesLoading
+        : format === "notes"
+          ? notesLoading
+          : format === "cards"
+            ? cardsLoading
+            : fszcLoading;
+  const summaryError =
+    format === "fsz"
+      ? fszError
+      : format === "fszd"
+        ? deckNotesError
+        : format === "notes"
+          ? notesError
+          : format === "cards"
+            ? cardsError
+            : fszcError;
 
   useEffect(() => {
     if (initialDeckId) {
-      setExportDeckId(initialDeckId);
+      setDeckId(initialDeckId);
     }
   }, [initialDeckId]);
 
-  useEffect(
-    () =>
-      subscribeTransferDelimiters(() => {
-        setExportDelimiter(readTransferExportDelimiter() || ",");
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (decks.length === 0) {
+      return;
+    }
+    if (!deckId || !decks.some((deck) => deck.deck_id === deckId)) {
+      setDeckId(decks[0]!.deck_id);
+    }
+  }, [deckId, decks]);
 
   useEffect(() => {
-    setSavedSearches(loadSavedSearches());
-  }, []);
-
-  useEffect(() => {
-    setBrowseNoteIds(getBrowseSelection());
-  }, []);
+    return events.on("browse.selectionChanged", ({ noteIds }) => {
+      setBrowseNoteIds(noteIds);
+    });
+  }, [events]);
 
   function applyIntent(next: TransferExportIntent) {
-    if (next.format === "json") {
-      setExportJsonScope(next.scopeKind);
-      if (next.deckId) {
-        setExportDeckId(next.deckId);
-      }
-    } else {
-      setExportCsvSource(next.sourceKind);
+    const state = exportStateFromIntent(next);
+    setFormat(state.format);
+    setScopeKind(state.scopeKind);
+    if (state.deckId !== undefined) {
+      setDeckId(state.deckId);
+    }
+    if (state.search !== undefined) {
+      setSearch(state.search);
+    }
+    if (state.noteIds !== undefined) {
+      setBrowseNoteIds(state.noteIds);
+    }
+    if (state.noteGuids !== undefined) {
+      setNoteList(state.noteGuids.join("\n"));
+    }
+    if (state.mode !== undefined) {
+      const mode = state.mode;
+      setOptions((current) => ({ ...current, mode }));
     }
   }
 
@@ -148,6 +302,8 @@ export function ExportScreen({
     if (pending) {
       applyIntent(pending);
     }
+    // The pending intent is a one-shot mount handoff.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -158,303 +314,522 @@ export function ExportScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intentNonce]);
 
-  const exportableSavedSearches = useMemo(
-    () => grammarSavedSearches(savedSearches),
-    [savedSearches],
+  useEffect(() => {
+    if (hidden || format !== "fsz") {
+      return;
+    }
+    let active = true;
+    setFszLoading(true);
+    setFszError(null);
+    const timer = setTimeout(() => {
+      client
+        .fszSummary(options.mode)
+        .then((value) => {
+          if (active) {
+            setFsz(value);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setFsz(null);
+            setFszError(messageOf(caught, "Could not summarize the collection."));
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setFszLoading(false);
+          }
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, format, hidden, options.mode]);
+
+  useEffect(() => {
+    if (hidden || format !== "fszd" || !scope) {
+      return;
+    }
+    let active = true;
+    setDeckNotesLoading(true);
+    setDeckNotesError(null);
+    const timer = setTimeout(() => {
+      client
+        .notesTableSummary(countNotesRequest(scope))
+        .then((value) => {
+          if (active) {
+            setDeckNotes(value.rows);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setDeckNotes(null);
+            setDeckNotesError(messageOf(caught, "Could not summarize the deck."));
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setDeckNotesLoading(false);
+          }
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, format, hidden, scope]);
+
+  useEffect(() => {
+    if (hidden || format !== "notes" || !scope) {
+      return;
+    }
+    let active = true;
+    setNotesLoading(true);
+    setNotesError(null);
+    const timer = setTimeout(() => {
+      client
+        .notesTableSummary(buildNotesTableRequest(options, scope))
+        .then((value) => {
+          if (active) {
+            setNotes(value);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setNotes(null);
+            setNotesError(messageOf(caught, "Could not summarize the notes table."));
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setNotesLoading(false);
+          }
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, format, hidden, options, scope]);
+
+  useEffect(() => {
+    if (hidden || format !== "cards" || !scope) {
+      return;
+    }
+    let active = true;
+    setCardsLoading(true);
+    setCardsError(null);
+    const timer = setTimeout(() => {
+      client
+        .cardsTableSummary(buildCardsTableRequest(options, scope))
+        .then((value) => {
+          if (active) {
+            setCards(value);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setCards(null);
+            setCardsError(messageOf(caught, "Could not summarize the cards table."));
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setCardsLoading(false);
+          }
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, format, hidden, options, scope]);
+
+  // UWorld availability is checked for the shared scope even while another
+  // format is selected, so the format option can gate itself correctly.
+  useEffect(() => {
+    if (hidden || !scope) {
+      setFszc(null);
+      setFszcError(null);
+      setFszcLoading(false);
+      return;
+    }
+    let active = true;
+    setFszcLoading(true);
+    setFszcError(null);
+    const timer = setTimeout(() => {
+      client
+        .fszcExportSummary({ scope })
+        .then((value) => {
+          if (active) {
+            setFszc(value);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setFszc(null);
+            setFszcError(messageOf(caught, "Could not summarize the container."));
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setFszcLoading(false);
+          }
+        });
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [client, hidden, scope]);
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      stopPollingRef.current?.();
+    },
+    [],
   );
-  const selectedSavedSearch = useMemo(
-    () =>
-      exportableSavedSearches.find(
-        (search) => search.name === exportSavedSearch,
-      ) ?? null,
-    [exportSavedSearch, exportableSavedSearches],
-  );
 
-  function resolvedJsonScope(): ExportScope | null {
-    switch (exportJsonScope) {
-      case "collection":
-        return { kind: "collection" };
-      case "deck":
-        return exportDeckId
-          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: false }
-          : null;
-      case "deck_subtrees":
-        return exportDeckId
-          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: true }
-          : null;
-      case "search":
-        return { kind: "search", query: exportSearch };
-      case "browser_selection":
-        return browseNoteIds.length > 0
-          ? { kind: "notes", note_ids: browseNoteIds }
-          : null;
-      case "saved_search":
-        return selectedSavedSearch
-          ? { kind: "search", query: selectedSavedSearch.query }
-          : null;
-      case "notes": {
-        const guids = noteGuidsFromList(exportNoteList);
-        return guids.length > 0
-          ? { kind: "notes", note_guids: guids }
-          : null;
-      }
+  function chooseFormat(next: ExportFormatId) {
+    if (next === format) {
+      return;
     }
+    setFormat(next);
+    setScopeKind((current) => normalizeScopeKind(next, current));
+    setResult(null);
   }
 
-  function resolvedCsvScope(): CsvExportScope | null {
-    switch (exportCsvSource) {
-      case "collection":
-        return { kind: "collection" };
-      case "deck":
-        return exportDeckId
-          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: false }
-          : null;
-      case "deck_subtrees":
-        return exportDeckId
-          ? { kind: "deck", deck_id: exportDeckId, include_subdecks: true }
-          : null;
-      case "search":
-        return { kind: "search", query: exportSearch };
-      case "browser_selection":
-        return browseNoteIds.length > 0
-          ? { kind: "notes", note_ids: browseNoteIds }
-          : null;
-      case "saved_search":
-        return selectedSavedSearch
-          ? { kind: "search", query: selectedSavedSearch.query }
-          : null;
-      case "notes": {
-        const guids = noteGuidsFromList(exportNoteList);
-        return guids.length > 0
-          ? { kind: "notes", note_guids: guids }
-          : null;
-      }
+  function chooseScopeKind(next: ExportScopeKind) {
+    setScopeKind(next);
+    setResult(null);
+  }
+
+  function updateOptions(update: Partial<ExportOptionsState>) {
+    setOptions((current) => ({ ...current, ...update }));
+    if (update.delimiter !== undefined) {
+      writeTransferExportDelimiter(update.delimiter);
     }
+    setResult(null);
   }
 
-  const jsonScope = resolvedJsonScope();
-  const csvScope = resolvedCsvScope();
-
-  function exportDeckLabel(): string {
-    const deck = decks.find((entry) => entry.deck_id === exportDeckId);
-    return deck ? deckPathLabel(deck, deckById) : "deck";
+  function stopProgress() {
+    stopPollingRef.current?.();
+    stopPollingRef.current = null;
   }
 
-  function jsonFileName(): string {
-    switch (exportJsonScope) {
-      case "collection":
-        return "fsrs-cards-library.json";
-      case "deck":
-      case "deck_subtrees":
-        return `${safeFileBase(exportDeckLabel())}.json`;
-      case "search":
-        return "fsrs-cards-search.json";
-      case "browser_selection":
-        return "fsrs-cards-selection.json";
-      case "saved_search":
-        return `${safeFileBase(selectedSavedSearch?.name ?? "search")}.json`;
-      case "notes":
-        return "fsrs-cards-note-list.json";
-    }
-  }
-
-  function csvFileName(): string {
-    return exportCsvFormat === "simple"
-      ? "fsrs-cards-fields.csv"
-      : "fsrs-cards-qa.csv";
-  }
-
-  async function exportJson() {
-    const scope = resolvedJsonScope();
-    if (!scope) {
+  async function runTextExport(target: ResolvedExportScope) {
+    if (format !== "notes" && format !== "cards") {
       return;
     }
     setBusy(true);
-    setError(null);
-    setJsonNotice(null);
-    setExportJsonCount(null);
     try {
-      const payload = await client.exportJson({ scope });
-      const text = JSON.stringify(payload, null, 2);
-      const suggestedName = jsonFileName();
-      setJsonText(text);
-      setJsonDownloadName(suggestedName);
-      const result = await platform.saveTextFile(suggestedName, text, {
-        mime: "application/json",
-        description: "FSRS Cards Library JSON",
-        extension: "json",
+      const text =
+        format === "notes"
+          ? await client.exportNotesTable(buildNotesTableRequest(options, target))
+          : await client.exportCardsTable(buildCardsTableRequest(options, target));
+      const extension = options.delimiter === "\t" ? "tsv" : "csv";
+      const name = exportFileName({
+        format,
+        scopeLabel,
+        mode: options.mode,
+        qbankId: options.qbankId,
+        year: options.year,
+        delimiter: options.delimiter,
       });
-      if (!result.saved) {
-        setJsonNotice("Export cancelled.");
-      } else {
-        setJsonDownloadName(result.fileName);
-        setJsonNotice(exportedFileNotice("“Library JSON”", result));
-      }
-      const notes = payload.notes;
-      setExportJsonCount(Array.isArray(notes) ? notes.length : null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Export failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveJsonAs() {
-    if (!jsonText) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await platform.saveTextFile(jsonDownloadName, jsonText, {
-        mime: "application/json",
-        description: "FSRS Cards Library JSON",
-        extension: "json",
+      const saved = await platform.saveTextFile(name, text, {
+        mime:
+          options.delimiter === "\t"
+            ? "text/tab-separated-values"
+            : "text/csv",
+        description:
+          format === "notes"
+            ? "FSRS Cards notes table"
+            : "FSRS Cards cards table",
+        extension,
       });
-      if (!result.saved) {
-        setJsonNotice("Export cancelled.");
+      if (!saved.saved) {
+        setResult({
+          format,
+          saved: false,
+          message: "Export cancelled.",
+          detail: null,
+        });
         return;
       }
-      setJsonDownloadName(result.fileName);
-      setJsonNotice(exportedFileNotice("“Library JSON”", result));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Export failed.");
+      setResult({
+        format,
+        saved: true,
+        message: exportedFileNotice(quotedLabel(format), saved),
+        detail: outcomeDetail(format, summaryData),
+        path: saved.path,
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  async function exportCsv() {
-    const scope = resolvedCsvScope();
-    if (!scope) {
-      return;
+  async function runBinaryExport(target: ResolvedExportScope) {
+    const id = format as "fsz" | "fszd" | "fszc";
+    const suggestedName = exportFileName({
+      format: id,
+      scopeLabel,
+      mode: options.mode,
+      qbankId: options.qbankId,
+      year: options.year,
+      delimiter: options.delimiter,
+    });
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const progressId = id === "fszc" ? null : importProgressId();
+    setProgress(initialProgress());
+    if (progressId !== null) {
+      progressIdRef.current = progressId;
+      stopPollingRef.current = startProgressPolling(
+        id === "fsz"
+          ? (value) => client.getFszProgress(value)
+          : (value) => client.getFszdProgress(value),
+        progressId,
+        (snapshot) => {
+          setProgress((current) =>
+            current === null
+              ? current
+              : {
+                  ...current,
+                  snapshot,
+                  overallTotal:
+                    snapshot.total > 0
+                      ? snapshot.total
+                      : current.overallTotal,
+                },
+          );
+        },
+      );
     }
-    setBusy(true);
-    setError(null);
-    setCsvNotice(null);
-    setExportCsvRows(null);
     try {
-      const csv = await client.exportCsv({
-        scope,
-        noteType: exportNoteType || undefined,
-        delimiter: exportDelimiter,
-        format: exportCsvFormat,
-        includeGuid: exportIncludeGuid,
-      });
-      const suggestedName = csvFileName();
-      setCsvText(csv);
-      setCsvDownloadName(suggestedName);
-      const simple = exportCsvFormat === "simple";
-      const result = await platform.saveTextFile(suggestedName, csv, {
-        mime: "text/csv",
-        description: simple
-          ? "FSRS Cards fields-only CSV"
-          : "FSRS Cards Q&A CSV",
-        extension: "csv",
-      });
-      if (!result.saved) {
-        setCsvNotice("Export cancelled.");
+      let response: Response;
+      if (id === "fsz") {
+        response = await client.exportFsz(
+          {
+            mode: options.mode,
+            includeMedia: options.includeMedia,
+            includePresets: options.includePresets,
+            progressId: progressId ?? undefined,
+          },
+          controller.signal,
+        );
+      } else if (id === "fszd") {
+        if (target.kind === "collection") {
+          throw new Error("A deck archive needs a deck scope.");
+        }
+        response = await client.exportFszd(
+          {
+            scope: target,
+            mode: options.mode,
+            includeMedia: options.includeMedia,
+            includePresets: options.includePresets,
+            progressId: progressId ?? undefined,
+          },
+          controller.signal,
+        );
       } else {
-        setCsvDownloadName(result.fileName);
-        setCsvNotice(
-          exportedFileNotice(simple ? "“fields-only CSV”" : "“Q&A CSV”", result),
+        response = await client.exportFszc(
+          {
+            scope: target,
+            qbankId: options.qbankId.trim(),
+            year: options.year.trim(),
+            deckPath: options.deckPath.trim() || null,
+            includeMedia: options.includeMedia,
+          },
+          controller.signal,
         );
       }
-      setExportCsvRows(countCsvRows(csv));
+      const name = filenameFromDisposition(
+        response.headers.get("content-disposition"),
+        suggestedName,
+      );
+      const saved = await platform.saveBinaryResponse(
+        response,
+        name,
+        BINARY_SAVE_OPTIONS[id],
+        (bytes) => {
+          setProgress((current) =>
+            current === null
+              ? current
+              : {
+                  ...current,
+                  snapshot: current.snapshot
+                    ? {
+                        ...current.snapshot,
+                        current: `${bytes} bytes written`,
+                      }
+                    : current.snapshot,
+                },
+          );
+        },
+      );
+      stopProgress();
+      if (!saved.saved) {
+        setProgress((current) =>
+          current === null
+            ? current
+            : {
+                ...current,
+                cancelling: false,
+                snapshot: {
+                  phase: "cancelled",
+                  processed: current.overallTotal,
+                  total: current.overallTotal,
+                  done: true,
+                  cancelled: true,
+                  current: null,
+                  message: null,
+                },
+              },
+        );
+        setResult({
+          format: id,
+          saved: false,
+          message: "Export cancelled.",
+          detail: null,
+        });
+        return;
+      }
+      setProgress((current) =>
+        current === null
+          ? current
+          : {
+              ...current,
+              snapshot: {
+                phase: "done",
+                processed: current.overallTotal,
+                total: current.overallTotal,
+                done: true,
+                cancelled: false,
+                current: null,
+                message: null,
+              },
+            },
+      );
+      setResult({
+        format: id,
+        saved: true,
+        message: exportedFileNotice(quotedLabel(id), saved),
+        detail: outcomeDetail(id, summaryData),
+        path: saved.path,
+      });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "CSV export failed.");
+      stopProgress();
+      if (controller.signal.aborted) {
+        setProgress((current) =>
+          current === null
+            ? current
+            : {
+                ...current,
+                cancelling: false,
+                snapshot: {
+                  phase: "cancelled",
+                  processed: current.overallTotal,
+                  total: current.overallTotal,
+                  done: true,
+                  cancelled: true,
+                  current: null,
+                  message: null,
+                },
+              },
+        );
+        setResult({
+          format: id,
+          saved: false,
+          message: "Export cancelled.",
+          detail: null,
+        });
+        return;
+      }
+      const message = messageOf(caught, "Export failed.");
+      setProgress((current) =>
+        current === null
+          ? current
+          : {
+              ...current,
+              failure: message,
+              snapshot: current.snapshot
+                ? { ...current.snapshot, phase: "failed" }
+                : current.snapshot,
+            },
+      );
+      throw caught;
     } finally {
+      stopProgress();
+      abortRef.current = null;
+      progressIdRef.current = null;
       setBusy(false);
     }
   }
 
-  async function saveCsvAs() {
-    if (!csvText) {
+  async function runExport() {
+    if (busy) {
+      return;
+    }
+    const reason = exportBlockingReason({
+      format,
+      scope,
+      scopeKind,
+      options,
+      fszc,
+      noteTypes,
+    });
+    if (reason || !scope) {
+      setError(reason ?? "Choose a scope to export.");
       return;
     }
     setBusy(true);
     setError(null);
+    setResult(null);
+    setProgress(null);
     try {
-      const simple = exportCsvFormat === "simple";
-      const result = await platform.saveTextFile(csvDownloadName, csvText, {
-        mime: "text/csv",
-        description: simple
-          ? "FSRS Cards fields-only CSV"
-          : "FSRS Cards Q&A CSV",
-        extension: "csv",
-      });
-      if (!result.saved) {
-        setCsvNotice("Export cancelled.");
-        return;
+      if (format === "notes" || format === "cards") {
+        await runTextExport(scope);
+      } else {
+        await runBinaryExport(scope);
       }
-      setCsvDownloadName(result.fileName);
-      setCsvNotice(
-        exportedFileNotice(simple ? "“fields-only CSV”" : "“Q&A CSV”", result),
-      );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "CSV export failed.");
+      setError(messageOf(caught, "Export failed."));
     } finally {
       setBusy(false);
     }
   }
 
-  function searchControl(testId: string) {
-    return (
-      <label>
-        Search
-        <input
-          data-testid={testId}
-          value={exportSearch}
-          onChange={(event) => setExportSearch(event.target.value)}
-          placeholder="tag:pharmacology or deck:Medicine"
-        />
-      </label>
+  async function cancelExport() {
+    if (!busy) {
+      return;
+    }
+    setProgress((current) =>
+      current === null ? current : { ...current, cancelling: true },
     );
+    abortRef.current?.abort();
+    const progressId = progressIdRef.current;
+    if (!progressId) {
+      return;
+    }
+    try {
+      if (format === "fsz") {
+        await client.cancelFszExport(progressId);
+      } else if (format === "fszd") {
+        await client.cancelFszdExport(progressId);
+      }
+    } catch {
+      // The request may already have finished; its result is final.
+    }
   }
 
-  function savedSearchControl(testId: string) {
-    return (
-      <label>
-        Saved search
-        <select
-          data-testid={testId}
-          value={exportSavedSearch}
-          onChange={(event) => setExportSavedSearch(event.target.value)}
-        >
-          <option value="">Choose a saved search</option>
-          {exportableSavedSearches.map((search) => (
-            <option key={search.name} value={search.name}>
-              {search.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
-
-  function selectionHint() {
-    const count = browseNoteIds.length;
-    return (
-      <p className={styles.hint}>
-        {count} note{count === 1 ? "" : "s"} selected in the Browser.
-        {count === 0 ? " Select cards there to enable this scope." : ""}
-      </p>
-    );
-  }
-
-  function noteListControl(testId: string) {
-    return (
-      <label>
-        Note GUIDs
-        <textarea
-          data-testid={testId}
-          rows={3}
-          value={exportNoteList}
-          placeholder="One GUID per line or comma-separated"
-          onChange={(event) => setExportNoteList(event.target.value)}
-        />
-      </label>
-    );
+  function reveal(path: string) {
+    void platform
+      .revealPath(path)
+      .catch((caught: unknown) =>
+        setError(messageOf(caught, "Could not open the folder.")),
+      );
   }
 
   return (
@@ -465,305 +840,95 @@ export function ExportScreen({
       data-testid="export-surface"
       hidden={hidden}
     >
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <section className={styles.block}>
-        <h2>
-          Library JSON{" "}
-          <HelpButton
-            topic="transfer"
-            hint="Library JSON at the selected scope: the whole collection, a deck or its subdecks, a search, the Browser selection, a saved search, or a note GUID list."
-            subject="Library JSON export"
-          />
-        </h2>
-        <div className={styles.row}>
-          <label>
-            Scope
-            <select
-              data-testid="export-json-scope"
-              value={exportJsonScope}
-              onChange={(event) =>
-                setExportJsonScope(event.target.value as JsonScopeKind)
-              }
-            >
-              <option value="collection">Whole collection</option>
-              <option value="deck">Deck</option>
-              <option value="deck_subtrees">Deck + subdecks</option>
-              <option value="search">Search</option>
-              <option value="browser_selection">Browser selection</option>
-              <option value="saved_search">Saved search</option>
-              <option value="notes">Note list</option>
-            </select>
-          </label>
-          {exportJsonScope === "deck" ||
-          exportJsonScope === "deck_subtrees" ? (
-            <label>
-              Deck
-              <select
-                data-testid="export-json-deck"
-                value={exportDeckId}
-                onChange={(event) => setExportDeckId(event.target.value)}
-              >
-                <option value="">Choose a deck</option>
-                {decks.map((deck) => (
-                  <option key={deck.deck_id} value={deck.deck_id}>
-                    {deckPathLabel(deck, deckById)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {exportJsonScope === "saved_search"
-            ? savedSearchControl("export-json-saved-search")
-            : null}
-        </div>
-        {exportJsonScope === "search"
-          ? searchControl("export-json-search")
-          : null}
-        {exportJsonScope === "browser_selection" ? selectionHint() : null}
-        {exportJsonScope === "notes"
-          ? noteListControl("export-json-note-list")
-          : null}
-        {exportJsonScope === "saved_search" &&
-        exportableSavedSearches.length === 0 ? (
-          <p className={styles.hint}>
-            {savedSearches.length === 0
-              ? "No saved searches yet. Save one from the Browser search bar."
-              : "Saved searches with a semantic meaning are Browse-only and cannot be used as export scopes."}
-          </p>
-        ) : null}
-        <div className={styles.actions}>
-          <button
-            className={styles.primary}
-            type="button"
-            onClick={() => void exportJson()}
-            disabled={busy || jsonScope === null}
-          >
-            Export JSON
-          </button>
-          <button
-            className={styles.ghost}
-            type="button"
-            disabled={busy || !jsonText}
-            onClick={() => void saveJsonAs()}
-          >
-            Save as…
-          </button>
-        </div>
-        {jsonNotice ? (
-          <p className={styles.message} data-testid="export-json-notice">
-            {jsonNotice}
-          </p>
-        ) : null}
-        {exportJsonCount !== null ? (
-          <p className={styles.message}>
-            Exported {exportJsonCount} note
-            {exportJsonCount === 1 ? "" : "s"}.
-          </p>
-        ) : null}
-        <p className={styles.hint}>
-          A scoped Library JSON still restores into an empty library or merges
-          content into an existing one. Deck scopes are exact unless “Deck +
-          subdecks” is selected.
-        </p>
-        <textarea
-          aria-label="JSON payload"
-          rows={12}
-          value={jsonText}
-          placeholder="Library JSON appears here."
-          onChange={(event) => setJsonText(event.target.value)}
+      <div className={styles.importSurface}>
+        <FormatSelector
+          format={format}
+          fszcReason={availability.reason}
+          disabled={busy}
+          onChange={chooseFormat}
         />
-      </section>
 
-      <section className={styles.block}>
-        <h2>
-          Q&amp;A CSV / TSV{" "}
-          <HelpButton
-            topic="transfer"
-            hint="One row per note, one note type and one destination deck. Q&A writes fields plus tags, priority, and retention; Fields only writes raw fields for another SRS."
-            subject="CSV export"
+        <ScopeSection
+          format={format}
+          scopeKind={scopeKind}
+          onScopeKind={chooseScopeKind}
+          decks={decks}
+          deckId={deckId}
+          onDeckId={setDeckId}
+          search={search}
+          onSearch={setSearch}
+          savedSearches={exportableSavedSearches}
+          savedSearchName={savedSearchName}
+          onSavedSearchName={setSavedSearchName}
+          browseNoteCount={browseNoteIds.length}
+          noteList={noteList}
+          onNoteList={setNoteList}
+          disabled={busy}
+        />
+
+        <ExportOptionsSection
+          format={format}
+          options={options}
+          noteTypes={noteTypes}
+          fszcNoteType={fszc?.note_type ?? null}
+          disabled={busy}
+          onChange={updateOptions}
+        />
+
+        <ExportSummary
+          format={format}
+          data={summaryData}
+          loading={summaryLoading}
+          error={summaryError}
+        />
+
+        {error ? (
+          <p className={styles.error} role="alert" data-testid="export-error">
+            {error}
+          </p>
+        ) : null}
+
+        {result ? (
+          <ExportResult
+            result={result}
+            busy={busy}
+            onAgain={() => void runExport()}
+            onReveal={reveal}
           />
-        </h2>
-        <div className={styles.row}>
-          <label>
-            Source
-            <select
-              data-testid="export-csv-source"
-              value={exportCsvSource}
-              onChange={(event) =>
-                setExportCsvSource(event.target.value as CsvSourceKind)
-              }
+        ) : null}
+
+        <div className={styles.actionBar} data-testid="export-action-bar">
+          <div className={styles.actionBarMain}>
+            <button
+              className={styles.primary}
+              type="button"
+              data-testid="export-button"
+              disabled={busy || blocked !== null}
+              onClick={() => void runExport()}
             >
-              <option value="collection">Whole collection</option>
-              <option value="deck">Deck</option>
-              <option value="deck_subtrees">Deck + subdecks</option>
-              <option value="search">Search</option>
-              <option value="browser_selection">Browser selection</option>
-              <option value="saved_search">Saved search</option>
-              <option value="notes">Note list</option>
-            </select>
-          </label>
-          {exportCsvSource === "deck" ||
-          exportCsvSource === "deck_subtrees" ? (
-            <label>
-              Deck
-              <select
-                data-testid="export-csv-deck"
-                value={exportDeckId}
-                onChange={(event) => setExportDeckId(event.target.value)}
-              >
-                <option value="">Choose a deck</option>
-                {decks.map((deck) => (
-                  <option key={deck.deck_id} value={deck.deck_id}>
-                    {deckPathLabel(deck, deckById)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <label>
-            Format
-            <select
-              data-testid="export-csv-format"
-              value={exportCsvFormat}
-              onChange={(event) =>
-                setExportCsvFormat(event.target.value as CsvFormat)
-              }
-            >
-              <option value="qa">
-                Q&amp;A (fields + tags, priority, retention)
-              </option>
-              <option value="simple">Fields only (external SRS)</option>
-            </select>
-          </label>
-          <label>
-            Note type
-            <select
-              value={exportNoteType}
-              data-testid="export-note-type"
-              onChange={(event) => setExportNoteType(event.target.value)}
-            >
-              <option value="">
-                {exportCsvFormat === "qa"
-                  ? "Choose a note type"
-                  : "All note types"}
-              </option>
-              {noteTypes.map((type) => (
-                <option key={type.key} value={type.key}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {exportCsvFormat === "qa" ? (
-            <label className={styles.checkboxLabel}>
-              <input
-                type="checkbox"
-                data-testid="export-include-guid"
-                checked={exportIncludeGuid}
-                onChange={(event) =>
-                  setExportIncludeGuid(event.target.checked)
-                }
+              {busy ? "Exporting…" : `Export ${formatOption(format).label}`}
+            </button>
+            {blocked ? (
+              <span className={styles.actionStatus} data-testid="export-blocked">
+                {blocked}
+              </span>
+            ) : (
+              <span className={styles.actionStatus}>
+                Ready to export {formatOption(format).label.toLowerCase()}.
+              </span>
+            )}
+          </div>
+          {progress ? (
+            <div className={styles.actionProgress}>
+              <ArchiveProgressBar
+                state={progress}
+                kind="export"
+                onCancel={() => void cancelExport()}
               />
-              Include note GUID
-            </label>
+            </div>
           ) : null}
-          <label>
-            Delimiter
-            <select
-              value={exportDelimiter}
-              onChange={(event) => setExportDelimiter(event.target.value)}
-            >
-              <option value=",">Comma</option>
-              <option value={"\t"}>Tab</option>
-              <option value=";">Semicolon</option>
-              <option value="|">Pipe</option>
-            </select>
-          </label>
         </div>
-        {exportCsvSource === "search"
-          ? searchControl("export-csv-search")
-          : null}
-        {exportCsvSource === "browser_selection" ? selectionHint() : null}
-        {exportCsvSource === "saved_search"
-          ? savedSearchControl("export-csv-saved-search")
-          : null}
-        {exportCsvSource === "notes"
-          ? noteListControl("export-csv-note-list")
-          : null}
-        {exportCsvSource === "saved_search" &&
-        exportableSavedSearches.length === 0 ? (
-          <p className={styles.hint}>
-            {savedSearches.length === 0
-              ? "No saved searches yet. Save one from the Browser search bar."
-              : "Saved searches with a semantic meaning are Browse-only and cannot be used as export scopes."}
-          </p>
-        ) : null}
-        {exportCsvFormat === "qa" && !exportNoteType ? (
-          <p className={styles.hint}>
-            Choose a note type for Q&amp;A export.
-          </p>
-        ) : null}
-        {exportCsvFormat === "qa" &&
-        (exportCsvSource === "collection" ||
-          exportCsvSource === "deck_subtrees") ? (
-          <p className={styles.hint}>
-            CSV does not carry per-note deck placement. Import puts these rows
-            in the deck you choose; use the deck archive (.fszd) when the deck
-            tree matters.
-          </p>
-        ) : null}
-        <div className={styles.actions}>
-          <button
-            className={styles.primary}
-            type="button"
-            onClick={() => void exportCsv()}
-            disabled={
-              busy ||
-              csvScope === null ||
-              (exportCsvFormat === "qa" && !exportNoteType)
-            }
-          >
-            Export CSV
-          </button>
-          <button
-            className={styles.ghost}
-            type="button"
-            disabled={busy || !csvText}
-            onClick={() => void saveCsvAs()}
-          >
-            Save as…
-          </button>
-        </div>
-        {csvNotice ? (
-          <p className={styles.message} data-testid="export-csv-notice">
-            {csvNotice}
-          </p>
-        ) : null}
-        {exportCsvRows !== null ? (
-          <p className={styles.message}>
-            Exported {exportCsvRows} row{exportCsvRows === 1 ? "" : "s"}.
-          </p>
-        ) : null}
-        <p className={styles.hint}>
-          {exportCsvFormat === "simple"
-            ? "Fields only writes the selected note type’s raw field columns, with no GUID, deck, tags, priority, or retention. It is for another SRS and is not a round-trip format."
-            : "Q&A writes one row per note: fields, note GUID, tags, priority, and retention, with a # header block. Choose one note type and a destination deck. It carries no scheduling or media bytes; use the deck archive (.fszd) or collection archive (.fsz) for those."}
-        </p>
-        <textarea
-          aria-label="CSV payload"
-          rows={12}
-          value={csvText}
-          placeholder="CSV/TSV text appears here."
-          onChange={(event) => setCsvText(event.target.value)}
-        />
-      </section>
-      <FullCollectionExport />
-      <DeckArchiveExport decks={decks} defaultDeckId={exportDeckId} />
+      </div>
     </div>
   );
 }

@@ -19,8 +19,8 @@ import styles from "./TransferPanel.module.css";
 
 /**
  * One Transfer panel with two top-level tabs. Import is file-first and
- * auto-detects CSV, archives, and UWorld containers; Export keeps the current
- * scoped exports until Slice 10 replaces them.
+ * auto-detects CSV, archives, and UWorld containers. Export is one surface over
+ * five formats with a shared scope control and a live summary.
  */
 export function TransferPanel({ instance }: PanelProps) {
   const { client, events } = useServices();
@@ -109,9 +109,10 @@ export function TransferPanel({ instance }: PanelProps) {
       <header className={styles.header}>
         <h1>Import / export</h1>
         <p>
-          Import one file at a time. The file’s contents choose the format:
-          CSV/TSV, a collection or deck archive, or a UWorld container. Split
-          decks and containers are selected by their part01 parent.
+          Import one file at a time, or export one of five formats. Import
+          detects the format from the file’s contents: CSV/TSV, a collection or
+          deck archive, or a UWorld container. Split decks and containers are
+          selected by their part01 parent.
         </p>
       </header>
 
