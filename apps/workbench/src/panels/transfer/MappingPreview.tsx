@@ -1,50 +1,95 @@
-import type { CsvInspectOut, NoteTypeFieldOut } from "@fsrs-cards/api-client";
+import type { CsvInspectOut } from "@fsrs-cards/api-client";
 import { useState } from "react";
 
-import { fieldLabel, type ColumnMapping } from "./importMapping";
+import {
+  assignMappingColumn,
+  assignedColumns,
+  type ColumnMapping,
+  type MappingTarget,
+} from "./importMapping";
 import styles from "./TransferPanel.module.css";
 
-type TargetKey =
-  | `field:${number}`
-  | "guid"
-  | "tags"
-  | "priority"
-  | "retention";
-
-interface Target {
-  key: TargetKey;
+interface MappingTargetView {
+  key: string;
+  target: MappingTarget;
   label: string;
   required?: boolean;
-  fieldIndex?: number;
+  special?: boolean;
 }
 
 interface MappingPreviewProps {
-  inspection: CsvInspectOut;
-  fields: NoteTypeFieldOut[];
+  columns: CsvInspectOut["columns"];
+  preview: CsvInspectOut["preview"];
+  fieldLabels: string[];
+  mixed: boolean;
   mapping: ColumnMapping;
-  onChange: (update: Partial<ColumnMapping>) => void;
+  onChange: (mapping: ColumnMapping) => void;
+  rowLimit: number;
+  maxColumns: number;
 }
 
-function targetsFor(fields: NoteTypeFieldOut[]): Target[] {
+function targetsFor(
+  fieldLabels: string[],
+  mixed: boolean,
+): MappingTargetView[] {
   return [
-    ...fields.map((field, index) => ({
-      key: `field:${index}` as const,
-      label: fieldLabel(field.name),
+    {
+      key: "notetype",
+      target: { kind: "notetype" },
+      label: "Note type",
+      special: true,
+    },
+    {
+      key: "deck",
+      target: { kind: "deck" },
+      label: "Deck",
+      special: true,
+    },
+    {
+      key: "guid",
+      target: { kind: "guid" },
+      label: "GUID",
+      special: true,
+    },
+    {
+      key: "tags",
+      target: { kind: "tags" },
+      label: "Tags",
+      special: true,
+    },
+    {
+      key: "priority",
+      target: { kind: "priority" },
+      label: "Priority",
+      special: true,
+    },
+    {
+      key: "retention",
+      target: { kind: "retention" },
+      label: "Retention",
+      special: true,
+    },
+    ...fieldLabels.map((label, index) => ({
+      key: `field:${index}`,
+      target: { kind: "field", index } as const,
+      label: mixed ? `Field ${index + 1}` : label,
       required: index === 0,
-      fieldIndex: index,
     })),
-    { key: "guid", label: "GUID" },
-    { key: "tags", label: "Tags" },
-    { key: "priority", label: "Priority" },
-    { key: "retention", label: "Retention" },
   ];
 }
 
-function columnFor(mapping: ColumnMapping, target: Target): number | null {
-  if (target.fieldIndex !== undefined) {
-    return mapping.fieldColumns[target.fieldIndex] ?? null;
+function columnFor(
+  mapping: ColumnMapping,
+  target: MappingTarget,
+): number | null {
+  if (target.kind === "field") {
+    return mapping.fieldColumns[target.index] ?? null;
   }
-  switch (target.key) {
+  switch (target.kind) {
+    case "notetype":
+      return mapping.notetypeColumn;
+    case "deck":
+      return mapping.deckColumn;
     case "guid":
       return mapping.guidColumn;
     case "tags":
@@ -53,71 +98,53 @@ function columnFor(mapping: ColumnMapping, target: Target): number | null {
       return mapping.priorityColumn;
     case "retention":
       return mapping.retentionColumn;
-    default:
-      return null;
   }
 }
 
 export function MappingPreview({
-  inspection,
-  fields,
+  columns,
+  preview,
+  fieldLabels,
+  mixed,
   mapping,
   onChange,
+  rowLimit,
+  maxColumns,
 }: MappingPreviewProps) {
   const [dragColumn, setDragColumn] = useState<number | null>(null);
-  const targets = targetsFor(fields);
+  const visibleColumns = columns.slice(0, maxColumns);
+  const targets = targetsFor(fieldLabels, mixed);
+  const assigned = assignedColumns(mapping);
 
-  function assign(target: Target, column: number | null) {
-    const next: ColumnMapping = {
-      ...mapping,
-      fieldColumns: [...mapping.fieldColumns],
-    };
-    if (column !== null) {
-      next.fieldColumns = next.fieldColumns.map((value) =>
-        value === column ? null : value,
-      );
-      if (next.guidColumn === column) {
-        next.guidColumn = null;
-      }
-      if (next.tagsColumn === column) {
-        next.tagsColumn = null;
-      }
-      if (next.priorityColumn === column) {
-        next.priorityColumn = null;
-      }
-      if (next.retentionColumn === column) {
-        next.retentionColumn = null;
-      }
-    }
-    if (target.fieldIndex !== undefined) {
-      next.fieldColumns[target.fieldIndex] = column;
-    } else if (target.key === "guid") {
-      next.guidColumn = column;
-    } else if (target.key === "tags") {
-      next.tagsColumn = column;
-    } else if (target.key === "priority") {
-      next.priorityColumn = column;
-    } else if (target.key === "retention") {
-      next.retentionColumn = column;
-    }
-    onChange(next);
+  function assign(target: MappingTarget, column: number | null) {
+    onChange(assignMappingColumn(mapping, target, column));
   }
 
-  function drop(target: Target) {
-    if (dragColumn !== null) {
-      assign(target, dragColumn);
+  function optionsFor(target: MappingTarget) {
+    if (!target || target.kind !== "field") {
+      return visibleColumns;
     }
-    setDragColumn(null);
+    const current = columnFor(mapping, target);
+    return visibleColumns.filter(
+      (column) =>
+        column.index === current ||
+        !targets.some(
+          (view) =>
+            view.target.kind !== "field" &&
+            columnFor(mapping, view.target) === column.index,
+        ),
+    );
   }
 
   return (
     <div data-testid="field-mapping">
       <p className={styles.hint}>
-        Drag a file column onto a target, or use the selector. Header names
-        only suggest the mapping; the targets decide the import.
+        Regular column N feeds field N of each row’s note type. Special
+        columns are excluded from the field slots. Header names only suggest
+        the mapping; the targets decide the import.
       </p>
       <div className={styles.columnChips} data-testid="mapping-columns">
-        {inspection.columns.map((column) => (
+        {visibleColumns.map((column) => (
           <button
             key={column.index}
             type="button"
@@ -130,46 +157,53 @@ export function MappingPreview({
             }
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData(
-                "text/plain",
-                String(column.index),
-              );
+              event.dataTransfer.setData("text/plain", String(column.index));
               setDragColumn(column.index);
             }}
             onDragEnd={() => setDragColumn(null)}
           >
             <span className={styles.columnNumber}>{column.index + 1}</span>
             <span>{column.label || "(no label)"}</span>
+            {assigned.has(column.index) ? (
+              <span className={styles.columnAssigned} aria-hidden="true">
+                ●
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
       <div className={styles.mappingTargets}>
-        {targets.map((target) => {
-          const column = columnFor(mapping, target);
+        {targets.map((view) => {
+          const column = columnFor(mapping, view.target);
           return (
             <label
-              key={target.key}
-              data-testid={`mapping-target-${target.key}`}
+              key={view.key}
+              data-testid={`mapping-target-${view.key}`}
               className={
                 dragColumn !== null
                   ? styles.dropTargetActive
-                  : styles.dropTarget
+                  : view.special
+                    ? `${styles.dropTarget} ${styles.dropTargetSpecial}`
+                    : styles.dropTarget
               }
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
-                drop(target);
+                if (dragColumn !== null) {
+                  assign(view.target, dragColumn);
+                }
+                setDragColumn(null);
               }}
             >
-              {target.label}
-              {target.required ? (
+              {view.label}
+              {view.required ? (
                 <span className={styles.required}> *</span>
               ) : null}
               <select
                 value={column ?? ""}
                 onChange={(event) =>
                   assign(
-                    target,
+                    view.target,
                     event.target.value === ""
                       ? null
                       : Number(event.target.value),
@@ -177,7 +211,7 @@ export function MappingPreview({
                 }
               >
                 <option value="">Not mapped</option>
-                {inspection.columns.map((option) => (
+                {optionsFor(view.target).map((option) => (
                   <option key={option.index} value={option.index}>
                     {option.index + 1}: {option.label || "(no label)"}
                   </option>
@@ -191,25 +225,23 @@ export function MappingPreview({
         <table className={styles.preview} data-testid="mapping-preview">
           <thead>
             <tr>
-              {targets.map((target) => (
-                <th key={target.key} scope="col">
-                  {target.label}
+              {targets.map((view) => (
+                <th key={view.key} scope="col">
+                  {view.label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {inspection.preview.map((row, rowIndex) => (
+            {preview.slice(0, rowLimit).map((row, rowIndex) => (
               <tr key={`mapped-${rowIndex}`}>
-                {targets.map((target) => {
-                  const column = columnFor(mapping, target);
+                {targets.map((view) => {
+                  const column = columnFor(mapping, view.target);
                   const value =
                     column === null ? "" : row[column] ?? "";
                   return (
-                    <td key={target.key} title={value}>
-                      <span className={styles.cellText}>
-                        {value || "—"}
-                      </span>
+                    <td key={view.key} title={value}>
+                      <span className={styles.cellText}>{value || "—"}</span>
                     </td>
                   );
                 })}
