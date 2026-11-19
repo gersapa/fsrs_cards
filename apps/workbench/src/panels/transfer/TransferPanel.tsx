@@ -499,6 +499,8 @@ export function TransferPanel({ instance }: PanelProps) {
           tag_updated: tagsUpdated,
           default_priority: defaultPriority,
           default_retention: parseRetention(defaultRetention),
+          single_transaction: true,
+          tag_separator: "semicolon",
         };
         result = await client.importCsv(body);
       } else {

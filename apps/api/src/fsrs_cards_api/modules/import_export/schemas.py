@@ -7,8 +7,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-ExistingNotes = Literal["update", "ignore", "duplicate"]
+ExistingNotes = Literal["update", "ignore", "preserve", "duplicate"]
 MatchScope = Literal["notetype", "notetype_and_deck"]
+TagSeparator = Literal["semicolon", "whitespace"]
 CsvExportFormat = Literal["qa", "simple"]
 
 
@@ -143,10 +144,15 @@ class CsvImportSchema(BaseModel):
     field_columns: list[int | None]
     delimiter: str | None = Field(default=None, min_length=1, max_length=1)
     has_header: bool | None = None
+    first_row_header: bool | None = None
     guid_column: int | None = Field(default=None, ge=0)
     tags_column: int | None = Field(default=None, ge=0)
     priority_column: int | None = Field(default=None, ge=0)
     retention_column: int | None = Field(default=None, ge=0)
+    notetype_column: int | None = Field(default=None, ge=0)
+    deck_column: int | None = Field(default=None, ge=0)
+    tag_separator: TagSeparator = "semicolon"
+    html: bool | None = None
     option_columns: list[CsvOptionColumnSchema] = Field(default_factory=list)
     existing_notes: ExistingNotes = "update"
     match_scope: MatchScope = "notetype"
@@ -154,6 +160,8 @@ class CsvImportSchema(BaseModel):
     tag_updated: list[str] = Field(default_factory=list)
     default_priority: int = Field(default=3, ge=1, le=5)
     default_retention: float | None = Field(default=None, ge=0.80, le=0.97)
+    single_transaction: bool = True
+    progress_id: str | None = Field(default=None, max_length=64)
 
 
 class LibraryJsonImportSchema(BaseModel):
@@ -238,6 +246,17 @@ class ImportIssueOut(BaseModel):
     field: str | None = None
 
 
+class ImportDetailOut(BaseModel):
+    row: int | None = None
+    action: Literal["new", "updated", "skipped", "failed"]
+    note_id: UUID | None = None
+    guid: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    code: str | None = None
+    message: str | None = None
+
+
 class ImportReportOut(BaseModel):
     format: Literal["csv", "library-json", "fszc", "fsz", "fszd"]
     mode: str | None = None
@@ -253,6 +272,7 @@ class ImportReportOut(BaseModel):
     errors_total: int = 0
     errors_truncated: bool = False
     warnings: list[ImportIssueOut] = Field(default_factory=list)
+    details: list[ImportDetailOut] = Field(default_factory=list)
 
 
 # -- full collection archive (.fsz) ------------------------------------------

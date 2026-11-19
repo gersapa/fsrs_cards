@@ -698,6 +698,8 @@ describe("createFsrsCardsClient", () => {
       existing_notes: "update",
       match_scope: "notetype",
       default_priority: 3,
+      single_transaction: true,
+      tag_separator: "semicolon",
     });
     expect(report.added).toBe(2);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -713,6 +715,8 @@ describe("createFsrsCardsClient", () => {
           existing_notes: "update",
           match_scope: "notetype",
           default_priority: 3,
+          single_transaction: true,
+          tag_separator: "semicolon",
         }),
       }),
     );

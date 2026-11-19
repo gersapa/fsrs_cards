@@ -3552,6 +3552,18 @@
             "title": "Create Missing Decks",
             "type": "boolean"
           },
+          "deck_column": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Column"
+          },
           "deck_id": {
             "format": "uuid",
             "title": "Deck Id",
@@ -3607,6 +3619,7 @@
             "enum": [
               "update",
               "ignore",
+              "preserve",
               "duplicate"
             ],
             "title": "Existing Notes",
@@ -3625,6 +3638,17 @@
             },
             "title": "Field Columns",
             "type": "array"
+          },
+          "first_row_header": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Row Header"
           },
           "guid_column": {
             "anyOf": [
@@ -3649,6 +3673,17 @@
             ],
             "title": "Has Header"
           },
+          "html": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html"
+          },
           "match_scope": {
             "default": "notetype",
             "enum": [
@@ -3663,6 +3698,18 @@
             "minLength": 1,
             "title": "Note Type",
             "type": "string"
+          },
+          "notetype_column": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notetype Column"
           },
           "option_columns": {
             "items": {
@@ -3683,6 +3730,18 @@
             ],
             "title": "Priority Column"
           },
+          "progress_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Id"
+          },
           "retention_column": {
             "anyOf": [
               {
@@ -3695,12 +3754,26 @@
             ],
             "title": "Retention Column"
           },
+          "single_transaction": {
+            "default": true,
+            "title": "Single Transaction",
+            "type": "boolean"
+          },
           "tag_all": {
             "items": {
               "type": "string"
             },
             "title": "Tag All",
             "type": "array"
+          },
+          "tag_separator": {
+            "default": "semicolon",
+            "enum": [
+              "semicolon",
+              "whitespace"
+            ],
+            "title": "Tag Separator",
+            "type": "string"
           },
           "tag_updated": {
             "items": {
@@ -5702,6 +5775,103 @@
         "title": "HourlyPointOut",
         "type": "object"
       },
+      "ImportDetailOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "new",
+              "updated",
+              "skipped",
+              "failed"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "deck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck"
+          },
+          "guid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guid"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Id"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ImportDetailOut",
+        "type": "object"
+      },
       "ImportInspectSchema": {
         "properties": {
           "content": {
@@ -5820,6 +5990,13 @@
             },
             "title": "Counts",
             "type": "object"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ImportDetailOut"
+            },
+            "title": "Details",
+            "type": "array"
           },
           "errors": {
             "items": {
@@ -6188,6 +6365,7 @@
             "enum": [
               "update",
               "ignore",
+              "preserve",
               "duplicate"
             ],
             "title": "Existing Notes",
@@ -18856,6 +19034,106 @@
           }
         ],
         "summary": "Import Csv",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/csv/progress/{progress_id}": {
+      "get": {
+        "operationId": "csv_progress_v1_import_csv_progress__progress_id__get",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Csv Progress",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/import/csv/progress/{progress_id}/cancel": {
+      "post": {
+        "operationId": "cancel_csv_progress_v1_import_csv_progress__progress_id__cancel_post",
+        "parameters": [
+          {
+            "description": "Import progress id",
+            "in": "path",
+            "name": "progress_id",
+            "required": true,
+            "schema": {
+              "description": "Import progress id",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "title": "Progress Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cancel Csv Progress",
         "tags": [
           "transfer"
         ]

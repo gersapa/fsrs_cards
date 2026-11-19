@@ -72,6 +72,8 @@ class CsvHeaderBlock:
     retention_column: int | None = None
     notetype_column: int | None = None
     deck_column: int | None = None
+    html: bool | None = None
+    tag_separator: str | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -185,6 +187,8 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
     deck: str | None = None
     tags: tuple[str, ...] = ()
     columns_raw: str | None = None
+    html: bool | None = None
+    tag_separator: str | None = None
     special: dict[str, int] = {}
     warnings: list[str] = []
     for key, value in header_lines:
@@ -222,13 +226,25 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
                 )
             else:
                 special[key] = column
-                warnings.append(
-                    f"#{key} is not supported yet; that column is ignored."
-                )
         elif key == "html":
-            warnings.append(
-                "#html is not supported; fields are treated as text."
-            )
+            flag = value.strip().casefold()
+            if flag in {"1", "true", "yes", "on"}:
+                html = True
+            elif flag in {"0", "false", "no", "off"}:
+                html = False
+            else:
+                warnings.append(
+                    f"#html needs a boolean value; got {value.strip()!r}."
+                )
+        elif key in {"tag separator", "tags separator", "tag_separator"}:
+            name = value.strip().casefold()
+            if name in {"semicolon", "whitespace"}:
+                tag_separator = name
+            else:
+                warnings.append(
+                    f"#{key} must be Semicolon or Whitespace; "
+                    f"got {value.strip()!r}."
+                )
         else:
             warnings.append(f"Unknown header #{key} was ignored.")
 
@@ -264,6 +280,8 @@ def parse_header_block(content: str) -> tuple[CsvHeaderBlock | None, str]:
             retention_column=special.get("retention column"),
             notetype_column=special.get("notetype column"),
             deck_column=special.get("deck column"),
+            html=html,
+            tag_separator=tag_separator,
             warnings=tuple(warnings),
         ),
         remainder,

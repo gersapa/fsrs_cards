@@ -30,6 +30,7 @@ from fsrs_cards_api.modules.import_export.schemas import (
     FszInspectOut,
     FszSectionOut,
     FszSummaryOut,
+    ImportDetailOut,
     ImportInspectOut,
     ImportInspectSchema,
     ImportIssueOut,
@@ -90,6 +91,19 @@ def _report(
         errors_total=report.errors_total,
         errors_truncated=report.errors_truncated,
         warnings=[_issue(item) for item in report.warnings[:100]],
+        details=[
+            ImportDetailOut(
+                row=detail.row,
+                action=detail.action,
+                note_id=detail.note_id,
+                guid=detail.guid,
+                note_type=detail.note_type,
+                deck=detail.deck,
+                code=detail.code,
+                message=detail.message,
+            )
+            for detail in report.details[:200]
+        ],
     )
 
 
@@ -161,10 +175,15 @@ def import_csv(
             field_columns=tuple(payload.field_columns),
             delimiter=payload.delimiter,
             has_header=payload.has_header,
+            first_row_header=payload.first_row_header,
             guid_column=payload.guid_column,
             tags_column=payload.tags_column,
             priority_column=payload.priority_column,
             retention_column=payload.retention_column,
+            notetype_column=payload.notetype_column,
+            deck_column=payload.deck_column,
+            tag_separator=payload.tag_separator,
+            html=payload.html,
             option_columns=tuple(
                 CsvOptionColumn(
                     column=column.column,
@@ -178,9 +197,32 @@ def import_csv(
             tag_updated=tuple(payload.tag_updated),
             default_priority=payload.default_priority,
             default_retention=payload.default_retention,
+            single_transaction=payload.single_transaction,
         ),
+        progress_id=payload.progress_id,
     )
     return _report("csv", report)
+
+
+@router.get("/import/csv/progress/{progress_id}", response_model=FszcProgressOut)
+def csv_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.csv_progress(user, progress_id))
+
+
+@router.post(
+    "/import/csv/progress/{progress_id}/cancel",
+    response_model=FszcProgressOut,
+)
+def cancel_csv_progress(
+    user: LocalUserDep,
+    service: ServiceDep,
+    progress_id: ProgressId,
+) -> FszcProgressOut:
+    return _progress(service.cancel_csv_import(user, progress_id))
 
 
 @router.post("/import/fszc/inspect", response_model=FszcInspectOut)

@@ -81,14 +81,31 @@ def test_columns_header_is_a_header_alias() -> None:
     assert parsed.header.columns == ("front", "back")
 
 
-def test_unsupported_and_unknown_headers_warn() -> None:
+def test_special_columns_and_html_headers_are_supported() -> None:
     parsed = parse_csv(
-        "#notetype column:1\n#mystery:value\nfront,back\na,b\n",
+        "#notetype column:1\n#deck column:2\n#html:true\n"
+        "#tag separator:Whitespace\n#mystery:value\n"
+        "front,back\na,b\n",
         delimiter=None,
         has_header=None,
         field_names=("front", "back"),
     )
     assert parsed.header is not None
     assert parsed.header.notetype_column == 0
-    assert any("not supported yet" in item for item in parsed.header.warnings)
+    assert parsed.header.deck_column == 1
+    assert parsed.header.html is True
+    assert parsed.header.tag_separator == "whitespace"
+    assert not any("not supported" in item for item in parsed.header.warnings)
     assert any("Unknown header" in item for item in parsed.header.warnings)
+
+
+def test_preview_supports_the_ten_row_overflow() -> None:
+    rows = "\n".join(f"q{index},a{index}" for index in range(12))
+    parsed = parse_csv(
+        f"front,back\n{rows}\n",
+        delimiter=",",
+        has_header=True,
+        field_names=("front", "back"),
+    )
+    assert len(parsed.preview()) == 5
+    assert len(parsed.preview(10)) == 10

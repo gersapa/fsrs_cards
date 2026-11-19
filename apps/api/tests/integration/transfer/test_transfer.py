@@ -1571,3 +1571,201 @@ def test_transfer_api_scoped_exports(
     )
     assert collection.status_code == 200
     assert "scope" not in collection.json()
+
+
+# -- Slice 1: shared positional CSV engine -----------------------------------
+
+
+def test_csv_mixed_note_types_share_positional_mapping(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "note_type,front,back\n"
+            "basic,Mixed question,Mixed answer\n"
+            "cloze,{{c1::Cloze question}},extra\n",
+            deck.id,
+            notetype_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.added, report.errors) == (2, ())
+    notes = _notes(content, user, deck.id)
+    by_type = {note.note.note_type_key: note for note in notes}
+    assert set(by_type) == {"basic", "cloze"}
+    assert by_type["basic"].note.fields["front"] == "Mixed question"
+    assert by_type["cloze"].note.fields["text"] == "{{c1::Cloze question}}"
+    assert by_type["cloze"].note.fields["back_extra"] == "extra"
+
+
+def test_csv_resolves_note_type_and_deck_per_row(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "Default")
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "deck,front,back\n"
+            "Row Deck A,Question A,Answer A\n"
+            "Row Deck B::Child,Question B,Answer B\n",
+            deck.id,
+            deck_column=0,
+            field_columns=(1, 2),
+            has_header=True,
+        ),
+    )
+    assert (report.added, report.errors) == (2, ())
+    paths = content.deck_paths(user)  # type: ignore[arg-type]
+    by_path = {path: deck_id for deck_id, path in paths.items()}
+    assert "Row Deck A" in by_path
+    assert "Row Deck B::Child" in by_path
+    first = _notes(content, user, by_path["Row Deck A"])
+    second = _notes(content, user, by_path["Row Deck B::Child"])
+    assert [note.note.fields["front"] for note in first] == ["Question A"]
+    assert [note.note.fields["front"] for note in second] == ["Question B"]
+    # The default deck is untouched when every row names a deck.
+    assert _notes(content, user, deck.id) == ()
+
+
+def test_csv_duplicate_mode_skips_an_existing_guid(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    guid = str(uuid4())
+    base = f"guid,front,back\n{guid},Duplicate front,Answer\n"
+    assert transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(base, deck.id, guid_column=0, field_columns=(1, 2)),
+    ).added == 1
+    duplicate = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            base,
+            deck.id,
+            guid_column=0,
+            field_columns=(1, 2),
+            existing_notes="duplicate",
+        ),
+    )
+    assert (duplicate.added, duplicate.ignored) == (0, 1)
+    assert duplicate.details[0].action == "skipped"
+    assert duplicate.details[0].code == "duplicate_guid"
+    assert len(_notes(content, user, deck.id)) == 1
+
+
+def test_csv_preserve_aliases_the_ignore_mode(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    base = "front,back\nPreserved,First\n"
+    assert transfer.import_csv(
+        user, _csv(base, deck.id)  # type: ignore[arg-type]
+    ).added == 1
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(base, deck.id, existing_notes="preserve"),
+    )
+    assert (report.added, report.ignored) == (0, 1)
+    assert _notes(content, user, deck.id)[0].note.fields["back"] == "First"
+
+
+def test_csv_whitespace_tag_separator(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "front,back,tags\nQ,A,one two  three\n",
+            deck.id,
+            tags_column=2,
+            tag_separator="whitespace",
+        ),
+    )
+    assert set(_notes(content, user, deck.id)[0].tags) == {
+        "one",
+        "two",
+        "three",
+    }
+
+
+def test_csv_single_transaction_cancel_rolls_back_every_row(
+    content: ContentService,
+    user: object,
+) -> None:
+    from fsrs_cards_api.modules.import_export.notes import (
+        IncomingNote,
+        NoteImportOptions,
+        import_notes,
+    )
+
+    deck = _deck(content, user)
+    items = [
+        IncomingNote(
+            fields={"front": f"Cancel {index}", "back": "answer"},
+            row=index + 2,
+        )
+        for index in range(3)
+    ]
+    calls = {"count": 0}
+
+    def should_cancel() -> bool:
+        calls["count"] += 1
+        return calls["count"] > 1
+
+    report = import_notes(
+        content,
+        user,  # type: ignore[arg-type]
+        NoteImportOptions(
+            note_type_key="basic",
+            deck_id=deck.id,  # type: ignore[arg-type]
+            single_transaction=True,
+        ),
+        items,
+        should_cancel=should_cancel,
+    )
+    assert report.cancelled is True
+    assert report.added == 0
+    assert report.details == ()
+    assert _notes(content, user, deck.id) == ()
+
+
+def test_csv_progress_and_cancel_aliases(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    from fsrs_cards_api.modules.import_export.errors import (
+        ImportProgressNotFound,
+    )
+
+    deck = _deck(content, user)
+    progress_id = "csvprogress001"
+    report = transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv("front,back\nProgress,Answer\n", deck.id),
+        progress_id=progress_id,
+    )
+    assert report.added == 1
+    snapshot = transfer.csv_progress(user, progress_id)  # type: ignore[arg-type]
+    assert snapshot.done is True
+    assert snapshot.phase == "done"
+    cancelled = transfer.cancel_csv_import(
+        user, progress_id  # type: ignore[arg-type]
+    )
+    assert cancelled.done is True
+    with pytest.raises(ImportProgressNotFound):
+        transfer.csv_progress(user, "unknownprogress1")  # type: ignore[arg-type]

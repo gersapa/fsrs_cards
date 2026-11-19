@@ -1210,6 +1210,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/import/csv/progress/{progress_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Csv Progress */
+        get: operations["csv_progress_v1_import_csv_progress__progress_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/import/csv/progress/{progress_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Csv Progress */
+        post: operations["cancel_csv_progress_v1_import_csv_progress__progress_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/import/fsz": {
         parameters: {
             query?: never;
@@ -4370,6 +4404,8 @@ export interface components {
              * @default true
              */
             create_missing_decks: boolean;
+            /** Deck Column */
+            deck_column?: number | null;
             /**
              * Deck Id
              * Format: uuid
@@ -4391,13 +4427,17 @@ export interface components {
              * @default update
              * @enum {string}
              */
-            existing_notes: "update" | "ignore" | "duplicate";
+            existing_notes: "update" | "ignore" | "preserve" | "duplicate";
             /** Field Columns */
             field_columns: (number | null)[];
+            /** First Row Header */
+            first_row_header?: boolean | null;
             /** Guid Column */
             guid_column?: number | null;
             /** Has Header */
             has_header?: boolean | null;
+            /** Html */
+            html?: boolean | null;
             /**
              * Match Scope
              * @default notetype
@@ -4406,14 +4446,29 @@ export interface components {
             match_scope: "notetype" | "notetype_and_deck";
             /** Note Type */
             note_type: string;
+            /** Notetype Column */
+            notetype_column?: number | null;
             /** Option Columns */
             option_columns?: components["schemas"]["CsvOptionColumnSchema"][];
             /** Priority Column */
             priority_column?: number | null;
+            /** Progress Id */
+            progress_id?: string | null;
             /** Retention Column */
             retention_column?: number | null;
+            /**
+             * Single Transaction
+             * @default true
+             */
+            single_transaction: boolean;
             /** Tag All */
             tag_all?: string[];
+            /**
+             * Tag Separator
+             * @default semicolon
+             * @enum {string}
+             */
+            tag_separator: "semicolon" | "whitespace";
             /** Tag Updated */
             tag_updated?: string[];
             /** Tags Column */
@@ -5153,6 +5208,28 @@ export interface components {
             /** Success Rate */
             success_rate: number | null;
         };
+        /** ImportDetailOut */
+        ImportDetailOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "new" | "updated" | "skipped" | "failed";
+            /** Code */
+            code?: string | null;
+            /** Deck */
+            deck?: string | null;
+            /** Guid */
+            guid?: string | null;
+            /** Message */
+            message?: string | null;
+            /** Note Id */
+            note_id?: string | null;
+            /** Note Type */
+            note_type?: string | null;
+            /** Row */
+            row?: number | null;
+        };
         /** ImportInspectSchema */
         ImportInspectSchema: {
             /** Content */
@@ -5193,6 +5270,8 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+            /** Details */
+            details?: components["schemas"]["ImportDetailOut"][];
             /** Errors */
             errors?: components["schemas"]["ImportIssueOut"][];
             /**
@@ -5342,7 +5421,7 @@ export interface components {
              * @default update
              * @enum {string}
              */
-            existing_notes: "update" | "ignore" | "duplicate";
+            existing_notes: "update" | "ignore" | "preserve" | "duplicate";
             /**
              * Match Scope
              * @default notetype
@@ -11094,6 +11173,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    csv_progress_v1_import_csv_progress__progress_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_csv_progress_v1_import_csv_progress__progress_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import progress id */
+                progress_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcProgressOut"];
                 };
             };
             /** @description Validation Error */

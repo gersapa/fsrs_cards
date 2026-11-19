@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from typing import Literal
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
@@ -46,6 +47,8 @@ MAX_ERRORS = 100
 MIN_RETENTION = 0.80
 MAX_RETENTION = 0.97
 
+ImportAction = Literal["new", "updated", "skipped", "failed"]
+
 
 @dataclass(frozen=True, slots=True)
 class ImportIssue:
@@ -54,6 +57,20 @@ class ImportIssue:
     row: int | None = None
     column: int | None = None
     field: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ImportDetail:
+    """One row of the unified import log."""
+
+    row: int | None
+    action: ImportAction
+    note_id: UUID | None = None
+    guid: str | None = None
+    note_type: str | None = None
+    deck: str | None = None
+    code: str | None = None
+    message: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +90,7 @@ class ImportReport:
     source_kept: int = 0
     source_missing: int = 0
     cancelled: bool = False
+    details: tuple[ImportDetail, ...] = ()
 
     @property
     def errors_truncated(self) -> bool:
@@ -97,6 +115,7 @@ class ImportReport:
             source_kept=self.source_kept + other.source_kept,
             source_missing=self.source_missing + other.source_missing,
             cancelled=self.cancelled or other.cancelled,
+            details=(*self.details, *other.details),
         )
 
 
@@ -111,6 +130,11 @@ class IncomingNote:
     revision: int | None = None
     content_hash: str | None = None
     row: int | None = None
+    # Per-row destination resolved from a mixed table. When omitted the run's
+    # default note type and deck apply.
+    note_type_key: str | None = None
+    deck_id: UUID | None = None
+    deck_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +152,12 @@ class NoteImportOptions:
     # Library JSON and `.fsz` carry stored (already normalized) choice text;
     # CSV and `.fszc` carry authoring prefixes that must be checked.
     stored_choices: bool = False
+    # Default deck path for rows that do not carry one.
+    deck_path: str | None = None
+    create_missing_decks: bool = True
+    # One UnitOfWork for the whole run: row savepoints skip bad rows and any
+    # cancel/fatal error rolls back every row.
+    single_transaction: bool = False
 
 
 @dataclass(slots=True)
@@ -147,6 +177,7 @@ class _ReportBuilder:
     source_kept: int = 0
     source_missing: int = 0
     cancelled: bool = False
+    details: list[ImportDetail] = field(default_factory=list)
 
     def error(
         self,
@@ -156,6 +187,8 @@ class _ReportBuilder:
         row: int | None = None,
         column: int | None = None,
         field: str | None = None,
+        note_type: str | None = None,
+        deck: str | None = None,
     ) -> None:
         self.errors_total += 1
         if len(self.errors) < MAX_ERRORS:
@@ -168,6 +201,16 @@ class _ReportBuilder:
                     field=field,
                 )
             )
+        self.details.append(
+            ImportDetail(
+                row=row,
+                action="failed",
+                note_type=note_type,
+                deck=deck,
+                code=code,
+                message=message,
+            )
+        )
 
     def warning(
         self,
@@ -179,6 +222,9 @@ class _ReportBuilder:
         self.warnings.append(
             ImportIssue(code=code, message=message, row=row)
         )
+
+    def detail(self, detail: ImportDetail) -> None:
+        self.details.append(detail)
 
     def build(self) -> ImportReport:
         return ImportReport(
@@ -197,7 +243,12 @@ class _ReportBuilder:
             source_kept=self.source_kept,
             source_missing=self.source_missing,
             cancelled=self.cancelled,
+            details=tuple(self.details),
         )
+
+
+def _normalize_existing_notes(value: str) -> str:
+    return "ignore" if value == "preserve" else value
 
 
 def _normalize_tags(tags: tuple[str, ...]) -> tuple[str, ...]:
@@ -283,6 +334,181 @@ def _candidate_from_summary(
     )
 
 
+@dataclass(slots=True)
+class _TypeContext:
+    note_type: NoteType
+    first_field: str
+    legacy_options: bool
+
+
+class _ImportRun:
+    """Mutable per-run caches shared by every row."""
+
+    def __init__(
+        self,
+        content_service: ContentService,
+        user_id: UserId,
+        options: NoteImportOptions,
+    ) -> None:
+        self.content_service = content_service
+        self.user_id = user_id
+        self.options = options
+        self.guid_entries = content_service.list_note_guid_index(user_id)
+        self._types: dict[str, _TypeContext] = {}
+        self._indexes: dict[tuple[str, UUID | None], ImportCandidateIndex] = {}
+        self.deck_labels: dict[UUID, str] = dict(
+            content_service.deck_paths(user_id)
+        )
+        self.default_deck_label = self.deck_labels.get(options.deck_id)
+
+    def type_context(self, key: str) -> _TypeContext:
+        context = self._types.get(key)
+        if context is not None:
+            return context
+        note_type = self.content_service.get_note_type_by_key(
+            self.user_id, key
+        )
+        if not note_type.fields:
+            raise InvalidNote("the note type has no fields")
+        context = _TypeContext(
+            note_type=note_type,
+            first_field=note_type.fields[0].name,
+            legacy_options=(
+                note_type.supports_options
+                and choice_spec(note_type) is None
+            ),
+        )
+        self._types[key] = context
+        return context
+
+    def index(
+        self,
+        context: _TypeContext,
+        deck_id: UUID,
+    ) -> ImportCandidateIndex:
+        deck_scope: UUID | None = (
+            deck_id if self.options.match_scope == "notetype_and_deck" else None
+        )
+        cache_key = (context.note_type.key, deck_scope)
+        index = self._indexes.get(cache_key)
+        if index is not None:
+            return index
+        deck_ids = None
+        if deck_scope is not None:
+            deck_ids = frozenset(
+                self.content_service.deck_subtree_ids(
+                    self.user_id, deck_scope
+                )
+            )
+        candidates = self.content_service.list_import_candidates(
+            self.user_id, context.note_type.key
+        )
+        index = ImportCandidateIndex(
+            candidates,
+            self.guid_entries,
+            note_type_key=context.note_type.key,
+            first_field=context.first_field,
+            deck_ids=deck_ids,
+        )
+        self._indexes[cache_key] = index
+        return index
+
+    def index_cached(
+        self,
+        context: _TypeContext,
+        deck_id: UUID,
+    ) -> ImportCandidateIndex | None:
+        """Return an index already built for this type/deck without querying."""
+        deck_scope: UUID | None = (
+            deck_id if self.options.match_scope == "notetype_and_deck" else None
+        )
+        return self._indexes.get((context.note_type.key, deck_scope))
+
+    def empty_index(
+        self,
+        context: _TypeContext,
+        deck_id: UUID,
+    ) -> ImportCandidateIndex:
+        """An index with no local candidates, used for a deck created mid-run.
+
+        GUID matching still works because the global GUID entries are shared.
+        """
+        deck_scope: UUID | None = (
+            deck_id if self.options.match_scope == "notetype_and_deck" else None
+        )
+        cache_key = (context.note_type.key, deck_scope)
+        index = self._indexes.get(cache_key)
+        if index is not None:
+            return index
+        index = ImportCandidateIndex(
+            (),
+            self.guid_entries,
+            note_type_key=context.note_type.key,
+            first_field=context.first_field,
+            deck_ids=None,
+        )
+        self._indexes[cache_key] = index
+        return index
+
+    def deck_label(self, deck_id: UUID | None) -> str | None:
+        if deck_id is None:
+            return None
+        return self.deck_labels.get(deck_id) or str(deck_id)
+
+
+def _prepare_run(run: _ImportRun, items: list[IncomingNote]) -> None:
+    """Resolve types and build candidate indexes before any write transaction.
+
+    Every lookup opens its own transaction, so doing them lazily inside the
+    import transaction would deadlock on SQLite's ``BEGIN IMMEDIATE``. Rows
+    whose deck is created during the run get an empty index in the loop.
+    """
+    options = run.options
+    for item in items:
+        key = item.note_type_key or options.note_type_key
+        context = run.type_context(key)
+        if options.match_scope == "notetype":
+            run.index(context, options.deck_id)
+        elif item.deck_id is not None:
+            run.index(context, item.deck_id)
+        elif (
+            item.deck_path is None
+            and (options.deck_path is None or not options.deck_path.strip())
+        ):
+            run.index(context, options.deck_id)
+
+
+def _resolve_deck(
+    run: _ImportRun,
+    item: IncomingNote,
+    *,
+    uow: ContentUnitOfWork | None,
+) -> tuple[UUID, str | None]:
+    options = run.options
+    if item.deck_id is not None:
+        label = item.deck_path or run.deck_label(item.deck_id)
+        return item.deck_id, label
+    path = item.deck_path if item.deck_path is not None else options.deck_path
+    if path is None or not path.strip():
+        return options.deck_id, run.deck_label(options.deck_id)
+    resolved_path = path.strip()
+    if options.create_missing_decks:
+        if uow is not None:
+            deck_id = run.content_service.ensure_deck_path_in_uow(
+                uow, run.user_id, resolved_path
+            )
+        else:
+            deck_id = run.content_service.ensure_deck_path(
+                run.user_id, resolved_path
+            )
+        run.deck_labels[deck_id] = resolved_path
+        return deck_id, resolved_path
+    deck_id = run.content_service.resolve_deck_path(
+        run.user_id, resolved_path
+    )
+    return deck_id, resolved_path
+
+
 def import_notes(
     content_service: ContentService,
     user_id: UserId,
@@ -293,6 +519,9 @@ def import_notes(
     on_progress: Callable[[int, str | None], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> ImportReport:
+    options = replace(
+        options, existing_notes=_normalize_existing_notes(options.existing_notes)
+    )
     if options.existing_notes not in {"update", "ignore", "duplicate"}:
         raise InvalidImportRequest("invalid existing-notes mode")
     if options.match_scope not in {"notetype", "notetype_and_deck"}:
@@ -300,42 +529,41 @@ def import_notes(
     _validate_priority(options.default_priority)
     _validate_retention(options.default_retention)
 
-    note_type = content_service.get_note_type_by_key(
-        user_id, options.note_type_key
-    )
-    if not note_type.fields:
-        raise InvalidNote("the note type has no fields")
-    first_field = note_type.fields[0].name
-    legacy_options = note_type.supports_options and choice_spec(note_type) is None
+    run = _ImportRun(content_service, user_id, options)
+    # Validate the default note type eagerly so an invalid run fails before
+    # touching storage.
+    run.type_context(options.note_type_key)
+
     source_default = (options.source_default or "").strip() or None
     if source_default is not None and len(source_default) > 200:
         raise InvalidImportRequest("source must be at most 200 characters")
-    if source_default is not None and "source" not in note_type.field_names:
-        source_default = None
+    if source_default is not None:
+        default_type = run.type_context(options.note_type_key).note_type
+        if "source" not in default_type.field_names:
+            source_default = None
     if source_default != options.source_default:
         options = replace(options, source_default=source_default)
-
-    deck_ids = None
-    if options.match_scope == "notetype_and_deck":
-        deck_ids = frozenset(
-            content_service.deck_subtree_ids(user_id, options.deck_id)
-        )
-    candidates = content_service.list_import_candidates(
-        user_id, options.note_type_key
-    )
-    index = ImportCandidateIndex(
-        candidates,
-        content_service.list_note_guid_index(user_id),
-        note_type_key=note_type.key,
-        first_field=first_field,
-        deck_ids=deck_ids,
-    )
+        run.options = options
 
     report = _ReportBuilder()
     report.total_rows = len(items)
     report.skipped = skipped
     tag_all = _normalize_tags(options.tag_all)
     tag_updated = _normalize_tags(options.tag_updated)
+
+    _prepare_run(run, items)
+
+    if options.single_transaction:
+        _run_single_transaction(
+            run,
+            items,
+            report=report,
+            tag_all=tag_all,
+            tag_updated=tag_updated,
+            on_progress=on_progress,
+            should_cancel=should_cancel,
+        )
+        return report.build()
 
     handled = 0
     cancelled = False
@@ -346,95 +574,16 @@ def import_notes(
                 if should_cancel is not None and should_cancel():
                     cancelled = True
                     break
-                row = item.row
-                label = (
-                    _progress_label(item.fields, first_field)
-                    if on_progress is not None
-                    else None
+                handled = _apply_item(
+                    run,
+                    uow,
+                    item,
+                    report=report,
+                    tag_all=tag_all,
+                    tag_updated=tag_updated,
+                    on_progress=on_progress,
+                    handled=handled,
                 )
-                try:
-                    with uow.savepoint():
-                        guid = (item.guid or "").strip() or None
-                        if guid is not None and len(guid) > 64:
-                            report.error(
-                                "invalid_guid",
-                                "the GUID must be at most 64 characters",
-                                row=row,
-                            )
-                            continue
-                        incoming = (
-                            dict(item.fields)
-                            if options.stored_choices
-                            else _normalize_incoming_choices(
-                                note_type, dict(item.fields)
-                            )
-                        )
-                        match = index.match(
-                            guid=guid,
-                            first_value=incoming.get(first_field, ""),
-                            duplicate=options.existing_notes == "duplicate",
-                        )
-                        if match.error_code is not None:
-                            report.error(
-                                match.error_code,
-                                match.error_message or "the row could not be matched",
-                                row=row,
-                            )
-                            continue
-                        if match.warning is not None:
-                            report.warning("ambiguous_match", match.warning, row=row)
-
-                        if match.candidate is None:
-                            _create_note(
-                                content_service,
-                                user_id,
-                                note_type,
-                                options,
-                                item,
-                                incoming,
-                                guid=(
-                                    None
-                                    if match.fresh_guid
-                                    or options.existing_notes == "duplicate"
-                                    else guid
-                                ),
-                                tag_all=tag_all,
-                                report=report,
-                                index=index,
-                                first_field=first_field,
-                                legacy_options=legacy_options,
-                                uow=uow,
-                            )
-                        else:
-                            _update_note(
-                                content_service,
-                                user_id,
-                                note_type,
-                                options,
-                                item,
-                                incoming,
-                                match.candidate,
-                                tag_all=tag_all,
-                                tag_updated=tag_updated,
-                                report=report,
-                                index=index,
-                                first_field=first_field,
-                                uow=uow,
-                            )
-                except InvalidPriority:
-                    report.error(
-                        "invalid_priority",
-                        "priority must be between 1 and 5",
-                        row=row,
-                    )
-                except InvalidNote as exc:
-                    report.error("invalid_note", str(exc), row=row)
-                except Exception as exc:  # noqa: BLE001 - row-level report
-                    report.error("import_error", str(exc), row=row)
-                finally:
-                    handled += 1
-                    if on_progress is not None:
-                        on_progress(handled, label)
             uow.commit()
         if cancelled:
             report.cancelled = True
@@ -442,36 +591,228 @@ def import_notes(
     return report.build()
 
 
+def _run_single_transaction(
+    run: _ImportRun,
+    items: list[IncomingNote],
+    *,
+    report: _ReportBuilder,
+    tag_all: tuple[str, ...],
+    tag_updated: tuple[str, ...],
+    on_progress: Callable[[int, str | None], None] | None,
+    should_cancel: Callable[[], bool] | None,
+) -> None:
+    handled = 0
+    cancelled = False
+    uow = run.content_service.unit_of_work()
+    try:
+        with uow:
+            for item in items:
+                if should_cancel is not None and should_cancel():
+                    cancelled = True
+                    break
+                handled = _apply_item(
+                    run,
+                    uow,
+                    item,
+                    report=report,
+                    tag_all=tag_all,
+                    tag_updated=tag_updated,
+                    on_progress=on_progress,
+                    handled=handled,
+                )
+            if cancelled:
+                uow.rollback()
+            else:
+                uow.commit()
+    except Exception:
+        report.cancelled = False
+        raise
+    if cancelled:
+        report.cancelled = True
+        # Nothing committed: discard any per-row detail from this run.
+        report.details.clear()
+        report.added = 0
+        report.updated = 0
+        report.unchanged = 0
+        report.ignored = 0
+        report.skipped = 0
+        report.cards_added = 0
+        report.source_filled = 0
+        report.source_replaced = 0
+        report.source_kept = 0
+        report.source_missing = 0
+
+
+def _apply_item(
+    run: _ImportRun,
+    uow: ContentUnitOfWork,
+    item: IncomingNote,
+    *,
+    report: _ReportBuilder,
+    tag_all: tuple[str, ...],
+    tag_updated: tuple[str, ...],
+    on_progress: Callable[[int, str | None], None] | None,
+    handled: int,
+) -> int:
+    options = run.options
+    row = item.row
+    key = item.note_type_key or options.note_type_key
+    note_type_name = key
+    deck_label: str | None = None
+    label: str | None = None
+    try:
+        context = run.type_context(key)
+        note_type = context.note_type
+        first_field = context.first_field
+        deck_id, deck_label = _resolve_deck(run, item, uow=uow)
+        label = (
+            _progress_label(item.fields, first_field)
+            if on_progress is not None
+            else None
+        )
+        with uow.savepoint():
+            guid = (item.guid or "").strip() or None
+            if guid is not None and len(guid) > 64:
+                report.error(
+                    "invalid_guid",
+                    "the GUID must be at most 64 characters",
+                    row=row,
+                    note_type=note_type_name,
+                    deck=deck_label,
+                )
+                return handled + 1
+            incoming = (
+                dict(item.fields)
+                if options.stored_choices
+                else _normalize_incoming_choices(note_type, dict(item.fields))
+            )
+            index = run.index_cached(context, deck_id) or run.empty_index(
+                context, deck_id
+            )
+            match = index.match(
+                guid=guid,
+                first_value=incoming.get(first_field, ""),
+                duplicate=options.existing_notes == "duplicate",
+            )
+            if match.skip:
+                report.ignored += 1
+                report.detail(
+                    ImportDetail(
+                        row=row,
+                        action="skipped",
+                        guid=guid,
+                        note_type=note_type_name,
+                        deck=deck_label,
+                        code="duplicate_guid",
+                        message="the GUID already exists",
+                    )
+                )
+                return handled + 1
+            if match.error_code is not None:
+                report.error(
+                    match.error_code,
+                    match.error_message or "the row could not be matched",
+                    row=row,
+                    note_type=note_type_name,
+                    deck=deck_label,
+                )
+                return handled + 1
+            if match.warning is not None:
+                report.warning("ambiguous_match", match.warning, row=row)
+
+            if match.candidate is None:
+                _create_note(
+                    run,
+                    uow,
+                    context,
+                    item,
+                    incoming,
+                    deck_id=deck_id,
+                    deck_label=deck_label,
+                    guid=(
+                        None
+                        if match.fresh_guid
+                        or options.existing_notes == "duplicate"
+                        else guid
+                    ),
+                    tag_all=tag_all,
+                    report=report,
+                    index=index,
+                )
+            else:
+                _update_note(
+                    run,
+                    uow,
+                    context,
+                    item,
+                    incoming,
+                    match.candidate,
+                    deck_id=deck_id,
+                    deck_label=deck_label,
+                    tag_all=tag_all,
+                    tag_updated=tag_updated,
+                    report=report,
+                    index=index,
+                )
+    except InvalidPriority:
+        report.error(
+            "invalid_priority",
+            "priority must be between 1 and 5",
+            row=row,
+            note_type=note_type_name,
+            deck=deck_label,
+        )
+    except InvalidNote as exc:
+        report.error(
+            "invalid_note", str(exc), row=row, note_type=note_type_name,
+            deck=deck_label,
+        )
+    except Exception as exc:  # noqa: BLE001 - row-level report
+        report.error(
+            "import_error", str(exc), row=row, note_type=note_type_name,
+            deck=deck_label,
+        )
+    finally:
+        handled += 1
+        if on_progress is not None:
+            on_progress(handled, label)
+    return handled
+
+
 def _create_note(
-    content_service: ContentService,
-    user_id: UserId,
-    note_type: NoteType,
-    options: NoteImportOptions,
+    run: _ImportRun,
+    uow: ContentUnitOfWork,
+    context: _TypeContext,
     item: IncomingNote,
     incoming: dict[str, str],
     *,
+    deck_id: UUID,
+    deck_label: str | None,
     guid: str | None,
     tag_all: tuple[str, ...],
     report: _ReportBuilder,
     index: ImportCandidateIndex,
-    first_field: str,
-    legacy_options: bool,
-    uow: ContentUnitOfWork,
 ) -> None:
-    if legacy_options and item.options is None:
+    options = run.options
+    note_type = context.note_type
+    if context.legacy_options and item.options is None:
         report.error(
             "unsupported_mc_type",
             "this Multiple Choice note type needs its options; "
             "map the CSV option columns or use Library JSON with an options array",
             row=item.row,
+            note_type=note_type.key,
+            deck=deck_label,
         )
         return
-    if not incoming.get(first_field, "").strip():
+    if not incoming.get(context.first_field, "").strip():
         report.error(
             "empty_identity",
             "the first field is required",
             row=item.row,
-            field=first_field,
+            field=context.first_field,
+            note_type=note_type.key,
+            deck=deck_label,
         )
         return
     priority = (
@@ -501,7 +842,7 @@ def _create_note(
         report.source_missing += 1
     command = CreateNoteCommand(
         note_type_key=note_type.key,
-        deck_id=options.deck_id,
+        deck_id=deck_id,
         fields=incoming,
         options=item.options or (),
         tags=tuple(dict.fromkeys((*_normalize_tags(item.tags), *tag_all))),
@@ -510,32 +851,56 @@ def _create_note(
         strict_choices=False,
         guid=guid,
     )
-    summary = content_service.create_note_with_summary_in_uow(
-        uow, user_id, command
+    summary = run.content_service.create_note_with_summary_in_uow(
+        uow, run.user_id, command
     )
     report.added += 1
     report.cards_added += summary.card_count
+    report.detail(
+        ImportDetail(
+            row=item.row,
+            action="new",
+            note_id=summary.note_id,
+            guid=summary.guid,
+            note_type=note_type.key,
+            deck=deck_label,
+        )
+    )
     index.add(_candidate_from_summary(summary))
 
 
 def _update_note(
-    content_service: ContentService,
-    user_id: UserId,
-    note_type: NoteType,
-    options: NoteImportOptions,
+    run: _ImportRun,
+    uow: ContentUnitOfWork,
+    context: _TypeContext,
     item: IncomingNote,
     incoming: dict[str, str],
     candidate: NoteImportCandidate,
     *,
+    deck_id: UUID,
+    deck_label: str | None,
     tag_all: tuple[str, ...],
     tag_updated: tuple[str, ...],
     report: _ReportBuilder,
     index: ImportCandidateIndex,
-    first_field: str,
-    uow: ContentUnitOfWork,
 ) -> None:
+    options = run.options
+    note_type = context.note_type
+    first_field = context.first_field
     if options.existing_notes == "ignore":
         report.ignored += 1
+        report.detail(
+            ImportDetail(
+                row=item.row,
+                action="skipped",
+                note_id=candidate.note_id,
+                guid=candidate.guid,
+                note_type=note_type.key,
+                deck=deck_label,
+                code="preserved",
+                message="the note already exists",
+            )
+        )
         return
 
     merged = {**candidate.fields, **incoming}
@@ -564,6 +929,8 @@ def _update_note(
             "the first field is required",
             row=item.row,
             field=first_field,
+            note_type=note_type.key,
+            deck=deck_label,
         )
         return
 
@@ -600,7 +967,9 @@ def _update_note(
         and choice_spec(note_type) is None
         and note_type.supports_options
     ):
-        current = content_service.get_note(user_id, candidate.note_id)
+        current = run.content_service.get_note(
+            run.user_id, candidate.note_id
+        )
         legacy_options_changed = [
             (option.text, option.is_correct) for option in current.options
         ] != [(option.text, option.is_correct) for option in item.options]
@@ -614,6 +983,8 @@ def _update_note(
             "stale_revision",
             "the note was revised after this copy was taken; re-export it",
             row=item.row,
+            note_type=note_type.key,
+            deck=deck_label,
         )
         return
     if item.revision is not None and item.revision > candidate.revision:
@@ -631,14 +1002,26 @@ def _update_note(
     )
     if not changed:
         report.unchanged += 1
+        report.detail(
+            ImportDetail(
+                row=item.row,
+                action="skipped",
+                note_id=candidate.note_id,
+                guid=candidate.guid,
+                note_type=note_type.key,
+                deck=deck_label,
+                code="unchanged",
+                message="the note is unchanged",
+            )
+        )
         return
     base_tags.update(tag_updated)
     final_hash = note_content_hash(note_type.key, merged, tuple(base_tags))
     tags_changed = base_tags != set(candidate.tags)
 
-    content_service.apply_note_update_in_uow(
+    run.content_service.apply_note_update_in_uow(
         uow,
-        user_id,
+        run.user_id,
         candidate.note_id,
         UpdateNoteCommand(
             fields=merged,
@@ -652,6 +1035,16 @@ def _update_note(
         ),
     )
     report.updated += 1
+    report.detail(
+        ImportDetail(
+            row=item.row,
+            action="updated",
+            note_id=candidate.note_id,
+            guid=candidate.guid,
+            note_type=note_type.key,
+            deck=deck_label,
+        )
+    )
     index.replace(
         replace(
             candidate,
@@ -673,4 +1066,3 @@ def _update_note(
             ),
         )
     )
-

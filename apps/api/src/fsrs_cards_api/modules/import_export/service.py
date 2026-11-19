@@ -922,8 +922,58 @@ class TransferService:
         self,
         user_id: UserId,
         command: CsvImportCommand,
+        *,
+        progress_id: str | None = None,
     ) -> ImportReport:
-        return import_csv(self._content, user_id, command)
+        reporter = (
+            self._progress.begin(user_id, progress_id)
+            if progress_id is not None
+            else None
+        )
+        on_progress = (
+            (lambda processed, current: reporter.advance(processed, current))
+            if reporter is not None
+            else None
+        )
+        should_cancel = (
+            (lambda: reporter.cancelled) if reporter is not None else None
+        )
+        try:
+            report = import_csv(
+                self._content,
+                user_id,
+                command,
+                on_progress=on_progress,
+                should_cancel=should_cancel,
+            )
+        except Exception:
+            if reporter is not None:
+                reporter.fail("The import failed.")
+            raise
+        if reporter is not None:
+            reporter.finish()
+        bump_retrieval_generation()
+        return report
+
+    def csv_progress(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.snapshot(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the CSV progress id is unknown or expired"
+            )
+        return snapshot
+
+    def cancel_csv_import(
+        self, user_id: UserId, progress_id: str
+    ) -> ProgressSnapshot:
+        snapshot = self._progress.cancel(user_id, progress_id)
+        if snapshot is None:
+            raise ImportProgressNotFound(
+                "the CSV progress id is unknown or expired"
+            )
+        return snapshot
 
     def import_library_json(
         self,

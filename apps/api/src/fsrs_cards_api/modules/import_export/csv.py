@@ -1,16 +1,21 @@
 """CSV/TSV import built on the shared note engine.
 
 Columns are positional. Header text is only a label in the UI; every mapping is
-a 0-based column index (``None`` means not mapped).
+a 0-based column index (``None`` means not mapped). One shared mapping applies
+to every note type in the file: regular column N becomes field N of the row's
+resolved note type. Special columns are excluded from positional numbering.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
 from fsrs_core.kernel.ids import UserId
 
+from fsrs_cards_api.modules.content.errors import InvalidNoteType
 from fsrs_cards_api.modules.content.models import NoteOptionInput
 from fsrs_cards_api.modules.content.service import ContentService
 
@@ -23,6 +28,8 @@ from .notes import (
     NoteImportOptions,
     import_notes,
 )
+
+TAG_SEPARATORS = {"semicolon": ";", "whitespace": None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,10 +48,15 @@ class CsvImportCommand:
     create_missing_decks: bool = True
     delimiter: str | None = None
     has_header: bool | None = None
+    first_row_header: bool | None = None
     guid_column: int | None = None
     tags_column: int | None = None
     priority_column: int | None = None
     retention_column: int | None = None
+    notetype_column: int | None = None
+    deck_column: int | None = None
+    tag_separator: str = "semicolon"
+    html: bool | None = None
     option_columns: tuple[CsvOptionColumn, ...] = ()
     existing_notes: str = "update"
     match_scope: str = "notetype"
@@ -52,6 +64,12 @@ class CsvImportCommand:
     tag_updated: tuple[str, ...] = ()
     default_priority: int = 3
     default_retention: float | None = None
+    single_transaction: bool = True
+
+    def resolved_has_header(self) -> bool | None:
+        if self.first_row_header is not None:
+            return self.first_row_header
+        return self.has_header
 
 
 def _cell(row: tuple[str, ...], column: int | None) -> str:
@@ -77,6 +95,12 @@ def _parse_retention(raw: str) -> float | None:
     return number / 100 if number > 1 else number
 
 
+def _split_tags(raw: str, separator: str) -> tuple[str, ...]:
+    if separator == "whitespace":
+        return tuple(part for part in re.split(r"\s+", raw) if part)
+    return tuple(tag.strip() for tag in raw.split(";") if tag.strip())
+
+
 def _resolve_column(
     value: int | None,
     *,
@@ -92,16 +116,20 @@ def _resolve_column(
     return value
 
 
+_SPECIAL_NAMES = {
+    "GUID": "guid_column",
+    "tags": "tags_column",
+    "priority": "priority_column",
+    "retention": "retention_column",
+    "note type": "notetype_column",
+    "deck": "deck_column",
+}
+
+
 def _validate_mapping(
     command: CsvImportCommand,
-    field_count: int,
     column_count: int,
 ) -> tuple[int | None, ...]:
-    if len(command.field_columns) != field_count:
-        raise InvalidCsvRequest(
-            f"the note type has {field_count} fields but the mapping has "
-            f"{len(command.field_columns)} entries"
-        )
     if not command.field_columns or command.field_columns[0] is None:
         raise InvalidCsvRequest("the first note-type field must be mapped")
 
@@ -122,17 +150,19 @@ def _validate_mapping(
                 )
             used[column] = f"field {index + 1}"
 
-    metadata = {
+    special: dict[str, int | None] = {
         "GUID": command.guid_column,
         "tags": command.tags_column,
         "priority": command.priority_column,
         "retention": command.retention_column,
+        "note type": command.notetype_column,
+        "deck": command.deck_column,
         **{
             f"option {index + 1}": option.column
             for index, option in enumerate(command.option_columns)
         },
     }
-    for name, value in metadata.items():
+    for name, value in special.items():
         column = _resolve_column(
             value,
             name=name,
@@ -171,47 +201,24 @@ def inspect_csv(
     )
 
 
-def _resolve_deck(
-    content_service: ContentService,
-    user_id: UserId,
-    deck_id: UUID,
-    deck_path: str | None,
-    *,
-    create_missing: bool,
-) -> UUID:
-    if not deck_path or not deck_path.strip():
-        return deck_id
-    path = deck_path.strip()
-    if create_missing:
-        return content_service.ensure_deck_path(user_id, path)
-    paths = content_service.deck_paths(user_id)
-    matches = [candidate for candidate, value in paths.items() if value == path]
-    if not matches:
-        raise InvalidCsvRequest(f"Unknown deck {path!r}.")
-    if len(matches) > 1:
-        raise InvalidCsvRequest(f"Deck path {path!r} is ambiguous.")
-    return matches[0]
-
-
 def import_csv(
     content_service: ContentService,
     user_id: UserId,
     command: CsvImportCommand,
+    *,
+    on_progress: Callable[[int, str | None], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> ImportReport:
-    note_type = content_service.get_note_type_by_key(
+    default_type = content_service.get_note_type_by_key(
         user_id, command.note_type
     )
     parsed = parse_csv(
         command.content,
         delimiter=command.delimiter,
-        has_header=command.has_header,
-        field_names=note_type.field_names,
+        has_header=command.resolved_has_header(),
+        field_names=default_type.field_names,
     )
-    columns = _validate_mapping(
-        command,
-        len(note_type.fields),
-        parsed.column_count,
-    )
+    columns = _validate_mapping(command, parsed.column_count)
 
     base_errors: list[ImportIssue] = []
     items: list[IncomingNote] = []
@@ -226,18 +233,30 @@ def import_csv(
             )
             continue
         try:
+            note_type_key = (
+                _cell(row.cells, command.notetype_column).strip()
+                or command.note_type
+            )
+            note_type = content_service.get_note_type_by_key(
+                user_id, note_type_key
+            )
             fields = {
-                field.name: (row.cells[column] if column is not None else "")
-                for field, column in zip(note_type.fields, columns, strict=True)
+                field.name: (
+                    row.cells[column]
+                    if column is not None and column < len(row.cells)
+                    else ""
+                )
+                for field, column in zip(
+                    note_type.fields, columns, strict=False
+                )
                 if column is not None
             }
             guid = _cell(row.cells, command.guid_column).strip() or None
             if guid is not None and len(guid) > 64:
                 raise ValueError("the GUID must be at most 64 characters")
-            tags = tuple(
-                tag.strip()
-                for tag in _cell(row.cells, command.tags_column).split(";")
-                if tag.strip()
+            tags = _split_tags(
+                _cell(row.cells, command.tags_column),
+                command.tag_separator,
             )
             priority = _parse_priority(
                 _cell(row.cells, command.priority_column)
@@ -245,6 +264,13 @@ def import_csv(
             retention = _parse_retention(
                 _cell(row.cells, command.retention_column)
             )
+            deck_path = _cell(row.cells, command.deck_column).strip() or (
+                command.deck_path
+            )
+            # A path is resolved (and created when allowed) by the shared
+            # engine inside the import transaction; otherwise the fixed deck
+            # id applies.
+            deck_id = None if deck_path else command.deck_id
             options = (
                 tuple(
                     NoteOptionInput(
@@ -265,6 +291,19 @@ def import_csv(
                     retention=retention,
                     options=options,
                     row=row.record_number,
+                    note_type_key=note_type_key,
+                    deck_id=deck_id,
+                    deck_path=deck_path,
+                )
+            )
+        except InvalidNoteType:
+            base_errors.append(
+                ImportIssue(
+                    code="unknown_note_type",
+                    message=(
+                        f"unknown note type {note_type_key!r}"
+                    ),
+                    row=row.record_number,
                 )
             )
         except (TypeError, ValueError) as exc:
@@ -281,22 +320,21 @@ def import_csv(
         user_id,
         NoteImportOptions(
             note_type_key=command.note_type,
-            deck_id=_resolve_deck(
-                content_service,
-                user_id,
-                command.deck_id,
-                command.deck_path,
-                create_missing=command.create_missing_decks,
-            ),
+            deck_id=command.deck_id,
             existing_notes=command.existing_notes,
             match_scope=command.match_scope,
             tag_all=command.tag_all,
             tag_updated=command.tag_updated,
             default_priority=command.default_priority,
             default_retention=command.default_retention,
+            deck_path=command.deck_path,
+            create_missing_decks=command.create_missing_decks,
+            single_transaction=command.single_transaction,
         ),
         items,
         skipped=parsed.blank_count,
+        on_progress=on_progress,
+        should_cancel=should_cancel,
     )
     if base_errors:
         report = ImportReport(
@@ -310,5 +348,7 @@ def import_csv(
             errors=(*base_errors, *report.errors),
             warnings=report.warnings,
             errors_total=report.errors_total + len(base_errors),
+            cancelled=report.cancelled,
+            details=report.details,
         )
     return report
