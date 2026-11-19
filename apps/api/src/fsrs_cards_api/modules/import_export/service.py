@@ -34,6 +34,9 @@ from fsrs_cards_api.infrastructure.import_export.csv_export import export_csv
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
 )
+from fsrs_cards_api.infrastructure.import_export.fszc_export import (
+    export_fszc,
+)
 from fsrs_cards_api.infrastructure.import_export.notes_table import (
     TableExport,
     export_notes_table,
@@ -48,6 +51,7 @@ from fsrs_cards_api.modules.content.note_type_definition import (
 from fsrs_cards_api.modules.content.service import ContentService
 from fsrs_cards_api.modules.media.service import MediaService
 from fsrs_cards_api.shared.generation import bump_retrieval_generation
+from fsrs_cards_api.shared.media_references import media_ids_in_text
 
 from .archive import ARCHIVE_FORMAT
 from .archive_export import ArchiveExportBundle, export_archive
@@ -411,6 +415,80 @@ class TransferService:
             note_type,
             exported_at=self._clock.now_utc(),
         )
+
+    def export_fszc(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        qbank_id: str,
+        year: str,
+        deck_path: str | None,
+        include_media: bool,
+    ) -> ArchiveExportBundle:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        return export_fszc(
+            self._session_factory,
+            user_id,
+            content_service=self._content,
+            media_service=self._media,
+            note_ids=note_ids,
+            deck_ids=deck_ids,
+            qbank_id=qbank_id,
+            year=year,
+            deck_path=deck_path,
+            include_media=include_media,
+            now=self._clock.now_utc(),
+        )
+
+    def export_fszc_summary(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+    ) -> dict[str, Any]:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        conditions = [
+            notes_table.c.user_id == user_id,
+            notes_table.c.deleted_at.is_(None),
+        ]
+        if deck_ids is not None:
+            conditions.append(notes_table.c.deck_id.in_(list(deck_ids)))
+        with self._session_factory() as session:
+            rows = session.execute(
+                select(
+                    notes_table.c.note_id,
+                    notes_table.c.note_type_id,
+                    notes_table.c.fields,
+                )
+                .where(*conditions)
+            ).all()
+        if note_ids is not None:
+            wanted = set(note_ids)
+            rows = [row for row in rows if row[0] in wanted]
+        type_ids = {row[1] for row in rows}
+        note_type_name: str | None = None
+        if len(type_ids) == 1:
+            note_type = self._content.get_note_type(
+                user_id, next(iter(type_ids))
+            )
+            note_type_name = note_type.name
+        media_ids: set[UUID] = set()
+        for _note_id, _type_id, fields in rows:
+            envelope = fields or {}
+            values = (
+                envelope.get("values")
+                if isinstance(envelope, dict)
+                else None
+            )
+            for value in (values or envelope).values():
+                if isinstance(value, str):
+                    media_ids.update(media_ids_in_text(value))
+        return {
+            "records": len(rows),
+            "note_type": note_type_name,
+            "media_count": len(media_ids),
+        }
 
     def export_fsz(
         self,

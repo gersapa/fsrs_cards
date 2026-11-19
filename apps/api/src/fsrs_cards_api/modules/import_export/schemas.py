@@ -342,6 +342,24 @@ class FszdExportRequest(BaseModel):
     progress_id: str | None = Field(default=None, max_length=64)
 
 
+class FszcExportRequest(BaseModel):
+    scope: CsvExportScope
+    qbank_id: str = Field(min_length=1, max_length=64)
+    year: str = Field(pattern=r"^\d{4}$")
+    deck_path: str | None = Field(default=None, max_length=1000)
+    include_media: bool = True
+
+
+class FszcExportSummaryOut(BaseModel):
+    records: int
+    note_type: str | None = None
+    media_count: int = 0
+
+
+class FszcExportSummaryRequest(BaseModel):
+    scope: CsvExportScope
+
+
 class FszSummaryOut(BaseModel):
     notes: int
     cards: int

@@ -27,6 +27,9 @@ from fsrs_cards_api.modules.import_export.schemas import (
     ExportCsvRequest,
     ExportJsonRequest,
     FileInspectOut,
+    FszcExportRequest,
+    FszcExportSummaryOut,
+    FszcExportSummaryRequest,
     FszcImportOptionsSchema,
     FszcInspectOut,
     FszcProgressOut,
@@ -797,6 +800,61 @@ def cancel_export_fszd(
     progress_id: ProgressId,
 ) -> FszcProgressOut:
     return _progress(service.cancel_fsz(user, progress_id))
+
+
+# -- UWorld container (.fszc) export -----------------------------------------
+
+
+@router.post("/export/fszc/summary", response_model=FszcExportSummaryOut)
+def fszc_export_summary(
+    payload: FszcExportSummaryRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> FszcExportSummaryOut:
+    return FszcExportSummaryOut(
+        **service.export_fszc_summary(user, scope=payload.scope)
+    )
+
+
+@router.post("/export/fszc")
+def export_fszc(
+    payload: FszcExportRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> StreamingResponse:
+    bundle = service.export_fszc(
+        user,
+        scope=payload.scope,
+        qbank_id=payload.qbank_id,
+        year=payload.year,
+        deck_path=payload.deck_path,
+        include_media=payload.include_media,
+    )
+
+    def chunks() -> Iterator[bytes]:
+        try:
+            while True:
+                chunk = bundle.fileobj.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            bundle.close()
+
+    return StreamingResponse(
+        chunks(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{bundle.filename}"'
+            ),
+            "Content-Length": str(bundle.size),
+            "X-Fszc-Media": (
+                "included" if bundle.media_included else "excluded"
+            ),
+            "X-Fszc-Media-Count": str(bundle.media_count),
+        },
+    )
 
 
 @router.post("/import/fszd/inspect", response_model=FszInspectOut)

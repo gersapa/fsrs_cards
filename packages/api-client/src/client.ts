@@ -192,6 +192,9 @@ export type FszcProgress = Schemas["FszcProgressOut"];
 export type FszExportMode = "full" | "fresh";
 export type FszSummary = Schemas["FszSummaryOut"];
 export type FszInspectOut = Schemas["FszInspectOut"];
+export type FszcExportSummary = Schemas["FszcExportSummaryOut"];
+export type FszcExportSummaryRequest =
+  Schemas["FszcExportSummaryRequest"];
 export type FszImportOptions = {
   mode?: "auto" | "restore" | "merge";
   existing_notes?: "update" | "ignore" | "duplicate";
@@ -743,6 +746,19 @@ export interface FsrsCardsClient {
     },
     signal?: AbortSignal,
   ): Promise<Response>;
+  exportFszc(
+    options: {
+      scope: CsvExportScope;
+      qbankId: string;
+      year: string;
+      deckPath?: string | null;
+      includeMedia?: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<Response>;
+  fszcExportSummary(
+    body: FszcExportSummaryRequest,
+  ): Promise<FszcExportSummary>;
   getFszdProgress(progressId: string): Promise<FszProgress>;
   cancelFszdExport(progressId: string): Promise<FszProgress>;
   inspectFszd(file: File): Promise<FszInspectOut>;
@@ -1787,6 +1803,35 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
       call<FszProgress>(
         `/v1/export/fszd/progress/${encodeURIComponent(progressId)}/cancel`,
         { method: "POST" },
+      ),
+    exportFszc: async (options, signal) => {
+      const response = await fetchImpl(`${baseUrl}/v1/export/fszc`, {
+        method: "POST",
+        headers: {
+          Accept: "application/zip",
+          "Content-Type": "application/json",
+          ...authorization,
+        },
+        body: JSON.stringify({
+          scope: options.scope,
+          qbank_id: options.qbankId,
+          year: options.year,
+          deck_path: options.deckPath ?? null,
+          include_media: options.includeMedia ?? true,
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        const error = await errorFrom(response);
+        notifyUnauthorized(response, error);
+        throw error;
+      }
+      return response;
+    },
+    fszcExportSummary: (body) =>
+      call<FszcExportSummary>(
+        "/v1/export/fszc/summary",
+        jsonBody("POST", body),
       ),
     inspectFszd: (file) => {
       const form = new FormData();

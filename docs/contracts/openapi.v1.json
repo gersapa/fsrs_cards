@@ -4943,6 +4943,135 @@
         "title": "FszSummaryOut",
         "type": "object"
       },
+      "FszcExportRequest": {
+        "properties": {
+          "deck_path": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deck Path"
+          },
+          "include_media": {
+            "default": true,
+            "title": "Include Media",
+            "type": "boolean"
+          },
+          "qbank_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Qbank Id",
+            "type": "string"
+          },
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "year": {
+            "pattern": "^\\d{4}$",
+            "title": "Year",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "qbank_id",
+          "year"
+        ],
+        "title": "FszcExportRequest",
+        "type": "object"
+      },
+      "FszcExportSummaryOut": {
+        "properties": {
+          "media_count": {
+            "default": 0,
+            "title": "Media Count",
+            "type": "integer"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "records": {
+            "title": "Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "records"
+        ],
+        "title": "FszcExportSummaryOut",
+        "type": "object"
+      },
+      "FszcExportSummaryRequest": {
+        "properties": {
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "FszcExportSummaryRequest",
+        "type": "object"
+      },
       "FszcInspectOut": {
         "properties": {
           "container_size": {
@@ -18881,6 +19010,96 @@
           }
         ],
         "summary": "Fsz Summary",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszc": {
+      "post": {
+        "operationId": "export_fszc_v1_export_fszc_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FszcExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Fszc",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/fszc/summary": {
+      "post": {
+        "operationId": "fszc_export_summary_v1_export_fszc_summary_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FszcExportSummaryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FszcExportSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Fszc Export Summary",
         "tags": [
           "transfer"
         ]

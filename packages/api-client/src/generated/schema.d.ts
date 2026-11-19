@@ -1087,6 +1087,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/fszc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Fszc */
+        post: operations["export_fszc_v1_export_fszc_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/fszc/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fszc Export Summary */
+        post: operations["fszc_export_summary_v1_export_fszc_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/fszd": {
         parameters: {
             query?: never;
@@ -5021,6 +5055,39 @@ export interface components {
             notes: number;
             /** Review Logs */
             review_logs: number;
+        };
+        /** FszcExportRequest */
+        FszcExportRequest: {
+            /** Deck Path */
+            deck_path?: string | null;
+            /**
+             * Include Media
+             * @default true
+             */
+            include_media: boolean;
+            /** Qbank Id */
+            qbank_id: string;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+            /** Year */
+            year: string;
+        };
+        /** FszcExportSummaryOut */
+        FszcExportSummaryOut: {
+            /**
+             * Media Count
+             * @default 0
+             */
+            media_count: number;
+            /** Note Type */
+            note_type?: string | null;
+            /** Records */
+            records: number;
+        };
+        /** FszcExportSummaryRequest */
+        FszcExportSummaryRequest: {
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
         };
         /** FszcInspectOut */
         FszcInspectOut: {
@@ -11107,6 +11174,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FszSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_fszc_v1_export_fszc_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszcExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fszc_export_summary_v1_export_fszc_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FszcExportSummaryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FszcExportSummaryOut"];
                 };
             };
             /** @description Validation Error */
