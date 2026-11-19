@@ -968,6 +968,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export/cards-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Cards Table */
+        post: operations["export_cards_table_v1_export_cards_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/cards-table/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cards Table Summary */
+        post: operations["cards_table_summary_v1_export_cards_table_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/export/csv": {
         parameters: {
             query?: never;
@@ -1133,6 +1167,40 @@ export interface paths {
         get: operations["export_note_type_v1_export_note_type_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/notes-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Notes Table */
+        post: operations["export_notes_table_v1_export_notes_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/export/notes-table/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Notes Table Summary */
+        post: operations["notes_table_summary_v1_export_notes_table_summary_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4242,6 +4310,21 @@ export interface components {
              */
             template_id: string;
         };
+        /** CardsTableRequest */
+        CardsTableRequest: {
+            /**
+             * Delimiter
+             * @default
+             */
+            delimiter: string;
+            /**
+             * Html
+             * @default true
+             */
+            html: boolean;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+        };
         /** CategoryCountOut */
         CategoryCountOut: {
             /** Count */
@@ -6567,6 +6650,59 @@ export interface components {
             /** Note Ids */
             note_ids?: string[];
         };
+        /** NotesTableRequest */
+        NotesTableRequest: {
+            /**
+             * Delimiter
+             * @default
+             */
+            delimiter: string;
+            /**
+             * Html
+             * @default true
+             */
+            html: boolean;
+            /**
+             * Include Deck
+             * @default false
+             */
+            include_deck: boolean;
+            /**
+             * Include Guid
+             * @default true
+             */
+            include_guid: boolean;
+            /**
+             * Include Note Type
+             * @default false
+             */
+            include_note_type: boolean;
+            /**
+             * Include Priority
+             * @default true
+             */
+            include_priority: boolean;
+            /**
+             * Include Retention
+             * @default true
+             */
+            include_retention: boolean;
+            /**
+             * Include Tags
+             * @default true
+             */
+            include_tags: boolean;
+            /** Note Type */
+            note_type?: string | null;
+            /** Scope */
+            scope: components["schemas"]["CollectionScope"] | components["schemas"]["DeckScope"] | components["schemas"]["NotesScope"] | components["schemas"]["SearchScope"];
+            /**
+             * Tag Separator
+             * @default semicolon
+             * @enum {string}
+             */
+            tag_separator: "semicolon" | "whitespace";
+        };
         /** OcclusionShapeOut */
         OcclusionShapeOut: {
             /**
@@ -8588,6 +8724,13 @@ export interface components {
             max_tags?: number | null;
             /** Tag Min Similarity */
             tag_min_similarity?: number | null;
+        };
+        /** TableSummaryOut */
+        TableSummaryOut: {
+            /** Columns */
+            columns: number;
+            /** Rows */
+            rows: number;
         };
         /** TagOut */
         TagOut: {
@@ -10719,6 +10862,72 @@ export interface operations {
             };
         };
     };
+    export_cards_table_v1_export_cards_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardsTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cards_table_summary_v1_export_cards_table_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardsTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_csv_scoped_v1_export_csv_post: {
         parameters: {
             query?: never;
@@ -11052,6 +11261,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteTypeDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_notes_table_v1_export_notes_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notes_table_summary_v1_export_notes_table_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotesTableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableSummaryOut"];
                 };
             };
             /** @description Validation Error */

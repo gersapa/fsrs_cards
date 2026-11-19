@@ -27,9 +27,16 @@ from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
 from fsrs_cards_api.infrastructure.fsrs_adapter.models import (
     review_logs,
 )
+from fsrs_cards_api.infrastructure.import_export.cards_table import (
+    export_cards_table,
+)
 from fsrs_cards_api.infrastructure.import_export.csv_export import export_csv
 from fsrs_cards_api.infrastructure.import_export.export_v2 import (
     export_library_v2,
+)
+from fsrs_cards_api.infrastructure.import_export.notes_table import (
+    TableExport,
+    export_notes_table,
 )
 from fsrs_cards_api.modules.content.errors import InvalidNoteType
 from fsrs_cards_api.modules.content.models import NoteType
@@ -337,6 +344,61 @@ class TransferService:
                 note_ids=note_ids,
                 format=format,
                 include_guid=include_guid,
+            )
+
+    def export_notes_table(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        note_type: str | None = None,
+        delimiter: str = "\t",
+        html: bool = True,
+        include_note_type: bool = False,
+        include_deck: bool = False,
+        include_tags: bool = True,
+        include_guid: bool = True,
+        include_priority: bool = True,
+        include_retention: bool = True,
+        tag_separator: str = "semicolon",
+    ) -> TableExport:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        with self._session_factory() as session:
+            return export_notes_table(
+                session,
+                user_id,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                note_type=note_type,
+                delimiter=delimiter,
+                html=html,
+                include_note_type=include_note_type,
+                include_deck=include_deck,
+                include_tags=include_tags,
+                include_guid=include_guid,
+                include_priority=include_priority,
+                include_retention=include_retention,
+                tag_separator=tag_separator,
+            )
+
+    def export_cards_table(
+        self,
+        user_id: UserId,
+        *,
+        scope: CollectionScope | DeckScope | NotesScope | SearchScope,
+        delimiter: str = "\t",
+        html: bool = True,
+    ) -> TableExport:
+        note_ids, deck_ids = self._resolve_csv_scope(user_id, scope)
+        with self._session_factory() as session:
+            return export_cards_table(
+                session,
+                self._content,
+                user_id,
+                note_ids=note_ids,
+                deck_ids=deck_ids,
+                delimiter=delimiter,
+                html=html,
             )
 
     def export_note_type(

@@ -183,6 +183,9 @@ export type FileInspectOut =
   | FszcInspectOut;
 export type ImportReport = Schemas["ImportReportOut"];
 export type CsvImport = Schemas["CsvImportSchema"];
+export type NotesTableRequest = Schemas["NotesTableRequest"];
+export type CardsTableRequest = Schemas["CardsTableRequest"];
+export type TableSummary = Schemas["TableSummaryOut"];
 export type LibraryJsonImport = Schemas["LibraryJsonImportSchema"];
 export type FszcInspectOut = Schemas["FszcInspectOut"];
 export type FszcProgress = Schemas["FszcProgressOut"];
@@ -682,6 +685,10 @@ export interface FsrsCardsClient {
     format?: "qa" | "simple";
     includeGuid?: boolean;
   }): Promise<string>;
+  exportNotesTable(body: NotesTableRequest): Promise<string>;
+  notesTableSummary(body: NotesTableRequest): Promise<TableSummary>;
+  exportCardsTable(body: CardsTableRequest): Promise<string>;
+  cardsTableSummary(body: CardsTableRequest): Promise<TableSummary>;
   inspectImport(body: ImportInspect): Promise<ImportInspectOut>;
   inspectImportFile(
     file: File,
@@ -1603,6 +1610,20 @@ export function createFsrsCardsClient(options: ClientOptions = {}): FsrsCardsCli
           format: options.format ?? "qa",
           include_guid: options.includeGuid ?? true,
         }),
+      ),
+    exportNotesTable: (body) =>
+      callText("/v1/export/notes-table", jsonBody("POST", body)),
+    notesTableSummary: (body) =>
+      call<TableSummary>(
+        "/v1/export/notes-table/summary",
+        jsonBody("POST", body),
+      ),
+    exportCardsTable: (body) =>
+      callText("/v1/export/cards-table", jsonBody("POST", body)),
+    cardsTableSummary: (body) =>
+      call<TableSummary>(
+        "/v1/export/cards-table/summary",
+        jsonBody("POST", body),
       ),
     inspectImport: (body) =>
       call<ImportInspectOut>("/v1/import/inspect", jsonBody("POST", body)),

@@ -22,6 +22,7 @@ from fsrs_cards_api.modules.import_export.reports import (
     group_action_counts,
 )
 from fsrs_cards_api.modules.import_export.schemas import (
+    CardsTableRequest,
     CsvImportSchema,
     ExportCsvRequest,
     ExportJsonRequest,
@@ -44,10 +45,12 @@ from fsrs_cards_api.modules.import_export.schemas import (
     ImportReportOut,
     InspectNotePreviewOut,
     LibraryJsonImportSchema,
+    NotesTableRequest,
     NoteTypeDocumentOut,
     NoteTypeImportInspectOut,
     NoteTypeImportInspectSchema,
     NoteTypeImportSchema,
+    TableSummaryOut,
 )
 from fsrs_cards_api.modules.import_export.service import TransferService
 from fsrs_cards_api.shared.dependencies import ContextDep, LocalUserDep
@@ -192,6 +195,106 @@ def export_csv_scoped(
         else "text/csv"
     )
     return PlainTextResponse(content=content, media_type=media)
+
+
+def _table_media(delimiter: str) -> str:
+    return (
+        "text/tab-separated-values"
+        if delimiter == "\t"
+        else "text/csv"
+    )
+
+
+@router.post("/export/notes-table", response_class=PlainTextResponse)
+def export_notes_table(
+    payload: NotesTableRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PlainTextResponse:
+    result = service.export_notes_table(
+        user,
+        scope=payload.scope,
+        note_type=payload.note_type,
+        delimiter=payload.delimiter,
+        html=payload.html,
+        include_note_type=payload.include_note_type,
+        include_deck=payload.include_deck,
+        include_tags=payload.include_tags,
+        include_guid=payload.include_guid,
+        include_priority=payload.include_priority,
+        include_retention=payload.include_retention,
+        tag_separator=payload.tag_separator,
+    )
+    return PlainTextResponse(
+        content=result.content,
+        media_type=_table_media(payload.delimiter),
+        headers={
+            "X-Export-Rows": str(result.rows),
+            "X-Export-Columns": str(result.columns),
+        },
+    )
+
+
+@router.post(
+    "/export/notes-table/summary", response_model=TableSummaryOut
+)
+def notes_table_summary(
+    payload: NotesTableRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> TableSummaryOut:
+    result = service.export_notes_table(
+        user,
+        scope=payload.scope,
+        note_type=payload.note_type,
+        include_note_type=payload.include_note_type,
+        include_deck=payload.include_deck,
+        include_tags=payload.include_tags,
+        include_guid=payload.include_guid,
+        include_priority=payload.include_priority,
+        include_retention=payload.include_retention,
+        tag_separator=payload.tag_separator,
+    )
+    return TableSummaryOut(rows=result.rows, columns=result.columns)
+
+
+@router.post("/export/cards-table", response_class=PlainTextResponse)
+def export_cards_table(
+    payload: CardsTableRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> PlainTextResponse:
+    result = service.export_cards_table(
+        user,
+        scope=payload.scope,
+        delimiter=payload.delimiter,
+        html=payload.html,
+    )
+    return PlainTextResponse(
+        content=result.content,
+        media_type=_table_media(payload.delimiter),
+        headers={
+            "X-Export-Rows": str(result.rows),
+            "X-Export-Columns": str(result.columns),
+        },
+    )
+
+
+@router.post(
+    "/export/cards-table/summary", response_model=TableSummaryOut
+)
+def cards_table_summary(
+    payload: CardsTableRequest,
+    user: LocalUserDep,
+    service: ServiceDep,
+) -> TableSummaryOut:
+    result = service.export_cards_table(
+        user,
+        scope=payload.scope,
+        delimiter=payload.delimiter,
+        html=payload.html,
+    )
+    return TableSummaryOut(rows=result.rows, columns=result.columns)
 
 
 @router.post("/import/inspect", response_model=ImportInspectOut)

@@ -26,6 +26,7 @@ from fsrs_cards_api.modules.import_export.errors import (
     UnsupportedLibrarySchema,
 )
 from fsrs_cards_api.modules.import_export.schemas import (
+    CollectionScope,
     CsvInspectOut,
     DeckScope,
     LibraryJsonInspectOut,
@@ -1923,3 +1924,218 @@ def test_import_report_exposes_groups_and_the_full_log(
     missing = client.get("/v1/import/reports/" + "0" * 32)
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "not_found"
+
+
+# -- Slice 3: notes and cards table export -----------------------------------
+
+
+def _header_row(content: str) -> str:
+    for line in content.splitlines():
+        if line and not line.startswith("#"):
+            return line
+    raise AssertionError("no visible header row")
+
+
+def test_notes_table_single_type_writes_real_field_names(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    _create_basic(content, user, deck.id, "Front 1", "Back 1")
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+    )
+    lines = result.content.splitlines()
+    assert lines[0] == "#separator:Tab"
+    assert "#html:true" in lines
+    assert "#tags column:3" in lines
+    assert "#guid column:4" in lines
+    assert "#priority column:5" in lines
+    assert "#retention column:6" in lines
+    assert _header_row(result.content) == (
+        "front\tback\ttags\tguid\tpriority\tretention"
+    )
+    assert (result.rows, result.columns) == (1, 6)
+    assert "Front 1\tBack 1" in result.content
+
+
+def test_notes_table_mixed_types_use_field_labels_and_force_note_type(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    _create_basic(content, user, deck.id, "Basic front", "Back")
+    transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "text,back_extra\n{{c1::Cloze front}},extra\n",
+            deck.id,
+            note_type="cloze",
+            field_columns=(0, 1),
+            has_header=True,
+        ),
+    )
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+    )
+    header = _header_row(result.content).split("\t")
+    assert header[:2] == ["Field 1", "Field 2"]
+    assert "note_type" in header
+    assert "#notetype column:" in result.content
+    assert result.rows == 2
+    assert "basic" in result.content and "cloze" in result.content
+
+
+def test_notes_table_options_and_deck_scope(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user, "Export Deck")
+    other = _deck(content, user, "Other Deck")
+    _create_basic(content, user, deck.id, "Included", "Answer")
+    _create_basic(content, user, other.id, "Excluded", "Answer")
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=DeckScope(kind="deck", deck_id=deck.id),
+        include_deck=True,
+        include_note_type=True,
+        include_tags=False,
+        include_guid=False,
+        include_priority=False,
+        include_retention=False,
+    )
+    header = _header_row(result.content)
+    assert header == "front\tback\tnote_type\tdeck"
+    assert "Included" in result.content
+    assert "Excluded" not in result.content
+    assert "#deck:Export Deck" in result.content
+    assert "#notetype:basic" in result.content
+
+
+def test_notes_table_html_off_strips_markup(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    _create_basic(content, user, deck.id, "<b>Bold</b> front", "<i>Answer</i>")
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+        html=False,
+    )
+    assert "#html:false" in result.content
+    assert "Bold front" in result.content
+    assert "<b>" not in result.content
+    assert "<i>" not in result.content
+
+
+def test_notes_table_empty_scope_keeps_the_header(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    _deck(content, user)
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=SearchScope(kind="search", query="no-such-note-anywhere"),
+    )
+    assert result.rows == 0
+    assert result.columns == 4
+    assert _header_row(result.content) == (
+        "tags\tguid\tpriority\tretention"
+    )
+
+
+def test_notes_table_multiple_choice_write_authoring_prefixes(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "front,choice_1,choice_2,correct\n"
+            "Capital?,a. Paris,b. Rome,(a)\n",
+            deck.id,
+            note_type="multiple_choice",
+            field_columns=(0, 1, 2, None, None, None, None, 3, None),
+            has_header=True,
+        ),
+    )
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+    )
+    assert "a) Paris" in result.content
+    assert "b) Rome" in result.content
+    assert "(a)" in result.content
+
+
+def test_cards_table_renders_each_active_card(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    deck = _deck(content, user)
+    _create_basic(content, user, deck.id, "Question text", "Answer text")
+    transfer.import_csv(
+        user,  # type: ignore[arg-type]
+        _csv(
+            "text,back_extra\n{{c1::Hidden}} visible,extra\n",
+            deck.id,
+            note_type="cloze",
+            field_columns=(0, 1),
+            has_header=True,
+        ),
+    )
+    result = transfer.export_cards_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+    )
+    lines = result.content.splitlines()
+    assert lines[0] == "Question\tAnswer"
+    assert result.rows >= 2
+    assert result.columns == 2
+    rows = [
+        tuple(line.split("\t", 1))
+        for line in lines[1:]
+        if "\t" in line
+    ]
+    assert ("Question text", "Answer text") in rows
+    # The cloze question hides the answer; the answer reveals it.
+    cloze_questions = [
+        question for question, _answer in rows
+        if "Hidden" not in question and "visible" in question
+    ]
+    assert cloze_questions
+    assert any("Hidden" in answer for _question, answer in rows)
+
+
+def test_notes_table_round_trips_through_the_csv_parser(
+    content: ContentService,
+    user: object,
+    transfer: TransferService,
+) -> None:
+    from fsrs_cards_api.modules.import_export.csv_parse import parse_csv
+
+    deck = _deck(content, user)
+    _create_basic(content, user, deck.id, "Round trip", "Answer")
+    result = transfer.export_notes_table(
+        user,  # type: ignore[arg-type]
+        scope=CollectionScope(kind="collection"),
+    )
+    parsed = parse_csv(
+        result.content, delimiter=None, has_header=None
+    )
+    assert parsed.has_header is True
+    assert parsed.labels[:2] == ("front", "back")
+    assert parsed.data_row_count == 1
+    assert parsed.header is not None
+    assert parsed.header.guid_column == 3

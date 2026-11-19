@@ -2869,6 +2869,53 @@
         "title": "CardTemplateOut",
         "type": "object"
       },
+      "CardsTableRequest": {
+        "properties": {
+          "delimiter": {
+            "default": "\t",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "html": {
+            "default": true,
+            "title": "Html",
+            "type": "boolean"
+          },
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "CardsTableRequest",
+        "type": "object"
+      },
       "CategoryCountOut": {
         "properties": {
           "count": {
@@ -9409,6 +9456,104 @@
         "title": "NotesScope",
         "type": "object"
       },
+      "NotesTableRequest": {
+        "properties": {
+          "delimiter": {
+            "default": "\t",
+            "maxLength": 1,
+            "minLength": 1,
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "html": {
+            "default": true,
+            "title": "Html",
+            "type": "boolean"
+          },
+          "include_deck": {
+            "default": false,
+            "title": "Include Deck",
+            "type": "boolean"
+          },
+          "include_guid": {
+            "default": true,
+            "title": "Include Guid",
+            "type": "boolean"
+          },
+          "include_note_type": {
+            "default": false,
+            "title": "Include Note Type",
+            "type": "boolean"
+          },
+          "include_priority": {
+            "default": true,
+            "title": "Include Priority",
+            "type": "boolean"
+          },
+          "include_retention": {
+            "default": true,
+            "title": "Include Retention",
+            "type": "boolean"
+          },
+          "include_tags": {
+            "default": true,
+            "title": "Include Tags",
+            "type": "boolean"
+          },
+          "note_type": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Type"
+          },
+          "scope": {
+            "discriminator": {
+              "mapping": {
+                "collection": "#/components/schemas/CollectionScope",
+                "deck": "#/components/schemas/DeckScope",
+                "notes": "#/components/schemas/NotesScope",
+                "search": "#/components/schemas/SearchScope"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CollectionScope"
+              },
+              {
+                "$ref": "#/components/schemas/DeckScope"
+              },
+              {
+                "$ref": "#/components/schemas/NotesScope"
+              },
+              {
+                "$ref": "#/components/schemas/SearchScope"
+              }
+            ],
+            "title": "Scope"
+          },
+          "tag_separator": {
+            "default": "semicolon",
+            "enum": [
+              "semicolon",
+              "whitespace"
+            ],
+            "title": "Tag Separator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "NotesTableRequest",
+        "type": "object"
+      },
       "OcclusionShapeOut": {
         "properties": {
           "angle": {
@@ -14903,6 +15048,24 @@
         "title": "SuggestionSettingsUpdateSchema",
         "type": "object"
       },
+      "TableSummaryOut": {
+        "properties": {
+          "columns": {
+            "title": "Columns",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "columns"
+        ],
+        "title": "TableSummaryOut",
+        "type": "object"
+      },
       "TagOut": {
         "properties": {
           "name": {
@@ -18339,6 +18502,98 @@
         ]
       }
     },
+    "/v1/export/cards-table": {
+      "post": {
+        "operationId": "export_cards_table_v1_export_cards_table_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardsTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Cards Table",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/cards-table/summary": {
+      "post": {
+        "operationId": "cards_table_summary_v1_export_cards_table_summary_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardsTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Cards Table Summary",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
     "/v1/export/csv": {
       "post": {
         "operationId": "export_csv_scoped_v1_export_csv_post",
@@ -18838,6 +19093,98 @@
           }
         ],
         "summary": "Export Note Type",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/notes-table": {
+      "post": {
+        "operationId": "export_notes_table_v1_export_notes_table_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Export Notes Table",
+        "tags": [
+          "transfer"
+        ]
+      }
+    },
+    "/v1/export/notes-table/summary": {
+      "post": {
+        "operationId": "notes_table_summary_v1_export_notes_table_summary_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesTableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Notes Table Summary",
         "tags": [
           "transfer"
         ]

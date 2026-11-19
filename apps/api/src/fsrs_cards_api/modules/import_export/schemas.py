@@ -56,6 +56,31 @@ class ExportCsvRequest(BaseModel):
     include_guid: bool = True
 
 
+class NotesTableRequest(BaseModel):
+    scope: CsvExportScope
+    note_type: str | None = Field(default=None, max_length=40)
+    delimiter: str = Field("\t", min_length=1, max_length=1)
+    html: bool = True
+    include_note_type: bool = False
+    include_deck: bool = False
+    include_tags: bool = True
+    include_guid: bool = True
+    include_priority: bool = True
+    include_retention: bool = True
+    tag_separator: TagSeparator = "semicolon"
+
+
+class CardsTableRequest(BaseModel):
+    scope: CsvExportScope
+    delimiter: str = Field("\t", min_length=1, max_length=1)
+    html: bool = True
+
+
+class TableSummaryOut(BaseModel):
+    rows: int
+    columns: int
+
+
 class ImportInspectSchema(BaseModel):
     content: str
     note_type: str | None = Field(default=None, max_length=40)
